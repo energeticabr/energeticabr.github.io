@@ -126,7 +126,7 @@ test('a grade abre as prévias com uma única autenticação e aguarda cada víd
   assert.deepEqual(await Promise.all([start('ch-1'), start('ch-2')]), [API_BASE+path1, API_BASE+path2]);
   assert.equal(calls.filter(call => call.options.method === 'POST').length, 1);
   assert.equal(calls.length, 12);
-  assert.deepEqual(waits, [...Array(8).fill(500), 2000]);
+  assert.deepEqual(waits, [...Array(8).fill(500), 1000]);
 });
 
 test('distingue playlist que desapareceu de indisponibilidade temporária do serviço', async () => {
