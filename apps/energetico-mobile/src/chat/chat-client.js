@@ -1112,8 +1112,8 @@ export function createChatClient({
           });
         });
         if (ready) return url;
-        // Check promptly while a warm source or the first queued preview can become ready.
-        const delay = waited < 4_000 ? 500 : 2_000;
+        // Keep checking promptly through the first waves of camera startup.
+        const delay = waited < 4_000 ? 500 : waited < 30_000 ? 1_000 : 2_000;
         await retryDelay(delay);
         waited += delay;
       }

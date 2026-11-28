@@ -543,11 +543,12 @@ class CameraGatewayTest(unittest.TestCase):
         self.assertEqual(self.request("GET", base + "index.m3u8?ready=1")[0], 404)
         self.assertEqual(self.request("GET", base + "../another.mp4")[0], 404)
 
-    def test_live_compatibility_uses_one_second_segments_with_the_same_retention_window(self):
+    def test_live_uses_one_second_segments_with_the_same_retention_window(self):
         entry = self.gateway.entries["ch-1"]
         for preview, direct, operation, duration, keyframe_interval in (
             (False, False, "live", "1", "10"),
-            (False, True, "live", "2", None),
+            (False, True, "live", "1", None),
+            (True, True, "live", "1", None),
             (True, False, "live", "1", "6"),
             (False, False, "playback", "2", "20"),
         ):
@@ -562,9 +563,10 @@ class CameraGatewayTest(unittest.TestCase):
                     self.assertEqual(command[command.index("-hls_time") + 1], duration)
                     self.assertNotIn("-hls_init_time", command)
                     if preview:
-                        self.assertEqual(command[command.index("-vf") + 1], "fps=6,scale=384:-2")
                         self.assertEqual(command[command.index("-hls_list_size") + 1], "24")
                         self.assertEqual(command[command.index("-hls_delete_threshold") + 1], "32")
+                        if not direct:
+                            self.assertEqual(command[command.index("-vf") + 1], "fps=6,scale=384:-2")
                     interval = command[command.index("-g") + 1] if "-g" in command else None
                     self.assertEqual(interval, keyframe_interval)
 
@@ -632,18 +634,18 @@ class CameraGatewayTest(unittest.TestCase):
             paths = grid["paths"]
             self.assertEqual(list(paths), channels)
             self.assertTrue(all(call.kwargs["preview"] for call in source.call_args_list))
-            self.assertEqual(self.request("GET", paths[channels[0]] + "?ready=1")[0], 202)
-            self.assertEqual(self.request("GET", paths[channels[1]] + "?ready=1")[0], 202)
-            self.assertEqual(self.request("GET", paths[channels[2]] + "?ready=1")[0], 202)
-            self.assertEqual(self.request("GET", paths[channels[3]] + "?ready=1")[0], 202)
-            fourth = self.gateway.streams[("owner", channels[3], False)]
-            fourth.launch.assert_not_called()
+            for channel in channels[:7]:
+                self.assertEqual(self.request("GET", paths[channel] + "?ready=1")[0], 202)
+            for channel in channels[:6]:
+                self.gateway.streams[("owner", channel, False)].launch.assert_called_once()
+            seventh = self.gateway.streams[("owner", channels[6], False)]
+            seventh.launch.assert_not_called()
             stream = self.gateway.streams[("owner", channels[0], False)]
             stream.ready.return_value = True
             stream.read.return_value = b"#EXTM3U\n#EXTINF:2"
             self.assertEqual(self.request("GET", paths[channels[0]] + "?ready=1")[0], 204)
-            self.assertEqual(self.request("GET", paths[channels[3]] + "?ready=1")[0], 202)
-            fourth.launch.assert_called_once()
+            self.assertEqual(self.request("GET", paths[channels[6]] + "?ready=1")[0], 202)
+            seventh.launch.assert_called_once()
             self.assertEqual(self.request("GET", paths[channels[0]])[0], 200)
             self.assertEqual(identity.call_count, 1)
             self.gateway.entries["ch-17"] = {**self.gateway.entries["ch-1"], "id": "ch-17"}
@@ -663,12 +665,12 @@ class CameraGatewayTest(unittest.TestCase):
             self.assertEqual(self.request("POST", CATALOG, "owner",
                                           {"action": "play-grid", "channelIds": [*channels[:-1], channels[0]]})[0], 400)
 
-    def test_slow_previews_leave_one_opening_slot_and_expire_without_their_own_poll(self):
+    def test_slow_previews_leave_room_for_the_next_wave_and_expire_without_their_own_poll(self):
         import gateway
         from types import SimpleNamespace
 
         now = 100
-        names = [f"ch-{index}" for index in range(1, 6)]
+        names = [f"ch-{index}" for index in range(1, 14)]
         streams = {}
         for name in names:
             self.gateway.entries[name] = {**self.gateway.entries["ch-1"], "id": name}
@@ -696,27 +698,26 @@ class CameraGatewayTest(unittest.TestCase):
               patch("gateway.Stream", side_effect=open_stream)):
             self.gateway.start_grid(names, "owner")
             poll = lambda name: self.gateway.preview_ready(streams[name].capability)
-            self.assertFalse(poll("ch-1"))
-            self.assertFalse(poll("ch-2"))
-            self.assertFalse(poll("ch-3"))
-            self.assertFalse(poll("ch-4"))
-            self.assertIsNone(streams["ch-4"].started_at)
-            now = 109
-            self.assertFalse(poll("ch-4"))
-            self.assertEqual(streams["ch-4"].started_at, now)
-            self.assertFalse(poll("ch-5"))
-            self.assertIsNone(streams["ch-5"].started_at)
-            for now in (120, 132, 145, 158, 170):
+            for name in names:
+                self.assertFalse(poll(name))
+            self.assertEqual([streams[name].started_at for name in names], [100] * 6 + [None] * 7)
+            now = 104
+            for name in names[6:]:
+                self.assertFalse(poll(name))
+            self.assertEqual([streams[name].started_at for name in names], [100] * 6 + [104] * 6 + [None])
+            for now in (120, 132, 145, 158, 170, 174):
                 for name in names[:-1]:
                     streams[name].last_request = now - 2
                     streams[name].close.assert_not_called()
-                self.assertFalse(poll("ch-5"))
-                self.assertIsNone(streams["ch-5"].started_at)
+                self.assertFalse(poll(names[-1]))
+                self.assertIsNone(streams[names[-1]].started_at)
             now = 175
-            self.assertFalse(poll("ch-5"))
-            self.assertEqual(streams["ch-5"].started_at, now)
-            for name in names[:3]:
+            self.assertFalse(poll(names[-1]))
+            self.assertEqual(streams[names[-1]].started_at, now)
+            for name in names[:6]:
                 streams[name].close.assert_called_once()
+            for name in names[6:12]:
+                streams[name].close.assert_not_called()
 
     def test_frozen_playlist_expires_while_manifest_downloads_keep_the_session_active(self):
         entry = self.gateway.entries["ch-1"]

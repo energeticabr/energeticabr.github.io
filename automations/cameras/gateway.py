@@ -38,9 +38,9 @@ VISUAL_BLANK = re.compile(r"[\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u
 CHANNEL_LABEL_SUFFIX = re.compile(r"\s*[·•–—-]\s*canal\s+\d+\s*$", re.IGNORECASE)
 GRAPH_ME = "https://graph.microsoft.com/v1.0/me?$select=id,userPrincipalName,userType"
 MAX_STREAMS = 16
-MAX_STARTING_PREVIEWS = 3
-MAX_STARTING_WITH_SLOW_PREVIEWS = 4
-SLOW_PREVIEW_SECONDS = 8
+MAX_STARTING_PREVIEWS = 6
+MAX_STARTING_WITH_SLOW_PREVIEWS = 12
+SLOW_PREVIEW_SECONDS = 4
 START_TIMEOUT_SECONDS = 75
 LIVE_STALL_SECONDS = 130
 LIVE_HANDOFF_STALE_SECONDS = 20
@@ -129,7 +129,7 @@ class Stream:
         self.startup_deadline = now + START_TIMEOUT_SECONDS
         self.expires = now + PLAYBACK_URL_SECONDS
         width, fps = (384, 6) if preview else (640, 10)
-        segment_seconds = 1 if self.mode == "live" and not self.direct else 2
+        segment_seconds = 1 if self.mode == "live" else 2
         probe_duration = ("500000" if self.mode == "live" and entry["format"] in {"h264", "hevc"}
                           else "1500000")
         bitrate = ["-crf", "28", "-maxrate", "320k", "-bufsize", "320k"] if preview else []
