@@ -71,6 +71,7 @@
   flex: 1;
   min-width: 0;
   min-height: 44px;
+  padding-inline: 2px;
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
@@ -80,6 +81,8 @@
   font-weight: 650;
 }
 .cameras-header__tabs button[aria-selected="true"] { border-bottom-color: #3279e8; color: #226edb; }
+.cameras-header__tabs button[hidden] { display: none; }
+.cameras-header__tabs [data-camera-tab="inactive"] { white-space: nowrap; }
 .cameras-list {
   flex: 1 1 auto;
   min-height: 0;

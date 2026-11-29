@@ -160,7 +160,8 @@ export function createCamerasView(documentRef) {
       }
       if (!expired) return;
       playback[0]?.updateHeader?.();
-      if (activeTab === 'cameras') renderUpdatedChannels();
+      if (activeTab === 'visuals') updateInactiveTab();
+      else renderUpdatedChannels();
     }
 
     const android = /\bAndroid\b/i.test(windowRef.navigator.userAgent);
@@ -356,9 +357,10 @@ export function createCamerasView(documentRef) {
         <div class="cameras-header__bar"><button type="button" data-camera-back aria-label="Voltar">‹</button>
         <h1 id="camera-heading" data-camera-heading>Câmeras</h1><button type="button" data-camera-grid aria-label="Selecionar várias câmeras" title="Selecionar várias câmeras">▦</button>
         <button class="cameras-header__create-tag" type="button" data-camera-create-tag hidden disabled>Criar tarja</button></div>
-        <nav class="cameras-header__tabs" data-camera-tabs role="tablist" aria-label="Câmeras e visuais">
+        <nav class="cameras-header__tabs" data-camera-tabs role="tablist" aria-label="Navegação de câmeras">
           <button type="button" id="camera-tab-cameras" role="tab" aria-selected="true" data-camera-tab="cameras">Câmeras</button>
           <button type="button" id="camera-tab-visuals" role="tab" aria-selected="false" data-camera-tab="visuals">Visuais</button>
+          <button type="button" id="camera-tab-inactive" role="tab" aria-selected="false" data-camera-tab="inactive" hidden></button>
         </nav>
       </header>
       <main class="cameras-list" id="camera-panel" role="tabpanel" aria-labelledby="camera-tab-cameras">
@@ -391,11 +393,12 @@ export function createCamerasView(documentRef) {
     const tabs = dialog.querySelector('[data-camera-tabs]');
     const cameraTab = dialog.querySelector('[data-camera-tab="cameras"]');
     const visualsTab = dialog.querySelector('[data-camera-tab="visuals"]');
+    const inactiveTab = dialog.querySelector('[data-camera-tab="inactive"]');
     const createVisualButton = dialog.querySelector('[data-camera-create-visual]');
     const cameraPanel = dialog.querySelector('#camera-panel');
     const cameraTags = createCameraTags({ view: dialog, listTags, createTag, assignTag, signal: page.signal,
       onChange: () => {
-        if (activeTab === 'cameras' && !creatingVisual && !editingVisual) renderUpdatedChannels();
+        if (activeTab !== 'visuals' && !creatingVisual && !editingVisual) renderUpdatedChannels();
       } });
     const make = (tag, className, text) => {
       const node = documentRef.createElement(tag);
@@ -414,7 +417,7 @@ export function createCamerasView(documentRef) {
       editor.remove();
       if (restoreFocus) {
         const target = nameEditorReturnFocus?.isConnected ? nameEditorReturnFocus
-          : dialog.querySelector(`[data-camera-rename="${cameraId}"]`);
+          : dialog.querySelector(`[data-camera-rename="${cameraId}"]`) ?? selectedTab();
         target?.focus?.({ preventScroll: true });
       }
       nameEditorReturnFocus = null;
@@ -673,12 +676,33 @@ export function createCamerasView(documentRef) {
       openPlayer(groupCameraChannels(chosen).flat(), trigger, { visualName: visual.name, notice });
     }
 
+    function isInactiveCamera(group) {
+      return group.every(channel => channel.status === 'offline' && !hasRecentLiveVideo(channel.id));
+    }
+
+    function updateInactiveTab(count = cameraGroups.filter(isInactiveCamera).length) {
+      const label = count ? `INATIVAS (${count})` : '';
+      if (inactiveTab.textContent !== label) inactiveTab.textContent = label;
+      const moveFocus = !count && documentRef.activeElement === inactiveTab;
+      inactiveTab.hidden = !count;
+      if (moveFocus) (activeTab === 'visuals' ? visualsTab : cameraTab).focus({ preventScroll: true });
+    }
+
+    function selectedTab() {
+      return tabs.querySelector('[aria-selected="true"]');
+    }
+
     function render() {
       cards.replaceChildren();
+      const inactiveGroups = new Set(cameraGroups.filter(isInactiveCamera));
+      if (activeTab === 'inactive' && !inactiveGroups.size) activeTab = 'cameras';
+      updateInactiveTab(inactiveGroups.size);
       const selectingVisual = creatingVisual || Boolean(editingVisual);
-      const showTags = activeTab === 'cameras' && !selectingVisual;
+      const showTags = activeTab !== 'visuals' && !selectingVisual;
       const filtering = showTags && cameraTags?.filtering;
-      const visibleGroups = filtering ? cameraGroups.filter(group => cameraTags.matches(group[0])) : cameraGroups;
+      const tabGroups = choosing ? cameraGroups
+        : cameraGroups.filter(group => inactiveGroups.has(group) === (activeTab === 'inactive'));
+      const visibleGroups = filtering ? tabGroups.filter(group => cameraTags.matches(group[0])) : tabGroups;
       if (filtering && choosing) {
         const visibleIds = new Set(visibleGroups.flatMap(group => group.map(channel => channel.id)));
         for (const id of selected) if (!visibleIds.has(id)) selected.delete(id);
@@ -693,8 +717,8 @@ export function createCamerasView(documentRef) {
       heading.textContent = editingVisual ? 'Editar câmeras' : creatingVisual ? 'Selecione câmeras' : 'Câmeras';
       cameraTab.setAttribute('aria-selected', String(activeTab === 'cameras'));
       visualsTab.setAttribute('aria-selected', String(activeTab === 'visuals'));
-      cameraPanel.setAttribute('aria-labelledby', selectingVisual ? heading.id
-        : activeTab === 'visuals' ? 'camera-tab-visuals' : 'camera-tab-cameras');
+      inactiveTab.setAttribute('aria-selected', String(activeTab === 'inactive'));
+      cameraPanel.setAttribute('aria-labelledby', selectingVisual ? heading.id : `camera-tab-${activeTab}`);
       createVisualButton.hidden = activeTab !== 'visuals' || selectingVisual;
       createVisualButton.disabled = channels.length === 0;
       gridButton.hidden = selectingVisual || activeTab !== 'cameras';
@@ -746,7 +770,13 @@ export function createCamerasView(documentRef) {
         return;
       }
 
-      if (filtering && camerasLoaded && cameraGroups.length && !visibleGroups.length) {
+      if (!selectingVisual) {
+        const message = !camerasLoaded ? cameraLoadError || 'Carregando câmeras…'
+          : !channels.length ? 'Nenhuma câmera está disponível para sua conta.'
+            : !tabGroups.length ? 'Nenhuma câmera ativa no momento.' : '';
+        if (status.textContent !== message) status.textContent = message;
+      }
+      if (filtering && tabGroups.length && !visibleGroups.length) {
         const empty = make('p', 'camera-tag-empty', 'Nenhuma câmera tem esta tarja.');
         empty.dataset.cameraTagEmpty = '';
         empty.setAttribute('role', 'status');
@@ -770,8 +800,7 @@ export function createCamerasView(documentRef) {
         cluster.append(heading);
         if (showTags) cameraTags?.appendControls(heading, cluster, camera);
         const groupCards = make('div', 'camera-group__cards');
-        const cameraOffline = group.every(channel => channel.status === 'offline' && !hasRecentLiveVideo(channel.id));
-        groupCards.append(...group.map(channel => createCameraCard(channel, cameraOffline)));
+        groupCards.append(...group.map(channel => createCameraCard(channel, inactiveGroups.has(group))));
         cluster.append(groupCards);
         cards.append(cluster);
       }
@@ -869,12 +898,16 @@ export function createCamerasView(documentRef) {
       const focusedTagCameraId = focused?.dataset?.cameraTags;
       render();
       if (focused === gridButton && !gridButton.hidden) gridButton.focus({ preventScroll: true });
-      else if (focusedOpenId && activeTab === 'cameras') Array.from(dialog.querySelectorAll('[data-camera-open]'))
-        .find(button => button.dataset.cameraOpen === focusedOpenId)?.focus({ preventScroll: true });
-      else if (focusedSelectId && activeTab === 'cameras' && choosing) Array.from(dialog.querySelectorAll('[data-camera-select]'))
+      else if (focusedOpenId && activeTab !== 'visuals') {
+        const target = Array.from(dialog.querySelectorAll('[data-camera-open]'))
+          .find(button => button.dataset.cameraOpen === focusedOpenId) ?? selectedTab();
+        target?.focus({ preventScroll: true });
+      } else if (focusedSelectId && activeTab === 'cameras' && choosing) Array.from(dialog.querySelectorAll('[data-camera-select]'))
         .find(input => input.dataset.cameraSelect === focusedSelectId)?.focus({ preventScroll: true });
-      else if (focusedCameraId) dialog.querySelector(`[data-camera-rename="${focusedCameraId}"]`)?.focus({ preventScroll: true });
-      else if (focusedTagCameraId) dialog.querySelector(`[data-camera-tags="${focusedTagCameraId}"]`)?.focus({ preventScroll: true });
+      else if (focusedCameraId || focusedTagCameraId) {
+        const selector = focusedCameraId ? `[data-camera-rename="${focusedCameraId}"]` : `[data-camera-tags="${focusedTagCameraId}"]`;
+        (dialog.querySelector(selector) ?? selectedTab())?.focus({ preventScroll: true });
+      }
     }
 
     async function refreshChannels({ initial = false } = {}) {
@@ -902,11 +935,11 @@ export function createCamerasView(documentRef) {
           for (const id of selected) if (!channels.some(channel => channel.id === id)) selected.delete(id);
           if (!initial && activeTab === 'visuals' && !creatingVisual) {
             createVisualButton.disabled = channels.length === 0;
+            updateInactiveTab();
             return;
           }
-          status.textContent = creatingVisual ? `Selecione até ${GRID_LIMIT} câmeras para este visual.`
-            : activeTab === 'visuals' ? savedVisualStatus()
-              : channels.length ? '' : 'Nenhuma câmera está disponível para sua conta.';
+          if (creatingVisual) status.textContent = `Selecione até ${GRID_LIMIT} câmeras para este visual.`;
+          else if (activeTab === 'visuals') status.textContent = savedVisualStatus();
           renderUpdatedChannels();
         }
       } catch (error) {
@@ -951,8 +984,8 @@ export function createCamerasView(documentRef) {
     }
     function stopPlayer({ restoreFocus = true, preserveReturnFocus = false } = {}) {
       const hadPlayer = Boolean(player);
-      const refreshCatalog = hadPlayer && !preserveReturnFocus && activeTab === 'cameras'
-        && (liveChannelSeenAt.size > 0 || playback.some(item => item.cameraGroup));
+      const refreshCatalog = hadPlayer && !preserveReturnFocus
+        && (activeTab === 'inactive' || liveChannelSeenAt.size > 0 || playback.some(item => item.cameraGroup));
       clearBackgroundTimer();
       stopLeaseRenewal();
       saveCurrentThumbnails();
@@ -972,12 +1005,15 @@ export function createCamerasView(documentRef) {
       for (const node of background) node.inert = false;
       if (thumbnailsChanged || refreshCatalog) {
         thumbnailsChanged = false;
-        render();
+        if (activeTab === 'visuals') updateInactiveTab();
+        else render();
       }
       if (hadPlayer && restoreFocus) {
         const target = playerReturnFocus?.isConnected ? playerReturnFocus
           : playerReturnChannelId
-            ? Array.from(dialog.querySelectorAll('[data-camera-open]')).find(button => button.dataset.cameraOpen === playerReturnChannelId)
+            ? Array.from(dialog.querySelectorAll('[data-camera-open]'))
+              .find(button => button.dataset.cameraOpen === playerReturnChannelId)
+              ?? selectedTab()
             : dialog.querySelector('[data-camera-back]');
         target?.focus?.({ preventScroll: true });
       }
@@ -1096,7 +1132,7 @@ export function createCamerasView(documentRef) {
       expireLiveVideoEvidence();
       resumePlayer();
       if ((activeTab === 'visuals' || pendingLegacyVisuals) && !documentRef.hidden) void refreshVisuals();
-      if (activeTab === 'cameras' && !player && !documentRef.hidden) void cameraTags?.refresh();
+      if (activeTab !== 'visuals' && !player && !documentRef.hidden) void cameraTags?.refresh();
     }
     function clearWaiting(item) {
       if (item.waitingTimer === null) return;
@@ -1804,13 +1840,13 @@ export function createCamerasView(documentRef) {
       else close();
     });
     cameraBack.addEventListener('click', () => editingVisual ? closeVisualCameraSelection() : close());
-    cameraTab.addEventListener('click', () => {
-      activeTab = 'cameras'; creatingVisual = false; choosing = false; selected.clear();
-      status.textContent = camerasLoaded ? channels.length ? '' : 'Nenhuma câmera está disponível para sua conta.'
-        : cameraLoadError || 'Carregando câmeras…';
+    function showCameraTab(tab) {
+      activeTab = tab; creatingVisual = false; choosing = false; selected.clear();
       render();
       void cameraTags?.refresh();
-    });
+    }
+    cameraTab.addEventListener('click', () => showCameraTab('cameras'));
+    inactiveTab.addEventListener('click', () => showCameraTab('inactive'));
     visualsTab.addEventListener('click', () => {
       activeTab = 'visuals'; creatingVisual = false; choosing = false; selected.clear();
       status.textContent = savedVisualStatus();
@@ -1844,7 +1880,7 @@ export function createCamerasView(documentRef) {
       void refreshChannels();
       void renewPlayingCameras();
       if ((activeTab === 'visuals' || pendingLegacyVisuals) && !documentRef.hidden) void refreshVisuals();
-      if (activeTab === 'cameras' && !player && !documentRef.hidden) void cameraTags?.refresh();
+      if (activeTab !== 'visuals' && !player && !documentRef.hidden) void cameraTags?.refresh();
     }, CAMERA_STATUS_REFRESH_MS);
     return true;
   }

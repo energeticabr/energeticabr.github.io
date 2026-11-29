@@ -47,11 +47,11 @@ createCamerasView(document).open({
     createTag: async () => {},
     assignTag: async () => {},
   } : {}),
-  list: async () => Array.from({ length: Math.max(wallCount, 9) }, (_, index) => ({
+  list: async () => Array.from({ length: Math.max(wallCount, listMode ? 10 : 9) }, (_, index) => ({
     id: 'camera-' + (index + 1),
     label: groupedChannels.includes(index) ? 'Obra Xavante • canal ' + (groupedChannels.indexOf(index) + 1)
       : listMode && index === 8 ? 'Pátio ' + 'NomeLongoSemEspaços'.repeat(5) : 'Obra ' + (index + 1),
-    status: index === 0 || (location.search === '?player' && index === 1) ? 'offline' : 'online',
+    status: index === 0 || (listMode && index === 9) || (location.search === '?player' && index === 1) ? 'offline' : 'online',
     lastOnlineAt: index === 0 ? '2026-11-24T12:00:00Z' : null,
     supportsPtz: index === 0,
     ...(groupedChannels.includes(index) ? { cameraGroup: 'camera-1', cameraLabel: 'Obra Xavante' } : {}),
@@ -122,7 +122,18 @@ const listCameraHeadings = listMode ? cameraHeadings() : [];
 let selectionHeadings = [];
 let selectionCameraHeadings = [];
 let tagsLayout = null;
+let inactiveLayout = null;
 if (listHeadings.length) {
+  const inactiveTab = document.querySelector('[data-camera-tab="inactive"]');
+  inactiveTab.click();
+  inactiveLayout = {
+    tabs: [...document.querySelectorAll('[data-camera-tab]:not([hidden])')].map(tab => ({
+      label: tab.textContent, bounds: rect(tab), selected: tab.getAttribute('aria-selected'),
+      fits: tab.scrollWidth <= tab.clientWidth,
+    })),
+    cards: [...document.querySelectorAll('[data-camera-open]')].map(card => card.dataset.cameraOpen),
+  };
+  document.querySelector('[data-camera-tab="cameras"]').click();
   document.querySelector('[data-camera-grid]').click();
   selectionHeadings = cardHeadings();
   selectionCameraHeadings = cameraHeadings();
@@ -176,7 +187,7 @@ if (visualsMode) {
 }
 const layout = {viewport:rect(dialog),
   tabs:document.querySelector('.cameras-header__tabs') && rect(document.querySelector('.cameras-header__tabs')),
-  listHeadings, selectionHeadings, listCameraHeadings, selectionCameraHeadings, tagsLayout,
+  listHeadings, selectionHeadings, listCameraHeadings, selectionCameraHeadings, tagsLayout, inactiveLayout,
   cards:[...document.querySelectorAll('.camera-card')].map(rect),
   noSignalStatus:document.querySelector('[data-camera-status]') && {
     ribbon:rect(document.querySelector('[data-camera-status]')),

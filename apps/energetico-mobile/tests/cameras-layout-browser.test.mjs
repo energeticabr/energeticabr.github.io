@@ -69,6 +69,14 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
     } else if (mode === 'list') {
       assert.equal(layout.cards.length,9);
       assert.ok(layout.cards.every(card => card.left >= 0 && card.right <= width));
+      const inactive = layout.inactiveLayout;
+      assert.deepEqual(inactive.cards, ['camera-10']);
+      assert.deepEqual(inactive.tabs.map(tab => tab.label), ['Câmeras', 'Visuais', 'INATIVAS (1)']);
+      assert.deepEqual(inactive.tabs.map(tab => tab.selected), ['false', 'false', 'true']);
+      assert.ok(inactive.tabs.every(({ bounds, fits }, index) => fits
+        && bounds.left >= (inactive.tabs[index - 1]?.bounds.right ?? 0)
+        && bounds.right <= width && bounds.height >= 44 && Math.abs(bounds.width - inactive.tabs[0].bounds.width) < 1),
+      `Tabs at ${width}x${height}: ${JSON.stringify(inactive.tabs)}`);
       const { create, filter, createEditor, nameFocused, clear, filteredCount, assignment, checkbox, checked } = layout.tagsLayout;
       for (const [name, bounds] of Object.entries({ create, filter, createEditor, clear, assignment })) {
         assert.ok(bounds.left >= 0 && bounds.right <= width && bounds.top >= 0 && bounds.bottom <= height,
@@ -93,19 +101,19 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         && lastOnline.top >= preview.top && lastOnline.bottom <= preview.bottom,
       `Last-online text is outside its preview at ${width}x${height}: ${JSON.stringify(layout.noSignalStatus)}`);
       assert.equal(layout.listHeadings.length, 9);
-      assert.equal(layout.selectionHeadings.length, 9);
+      assert.equal(layout.selectionHeadings.length, 10);
       assert.ok(layout.listHeadings.every(({ checkbox }) => !checkbox));
       assert.ok(layout.selectionHeadings.every(({ checkbox }) => checkbox));
       for (const cards of [layout.listHeadings, layout.selectionHeadings]) {
         assert.deepEqual(cards.map(card => card.channelLabel),
-          ['Canal 1', 'Canal 2', 'Canal 3', ...Array(6).fill('Canal 1')]);
+          ['Canal 1', 'Canal 2', 'Canal 3', ...Array(cards.length - 3).fill('Canal 1')]);
         for (const { heading, checkbox, hasPencil } of cards) {
           assert.equal(hasPencil, false);
           if (checkbox) assert.ok(checkbox.right <= heading.right);
         }
       }
       for (const headings of [layout.listCameraHeadings, layout.selectionCameraHeadings]) {
-        assert.equal(headings.length, 7);
+        assert.equal(headings.length, headings === layout.listCameraHeadings ? 7 : 8);
         for (const { heading, title, pencil, pencilCount } of headings) {
           assert.equal(pencilCount, 1);
           assert.ok(pencil.left - title.right >= 0 && pencil.left - title.right <= 12,
