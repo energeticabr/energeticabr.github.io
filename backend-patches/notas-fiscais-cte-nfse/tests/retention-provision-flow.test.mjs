@@ -71,10 +71,10 @@ test('observacao identifica fornecedor emissao e produto ou servico da nota reti
   const create=inside.Criar_se_ausente_provisao_retencao.actions.Criar_provisao_retencao.inputs.parameters['parameters/body'];
   const nfeFields=fields({Title:'JM ESCORAMENTOS LTDA',DATA_EMISSAO:'2026-10-31T14:25:00-03:00'});
   const nfe=JSON.parse(evaluate(create,{outputs:{...base,Campos_finais:nfeFields},items:{Documentos:{fields:{DESCRICAO_ITENS:'ESCORAMENTO METALICO; LOCACAO DE ANDAIME'}}}}));
-  assert.equal(nfe.OBS,'RAZÃO SOCIAL: JM ESCORAMENTOS LTDA | EMISSÃO: 31/10/2026 14:25 | PRODUTO/SERVIÇO: ESCORAMENTO METALICO; LOCACAO DE ANDAIME');
+  assert.equal(nfe.OBS,'RAZÃO SOCIAL: JM ESCORAMENTOS LTDA\nEMISSÃO: 31/10/2026 14:25\nPRODUTO/SERVIÇO: ESCORAMENTO METALICO; LOCACAO DE ANDAIME');
   const nfseFields=fields({TIPO_FISCAL:'NFS-e',Title:'PRESTADORA TESTE LTDA',DATA_EMISSAO:'2026-10-30T09:08:00-03:00',DESCRICAO_SERVICO:'SERVICO DE ENGENHARIA'});
   const nfse=JSON.parse(evaluate(create,{outputs:{...base,Campos_finais:nfseFields},items:{Documentos:{fields:nfseFields}}}));
-  assert.equal(nfse.OBS,'RAZÃO SOCIAL: PRESTADORA TESTE LTDA | EMISSÃO: 30/10/2026 09:08 | PRODUTO/SERVIÇO: SERVICO DE ENGENHARIA');
+  assert.equal(nfse.OBS,'RAZÃO SOCIAL: PRESTADORA TESTE LTDA\nEMISSÃO: 30/10/2026 09:08\nPRODUTO/SERVIÇO: SERVICO DE ENGENHARIA');
 });
 
 test('observacao usa traco para detalhe fiscal ausente sem impedir a provisao',()=>{
@@ -84,27 +84,24 @@ test('observacao usa traco para detalhe fiscal ausente sem impedir a provisao',(
     Prefixo_filhos_retencao:'RETENCAO-2026-11-NOTA-',Chave_provisao_retencao:'RETENCAO-NOTA-'+fields().CHAVE_ACESSO,Rubrica_retencao:42,Total_retido_comprador:10};
   const create=inside.Criar_se_ausente_provisao_retencao.actions.Criar_provisao_retencao.inputs.parameters['parameters/body'];
   const child=JSON.parse(evaluate(create,{outputs,items:{Documentos:{fields:{}}}}));
-  assert.equal(child.OBS,'RAZÃO SOCIAL: - | EMISSÃO: - | PRODUTO/SERVIÇO: -');
+  assert.equal(child.OBS,'RAZÃO SOCIAL: -\nEMISSÃO: -\nPRODUTO/SERVIÇO: -');
 });
 
-test('limita observações longas de NF-e e NFS-e ao máximo de 255 caracteres do SharePoint',()=>{
+test('preserva a descrição completa de NF-e e NFS-e incluindo quebras de linha',()=>{
   const scheduledActions=scheduled.actions.Janela_de_coleta.actions.Documentos.actions;
-  const prefix='RAZÃO SOCIAL: FORNECEDOR TESTE SA | EMISSÃO: 31/10/2026 23:50 | PRODUTO/SERVIÇO: ';
+  const prefix='RAZÃO SOCIAL: FORNECEDOR TESTE SA\nEMISSÃO: 31/10/2026 23:50\nPRODUTO/SERVIÇO: ';
+  const description='Descrição inicial\n'+'Á'.repeat(300)+'\nTrecho final preservado';
   for(const flowActions of [actions,scheduledActions]){
     const create=flowActions.Garantir_provisao_retencao.actions.Criar_se_ausente_provisao_retencao.actions.Criar_provisao_retencao.inputs.parameters['parameters/body'];
     for(const fiscalType of ['NF-e','NFS-e']){
-      for(const length of [254,255,256,317]){
-        const description='Á'.repeat(length-prefix.length);
-        const value=fields({TIPO_FISCAL:fiscalType,DESCRICAO_SERVICO:fiscalType==='NFS-e'?description:null});
-        const documentFields=fiscalType==='NF-e'?{DESCRICAO_ITENS:description}:{};
-        const outputs={Campos_finais:value,Vencimento_retencao:'2026-11-20T00:00:00-03:00',
-          Prefixo_filhos_retencao:'RETENCAO-2026-11-NOTA-',Chave_provisao_retencao:'RETENCAO-NOTA-'+value.CHAVE_ACESSO,
-          Rubrica_retencao:42,Total_retido_comprador:660};
-        const child=JSON.parse(evaluate(create,{outputs,items:{Documentos:{fields:documentFields}}}));
-        const full=prefix+description;
-        assert.equal(child.OBS,length>255?full.slice(0,254)+'…':full);
-        assert.equal(child.VALORTOTAL,'660,00');
-      }
+      const value=fields({TIPO_FISCAL:fiscalType,DESCRICAO_SERVICO:fiscalType==='NFS-e'?description:null});
+      const documentFields=fiscalType==='NF-e'?{DESCRICAO_ITENS:description}:{};
+      const outputs={Campos_finais:value,Vencimento_retencao:'2026-11-20T00:00:00-03:00',
+        Prefixo_filhos_retencao:'RETENCAO-2026-11-NOTA-',Chave_provisao_retencao:'RETENCAO-NOTA-'+value.CHAVE_ACESSO,
+        Rubrica_retencao:42,Total_retido_comprador:660};
+      const child=JSON.parse(evaluate(create,{outputs,items:{Documentos:{fields:documentFields}}}));
+      assert.equal(child.OBS,prefix+description);
+      assert.equal(child.VALORTOTAL,'660,00');
     }
   }
 });

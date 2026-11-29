@@ -17,14 +17,13 @@ function objectBody(entries){
 const amount=name=>`float(coalesce(outputs('Campos_finais')?['${name}'],0))`;
 const sum=names=>names.reduce((left,name)=>left?`add(${left},${amount(name)})`:amount(name),'');
 const fiscal=value=>`outputs('Campos_finais')?['${value}']`;
-const provisionObservationMaxLength=255;
 
 export function retentionObservationExpression(){
   const supplier=fiscal('Title');
   const issued=fiscal('DATA_EMISSAO');
   const description=`coalesce(items('Documentos')?['fields']?['DESCRICAO_ITENS'],${fiscal('DESCRICAO_SERVICO')})`;
-  const observation=`concat('RAZÃO SOCIAL: ',if(empty(${supplier}),'-',${supplier}),' | EMISSÃO: ',if(empty(${issued}),'-',formatDateTime(coalesce(${issued},'0001-01-01T00:00:00'),'dd/MM/yyyy HH:mm')),' | PRODUTO/SERVIÇO: ',if(empty(${description}),'-',${description}))`;
-  return `if(greater(length(${observation}),${provisionObservationMaxLength}),concat(take(${observation},${provisionObservationMaxLength-1}),'…'),${observation})`;
+  const lineBreak="decodeUriComponent('%0A')";
+  return `concat('RAZÃO SOCIAL: ',if(empty(${supplier}),'-',${supplier}),${lineBreak},'EMISSÃO: ',if(empty(${issued}),'-',formatDateTime(coalesce(${issued},'0001-01-01T00:00:00'),'dd/MM/yyyy HH:mm')),${lineBreak},'PRODUTO/SERVIÇO: ',if(empty(${description}),'-',${description}))`;
 }
 
 export function retentionTotalExpression(){
