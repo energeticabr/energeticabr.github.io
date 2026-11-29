@@ -87,6 +87,28 @@ test('observacao usa traco para detalhe fiscal ausente sem impedir a provisao',(
   assert.equal(child.OBS,'RAZÃO SOCIAL: - | EMISSÃO: - | PRODUTO/SERVIÇO: -');
 });
 
+test('limita observações longas de NF-e e NFS-e ao máximo de 255 caracteres do SharePoint',()=>{
+  const scheduledActions=scheduled.actions.Janela_de_coleta.actions.Documentos.actions;
+  const prefix='RAZÃO SOCIAL: FORNECEDOR TESTE SA | EMISSÃO: 31/10/2026 23:50 | PRODUTO/SERVIÇO: ';
+  for(const flowActions of [actions,scheduledActions]){
+    const create=flowActions.Garantir_provisao_retencao.actions.Criar_se_ausente_provisao_retencao.actions.Criar_provisao_retencao.inputs.parameters['parameters/body'];
+    for(const fiscalType of ['NF-e','NFS-e']){
+      for(const length of [254,255,256,317]){
+        const description='Á'.repeat(length-prefix.length);
+        const value=fields({TIPO_FISCAL:fiscalType,DESCRICAO_SERVICO:fiscalType==='NFS-e'?description:null});
+        const documentFields=fiscalType==='NF-e'?{DESCRICAO_ITENS:description}:{};
+        const outputs={Campos_finais:value,Vencimento_retencao:'2026-11-20T00:00:00-03:00',
+          Prefixo_filhos_retencao:'RETENCAO-2026-11-NOTA-',Chave_provisao_retencao:'RETENCAO-NOTA-'+value.CHAVE_ACESSO,
+          Rubrica_retencao:42,Total_retido_comprador:660};
+        const child=JSON.parse(evaluate(create,{outputs,items:{Documentos:{fields:documentFields}}}));
+        const full=prefix+description;
+        assert.equal(child.OBS,length>255?full.slice(0,254)+'…':full);
+        assert.equal(child.VALORTOTAL,'660,00');
+      }
+    }
+  }
+});
+
 test('grava valores de retencao com virgula e soma registros novos e legados sem alterar o valor',()=>{
   const inside=provision.actions;
   const shared={Campos_finais:fields({PIS_RETIDO:1347.58}),Vencimento_retencao:'2026-11-20T00:00:00-03:00',Chave_rubrica_retencao:'RETENCAO-2026-11',
