@@ -225,6 +225,60 @@ test("batidas fora das faixas preenchem lacunas cronológicas de entrada e saíd
   }
 });
 
+test("quatro batidas preservam o retorno antes de 12:30 e a saída antecipada", () => {
+  for (const [times, total, earlyReturn] of [
+    [["05:38", "11:58", "12:29", "14:02"], "07:53", true],
+    [["06:08", "12:00", "12:25", "14:02"], "07:29", true],
+    [["05:39", "11:59", "12:30", "14:02"], "07:52", false],
+  ]) {
+    const row = { Id: 71, NOME_COLABORADOR: "ANA", BATIDAS_RHID: times.map(time => `2026-11-28 ${time}`).join("; ") };
+    const table = rhid.buildDailyRhidAttendanceTable([row]);
+    const [person] = table.people;
+    assert.deepEqual(table.rows[0], ["ANA", ...times, total]);
+    assert.deepEqual(person.rawPunches, times);
+    assert.deepEqual(person.slots.exit1.rhidCandidates, [times[1]]);
+    assert.deepEqual(person.slots.entry2.rhidCandidates, [times[2]]);
+    assert.equal(person.slots.entry2.outOfRange, earlyReturn);
+    assert.equal(person.slots.exit2.outOfRange, true);
+    assert.deepEqual(person.issues, [
+      ...(earlyReturn ? [`Batida fora das faixas: ${times[2]}`] : []),
+      "Batida fora das faixas: 14:02",
+    ]);
+  }
+});
+
+test("retorno antecipado só é inferido com a jornada completa e sem batidas concorrentes", () => {
+  for (const [punches, returnTime] of [
+    ["06:08;12:00;12:25;17:00", "12:25"],
+    ["06:08;12:00;12:25", null],
+    ["07:00;11:59;12:00;17:00", null],
+    ["07:00;11:59;12:00;14:02", "14:02"],
+    ["06:08;12:00;12:25;12:25;14:02", "14:02"],
+    ["06:08;12:00;12:25;13:00;14:02", "13:00"],
+  ]) {
+    const table = buildRhidAttendanceTable([{ Id: 71, NOME_COLABORADOR: "ANA", BATIDAS_RHID: punches }]);
+    assert.equal(table.people[0].slots.entry2.effective, returnTime, punches);
+  }
+});
+
+test("ajuste administrativo incompatível com o retorno antecipado mantém a ordem anterior", () => {
+  const adjustment = { time: "12:30", reason: "Conferido" };
+  const table = buildRhidAttendanceTable([{
+    Id: 71, NOME_COLABORADOR: "ANA", BATIDAS_RHID: "06:08;12:00;12:25;14:02",
+    ADMIN_AJUSTES: { exit1: adjustment },
+  }]);
+  assert.deepEqual(table.rows[0], ["ANA", "06:08", "12:30", "14:02", "—", "06:22 (parcial)"]);
+  assert.deepEqual(table.people[0].slots.exit1.rhidCandidates, ["12:00", "12:25"]);
+  assert.equal(table.people[0].slots.exit1.adjustment, adjustment);
+});
+
+test("calendário sinaliza retorno fora da faixa até a aprovação do ajuste", () => {
+  const row = { Id: 71, NOME_COLABORADOR: "ANA", DATA_REFERENCIA: "2026-11-28", BATIDAS_RHID: "06:08;12:00;12:25;17:00" };
+  assert.deepEqual(rhid.rhidOutOfRangeCountsByDate([row], "2026-11"), { "2026-11-28": 1 });
+  const adjusted = { ...row, ADMIN_AJUSTES: { entry2: { time: "12:25", reason: "Conferido" } } };
+  assert.deepEqual(rhid.rhidOutOfRangeCountsByDate([adjusted], "2026-11"), {});
+});
+
 test("batida extra fora da faixa não substitui horário da faixa nem preenche lacuna incompatível", () => {
   for (const punches of ["07:00; 08:35; 12:00; 13:00; 17:00", "07:00; 08:35; 12:00; 17:00", "07:00; 07:10; 08:35; 12:00; 13:00; 17:00"]) {
     const table = buildRhidAttendanceTable([{ Id: 1, NOME_COLABORADOR: "ANA", BATIDAS_RHID: punches }]);
