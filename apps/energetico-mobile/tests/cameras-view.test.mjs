@@ -344,10 +344,60 @@ test('importa o visual do aparelho de origem e o exibe em outro sem armazenament
   assert.equal(imports, 2);
 });
 
+test('separa câmeras inativas, conta cada câmera física uma vez e oculta a aba quando todas voltam', async t => {
+  const timerControl = { cleared: [] };
+  let offlineCount = 0;
+  const { document } = setup(t, { timerControl, cameraList: async () => [
+    { id: 'portao', label: 'Portão', status: offlineCount === 2 ? 'offline' : 'online' },
+    { id: 'obra-1', label: 'Obra · canal 1', cameraGroup: 'obra-1', status: offlineCount ? 'offline' : 'online' },
+    { id: 'obra-2', label: 'Obra · canal 2', cameraGroup: 'obra-1', status: offlineCount ? 'offline' : 'online' },
+    { id: 'patio-1', label: 'Pátio · canal 1', cameraGroup: 'patio-1', status: 'offline' },
+    { id: 'patio-2', label: 'Pátio · canal 2', cameraGroup: 'patio-1', status: 'online' },
+    { id: 'entrada', label: 'Entrada', status: 'unknown' },
+  ] });
+  const tab = name => document.querySelector(`[data-camera-tab="${name}"]`);
+  const visibleTabs = () => [...document.querySelectorAll('[data-camera-tab]:not([hidden])')].map(node => node.textContent);
+  const visibleChannels = () => [...document.querySelectorAll('[data-camera-open]')].map(node => node.dataset.cameraOpen);
+  assert.deepEqual(visibleTabs(), ['Câmeras', 'Visuais']);
+  await flush();
+  assert.deepEqual(visibleTabs(), ['Câmeras', 'Visuais']);
+  Object.defineProperty(document, 'hidden', { value: false });
+
+  tab('visuals').click();
+  offlineCount = 2;
+  timerControl.callback();
+  await flush();
+  assert.deepEqual(visibleTabs(), ['Câmeras', 'Visuais', 'INATIVAS (2)']);
+  assert.equal(tab('visuals').getAttribute('aria-selected'), 'true');
+  tab('cameras').click();
+  assert.deepEqual(visibleChannels(), ['patio-1', 'patio-2', 'entrada']);
+
+  tab('inactive').click();
+  assert.equal(document.querySelector('[role="tabpanel"]').getAttribute('aria-labelledby'), tab('inactive').id);
+  assert.deepEqual(visibleChannels(), ['portao', 'obra-1', 'obra-2']);
+  assert.equal(document.querySelectorAll('.camera-group').length, 2);
+  document.querySelector('[data-camera-rename="portao"]').focus();
+  offlineCount = 1;
+  timerControl.callback();
+  await flush();
+  assert.deepEqual(visibleTabs(), ['Câmeras', 'Visuais', 'INATIVAS (1)']);
+  assert.deepEqual(visibleChannels(), ['obra-1', 'obra-2']);
+  assert.equal(document.activeElement, tab('inactive'));
+
+  offlineCount = 0;
+  timerControl.callback();
+  await flush();
+  assert.deepEqual(visibleTabs(), ['Câmeras', 'Visuais']);
+  assert.equal(tab('cameras').getAttribute('aria-selected'), 'true');
+  assert.equal(document.activeElement, tab('cameras'));
+  assert.deepEqual(visibleChannels(), ['portao', 'obra-1', 'obra-2', 'patio-1', 'patio-2', 'entrada']);
+});
+
 test('exibe tarja off-line e a data local da última conexão', async t => {
   const { document } = setup(t, { cameraList: async () => [{ id: 'cam-1', label: 'Obra', status: 'offline',
     lastOnlineAt: '2026-11-24T12:00:00Z' }] });
   await flush();
+  document.querySelector('[data-camera-tab="inactive"]').click();
   const ribbon = document.querySelector('[data-camera-status]');
   assert.equal(ribbon.textContent, 'OFF-LINE');
   assert.match(document.querySelector('.camera-card__last-online').textContent, /Última vez on-line:/i);
@@ -368,6 +418,7 @@ test('câmera off-line sem horário conhecido informa que ainda não há histór
   const { document } = setup(t, { cameraList: async () => [{ id: 'cam-1', label: 'Obra', status: 'offline',
     lastOnlineAt: null }] });
   await flush();
+  document.querySelector('[data-camera-tab="inactive"]').click();
   assert.equal(document.querySelector('[data-camera-status]').textContent, 'OFF-LINE');
   assert.equal(document.querySelector('.camera-card__last-online').textContent, 'Sem registro de conexão');
   assert.match(document.querySelector('[data-camera-open="cam-1"]').getAttribute('aria-label'), /Sem registro de conexão/i);
@@ -515,18 +566,27 @@ test('atualiza a lista e o visual quando vence a evidência de um canal fora da 
   let now = 120_000;
   window.Date.now = () => now;
   await flush();
+  const inactiveTab = document.querySelector('[data-camera-tab="inactive"]');
+  const cameraTab = document.querySelector('[data-camera-tab="cameras"]');
+  inactiveTab.click();
   document.querySelector('[data-camera-open="cam-2"]').click();
   document.querySelector('[data-camera-video="cam-2"]').dispatchEvent(new window.Event('playing'));
   document.querySelector('[data-camera-player-back]').click();
 
   const cardStatus = () => document.querySelector('[data-camera-open="cam-1"] [data-camera-status]').textContent;
+  assert.equal(inactiveTab.hidden, true);
+  assert.equal(cameraTab.getAttribute('aria-selected'), 'true');
   assert.equal(cardStatus(), 'Canal sem sinal');
+  assert.equal(document.activeElement.dataset.cameraOpen, 'cam-2');
   now += 60_001;
   timerControl.callback();
   await flush();
+  assert.equal(inactiveTab.textContent, 'INATIVAS (1)');
+  assert.equal(document.activeElement, cameraTab);
+  inactiveTab.click();
   assert.equal(cardStatus(), 'OFF-LINE');
-  assert.equal(document.activeElement.dataset.cameraOpen, 'cam-2');
 
+  cameraTab.click();
   document.querySelector('[data-camera-grid]').click();
   document.querySelector('[data-camera-select="cam-1"]').click();
   document.querySelector('[data-camera-select="cam-2"]').click();
@@ -704,6 +764,7 @@ test('atualiza status a cada minuto enquanto a lista está aberta e cancela ao f
   await timerControl.callback();
   await flush();
   assert.equal(reads, 2);
+  document.querySelector('[data-camera-tab="inactive"]').click();
   assert.equal(document.querySelector('[data-camera-status]').textContent, 'OFF-LINE');
   view.close();
   assert.deepEqual(timerControl.cleared, [41]);
@@ -728,7 +789,7 @@ test('mantém o foco no lápis de um visual ao atualizar o status das câmeras',
   await flush();
   assert.equal(reads, 2);
   assert.equal(document.activeElement, document.querySelector('[data-camera-visual-rename]'));
-  document.querySelector('[data-camera-tab="cameras"]').click();
+  document.querySelector('[data-camera-tab="inactive"]').click();
   assert.equal(document.querySelector('[data-camera-status]').textContent, 'OFF-LINE');
 });
 
@@ -1058,6 +1119,7 @@ test('distingue falta de capacidade e falta de acesso de câmera off-line', asyn
   assert.equal(document.querySelector('.cameras-player__status').textContent, 'Serviço ocupado');
   assert.equal(document.querySelector('.cameras-player__status').hasAttribute('data-offline'), false);
   document.querySelector('[data-camera-player-back]').click();
+  document.querySelector('[data-camera-tab="inactive"]').click();
   document.querySelector('[data-camera-open="site-2"]').click();
   await flush();
   assert.equal(document.querySelector('.cameras-player__status').textContent, 'Acesso negado');
