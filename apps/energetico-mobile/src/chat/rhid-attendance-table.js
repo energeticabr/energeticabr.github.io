@@ -108,15 +108,21 @@ function punchTimes(value) {
     .map(match => match[1].slice(0, 5).padStart(5, "0")));
 }
 
+const RHID_ENTRY2_END = 13 * 60 + 30;
+const RHID_LUNCH_MAX_MINUTES = 90;
 const RHID_SLOTS = [
   ["entry1", "Entrada 1", 5 * 60, 8 * 60], ["exit1", "Saída 1", 11 * 60, 12 * 60 + 29],
-  ["entry2", "Entrada 2", 12 * 60 + 30, 13 * 60 + 30], ["exit2", "Saída 2", 15 * 60 + 30, 23 * 60 + 59],
+  ["entry2", "Entrada 2", 12 * 60 + 30, RHID_ENTRY2_END], ["exit2", "Saída 2", 15 * 60 + 30, 23 * 60 + 59],
 ];
+
+function punchMinutes(time) {
+  return Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+}
 
 export function classifyRhidPunch(value) {
   const text = String(value ?? "").trim();
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(text)) return null;
-  const minutes = Number(text.slice(0, 2)) * 60 + Number(text.slice(3));
+  const minutes = punchMinutes(text);
   return RHID_SLOTS.find(([, , start, end]) => minutes >= start && minutes <= end)?.[0] || null;
 }
 
@@ -129,13 +135,31 @@ function assignShiftedRhidLunch(candidates, outside) {
     ...outside.filter(time => time >= '11:00' && time <= '14:30')].sort();
   if (midday.length !== 2) return recognized;
   const [departure, arrival] = midday;
-  const minutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-  const interval = minutes(arrival) - minutes(departure);
-  if (departure > '13:30' || interval < 30 || interval > 90) return recognized;
+  const interval = punchMinutes(arrival) - punchMinutes(departure);
+  if (departure > '13:30' || interval < 30 || interval > RHID_LUNCH_MAX_MINUTES) return recognized;
   candidates.exit1 = [departure];
   candidates.entry2 = [arrival];
   recognized.add(departure); recognized.add(arrival);
   return recognized;
+}
+
+function assignEarlyRhidReturn(candidates, person) {
+  const { punches, duplicates, malformed, adjustments } = person;
+  if (punches.length !== 4 || duplicates.length || malformed.length
+    || candidates.entry1.length !== 1 || candidates.exit1.length !== 2 || candidates.entry2.length) return null;
+  const [, departure, arrival, finalExit] = punches;
+  if (punchMinutes(finalExit) <= RHID_ENTRY2_END) return null;
+
+  // A complete day can corroborate a 25-minute break. Keep closer pairs
+  // under the same-period rule and retain the warning on an early return.
+  const interval = punchMinutes(arrival) - punchMinutes(departure);
+  if (interval < 25 || interval > RHID_LUNCH_MAX_MINUTES) return null;
+  const effective = RHID_SLOTS.map(([slot], index) => adjustments[slot]?.time || punches[index]);
+  if (effective[1] >= arrival || effective[2] >= finalExit
+    || effective.some((time, index) => index > 0 && time <= effective[index - 1])) return null;
+
+  candidates.entry2.push(candidates.exit1.pop());
+  return arrival;
 }
 
 // Only fill genuinely empty raw slots. Keep in-range punches/duplicates in place,
@@ -156,7 +180,7 @@ function assignOutsideRhidPunches(candidates, outside, adjustments) {
   }
   const forcedTimes = new Set(forced.map(item => item.time));
   for (const time of outside.filter(time => !forcedTimes.has(time))) {
-    const minutes = Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+    const minutes = punchMinutes(time);
     const distance = ([, , start, end]) => Math.max(start - minutes, minutes - end, 0);
     const compatible = compatibleSlots(time).sort((left, right) => distance(left) - distance(right));
     const slot = compatible[0]?.[0];
@@ -250,9 +274,12 @@ export function rhidIrregularCountsByDate(rows = [], month = "") {
 }
 
 export function rhidOutOfRangeCountsByDate(rows = [], month = "") {
-  return rhidCountsByDate(rows, month, person => person.rawPunches.some(time =>
-    !classifyRhidPunch(time) && !Object.values(person.slots).some(field =>
-      field.rhidCandidates.includes(time) && (!field.outOfRange || field.adjustment))));
+  return rhidCountsByDate(rows, month, person => {
+    const fields = Object.values(person.slots);
+    return fields.some(field => field.outOfRange && !field.adjustment)
+      || person.rawPunches.some(time => !classifyRhidPunch(time)
+        && !fields.some(field => field.rhidCandidates.includes(time)));
+  });
 }
 
 function rhidCountsByDate(rows, month, predicate) {
@@ -336,7 +363,12 @@ export function buildRhidAttendanceTable(rows = [], { includeNonRegular = false 
     }
     const shiftedLunch = assignShiftedRhidLunch(candidates, outside);
     const unclassifiedOutside = outside.filter(time => !shiftedLunch.has(time));
+    const earlyReturn = assignEarlyRhidReturn(candidates, person);
     const outsideSlots = assignOutsideRhidPunches(candidates, unclassifiedOutside, person.adjustments);
+    if (earlyReturn) {
+      outsideSlots.add("entry2");
+      unclassifiedOutside.unshift(earlyReturn);
+    }
     const issues = [];
     const slots = {};
     for (const [slot, label] of RHID_SLOTS) {
