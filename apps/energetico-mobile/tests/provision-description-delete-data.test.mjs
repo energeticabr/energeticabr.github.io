@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createProvisionDescriptionDeletion as createService} from '../../../portal/forms/provision-description-delete.js';
+import {createRegistrationGalleryData} from '../src/chat/registration-gallery-data.js';
 
 const clone = value => structuredClone(value);
 const row = (id, fields, eTag = `"v${id}"`) => ({id, eTag, fields});
@@ -84,6 +85,30 @@ const stale = error => {
   assert.ok(error.requiresPreview || /pr[eé]via|confirm/i.test(error.message));
   return true;
 };
+
+test('the registration gallery uses the confirmed cascade and keeps unrelated provisions', async () => {
+  const f = fixture();
+  const gallery = createRegistrationGalleryData({kind: 'provisionDescription', repository: f.repository});
+  const context = await gallery.previewDeletion('42');
+  assert.deepEqual(context.children.map(child => child.id), ['2', '3']);
+  assert.deepEqual(f.writes, []);
+  assert.equal((await gallery.deleteDescription(context, {confirm: true})).deleted, true);
+  assert.deepEqual(f.writes.map(write => write.id), ['2', '3', '42']);
+  assert.deepEqual([...f.records.children.keys()], ['9']);
+});
+
+test('the registration gallery preserves incomplete child-page markers during the deletion preview and confirmation', async () => {
+  const f = fixture();
+  const gallery = createRegistrationGalleryData({kind: 'provisionDescription', repository: f.repository});
+  const context = await gallery.previewDeletion('42');
+  f.hooks.page = () => ({
+    items: Object.assign([], {truncated: true}),
+    hasMore: false,
+  });
+  await assert.rejects(gallery.previewDeletion('42'), /enumeração das provisões está incompleta/);
+  await assert.rejects(gallery.deleteDescription(context, {confirm: true}), /enumeração das provisões está incompleta/);
+  assert.deepEqual(f.writes, []);
+});
 
 test('a fiscal provision description retains its invoice link during ordinary deletion', async () => {
   const f = fixture();

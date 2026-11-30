@@ -327,9 +327,15 @@ export function createRegistrationGallery({ document: doc = globalThis.document,
     resolveTrigger: (_id, trigger) => root.querySelector(`[data-asset-report-trigger="${trigger?.dataset.registrationReportRow}"]`) || trigger,
   }) : null;
   const searchableFilters = bindSearchableFilterSelects(toolbar);
+  const descriptionDeletion = kind === 'provisionDescription'
+    && typeof data.previewDeletion === 'function' && typeof data.deleteDescription === 'function' ? {
+      preview: id => data.previewDeletion(id),
+      remove: (context, options) => runMutation(() => data.deleteDescription(context, options)),
+    } : undefined;
   const recordActions = createGalleryRecordActions({
     document: doc, host: root,
-    actions: model.recordActions,
+    actions: descriptionDeletion ? ['edit', 'delete'] : model.recordActions,
+    descriptionDeletion,
     deleteConfirmedVersion: model.deleteConfirmedVersion,
     galleryTitle: model.title,
     getDeletionSummary: row => model.fields.filter(name => !model.computedFields?.[name])
