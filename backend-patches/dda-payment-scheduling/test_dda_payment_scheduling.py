@@ -1,11 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
+from subprocess import TimeoutExpired
 from tempfile import TemporaryDirectory
 from threading import Event
 import unittest
+from unittest.mock import call, patch
 
-from dda_payment_scheduling import Scheduling, handle_portal
+from dda_payment_scheduling import Scheduling, call_bank, handle_portal
 
 KEY = 'a' * 64
 BARCODE = '1' * 44
@@ -97,6 +99,33 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual(dispatch[1]['orderKey'], lookup[1]['orderKey'])
         self.assertEqual(self.call('list')['entries'][0]['date'], DATE)
         self.assertEqual([op for op, _ in self.bank.calls].count('dispatch'), 1)
+
+    def test_preflight_timeout_keeps_the_boleto_eligible_for_a_new_quote(self):
+        quote_id = self.quote()['quoteId']
+
+        def bank(operation, payload):
+            return call_bank(operation, payload) if operation == 'dispatch' else self.bank(operation, payload)
+
+        self.service.bank = bank
+        with patch('dda_payment_scheduling.subprocess.Popen') as popen:
+            process = popen.return_value.__enter__.return_value
+            process.communicate.side_effect = [
+                TimeoutExpired('pwsh', 35), ('', 'DDA_DISPATCH_PREFLIGHT_V1\n'),
+            ]
+            self.assertEqual(self.call('confirm', quoteId=quote_id)['status'], 'not_sent')
+            process.kill.assert_called_once()
+        self.assertEqual(self.call('status', itemId=12, key=KEY)['status'], 'not_sent')
+        self.assertNotEqual(self.quote()['quoteId'], quote_id)
+
+    def test_timeout_checks_drained_output_for_submission_and_supports_older_readers(self):
+        for output in ('DDA_DISPATCH_PREFLIGHT_V1\nDDA_DISPATCH_STARTED_V1\n', ''):
+            with self.subTest(output=output), patch('dda_payment_scheduling.subprocess.Popen') as popen:
+                process = popen.return_value.__enter__.return_value
+                process.communicate.side_effect = [
+                    TimeoutExpired('pwsh', 35, stderr=b'DDA_DISPATCH_PREFLIGHT_V1\n'), ('', output),
+                ]
+                self.assertEqual(call_bank('dispatch', {}), {'status': 'pending'})
+                self.assertEqual(process.communicate.call_args_list, [call('{}', timeout=35), call()])
 
     def test_concurrent_confirmation_claims_the_boleto_once(self):
         self.bank.release = Event()

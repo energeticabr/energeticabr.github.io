@@ -114,6 +114,10 @@ function Get-ReceiptState($Response) {
 }
 
 try {
+    if ($Operation -eq 'dispatch') {
+        [Console]::Error.WriteLine('DDA_DISPATCH_PREFLIGHT_V1')
+        [Console]::Error.Flush()
+    }
     . (Join-Path $collector 'DdaPlatform.ps1')
     . (Join-Path $collector 'DdaBankHttp.ps1')
     $inputData = [Console]::In.ReadToEnd() | ConvertFrom-Json -AsHashtable
@@ -191,6 +195,8 @@ try {
             $data.date = $inputData.date
             $data.debtorAccount = @{issuer=[int]$payments.cooperative; number=[long]$account; accountType=0; personType=1}
             $headers['x-idempotency-key'] = $orderKey
+            [Console]::Error.WriteLine('DDA_DISPATCH_STARTED_V1')
+            [Console]::Error.Flush()
             $submitted = $true
             Get-ReceiptState (Invoke-Bank POST "/boletos/pagamentos/$barcode" $headers $data)
         }
