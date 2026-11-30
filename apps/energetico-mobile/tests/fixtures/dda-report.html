@@ -109,7 +109,8 @@ if(priorityMode){
    clusterFits:cluster.scrollWidth<=cluster.clientWidth+1,
    buttonFits:priority().offsetWidth<=priority().parentElement.clientWidth,
    clusterBackground:getComputedStyle(cluster).backgroundColor,
-   backgrounds:[...new Set([line,...line.cells].map(cell=>getComputedStyle(cell).backgroundColor))],
+   backgrounds:[...new Set([line,...line.cells].filter(cell=>!cell.matches('.ddr-money')).map(cell=>getComputedStyle(cell).backgroundColor))],
+   amountBackground:getComputedStyle(line.querySelector('.ddr-money')).backgroundColor,
    otherBackground:getComputedStyle(document.querySelector('[data-dda-id="1"]')).backgroundColor,
   });
  }
