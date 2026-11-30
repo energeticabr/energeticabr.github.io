@@ -115,15 +115,16 @@ import json, sys
 sys.stdin.readline()
 print(json.dumps({'status': 'quoted', 'canConfirm': True}), flush=True)
 sys.stdin.readline()
-print('DDA_DISPATCH_PREFLIGHT_V1', flush=True)
-if sys.argv[1] == 'True':
+if sys.argv[1] in ('preflight', 'submitted'):
+    print('DDA_DISPATCH_PREFLIGHT_V1', flush=True)
+if sys.argv[1] == 'submitted':
     print('DDA_DISPATCH_STARTED_V1', flush=True)
 """
-        for sent, status in ((False, 'not_sent'), (True, 'pending')):
-            with self.subTest(sent=sent):
+        for stage, status in (('idle', 'not_sent'), ('preflight', 'not_sent'), ('submitted', 'pending')):
+            with self.subTest(stage=stage):
                 sessions = dda_payment_scheduling.BankSessions()
                 with patch.object(dda_payment_scheduling, 'bank_command',
-                                  return_value=[sys.executable, '-c', worker, str(sent)]) as command:
+                                  return_value=[sys.executable, '-c', worker, stage]) as command:
                     quote = sessions('quote', {})
                     self.assertEqual(sessions('dispatch', {'bankSession': quote['bankSession']}), {'status': status})
                     self.assertEqual(command.call_count, 1)

@@ -72,6 +72,7 @@ class BankQuoteSession:
             stderr=subprocess.DEVNULL, text=True, encoding='utf-8',
         )
         self.output = Queue()
+        self.drained = False
         self.reader = Thread(target=self.read_output, daemon=True)
         self.reader.start()
 
@@ -79,23 +80,24 @@ class BankQuoteSession:
         try:
             for line in self.process.stdout:
                 self.output.put(line.rstrip('\r\n'))
+            self.drained = True
+        except (OSError, ValueError):
+            pass
         finally:
             self.output.put(None)
 
     def close(self):
-        if self.process.stdin.closed:
-            return not self.reader.is_alive()
-        with suppress(OSError):
-            self.process.kill()
-        with suppress(subprocess.TimeoutExpired):
-            self.process.wait(timeout=2)
-        self.reader.join(timeout=2)
-        with suppress(OSError):
-            self.process.stdin.close()
-        if not self.reader.is_alive():
-            self.process.stdout.close()
-            return True
-        return False
+        if not self.process.stdin.closed:
+            with suppress(OSError):
+                self.process.kill()
+            with suppress(subprocess.TimeoutExpired):
+                self.process.wait(timeout=2)
+            self.reader.join(timeout=2)
+            with suppress(OSError):
+                self.process.stdin.close()
+            if not self.reader.is_alive():
+                self.process.stdout.close()
+        return self.process.poll() is not None and not self.reader.is_alive() and self.drained
 
     def request(self, operation, payload):
         deadline = time.monotonic() + BANK_TIMEOUT
@@ -120,8 +122,7 @@ class BankQuoteSession:
             while stopped and not self.output.empty():
                 markers.add(self.output.get_nowait())
             if operation == 'dispatch':
-                return {'status': 'not_sent' if stopped and PREFLIGHT_MARKER in markers
-                        and SUBMISSION_MARKER not in markers else 'pending'}
+                return {'status': 'not_sent' if stopped and SUBMISSION_MARKER not in markers else 'pending'}
             raise RuntimeError(BANK_READ_ERROR) from None
 
 
