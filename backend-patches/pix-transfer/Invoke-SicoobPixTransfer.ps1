@@ -69,13 +69,23 @@ function Get-TransferResult {
         if ($response.StatusCode -eq 404) { return @{status='invalid'} }
         if ($response.StatusCode -ne 200) { return @{status='temporary'} }
         $bank = Get-JsonBody $response
+        $document = [string]$bank.proprietario.identificador
+        # Sicoob may mask the CPF. A CPF key identifies the full document only when
+        # the bank echoes that exact key and the visible digits agree.
+        if ($bank.proprietario.identificador -is [string] -and $document -cmatch '\A\*{3}[0-9]{5}\*{3}\z' -and
+            $bank.tipo -is [string] -and $bank.tipo.Equals('CPF', [StringComparison]::Ordinal) -and
+            $key -cmatch '\A[0-9]{11}\z' -and $bank.chave -is [string] -and
+            $bank.chave.Equals($key, [StringComparison]::Ordinal) -and
+            $document.Substring(3, 5) -ceq $key.Substring(3, 5)) {
+            $document = $key
+        }
         if ($bank.endToEndId -cnotmatch '^E[0-9]{20}[a-zA-Z0-9]{11}$' -or
             [string]::IsNullOrWhiteSpace($bank.proprietario.nome) -or
-            $bank.proprietario.identificador -notmatch '^(?:[0-9]{11}|[0-9A-Z]{12}[0-9]{2})$') {
+            $document -notmatch '^(?:[0-9]{11}|[0-9A-Z]{12}[0-9]{2})$') {
             return @{status='temporary'}
         }
         return @{status='review'; endToEndId=$bank.endToEndId; beneficiary=$bank.proprietario.nome;
-            document=[string]$bank.proprietario.identificador; configuration=$configuration}
+            document=$document; configuration=$configuration}
     }
     $endToEnd = [string]$inputData.endToEndId
     if ($inputData.configuration -cne $configuration -or $endToEnd -cnotmatch '^E[0-9]{20}[a-zA-Z0-9]{11}$' -or
