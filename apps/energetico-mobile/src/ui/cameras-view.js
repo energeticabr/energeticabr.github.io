@@ -1616,6 +1616,7 @@ export function createCamerasView(documentRef) {
         const currentIds = new Set(playerChannels.map(channel => channel.id));
         const capacity = GRID_LIMIT - currentIds.size;
         const available = channels.filter(channel => !currentIds.has(channel.id));
+        saveCurrentThumbnails();
         const picker = make('dialog', 'camera-name-editor');
         picker.dataset.cameraPlayerPicker = '';
         picker.setAttribute('aria-labelledby', 'camera-player-picker-title');
@@ -1630,7 +1631,18 @@ export function createCamerasView(documentRef) {
           const input = documentRef.createElement('input');
           input.type = 'checkbox';
           input.value = channel.id;
-          label.append(input, channelDisplayName(channel));
+          const frame = make('span', 'cameras-player__picker-frame');
+          const image = thumbnails.get(channel.id);
+          if (image) {
+            const img = documentRef.createElement('img');
+            img.src = image;
+            img.alt = '';
+            frame.append(img);
+          } else {
+            frame.textContent = 'Sem imagem disponível';
+          }
+          const name = make('span', 'cameras-player__picker-name', channelDisplayName(channel));
+          label.append(input, frame, name);
           options.append(label);
           return { input, channel };
         });
