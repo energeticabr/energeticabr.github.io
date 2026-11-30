@@ -59,4 +59,47 @@ $Operation = 'lookup'
 $reply = @{StatusCode=404; Content='{}'}
 Assert ((Get-TransferResult).status -ceq 'pending') 'Lookup 404 does not prove a payment was never sent.'
 Assert ($calls[-1].method -ceq 'GET' -and $calls[-1].uri.EndsWith('/' + $inputData.endToEndId)) 'Recovery must only look up the original ID.'
+
+$Operation = 'quote'
+$inputData.pixKey = '52998224725'
+$recipient = @{
+    endToEndId=$inputData.endToEndId; chave=$inputData.pixKey; tipo='CPF'
+    proprietario=@{nome='Pessoa Exemplo'; identificador='***98224***'}
+}
+$reply = @{StatusCode=200; Content=($recipient | ConvertTo-Json -Depth 4)}
+$calls.Clear()
+$result = Get-TransferResult
+Assert ($result.status -ceq 'review' -and $result.document -ceq $inputData.pixKey) 'A masked CPF must resolve to the exact CPF key returned by the bank.'
+Assert ($calls.Count -eq 1 -and $calls[0].uri.EndsWith('/pagamentos')) 'The recipient review must only request the quote.'
+
+$recipient.chave = @('other-key', $inputData.pixKey)
+$reply.Content = $recipient | ConvertTo-Json -Depth 4
+Assert ((Get-TransferResult).status -ceq 'temporary') 'An array is not an exact bank key.'
+$recipient.chave = $inputData.pixKey + [char]0x200B
+$reply.Content = $recipient | ConvertTo-Json -Depth 4
+Assert ((Get-TransferResult).status -ceq 'temporary') 'A bank key with an additional invisible character must not match.'
+$recipient.chave = $inputData.pixKey
+$recipient.tipo = @('TELEFONE', 'CPF')
+$reply.Content = $recipient | ConvertTo-Json -Depth 4
+Assert ((Get-TransferResult).status -ceq 'temporary') 'An array is not a CPF key type.'
+$recipient.tipo = 'CPF'
+$recipient.proprietario.identificador = @('***98224***')
+$reply.Content = $recipient | ConvertTo-Json -Depth 4
+Assert ((Get-TransferResult).status -ceq 'temporary') 'An array is not a masked CPF.'
+$recipient.proprietario.identificador = '***98224***'
+
+$recipient.chave = '12398224000'
+$reply.Content = $recipient | ConvertTo-Json -Depth 4
+Assert ((Get-TransferResult).status -ceq 'temporary') 'A different bank key with the same visible digits cannot be used.'
+$recipient.chave = $inputData.pixKey
+$recipient.proprietario.identificador = '***98225***'
+$reply.Content = $recipient | ConvertTo-Json -Depth 4
+Assert ((Get-TransferResult).status -ceq 'temporary') 'Conflicting visible CPF digits cannot be accepted.'
+$recipient.proprietario.identificador = '***98224***'
+$recipient.tipo = 'TELEFONE'
+$reply.Content = $recipient | ConvertTo-Json -Depth 4
+Assert ((Get-TransferResult).status -ceq 'temporary') 'A phone key cannot be used as the full CPF.'
+$recipient.proprietario.identificador = '12345678000199'
+$reply.Content = $recipient | ConvertTo-Json -Depth 4
+Assert ((Get-TransferResult).document -ceq '12345678000199') 'A complete document continues to come from the bank.'
 'Pix protocol checks passed.'
