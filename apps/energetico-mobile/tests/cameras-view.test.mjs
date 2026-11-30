@@ -1433,6 +1433,69 @@ test('a grade reconecta uma transmissão interrompida sem reabrir os demais cana
   assert.equal(timers.size, 0);
 });
 
+for (const savedView of [false, true]) {
+  test(`recupera sem fechar ${savedView ? 'o visual salvo' : 'a câmera individual'} quando a reconexão não produz o primeiro quadro`, async t => {
+    const cameraIds = ['site-1', 'site-2'];
+    const { document, grids, starts } = setup(t, { useGrid: savedView, accountKey: 'conta',
+      visualService: { listVisuals: async () => [{ id: 'visual-1', name: 'Visual 1', cameraIds }] },
+    });
+    await flush();
+    if (savedView) {
+      document.querySelector('[data-camera-tab="visuals"]').click();
+      await flush();
+      document.querySelector('[data-camera-visual-open]').click();
+    } else document.querySelector('[data-camera-open="site-1"]').click();
+    await flush();
+    const [affected, healthy] = document.querySelectorAll('video');
+    const window = document.defaultView;
+    const emit = (video, event) => video.dispatchEvent(new window.Event(event));
+    emit(affected, 'playing');
+    if (healthy) emit(healthy, 'playing');
+    const timers = new Map();
+    let timerId = 0;
+    window.setTimeout = (callback, delay) => { timers.set(++timerId, { callback, delay }); return timerId; };
+    window.clearTimeout = id => timers.delete(id);
+    const elapse = delay => {
+      const entry = [...timers].find(([, timer]) => timer.delay === delay);
+      assert.ok(entry, `esperava uma tentativa programada para ${delay} ms`);
+      const [id, timer] = entry;
+      timers.delete(id);
+      timer.callback();
+    };
+    Object.defineProperty(affected, 'error', { value: { code: 2 } });
+    emit(affected, 'error');
+    await flush();
+    const silentAttempt = starts.at(-1);
+    const notice = affected.parentElement.querySelector('.cameras-player__status');
+    if (savedView) emit(affected, 'waiting');
+    const unavailableDeadline = [...timers].find(([, { delay }]) => delay === 45_000)?.[0];
+    assert.equal(notice.textContent, 'Reconectando…');
+    elapse(20_000);
+    elapse(4_000);
+    await flush();
+    assert.equal(silentAttempt.signal.aborted, true);
+    assert.equal(starts.filter(({ id }) => id === 'site-1').length, 3);
+    if (savedView) {
+      assert.deepEqual(grids.map(({ ids }) => ids), [cameraIds, ['site-1'], ['site-1']]);
+      assert.equal(starts.find(({ id }) => id === 'site-2').signal.aborted, false);
+      assert.equal(healthy.parentElement.querySelector('.cameras-player__tile-live').hidden, false);
+      assert.equal(document.querySelector('.cameras-player__title').textContent, 'Visual 1');
+      assert.ok(timers.has(unavailableDeadline), 'uma nova playlist silenciosa não reinicia o prazo de indisponibilidade');
+      elapse(45_000);
+      assert.equal(notice.textContent, 'Sem vídeo');
+      elapse(20_000);
+      elapse([...timers.values()].find(({ delay }) => delay >= 30_000 && delay < 35_000).delay);
+      await flush();
+      assert.equal(notice.textContent, 'Sem vídeo');
+      assert.equal(starts.filter(({ id }) => id === 'site-1').length, 4);
+    }
+    emit(affected, 'playing');
+    assert.equal(notice.textContent, '');
+    assert.equal(document.querySelector('video'), affected);
+    assert.equal(timers.size, 0);
+  });
+}
+
 test('renova a transmissão em exibição sem reabrir o vídeo e interrompe a renovação ao sair', async t => {
   const timerControl = { cleared: [] };
   const renewals = [];
@@ -1491,16 +1554,22 @@ test('reabre apenas a playlist perdida assim que o serviço confirma o 404', asy
   const [stalled, healthy] = document.querySelectorAll('video');
   const window = document.defaultView;
   for (const video of [stalled, healthy]) video.dispatchEvent(new window.Event('playing'));
-  let timeout;
-  window.setTimeout = (callback, delay) => { timeout = { callback, delay }; return 1; };
-  window.clearTimeout = () => { timeout = null; };
+  const timeouts = new Map();
+  let nextTimeout = 0;
+  window.setTimeout = (callback, delay) => { timeouts.set(++nextTimeout, { callback, delay }); return nextTimeout; };
+  window.clearTimeout = id => timeouts.delete(id);
   stalled.dispatchEvent(new window.Event('waiting'));
-  assert.equal(timeout.delay, 2000);
+  const [[id, timeout]] = timeouts;
+  assert.equal(timeout.delay, 2_000);
+  timeouts.delete(id);
   timeout.callback();
   await flush();
   assert.deepEqual(grids.map(grid => grid.ids), [['site-1', 'site-2'], ['site-1']]);
   assert.equal(starts.find(item => item.id === 'site-2').signal.aborted, false);
-  assert.equal(timeout.delay, 45_000, 'a nova playlist tem seu próprio prazo para exibir vídeo');
+  assert.deepEqual([...timeouts.values()].map(({ delay }) => delay).sort(), [20_000, 45_000],
+    'a nova playlist ganha um prazo de recuperação e outro para sinalizar a indisponibilidade');
+  stalled.dispatchEvent(new window.Event('playing'));
+  assert.equal(timeouts.size, 0);
 });
 
 test('a troca de codec envia a playlist antiga somente para a câmera afetada', async t => {

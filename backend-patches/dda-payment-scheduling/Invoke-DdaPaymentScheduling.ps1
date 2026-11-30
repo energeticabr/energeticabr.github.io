@@ -15,6 +15,7 @@ $bankSession = $null
 $quotedHeaders = $null
 $quotedConfiguration = $null
 $dispatchStarted = $false
+$paymentRatePath = '/var/lib/energetica-whatsapp/dda-payment-scheduling/bank-rate.bin'
 
 function Get-ScopeHeaders($Client, [string]$Scope) {
     $response = Invoke-DdaBankRequest {
@@ -42,6 +43,56 @@ function Write-DispatchMarker([string]$Marker) {
     $stream.Flush()
 }
 
+function Invoke-LimitedBankWebRequest([hashtable]$Options) {
+    # Cobrança Bancária Pagamentos allows two requests per second across its operations.
+    $wait = [Diagnostics.Stopwatch]::StartNew()
+    $lock = $null
+    while (-not $lock) {
+        try {
+            $lock = [IO.File]::Open($paymentRatePath, 'OpenOrCreate', 'ReadWrite', 'None')
+        } catch [IO.IOException] {
+            if ($wait.ElapsedMilliseconds -ge 10000) { throw 'DDA_RATE_LIMITED' }
+            Start-Sleep -Milliseconds 100
+        }
+    }
+    try {
+        $bytes = [byte[]]::new(8)
+        if ($lock.Read($bytes, 0, $bytes.Length) -eq $bytes.Length) {
+            $remaining = [BitConverter]::ToInt64($bytes) - [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            if ($remaining -gt (10000 - $wait.ElapsedMilliseconds)) { throw 'DDA_RATE_LIMITED' }
+            if ($remaining -gt 0) { Start-Sleep -Milliseconds ([int]$remaining) }
+        }
+        $reservedUntil = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 600
+        $lock.Position = 0
+        $lock.Write([BitConverter]::GetBytes([long]$reservedUntil), 0, 8)
+        $lock.Flush()
+        $response = $null
+        try {
+            if ($Options.Method -eq 'POST') {
+                $script:dispatchStarted = $true
+                Write-DispatchMarker 'DDA_DISPATCH_STARTED_V1'
+            }
+            $response = Invoke-WebRequest @Options
+            return $response
+        } finally {
+            $finished = [DateTimeOffset]::UtcNow
+            $next = $finished.ToUnixTimeMilliseconds() + 600
+            [System.Net.Http.Headers.RetryConditionHeaderValue]$retryAfter = $null
+            if ($response.StatusCode -eq 429 -and $response.Headers -and
+                [System.Net.Http.Headers.RetryConditionHeaderValue]::TryParse(
+                    [string](@($response.Headers['Retry-After']) -join ''), [ref]$retryAfter)) {
+                $retryAt = if ($null -ne $retryAfter.Delta) { $finished.Add($retryAfter.Delta) } else { $retryAfter.Date }
+                $next = [Math]::Max($next, $retryAt.ToUnixTimeMilliseconds())
+            }
+            $lock.Position = 0
+            $lock.Write([BitConverter]::GetBytes([long]$next), 0, 8)
+            $lock.Flush()
+        }
+    } finally {
+        $lock.Dispose()
+    }
+}
+
 function Invoke-Bank([string]$Method, [string]$Path, [hashtable]$Headers, [hashtable]$Payment) {
     $options = @{Method=$Method; Uri=$api + $Path; Headers=$Headers; WebSession=$script:bankSession;
         TimeoutSec=8; MaximumRedirection=0; SkipHttpErrorCheck=$true}
@@ -50,8 +101,8 @@ function Invoke-Bank([string]$Method, [string]$Path, [hashtable]$Headers, [hasht
         $options.Body = $Payment | ConvertTo-Json -Depth 5 -Compress
     }
     # A connection failure after submission leaves the result uncertain.
-    if ($Method -eq 'POST') { return Invoke-WebRequest @options }
-    $response = Invoke-DdaBankRequest { Invoke-WebRequest @options }
+    if ($Method -eq 'POST') { return Invoke-LimitedBankWebRequest $options }
+    $response = Invoke-DdaBankRequest { Invoke-LimitedBankWebRequest $options }
     # Renew credentials for reads only. A payment POST must be sent at most once.
     for ($attempt = 1; $Method -eq 'GET' -and $response.StatusCode -eq 401 -and $attempt -le 3; $attempt++) {
         $scope = if ($usingPaymentClient -and $Operation -ne 'lookup') {
@@ -63,13 +114,14 @@ function Invoke-Bank([string]$Method, [string]$Path, [hashtable]$Headers, [hasht
         Reset-SchedulingBankSession
         $options.WebSession = $script:bankSession
         $Headers.Authorization = $renewed.Authorization
-        $response = Invoke-DdaBankRequest { Invoke-WebRequest @options }
+        $response = Invoke-DdaBankRequest { Invoke-LimitedBankWebRequest $options }
     }
     return $response
 }
 
 function Get-BankRows($Response) {
     if ($Response.StatusCode -eq 204) { return }
+    if ($Response.StatusCode -eq 429) { throw 'DDA_RATE_LIMITED' }
     if ($Response.StatusCode -ne 200) { throw 'DDA_READ_FAILED' }
     $result = $Response.Content | ConvertFrom-Json -AsHashtable -NoEnumerate
     if ($result -is [System.Collections.IDictionary]) {
@@ -95,6 +147,7 @@ function Get-AmountCents($Value) {
 
 function Get-BankBoletoQuote {
     $response = Invoke-Bank GET "/boletos/${barcode}?numeroConta=$account&dataPagamento=$($inputData.date)" $headers
+    if ($response.StatusCode -eq 429) { throw 'DDA_RATE_LIMITED' }
     if ($response.StatusCode -in 400,404,406) { return }
     if ($response.StatusCode -ne 200) { throw 'DDA_QUOTE_FAILED' }
     $bank = ($response.Content | ConvertFrom-Json -AsHashtable).resultado
@@ -145,6 +198,9 @@ function Get-BankOrderOutcome($Response) {
         $result = @{status='scheduled'; bankAcknowledged=$true}
     } elseif ($Operation -eq 'dispatch' -and $httpStatus -eq 401 -and
         [string]$body.httpCode -ceq '401' -and $body.moreInformation -ceq 'Invalid client id or secret.') {
+        $result = @{status='not_sent'}
+    } elseif ($Operation -eq 'dispatch' -and $httpStatus -eq 429 -and
+        [string]$body.httpCode -ceq '429' -and $body.moreInformation -ceq 'Assembly Rate Limit exceeded') {
         $result = @{status='not_sent'}
     } else {
         try { $result = Get-ReceiptState $Response } catch { $result = @{status='pending'} }
@@ -254,8 +310,6 @@ function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
                 $data.date = $inputData.date
                 $data.debtorAccount = @{issuer=[int]$payments.cooperative; number=[long]$account; accountType=0; personType=1}
                 $headers['x-idempotency-key'] = $orderKey
-                $script:dispatchStarted = $true
-                Write-DispatchMarker 'DDA_DISPATCH_STARTED_V1'
                 Get-BankOrderOutcome (Invoke-Bank POST "/boletos/pagamentos/$barcode" $headers $data)
             }
         }
@@ -263,6 +317,7 @@ function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
     } catch {
         if ($Operation -eq 'dispatch' -and -not $script:dispatchStarted) { return @{status='not_sent'} }
         if ($Operation -ne 'quote') { return @{status='pending'} }
+        if ($_.Exception.Message -ceq 'DDA_RATE_LIMITED') { return @{status='rate_limited'} }
         throw
     }
 }
