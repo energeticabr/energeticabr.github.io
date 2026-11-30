@@ -22,14 +22,17 @@ test("workflow mantém validação gratuita antes da distribuição TestFlight",
   for (const id of ['native-share-tests', 'ios-simulator', 'review-screenshots']) {
     const nativeJob = workflow.match(new RegExp(`\\n  ${id}:\\n([\\s\\S]*?)(?=\\n  [\\w-]+:\\n|$)`))?.[1] || '';
     const selector = nativeJob.match(/^    runs-on: \$\{\{ (.*) \}\}$/m)?.[1];
-    assert.ok(selector, `${id} must preserve ARM by default and allow a manual Intel fallback`);
-    for (const [event_name, inputs, expected] of [
-      ['push', {}, 'macos-26'], ['pull_request', {}, 'macos-26'],
-      ['workflow_dispatch', {}, 'macos-26'],
-      ['workflow_dispatch', { use_intel_runner: false }, 'macos-26'],
-      ['workflow_dispatch', { use_intel_runner: true }, 'macos-26-intel'],
+    assert.ok(selector, `${id} must support both macOS runner types`);
+    const mainRunner = id === 'review-screenshots' ? 'macos-26' : 'macos-26-intel';
+    for (const [event_name, ref, inputs, expected] of [
+      ['push', 'refs/heads/main', {}, mainRunner],
+      ['push', 'refs/heads/feat/energetico-ios-chat', {}, 'macos-26'],
+      ['pull_request', 'refs/pull/185/merge', {}, 'macos-26'],
+      ['workflow_dispatch', 'refs/heads/main', {}, 'macos-26'],
+      ['workflow_dispatch', 'refs/heads/main', { use_intel_runner: false }, 'macos-26'],
+      ['workflow_dispatch', 'refs/heads/main', { use_intel_runner: true }, 'macos-26-intel'],
     ]) {
-      assert.equal(runInNewContext(selector, { github: { event_name }, inputs }, { timeout: 100 }), expected, `${id} ${event_name}`);
+      assert.equal(runInNewContext(selector, { github: { event_name, ref }, inputs }, { timeout: 100 }), expected, `${id} ${event_name} ${ref}`);
     }
   }
   assert.match(workflow, /CODE_SIGNING_ALLOWED=NO/);
