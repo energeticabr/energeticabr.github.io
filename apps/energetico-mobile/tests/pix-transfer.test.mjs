@@ -55,6 +55,7 @@ test('Pix confere beneficiário e só envia após confirmação explícita, mesm
   dialog.querySelector('[type="submit"]').click();
   await settled();
   assert.match(dialog.textContent, /Comércio Exemplo/);
+  assert.equal(dialog.ownerDocument.activeElement, dialog.querySelector('[data-pix-details]'));
   assert.deepEqual(calls[1], ['quote', { pixKey: 'exemplo@example.test', amountCents: 1599 }]);
   assert.equal(calls.length, 2);
   const confirm = dialog.querySelector('[data-pix-confirm]');

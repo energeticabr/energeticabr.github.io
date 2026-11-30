@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import stat
 import subprocess
 import sys
@@ -47,12 +48,21 @@ def prepare_state(operator):
     allowed = json.loads(old_access.read_text(encoding='utf-8'))['emails']
     if operator not in {str(value).strip().casefold() for value in allowed}:
         raise RuntimeError('Operator is not registered with the production portal')
+    # The existing shortcut store records Graph-verified users from authenticated sessions.
+    shortcut_store = Path('/var/lib/energetica-whatsapp/state/portal-shortcut-tokens.json')
+    sessions = json.loads(shortcut_store.read_text(encoding='utf-8'))['tokens']
+    operator_ids = {str(profile.get('oid') or '').strip().casefold()
+                    for profile in sessions.values()
+                    if str(profile.get('userPrincipalName') or profile.get('email') or '').strip().casefold() == operator}
+    if len(operator_ids) != 1 or not re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', next(iter(operator_ids))):
+        raise RuntimeError('The operator must have one verified Microsoft object ID')
     service = pwd.getpwnam('energetica-whatsapp')
     if STATE.is_symlink() or (STATE.exists() and (not STATE.is_dir()
             or STATE.stat().st_uid != service.pw_uid or stat.S_IMODE(STATE.stat().st_mode) != 0o700)):
         raise RuntimeError('Unexpected Pix state ownership or permissions')
     if ACCESS.is_symlink() or ACCESS.exists():
         raise RuntimeError('Unexpected existing Pix authorization')
+    return next(iter(operator_ids))
 
 
 def install(options):
@@ -77,8 +87,8 @@ def install(options):
             for name, value in release.items():
                 changes[root / name] = (None, value, attributes, 0o644)
             changes[bridge] = (source, patch(source), attributes, stat.S_IMODE(attributes.st_mode))
-        prepare_state(operator)
-        changes[ACCESS] = (None, json.dumps({'emails': [operator]}).encode() + b'\n', ACCESS.parent.stat(), 0o640)
+        operator_id = prepare_state(operator)
+        changes[ACCESS] = (None, json.dumps({'objectIds': [operator_id]}).encode() + b'\n', ACCESS.parent.stat(), 0o640)
         for target, (before, _, _, _) in changes.items():
             if before is None and (target.is_symlink() or target.exists()):
                 raise RuntimeError(f'Unexpected existing file at {target}')

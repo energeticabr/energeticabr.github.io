@@ -46,15 +46,15 @@ function Read-PixState($Response) {
         $bank.destino.cpfCnpj -cne $inputData.document -or $bank.origem.cpfCnpj -cne $company.cnpj -or
         [string]$bank.origem.conta -notmatch '^[0-9]{1,20}$' -or
         ([string]$bank.origem.conta).TrimStart('0') -cne $account.TrimStart('0') -or
-        [string]$bank.origem.agencia -notmatch '^[0-9]{1,4}$' -or
-        ([string]$bank.origem.agencia).TrimStart('0') -cne ([string]$paymentApp.cooperative).TrimStart('0') -or
-        [string]$bank.origem.ispb -cne $paymentApp.ispb) { return @{status='pending'} }
+        ($bank.origem.agencia -and ([string]$bank.origem.agencia).TrimStart('0') -cne ([string]$paymentApp.cooperative).TrimStart('0')) -or
+        ($bank.origem.ispb -and [string]$bank.origem.ispb -cne $paymentApp.ispb)) { return @{status='pending'} }
     $culture = [Globalization.CultureInfo]::InvariantCulture
     $amount = [decimal]::Parse([Convert]::ToString($bank.valor, $culture), [Globalization.NumberStyles]::AllowDecimalPoint, $culture)
     if ($amount * 100 -ne $inputData.amountCents) { return @{status='pending'} }
     $status = switch -CaseSensitive ($bank.estado) {
         'FINALIZADO' { 'paid' }
         'REJEITADO' { 'rejected' }
+        'NÃO_REALIZADO' { 'rejected' }
         default { 'pending' }
     }
     return @{status=$status; endToEndId=$bank.endToEndId}
@@ -66,7 +66,7 @@ function Get-TransferResult {
         $key = [string]$inputData.pixKey
         if ($key -notmatch '^[^\s\p{Cc}]{3,77}$') { return @{status='invalid'} }
         $response = Invoke-PixRequest POST '/pagamentos' @{chave=$key}
-        if ($response.StatusCode -in 400,404) { return @{status='invalid'} }
+        if ($response.StatusCode -eq 404) { return @{status='invalid'} }
         if ($response.StatusCode -ne 200) { return @{status='temporary'} }
         $bank = Get-JsonBody $response
         if ($bank.endToEndId -cnotmatch '^E[0-9]{20}[a-zA-Z0-9]{11}$' -or

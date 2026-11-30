@@ -13,6 +13,7 @@ ACCESS = Path('/etc/energetica-whatsapp/pix-transfer-access.json')
 BANK_SCRIPT = Path(__file__).with_name('Invoke-SicoobPixTransfer.ps1')
 END_TO_END = re.compile(r'E[0-9]{20}[a-zA-Z0-9]{11}')
 TRANSFER_ID = re.compile(r'[a-f0-9]{32}')
+OBJECT_ID = re.compile(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}')
 TERMINAL = ('paid', 'rejected', 'not_sent')
 OPERATIONS = {
     'pix_transfer_list': frozenset(('action',)),
@@ -171,13 +172,13 @@ class TransferService:
 
 def authorized_owner(identity):
     try:
-        operators = json.loads(ACCESS.read_text(encoding='utf-8'))['emails']
+        operators = json.loads(ACCESS.read_text(encoding='utf-8'))['objectIds']
     except (FileNotFoundError, KeyError, ValueError):
         return None
-    email = str(identity.get('email') or identity.get('preferred_username') or '').strip().casefold()
-    if (identity.get('oid') and email and isinstance(operators, list)
-            and email in {item.strip().casefold() for item in operators if isinstance(item, str)}):
-        return str(identity['oid'])
+    # The portal authenticates this ID with Microsoft Graph /me before routing the request.
+    oid = str(identity.get('oid') or '').strip().casefold()
+    if OBJECT_ID.fullmatch(oid) and isinstance(operators, list) and oid in operators:
+        return oid
     return None
 
 

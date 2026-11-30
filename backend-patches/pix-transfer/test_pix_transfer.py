@@ -1,9 +1,11 @@
+import json
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from pix_transfer import TransferService, handle_portal
+from pix_transfer import TransferService, authorized_owner, handle_portal
 
 ID = 'E00000000202611301200ABCDEFGHIJK'
 ACCOUNT = 'test-config'
@@ -120,6 +122,16 @@ class PixTransferTest(unittest.TestCase):
         self.assertEqual(self.service.confirm('operator', first['id'])['status'], 'paid')
         self.assertEqual(self.service.confirm('other', duplicate['id'])['status'], 'duplicate_pending')
         self.assertEqual([name for name, _ in self.bank.calls].count('dispatch'), 1)
+
+
+    def test_reassigned_email_does_not_inherit_pix_permission(self):
+        oid = '5ab86061-73f8-4a3e-8025-8019b193119f'
+        path = self.service.path.with_name('access.json')
+        path.write_text(json.dumps({'objectIds': [oid]}), encoding='utf-8')
+        with patch('pix_transfer.ACCESS', path):
+            self.assertIsNone(authorized_owner({'oid': '5ab86061-73f8-4a3e-8025-8019b193119a',
+                                                'email': 'operador@example.test'}))
+            self.assertEqual(authorized_owner({'oid': oid, 'email': 'alterado@example.test'}), oid)
 
     def test_unauthorized_identity_cannot_initiate_bank_lookup(self):
         result = handle_portal({'oid': 'other'}, {'action': 'pix_transfer_quote',

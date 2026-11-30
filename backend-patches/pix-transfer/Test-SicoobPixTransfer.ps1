@@ -34,6 +34,14 @@ Assert ($calls.Count -eq 1 -and $calls[0].uri.EndsWith('/confirmacao') -and $cal
 Assert ($sent.origem.conta -ceq $account -and $sent.origem.agencia -ceq '1234' -and $sent.destino.cpfCnpj -ceq $inputData.document) 'Unexpected source or beneficiary.'
 Assert ($sent.valor -ceq '15,99' -and $sent.meioIniciacao -ceq 'CHAVE' -and !$sent.repeticao -and !$sent.Contains('dataAgendamento')) 'Expected one immediate Pix for the reviewed amount.'
 Assert ($result.status -ceq 'paid') 'A matching final receipt must be recognized.'
+$receipt.origem.Remove('agencia')
+$receipt.origem.Remove('ispb')
+$reply.Content = $receipt | ConvertTo-Json -Depth 4
+Assert ((Read-PixState $reply).status -ceq 'paid') 'Matching source and account are sufficient when optional fields are absent.'
+$receipt.estado = 'NÃO_REALIZADO'
+$reply.Content = $receipt | ConvertTo-Json -Depth 4
+Assert ((Read-PixState $reply).status -ceq 'rejected') 'A matching unsuccessful Pix is terminal.'
+$receipt.estado = 'FINALIZADO'
 
 $receipt.origem.conta = '45678'
 $reply.Content = $receipt | ConvertTo-Json -Depth 4

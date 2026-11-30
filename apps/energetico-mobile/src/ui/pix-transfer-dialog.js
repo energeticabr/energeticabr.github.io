@@ -30,7 +30,7 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
       <label>Valor (R$)<input name="amount" inputmode="decimal" maxlength="16" required autocomplete="off" placeholder="0,00"></label>
       <button type="submit" class="pix-transfer-primary">Conferir recebedor</button>
     </form>
-    <section data-pix-details hidden aria-label="Dados da transferência">
+    <section data-pix-details hidden tabindex="-1" aria-label="Dados da transferência">
       <dl>
         <dt>Recebedor</dt><dd data-pix-beneficiary></dd>
         <dt>CPF ou CNPJ</dt><dd data-pix-document></dd>
@@ -122,8 +122,10 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
       busy = false;
       controls.forEach(element => { element.disabled = false; });
       if (!abort.signal.aborted) {
-        const action = [confirm, status, newTransfer, retry].find(button => !button.hidden);
-        (action || (!form.hidden && select('[type="submit"]')) || select('[data-pix-close]')).focus();
+        const action = [status, newTransfer, retry].find(button => !button.hidden);
+        const focusTarget = current?.status === 'review' ? details
+          : action || (!form.hidden && select('[type="submit"]')) || select('[data-pix-close]');
+        focusTarget.focus();
       }
     }
   }
