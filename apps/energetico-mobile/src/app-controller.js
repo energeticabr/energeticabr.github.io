@@ -1910,6 +1910,7 @@ export function createAppController({
   function canOpenAutomaticDda() {
     const state = store.getState();
     if (!account || stopped || starting || sessionStatus !== 'authenticated' || flowBusy()
+      || view.isCamerasOpen?.()
       || hrBenefitPanel || hrBenefitOpening
       || state.activeFlow || state.draft?.trim() || state.pendingFiles.length
       || pendingNoteLaunchOrderId || pendingConstructionDiaryFillingId || pendingProvisionSettlementPaymentId
@@ -2834,7 +2835,7 @@ export function createAppController({
   }
 
   async function refreshPendingProvisionSnapshot({ manual = false, isCurrent = () => true, progressOptions } = {}) {
-    if (!account || stopped || typeof client.getPendingProvisionSnapshot !== "function") return false;
+    if (!account || stopped || view.isCamerasOpen?.() || typeof client.getPendingProvisionSnapshot !== "function") return false;
     if (pendingProvisionReminderOpen || pendingProvisionSnapshot) {
       const today = provisionDateKey();
       if (pendingProvisionSnapshot && (pendingProvisionSnapshot.today !== today || manual && !pendingProvisionSnapshot.openedManually)) {
@@ -2858,7 +2859,7 @@ export function createAppController({
     const snapshotRevision = sessionRevision;
     const snapshotGeneration = ++pendingProvisionSnapshotRevision;
     const snapshotPoll = manual ? latestAssistantPoll() : null;
-    const current = () => !stopped && account === snapshotAccount && sessionRevision === snapshotRevision
+    const current = () => !stopped && !view.isCamerasOpen?.() && account === snapshotAccount && sessionRevision === snapshotRevision
       && pendingProvisionSnapshotRevision === snapshotGeneration && isCurrent()
       && (!manual || (!flowBusy() && !store.getState().activeFlow && latestAssistantPoll() === snapshotPoll));
     const suppressed = () => !manual && pendingProvisionReminderSuppressed();
@@ -6785,7 +6786,7 @@ export function createAppController({
   }
 
   async function navigateMascotReport(from, target, originPanel) {
-    if (!account || stopped || flowBusy() || store.getState().activeFlow || mascotNavigationOpening) return false;
+    if (!account || stopped || view.isCamerasOpen?.() || flowBusy() || store.getState().activeFlow || mascotNavigationOpening) return false;
     const neighbors = getReportNeighbors(from);
     if (typeof target !== 'string' || (target !== neighbors.previous && target !== neighbors.next)) return false;
     let sourceRoot;
@@ -11835,6 +11836,9 @@ export function createAppController({
       }) ?? false;
     } catch { return false; }
     if (!opened) return false;
+    // Invalidate report requests that started before Cameras took over.
+    cancelMascotOrientationTransition();
+    resetMascotNavigationOverlays();
     try {
       const request = native.requestCameraStatusNotificationPermission?.();
       Promise.resolve(request).then(granted => {
@@ -12652,6 +12656,8 @@ export function createAppController({
 
   function bind(type, handler) {
     unsubscribeCommands.push(view.on(type, command => {
+      // Camera controls live in the modal. Ignore menu commands behind it.
+      if (view.isCamerasOpen?.() && (type.startsWith('open-') || type === 'select-reply' || type === 'opensacpathologies')) return false;
       if ((pendingPayrollLinks || pendingPayrollLinksOpening) && type !== PENDING_PAYROLL_LINKS_ACTION
         && (type.startsWith('open-') || ['select-reply', 'send-text', 'finish-flow'].includes(type))) {
         disposePendingPayrollLinks();
@@ -13399,6 +13405,7 @@ export function createAppController({
     const resumedShares = sharedResumeRequested ? resumeSharedFiles() : null;
     if (resumedShares && !needsConversationRecovery()) await resumedShares;
     const pendingAction = account ? auth.consumePendingAction?.() : null;
+    if (view.isCamerasOpen?.()) return;
     if (pendingAction === PAYROLL_LAUNCH_REPLY_ID) await openSupplierPayroll();
     else if (pendingAction === MEAL_VOUCHER_REPLY_ID) await openMealVoucher();
     else if (pendingAction === TRANSPORT_VOUCHER_REPLY_ID) await openMealVoucher('transport');

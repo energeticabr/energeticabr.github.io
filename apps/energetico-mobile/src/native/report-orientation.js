@@ -17,11 +17,15 @@ export function createReportOrientationController({
   let requested = 'portrait', applied = 'portrait', pending = Promise.resolve();
 
   function update() {
-    const reportVisible = transitions.size > 0 || [...documents.values()].some(({ roots }) =>
-      [...roots].some(root => root.isConnected && !root.closest('[hidden]')));
-    const cameraPlayerVisible = [...documents.values()].some(({ cameraRoots }) =>
-      [...cameraRoots].some(root => root.isConnected && root.querySelector('.cameras-player')));
-    const orientation = reportVisible ? 'landscape' : cameraPlayerVisible ? 'any' : 'portrait';
+    const entries = [...documents.values()];
+    const cameras = entries.flatMap(({ cameraRoots }) => [...cameraRoots]).find(root => root.isConnected && root.open);
+    let orientation = 'portrait';
+    if (cameras) {
+      if (cameras.querySelector('.cameras-player')) orientation = 'any';
+    } else if (transitions.size > 0 || entries.some(({ roots }) =>
+      [...roots].some(root => root.isConnected && !root.closest('[hidden]')))) {
+      orientation = 'landscape';
+    }
     if (orientation === requested) return pending;
     requested = orientation;
     pending = pending.then(() => {
@@ -29,8 +33,8 @@ export function createReportOrientationController({
       // with the latest visibility rather than replaying obsolete rotations.
       if (requested === applied) return;
       applied = requested;
-      // Reports control their orientation; cameras follow the device sensor
-      // only while a player is open. Every other screen remains portrait.
+      // The camera modal takes precedence over reports behind it. Its player
+      // follows the device sensor, while the camera list stays in portrait.
       return screenOrientation.lock({ orientation: applied });
     }).catch(() => {
       // The system may deny rotation (e.g. tablet multitasking). Keep the CSS
@@ -46,7 +50,7 @@ export function createReportOrientationController({
     if (!entry) {
       const observer = new doc.defaultView.MutationObserver(update);
       observer.observe(doc.documentElement, {
-        childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'],
+        childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open'],
       });
       entry = { roots: new Set(), cameraRoots: new Set(), observer };
       documents.set(doc, entry);
