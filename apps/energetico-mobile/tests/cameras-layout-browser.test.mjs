@@ -77,7 +77,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         && bounds.left >= (inactive.tabs[index - 1]?.bounds.right ?? 0)
         && bounds.right <= width && bounds.height >= 44 && Math.abs(bounds.width - inactive.tabs[0].bounds.width) < 1),
       `Tabs at ${width}x${height}: ${JSON.stringify(inactive.tabs)}`);
-      const { create, filter, appFilter, createEditor, nameFocused, clear, filteredCount, assignment, checkbox, checked } = layout.tagsLayout;
+      const { create, filter, appFilter, tagLoadError, createEditor, nameFocused, clear, filteredCount, assignment, checkbox, checked } = layout.tagsLayout;
       for (const [name, bounds] of Object.entries({ create, filter, appFilter, createEditor, clear, assignment })) {
         assert.ok(bounds.left >= 0 && bounds.right <= width && bounds.top >= 0 && bounds.bottom <= height,
           `${name} at ${width}x${height}: ${JSON.stringify(bounds)}; ${JSON.stringify(layout.tagsLayout)}`);
@@ -85,7 +85,12 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.ok(create.right > width / 2 && create.right <= layout.tabs.right && create.bottom <= layout.tabs.top);
       assert.ok(filter.height >= 44 && clear.width >= 44 && clear.height >= 44);
       assert.ok(filter.right <= appFilter.left && filter.top === appFilter.top && appFilter.height >= 44,
-        `Os filtros devem caber lado a lado em ${width}x${height}`);
+        `Filtros em ${width}x${height}: ${JSON.stringify({ filter, appFilter })}`);
+      if (width === 320) {
+        assert.match(tagLoadError.notice, /Não foi possível carregar as tarjas/);
+        assert.equal(tagLoadError.filter.top, tagLoadError.appFilter.top);
+        assert.ok(tagLoadError.status.top >= tagLoadError.filter.bottom && tagLoadError.retry.top >= tagLoadError.status.bottom);
+      }
       assert.ok(checkbox.width > 0 && checkbox.width <= 24 && checkbox.height <= 24);
       assert.equal(nameFocused, true);
       assert.equal(filteredCount, 3);

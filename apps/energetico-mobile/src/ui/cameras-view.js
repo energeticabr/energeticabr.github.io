@@ -378,8 +378,6 @@ export function createCamerasView(documentRef) {
               <select id="camera-tag-filter" data-camera-tag-filter disabled><option value="">Todas as câmeras</option></select>
               <button type="button" data-camera-tag-clear aria-label="Limpar filtro de tarja" hidden>×</button>
             </div>
-            <span data-camera-tag-status aria-live="polite"></span>
-            <button type="button" data-camera-tag-retry hidden>Tentar novamente</button>
           </div>
           <div class="camera-filters__field">
             <label for="camera-app-filter">Filtrar por aplicativo</label>
@@ -388,6 +386,8 @@ export function createCamerasView(documentRef) {
               ${['yoosee', 'icsee'].map(id => `<option value="${id}">${CAMERA_APPS[id]}</option>`).join('')}
             </select>
           </div>
+          <span data-camera-tag-status aria-live="polite"></span>
+          <button type="button" data-camera-tag-retry hidden>Tentar novamente</button>
         </div>
         <button class="camera-visuals__create" type="button" data-camera-create-visual hidden>＋ Criar visual</button>
         <div data-camera-cards></div>

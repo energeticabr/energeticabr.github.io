@@ -3,6 +3,8 @@
 import { createCamerasView } from '/src/ui/cameras-view.js';
 const accountKey = 'layout-check';
 const listMode = location.search === '?list';
+const failFirstTagLoad = listMode && window.innerWidth === 320;
+let tagServiceUnavailable = failFirstTagLoad;
 const visualsMode = location.search === '?visuals';
 const liveGridMode = location.search === '?live-grid';
 const fullGridMode = location.search === '?full-grid';
@@ -44,7 +46,10 @@ createCamerasView(document).open({
     deleteVisual: async () => {},
   } : {}),
   ...(listMode ? {
-    listTags: async () => [{ id: 1, name: 'Obras ativas', cameraIds: ['camera-1'] }],
+    listTags: async () => {
+      if (tagServiceUnavailable) throw new Error('Falha de teste ao carregar as tarjas');
+      return [{ id: 1, name: 'Obras ativas', cameraIds: ['camera-1'] }];
+    },
     createTag: async () => {},
     assignTag: async () => {},
   } : {}),
@@ -97,6 +102,8 @@ if (location.search.includes('single')) {
 }
 const dialog=document.querySelector('.cameras-view'), player=document.querySelector('.cameras-player');
 if (window.innerWidth === 320) {
+  const appFilterLabel = dialog.querySelector('label[for="camera-app-filter"]');
+  if (listMode) appFilterLabel.style.fontSize = '16px';
   const savedLabel = player?.querySelector('.cameras-player__saved-label');
   if (savedLabel) savedLabel.style.fontSize = '18px';
 }
@@ -124,6 +131,18 @@ const cameraHeadings = () => [...document.querySelectorAll('.camera-group__headi
     selectGroup: selectGroup && rect(selectGroup.parentElement),
   };
 });
+const filter = dialog.querySelector('[data-camera-tag-filter]');
+const appFilter = dialog.querySelector('[data-camera-app-filter]');
+let tagLoadError;
+if (failFirstTagLoad) {
+  const status = dialog.querySelector('[data-camera-tag-status]');
+  const retry = dialog.querySelector('[data-camera-tag-retry]');
+  tagLoadError = { status: rect(status), retry: rect(retry), notice: status.textContent,
+    filter: rect(filter), appFilter: rect(appFilter) };
+  tagServiceUnavailable = false;
+  retry.click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+}
 const listHeadings = listMode ? cardHeadings() : [];
 const listCameraHeadings = listMode ? cameraHeadings() : [];
 let selectionHeadings = [];
@@ -146,11 +165,10 @@ if (listHeadings.length) {
   selectionCameraHeadings = cameraHeadings();
   document.querySelector('[data-camera-grid]').click();
   const createTag = document.querySelector('[data-camera-create-tag]');
-  const filter = document.querySelector('[data-camera-tag-filter]');
   createTag.click();
   const createEditor = document.querySelector('[data-camera-tag-editor]');
   tagsLayout = { create: rect(createTag), filter: rect(filter),
-    appFilter: rect(document.querySelector('[data-camera-app-filter]')), createEditor: rect(createEditor),
+    appFilter: rect(appFilter), tagLoadError, createEditor: rect(createEditor),
     nameFocused: document.activeElement === createEditor.querySelector('input') };
   createEditor.querySelector('[data-camera-tag-close]').click();
   filter.value = '1';
