@@ -9,6 +9,7 @@ import { DDA_REFUSED_STATUS } from './chat/dda-bank-status.js';
 import { refreshDdaBank } from './chat/dda-bank-refresh.js';
 import { loadDdaPaymentLaunchFiles, waitForDdaPaymentLaunch, reconcileDdaLaunchAttachments } from './chat/dda-payment-launch.js';
 import { createDdaSyncSession } from './ui/dda-sync-session.js';
+import { openPixTransferDialog } from './ui/pix-transfer-dialog.js';
 import { createSicoobSyncSession } from './ui/sicoob-sync-session.js';
 import { createFinancialSyncCoordinator } from './chat/financial-sync-coordinator.js';
 import { PAYROLL_LAUNCH_REPLY_ID, isSupplierPayrollMenu } from "./chat/supplier-payroll.js";
@@ -1151,6 +1152,7 @@ export function createAppController({
       : AUTH_SIGN_IN_TIMEOUT_MS;
 
   let account = null;
+  let pixTransferDialog;
   let attachmentTransferPending = false;
   let attachmentTransferCompleted = false;
   let homeAttachmentTransferPending = false;
@@ -11905,6 +11907,7 @@ export function createAppController({
     disposeSupplierPayroll();
     disposeMealVoucher();
     disposePayrollBreakdown();
+    pixTransferDialog?.close();
     sessionRevision += 1;
     attendanceIrregularitySource = null;
     reportSnapshots.reset();
@@ -13133,6 +13136,24 @@ export function createAppController({
     bind("share-attachment", command => shareAttachment(command.fileId));
     bind("close-pending-provisions", closePendingProvisions);
     bind("open-dda-report", () => openRegistrationGallery("ddaReport", "action_dda_report"));
+    bind('open-pix-transfer', () => {
+      const document = globalThis.document;
+      const trigger = document?.querySelector('[data-action="open-pix-transfer"]:not([disabled])');
+      if (!account || stopped || sessionStatus !== 'authenticated' || flowBusy() || pixTransferDialog
+        || !trigger || typeof client.pixTransfer !== 'function') return false;
+      const revision = sessionRevision;
+      pixTransferDialog = openPixTransferDialog({
+        document, returnFocus: trigger,
+        request: (operation, payload, options) => {
+          if (stopped || sessionStatus !== 'authenticated' || sessionRevision !== revision) {
+            throw new Error('Sessão encerrada.');
+          }
+          return client.pixTransfer(operation, payload, options);
+        },
+        onClose: () => { pixTransferDialog = null; },
+      });
+      return true;
+    });
     bind("open-nfe-report", () => openRegistrationGallery("nfeReport", "action_nfe_report"));
     bind("open-sicoob-transaction-report", () => openRegistrationGallery("sicoobTransactionReport", "action_sicoob_transaction_report"));
     bind("open-pending-provisions", openPendingProvisions);
@@ -13453,6 +13474,7 @@ export function createAppController({
   }
 
   function stop() {
+    pixTransferDialog?.close();
     cameraStatusNotifications.stop();
     view.closeCameras?.();
     cancelMascotOrientationTransition();
