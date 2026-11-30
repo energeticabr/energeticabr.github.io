@@ -17,11 +17,13 @@ function Invoke-WebRequest($Method, $Uri, $Headers, $WebSession, $TimeoutSec, $M
     $SkipHttpErrorCheck, $ContentType, $Body) {
     $script:requests.Add("$Method $($Headers.Authorization)")
     $script:connections.Add($WebSession)
+    if ($script:requestTimes) { $script:requestTimes.Add([Diagnostics.Stopwatch]::GetTimestamp()) }
     $status = $script:responses.Dequeue()
     if ($status -eq 0) { throw [System.Net.Http.HttpRequestException]::new("Connection reset") }
-    return @{StatusCode=$status}
+    return @{StatusCode=$status; Headers=$script:responseHeaders}
 }
 function Reset-SchedulingBankSession { $script:bankSession++ }
+function Invoke-LimitedBankWebRequest($Options) { Invoke-WebRequest @Options }
 function Start-Sleep([int]$Milliseconds) {}
 function Get-ScopeHeaders($Client, $Scope) {
     $script:renewals.Add("$Client $Scope")
@@ -90,12 +92,16 @@ $receiptFunctions = $ast.FindAll({
 foreach ($definition in $receiptFunctions) { . ([scriptblock]::Create($definition.Extent.Text)) }
 
 $verifiedRejection = '{"httpCode":"401","httpMessage":"Unauthorized","moreInformation":"Invalid client id or secret."}'
+$throttledRejection = '{"httpCode":"429","httpMessage":"Too Many Requests","moreInformation":"Assembly Rate Limit exceeded"}'
 $missingReceipt = '{"mensagens":[{"codigo":10275,"mensagem":"Comprovante de pagamento não encontrado."}]}'
 $outcomes = @(
     @{operation='dispatch'; code=204; expected='scheduled'; acknowledged=$true},
     @{operation='dispatch'; code=202; expected='approval'},
     @{operation='dispatch'; code=401; content=$verifiedRejection; expected='not_sent'},
     @{operation='dispatch'; code=401; content='{"error":"unexpected"}'; expected='pending'},
+    @{operation='dispatch'; code=429; content=$throttledRejection; expected='not_sent'},
+    @{operation='dispatch'; code=429; content='{"error":"unexpected"}'; expected='pending'},
+    @{operation='lookup'; code=429; content=$throttledRejection; expected='pending'},
     @{operation='lookup'; code=400; content=$missingReceipt; expected='pending'; codes='10275'},
     @{operation='lookup'; code=204; expected='pending'},
     @{operation='lookup'; code=401; content=$verifiedRejection; expected='pending'}
@@ -111,4 +117,37 @@ foreach ($case in $outcomes) {
     Assert-Equal $result.traceId 'abcdef0123456789'
     Assert-Equal (@($result.errorCodes) -join ',') ([string]$case.codes)
 }
-Write-Output "$($cases.Count + 1 + $outcomes.Count) testes de transporte e resposta do agendamento DDA passaram."
+
+Remove-Item -LiteralPath Function:Start-Sleep
+$limiter = $ast.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Invoke-LimitedBankWebRequest'
+}, $false)
+. ([scriptblock]::Create($limiter.Extent.Text))
+$paymentRatePath = [IO.Path]::GetTempFileName()
+try {
+    $script:requestTimes = [Collections.Generic.List[long]]::new()
+    $script:requestTimes.Add([Diagnostics.Stopwatch]::GetTimestamp())
+    $responses.Clear()
+    $responses.Enqueue(200)
+    $responses.Enqueue(429)
+    $script:responseHeaders = @{'Retry-After'='60'}
+    $options = @{Method='GET'; Uri=$api; Headers=$headers; WebSession=10}
+    Invoke-LimitedBankWebRequest $options | Out-Null
+    Invoke-LimitedBankWebRequest $options | Out-Null
+    $spacing = ($script:requestTimes[2] - $script:requestTimes[1]) / [Diagnostics.Stopwatch]::Frequency
+    Assert-Equal ($spacing -ge 0.55) $true
+    $options.Method = 'POST'
+    $script:dispatchStarted = $false
+    try {
+        Invoke-LimitedBankWebRequest $options | Out-Null
+        throw 'Expected the bank cooldown to block the request.'
+    } catch {
+        Assert-Equal $_.Exception.Message 'DDA_RATE_LIMITED'
+    }
+    Assert-Equal $script:dispatchStarted $false
+    Assert-Equal $script:requestTimes.Count 3
+} finally {
+    Remove-Item -LiteralPath $paymentRatePath
+}
+Write-Output "$($cases.Count + 2 + $outcomes.Count) testes de transporte e resposta do agendamento DDA passaram."
