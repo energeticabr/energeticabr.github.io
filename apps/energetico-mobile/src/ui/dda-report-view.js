@@ -364,7 +364,8 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    line.toggleAttribute('data-dda-paid',displayed.status==='Pago');
    line.toggleAttribute('data-dda-prioritized',Boolean(row.priorityDate));
    const pastDue=Boolean(row.due&&row.due<today);
-   const due=make('td','ddr-due');due.dataset.dueTone=pastDue?'overdue':ddaDueTone(row.due,currentDate);
+   const dueTone=pastDue?'overdue':ddaDueTone(row.due,currentDate);
+   const due=make('td','ddr-due');due.dataset.dueTone=dueTone;
    const dueDate=make('span','ddr-due-date',date(row.due));
    if(row.due)dueDate.append(make('wbr'),make('span','ddr-due-weekday',`(${weekday.format(new Date(`${row.due}T00:00:00Z`))})`));
    due.append(dueDate);
@@ -500,7 +501,8 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
      identity.append(pdf);
     }
    line.dataset.stripe=String(body.querySelectorAll('[data-dda-id]').length%2);
-   const amount=make('td','ddr-money');amount.append(make('div','ddr-money-cluster',money(row.amount)));
+   const amount=make('td','ddr-money');amount.dataset.dueTone=dueTone;
+   amount.append(make('div','ddr-money-cluster',money(row.amount)));
    line.append(id,due,supplier,bankDocument,amount,status,link,files);body.append(line);
    if(!printAll)addDdaReportBarcode({document:doc,row,line,actions,expanded:expandedBarcodes,copyText,isCurrent:()=>!destroyed&&!root.hidden&&root.getAttribute('aria-busy')!=='true'});
   }
