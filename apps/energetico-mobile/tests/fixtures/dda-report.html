@@ -17,6 +17,8 @@ const settlementLayout=new URLSearchParams(location.search).has('settlement');
 const paymentMode=new URLSearchParams(location.search).get('payment');
 const refusalMode=new URLSearchParams(location.search).has('refusal');
 const priorityMode=new URLSearchParams(location.search).get('priority');
+const scheduleMode=new URLSearchParams(location.search).has('schedule');
+if(scheduleMode)await import('/src/ui/registration-gallery.css');
 if(settlementLayout){
  Object.assign(source[3].fields,{VENCIMENTO:'2026-10-28',DDA_CICLO_AGENDAMENTO:'PAGO_AGENDADO',DESCRITIVOPROVIS_x00c3_O:'56'});
  source.push({id:'5',fields:{Title:'PAGO SEM VÍNCULO — EXEMPLO',VENCIMENTO:'2026-12-02',SITUACAO:'Pago',VALOR:50,Created:'2026-11-27T13:00:00Z'}});
@@ -37,10 +39,16 @@ const syncMode=new URLSearchParams(location.search).get('sync'),syncListeners=ne
 const emitSync=running=>{syncRunning=running;for(const fn of syncListeners)fn({running,latest:{status:running?'running':'succeeded'},notice:running?'Consultando o Sicoob e atualizando o SharePoint…':''});};
 const syncMonitor=syncMode?{get running(){return syncRunning;},subscribe(fn){syncListeners.add(fn);fn({running:false,notice:''});return()=>syncListeners.delete(fn);},async start(){syncStarts++;emitSync(true);}}:undefined;
 const report=decorateReportPrint(decorateReportNavigation(createDdaReportView({document,now:()=>new Date('2026-10-28T12:00:00Z'),
+ ...(scheduleMode?{async schedulePayment(action,payload){
+  if(action==='list')return {status:'available',entries:[]};
+  if(action==='quote')return {status:'quoted',beneficiary:'Fornecedor de teste',amountCents:50000,
+   date:payload.date,canConfirm:true,quoteId:'a'.repeat(32)};
+  throw new Error('A conferência do layout só consulta o boleto.');
+ }}:{}),
  copyText:async text=>{window.ddaBarcodeCopies.push(text);},syncMonitor,data:{
   loadSnapshot:async()=>{snapshotLoads++;return {rows:source};},
   ...(refusalMode?{async rejectDda({row}){source.find(item=>item.id===row.id).fields.DDA_RECUSADO=true;return {id:row.id};}}:{}),
-  ...(priorityMode?{async prioritizeDda({row,priorityDate}){
+  ...(priorityMode||scheduleMode?{async prioritizeDda({row,priorityDate}){
    source.find(item=>item.id===row.id).fields.DATA_PRIOR=priorityDate;
    return {id:row.id,priorityDate};
   }}:{}),
@@ -58,6 +66,28 @@ if(!refusalMode&&!new URLSearchParams(location.search).has('standalone')){
 }
 window.ddaReport=report;
 if(new URLSearchParams(location.search).has('report'))await report.open();
+if(scheduleMode){
+ await document.fonts.ready;
+ const trigger=document.querySelector('[data-dda-schedule="2"]');
+ trigger.scrollIntoView({block:'center',inline:'nearest'});
+ const priority=trigger.previousElementSibling;
+ const buttonFits=trigger.offsetWidth>0&&trigger.offsetWidth<=trigger.parentElement.clientWidth
+  &&priority.matches('[data-dda-prioritize]')&&trigger.offsetTop>=priority.offsetTop+priority.offsetHeight;
+ trigger.click();
+ const dialog=document.querySelector('[data-dda-schedule-dialog]');
+ const fits=node=>{
+  const box=node.getBoundingClientRect();
+  return box.width>0&&box.height>0&&box.left>=-1&&box.top>=-1&&box.right<=innerWidth+1&&box.bottom<=innerHeight+1;
+ };
+ const input=dialog.querySelector('input[type="date"]'),dateFits=fits(dialog)&&fits(input),dateFocused=document.activeElement===input;
+ input.value=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
+ dialog.querySelector('[data-dda-schedule-next]').click();
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ const confirm=dialog.querySelector('[data-dda-schedule-confirm]');
+ document.documentElement.dataset.layout=JSON.stringify({buttonFits,dateFits,dateFocused,
+  reviewFits:fits(dialog),reviewText:dialog.querySelector('.dda-payment-summary').textContent.includes('Fornecedor de teste'),
+  confirmationVisible:Boolean(confirm&&!confirm.disabled&&fits(confirm))});
+}
 if(priorityMode){
  await document.fonts.ready;
  const priority=()=>document.querySelector('[data-dda-prioritize="2"]');

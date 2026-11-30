@@ -1,10 +1,11 @@
 import {normalizeDdaReportRows,buildDdaReport,ddaSettlementPending,readSettledDdaIds,canReviewDdaUnlinked} from '../chat/dda-report-model.js';
-import {DDA_REFUSED_STATUS,canPrioritizeDda} from '../chat/dda-bank-status.js';
+import {DDA_REFUSED_STATUS,canPrioritizeDda,isDdaOpenStatus} from '../chat/dda-bank-status.js';
 import {ddaDueTone,ddaTodayKey} from './dda-card.js';
 import {bindReportLandscape} from './report-landscape.js';
 import {addReportCloseControl} from './report-close-control.js';
 import {addDdaReportBarcode} from './dda-report-barcode.js';
 import {createDdaProvisionPicker} from './dda-provision-picker.js';
+import {createDdaSchedulingDialog} from './dda-scheduling-dialog.js';
 import {PDF_ATTACHMENT_ICON} from './report-pdf-attachment-icon.js';
 import {confirmedFinancialTimestamp} from '../chat/financial-update-time.js';
 import {createFinancialReportLastUpdate} from './financial-report-last-update.js';
@@ -15,12 +16,12 @@ const money=value=>value==null?'Não disponível':new Intl.NumberFormat('pt-BR',
 const date=value=>value?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4):'Não informado';
 const weekday=new Intl.DateTimeFormat('pt-BR',{weekday:'long',timeZone:'UTC'});
 const daysSince=(day,today)=>Math.round((Date.parse(`${today}T00:00:00Z`)-Date.parse(`${day}T00:00:00Z`))/86400000);
-const ROW_CONTROLS=['data-dda-pdf','data-dda-provision-check','data-dda-provision-pencil','data-dda-settle-provision','data-dda-toggle-barcode','data-dda-copy-barcode','data-dda-unlinked-review','data-dda-refuse','data-dda-prioritize'];
+const ROW_CONTROLS=['data-dda-pdf','data-dda-provision-check','data-dda-provision-pencil','data-dda-settle-provision','data-dda-toggle-barcode','data-dda-copy-barcode','data-dda-unlinked-review','data-dda-refuse','data-dda-prioritize','data-dda-schedule'];
 function rowControlSelector(element){
  const attribute=ROW_CONTROLS.find(name=>element?.hasAttribute(name));
  return attribute?`[${attribute}="${element.getAttribute(attribute)}"]`:null;
 }
-export function createDdaReportView({document:doc=globalThis.document,data,openMediaCollection,onStartSettlement,syncMonitor,loadLatestUpdate,loadBalance,copyText,onRowsChange=()=>{},onClose=()=>{},now=()=>new Date()}={}){
+export function createDdaReportView({document:doc=globalThis.document,data,openMediaCollection,onStartSettlement,syncMonitor,loadLatestUpdate,loadBalance,schedulePayment,copyText,onRowsChange=()=>{},onClose=()=>{},now=()=>new Date()}={}){
  if(!doc?.body||typeof data?.loadSnapshot!=='function')throw new TypeError('O relatório requer a sessão SharePoint.');
  const make=(tag,cls='',value)=>{const node=doc.createElement(tag);node.className=cls;if(value!==undefined)node.textContent=String(value);return node;};
  const button=(label,text=label)=>{const node=make('button','',text);node.type='button';node.setAttribute('aria-label',label);return node;};
@@ -45,9 +46,21 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
  const refreshStatus=createFinancialReportRefreshStatus(doc);
  const summary=make('div','ddr-summary');summary.dataset.ddaSummary='';
  const balanceMetric=loadBalance?createSicoobBalanceMetric(doc,loadBalance,'Saldo em conta corrente (Sicoob)'):null;
- let settledDdaIds=new Set(),settlementVerified=false,settlementRequest=null,settlementRenderPending=false,settlementOpening=false;
+ let settledDdaIds=new Set(),settlementVerified=false,settlementRequest=null,rowsRenderPending=false,settlementOpening=false;
+ let schedulingAllowed=false,scheduleRevision=0;
+ const scheduleEntries=new Map(),scheduleReceipts=new Map();
  const expandedBarcodes=new Set();
  let settlementDialog=null,decisionDialog=null;
+ const scheduleDialog=typeof schedulePayment==='function' ? createDdaSchedulingDialog({
+  document:doc,host:root,request:schedulePayment,onClose:resumeDeferredRefresh,onResult:receipt=>{
+   scheduleRevision++;
+   const id=String(receipt.itemId);
+   scheduleEntries.delete(id);
+   if(['none','rejected','cancelled','not_sent'].includes(receipt.status))scheduleReceipts.delete(id);
+   else scheduleReceipts.set(id,receipt);
+   rowsRenderPending=true;renderPendingRows();
+  },
+ }) : null;
  const provisionPicker=createDdaProvisionPicker({document:doc,host:root,service:data.provisionLink,onClose:resumeDeferredRefresh,resolveReturnFocus:replacementControl,onLinked:receipt=>{
   if(destroyed||root.hidden||!rows)return;
   const linkSnapshot=Object.freeze({provisionId:receipt.provisionId??'',orderId:receipt.orderId??''});
@@ -61,8 +74,21 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
  }});
  const selected=()=>Object.fromEntries(Object.entries(controls).map(([key,node])=>[key,node.value]));
  const option=(label,value)=>Object.assign(make('option','',label),{value});
+ function scheduleFor(row){
+  if(!isDdaOpenStatus(row.status))return null;
+  const receipt=scheduleReceipts.get(row.id),entry=scheduleEntries.get(row.id);
+  if(receipt?.key===row.key&&receipt.status==='effective')return receipt;
+  if(entry?.key===row.key)return entry;
+  return receipt?.key===row.key?receipt:null;
+ }
+ // A confirmed bank receipt updates the display and totals immediately. Writes,
+ // linkage checks and settlement continue to use the original SharePoint row.
+ function displayRows(){
+  return rows.map(row=>scheduleFor(row)?.status==='effective'
+   ? {...row,status:'Pago',paidBySchedule:true,sourceRow:row}:row);
+ }
  function populate(){
-  const result=buildDdaReport(rows,{},now());
+  const result=buildDdaReport(displayRows(),{},now());
   for(const [name,values] of [['status',result.statuses],['bank',result.banks]]){
    const current=controls[name].value;controls[name].replaceChildren(option('Todas',''),...[...new Set([...values,current].filter(Boolean))].map(value=>option(name==='status'&&value===DDA_REFUSED_STATUS?'Recusados':value,value)));controls[name].value=current;
   }
@@ -79,18 +105,28 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   if(rowControlSelector(focused)&&[doc.body,panel].includes(doc.activeElement))replacementControl(focused).focus({preventScroll:true});
  }
  function renderKeepingPosition(){const position=reportPosition();render();restoreReportPosition(position);}
- function nestedViewOpen(){return settlementDialog||decisionDialog||provisionPicker.isOpen||pdfRequest;}
- function renderSettlement(){
-  if(!settlementRenderPending||nestedViewOpen())return;
-  settlementRenderPending=false;renderKeepingPosition();
+ function nestedViewOpen(){return settlementDialog||decisionDialog||scheduleDialog?.isOpen||provisionPicker.isOpen||pdfRequest;}
+ function renderPendingRows(){
+  if(!rowsRenderPending||nestedViewOpen()||printAll)return;
+  rowsRenderPending=false;populate();renderKeepingPosition();
  }
  function resumeDeferredRefresh(){
-  if(reloadPending||settlementRenderPending)queueMicrotask(()=>{
+  if(reloadPending||rowsRenderPending)queueMicrotask(()=>{
    if(destroyed||root.hidden)return;
-   if(reloadPending)void reloadFromBank();else renderSettlement();
+   if(reloadPending)void reloadFromBank();else renderPendingRows();
   });
  }
- function cancelSettlement(){settlementRequest?.abort();settlementRequest=null;settlementRenderPending=false;}
+ async function loadSchedules(signal,isCurrent){
+  const current=scheduleRevision;
+  let result;
+  try{result=await schedulePayment('list',{}, {signal});}catch{/* Keep the report usable if scheduling is unavailable. */}
+  if(!isCurrent()||current!==scheduleRevision)return;
+  if(result?.status!=='available'||!Array.isArray(result.entries))return;
+  schedulingAllowed=true;
+  for(const entry of result.entries)scheduleEntries.set(String(entry.itemId),entry);
+  rowsRenderPending=true;renderPendingRows();
+ }
+ function cancelSettlement(){settlementRequest?.abort();settlementRequest=null;rowsRenderPending=false;}
  async function recheckSettlement(){
   settlementRequest?.abort();
   const request=settlementRequest=new AbortController();
@@ -100,7 +136,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   const settled=verified??settledDdaIds;
   if(settlementVerified===Boolean(verified)&&settled.size===settledDdaIds.size&&[...settled].every(id=>settledDdaIds.has(id)))return;
   settlementVerified=Boolean(verified);
-  settledDdaIds=settled;settlementRenderPending=true;renderSettlement();
+  settledDdaIds=settled;rowsRenderPending=true;renderPendingRows();
  }
  function canStartSettlement(row){
   return settlementVerified&&row.status!==DDA_REFUSED_STATUS&&row.provisionId&&!row.orderId&&!settledDdaIds.has(row.id)
@@ -308,7 +344,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
  }
  function render(){
   if(content.contains(doc.activeElement))panel.focus({preventScroll:true});content.replaceChildren();if(!rows)return;
-  const currentDate=now(),today=ddaTodayKey(currentDate),result=buildDdaReport(rows,{...selected(),settledDdaIds},currentDate),pages=Math.max(1,Math.ceil(result.rows.length/50));page=Math.min(page,pages);
+  const currentDate=now(),today=ddaTodayKey(currentDate),result=buildDdaReport(displayRows(),{...selected(),settledDdaIds},currentDate),pages=Math.max(1,Math.ceil(result.rows.length/50));page=Math.min(page,pages);
   summary.replaceChildren();
   if(balanceMetric)summary.append(balanceMetric.element);
   for(const [label,value,hint] of [['DDAs encontrados',result.rows.length],['Valor nominal total',money(result.total)],['Vencidos no filtro',result.overdue],['Vencem hoje',result.today],['Qtd DDA vencendo em 7d',result.dueWithin7Days,'De hoje até daqui a 7 dias, inclusive, conforme os filtros.'],['Valor DDA vencendo em 7d',money(result.totalDueWithin7Days),'De hoje até daqui a 7 dias, inclusive, conforme os filtros.'],['Valor DDA vencendo hoje',money(result.totalDueToday),'Vencimento hoje, conforme os filtros.']]){const metric=make('div','ddr-metric');if(hint)metric.title=hint;metric.append(make('span','',label),make('strong','',value));summary.append(metric);}
@@ -319,10 +355,13 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   if(!result.rows.length){content.append(make('p','ddr-empty','Nenhum DDA encontrado para os filtros selecionados.'));return;}
   const table=make('table','ddr-table');table.setAttribute('aria-label','DDAs da empresa');const head=make('thead'),tr=make('tr'),body=make('tbody');
   for(const label of ['ID','VENCIMENTO','FORNECEDOR','BANCO / BOLETO','VALOR NOMINAL','SITUAÇÃO','VINCULAÇÃO','AÇÕES']){const th=make('th','',label);th.scope='col';if(label==='AÇÕES')th.dataset.reportScreenOnly='';tr.append(th);}head.append(tr);table.append(head,body);
-  for(const row of printAll?result.rows:result.rows.slice((page-1)*50,page*50)){
+  for(const displayed of printAll?result.rows:result.rows.slice((page-1)*50,page*50)){
+   const row=displayed.sourceRow??displayed;
    const refused=row.status===DDA_REFUSED_STATUS;
+   const scheduleEntry=scheduleFor(displayed);
+   const followSchedule=['pending','approval','scheduled'].includes(scheduleEntry?.status);
    const line=make('tr');line.dataset.ddaId=row.id;
-   line.toggleAttribute('data-dda-paid',row.status==='Pago');
+   line.toggleAttribute('data-dda-paid',displayed.status==='Pago');
    line.toggleAttribute('data-dda-prioritized',Boolean(row.priorityDate));
    const pastDue=Boolean(row.due&&row.due<today);
    const due=make('td','ddr-due');due.dataset.dueTone=pastDue?'overdue':ddaDueTone(row.due,currentDate);
@@ -340,7 +379,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
     issuance.append(issuedCluster);
    }else issuance.append(make('span','ddr-issued-missing','Não informada'));
    due.append(issuance);
-   const supplier=make('td','ddr-supplier'),status=make('td','ddr-status');status.dataset.status=row.status;
+   const supplier=make('td','ddr-supplier'),status=make('td','ddr-status');status.dataset.status=displayed.status;
    const supplierCluster=make('div','ddr-supplier-cluster');
    supplierCluster.append(make('span','ddr-supplier-name',row.supplier));
    const history=make('div','ddr-supplier-count');history.dataset.ddaSupplierCount='';
@@ -352,17 +391,18 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
     history.title='Contagem indisponível: o registro não possui um CNPJ utilizável. O nome do fornecedor não é usado para adivinhar vínculos.';
    }
    supplierCluster.append(history);supplier.append(supplierCluster);
-   const overdue=row.status==='Vencido'||(row.status==='Em aberto'&&pastDue);
-   const scheduled=['Em aberto','Agendado','Vencido'].includes(row.status)&&row.schedule.state==='scheduled';
-   const openUnscheduled=row.schedule.state==='unscheduled'&&['Em aberto','Agendado','Vencido'].includes(row.status);
-   const cluster=make('div','ddr-status-cluster');cluster.dataset.statusTone=refused?'refused':row.status==='Pago'?'paid':scheduled?'scheduled':overdue?'overdue':openUnscheduled||row.status==='Em aberto'?'open':'neutral';
-   cluster.append(make('strong','',refused?DDA_REFUSED_STATUS:row.paidBySchedule?'PAGO POR AGENDAMENTO':scheduled?'AGENDADO':openUnscheduled?'Em aberto':row.status));cluster.title=refused?'Recusado pelo usuário':row.paidManually?'Pagamento confirmado pelo usuário':row.paidBySchedule?'Pagamento por agendamento':'Situação na última consulta bancária: '+row.status;
+   const overdue=displayed.status==='Vencido'||(displayed.status==='Em aberto'&&pastDue);
+   const scheduled=scheduleEntry?.status==='scheduled'||(['Em aberto','Agendado','Vencido'].includes(displayed.status)&&row.schedule.state==='scheduled');
+   const pendingSchedule=scheduleEntry?.status==='approval'?'Aguardando assinatura':scheduleEntry?.status==='pending'?'Aguardando confirmação':'';
+   const openUnscheduled=row.schedule.state==='unscheduled'&&['Em aberto','Agendado','Vencido'].includes(displayed.status);
+   const cluster=make('div','ddr-status-cluster');cluster.dataset.statusTone=refused?'refused':displayed.status==='Pago'?'paid':scheduled?'scheduled':overdue?'overdue':openUnscheduled||displayed.status==='Em aberto'?'open':'neutral';
+   cluster.append(make('strong','',pendingSchedule||(refused?DDA_REFUSED_STATUS:displayed.paidBySchedule?'PAGO POR AGENDAMENTO':scheduled?'AGENDADO':openUnscheduled?'Em aberto':displayed.status)));cluster.title=refused?'Recusado pelo usuário':row.paidManually?'Pagamento confirmado pelo usuário':displayed.paidBySchedule?'Pagamento por agendamento':'Situação na última consulta bancária: '+displayed.status;
    if(row.paidManually&&!refused)cluster.append(make('small','','Confirmado pelo usuário'));
    const statusDate=refused?'':row.paidManually?row.confirmedAt:row.checkedAt;
    if(statusDate){const checked=new Date(statusDate);if(Number.isFinite(checked.getTime()))cluster.append(make('small','',new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}).format(checked)));}
-   if(!refused&&(scheduled||row.paidBySchedule)){
+   if(!refused&&(scheduled||displayed.paidBySchedule)){
     cluster.classList.add('ddr-schedule-cluster');
-    cluster.dataset.scheduleState=row.paidBySchedule?'paid':'scheduled';
+    cluster.dataset.scheduleState=displayed.paidBySchedule?'paid':'scheduled';
    }
    const pendingSettlement=ddaSettlementPending(row,settledDdaIds);
    const pendingLink=row.requiresSettledLink&&pendingSettlement&&!row.provisionId&&!row.orderId;
@@ -377,18 +417,31 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
     priority.append(make('strong','','DATA PRIOR'),day);
     status.append(priority);
    }
-   if(!printAll&&row.key&&canPrioritizeDda(row.status)&&typeof data.prioritizeDda==='function'){
+   if(!printAll&&row.key&&canPrioritizeDda(displayed.status)&&typeof data.prioritizeDda==='function'){
     const prioritize=button('Priorizar DDA '+row.id,'PRIORIZAR');
     prioritize.className='ddr-prioritize';prioritize.dataset.ddaPrioritize=row.id;
     prioritize.addEventListener('click',()=>askPriority(row,prioritize));
     status.append(prioritize);
+   }
+   const itemId=Number(row.id);
+   if(!printAll&&schedulingAllowed&&Number.isSafeInteger(itemId)&&itemId>0&&/^[a-f0-9]{64}$/.test(row.key)
+    &&(followSchedule||(!scheduleEntry&&displayed.status==='Em aberto'&&row.canSchedule))){
+    const schedule=button(followSchedule?'Acompanhar agendamento do DDA '+row.id:'Agendar pagamento do DDA '+row.id,
+     followSchedule?'ACOMPANHAR':'AGENDAR');
+    schedule.className='ddr-schedule-payment';schedule.dataset.ddaSchedule=row.id;schedule.dataset.reportScreenOnly='';
+    schedule.addEventListener('click',()=>{
+     if(destroyed||root.hidden||root.getAttribute('aria-busy')==='true'||nestedViewOpen()||settlementOpening
+      ||!schedule.isConnected||!rows?.includes(row))return;
+     scheduleDialog.show({itemId,key:row.key,existing:followSchedule?scheduleEntry:null},schedule);
+    });
+    status.append(schedule);
    }
    const link=make('td','ddr-link');
    const linked=row.provisionId||row.orderId;
    const linkConflict=row.provisionId&&row.orderId;
    const regularized=row.linkReviewed&&!row.requiresSettledLink;
    const linkState=linked?'linked':regularized?'regularized':'missing';
-   const canReview=!printAll&&canReviewDdaUnlinked(row)&&typeof data.unlinkedReview?.save==='function';
+   const canReview=!printAll&&canReviewDdaUnlinked(displayed)&&typeof data.unlinkedReview?.save==='function';
    const linkLabel=linkConflict?`Descritivo ID ${row.provisionId} · Pedido ID ${row.orderId}`
     :row.provisionId?`ID ${row.provisionId}`:row.orderId?`Pedido ID ${row.orderId}`:regularized?'SEM VINCULAÇÃO':'N/A';
    const linkCluster=make(canReview?'button':'span','ddr-link-cluster',linkLabel);
@@ -493,9 +546,10 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
  }
  async function load(initialSnapshot,position,initialSettledDdaIds){
   if(root.hidden||destroyed)return;
-  closeSettlementDialog();closeDecisionDialog();provisionPicker.close();pdfRequest=null;controller?.abort();cancelSettlement();
+  closeSettlementDialog();closeDecisionDialog();scheduleDialog?.close();provisionPicker.close();pdfRequest=null;controller?.abort();cancelSettlement();
   const current=++revision,active=controller=new AbortController(),filters=filterRevision;
   const isCurrent=()=>!active.signal.aborted&&current===revision&&!root.hidden&&!destroyed;
+  schedulingAllowed=false;scheduleEntries.clear();
   rows=null;settledDdaIds=new Set();settlementVerified=false;printAll=false;
   root.setAttribute('aria-busy','true');refresh.disabled=true;showNotice();
   const loading=make('p','','Carregando DDAs do SharePoint…');
@@ -525,6 +579,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    populate();render();onRowsChange(rows);
    if(position&&filters===filterRevision)restoreReportPosition(position);
    refreshStatus.finishRead(true);
+   if(scheduleDialog)void loadSchedules(active.signal,isCurrent);
   }catch{
    if(!isCurrent())return;
    rows=null;
@@ -535,7 +590,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   }
   finally{if(current===revision){root.setAttribute('aria-busy','false');syncRefreshButton();}}
  }
- function close(){if(root.hidden)return;lastUpdate.close();balanceMetric?.clear();expandedBarcodes.clear();reloadPending=false;pdfRequest=null;closeSettlementDialog();closeDecisionDialog();provisionPicker.close();controller?.abort();cancelSettlement();revision++;rows=null;printAll=false;content.replaceChildren();showNotice();root.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;const target=returnFocus?.isConnected?returnFocus:doc.querySelector('[data-action="open-dda-report"]')||app;target?.focus?.();returnFocus=null;onClose();}
+ function close(){if(root.hidden)return;lastUpdate.close();balanceMetric?.clear();expandedBarcodes.clear();reloadPending=false;pdfRequest=null;closeSettlementDialog();closeDecisionDialog();scheduleDialog?.close();schedulingAllowed=false;scheduleEntries.clear();provisionPicker.close();controller?.abort();cancelSettlement();revision++;rows=null;printAll=false;content.replaceChildren();showNotice();root.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;const target=returnFocus?.isConnected?returnFocus:doc.querySelector('[data-action="open-dda-report"]')||app;target?.focus?.();returnFocus=null;onClose();}
  const filter=()=>{filterRevision++;printAll=false;page=1;if(rows){render();content.scrollTop=0;}showNotice();};
  controls.status.addEventListener('change',filter);controls.bank.addEventListener('change',filter);controls.search.addEventListener('input',filter);refresh.addEventListener('click',()=>void manualRefresh());
  const unsubscribeBank=syncMonitor?.subscribe(state=>{
@@ -565,6 +620,6 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   await load(initialSnapshot,undefined,initialSettledDdaIds);
   if(initialSnapshot&&!root.hidden)lastUpdate.open();
  },close,
-  async preparePrint(){if(root.hidden||destroyed||!rows||decisionDialog||root.getAttribute('aria-busy')==='true')throw new Error('Não foi possível imprimir: aguarde a consulta completa dos DDAs.');const current=revision,filters=filterRevision,position=[content.scrollTop,content.scrollLeft],oldPage=page;printAll=true;render();return()=>{if(root.hidden||destroyed||current!==revision||filters!==filterRevision)return;printAll=false;page=oldPage;render();[content.scrollTop,content.scrollLeft]=position;};},
+  async preparePrint(){if(root.hidden||destroyed||!rows||decisionDialog||scheduleDialog?.isOpen||root.getAttribute('aria-busy')==='true')throw new Error('Não foi possível imprimir: aguarde a consulta completa dos DDAs.');const current=revision,filters=filterRevision,position=[content.scrollTop,content.scrollLeft],oldPage=page;printAll=true;render();return()=>{if(root.hidden||destroyed||current!==revision||filters!==filterRevision)return;printAll=false;page=oldPage;rowsRenderPending=false;render();[content.scrollTop,content.scrollLeft]=position;};},
   destroy(){if(destroyed)return;close();destroyed=true;unsubscribeBank?.();landscape.destroy();root.remove();}});
 }
