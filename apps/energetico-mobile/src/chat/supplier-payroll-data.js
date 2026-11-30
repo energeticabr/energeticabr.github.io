@@ -10,6 +10,9 @@ import { payrollTaxType, payrollCompetenceMonth } from './payroll-tax-competence
 import { ensurePayrollTaxLink, assertPayrollTaxStorage } from './payroll-tax-links.js';
 import { ensurePayrollProvisionSchema } from "./payroll-provision-schema.js";
 import { payrollProvisionTitle } from "./payroll-provision-source.js";
+import { payrollGalleryDay } from './payroll-gallery-filters.js';
+import { weeklyPayslipDisplay, weeklyPayslipName } from './weekly-payslip-record.js';
+import { weeklyPayslipLines } from './weekly-payslip-lines.js';
 import { payrollLaunchReferenceColumn, ensurePayrollLaunchSchema, confirmPayrollLaunchReference, compatiblePayrollLaunchLink,
   payrollLaunchLinkFilter, payrollCreationKey, payrollOriginKey, withPayrollWriteLock, ensurePayrollCreation, assertPayrollCreationStorage } from './payroll-launch-reference.js';
 const SITE = "personal";
@@ -374,7 +377,7 @@ export function createSupplierPayrollData({
       IDFOLHA: Number(sheet.id),
     };
   }
-  async function prepareHolerite(draft, week, progress) {
+  async function prepareHolerite(draft, week, progress, { manual = false } = {}) {
     const descriptor = await describe("HOLERITE");
     const keyColumn = writableColumn(descriptor, "CHAVE");
     if (!keyColumn.text || keyColumn.indexed !== true || keyColumn.enforceUniqueValues !== true)
@@ -382,7 +385,7 @@ export function createSupplierPayrollData({
     const stateColumn = writableColumn(descriptor, "SITUACAO").name;
     const operationColumn = writableColumn(descriptor, "OPERACAO").name;
     const provisionsColumn = writableColumn(descriptor, "PROVISOES").name;
-    const token = week.start + "-" + draft.supplier.id;
+    const token = manual ? `manual-${draft.date}-${draft.supplier.id}` : week.start + "-" + draft.supplier.id;
     const paidTotal = payrollTotal(draft.lines.filter(line => line.alreadyPaid));
     const pending = draft.lines.filter(line => !line.alreadyPaid);
     const provisionTotal = payrollTotal(pending);
@@ -392,6 +395,7 @@ export function createSupplierPayrollData({
       formaPgto: line.account?.label || null,
       idFolha: line.alreadyPaid ? null : Number(draft.sheet.id),
       comprovantes: line.files.map(file => ({ nome: file.name, bytes: file.size, modificado: file.lastModified })),
+      ...(manual ? { pagamentos: line.sourcePayments } : {}),
     }));
     const fields = fieldsFor(descriptor, {
       Title: (draft.supplier.label + " — " + week.start).slice(0, 255),
@@ -418,7 +422,7 @@ export function createSupplierPayrollData({
     })));
     const journal = storage ?? globalThis.localStorage;
     const ownerKey = payrollCreationKey(SITE, descriptor.id, "owner:" + token);
-    const owner = journal.getItem(ownerKey) || progress.operationId;
+    const owner = manual ? token : journal.getItem(ownerKey) || progress.operationId;
     const verify = async row => {
       const current = await repository.getItem(SITE, descriptor.id, String(row?.id || ""), "$expand=fields");
       assertSession();
@@ -428,7 +432,8 @@ export function createSupplierPayrollData({
         return typeof expected === "number" ? actual != null && Number(actual) === expected
           : date ? scalar(actual).slice(0, 10) === scalar(expected).slice(0, 10)
           : scalar(actual) === scalar(expected);
-      })) throw new Error("Já existe um holerite com outros dados para este fornecedor nesta semana.");
+      })) throw new Error(manual ? "Já existe um holerite com outros pagamentos para este fornecedor nesta data."
+        : "Já existe um holerite com outros dados para este fornecedor nesta semana.");
       const state = current.fields[stateColumn];
       if (state !== "FECHADO" && (state !== "EM PROCESSAMENTO" || current.fields[operationColumn] !== owner))
         throw new Error("Esta folha da semana já está em processamento em outra sessão.");
@@ -451,6 +456,65 @@ export function createSupplierPayrollData({
       return saved;
     };
     return { descriptor, find, reserve, stateColumn, provisionsColumn, verify, pdf, receipts, journal, ownerKey };
+  }
+
+  async function loadPayslipCatalog(options) {
+    const [suppliers, sheets] = await Promise.all([source('FORNECEDORES', options), source('IDFOLHA', options)]);
+    return { suppliers, sheets };
+  }
+
+  async function loadPayslipRows({ signal } = {}) {
+    const descriptor = await describe('FOLHAPGTO', { signal });
+    const aliases = { Title: ['Title'], IDFOLHA: ['IDFOLHA'], FORNECEDOR: ['FORNECEDOR'],
+      TIPOPGTO: ['TIPOPGTO', 'TIPO PGTO', 'TIPO PAGAMENTO'], VALORUNITARIO: ['VALORUNITARIO', 'VALOR UNITARIO'],
+      QTD: ['QTD', 'QUANTIDADE'], DATA: ['DATA'], IDLANCAMENTO: ['IDLANCAMENTO', 'ID LANCAMENTO'], IDPROVISAO: ['IDPROVISAO'],
+    };
+    const columns = Object.entries(aliases).map(([key, names]) =>
+      [key, column(descriptor.columns, names, !['IDPROVISAO', 'Title'].includes(key))?.name]);
+    return (await all(descriptor, '', { signal })).map(row => ({
+      id: String(row.id), ...Object.fromEntries(columns.map(([key, name]) => [key, scalar(row.fields?.[name]).trim()])),
+    }));
+  }
+
+  async function assertNoManualHolerite(supplierId, date) {
+    if (!/^[1-9]\d{0,14}$/.test(String(supplierId))) return;
+    const descriptor = await describe('HOLERITE');
+    const keyColumn = writableColumn(descriptor, 'CHAVE');
+    if (await findToken(descriptor, keyColumn, `manual-${date}-${supplierId}`))
+      throw new Error('Já existe um holerite criado manualmente para este fornecedor nesta data.');
+  }
+
+  async function saveManualHolerite({ supplier, date, lines: rawLines }) {
+    if (!supplier?.label?.trim() || !supplier?.branch?.trim() || !/^[1-9]\d{0,14}$/.test(String(supplier.id))
+      || !date || payrollGalleryDay(date) !== date) throw new Error('Confira o fornecedor, a filial e a data do holerite.');
+    const lines = weeklyPayslipLines(rawLines).map((line, index) => ({
+      ...line, rubric: line.rubrica, alreadyPaid: true, files: [],
+      account: { label: line.formaPgto }, sourcePayments: rawLines[index].sourcePayments,
+    }));
+    const week = supplierPayrollWeek(date);
+    const token = `manual-${date}-${supplier.id}`;
+    return withPayrollWriteLock(`energetico:holerite:${token}`, async () => {
+      assertSession();
+      const descriptor = await describe('HOLERITE');
+      const mapped = fieldsFor(descriptor, { IDFORNECEDOR: Number(supplier.id) });
+      const [supplierColumn] = Object.keys(mapped);
+      let rows;
+      try { rows = await all(descriptor, `fields/${supplierColumn} eq ${Number(supplier.id)}`); }
+      catch (error) { if (error.status !== 400) throw error; rows = await all(descriptor); }
+      const field = (row, label) => row.fields?.[column(descriptor.columns, [label], false)?.name];
+      const existing = rows.some(row => {
+        if (Number(row.fields?.[supplierColumn]) !== Number(supplier.id) || field(row, 'CHAVE') === token) return false;
+        const originalDate = payrollGalleryDay(field(row, 'DATA_PAGAMENTO'));
+        const fields = { CHAVE: field(row, 'CHAVE'), IDFORNECEDOR: supplier.id, SEMANA_INICIO: field(row, 'SEMANA_INICIO'),
+          HOLERITE_REVISAO: field(row, 'HOLERITE_REVISAO') };
+        return (weeklyPayslipDisplay(fields, weeklyPayslipName(fields)).DATA_PAGAMENTO ?? originalDate) === date;
+      });
+      if (existing) throw new Error('Já existe um holerite para este fornecedor nesta data.');
+      const holerite = await prepareHolerite({ supplier, date, lines, total: payrollTotal(lines) }, week,
+        { operationId: token }, { manual: true });
+      const saved = await finishHolerite(holerite, await holerite.reserve(token));
+      return { id: saved.id, date };
+    });
   }
   async function finishHolerite(holerite, row, provisions = []) {
     const { descriptor, pdf, receipts, stateColumn, provisionsColumn } = holerite;
@@ -578,8 +642,8 @@ export function createSupplierPayrollData({
       throw new Error("Rubricas já pagas devem ser registradas pelo fechamento semanal.");
     if (!weekly) return postDraft(draft, progress, onProgress);
     const week = supplierPayrollWeek(draft.date);
-    return withPayrollWriteLock(`energetico:holerite:${week.start}:${draft.supplier.id}`,
-      () => postDraft(draft, progress, onProgress, week));
+    return withPayrollWriteLock(`energetico:holerite:manual-${draft.date}-${draft.supplier.id}`, () =>
+      withPayrollWriteLock(`energetico:holerite:${week.start}:${draft.supplier.id}`, () => postDraft(draft, progress, onProgress, week)));
   }
   async function postDraft(draft, progress, onProgress, week) {
     if (posting) throw new Error("A folha já está sendo postada.");
@@ -616,6 +680,7 @@ export function createSupplierPayrollData({
         ? await prepareHolerite({ ...draft, lines: holeriteLines, total: payrollTotal(holeriteLines) }, week, progress)
         : null;
       const existing = await holerite?.find();
+      if (holerite && !existing) await assertNoManualHolerite(draft.supplier.id, draft.date);
       async function recoverClosedHolerite(row) {
         const provisions = JSON.parse(row.fields[holerite.provisionsColumn] || "[]");
         const lines = await Promise.all(draft.lines.map(async line => {
@@ -902,6 +967,10 @@ export function createSupplierPayrollData({
     loadAccounts,
     loadStages,
     loadSheets,
+    loadPayslipCatalog,
+    loadPayslipRows,
+    saveManualHolerite,
+    assertNoManualHolerite,
     post,
     linkPayroll,
   });

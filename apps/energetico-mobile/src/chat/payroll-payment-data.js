@@ -4,6 +4,7 @@ import Decimal from 'decimal.js';
 import { payrollTaxType, payrollCompetenceMonth } from './payroll-tax-competence.js';
 import { ensurePayrollTaxLink } from './payroll-tax-links.js';
 import { createAcquisitionProgress } from './acquisition-progress.js';
+import { provisionDateKey } from './pending-provision-dates.js';
 
 const scalar = value => String(value && typeof value === 'object' ? value.LookupValue ?? value.Value ?? value.value ?? '' : value ?? '').trim();
 const id = value => { const result = String(value ?? ''); if (!/^[1-9]\d{0,14}$/.test(result) || !Number.isSafeInteger(Number(result))) throw new Error('Selecione um ID cadastrado.'); return result; };
@@ -83,6 +84,41 @@ export function createPayrollPaymentData({repository,siteKey='personal',now=()=>
       date:value(descriptor,row,['DATA']).slice(0,10),
       unitValue,quantity,total,paidDate:validPayrollDate(paidDate)?paidDate:'',
       description:supplier.profession};
+  }
+  async function loadPaidLaunches(supplier, {signal, linkedIds = []} = {}) {
+    const descriptor = await describe('LANCAMENTOS', {signal});
+    const supplierColumn = column(descriptor, ['FORNECEDOR']).name;
+    const paidColumn = column(descriptor, ['DATA PGTO EFETUADO']);
+    const quoted = supplier.label.replace(/'/g, "''");
+    let rows;
+    try { rows = await all(descriptor, {signal, filter: encodeURIComponent(`fields/${supplierColumn} eq '${quoted}'`)}); }
+    catch (error) { if (error.status !== 400) throw error; rows = await all(descriptor, {signal}); }
+    const matching = new Map(rows.filter(row => key(scalar(row.fields?.[supplierColumn])) === key(supplier.label))
+      .map(row => [String(row.id), row]));
+    const missing = [...new Set(linkedIds)].filter(id => !matching.has(id));
+    for (let start = 0; start < missing.length; start += 4) {
+      await Promise.all(missing.slice(start, start + 4).map(async rawId => {
+        assertSession();
+        signal?.throwIfAborted();
+        try {
+          const row = await repository.getItem(siteKey, descriptor.id, id(rawId), '$expand=fields', { signal });
+          if (String(row?.id) === rawId) matching.set(rawId, row);
+        } catch (error) { if (error.status !== 404) throw error; }
+      }));
+    }
+    signal?.throwIfAborted();
+    assertSession();
+    return [...matching.values()].flatMap(row => {
+      if (key(value(descriptor, row, ['TIPO TRANSACAO'], false)) === 'RECEITA') return [];
+      const launch = launchRow(descriptor, row, supplier);
+      const paid = scalar(row.fields?.[paidColumn.name]);
+      const paidDate = provisionDateKey(paidColumn.dateTime?.format === 'dateOnly' && /^\d{4}-\d{2}-\d{2}T/.test(paid) ? paid.slice(0, 10) : paid);
+      if (!paidDate || !(launch.total > 0)) return [];
+      const label = value(descriptor, row, ['DESCRICAO', 'DESCRICAO DO ITEM', 'PRODUTO'], false) || `Lançamento #${launch.id}`;
+      const method = value(descriptor, row, ['CONTA FORMA PGTO', 'FORMA PGTO', 'CONTA'], false);
+      const provisionId = value(descriptor, row, ['IDPGTOAGENDADO'], false);
+      return [{ id: launch.id, paidDate, cents: Math.round(launch.total * 100), label, method, provisionId }];
+    });
   }
   async function loadOptions({signal,onProgress}={}) {
     const progress=createAcquisitionProgress({signal,onProgress},['supplierSchema','launchSchema','sheetSchema','payrollSchema','suppliers','launches','sheets','options'],assertSession);
@@ -195,5 +231,5 @@ export function createPayrollPaymentData({repository,siteKey='personal',now=()=>
       return verify(saved,fields);
     } finally {saving=false;}
   }
-  return Object.freeze({loadOptions,save});
+  return Object.freeze({loadOptions,loadPaidLaunches,save});
 }

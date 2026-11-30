@@ -705,7 +705,9 @@ export function createHrPayrollGalleryData({
 
   const editors = new Map();
   const payslips = createWeeklyPayslipRecord({ repository, siteKey: SITE_KEY, resolveList, assertSession,
-    loadLogo: loadHoleriteLogo, onSaved: () => filterSnapshots.delete('HOLERITE') });
+    loadLogo: loadHoleriteLogo, onSaved: () => filterSnapshots.delete('HOLERITE'),
+    assertDateAvailable: async (supplierId, date) => (await manualPayslips()).assertNoManualHolerite(supplierId, date),
+  });
   async function payslipRowsForDate(date, signal) {
     if (!date || payrollGalleryDay(date) !== date) throw new RangeError('Data da folha inválida.');
     const { rows } = await loadFilteredPage('HOLERITE', {
@@ -835,9 +837,23 @@ export function createHrPayrollGalleryData({
     return sheetData ||= import('./payroll-sheet-create-data.js').then(({ createPayrollSheetCreateData }) =>
       createPayrollSheetCreateData({ repository, siteKey: SITE_KEY, now, assertSession, attempts: sheetCreationAttempts }));
   }
+  let manualPayslipData;
+  async function manualPayslips() {
+    return manualPayslipData ||= import('./manual-payslip-data.js').then(({ createManualPayslipData }) =>
+      createManualPayslipData({ repository, assertSession, loadHoleriteLogo, readPayrollSource,
+        loadPaidLaunches: async (supplier, options) => (await payments()).loadPaidLaunches(supplier, options),
+      }));
+  }
   return Object.freeze({ loadPage, loadFilteredPage, ...payslips, downloadPayslipsByDate, downloadSignedPayslipsByDate, loadPaymentsForPayrollId, loadEditor, saveEditor,
     invalidateRelatedReports: () => { filterSnapshots.delete('FOLHAPGTO'); listRequests.delete('FOLHAPGTO'); },
     loadPaymentOptions: async options => (await payments()).loadOptions(options),
+    loadPayslipSuppliers: async options => (await manualPayslips()).loadSuppliers(options),
+    loadPayslipPayments: async (id, options) => (await manualPayslips()).loadPayments(id, options),
+    async createPayslip(draft, options) {
+      const result = await (await manualPayslips()).save(draft, options);
+      filterSnapshots.delete('HOLERITE');
+      return result;
+    },
     savePayment: async (draft, options) => (await payments()).save(draft, options),
     loadSheetOptions: async options => (await sheets()).loadOptions(options),
     saveSheet: async (draft, options) => (await sheets()).save(draft, options),

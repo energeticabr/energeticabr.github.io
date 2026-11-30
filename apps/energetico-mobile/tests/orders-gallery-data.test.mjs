@@ -368,9 +368,16 @@ test("holerite guarda assinaturas no registro exato e publica correções com co
   let current = { id: "17", eTag: '"1"', fields };
   const attachments = new Map([[name, original], ["receipt.pdf", original]]);
   const writes = [];
+  let manualOnTargetDate = true;
   const repo = {
     async resolveList() { return { status: "resolved", id: "holerites" }; },
-    async getItemsPage() { return { items: [current] }; },
+    async getColumns() { return [{ name: 'CHAVE', displayName: 'CHAVE', text: {} }]; },
+    async getItemsPage(_site, _list, query) {
+      const items = query.includes("manual-2026-11-14-253")
+        ? (manualOnTargetDate ? [{ id: '18', fields: { CHAVE: 'manual-2026-11-14-253' } }] : [])
+        : [current];
+      return { items, hasMore: false };
+    },
     async getItem(_site, _list, id) { assert.equal(id, "17"); return current; },
     async listAttachments(_site, _list, id) { assert.equal(id, "17"); return [...attachments.keys()].map(name => ({ name })); },
     async downloadAttachment(_site, _list, id, name) { assert.equal(id, "17"); return attachments.get(name); },
@@ -396,6 +403,10 @@ test("holerite guarda assinaturas no registro exato e publica correções com co
   const editor = await data.loadPayslipEditor(row);
   await assert.rejects(data.savePayslipEditor(row, editor, { ...editor, total: 999 }), /campos/i);
   await assert.rejects(data.savePayslipEditor(row, editor, { supplier: editor.supplier, branch: editor.branch, date: "2026-11-17" }), /semana/i);
+  await assert.rejects(data.savePayslipEditor(row, editor, { supplier: "Edgar da Silva", branch: "Obra B", date: "2026-11-14" }),
+    /Já existe um holerite criado manualmente/);
+  assert.deepEqual(writes, []);
+  manualOnTargetDate = false;
   await data.savePayslipEditor(row, editor, { supplier: "Edgar da Silva", branch: "Obra B", date: "2026-11-14" });
   assert.deepEqual(writes[1], ["edit", ["HOLERITE_REVISAO"]]);
   const { HOLERITE_REVISAO, ...posted } = current.fields;

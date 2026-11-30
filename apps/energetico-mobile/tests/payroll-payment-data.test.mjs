@@ -30,6 +30,23 @@ function fixture(now = () => new Date('2026-10-05T12:00:00Z')) {
 const draft={launchId:'10',sheetId:'21',paymentType:'SALÁRIO'};
 const operation={operationId:'payment-test-1'};
 
+test('paid launches escape supplier names, exclude revenue and show the São Paulo calendar day', async () => {
+  const f = fixture(), label = "A&B D'Ávila";
+  const get = f.repository.getColumns, pages = f.repository.getItemsPage;
+  f.repository.getColumns = async (...args) => [...await get(...args), { name: 'TIPO TRANSAÇÃO' }];
+  f.repository.getItemsPage = async (...args) => {
+    assert.equal(new URLSearchParams(args[2]).get('$filter'), "fields/FORNECEDOR eq 'A&B D''Ávila'");
+    return pages(...args);
+  };
+  const paid = { FORNECEDOR: label, 'VALOR UNITÁRIO': 100, QUANTIDADE: 1,
+    'DATA PGTO EFETUADO': '2026-11-14T01:00:00Z', PRODUTO: 'Serviço' };
+  f.rows.LANCAMENTOS.push({ id: '20', fields: paid },
+    { id: '21', fields: { ...paid, 'TIPO TRANSAÇÃO': 'RECEITA' } },
+    { id: '22', fields: { ...paid, 'DATA PGTO EFETUADO': null } });
+  assert.deepEqual((await f.data.loadPaidLaunches({ id: '1', label })).map(row => [row.id, row.paidDate, row.cents]),
+    [['20', '2026-11-13', 10000]]);
+});
+
 test('destination supplier catalog includes active contractors without their own launch',async()=>{
   const f=fixture(),options=await f.data.loadOptions();
   assert.deepEqual(options.suppliers.map(({id,label})=>({id,label})),[{id:'1',label:'CLEITON'},{id:'2',label:'OUTRO'}]);

@@ -41,7 +41,11 @@ export function weeklyPayslipName(fields) {
   const week = String(fields?.SEMANA_INICIO ?? '').slice(0, 10);
   const supplier = String(fields?.IDFORNECEDOR ?? '');
   const key = `${week}-${supplier}`;
-  return /^\d{4}-\d{2}-\d{2}-[1-9]\d*$/.test(key) && fields?.CHAVE === key ? `Holerite-${key}.pdf` : '';
+  if (!/^\d{4}-\d{2}-\d{2}-[1-9]\d*$/.test(key)) return '';
+  if (fields?.CHAVE === key) return `Holerite-${key}.pdf`;
+  const day = payrollGalleryDay(fields?.DATA_PAGAMENTO);
+  const manual = `manual-${day}-${supplier}`;
+  return day && fields?.CHAVE === manual ? `Holerite-${manual}.pdf` : '';
 }
 
 function revision(fields, name) {
@@ -70,7 +74,7 @@ export function weeklyPayslipDisplay(fields, name) {
 }
 
 export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, assertSession = () => {},
-  loadLogo = loadWeeklyPayslipLogo, onSaved = () => {} }) {
+  loadLogo = loadWeeklyPayslipLogo, onSaved = () => {}, assertDateAvailable = () => {} }) {
   const contexts = new WeakMap();
   const finances = createWeeklyPayslipProvisionSync({ repository, siteKey, assertSession });
   const check = signal => { assertSession(); signal?.throwIfAborted(); };
@@ -264,6 +268,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     const attachments = available.filter(file => !file.removed);
     const removedAttachments = available.filter(file => file.removed);
     const context = Object.freeze({ supplier: values.supplier, branch: values.branch, date: values.date,
+      ...(target.name.startsWith('Holerite-manual-') ? { dateEditable: false } : {}),
       lines, total: weeklyPayslipTotal(lines), attachments, removedAttachments });
     contexts.set(context, { id: target.id, name: target.name, fields: snapshot(fields),
       attachments: new Set(attachments.map(file => file.name)), removedAttachments: new Set(removedAttachments.map(file => file.name)) });
@@ -450,6 +455,11 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     }
     const saved = revision(fields, target.name);
     const currentValues = saved || identity(fields);
+    if (values.date !== currentValues.date) {
+      if (target.name.startsWith('Holerite-manual-')) throw new Error('A data do holerite avulso é definida na criação.');
+      await assertDateAvailable(fields.IDFORNECEDOR, values.date);
+      check(signal);
+    }
     const currentLines = weeklyPayslipLines(saved?.lines ?? JSON.parse(fields.RUBRICAS || '[]'));
     const lines = draft.lines === undefined ? currentLines : weeklyPayslipLines(draft.lines).map(line => {
       const existing = currentLines.find(candidate => candidate.rubrica === line.rubrica);
