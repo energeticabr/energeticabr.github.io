@@ -114,6 +114,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       }
       for (const headings of [layout.listCameraHeadings, layout.selectionCameraHeadings]) {
         assert.equal(headings.length, headings === layout.listCameraHeadings ? 7 : 8);
+        assert.equal(new Set(headings.map(camera => camera.groupColor)).size, headings.length);
         for (const { heading, title, pencil, pencilCount } of headings) {
           assert.equal(pencilCount, 1);
           assert.ok(pencil.left - title.right >= 0 && pencil.left - title.right <= 12,
@@ -122,6 +123,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
             `Pencil must be fully visible with a 44px circular touch target at ${width}x${height}`);
         }
       }
+      const selectionColors = new Map(layout.selectionCameraHeadings.map(camera => [camera.cameraId, camera.groupColor]));
+      for (const camera of layout.listCameraHeadings) assert.equal(camera.groupColor, selectionColors.get(camera.cameraId));
       assert.equal(layout.groups.length, 1);
       const [{ bounds, children }] = layout.groups;
       assert.equal(children.length, 3);

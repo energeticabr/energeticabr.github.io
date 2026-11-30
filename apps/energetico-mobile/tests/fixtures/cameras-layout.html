@@ -112,6 +112,7 @@ const cameraHeadings = () => [...document.querySelectorAll('.camera-group__headi
   const title = heading.querySelector('h2');
   return {
     heading: rect(heading), title: rect(title),
+    cameraId: title.id, groupColor: getComputedStyle(heading.parentElement).backgroundColor,
     pencil: rect(heading.querySelector('[data-camera-rename]')),
     pencilCount: heading.parentElement.querySelectorAll('[data-camera-rename]').length,
     plus: heading.querySelector('[data-camera-tags]') && rect(heading.querySelector('[data-camera-tags]')),
