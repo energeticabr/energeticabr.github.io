@@ -865,7 +865,7 @@ export function createCamerasView(documentRef) {
         cluster.setAttribute('aria-labelledby', title.id);
         cluster.append(heading);
         if (showTags) cameraTags?.appendControls(heading, cluster, camera);
-        if (choosing) heading.append(cameraGroupCheckbox(group));
+        heading.append(cameraGroupCheckbox(group));
         const groupCards = make('div', 'camera-group__cards');
         groupCards.append(...group.map(channel => createCameraCard(channel, inactiveGroups.has(group))));
         cluster.append(groupCards);
@@ -897,6 +897,10 @@ export function createCamerasView(documentRef) {
       if (exceedsLimit) control.title = `Limite de ${GRID_LIMIT} canais. Desmarque canais para selecionar a câmera inteira.`;
       checkbox.addEventListener('change', () => {
         if (checkbox.checked) {
+          if (!choosing) {
+            activeTab = 'cameras';
+            choosing = true;
+          }
           for (const channel of unselected) selected.add(channel.id);
         } else {
           for (const channel of group) selected.delete(channel.id);
@@ -997,13 +1001,13 @@ export function createCamerasView(documentRef) {
         target?.focus({ preventScroll: true });
       } else if (focusedSelectId && activeTab === 'cameras' && choosing) Array.from(dialog.querySelectorAll('[data-camera-select]'))
         .find(input => input.dataset.cameraSelect === focusedSelectId)?.focus({ preventScroll: true });
-      else if (focusedSelectGroupId && choosing) {
+      else if (focusedSelectGroupId) {
         const checkbox = Array.from(dialog.querySelectorAll('[data-camera-select-group]'))
           .find(input => input.dataset.cameraSelectGroup === focusedSelectGroupId);
         const target = checkbox && !checkbox.disabled ? checkbox
           : checkbox?.closest('.camera-group__heading')?.querySelector('[data-camera-rename]:enabled')
-            ?? (gridCancel.hidden ? gridButton : gridCancel);
-        target.focus({ preventScroll: true });
+            ?? [gridCancel, gridButton, selectedTab()].find(control => control && !control.hidden && !control.disabled);
+        target?.focus({ preventScroll: true });
       } else if (focusedCameraId || focusedTagCameraId) {
         const selector = focusedCameraId ? `[data-camera-rename="${focusedCameraId}"]` : `[data-camera-tags="${focusedTagCameraId}"]`;
         (dialog.querySelector(selector) ?? selectedTab())?.focus({ preventScroll: true });

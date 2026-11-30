@@ -810,25 +810,25 @@ test('marca e desmarca todos os canais da câmera pelo checkbox ao lado do botã
   const checkedChannels = () => [...document.querySelectorAll('[data-camera-select]:checked')]
     .map(input => input.dataset.cameraSelect);
   await flush();
-  assert.equal(groupCheckbox(), null);
-  document.querySelector('[data-camera-grid]').click();
   assert.ok(groupCheckbox(), 'o checkbox da câmera deve ficar à direita do botão +');
   assert.equal(groupCheckbox().checked, false);
-  channelCheckbox('other').click();
-  channelCheckbox('patio-2').click();
-  assert.equal(groupCheckbox().indeterminate, true);
-
+  assert.equal(document.querySelector('.cameras-selection').hidden, true);
   groupCheckbox().focus();
+  groupCheckbox().click();
+  assert.equal(document.querySelector('.cameras-selection').hidden, false);
+  assert.deepEqual(checkedChannels(), ['patio-1', 'patio-2', 'patio-3']);
+  assert.equal(document.activeElement, groupCheckbox());
+  assert.match(document.querySelector('[data-camera-count]').textContent, /^3 de 16/);
+
+  channelCheckbox('other').click();
+  channelCheckbox('patio-3').click();
+  assert.equal(groupCheckbox().indeterminate, true);
   groupCheckbox().click();
   assert.deepEqual(checkedChannels(), ['patio-1', 'patio-2', 'patio-3', 'other']);
   assert.equal(groupCheckbox().checked, true);
   assert.equal(groupCheckbox().indeterminate, false);
-  assert.equal(document.activeElement, groupCheckbox());
   assert.match(document.querySelector('[data-camera-count]').textContent, /^4 de 16/);
 
-  channelCheckbox('patio-3').click();
-  assert.equal(groupCheckbox().indeterminate, true);
-  groupCheckbox().click();
   groupCheckbox().click();
   assert.deepEqual(checkedChannels(), ['other']);
   assert.match(document.querySelector('[data-camera-count]').textContent, /^1 de 16/);
