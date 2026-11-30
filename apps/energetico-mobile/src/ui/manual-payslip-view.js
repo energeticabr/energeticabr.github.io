@@ -75,6 +75,10 @@ export function createManualPayslipView({ document: doc, host, loadSuppliers, lo
       const reload = el('button', 'hr-gallery-button', 'Atualizar pagamentos');
       reload.type = 'button';
       reload.hidden = true;
+      const manual = el('div', 'hr-manual-payslip-choices');
+      const addManual = el('button', 'hr-gallery-button', '+');
+      addManual.type = 'button';
+      addManual.setAttribute('aria-label', 'Adicionar item ao holerite');
       const payments = el('div', 'hr-manual-payslip-choices');
       const footer = el('div', 'hr-manual-payslip-footer');
       const total = el('output', '', money.format(0));
@@ -82,8 +86,7 @@ export function createManualPayslipView({ document: doc, host, loadSuppliers, lo
       generate.type = 'button';
       generate.dataset.action = 'generate-manual-payslip';
       footer.append(total, generate);
-      footer.hidden = true;
-      content.append(status, reload, payments, footer);
+      content.append(manual, addManual, status, reload, payments, footer);
       details.append(summary, content);
       let loaded = false, loading = false;
       const choices = [];
@@ -92,14 +95,48 @@ export function createManualPayslipView({ document: doc, host, loadSuppliers, lo
       function sync() {
         const done = state.completed.has(completedKey());
         const chosen = selected();
-        generate.disabled = state.writing || done || !date.value || !chosen.length || chosen.some(choice => !choice.rubric.value);
+        generate.disabled = state.writing || done || !date.value || !chosen.length || chosen.some(choice =>
+          !choice.rubric.value || choice.manual && (!choice.description.value.trim() || !Number.isFinite(Number(choice.amount.value)) || Number(choice.amount.value) <= 0));
+        addManual.disabled = state.writing || done;
         for (const choice of choices) {
           choice.include.disabled = state.writing || done;
           choice.rubric.disabled = state.writing || done || !choice.include.checked;
+          if (choice.manual) {
+            choice.description.disabled = state.writing || done;
+            choice.amount.disabled = state.writing || done;
+            choice.payment.cents = Math.round(Number(choice.amount.value) * 100);
+            choice.payment.paidDate = date.value;
+            choice.day.textContent = date.value ? dateLabel(date.value) : '';
+          }
         }
         total.value = money.format(chosen.reduce((sum, { payment }) => sum + payment.cents, 0) / 100);
       }
       state.cards.push(sync);
+      function addCustom(recommended = false) {
+        const line = el('div', 'hr-manual-payslip-payment');
+        const label = el('label', 'hr-manual-payslip-select-payment');
+        const include = el('input'); include.type = 'checkbox';
+        const description = el('input'); description.type = 'text'; description.maxLength = 255;
+        description.placeholder = 'Descrição do item';
+        description.setAttribute('aria-label', 'Descrição do item');
+        description.value = recommended ? 'VALE TRANSPORTE' : '';
+        const amount = el('input'); amount.type = 'number'; amount.min = '0.01'; amount.step = '0.01';
+        amount.placeholder = 'Valor em reais'; amount.setAttribute('aria-label', 'Valor do item');
+        amount.value = recommended ? '55.00' : '';
+        const day = el('small');
+        const inputs = el('span'); inputs.append(description, amount, day);
+        label.append(include, inputs);
+        const rubric = el('select'); rubric.setAttribute('aria-label', 'Rubrica do item');
+        rubric.append(new doc.defaultView.Option('Selecione a rubrica', ''));
+        for (const item of WEEKLY_PAYSLIP_RUBRICS) rubric.append(new doc.defaultView.Option(item.label, item.id));
+        rubric.value = recommended ? 'transport' : '';
+        const payment = { id: `manual:${doc.defaultView.crypto.randomUUID()}`, paidDate: date.value, cents: 0 };
+        choices.push({ payment, include, rubric, manual: true, description, amount, day });
+        for (const control of [include, description, amount, rubric]) control.addEventListener('input', sync);
+        line.append(label, rubric); manual.append(line); sync();
+      }
+      addManual.addEventListener('click', () => addCustom());
+      addCustom(true);
       function addPayment(payment) {
         const line = el('div', 'hr-manual-payslip-payment');
         const label = el('label', 'hr-manual-payslip-select-payment');
@@ -128,14 +165,14 @@ export function createManualPayslipView({ document: doc, host, loadSuppliers, lo
         reload.hidden = true;
         footer.hidden = true;
         payments.replaceChildren();
-        choices.length = 0;
+        for (let i = choices.length - 1; i >= 0; i--) if (!choices[i].manual) choices.splice(i, 1);
         status.textContent = 'Carregando pagamentos efetuados…';
         try {
           const rows = await loadPayments(supplier.id, { signal, refresh });
           if (signal.aborted) return;
           for (const payment of rows) addPayment(payment);
           loaded = true;
-          footer.hidden = !rows.length;
+          footer.hidden = false;
           status.textContent = rows.length ? '' : 'Nenhum pagamento efetuado encontrado.';
           sync();
         } catch (error) {
@@ -150,8 +187,9 @@ export function createManualPayslipView({ document: doc, host, loadSuppliers, lo
       generate.addEventListener('click', async () => {
         if (generate.disabled || state.writing || signal.aborted || !date.reportValidity()) return;
         const day = date.value;
-        const selections = selected().map(({ payment, rubric }) => ({
+        const selections = selected().map(({ payment, rubric, manual, description }) => ({
           id: payment.id, paidDate: payment.paidDate, cents: payment.cents, rubric: rubric.value,
+          ...(manual ? { description: description.value.trim() } : {}),
         }));
         state.writing = true;
         date.disabled = back.disabled = true;
@@ -169,9 +207,9 @@ export function createManualPayslipView({ document: doc, host, loadSuppliers, lo
             status.textContent = error?.message || 'Não foi possível gerar o holerite.';
             if (error?.code === 'PAYSLIP_PAYMENTS_CHANGED') {
               reload.hidden = false;
-              footer.hidden = true;
+              footer.hidden = false;
               payments.replaceChildren();
-              choices.length = 0;
+              for (let i = choices.length - 1; i >= 0; i--) if (!choices[i].manual) choices.splice(i, 1);
               loaded = false;
             }
           }

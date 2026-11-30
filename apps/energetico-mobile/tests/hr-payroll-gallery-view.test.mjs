@@ -37,7 +37,12 @@ for (const presentation of ['gallery', 'report']) {
     assert.deepEqual(calls, ['17']);
     assert.match(cards[0].textContent, /125,00/);
     screen.querySelector('input[type="date"]').value = '2026-11-13';
-    cards[0].querySelector('input[type="checkbox"]').click();
+    assert.equal(cards[0].querySelector('input[type="checkbox"]').checked, false);
+    assert.equal(cards[0].querySelector('input[aria-label="Descrição do item"]').value, 'VALE TRANSPORTE');
+    assert.equal(cards[0].querySelector('input[aria-label="Valor do item"]').value, '55.00');
+    cards[0].querySelector('.hr-manual-payslip-choices + button').click();
+    assert.equal(cards[0].querySelectorAll('input[aria-label="Descrição do item"]').length, 2);
+    cards[0].querySelectorAll('input[type="checkbox"]')[2].click();
     cards[0].querySelector('button[data-action="generate-manual-payslip"]').click();
     await settle();
     assert.deepEqual(calls[1], { supplierId: '17', date: '2026-11-13',
