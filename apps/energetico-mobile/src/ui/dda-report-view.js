@@ -352,16 +352,19 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   const result=buildDdaReport(displayedRows,{...selected(),settledDdaIds},currentDate),pages=Math.max(1,Math.ceil(result.rows.length/50));page=Math.min(page,pages);
   summary.replaceChildren();
   if(balanceMetric)summary.append(balanceMetric.element);
-  const scheduledTotal=totalDdaAmount(displayedRows.filter(row=>{
-   const entry=scheduleFor(row);
-   return isScheduled(row,entry?.date>=today?entry:null);
-  }));
-  const scheduledMetric=make('div','ddr-metric');
-  scheduledMetric.dataset.ddaScheduledTotal='';
-  scheduledMetric.dataset.reportScreenOnly='';
-  scheduledMetric.title='Soma dos valores nominais dos boletos identificados como agendados em toda a lista DDA.';
-  scheduledMetric.append(make('span','','Boletos com pagamento agendado'),make('strong','',money(scheduledTotal)));
-  summary.append(scheduledMetric);
+  // The PDF measures the grid before omitting screen-only content.
+  if(!printAll){
+   const scheduledTotal=totalDdaAmount(displayedRows.filter(row=>{
+    const entry=scheduleFor(row);
+    return isScheduled(row,entry?.date>=today?entry:null);
+   }));
+   const scheduledMetric=make('div','ddr-metric');
+   scheduledMetric.dataset.ddaScheduledTotal='';
+   scheduledMetric.dataset.reportScreenOnly='';
+   scheduledMetric.title='Soma dos valores nominais dos boletos identificados como agendados em toda a lista DDA.';
+   scheduledMetric.append(make('span','','Boletos com pagamento agendado'),make('strong','',money(scheduledTotal)));
+   summary.append(scheduledMetric);
+  }
   for(const [label,value,hint] of [['DDAs encontrados',result.rows.length],['Valor nominal total',money(result.total)],['Vencidos no filtro',result.overdue],['Vencem hoje',result.today],['Qtd DDA vencendo em 7d',result.dueWithin7Days,'De hoje até daqui a 7 dias, inclusive, conforme os filtros.'],['Valor DDA vencendo em 7d',money(result.totalDueWithin7Days),'De hoje até daqui a 7 dias, inclusive, conforme os filtros.'],['Valor DDA vencendo hoje',money(result.totalDueToday),'Vencimento hoje, conforme os filtros.']]){const metric=make('div','ddr-metric');if(hint)metric.title=hint;metric.append(make('span','',label),make('strong','',value));summary.append(metric);}
   summary.append(lastUpdate.element,refreshStatus.element);content.append(summary);
   content.append(make('p','ddr-source','Situação bancária, pagamento confirmado ou recusa registrada pelo usuário. Ordenação pela data de priorização, quando indicada, ou pelo vencimento.'));
