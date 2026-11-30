@@ -25,10 +25,27 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
     <p role="status" data-pix-feedback></p>
     <p role="status" data-pix-availability hidden></p>
     <label data-pix-history hidden>Transferências recentes<select aria-label="Transferências recentes"></select></label>
-    <form hidden>
+    <section data-pix-favorites hidden aria-labelledby="pix-favorites-title">
+      <h3 id="pix-favorites-title">Favoritos Pix</h3>
+      <label data-pix-favorite-picker hidden>Destinatário salvo<select data-pix-favorite-select></select></label>
+      <div class="pix-transfer-actions">
+        <button type="button" data-pix-favorite-add>Adicionar favorito</button>
+        <button type="button" data-pix-favorite-remove hidden>Remover favorito</button>
+      </div>
+      <form data-pix-favorite-editor hidden>
+        <label>Nome<input name="favoriteName" maxlength="100" required autocomplete="off"></label>
+        <label>Chave Pix do favorito<input name="favoriteKey" maxlength="77" required autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+        <div class="pix-transfer-actions">
+          <button type="button" data-pix-favorite-cancel>Cancelar</button>
+          <button type="submit" data-pix-favorite-save class="pix-transfer-primary">Salvar favorito</button>
+        </div>
+      </form>
+      <p role="status" data-pix-favorite-feedback></p>
+    </section>
+    <form data-pix-transfer-form hidden>
       <label>Chave Pix<input name="pixKey" maxlength="77" required autocomplete="off" spellcheck="false" autocapitalize="none"></label>
       <label>Valor (R$)<input name="amount" inputmode="decimal" maxlength="16" required autocomplete="off" placeholder="0,00"></label>
-      <button type="submit" class="pix-transfer-primary">Conferir recebedor</button>
+      <button type="submit" data-pix-transfer-submit class="pix-transfer-primary">Conferir recebedor</button>
     </form>
     <section data-pix-details hidden tabindex="-1" aria-label="Dados da transferência">
       <dl>
@@ -46,7 +63,7 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
     </section>
     <button type="button" data-pix-retry hidden>Tentar novamente</button>`;
   const select = selector => dialog.querySelector(selector);
-  const form = select('form');
+  const form = select('[data-pix-transfer-form]');
   const key = select('[name="pixKey"]');
   const amount = select('[name="amount"]');
   const feedback = select('[data-pix-feedback]');
@@ -59,27 +76,57 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
   const status = select('[data-pix-status]');
   const newTransfer = select('[data-pix-new]');
   const retry = select('[data-pix-retry]');
+  const favoritePanel = select('[data-pix-favorites]');
+  const favoritePicker = select('[data-pix-favorite-select]');
+  const favoriteEditor = select('[data-pix-favorite-editor]');
+  const favoriteName = select('[name="favoriteName"]');
+  const favoriteKey = select('[name="favoriteKey"]');
+  const favoriteAdd = select('[data-pix-favorite-add]');
+  const favoriteRemove = select('[data-pix-favorite-remove]');
+  const favoriteFeedback = select('[data-pix-favorite-feedback]');
   const abort = new AbortController();
   let busy = false;
   let current;
   let available = false;
   const recent = new Map();
+  const favorites = new Map();
+
+  function option(value, label) {
+    const item = document.createElement('option');
+    item.value = value;
+    item.textContent = label;
+    return item;
+  }
+
+  function renderFavorites(entries, selectedId = favoritePicker.value) {
+    favorites.clear();
+    for (const entry of entries) favorites.set(entry.id, entry);
+    favoritePicker.replaceChildren(option('', 'Selecionar favorito'), ...entries.map(entry =>
+      option(entry.id, entry.name + ' · …' + entry.pixKey.slice(-4))));
+    favoritePicker.value = favorites.has(selectedId) ? selectedId : '';
+    select('[data-pix-favorite-picker]').hidden = !favorites.size;
+    favoriteRemove.hidden = !favoritePicker.value;
+  }
+
+  function closeFavoriteEditor() {
+    favoriteEditor.reset();
+    favoriteEditor.hidden = true;
+    favoriteAdd.hidden = false;
+  }
 
   function renderHistory() {
     history.hidden = !recent.size || (recent.size === 1 && recent.has(current?.id) && current.status !== 'review');
-    const option = (value, label) => {
-      const item = document.createElement('option');
-      item.value = value;
-      item.textContent = label;
-      return item;
-    };
     historySelect.replaceChildren(option('', 'Selecionar'),
       ...[...recent.values()].map(entry => option(entry.id, entry.beneficiary + ' · ' + money.format(entry.amountCents / 100))));
     historySelect.value = recent.has(current?.id) ? current.id : '';
   }
 
   function showForm(reset = false) {
-    if (reset) form.reset();
+    if (reset) {
+      form.reset();
+      favoritePicker.value = '';
+      favoriteRemove.hidden = true;
+    }
     current = null;
     renderHistory();
     details.hidden = true;
@@ -109,10 +156,11 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
   async function run(operation, payload, loadingText, apply, onError) {
     if (busy || abort.signal.aborted) return;
     busy = true;
-    retry.hidden = true;
+    const isFavoriteAction = operation.startsWith('favorite_');
+    if (!isFavoriteAction) retry.hidden = true;
     const controls = [...dialog.querySelectorAll('input, select, button:not([data-pix-close])')];
     controls.forEach(element => { element.disabled = true; });
-    feedback.textContent = loadingText;
+    (isFavoriteAction ? favoriteFeedback : feedback).textContent = loadingText;
     try {
       const result = await request(operation, payload, { signal: abort.signal });
       if (!abort.signal.aborted) apply(result);
@@ -123,9 +171,13 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
       controls.forEach(element => { element.disabled = false; });
       if (!abort.signal.aborted) {
         const action = [status, newTransfer, retry].find(button => !button.hidden);
-        const focusTarget = current?.status === 'review' ? details
-          : action || (!form.hidden && select('[type="submit"]')) || select('[data-pix-close]');
-        focusTarget.focus();
+        if (isFavoriteAction) {
+          (!favoriteEditor.hidden ? favoriteName : favorites.size ? favoritePicker : favoriteAdd).focus();
+        } else {
+          const focusTarget = current?.status === 'review' ? details
+            : action || (!form.hidden && select('[data-pix-transfer-submit]')) || select('[data-pix-close]');
+          focusTarget.focus();
+        }
       }
     }
   }
@@ -134,6 +186,8 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
     return run('list', {}, 'Verificando a conexão com o Sicoob…', result => {
       available = result.status === 'available';
       current = null;
+      favoritePanel.hidden = !Array.isArray(result.favorites);
+      if (!favoritePanel.hidden) renderFavorites(result.favorites);
       recent.clear();
       for (const entry of result.entries || []) recent.set(entry.id, entry);
       availability.hidden = available || !recent.size;
@@ -144,6 +198,62 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
       retry.hidden = result.status !== 'temporary';
     }, () => { feedback.textContent = messages.temporary; retry.hidden = false; });
   }
+
+  favoritePicker.addEventListener('change', () => {
+    favoriteFeedback.textContent = '';
+    const favorite = favorites.get(favoritePicker.value);
+    favoriteRemove.hidden = !favorite;
+    if (!favorite || !available) return;
+    if (form.hidden) showForm(true);
+    favoritePicker.value = favorite.id;
+    favoriteRemove.hidden = false;
+    key.value = favorite.pixKey;
+    amount.focus();
+  });
+  key.addEventListener('input', () => {
+    if (favorites.get(favoritePicker.value)?.pixKey === key.value) return;
+    favoritePicker.value = '';
+    favoriteRemove.hidden = true;
+  });
+  favoriteAdd.addEventListener('click', () => {
+    favoriteFeedback.textContent = '';
+    favoriteKey.value = key.value.trim();
+    favoriteName.value = current?.status === 'review' ? current.beneficiary : '';
+    favoriteEditor.hidden = false;
+    favoriteAdd.hidden = true;
+    favoriteName.focus();
+  });
+  select('[data-pix-favorite-cancel]').addEventListener('click', () => {
+    closeFavoriteEditor();
+    favoriteFeedback.textContent = '';
+    favoriteAdd.focus();
+  });
+  favoriteEditor.addEventListener('submit', event => {
+    event.preventDefault();
+    const name = favoriteName.value.trim();
+    const pixKey = favoriteKey.value.trim();
+    const error = () => { favoriteFeedback.textContent = 'Não foi possível salvar o favorito. Tente novamente.'; };
+    void run('favorite_save', { name, pixKey }, 'Salvando favorito…', result => {
+      if (result.status === 'invalid_input') {
+        favoriteFeedback.textContent = 'Confira o nome e a chave Pix do favorito.';
+      } else if (result.status === 'saved') {
+        renderFavorites(result.favorites);
+        closeFavoriteEditor();
+        favoriteFeedback.textContent = 'Favorito salvo.';
+      } else error();
+    }, error);
+  });
+  favoriteRemove.addEventListener('click', () => {
+    const favorite = favorites.get(favoritePicker.value);
+    if (!favorite) return;
+    const error = () => { favoriteFeedback.textContent = 'Não foi possível remover o favorito. Tente novamente.'; };
+    void run('favorite_remove', { id: favorite.id }, 'Removendo favorito…', result => {
+      if (result.status === 'removed') {
+        renderFavorites(result.favorites, '');
+        favoriteFeedback.textContent = 'Favorito removido.';
+      } else error();
+    }, error);
+  });
 
   form.addEventListener('submit', event => {
     event.preventDefault();

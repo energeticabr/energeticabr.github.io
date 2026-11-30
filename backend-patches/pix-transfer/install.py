@@ -22,17 +22,27 @@ ACCESS = Path('/etc/energetica-whatsapp/pix-transfer-access.json')
 SOURCES = ('pix_transfer.py', 'Invoke-SicoobPixTransfer.ps1')
 LOCK = Path('/tmp/energetica-whatsapp-deploy.lock')
 ANCHOR = '                if action == "dda_payment_confirm":\n'
-ROUTES = '''                if action in {"pix_transfer_list", "pix_transfer_quote", "pix_transfer_confirm", "pix_transfer_status"}:
-                    from pix_transfer import handle_portal as transfer_pix
+PREVIOUS_ROUTE = '                if action in {"pix_transfer_list", "pix_transfer_quote", "pix_transfer_confirm", "pix_transfer_status"}:\n'
+NEXT_ROUTE = '''                if action in {
+                    "pix_transfer_list", "pix_transfer_quote", "pix_transfer_confirm", "pix_transfer_status",
+                    "pix_transfer_favorite_save", "pix_transfer_favorite_remove",
+                }:
+'''
+ROUTES = NEXT_ROUTE + '''                    from pix_transfer import handle_portal as transfer_pix
                     return self._send_json(200, transfer_pix(identity, body), cors_origin=origin)
 '''
 
 
-def patch(base):
+def patch(base, *, upgrading=False):
     source = base.decode('utf-8')
-    if source.count(ANCHOR) != 1 or 'pix_transfer_confirm' in source:
-        raise RuntimeError('Unexpected portal routing')
-    candidate = source.replace(ANCHOR, ROUTES + ANCHOR)
+    if upgrading:
+        if source.count(PREVIOUS_ROUTE) != 1 or ROUTES in source:
+            raise RuntimeError('Unexpected installed Pix route')
+        candidate = source.replace(PREVIOUS_ROUTE, NEXT_ROUTE, 1)
+    else:
+        if source.count(ANCHOR) != 1 or 'pix_transfer_confirm' in source or ROUTES in source:
+            raise RuntimeError('Unexpected portal routing')
+        candidate = source.replace(ANCHOR, ROUTES + ANCHOR)
     compile(candidate, 'channel_bridge.py', 'exec')
     return candidate.encode('utf-8')
 
@@ -73,7 +83,7 @@ def install(options):
     subprocess.run(['python3', '-B', '-m', 'unittest', 'discover', '-s', str(SOURCE)], check=True)
     subprocess.run(['pwsh', '-NoLogo', '-NoProfile', '-NonInteractive', '-File',
                     str(SOURCE / 'Test-SicoobPixTransfer.ps1')], check=True)
-    operator = options.operator.strip().casefold()
+    upgrading = options.installed_module_sha is not None
     with os.fdopen(os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o644), 'a+b') as lock:
         verify_lock(lock)
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -84,11 +94,27 @@ def install(options):
             if bridge.is_symlink() or digest(source) != expected:
                 raise RuntimeError(f'Source drift at {bridge}')
             attributes = bridge.stat()
-            for name, value in release.items():
-                changes[root / name] = (None, value, attributes, 0o644)
-            changes[bridge] = (source, patch(source), attributes, stat.S_IMODE(attributes.st_mode))
-        operator_id = prepare_state(operator)
-        changes[ACCESS] = (None, json.dumps({'objectIds': [operator_id]}).encode() + b'\n', ACCESS.parent.stat(), 0o640)
+            if upgrading:
+                module = root / 'pix_transfer.py'
+                worker = root / 'Invoke-SicoobPixTransfer.ps1'
+                before = module.read_bytes()
+                if (module.is_symlink() or digest(before) != options.installed_module_sha
+                        or worker.is_symlink() or worker.read_bytes() != release[worker.name]):
+                    raise RuntimeError(f'Installed Pix dependency drift at {root}')
+                mode = stat.S_IMODE(module.stat().st_mode)
+                changes[module] = (before, release[module.name], module.stat(), mode)
+            else:
+                for name, value in release.items():
+                    changes[root / name] = (None, value, attributes, 0o644)
+            changes[bridge] = (source, patch(source, upgrading=upgrading), attributes, stat.S_IMODE(attributes.st_mode))
+        if upgrading:
+            service = pwd.getpwnam('energetica-whatsapp')
+            if (STATE.is_symlink() or not STATE.is_dir() or STATE.stat().st_uid != service.pw_uid
+                    or stat.S_IMODE(STATE.stat().st_mode) != 0o700 or ACCESS.is_symlink() or not ACCESS.is_file()):
+                raise RuntimeError('Unexpected installed Pix state or authorization')
+        else:
+            operator_id = prepare_state(options.operator.strip().casefold())
+            changes[ACCESS] = (None, json.dumps({'objectIds': [operator_id]}).encode() + b'\n', ACCESS.parent.stat(), 0o640)
         for target, (before, _, _, _) in changes.items():
             if before is None and (target.is_symlink() or target.exists()):
                 raise RuntimeError(f'Unexpected existing file at {target}')
@@ -140,6 +166,8 @@ if __name__ == '__main__':
     args.add_argument('--live-base', required=True)
     args.add_argument('--mirror-base', required=True)
     args.add_argument('--package-sha', required=True)
-    args.add_argument('--operator', required=True)
+    mode = args.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--operator')
+    mode.add_argument('--installed-module-sha')
     args.add_argument('--check', action='store_true')
     install(args.parse_args())
