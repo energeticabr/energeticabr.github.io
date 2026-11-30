@@ -178,6 +178,13 @@ class CameraStatusStore:
                 UNIQUE (viewer, id)
             )
         """)
+        self._connection.execute("""
+            CREATE TABLE IF NOT EXISTS deleted_camera_visuals (
+                viewer TEXT NOT NULL,
+                id TEXT NOT NULL,
+                PRIMARY KEY (viewer, id)
+            )
+        """)
         visual_columns = {row[1] for row in self._connection.execute("PRAGMA table_info(camera_visuals)")}
         if "camera_revision" not in visual_columns:
             self._connection.execute("""
@@ -256,14 +263,26 @@ class CameraStatusStore:
     def create_visual(self, viewer, visual_id, name, camera_ids):
         with self._lock, self._connection:
             self._connection.execute("""
-                INSERT INTO camera_visuals(viewer, id, name, camera_ids) VALUES (?, ?, ?, ?)
+                INSERT INTO camera_visuals(viewer, id, name, camera_ids)
+                SELECT ?, ?, ?, ? WHERE NOT EXISTS (
+                    SELECT 1 FROM deleted_camera_visuals WHERE viewer = ? AND id = ?
+                )
                 ON CONFLICT(viewer, id) DO NOTHING
-            """, (viewer, visual_id, name, json.dumps(camera_ids)))
+            """, (viewer, visual_id, name, json.dumps(camera_ids), viewer, visual_id))
             row = self._connection.execute(
                 "SELECT id, name, camera_ids, camera_revision FROM camera_visuals WHERE viewer = ? AND id = ?",
                 (viewer, visual_id),
             ).fetchone()
-        return self._visual(row)
+        return self._visual(row) if row else None
+
+    def delete_visual(self, viewer, visual_id):
+        with self._lock, self._connection:
+            # Keep only the ID so a stale device cannot replay a creation or legacy import.
+            self._connection.execute("""
+                INSERT OR IGNORE INTO deleted_camera_visuals(viewer, id)
+                SELECT viewer, id FROM camera_visuals WHERE viewer = ? AND id = ?
+            """, (viewer, visual_id))
+            self._connection.execute("DELETE FROM camera_visuals WHERE viewer = ? AND id = ?", (viewer, visual_id))
 
     def rename_visual(self, viewer, visual_id, name, previous_name):
         with self._lock, self._connection:

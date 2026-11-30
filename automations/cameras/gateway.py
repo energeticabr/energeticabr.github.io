@@ -30,7 +30,7 @@ MEDIA_FILE = re.compile(r"(?:index|h264|hevc)\.m3u8|init\.mp4|segment-[0-9]+\.(?
 MEDIA_ROUTE = re.compile(rf"{MEDIA}/([A-Za-z0-9_-]{{43}})/({MEDIA_FILE.pattern})")
 CHANNEL_ID = re.compile(r"[a-z0-9-]{1,48}")
 VISUAL_ID = re.compile(r"(?:[a-f0-9]{32}|[a-f0-9]{64})")
-VISUAL_ACTIONS = {"list-visuals", "create-visual", "import-visual", "rename-visual", "edit-visual-cameras"}
+VISUAL_ACTIONS = {"list-visuals", "create-visual", "import-visual", "rename-visual", "edit-visual-cameras", "delete-visual"}
 TAG_ACTIONS = {"list-tags", "create-tag", "assign-tag"}
 LARGE_REQUEST_ACTIONS = VISUAL_ACTIONS | {"renew-live"}
 # Match the whitespace accepted by the app's String.trim(), including for legacy names.
@@ -431,6 +431,12 @@ class Gateway:
             return {"visuals": [visual for visual in visuals if len(visual["cameraIds"]) <= max_camera_ids]}
 
         visual_id = data.get("id")
+        if action == "delete-visual":
+            if not isinstance(visual_id, str) or not VISUAL_ID.fullmatch(visual_id):
+                raise ValueError("invalid visual id")
+            self.status_store.delete_visual(viewer, visual_id)
+            return {"deletedId": visual_id}
+
         if action == "edit-visual-cameras":
             if not isinstance(visual_id, str) or not VISUAL_ID.fullmatch(visual_id):
                 raise ValueError("invalid visual id")
@@ -474,7 +480,15 @@ class Gateway:
         elif (not isinstance(visual_id, str) or len(visual_id) != 32 or not VISUAL_ID.fullmatch(visual_id)
               or any(item not in self.entries for item in camera_ids)):
             raise ValueError("invalid new visual")
-        return {"visual": self.status_store.create_visual(viewer, visual_id, name, camera_ids)}
+        visual = self.status_store.create_visual(viewer, visual_id, name, camera_ids)
+        if visual is None:
+            if action == "import-visual":
+                # Older clients need a valid receipt before clearing their local migration queue.
+                return {"deletedId": visual_id, "visual": {
+                    "id": visual_id, "name": name, "cameraIds": camera_ids, "cameraRevision": 0,
+                }}
+            raise PlaybackError(410)
+        return {"visual": visual}
 
     def camera_status_events(self, after=None):
         if after is None:

@@ -285,6 +285,30 @@ class CameraGatewayTest(unittest.TestCase):
         self.assertEqual({visual["id"]: visual["cameraIds"] for visual in visuals},
                          {body["id"]: channels[:16], short_visual["id"]: ["ch-1"]})
 
+    def test_delete_visual_is_scoped_repeatable_and_survives_stale_devices(self):
+        self.gateway.users.add("other-owner")
+        visual_id = "a" * 32
+        create = {"action": "create-visual", "id": visual_id, "name": "Portão", "cameraIds": ["ch-1"]}
+        legacy = {"action": "import-visual", "name": "Antigo", "cameraIds": ["ch-1"], "occurrence": 0}
+        delete = {"action": "delete-visual", "id": visual_id}
+
+        def post(viewer, data):
+            status, _, body = self.request("POST", CATALOG, viewer, data)
+            return status, json.loads(body) if body else None
+
+        for viewer in ("owner", "other-owner"):
+            self.assertEqual(post(viewer, create)[0], 200)
+        imported = post("owner", legacy)[1]["visual"]
+        self.assertEqual(post("owner", {**delete, "id": "bad"})[0], 400)
+        for _ in range(2):
+            self.assertEqual(post("owner", delete), (200, {"deletedId": visual_id}))
+        self.assertEqual(post("owner", create)[0], 410)
+        self.assertEqual(post("owner", {"action": "list-visuals"})[1]["visuals"], [imported])
+        self.assertEqual(post("other-owner", {"action": "list-visuals"})[1]["visuals"][0]["id"], visual_id)
+        self.assertEqual(post("owner", {**delete, "id": imported["id"]})[0], 200)
+        self.assertEqual(post("owner", legacy)[1], {"deletedId": imported["id"], "visual": imported})
+        self.assertEqual(post("owner", {"action": "list-visuals"})[1]["visuals"], [])
+
     def test_legacy_visual_import_is_repeatable_and_does_not_revert_a_rename(self):
         legacy = {"action": "import-visual", "name": "Meu visual", "cameraIds": ["old-channel", "ch-1"],
                   "occurrence": 0}

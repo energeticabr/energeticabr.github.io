@@ -34,6 +34,9 @@ test('sincroniza visuais no gateway autenticado e mantém a ordem dos canais', a
     [{ action: 'rename-visual', id: visual.id, name: renamed.name, previousName: visual.name }, { visual: renamed }],
     [{ action: 'edit-visual-cameras', ...edit }, { visual: edited }],
     [{ action: 'list-visuals', maxCameraIds: 16 }, { visuals: [edited, imported] }],
+    [{ action: 'delete-visual', id: visual.id }, { deletedId: visual.id }],
+    [{ action: 'delete-visual', id: visual.id }, { deletedId: imported.id }],
+    [{ action: 'import-visual', name: visual.name, cameraIds: visual.cameraIds, occurrence: 0 }, { visual: imported, deletedId: imported.id }],
   ];
   const { signal } = new AbortController();
   const client = clientWith(async (url, options) => {
@@ -49,6 +52,9 @@ test('sincroniza visuais no gateway autenticado e mantém a ordem dos canais', a
   assert.deepEqual(await client.renameCameraVisual({ id: visual.id, name: renamed.name, previousName: visual.name }, { signal }), renamed);
   assert.deepEqual(await client.editCameraVisualCameras(edit, { signal }), edited);
   assert.deepEqual(await client.listCameraVisuals({ signal }), [edited, imported]);
+  await client.deleteCameraVisual(visual.id, { signal });
+  await assert.rejects(client.deleteCameraVisual(visual.id, { signal }), /confirmou a exclusão/);
+  assert.equal(await client.importCameraVisual({ name: visual.name, cameraIds: visual.cameraIds, occurrence: 0 }, { signal }), null);
   assert.equal(requests.length, 0);
 });
 
