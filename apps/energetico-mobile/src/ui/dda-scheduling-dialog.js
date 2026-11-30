@@ -1,8 +1,8 @@
 import { ddaTodayKey } from './dda-card.js';
 
 const messages = {
-  none: 'Nenhuma ordem foi localizada. Volte à galeria para consultar o boleto novamente.',
-  not_sent: 'A ordem não foi enviada. Volte à galeria e confira o boleto novamente.',
+  none: 'Nenhuma ordem foi localizada. Volte e confira o boleto novamente.',
+  not_sent: 'A ordem não foi enviada. Volte e confira o boleto novamente.',
   approval: 'O Sicoob recebeu a ordem e aguarda assinatura. Consulte novamente após a assinatura.',
   pending: 'O Sicoob ainda não confirmou o resultado. Consulte a situação desta ordem para acompanhar.',
   rejected: 'O Sicoob recusou a ordem. Consulte o boleto novamente antes de fazer outro agendamento.',

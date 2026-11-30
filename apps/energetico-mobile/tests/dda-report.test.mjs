@@ -160,6 +160,40 @@ test('a denied scheduling list keeps the DDA report readable without payment con
   assert.equal(doc.querySelector('[data-dda-schedule]'),null);
  } finally { view.destroy(); dom.window.close(); }
 });
+test('a report refresh gates scheduling until the list arrives and preserves a confirmed payment', async () => {
+ const key = 'a'.repeat(64);
+ const source = [row(1),row(2)];
+ for(const bill of source)Object.assign(bill.fields,{CHAVE_DDA:key,CODIGO_BARRAS:'1'.repeat(44)});
+ const order = (itemId,status) => ({status,itemId,key,date:'2099-01-02'});
+ let listReads=0,finishRefresh;
+ const {dom,view,doc} = setup({loadSnapshot:async () => ({rows:source})},{
+  schedulePayment:async (action,payload) => {
+   if(action==='status')return order(payload.itemId,'effective');
+   if(++listReads===1)return {status:'available',entries:[order(1,'approval')]};
+   return new Promise(resolve=>{finishRefresh=resolve;});
+  },
+ });
+ const action = id => doc.querySelector(`[data-dda-schedule="${id}"]`);
+ const status = () => doc.querySelector('[data-dda-id="1"] .ddr-status-cluster').textContent;
+ const click = label => [...doc.querySelectorAll('[data-dda-schedule-dialog] button')].find(control=>control.textContent===label).click();
+ try {
+  await view.open(); await settle();
+  assert.equal(action(1).textContent,'ACOMPANHAR');
+  assert.equal(action(2).textContent,'AGENDAR');
+  action(1).click(); click('Consultar situação'); await settle();
+  click('Voltar'); await settle();
+  assert.match(status(),/PAGO POR AGENDAMENTO/);
+  assert.equal(action(1),null);
+  const total = [...doc.querySelectorAll('.ddr-metric')].find(metric=>metric.textContent.includes('Valor nominal total'));
+  assert.match(total.textContent,/12,34/);
+  doc.querySelector('[aria-label="Atualizar DDAs"]').click(); await settle();
+  assert.equal(action(2),null);
+  finishRefresh({status:'available',entries:[order(2,'approval')]}); await settle();
+  assert.equal(action(2).textContent,'ACOMPANHAR');
+  assert.equal(action(1),null);
+  assert.match(status(),/PAGO POR AGENDAMENTO/);
+ } finally { view.destroy(); dom.window.close(); }
+});
 test('a refusal takes precedence over all bank and payment states and stays out of Todas',()=>{
  const source=['Em aberto','Agendado','Pago','Baixado'].map((status,index)=>{
   const item=row(index+1,status,'2026-10-27');
