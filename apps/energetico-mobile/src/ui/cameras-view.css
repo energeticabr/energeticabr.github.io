@@ -109,7 +109,7 @@
 }
 .camera-filters__field { display: grid; gap: 5px; min-width: 0; }
 .camera-filters[hidden], .camera-filters__field[hidden] { display: none; }
-.camera-filters label { font-weight: 700; }
+.camera-filters label { font-size: 12px; font-weight: 700; }
 .camera-filters__control { display: flex; gap: 4px; align-items: center; }
 .camera-filters select {
   width: 100%;
