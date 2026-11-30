@@ -30,7 +30,17 @@ function Invoke-Bank([string]$Method, [string]$Path, [hashtable]$Headers, [hasht
         $options.ContentType = 'application/json'
         $options.Body = $Payment | ConvertTo-Json -Depth 5 -Compress
     }
-    return Invoke-DdaBankRequest { Invoke-WebRequest @options }
+    $response = Invoke-DdaBankRequest { Invoke-WebRequest @options }
+    if ($Operation -eq 'quote' -and $Method -eq 'GET' -and $response.StatusCode -eq 401) {
+        # A fresh token can restore a rejected read. Never repeat a payment order.
+        $scope = if ($usingPaymentClient) { 'pagamentos_consulta pagamentos_inclusao' } else { 'pagamentos_consulta' }
+        $renewed = Get-ScopeHeaders $Headers.client_id $scope
+        if ($renewed) {
+            $Headers.Authorization = $renewed.Authorization
+            $response = Invoke-DdaBankRequest { Invoke-WebRequest @options }
+        }
+    }
+    return $response
 }
 
 function Get-BankRows($Response) {
