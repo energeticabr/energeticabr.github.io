@@ -68,14 +68,24 @@ test('DDA date, nominal amount and linkage clusters fit on phones, desktop and p
      assert.ok(cluster.bankContainsNumber&&cluster.fits,JSON.stringify({width,cluster}));
      if(mediaType==='screen')assert.ok(cluster.stacked&&cluster.centered,JSON.stringify({width,cluster}));
     }
-    assert.equal(state.metrics.length,8);
-    assert.deepEqual(state.metrics.slice(4,7).map(({label,value})=>({label,value})),[
+    const screen=mediaType==='screen';
+    const firstDueMetric=screen?6:4;
+    assert.equal(state.metrics.length,screen?10:8);
+    if(screen){
+     const [balance,scheduled]=state.metrics;
+     assert.equal(balance.value,'R$ 204,33');
+     assert.equal(scheduled.label,'Boletos com pagamento agendado');
+     assert.equal(scheduled.value,'R$ 7.500,00');
+     assert.equal(scheduled.top,balance.top);
+     assert.ok(scheduled.left>balance.left);
+    }
+    assert.deepEqual(state.metrics.slice(firstDueMetric,firstDueMetric+3).map(({label,value})=>({label,value})),[
      {label:'Qtd DDA vencendo em 7d',value:'3'},
      {label:'Valor DDA vencendo em 7d',value:'R$ 7.500,00'},
      {label:'Valor DDA vencendo hoje',value:'R$ 2.500,00'}
     ]);
     for(const metric of state.metrics)assert.ok(metric.fits,JSON.stringify({width,metric}));
-    assert.ok(state.metrics[4].top>state.metrics[0].top,'new metrics use a second row');
+    assert.ok(state.metrics[firstDueMetric].top>state.metrics[0].top,'due metrics appear below the first row');
     assert.equal(state.missing,'Não informado');
     assert.deepEqual(state.rows.map(row=>row.text),['-1 d','0 d','1 d','5 d']);
     assert.deepEqual(state.rows.map(row=>row.dateText),['03/11/2026(terça-feira)','04/11/2026(quarta-feira)','05/11/2026(quinta-feira)','09/11/2026(segunda-feira)']);

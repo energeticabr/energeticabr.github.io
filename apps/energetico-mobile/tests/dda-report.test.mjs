@@ -100,6 +100,7 @@ test('DDA source rejects malformed pages before the gallery can discard invalid 
 function setup(data,options={}){const dom=new JSDOM('<body><main id="app"><button id="home">DDA</button></main></body>',{url:'https://example.test'});dom.window.document.querySelector('button').focus();const view=createDdaReportView({document:dom.window.document,data,now,...options});return {dom,view,doc:dom.window.document};}
 test('the DDA report opens bank scheduling for eligible rows and tracks the result in place', async () => {
  const key = 'a'.repeat(64), barcode = '1'.repeat(44);
+ const authorization = 'e'.repeat(32), nonce = 'f'.repeat(32);
  const bill = (id, fields = {}) => ({...row(id),fields:{...row(id).fields,CHAVE_DDA:key,CODIGO_BARRAS:barcode,...fields}});
  const source = [bill(1),bill(2,{BLOQUEADO:true}),bill(3,{STATUS_DDA:'Agendado'}),
   bill(4,{PGTO_CONFIRMADO:true}),bill(5,{DDA_RECUSADO:true}),bill(6,{CODIGO_BARRAS:''}),
@@ -110,6 +111,8 @@ test('the DDA report opens bank scheduling for eligible rows and tracks the resu
    assert.equal(signal.aborted,false);
    calls.push([action,payload]);
    if(action==='list')return {status:'available',entries:[]};
+   if(action==='challenge')return {status:'challenge',authorization,nonce};
+   if(action==='authenticate')return {status:'authorized',authorization};
    if(action==='quote')return {status:'quoted',beneficiary:'Fornecedor de teste',amountCents:1234,
     date:payload.date,canConfirm:true,quoteId:'b'.repeat(32)};
    return {status:action==='confirm'?'approval':'scheduled',itemId:1,key,date:'2099-01-02'};
@@ -126,13 +129,14 @@ test('the DDA report opens bank scheduling for eligible rows and tracks the resu
   const restorePrint = await view.preparePrint();
   assert.equal(action(),null);
   restorePrint();
-  action().click();
+  action().click(); await settle();
   const input = dialog().querySelector('input[type="date"]');
   assert.equal(doc.activeElement,input);
   assert.equal(doc.querySelector('.ddr-dialog').inert,true);
   input.value='2099-01-02'; click('Conferir boleto'); await settle();
   assert.match(dialog().querySelector('.dda-payment-summary').textContent,/Fornecedor de teste[\s\S]*12,34[\s\S]*02\/01\/2099/);
-  assert.deepEqual(calls,[['list',{}],['quote',{itemId:1,key,date:'2099-01-02'}]]);
+  assert.deepEqual(calls,[['list',{}],['challenge',{itemId:1,key}],['authenticate',{authorization,nonce}],
+   ['quote',{itemId:1,key,date:'2099-01-02',authorization}]]);
   click('Confirmar agendamento'); await settle();
   assert.match(dialog().querySelector('[role="status"]').textContent,/aguarda assinatura/);
   click('Voltar'); await settle();
@@ -143,6 +147,8 @@ test('the DDA report opens bank scheduling for eligible rows and tracks the resu
   action().click(); click('Consultar situação'); await settle();
   assert.match(dialog().querySelector('[role="status"]').textContent,/Agendamento confirmado/);
   assert.deepEqual(calls.slice(-2),[['confirm',{quoteId:'b'.repeat(32)}],['status',{itemId:1,key}]]);
+  click('Voltar'); await settle();
+  assert.match(doc.querySelector('[data-dda-scheduled-total] strong').textContent,/^R\$\s24,68$/);
  } finally { view.destroy(); dom.window.close(); }
 });
 
