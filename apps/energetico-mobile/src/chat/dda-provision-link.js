@@ -48,10 +48,17 @@ function childField(fields,columns,...aliases){
 const itemVersion=item=>item?.eTag||item?.['@odata.etag']||item?.['odata.etag']||item?.fields?.['@odata.etag'];
 const linkValue=(fields,name)=>String(fields?.[name]??'').trim();
 const ddaLinkFields=[DDA_PROVISION_FIELD,DDA_ORDER_FIELD];
+export class DdaLinkChangedError extends Error {
+ constructor(linkSnapshot){
+  super('O vínculo do DDA mudou. Confira a alteração e confirme novamente.');
+  this.linkSnapshot=Object.freeze(linkSnapshot);
+ }
+}
 function verifyExpectedLink(fields,expected){
- if(linkValue(fields,DDA_ORDER_FIELD)!==(expected?.orderId??'')||
-  (expected&&linkValue(fields,DDA_PROVISION_FIELD)!==(expected.provisionId??''))){
-  throw new Error('O vínculo do DDA mudou. Atualize o relatório antes de tentar novamente.');
+ const linkSnapshot={provisionId:linkValue(fields,DDA_PROVISION_FIELD),orderId:linkValue(fields,DDA_ORDER_FIELD)};
+ if(linkSnapshot.orderId!==(expected?.orderId??'')||
+  (expected&&linkSnapshot.provisionId!==(expected.provisionId??''))){
+  throw new DdaLinkChangedError(linkSnapshot);
  }
 }
 function dueColumn(columns,names){

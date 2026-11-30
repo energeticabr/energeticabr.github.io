@@ -1,7 +1,7 @@
 import { includesSearchText, normalizeSearchText } from '../../../../portal/core/search-text.js';
 import {confirmEditChanges,ensureEditReviewStyles} from '../../../../portal/ui/edit-review.js';
 import {bindBackdropDismiss} from '../../../../portal/ui/backdrop-dismiss.js';
-import {rankDdaProvisionOptions} from '../chat/dda-provision-link.js';
+import {DdaLinkChangedError,rankDdaProvisionOptions} from '../chat/dda-provision-link.js';
 import {rankDdaOrderOptions} from '../chat/sicoob-order-link.js';
 
 const DDA_COPY = {
@@ -67,6 +67,16 @@ export function createDdaProvisionPicker({service, ...options}){
    ...(orderEnabled&&{expectedLink:expectedLink(row)})}),
   sharedLinkQuestion:'Tem certeza que deseja atribuir dois DDAS ao mesmo descritivo provisão?',
   currentLink:row=>row.provisionId&&row.orderId?'':row.provisionId||row.orderId,
+  rowAfterLinkChange(row,error){
+   if(!(error instanceof DdaLinkChangedError))return null;
+   const {linkSnapshot}=error;
+   const id=value=>/^[1-9]\d*$/.test(value)&&Number.isSafeInteger(Number(value))?value:'';
+   return {...row,linkSnapshot,provisionId:id(linkSnapshot.provisionId),orderId:id(linkSnapshot.orderId)};
+  },
+  reviewCurrentLinks(row){
+   const {provisionId,orderId}=expectedLink(row);
+   if(provisionId&&orderId)return `Descritivo provisão · ID ${provisionId}\nPedido · ID ${orderId}`;
+  },
   alternateSource:orderEnabled?{
    primary:['provision','DESCRITIVO PROVISÃO'],
    choice:['order','PEDIDO'],
@@ -113,7 +123,7 @@ export function createDdaProvisionPicker({service, ...options}){
  });
 }
 
-export function createReportLinkPicker({document:doc,host,copy,loadOptions,optionFilter,saveLink,currentLink,rowAmount,amountInCents,renderOptionLabel,afterLink,onLinked,onClose,resolveReturnFocus,sharedLinkQuestion,alternateSource,selectCurrent=false,multiple=false,timeoutMs=35000}){
+export function createReportLinkPicker({document:doc,host,copy,loadOptions,optionFilter,saveLink,currentLink,rowAfterLinkChange,reviewCurrentLinks,rowAmount,amountInCents,renderOptionLabel,afterLink,onLinked,onClose,resolveReturnFocus,sharedLinkQuestion,alternateSource,selectCurrent=false,multiple=false,timeoutMs=35000}){
  let current=null;ensureEditReviewStyles(doc);
  const el=(tag,cls='',value)=>{const node=doc.createElement(tag);node.className=cls;if(value!==undefined)node.textContent=String(value);return node;};
  const money=value=>{let text=String(value??'').trim().replace(/R\$|\s/g,'');if(text.includes(','))text=text.replace(/\./g,'').replace(',','.');const number=/^-?\d+(?:\.\d+)?$/.test(text)?Number(text):NaN;return Number.isFinite(number)?new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(number):'Valor não informado';};
@@ -127,11 +137,15 @@ export function createReportLinkPicker({document:doc,host,copy,loadOptions,optio
  }
  async function show(row,trigger,{onPropose}={}){
   if(current||host.hidden||!loadOptions)return;
-  const linked=currentLink(row);
-  const linkedIds=multiple?linked:linked?[String(linked)]:[];
+  const readLinkedIds=()=>{
+   const linked=currentLink(row);
+   return multiple?linked:linked?[String(linked)]:[];
+  };
+  let linkedIds=readLinkedIds();
   const linkedId=linkedIds[0];
   const primarySource={copy,loadOptions,optionFilter,saveLink,renderOptionLabel,afterLink,sharedLinkQuestion};
-  const originalSource=alternateSource?.isCurrent(row)?alternateSource:primarySource;
+  const currentSource=()=>alternateSource?.isCurrent(row)?alternateSource:primarySource;
+  let originalSource=currentSource();
   let activeSource=originalSource;
   const overlay=el('div','gallery-record-overlay dda-provision-overlay'),dialog=el('section','gallery-record-dialog dda-provision-dialog');
   dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',copy.dialogLabel);dialog.tabIndex=-1;
@@ -281,9 +295,10 @@ export function createReportLinkPicker({document:doc,host,copy,loadOptions,optio
    const formatIds=ids=>ids.map(id=>`ID ${id}`).join(', ');
    const activeCopy=activeSource.copy;
    const after=activeCopy.reviewDetails ? choices.map(choice=>optionLabel(choice).textContent).join('\n') : formatIds(selected);
-   const before=linkedIds.length&&activeSource!==originalSource
-    ?`${originalSource.copy.targetLabel} · ${formatIds(linkedIds)}`:formatIds(linkedIds)||'—';
-   const changes=selectionChanged()?[{label:activeCopy.targetLabel,before,after}]:[];
+   const currentLinks=reviewCurrentLinks?.(row);
+   const before=currentLinks??(linkedIds.length&&activeSource!==originalSource
+    ?`${originalSource.copy.targetLabel} · ${formatIds(linkedIds)}`:formatIds(linkedIds)||'—');
+   const changes=(currentLinks||selectionChanged())?[{label:activeCopy.targetLabel,before,after}]:[];
    const accepted=await confirmEditChanges({form:dialog,signal:entry.controller.signal,dismissOnBackdrop:true,title:'Confirme as alterações',changes});
    entry.reviewing=false;
    if(!accepted||current!==entry||host.hidden)return;
@@ -330,9 +345,17 @@ export function createReportLinkPicker({document:doc,host,copy,loadOptions,optio
     }
     onLinked?.(receipt);
     close();
-   }catch{
+   }catch(error){
     if(current===entry){
-     feedback.textContent='Não foi possível confirmar o vínculo no SharePoint. Atualize e tente novamente.';
+     const updatedRow=rowAfterLinkChange?.(row,error);
+     if(updatedRow){
+      row=updatedRow;
+      linkedIds=readLinkedIds();
+      originalSource=currentSource();
+      updateSelection();
+     }
+     feedback.textContent=updatedRow?error.message
+      :'Não foi possível confirmar o vínculo no SharePoint. Atualize e tente novamente.';
      feedback.setAttribute('role','alert');
     }
    }finally{
