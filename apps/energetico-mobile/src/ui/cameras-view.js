@@ -1328,6 +1328,7 @@ export function createCamerasView(documentRef) {
       item.playingSince = null;
       item.waitStartedAt = null;
       const reconnecting = !recordingId && item.networkRetries > 0;
+      const watchFirstFrame = !recordingId && (android || reconnecting);
       item.playAttempted = false; item.retry.hidden = true;
       item.retry.textContent = 'Tentar reproduzir';
       item.reconnect = null;
@@ -1347,7 +1348,7 @@ export function createCamerasView(documentRef) {
       showWaiting(item, reconnecting);
       function tryAutoplay() {
         if (signal.aborted || item.cancelRecovery || item.playAttempted || item.connectionState === 'error') return;
-        if (android && !recordingId && item.onPlaybackError && item.waitingTimer === null) {
+        if (watchFirstFrame && item.onPlaybackError && item.waitingTimer === null) {
           scheduleStallRecovery(item, LIVE_STALL_MS);
         }
         item.playAttempted = true;
@@ -1491,8 +1492,8 @@ export function createCamerasView(documentRef) {
           showDisconnected('Transmissão interrompida.', network);
         };
         item.onPlaybackError = failed;
-        // Android can wait indefinitely for its first frame without an error event.
-        if (android && !recordingId) scheduleStallRecovery(item, LIVE_STALL_MS);
+        // A replacement playlist can load without ever producing a frame or an error.
+        if (watchFirstFrame) scheduleStallRecovery(item, LIVE_STALL_MS);
         if (nativeHls) {
           item.video.src = url;
           item.video.load();
