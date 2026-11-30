@@ -8,6 +8,7 @@ import { uploadWithProgress } from "./upload-transport.js";
 import { readDownloadBlob } from "../../../../portal/data/download-progress.js";
 import { beginLoadingTask } from "../ui/loading-task.js";
 import { CAMERA_GRID_LIMIT } from "./camera-grid-limit.js";
+import { CAMERA_APPS } from "./camera-apps.js";
 
 const TOKEN_SCOPES = Object.freeze(["User.Read"]);
 const EMPTY_EPI_REPLY_IDS = new Set([
@@ -967,6 +968,9 @@ export function createChatClient({
         lastOnlineAt,
           supportsPtz: channel.supportsPtz === true,
       };
+      if (typeof channel.cameraApp === "string" && Object.hasOwn(CAMERA_APPS, channel.cameraApp)) {
+        camera.cameraApp = channel.cameraApp;
+      }
       if (typeof channel.cameraGroup === "string" && /^[a-z0-9-]{1,48}$/.test(channel.cameraGroup)) {
         camera.cameraGroup = channel.cameraGroup;
         if (typeof channel.cameraLabel === "string" && channel.cameraLabel.length <= 120 && channel.cameraLabel.trim()) {

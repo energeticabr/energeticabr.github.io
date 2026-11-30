@@ -125,6 +125,55 @@ test('cria, aplica, filtra e retira a tarja de uma câmera física com vários c
   assert.deepEqual(visible(), ['obra-1', 'obra-2', 'entrada']);
 });
 
+test('filtra pelo aplicativo e pela tarja sem separar os canais de uma câmera', async t => {
+  const client = createChatClient({
+    apiBaseUrl: 'https://example.com',
+    tokenProvider: async () => 'test-session',
+    fetchImpl: async () => Response.json({ channels: [
+      { id: 'obra-1', label: 'Obra · canal 1', cameraGroup: 'obra-1', cameraApp: 'icsee' },
+      { id: 'obra-2', label: 'Obra · canal 2', cameraGroup: 'obra-1', cameraApp: 'icsee' },
+      { id: 'entrada', label: 'Entrada', cameraApp: 'yoosee' },
+      { id: 'patio', label: 'Pátio', cameraApp: 'v380' },
+      { id: 'sem-app', label: 'Sem aplicativo', cameraApp: 'desconhecido' },
+    ] }),
+  });
+  const { document } = setup(t, {
+    cameraList: client.listCameraChannels,
+    tagService: {
+      listTags: async () => [{ id: 1, name: 'Externas', cameraIds: ['obra-1', 'patio'] }],
+      createTag: async () => {},
+      assignTag: async () => {},
+    },
+  });
+  const visible = () => [...document.querySelectorAll('[data-camera-open]')].map(node => node.dataset.cameraOpen);
+  const select = (type, value) => {
+    const control = document.querySelector(`[data-camera-${type}-filter]`);
+    control.value = value;
+    control.dispatchEvent(new document.defaultView.Event('change', { bubbles: true }));
+  };
+  await flush();
+  assert.deepEqual([...document.querySelector('[data-camera-app-filter]').options].map(option => option.value),
+    ['', 'yoosee', 'icsee']);
+  assert.deepEqual([...document.querySelectorAll('.camera-group__title + [data-camera-app]')]
+    .map(node => node.textContent), ['icsee', 'yoosee', 'V380 Pro']);
+  select('app', 'yoosee');
+  assert.deepEqual(visible(), ['entrada']);
+  select('tag', '1');
+  assert.deepEqual(visible(), []);
+  select('app', 'icsee');
+  assert.deepEqual(visible(), ['obra-1', 'obra-2']);
+  select('app', '');
+  assert.deepEqual(visible(), ['obra-1', 'obra-2', 'patio']);
+  select('tag', '');
+  select('app', 'yoosee');
+  document.querySelector('[data-camera-select-group="entrada"]').click();
+  select('app', 'icsee');
+  document.querySelector('[data-camera-select-group="obra-1"]').click();
+  select('app', '');
+  assert.deepEqual([...document.querySelectorAll('[data-camera-select]:checked')].map(node => node.dataset.cameraSelect),
+    ['obra-1', 'obra-2', 'entrada']);
+});
+
 test('mantém a tarja recém-criada quando uma atualização antiga chega depois da criação', async t => {
   let finishRefresh;
   let refreshing = false;
@@ -1757,7 +1806,8 @@ test('edita o nome pelo lápis, persiste por câmera e isola a conta', async t =
   assert.ok(pencil, 'câmeras com um só canal também podem ser renomeadas');
   const heading = pencil.closest('.camera-group__heading');
   const title = heading.querySelector('h2');
-  assert.equal(title.nextElementSibling, pencil, 'o lápis deve ficar à direita do nome');
+  assert.ok(title.compareDocumentPosition(pencil) & first.document.defaultView.Node.DOCUMENT_POSITION_FOLLOWING,
+    'o lápis deve vir depois do nome da câmera');
   assert.equal(pencil.getAttribute('aria-label'), 'Editar nome da câmera Obra 2');
   pencil.click();
   const editor = first.document.querySelector('[data-camera-name-editor]');
@@ -1784,12 +1834,12 @@ test('edita o nome pelo lápis, persiste por câmera e isola a conta', async t =
 
   const reopened = setup(t, { accountKey, storage });
   await flush();
-  assert.equal(reopened.document.querySelector('[data-camera-rename="site-2"]')?.previousElementSibling?.textContent, 'Portão principal');
+  assert.equal(reopened.document.querySelector('#camera-group-site-2')?.textContent, 'Portão principal');
   reopened.view.close();
 
   const otherAccount = setup(t, { accountKey: 'outra-conta@example.com', storage });
   await flush();
-  assert.equal(otherAccount.document.querySelector('[data-camera-rename="site-2"]')?.previousElementSibling?.textContent, 'Obra 2');
+  assert.equal(otherAccount.document.querySelector('#camera-group-site-2')?.textContent, 'Obra 2');
   otherAccount.view.close();
 });
 

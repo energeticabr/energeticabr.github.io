@@ -1,5 +1,6 @@
 import { reportOrientation } from '../native/report-orientation.js';
 import { CAMERA_GRID_LIMIT as GRID_LIMIT } from '../chat/camera-grid-limit.js';
+import { CAMERA_APPS } from '../chat/camera-apps.js';
 import { bindStackedCameraPreview } from './cameras-stacked-preview.js';
 import { createCameraTags } from './cameras-tags.js';
 
@@ -191,8 +192,9 @@ export function createCamerasView(documentRef) {
         const cameraName = readCameraName(nameStoragePrefix, cameraNameId)
           || readCameraName(legacyNameStoragePrefix, primary.id)
           || primary.cameraLabel || primary.label.replace(CAMERA_CHANNEL_SUFFIX, '').trim() || 'Câmera';
+        const cameraApp = numbered.find(({ channel }) => Object.hasOwn(CAMERA_APPS, channel.cameraApp))?.channel.cameraApp;
         return numbered.map(({ channel, number }) => ({
-          ...channel, cameraNameId, cameraName, channelLabel: `Canal ${number}`,
+          ...channel, cameraNameId, cameraName, cameraApp, channelLabel: `Canal ${number}`,
         }));
       });
     }
@@ -369,14 +371,23 @@ export function createCamerasView(documentRef) {
       </header>
       <main class="cameras-list" id="camera-panel" role="tabpanel" aria-labelledby="camera-tab-cameras">
         <p role="status" aria-live="polite"></p>
-        <div class="camera-tag-toolbar" data-camera-tag-toolbar hidden>
-          <label for="camera-tag-filter">Filtrar por tarja</label>
-          <div class="camera-tag-toolbar__control">
-            <select id="camera-tag-filter" data-camera-tag-filter disabled><option value="">Todas as câmeras</option></select>
-            <button type="button" data-camera-tag-clear aria-label="Limpar filtro de tarja" hidden>×</button>
+        <div class="camera-filters" data-camera-filters hidden>
+          <div class="camera-filters__field" data-camera-tag-toolbar hidden>
+            <label for="camera-tag-filter">Filtrar por tarja</label>
+            <div class="camera-filters__control">
+              <select id="camera-tag-filter" data-camera-tag-filter disabled><option value="">Todas as câmeras</option></select>
+              <button type="button" data-camera-tag-clear aria-label="Limpar filtro de tarja" hidden>×</button>
+            </div>
+            <span data-camera-tag-status aria-live="polite"></span>
+            <button type="button" data-camera-tag-retry hidden>Tentar novamente</button>
           </div>
-          <span data-camera-tag-status aria-live="polite"></span>
-          <button type="button" data-camera-tag-retry hidden>Tentar novamente</button>
+          <div class="camera-filters__field">
+            <label for="camera-app-filter">Filtrar por aplicativo</label>
+            <select id="camera-app-filter" data-camera-app-filter>
+              <option value="">Todos</option>
+              ${['yoosee', 'icsee'].map(id => `<option value="${id}">${CAMERA_APPS[id]}</option>`).join('')}
+            </select>
+          </div>
         </div>
         <button class="camera-visuals__create" type="button" data-camera-create-visual hidden>＋ Criar visual</button>
         <div data-camera-cards></div>
@@ -400,6 +411,9 @@ export function createCamerasView(documentRef) {
     const inactiveTab = dialog.querySelector('[data-camera-tab="inactive"]');
     const createVisualButton = dialog.querySelector('[data-camera-create-visual]');
     const cameraPanel = dialog.querySelector('#camera-panel');
+    const filters = dialog.querySelector('[data-camera-filters]');
+    const appFilter = dialog.querySelector('[data-camera-app-filter]');
+    appFilter.addEventListener('change', renderUpdatedChannels);
     const cameraTags = createCameraTags({ view: dialog, listTags, createTag, assignTag, signal: page.signal,
       onChange: () => {
         if (activeTab !== 'visuals' && !creatingVisual && !editingVisual) renderUpdatedChannels();
@@ -755,14 +769,16 @@ export function createCamerasView(documentRef) {
       if (activeTab === 'inactive' && !inactiveGroups.size) activeTab = 'cameras';
       updateInactiveTab(inactiveGroups.size);
       const selectingVisual = creatingVisual || Boolean(editingVisual);
-      const showTags = activeTab !== 'visuals' && !selectingVisual;
-      const filtering = showTags && cameraTags?.filtering;
+      const showFilters = activeTab !== 'visuals' && !selectingVisual;
+      const tagFilter = showFilters && cameraTags?.filtering;
+      const selectedApp = showFilters ? appFilter.value : '';
       const tabGroups = choosing ? cameraGroups
         : cameraGroups.filter(group => inactiveGroups.has(group) === (activeTab === 'inactive'));
-      const visibleGroups = filtering ? tabGroups.filter(group => cameraTags.matches(group[0])) : tabGroups;
-      if (filtering && choosing) {
-        const visibleIds = new Set(visibleGroups.flatMap(group => group.map(channel => channel.id)));
-        for (const id of selected) if (!visibleIds.has(id)) selected.delete(id);
+      const taggedGroups = tagFilter ? tabGroups.filter(group => cameraTags.matches(group[0])) : tabGroups;
+      const visibleGroups = selectedApp ? taggedGroups.filter(group => group[0].cameraApp === selectedApp) : taggedGroups;
+      if (tagFilter && choosing) {
+        const taggedIds = new Set(taggedGroups.flatMap(group => group.map(channel => channel.id)));
+        for (const id of selected) if (!taggedIds.has(id)) selected.delete(id);
       }
       const savedCameraIds = editingVisual?.cameraIds ?? [];
       const unavailable = editingVisual
@@ -779,7 +795,9 @@ export function createCamerasView(documentRef) {
       createVisualButton.hidden = activeTab !== 'visuals' || selectingVisual;
       createVisualButton.disabled = channels.length === 0;
       gridButton.hidden = selectingVisual || activeTab !== 'cameras';
-      cameraTags?.render(showTags);
+      filters.hidden = !showFilters;
+      appFilter.toggleAttribute('data-filtered', Boolean(selectedApp));
+      cameraTags?.render(showFilters);
       selection.hidden = !choosing;
       gridCancel.hidden = !selectingVisual;
       gridCancel.disabled = Boolean(editingVisual && savingVisual);
@@ -841,9 +859,10 @@ export function createCamerasView(documentRef) {
             : !tabGroups.length ? 'Nenhuma câmera ativa no momento.' : '';
         if (status.textContent !== message) status.textContent = message;
       }
-      if (filtering && tabGroups.length && !visibleGroups.length) {
-        const empty = make('p', 'camera-tag-empty', 'Nenhuma câmera tem esta tarja.');
-        empty.dataset.cameraTagEmpty = '';
+      if ((tagFilter || selectedApp) && tabGroups.length && !visibleGroups.length) {
+        const empty = make('p', 'camera-filter-empty', selectedApp
+          ? 'Nenhuma câmera corresponde aos filtros selecionados.' : 'Nenhuma câmera tem esta tarja.');
+        if (tagFilter) empty.dataset.cameraTagEmpty = '';
         empty.setAttribute('role', 'status');
         cards.append(empty);
       }
@@ -852,6 +871,8 @@ export function createCamerasView(documentRef) {
         const cluster = make('section', group.length === 1 ? 'camera-group camera-group--single' : 'camera-group');
         cluster.style.setProperty('--camera-group-hue', String(cameraHues.get(camera.cameraNameId)));
         const heading = make('div', 'camera-group__heading');
+        const identity = make('div', 'camera-group__identity');
+        const actions = make('div', 'camera-group__actions');
         const title = make('h2', 'camera-group__title', camera.cameraName);
         title.id = `camera-group-${camera.cameraNameId}`;
         const rename = make('button', 'camera-group__rename');
@@ -861,11 +882,18 @@ export function createCamerasView(documentRef) {
         rename.title = 'Editar nome da câmera';
         rename.innerHTML = PENCIL_ICON;
         rename.addEventListener('click', () => editCameraName(camera, rename));
-        heading.append(title, rename);
+        identity.append(title);
+        if (camera.cameraApp) {
+          const badge = make('span', 'camera-group__app', CAMERA_APPS[camera.cameraApp]);
+          badge.dataset.cameraApp = camera.cameraApp;
+          identity.append(badge);
+        }
+        actions.append(rename);
+        heading.append(identity, actions);
         cluster.setAttribute('aria-labelledby', title.id);
         cluster.append(heading);
-        if (showTags) cameraTags?.appendControls(heading, cluster, camera);
-        heading.append(cameraGroupCheckbox(group));
+        if (showFilters) cameraTags?.appendControls(actions, cluster, camera);
+        actions.append(cameraGroupCheckbox(group));
         const groupCards = make('div', 'camera-group__cards');
         groupCards.append(...group.map(channel => createCameraCard(channel, inactiveGroups.has(group))));
         cluster.append(groupCards);
@@ -981,6 +1009,7 @@ export function createCamerasView(documentRef) {
         return channel.id === current.id && channel.label === current.label
           && channel.status === current.status && channel.lastOnlineAt === current.lastOnlineAt
           && channel.supportsPtz === current.supportsPtz && channel.cameraGroup === current.cameraGroup
+          && channel.cameraApp === current.cameraApp
           && channel.cameraName === current.cameraName && channel.channelLabel === current.channelLabel
           && channel.cameraNameId === current.cameraNameId;
       });

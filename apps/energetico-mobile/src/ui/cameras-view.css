@@ -97,19 +97,22 @@
 }
 .cameras-list > p { max-width: 1120px; margin: 8px auto 14px; color: #686e74; }
 .cameras-list > p:empty { display: none; }
-.camera-tag-toolbar {
+.camera-filters {
   display: grid;
-  gap: 5px;
+  grid-template-columns: minmax(0, min(54%, 230px)) minmax(0, min(calc(46% - 8px), 200px));
+  align-items: start;
+  gap: 8px;
   max-width: 1120px;
   margin: 0 auto 14px;
   color: #34445a;
   font-size: 13px;
 }
-.camera-tag-toolbar[hidden] { display: none; }
-.camera-tag-toolbar label { font-weight: 700; }
-.camera-tag-toolbar__control { display: flex; gap: 4px; align-items: center; }
-.camera-tag-toolbar select {
-  width: min(100%, 350px);
+.camera-filters__field { display: grid; gap: 5px; min-width: 0; }
+.camera-filters[hidden], .camera-filters__field[hidden] { display: none; }
+.camera-filters label { font-size: 12px; font-weight: 700; }
+.camera-filters__control { display: flex; gap: 4px; align-items: center; }
+.camera-filters select {
+  width: 100%;
   min-width: 0;
   min-height: 44px;
   padding: 0 10px;
@@ -120,8 +123,8 @@
   font: inherit;
   font-size: 16px;
 }
-.camera-tag-toolbar select[data-filtered] { background: #e8f2ff; color: #1659af; font-weight: 650; }
-.camera-tag-toolbar button {
+.camera-filters select[data-filtered] { background: #e8f2ff; color: #1659af; font-weight: 650; }
+.camera-filters button {
   flex: none;
   min-width: 44px;
   min-height: 44px;
@@ -134,10 +137,10 @@
   font-weight: 650;
   cursor: pointer;
 }
-.camera-tag-toolbar [data-camera-tag-clear] { font-size: 23px; }
-.camera-tag-toolbar [data-camera-tag-retry] { justify-self: start; }
-.camera-tag-toolbar [data-camera-tag-status]:empty { display: none; }
-.camera-tag-empty { grid-column: 1 / -1; margin: 4px 0; color: #525b66; }
+.camera-filters [data-camera-tag-clear] { font-size: 23px; }
+.camera-filters [data-camera-tag-retry] { justify-self: start; }
+.camera-filters [data-camera-tag-status]:empty { display: none; }
+.camera-filter-empty { grid-column: 1 / -1; margin: 4px 0; color: #525b66; }
 .cameras-list [data-camera-cards], .camera-group__cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 265px), 1fr));
@@ -159,9 +162,17 @@
 .camera-group--single { grid-column: auto; }
 .camera-group__heading {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+}
+.camera-group__identity, .camera-group__actions {
+  display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 .camera-group__title {
   min-width: 0;
@@ -170,6 +181,18 @@
   font-size: 16px;
   overflow-wrap: anywhere;
 }
+.camera-group__app {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.camera-group__app[data-camera-app="yoosee"] { background: #123a72; }
+.camera-group__app[data-camera-app="icsee"] { background: #14532d; }
+.camera-group__app[data-camera-app="v380"] { background: #facc15; color: #3b2a05; }
 .camera-group__select {
   display: grid;
   flex: none;
