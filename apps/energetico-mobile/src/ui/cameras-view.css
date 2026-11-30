@@ -170,6 +170,22 @@
   font-size: 16px;
   overflow-wrap: anywhere;
 }
+.camera-group__select {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+.camera-group__select input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: #3279e8;
+  cursor: inherit;
+}
+.camera-group__select:has(input:disabled) { cursor: default; }
 .camera-group__tag-list {
   display: flex;
   flex-wrap: wrap;

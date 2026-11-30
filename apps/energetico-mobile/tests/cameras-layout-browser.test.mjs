@@ -88,8 +88,14 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.equal(nameFocused, true);
       assert.equal(filteredCount, 3);
       assert.equal(checked, true);
-      for (const { plus, pencil, heading } of layout.listCameraHeadings) {
+      for (const { plus, pencil, heading, selectGroup } of layout.listCameraHeadings) {
         assert.ok(plus.left >= pencil.right && plus.right <= heading.right && plus.width === 44 && plus.height === 44);
+        assert.equal(selectGroup, null);
+      }
+      for (const { plus, heading, selectGroup } of layout.selectionCameraHeadings) {
+        assert.ok(selectGroup && selectGroup.left >= plus.right && selectGroup.right <= heading.right
+          && selectGroup.width === 44 && selectGroup.height === 44,
+        `Group checkbox must fit to the right of the plus button at ${width}x${height}`);
       }
       assert.ok(layout.noSignalStatus, `Channel status ribbon missing at ${width}x${height}`);
       const { ribbon, label, lastOnline, preview } = layout.noSignalStatus;
