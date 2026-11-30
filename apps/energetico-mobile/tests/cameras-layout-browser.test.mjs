@@ -85,7 +85,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.ok(create.right > width / 2 && create.right <= layout.tabs.right && create.bottom <= layout.tabs.top);
       assert.ok(filter.height >= 44 && clear.width >= 44 && clear.height >= 44);
       assert.ok(filter.right <= appFilter.left && filter.top === appFilter.top && appFilter.height >= 44,
-        `Os filtros devem caber lado a lado em ${width}x${height}`);
+        `Filtros em ${width}x${height}: ${JSON.stringify({ filter, appFilter })}`);
       assert.ok(checkbox.width > 0 && checkbox.width <= 24 && checkbox.height <= 24);
       assert.equal(nameFocused, true);
       assert.equal(filteredCount, 3);

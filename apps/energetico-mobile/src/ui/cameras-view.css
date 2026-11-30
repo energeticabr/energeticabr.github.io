@@ -100,7 +100,7 @@
 .camera-filters {
   display: grid;
   grid-template-columns: minmax(0, min(54%, 230px)) minmax(0, min(calc(46% - 8px), 200px));
-  align-items: start;
+  align-items: end;
   gap: 8px;
   max-width: 1120px;
   margin: 0 auto 14px;
@@ -112,9 +112,10 @@
 .camera-filters label { font-size: 12px; font-weight: 700; }
 .camera-filters__control { display: flex; gap: 4px; align-items: center; }
 .camera-filters select {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  height: 44px;
   padding: 0 10px;
   border: 1px solid #aebed2;
   border-radius: 9px;

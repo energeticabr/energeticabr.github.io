@@ -97,6 +97,8 @@ if (location.search.includes('single')) {
 }
 const dialog=document.querySelector('.cameras-view'), player=document.querySelector('.cameras-player');
 if (window.innerWidth === 320) {
+  const appFilterLabel = dialog.querySelector('label[for="camera-app-filter"]');
+  if (listMode) appFilterLabel.style.fontSize = '16px';
   const savedLabel = player?.querySelector('.cameras-player__saved-label');
   if (savedLabel) savedLabel.style.fontSize = '18px';
 }
