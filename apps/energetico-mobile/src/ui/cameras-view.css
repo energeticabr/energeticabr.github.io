@@ -151,9 +151,10 @@
   grid-column: 1 / -1;
   min-width: 0;
   padding: clamp(8px, 2vw, 14px);
-  border: 1px solid #d5e1f1;
+  border: 1px solid hsl(var(--camera-group-hue) 42% 72%);
+  border-inline-start: 5px solid hsl(var(--camera-group-hue) 57% 38%);
   border-radius: 16px;
-  background: #eaf1fa;
+  background: hsl(var(--camera-group-hue) 70% 90%);
 }
 .camera-group--single { grid-column: auto; }
 .camera-group__heading {

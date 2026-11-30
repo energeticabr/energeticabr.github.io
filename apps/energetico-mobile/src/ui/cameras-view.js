@@ -121,6 +121,7 @@ export function createCamerasView(documentRef) {
     let refreshTimer = null, refreshing = false;
     let leaseRenewal = null, nextLeaseRenewal = 0;
     let cameraGroups = [];
+    const cameraHues = new Map();
     let activeTab = 'cameras', creatingVisual = false, camerasLoaded = false, visuals = [];
     let editingVisual = null;
     let visualRefresh, visualSyncError = false, visualsLoaded = !listVisuals, savingVisual = false;
@@ -185,6 +186,8 @@ export function createCamerasView(documentRef) {
         const numbered = numberCameraChannels(byId);
         const primary = numbered[0].channel;
         const cameraNameId = byId[0].id;
+        // Space neighboring cameras around the color wheel before filtering the catalog.
+        if (!cameraHues.has(cameraNameId)) cameraHues.set(cameraNameId, (212 + cameraHues.size * 137) % 360);
         const cameraName = readCameraName(nameStoragePrefix, cameraNameId)
           || readCameraName(legacyNameStoragePrefix, primary.id)
           || primary.cameraLabel || primary.label.replace(CAMERA_CHANNEL_SUFFIX, '').trim() || 'Câmera';
@@ -785,6 +788,7 @@ export function createCamerasView(documentRef) {
       for (const group of visibleGroups) {
         const camera = group[0];
         const cluster = make('section', group.length === 1 ? 'camera-group camera-group--single' : 'camera-group');
+        cluster.style.setProperty('--camera-group-hue', String(cameraHues.get(camera.cameraNameId)));
         const heading = make('div', 'camera-group__heading');
         const title = make('h2', 'camera-group__title', camera.cameraName);
         title.id = `camera-group-${camera.cameraNameId}`;
