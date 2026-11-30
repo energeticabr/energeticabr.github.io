@@ -148,6 +148,24 @@ if sys.argv[1] == 'submitted':
         self.assertEqual(self.call('list')['entries'][0]['date'], DATE)
         self.assertEqual([op for op, _ in self.bank.calls].count('dispatch'), 1)
 
+    def test_acknowledged_dispatch_without_receipt_cannot_be_sent_twice(self):
+        self.bank.outcome = {'status': 'scheduled', 'bankAcknowledged': True,
+                             'httpStatus': 204, 'traceId': 'abcdef0123456789'}
+        quote_id = self.quote()['quoteId']
+        with self.assertLogs('dda_payment_scheduling', level='INFO') as events:
+            receipt = self.call('confirm', quoteId=quote_id)
+        self.assertEqual(receipt['status'], 'scheduled')
+        self.assertNotIn('traceId', receipt)
+        self.assertIn('http=204', events.output[0])
+        self.assertEqual(self.call('status', itemId=12, key=KEY)['status'], 'scheduled')
+        self.assertEqual(self.call('confirm', quoteId=quote_id)['status'], 'scheduled')
+        self.assertEqual([op for op, _ in self.bank.calls].count('dispatch'), 1)
+
+    def test_non_acknowledged_success_without_bank_id_stays_pending(self):
+        self.bank.outcome = {'status': 'scheduled'}
+        quote_id = self.quote()['quoteId']
+        self.assertEqual(self.call('confirm', quoteId=quote_id)['status'], 'pending')
+
     def test_preflight_timeout_keeps_the_boleto_eligible_for_a_new_quote(self):
         quote_id = self.quote()['quoteId']
 

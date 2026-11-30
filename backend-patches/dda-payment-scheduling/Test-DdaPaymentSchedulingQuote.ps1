@@ -82,4 +82,33 @@ try {
     Assert-Equal $renewals.Count 0
     Assert-Equal $responses.Count 1
 }
-Write-Output "$($cases.Count + 1) testes de transporte do agendamento DDA passaram."
+$receiptFunctions = $ast.FindAll({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -in 'Get-AmountCents','Get-ReceiptState','Get-BankOrderOutcome'
+}, $false)
+foreach ($definition in $receiptFunctions) { . ([scriptblock]::Create($definition.Extent.Text)) }
+
+$verifiedRejection = '{"httpCode":"401","httpMessage":"Unauthorized","moreInformation":"Invalid client id or secret."}'
+$missingReceipt = '{"mensagens":[{"codigo":10275,"mensagem":"Comprovante de pagamento não encontrado."}]}'
+$outcomes = @(
+    @{operation='dispatch'; code=204; expected='scheduled'; acknowledged=$true},
+    @{operation='dispatch'; code=202; expected='approval'},
+    @{operation='dispatch'; code=401; content=$verifiedRejection; expected='not_sent'},
+    @{operation='dispatch'; code=401; content='{"error":"unexpected"}'; expected='pending'},
+    @{operation='lookup'; code=400; content=$missingReceipt; expected='pending'; codes='10275'},
+    @{operation='lookup'; code=204; expected='pending'},
+    @{operation='lookup'; code=401; content=$verifiedRejection; expected='pending'}
+)
+foreach ($case in $outcomes) {
+    $Operation = $case.operation
+    $result = Get-BankOrderOutcome @{
+        StatusCode=$case.code; Content=$case.content; Headers=@{'X-Global-Transaction-ID'='abcdef0123456789'}
+    }
+    Assert-Equal "$($case.operation) $($case.code): $($result.status)" "$($case.operation) $($case.code): $($case.expected)"
+    Assert-Equal ([bool]$result.bankAcknowledged) ([bool]$case.acknowledged)
+    Assert-Equal $result.httpStatus $case.code
+    Assert-Equal $result.traceId 'abcdef0123456789'
+    Assert-Equal (@($result.errorCodes) -join ',') ([string]$case.codes)
+}
+Write-Output "$($cases.Count + 1 + $outcomes.Count) testes de transporte e resposta do agendamento DDA passaram."
