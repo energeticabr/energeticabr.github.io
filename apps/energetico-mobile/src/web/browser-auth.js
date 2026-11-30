@@ -167,7 +167,36 @@ export function createBrowserAuth({ client, config, storage }) {
     });
   }
 
-  return Object.freeze({ initialize, signIn, getToken, authorize, signOut, getAccount: () => account,
+  async function reauthenticate(nonce) {
+    if (!account || !msalAccount) throw new BrowserAuthError("AUTH_REQUIRED", "Entre novamente com a Microsoft.");
+    const popupMessage = "Clique em Autenticar na Microsoft para abrir a janela de login.";
+    if (globalThis.navigator?.userActivation?.isActive === false) {
+      throw new BrowserAuthError("AUTH_POPUP_BLOCKED", popupMessage);
+    }
+    const activeAccount = msalAccount;
+    let result;
+    try {
+      result = await client.acquireTokenPopup({
+        scopes: ["User.Read"],
+        redirectUri: config.webRedirectUri,
+        prompt: "login",
+        loginHint: activeAccount.username,
+        nonce,
+        extraQueryParameters: { max_age: "0" },
+      });
+    } catch (error) {
+      if (String(error?.errorCode || "").includes("popup_window")) {
+        throw new BrowserAuthError("AUTH_POPUP_BLOCKED", popupMessage);
+      }
+      throw normalizeError(error);
+    }
+    if (msalAccount !== activeAccount || result?.account?.homeAccountId !== activeAccount.homeAccountId || !result.idToken) {
+      throw new BrowserAuthError("AUTH_FAILED", "Autentique-se com a mesma conta Microsoft usada no aplicativo.");
+    }
+    return result.idToken;
+  }
+
+  return Object.freeze({ initialize, signIn, getToken, authorize, reauthenticate, signOut, getAccount: () => account,
     consumePendingAction() { const action = pendingAction; pendingAction = null; return action; },
     consumePendingStageFinish() { const draft = pendingStageFinish; pendingStageFinish = null; return draft; },
     consumePendingTaskFinish() { const draft = pendingTaskFinish; pendingTaskFinish = null; return draft; },

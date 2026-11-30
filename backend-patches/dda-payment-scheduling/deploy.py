@@ -18,20 +18,25 @@ SOURCE = Path(__file__).resolve().parent
 BRIDGE = 'energetica-channel-bridge.service'
 FILES = ('dda_payment_scheduling.py', 'Invoke-DdaPaymentScheduling.ps1')
 ANCHOR = '                if action == "dda_payment_confirm":\n'
-ROUTE = '''                if action in {"dda_schedule_list", "dda_schedule_quote", "dda_schedule_confirm", "dda_schedule_status"}:
+BASE_ROUTE = '''                if action in {"dda_schedule_list", "dda_schedule_quote", "dda_schedule_confirm", "dda_schedule_status"}:
                     from dda_payment_scheduling import handle_portal as schedule_dda_payment
                     return self._send_json(200, schedule_dda_payment(identity, body, bridge_client=self.bridge.engine.sharepoint), cors_origin=origin)
 '''
+ROUTE = BASE_ROUTE.replace('"dda_schedule_status"}',
+    '"dda_schedule_status", "dda_schedule_challenge", "dda_schedule_authenticate"}')
 
 
 def digest(value):
     return hashlib.sha256(value).hexdigest()
 
 
-def patch_bridge(source):
-    if source.count(ANCHOR) != 1 or 'dda_schedule_confirm' in source:
+def patch_bridge(source, *, update=False):
+    if update and source.count(BASE_ROUTE) == 1:
+        candidate = source.replace(BASE_ROUTE, ROUTE)
+    elif not update and source.count(ANCHOR) == 1 and 'dda_schedule_confirm' not in source:
+        candidate = source.replace(ANCHOR, ROUTE + ANCHOR)
+    else:
         raise ValueError('Unexpected bridge routing')
-    candidate = source.replace(ANCHOR, ROUTE + ANCHOR)
     compile(candidate, 'channel_bridge.py', 'exec')
     return candidate.encode()
 
@@ -65,6 +70,7 @@ def health():
 def restart():
     subprocess.run(['systemctl', 'restart', BRIDGE], check=True)
     health()
+    subprocess.run(['systemctl', 'is-active', 'energetica-whatsapp.service', BRIDGE], check=True)
 
 
 def prepare_state():
@@ -79,10 +85,15 @@ def prepare_state():
 
 
 def deploy(options):
+    update = options.previous_module is not None
+    if update != (options.previous_bank is not None):
+        raise ValueError('Pin both currently installed scheduling files')
     release = {name: (SOURCE / name).read_bytes() for name in FILES}
     if digest(b''.join(release.values())) != options.package_sha:
         raise RuntimeError('Package checksum mismatch')
-    subprocess.run(['python3', '-B', '-m', 'unittest', 'discover', '-s', str(SOURCE)], check=True)
+    subprocess.run([str(LIVE / '.venv/bin/python'), '-B', '-m', 'unittest', 'discover', '-s', str(SOURCE)], check=True)
+    subprocess.run(['pwsh', '-NoLogo', '-NoProfile', '-NonInteractive', '-File',
+                    str(SOURCE / 'Test-DdaPaymentSchedulingQuote.ps1')], check=True)
     compile(release['dda_payment_scheduling.py'], FILES[0], 'exec')
     with Path('/tmp/energetica-whatsapp-deploy.lock').open('a+b') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -90,9 +101,13 @@ def deploy(options):
         for root, expected in ((LIVE, options.live_base), (MIRROR, options.mirror_base)):
             bridge = root / 'channel_bridge.py'
             base = bridge.read_bytes()
-            if digest(base) != expected or any((root / name).exists() for name in FILES):
+            previous = dict(zip(FILES, (options.previous_module, options.previous_bank)))
+            if (digest(base) != expected
+                    or (update and any(not (root / name).is_file() or digest((root / name).read_bytes()) != sha
+                                       for name, sha in previous.items()))
+                    or (not update and any((root / name).exists() for name in FILES))):
                 raise RuntimeError(f'Unexpected deployment baseline for {root}')
-            updates[bridge] = (base, bridge.stat(), patch_bridge(base.decode()))
+            updates[bridge] = (base, bridge.stat(), patch_bridge(base.decode(), update=update))
         health()
         if options.check:
             print('Deployment preflight passed.')
@@ -100,23 +115,28 @@ def deploy(options):
         prepare_state()
         backup = Path('/var/backups/energetica-whatsapp/dda-payment-scheduling') / str(time.time_ns())
         backup.mkdir(parents=True, mode=0o700)
-        written, additions = [], []
+        written = []
         try:
             for index, (bridge, (base, owner, candidate)) in enumerate(updates.items()):
                 shutil.copy2(bridge, backup / f'channel_bridge.{index}.py')
                 for name, content in release.items():
                     target = bridge.parent / name
-                    atomic(target, content, owner, 0o640)
-                    additions.append(target)
+                    original = target.read_bytes() if update else None
+                    target_owner = target.stat() if update else owner
+                    target_mode = target_owner.st_mode & 0o777 if update else 0o640
+                    if update:
+                        shutil.copy2(target, backup / f'{index}.{name}')
+                    atomic(target, content, target_owner, target_mode)
+                    written.append((target, original, target_owner, target_mode))
                 atomic(bridge, candidate, owner, owner.st_mode & 0o777)
-                written.append(bridge)
+                written.append((bridge, base, owner, owner.st_mode & 0o777))
             restart()
         except BaseException:
-            for bridge in reversed(written):
-                base, owner, _ = updates[bridge]
-                atomic(bridge, base, owner, owner.st_mode & 0o777)
-            for target in additions:
-                target.unlink(missing_ok=True)
+            for target, original, owner, mode in reversed(written):
+                if original is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    atomic(target, original, owner, mode)
             if written:
                 restart()
             raise
@@ -129,5 +149,7 @@ if __name__ == '__main__':
     parser.add_argument('--live-base', required=True)
     parser.add_argument('--mirror-base', required=True)
     parser.add_argument('--package-sha', required=True)
+    parser.add_argument('--previous-module')
+    parser.add_argument('--previous-bank')
     parser.add_argument('--check', action='store_true')
     deploy(parser.parse_args())

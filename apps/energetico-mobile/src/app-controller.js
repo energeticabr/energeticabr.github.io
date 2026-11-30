@@ -10482,6 +10482,13 @@ export function createAppController({
               ...(typeof client.scheduleDdaPayment === 'function' ? {
                 schedulePayment: async (operation, payload, options) => {
                   assertSession();
+                  if (operation === 'authenticate') {
+                    if (typeof auth.reauthenticate !== 'function') throw new Error('Atualize o aplicativo para autenticar este agendamento.');
+                    const idToken = await auth.reauthenticate(payload.nonce);
+                    options?.signal?.throwIfAborted();
+                    assertSession();
+                    payload = { authorization: payload.authorization, idToken };
+                  }
                   const result = await client.scheduleDdaPayment(operation, payload, options);
                   assertSession();
                   return result;

@@ -10,6 +10,28 @@ const config = Object.freeze({
   webRedirectUri: "https://www.energeticabr.com/energetico/",
 });
 
+test("pede login interativo Microsoft com um desafio diferente em cada tentativa", async () => {
+  const account = { homeAccountId: "account-1", username: "pessoa@energeticabr.com" };
+  const requests = [];
+  const client = {
+    async initialize() {},
+    async handleRedirectPromise() { return { account }; },
+    async acquireTokenPopup(request) {
+      requests.push(request);
+      return { account: requests.length === 1 ? account : { homeAccountId: "account-2" }, idToken: "proof" };
+    },
+  };
+  const auth = createBrowserAuth({ client, config });
+  await auth.initialize();
+  assert.equal(await auth.reauthenticate("first"), "proof");
+  await assert.rejects(auth.reauthenticate("second"), /mesma conta Microsoft/);
+  assert.deepEqual(requests.map(({ nonce, prompt, loginHint }) => ({ nonce, prompt, loginHint })), [
+    { nonce: "first", prompt: "login", loginHint: account.username },
+    { nonce: "second", prompt: "login", loginHint: account.username },
+  ]);
+  assert.equal(auth.getAccount().homeAccountId, account.homeAccountId);
+});
+
 for(const resumeAction of ['action_hr_create_idfolha','open-tax-guides-report'])test(`${resumeAction} can resume after Microsoft consent`, async () => {
   const account = { homeAccountId: 'account-1', username: 'pessoa@energeticabr.com' };
   const values = new Map();

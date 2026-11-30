@@ -12,6 +12,8 @@ const messages = {
 };
 const formatAmount = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const formatDay = day => day.split('-').reverse().join('/');
+const tomorrow = () => new Date(Date.parse(ddaTodayKey() + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+const validAuthorization = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 
 export function createDdaSchedulingDialog({ document: doc, host, request, onResult, onClose }) {
   let current = null;
@@ -58,7 +60,7 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     const input = make('input', '');
     input.type = 'date';
     input.required = true;
-    input.min = new Date(Date.parse(ddaTodayKey() + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+    input.min = tomorrow();
     if (!existing && due) {
       const paymentDate = new Date(due + 'T00:00:00Z');
       const weekday = paymentDate.getUTCDay();
@@ -75,13 +77,14 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     feedback.setAttribute('role', 'status');
     const actions = make('div', 'gallery-record-dialog-buttons');
     const cancel = button('Voltar');
-    cancel.addEventListener('click', () => close());
+    cancel.addEventListener('click', () => close(entry.authenticating));
     const next = button('Conferir boleto', 'data-dda-schedule-next');
+    const signIn = button('Autenticar na Microsoft', 'data-dda-schedule-sign-in');
     const confirm = button('Confirmar agendamento', 'data-dda-schedule-confirm');
     confirm.classList.add('dda-payment-yes');
     const change = button('Alterar data');
     const check = button('Consultar situação');
-    actions.append(cancel, next);
+    actions.append(cancel);
     dialog.append(title, label, summary, feedback, actions);
     overlay.append(dialog);
     const background = [...host.children].map(node => [node, node.inert === true]);
@@ -89,6 +92,8 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     host.append(overlay);
     const entry = current = { itemId, overlay, trigger, background, abort: new AbortController(), timeout: null, busy: false };
     let quoteId = null;
+    let authorization = null;
+    let challenge = null;
 
     function clearReview() {
       quoteId = null;
@@ -99,6 +104,13 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
       input.disabled = false;
       actions.replaceChildren(cancel, next);
       input.focus();
+    }
+
+    function showAuthentication() {
+      title.textContent = 'Autenticação Microsoft';
+      label.hidden = true;
+      summary.hidden = true;
+      actions.replaceChildren(cancel, signIn);
     }
 
     function showResult(result) {
@@ -124,7 +136,9 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     async function run(action, payload, message, apply) {
       if (entry.busy || current !== entry) return;
       entry.busy = true;
-      const locked = [input, cancel, next, change, confirm, check].filter(control => !control.disabled);
+      entry.authenticating = action === 'authenticate';
+      const locked = [input, ...(entry.authenticating ? [] : [cancel]), signIn, next, change, confirm, check]
+        .filter(control => !control.disabled);
       for (const control of locked) control.disabled = true;
       feedback.setAttribute('role', 'status');
       feedback.textContent = message;
@@ -133,7 +147,8 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
       entry.abort.signal.addEventListener('abort', stop, { once: true });
       try {
         const deadline = new Promise((_, reject) => {
-          entry.timeout = setTimeout(() => { stop(); reject(new Error('Tempo de consulta excedido.')); }, 45_000);
+          entry.timeout = setTimeout(() => { stop(); reject(new Error('Tempo de consulta excedido.')); },
+            entry.authenticating ? 300_000 : 45_000);
         });
         const result = await Promise.race([request(action, payload, { signal: requestController.signal }), deadline]);
         if (current === entry && !host.hidden) apply(result);
@@ -149,11 +164,17 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
             actions.replaceChildren(cancel, check);
             onResult({ itemId, key, date: input.value, status: 'pending' });
           }
+          if (action === 'authenticate' && (error?.status === 403 || error?.status === 400)) challenge = null;
+          if (error?.status === 403 && (action === 'quote' || action === 'confirm')) {
+            authorization = challenge = quoteId = null;
+            showAuthentication();
+          }
         }
       } finally {
         clearTimeout(entry.timeout);
         entry.abort.signal.removeEventListener('abort', stop);
         entry.busy = false;
+        entry.authenticating = false;
         for (const control of locked) control.disabled = false;
         if (current === entry && !dialog.contains(doc.activeElement)) {
           (dialog.querySelector('button:not(:disabled)') || dialog).focus();
@@ -161,10 +182,47 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
       }
     }
 
+    function authenticate() {
+      if (!challenge) {
+        void run('challenge', { itemId, key }, 'Preparando autenticação Microsoft…', result => {
+          if (result.status !== 'challenge' || !validAuthorization(result.authorization) || !validAuthorization(result.nonce)) {
+            throw new Error('A autenticação Microsoft está indisponível. Tente novamente.');
+          }
+          challenge = { authorization: result.authorization, nonce: result.nonce };
+          // Start after run() has released the controls and its request deadline.
+          queueMicrotask(() => { if (current === entry) authenticate(); });
+        });
+        return;
+      }
+      void run('authenticate', challenge, 'Aguardando autenticação Microsoft…', result => {
+        if (result.status !== 'authorized' || result.authorization !== challenge.authorization) {
+          throw new Error('A Microsoft não confirmou a autenticação. Tente novamente.');
+        }
+        authorization = result.authorization;
+        title.textContent = 'Agendar pagamento';
+        input.min = tomorrow();
+        if (input.value && input.value < input.min) input.value = '';
+        clearReview();
+      });
+    }
+
+    function futureDay() {
+      input.min = tomorrow();
+      if (input.value && input.value < input.min) {
+        clearReview();
+        feedback.setAttribute('role', 'alert');
+        feedback.textContent = 'Escolha uma data futura, a partir de amanhã no horário de Brasília.';
+        input.reportValidity();
+        return false;
+      }
+      return input.reportValidity();
+    }
+
+    signIn.addEventListener('click', authenticate);
     next.addEventListener('click', () => {
-      if (!input.reportValidity()) return;
+      if (!authorization || !futureDay()) return;
       const day = input.value;
-      void run('quote', { itemId, key, date: day }, 'Consultando boleto no Sicoob…', result => {
+      void run('quote', { itemId, key, date: day, authorization }, 'Consultando boleto no Sicoob…', result => {
         if (result.status !== 'quoted' || result.date !== day || !Number.isSafeInteger(result.amountCents)
           || result.amountCents <= 0 || typeof result.beneficiary !== 'string' || !result.beneficiary.trim()) {
           throw new Error('O Sicoob retornou uma conferência incompleta.');
@@ -178,7 +236,7 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
       });
     });
     confirm.addEventListener('click', () => {
-      if (quoteId) void run('confirm', { quoteId }, 'Enviando agendamento ao Sicoob…', showResult);
+      if (quoteId && futureDay()) void run('confirm', { quoteId }, 'Enviando agendamento ao Sicoob…', showResult);
     });
     check.addEventListener('click', () => {
       void run('status', { itemId, key }, 'Consultando situação no Sicoob…', showResult);
@@ -188,7 +246,7 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        close();
+        close(entry.authenticating);
       }
       if (event.key === 'Tab') {
         event.preventDefault();
@@ -202,7 +260,11 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     if (existing) {
       showResult(existing);
       check.focus();
-    } else input.focus();
+    } else {
+      showAuthentication();
+      dialog.focus();
+      authenticate();
+    }
   }
 
   return { get isOpen() { return current !== null; }, show, dismiss: close, close: () => close(true) };
