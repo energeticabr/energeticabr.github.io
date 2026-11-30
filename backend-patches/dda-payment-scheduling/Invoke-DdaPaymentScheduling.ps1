@@ -134,6 +134,29 @@ function Get-ReceiptState($Response) {
     }
 }
 
+function Get-BankOrderOutcome($Response) {
+    $httpStatus = [int]$Response.StatusCode
+    $body = $null
+    if ($httpStatus -ge 400 -and $Response.Content) {
+        try { $body = $Response.Content | ConvertFrom-Json -AsHashtable } catch {}
+    }
+    if ($Operation -eq 'dispatch' -and $httpStatus -eq 204) {
+        # Sicoob confirms successful processing without a receipt body.
+        $result = @{status='scheduled'; bankAcknowledged=$true}
+    } elseif ($Operation -eq 'dispatch' -and $httpStatus -eq 401 -and
+        [string]$body.httpCode -ceq '401' -and $body.moreInformation -ceq 'Invalid client id or secret.') {
+        $result = @{status='not_sent'}
+    } else {
+        try { $result = Get-ReceiptState $Response } catch { $result = @{status='pending'} }
+    }
+    $result.httpStatus = $httpStatus
+    $result.errorCodes = @($body.mensagens | ForEach-Object { [string]$_.codigo } |
+        Where-Object { $_ -match '^[0-9]{1,6}$' } | Select-Object -First 8)
+    $trace = [string](@($Response.Headers['X-Global-Transaction-ID']) -join '')
+    if ($trace -match '^[A-Fa-f0-9-]{8,64}$') { $result.traceId = $trace }
+    return $result
+}
+
 function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
     try {
         if ($Operation -eq 'dispatch' -and $KeepSession) {
@@ -210,7 +233,7 @@ function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
                     $inputData.orderKey -notmatch '^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$') { throw 'DDA_PAYMENT_AUTH_UNAVAILABLE' }
                 $orderKey = "$($payments.cooperative)-$account-$($inputData.orderKey)"
                 if ($Operation -eq 'lookup') {
-                    Get-ReceiptState (Invoke-Bank GET "/boletos/pagamentos/$orderKey/idempotency/comprovantes" $headers)
+                    Get-BankOrderOutcome (Invoke-Bank GET "/boletos/pagamentos/$orderKey/idempotency/comprovantes" $headers)
                     break
                 }
                 if (Get-PendingBankOrder) { @{status='not_sent'}; break }
@@ -233,7 +256,7 @@ function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
                 $headers['x-idempotency-key'] = $orderKey
                 $script:dispatchStarted = $true
                 Write-DispatchMarker 'DDA_DISPATCH_STARTED_V1'
-                Get-ReceiptState (Invoke-Bank POST "/boletos/pagamentos/$barcode" $headers $data)
+                Get-BankOrderOutcome (Invoke-Bank POST "/boletos/pagamentos/$barcode" $headers $data)
             }
         }
         return $result

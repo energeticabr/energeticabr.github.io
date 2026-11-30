@@ -2,6 +2,7 @@
 from contextlib import contextmanager, suppress
 from datetime import date, datetime
 import json
+import logging
 from pathlib import Path
 from queue import Empty, Queue
 import re
@@ -25,6 +26,7 @@ QUOTE_TTL = 300
 PREFLIGHT_MARKER = 'DDA_DISPATCH_PREFLIGHT_V1'
 SUBMISSION_MARKER = 'DDA_DISPATCH_STARTED_V1'
 BANK_READ_ERROR = 'Não foi possível consultar o boleto no Sicoob. Tente novamente.'
+LOG = logging.getLogger(__name__)
 
 
 def today_in_brasilia():
@@ -341,6 +343,7 @@ class Scheduling:
         if not claimed:
             return self.resume(owner, quote['item_key'], order)
         result = self.bank('dispatch', payload)
+        self.log_bank_response('dispatch', quote, result)
         return self.finish(quote, result, previous='submitting')
 
     def status(self, owner, item, key):
@@ -365,6 +368,7 @@ class Scheduling:
         if state in ('pending', 'approval', 'submitting') or (refresh_scheduled and state == 'scheduled'):
             payload = json.loads(prior['payload'])
             result = self.bank('lookup', payload)
+            self.log_bank_response('lookup', prior, result)
             if result.get('status') == 'pending':
                 with self.database() as database:
                     latest = self.order(database, prior['barcode'])
@@ -373,11 +377,27 @@ class Scheduling:
             return self.finish(prior, result, previous=state)
         return self.public(prior, state)
 
+    @staticmethod
+    def log_bank_response(operation, quote, result):
+        http = result.get('httpStatus')
+        trace = result.get('traceId')
+        codes = result.get('errorCodes')
+        if type(http) is not int or not 100 <= http <= 599:
+            return
+        trace = trace if isinstance(trace, str) and re.fullmatch('[0-9A-Fa-f-]{8,64}', trace) else '-'
+        safe_codes = [code for code in (codes[:8] if isinstance(codes, list) else [])
+                      if isinstance(code, str) and re.fullmatch('[0-9]{1,6}', code)]
+        log = LOG.info if http in (200, 202) and result.get('status') != 'pending' else LOG.warning
+        log('DDA bank response operation=%s item=%s http=%s trace=%s codes=%s',
+            operation, quote['item'], http, trace, ','.join(safe_codes) or '-')
+
     def finish(self, quote, result, *, previous):
         status, bank_id = result.get('status'), result.get('paymentId')
         if status not in ('scheduled', 'approval', *RETRYABLE, 'pending', 'effective'):
             status = 'pending'
-        if status in ('scheduled', 'effective', 'rejected', 'cancelled') and (type(bank_id) is not int or bank_id <= 0):
+        acknowledged = (status == 'scheduled' and previous == 'submitting'
+                        and result.get('bankAcknowledged') is True and result.get('httpStatus') == 204)
+        if status in ('scheduled', 'effective', 'rejected', 'cancelled') and (type(bank_id) is not int or bank_id <= 0) and not acknowledged:
             status = 'pending'
         with self.database(write=True) as database:
             database.execute("""
