@@ -206,14 +206,14 @@ for (const cancel of ['Escape', 'touch']) {
 
 // Same real controller/store harness used by task-association-report-controller;
 // kept here because that test defines its harness locally rather than exporting it.
-function harness(t, options = {}, { dom = true, orientation } = {}) {
+function harness(t, options = {}, { dom = true, orientation, cameraView } = {}) {
   const document = new JSDOM('<body><main id="app"></main></body>').window.document;
   const handlers = new Map(), calls = [], renders = [], panels = [];
   const view = {
     render(state) { renders.push(state); },
     on(type, handler) { handlers.set(type, handler); return () => handlers.delete(type); },
     emit(type, command = {}) { return handlers.get(type)?.({ type, ...command }); },
-    focusComposer() {}, destroy() { handlers.clear(); },
+    focusComposer() {}, destroy() { handlers.clear(); }, ...cameraView,
   };
   const account = { homeAccountId: 'navigation-user', name: 'Usuário' };
   const auth = { initialize: async () => account, signIn: async () => account,
@@ -252,6 +252,37 @@ function harness(t, options = {}, { dom = true, orientation } = {}) {
   t.after(() => { controller.stop(); document.defaultView.close(); });
   return { controller, view, handlers, store, calls, renders, panels, document };
 }
+
+test('entering Cameras cancels a main menu report that is still loading', async t => {
+  const loading = deferred(), started = deferred();
+  let cameraOpen = false;
+  const rotations = [];
+  const orientation = createReportOrientationController({ isNative: () => true, screenOrientation: {
+    async lock({ orientation }) { rotations.push(orientation); },
+  } });
+  const h = harness(t, {
+    client: { sendText: async () => ({ status: 'processed', messages: [] }), listCameraChannels: async () => [] },
+    paymentLedgerDataFactory: () => { started.resolve(); return loading.promise; },
+  }, { orientation, cameraView: {
+    openCameras() { cameraOpen = true; return true; },
+    closeCameras() { cameraOpen = false; },
+    isCamerasOpen: () => cameraOpen,
+  } });
+  await h.controller.start();
+  const opening = h.view.emit('open-management-report');
+  await started.promise;
+  assert.equal(await h.view.emit('select-reply', { replyId: 'action_cameras' }), true);
+  loading.resolve({ loadSnapshot: async () => ({}) });
+  assert.equal(await opening, false);
+  assert.equal(await h.view.emit('open-management-report'), false);
+  await tick();
+  assert.deepEqual(rotations, []);
+  assert.equal(h.panels.length, 0);
+  h.view.closeCameras();
+  assert.equal(await h.view.emit('open-management-report'), true);
+  await tick();
+  assert.deepEqual(rotations, ['landscape']);
+});
 
 test('the recorded management, order-validation and document-control sequence never unlocks between reports', async t => {
   const rotations = [];

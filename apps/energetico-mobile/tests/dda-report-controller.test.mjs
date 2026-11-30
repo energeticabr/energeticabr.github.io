@@ -6,6 +6,7 @@ import {createConversationStore} from '../src/chat/conversation-store.js';
 import {renderChatMarkup,commandFromTarget} from '../src/ui/chat-view.js';
 import {normalizeDdaReportRows} from '../src/chat/dda-report-model.js';
 import {createDdaReportView} from '../src/ui/dda-report-view.js';
+import {createCamerasView} from '../src/ui/cameras-view.js';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 test('only the gallery receives the authenticated payment callback and it expires after logout',async t=>{
  let calls=0,gallery;const h=setup(t,{
@@ -20,9 +21,9 @@ test('only the gallery receives the authenticated payment callback and it expire
  await h.view.emit('sign-out');await assert.rejects(gallery.confirmPayment({itemId:31,key:'a'.repeat(64)}));assert.equal(calls,1);
  assert.throws(()=>settle('56'));
 });
-function setup(t,options={}){
+function setup(t,options={},viewOverrides={}){
  const handlers=new Map(),calls=[],opened=[],factories=[],renders=[],account={homeAccountId:'dda-test',name:'Teste'};let sequence=0;
- const store=createConversationStore({randomUUID:()=>String(++sequence)}),view={render(state){renders.push(state);},on(type,handler){handlers.set(type,handler);return()=>handlers.delete(type);},emit(type,command={}){return handlers.get(type)?.({type,...command});},focusComposer(){},destroy(){}};
+ const store=createConversationStore({randomUUID:()=>String(++sequence)}),view={render(state){renders.push(state);},on(type,handler){handlers.set(type,handler);return()=>handlers.delete(type);},emit(type,command={}){return handlers.get(type)?.({type,...command});},focusComposer(){},destroy(){},...viewOverrides};
  const auth={initialize:async()=>account,getToken:async()=> 'test-token',signOut:async()=>{},...options.auth};
  const panel=()=>({async open(){opened.push('report');},close(){},destroy(){calls.push('destroy');}});
  const controller=createAppController({enableDdaReminders:true,store,view,auth,native:{importSharedItems:async()=>[],previewMediaCollection:async(items)=>calls.push(items)},client:{sendText:async()=>({status:'processed',messages:[]})},
@@ -211,6 +212,37 @@ test('DDA report resumes after authentication and late factories cannot open aft
 });
 
 const autoRow={id:'1',fields:{SITUACAO:'Em aberto',VENCIMENTO:'2020-01-01',VALOR:12}};
+test('foreground DDA reminders and main menu shortcuts cannot open reports behind Cameras',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-18T19:18:00Z')});
+ const dom=new JSDOM('<main id="app"></main>');
+ const {document,HTMLDialogElement}=dom.window;
+ HTMLDialogElement.prototype.showModal??=function(){this.open=true;};
+ const cameras=createCamerasView(document);
+ let snapshot={rows:[]},reads=0;
+ const h=setup(t,{
+  client:{sendText:async()=>({status:'processed',messages:[]}),listCameraChannels:async()=>[]},
+  registrationGalleryDataFactory:async()=>({loadSnapshot:async()=>{reads++;return snapshot;}}),
+ },{
+  openCameras:cameras.open,closeCameras:cameras.close,isCamerasOpen:()=>cameras.isOpen?.(),
+ });
+ t.after(()=>dom.window.close());
+ await h.controller.start();
+ for(let i=0;i<8;i++)await tick();
+ const initialReads=reads;
+ assert.equal(await h.view.emit('select-reply',{replyId:'action_cameras'}),true);
+ snapshot={rows:[autoRow]};
+ await h.controller.handleForeground();
+ for(let i=0;i<8;i++)await tick();
+ assert.ok(reads>initialReads);
+ assert.deepEqual(h.opened,[]);
+ assert.equal(await h.view.emit('open-dda-report'),false);
+ assert.ok(document.querySelector('.cameras-view[open]'));
+ document.querySelector('[data-camera-back]').click();
+ assert.equal(document.querySelector('.cameras-view'),null);
+ assert.equal(await h.view.emit('open-dda-report'),true);
+ assert.deepEqual(h.opened,['report']);
+});
+
 test('marking DDA sem vinculação stops automatic returns after 15h and keeps manual access',async t=>{
  t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-18T19:18:00Z')});
  let snapshot={rows:[{id:'49',fields:{SITUACAO:'Em aberto',VENCIMENTO:'2026-11-18',VALOR:1350}}]};
