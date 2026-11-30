@@ -6,7 +6,10 @@ import { join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 
 assert.equal(process.platform, "darwin", "The UIKit preview requires the real iOS Simulator");
-const xcrun = (...args) => execFileSync("xcrun", args, { encoding: "utf8", timeout: 240_000 }).trim();
+const xcrun = (...args) => {
+  const waitingForIntelSimulator = process.arch === "x64" && args[0] === "simctl" && args[1] === "bootstatus";
+  return execFileSync("xcrun", args, { encoding: "utf8", timeout: waitingForIntelSimulator ? 720_000 : 240_000 }).trim();
+};
 const root = await mkdtemp(join(tmpdir(), "energetico-share-preview-"));
 const app = join(root, "NativeSharePreview.app");
 await mkdir(app);

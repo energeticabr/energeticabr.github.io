@@ -8,7 +8,7 @@ import { createIsolatedViteServer } from './helpers/isolated-vite-server.mjs';
 import { runBrowserLayout } from './helpers/browser-layout-runner.mjs';
 import { withAttachmentBrowser } from './helpers/attachment-browser-driver.mjs';
 
-test('DDA priority dialog and full-row highlight fit on mobile and Windows', { timeout: 90000 }, async t => {
+test('DDA priority dialog and row highlight fit on mobile and Windows', { timeout: 90000 }, async t => {
   const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
     '/usr/bin/google-chrome', '/usr/bin/chromium'].find(path => path && existsSync(path));
   if (!browser) return t.skip('Chrome unavailable');
@@ -33,6 +33,7 @@ test('DDA priority dialog and full-row highlight fit on mobile and Windows', { t
           assert.match(state.due, /^29\/10\/2026/);
           assert.equal(state.clusterBackground, 'rgb(255, 233, 236)', context);
           assert.deepEqual(state.backgrounds, ['rgb(255, 213, 158)'], context);
+          assert.equal(state.amountBackground, 'rgb(255, 240, 219)', context);
           assert.notEqual(state.otherBackground, state.backgrounds[0], context);
         }
         if (capture) {

@@ -41,6 +41,98 @@ function fixture(t, replies) {
 
 const settled = () => new Promise(resolve => setImmediate(resolve));
 
+function editKey(field, text, start = field.value.length, end = start, inputType = 'insertText') {
+  const { InputEvent } = field.ownerDocument.defaultView;
+  field.setSelectionRange(start, end);
+  field.dispatchEvent(new InputEvent('beforeinput', { inputType, data: text }));
+  if (inputType === 'deleteContentBackward' && start === end) start = Math.max(0, start - 1);
+  field.setRangeText(text, start, end, 'end');
+  field.dispatchEvent(new InputEvent('input', { inputType, data: text }));
+}
+
+test('Pix alterna CPF, CNPJ e formato livre ao digitar ou apagar e consulta com os dígitos', async t => {
+  const { dialog, calls } = fixture(t, {
+    list: { status: 'available', entries: [] },
+    quote: { status: 'invalid' },
+  });
+  await settled();
+  const key = dialog.querySelector('[name="pixKey"]');
+  const digits = '123456789012345';
+  const stages = new Map([[4, '123.4'], [11, '123.456.789-01'], [12, '12.345.678/9012'],
+    [14, '12.345.678/9012-34'], [15, digits]]);
+  for (const [index, digit] of [...digits].entries()) {
+    editKey(key, digit);
+    if (stages.has(index + 1)) assert.equal(key.value, stages.get(index + 1));
+  }
+  editKey(key, '', key.value.length, key.value.length, 'deleteContentBackward');
+  assert.equal(key.value, '12.345.678/9012-34');
+  editKey(key, '529.982.247-25', 0, key.value.length, 'insertFromPaste');
+  assert.equal(key.value, '529.982.247-25');
+  dialog.querySelector('[name="amount"]').value = '0,01';
+  dialog.querySelector('[data-pix-transfer-submit]').click();
+  await settled();
+  assert.deepEqual(calls.at(-1), ['quote', { pixKey: '52998224725', amountCents: 1 }]);
+});
+
+test('Pix preserva o cursor e mantém chaves livres com os caracteres digitados', async t => {
+  const { dialog, calls } = fixture(t, { list: { status: 'available', entries: [] }, quote: { status: 'invalid' } });
+  await settled();
+  const key = dialog.querySelector('[name="pixKey"]');
+  editKey(key, '12345678901');
+  editKey(key, '0', 4, 5);
+  assert.equal(key.value, '123.056.789-01');
+  assert.equal(key.selectionStart, 5);
+  editKey(key, '', 3, 4, 'deleteContentBackward');
+  assert.equal(key.value, '123.056.789-01');
+  editKey(key, '', 4, 4, 'deleteContentBackward');
+  assert.equal(key.value, '120.567.890-1');
+  assert.equal(key.selectionStart, 2);
+
+  editKey(key, '1234', 0, key.value.length);
+  assert.equal(key.value, '123.4');
+  assert.equal(key.maxLength, 78, 'a máscara deve deixar espaço para a chave completa');
+  editKey(key, '@example.test');
+  assert.equal(key.value, '1234@example.test');
+  assert.equal(key.maxLength, 77);
+  editKey(key, '+5531999999999', 0, key.value.length, 'insertFromPaste');
+  assert.equal(key.value, '+5531999999999');
+  editKey(key, '1234', 0, key.value.length);
+  editKey(key, '123.4@example.test', 0, key.value.length, 'insertFromPaste');
+  assert.equal(key.value, '123.4@example.test');
+  editKey(key, '1234', 0, key.value.length);
+  key.value = '123.4@example.test';
+  key.dispatchEvent(new dialog.ownerDocument.defaultView.InputEvent('input', {
+    inputType: 'insertReplacementText', data: key.value,
+  }));
+  assert.equal(key.value, '123.4@example.test');
+  dialog.querySelector('[name="amount"]').value = '0,01';
+  dialog.querySelector('[data-pix-transfer-submit]').click();
+  await settled();
+  assert.deepEqual(calls.at(-1), ['quote', { pixKey: '123.4@example.test', amountCents: 1 }]);
+});
+
+test('Pix formata a chave do favorito na tela e salva a chave sem a máscara', async t => {
+  const favorite = { id: 'd'.repeat(32), name: 'Fornecedor', pixKey: '12345678901234' };
+  const { dialog, calls } = fixture(t, {
+    list: { status: 'available', entries: [], favorites: [favorite] },
+    favorite_save: { status: 'saved', favorites: [favorite] },
+  });
+  await settled();
+  const picker = dialog.querySelector('[data-pix-favorite-select]');
+  picker.value = favorite.id;
+  picker.dispatchEvent(new dialog.ownerDocument.defaultView.Event('change'));
+  assert.equal(dialog.querySelector('[name="pixKey"]').value, '12.345.678/9012-34');
+  dialog.querySelector('[data-pix-favorite-add]').click();
+  const favoriteKey = dialog.querySelector('[name="favoriteKey"]');
+  assert.equal(favoriteKey.value, '12.345.678/9012-34');
+  editKey(favoriteKey, '52998224725', 0, favoriteKey.value.length);
+  assert.equal(favoriteKey.value, '529.982.247-25');
+  dialog.querySelector('[name="favoriteName"]').value = 'Pessoa';
+  dialog.querySelector('[data-pix-favorite-save]').click();
+  await settled();
+  assert.deepEqual(calls.at(-1), ['favorite_save', { name: 'Pessoa', pixKey: '52998224725' }]);
+});
+
 test('Pix confere beneficiário e só envia após confirmação explícita, mesmo com clique duplo', async t => {
   const { dialog, calls } = fixture(t, {
     list: { status: 'available', entries: [] },
