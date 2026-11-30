@@ -349,13 +349,15 @@ export function createWeeklyPayslipActions({ doc, host, pick, list, upload, open
         input.name = key;
         input.value = context[key];
         input.required = true;
+        if (key === 'date' && context.dateEditable === false) input.disabled = true;
         if (type === 'text') input.maxLength = 255;
         field.append(input);
         form.append(field);
       }
       const readLines = Array.isArray(context.lines) ? editRubrics(form, context.lines) : null;
       const attachments = Array.isArray(context.attachments) ? editAttachments(form, row, context.attachments, context.removedAttachments || [], state) : null;
-      form.append(el('p', 'Alterações de valor também atualizam a provisão e o descritivo vinculados à rubrica.'));
+      if (context.dateEditable !== false)
+        form.append(el('p', 'Alterações de valor também atualizam a provisão e o descritivo vinculados à rubrica.'));
       const submit = el('button', 'Salvar alterações', 'hr-gallery-button');
       submit.type = 'submit';
       form.append(submit);

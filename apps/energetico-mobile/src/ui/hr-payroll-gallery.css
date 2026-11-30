@@ -236,6 +236,33 @@
 .hr-holerite-report[data-gallery-loading="true"] > .hr-gallery-content { display: none; }
 .hr-holerite-report > .gallery-loading-screen { position: static; flex: 1; min-height: 0; }
 .hr-holerite-report .gallery-record-overlay { position: absolute; }
+.hr-manual-payslip.gallery-record-screen { color: #173042; }
+.hr-manual-payslip > * { max-width: 880px; margin-inline: auto; }
+.hr-manual-payslip-date { width: min(100%, 15rem); margin-inline-start: max(0px, calc((100% - 880px) / 2)); }
+.hr-manual-payslip-cards { display: grid; gap: 9px; margin-block-start: 16px; }
+.hr-manual-payslip-supplier { min-width: 0; border: 1px solid #c5d6df; border-radius: 12px; background: #fff; }
+.hr-manual-payslip-supplier > summary { padding: 12px; min-height: 44px; color: #12375e; cursor: pointer; font-weight: 750; }
+.hr-manual-payslip-supplier > summary:focus-visible { outline: 2px solid #1565c0; outline-offset: 2px; }
+.hr-manual-payslip-payments { padding: 0 12px 12px; }
+.hr-manual-payslip-payment {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, 30%); gap: 10px; align-items: center;
+  padding: 9px 0; border-top: 1px solid #e0e9ed;
+}
+.hr-manual-payslip-select-payment { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 44px; }
+.hr-manual-payslip-select-payment input { width: 20px; height: 20px; flex: 0 0 20px; }
+.hr-manual-payslip-select-payment small { display: block; margin-top: 4px; color: #506774; }
+.hr-manual-payslip-payment select, .hr-manual-payslip-date input {
+  min-width: 0; min-height: 44px; padding: 7px; border: 1px solid #aec2ca; border-radius: 8px;
+  color: #173042; background: #fff; font: inherit;
+}
+.hr-manual-payslip-payment select:disabled { color: #566d7a; background: #f2f6f8; }
+.hr-manual-payslip-footer { display: flex; justify-content: flex-end; gap: 12px; align-items: center; margin-top: 10px; }
+.hr-manual-payslip-footer[hidden], .hr-manual-payslip-notice:empty { display: none; }
+.hr-manual-payslip-footer output { font-weight: 750; }
+@media (max-width: 430px) {
+  .hr-manual-payslip-payment { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .hr-manual-payslip-payment select { margin-inline-start: 30px; }
+}
 .hr-holerite-report-backdrop[data-report-portrait="true"] .hr-payslip-dialog[role="dialog"] {
   width: min(100%, 520px) !important;
   height: auto !important;

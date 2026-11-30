@@ -7518,8 +7518,9 @@ export function createAppController({
           const isPayslip = gallery === "HOLERITE";
           const resumeAction = isReport ? HOLERITE_REPORT_ACTION : isPayslip ? "action_hr_gallery_holerite"
             : gallery === "IDFOLHA" ? "action_hr_gallery_idfolha" : "action_hr_gallery_folhapgto";
+          const galleryToken = ordersGalleryTokenProvider(assertSession, resumeAction);
           const data = await hrPayrollGalleryDataFactory({
-            tokenProvider: ordersGalleryTokenProvider(assertSession, resumeAction),
+            tokenProvider: galleryToken,
             assertSession,
             createLockedPayment: async fields => {
               assertSession();
@@ -7616,6 +7617,17 @@ export function createAppController({
           panel = await hrPayrollGalleryFactory({
             gallery, presentation,
             ...(isPayslip ? {
+              ...(['loadPayslipSuppliers', 'loadPayslipPayments', 'createPayslip'].every(name => typeof data[name] === 'function') ? {
+                loadPayslipSuppliers: async options => {
+                  await galleryToken(['Sites.ReadWrite.All']);
+                  options.signal?.throwIfAborted();
+                  await galleryToken([`https://${SHAREPOINT_SITES.personal.host}/AllSites.Write`]);
+                  options.signal?.throwIfAborted();
+                  return data.loadPayslipSuppliers(options);
+                },
+                loadPayslipPayments: (id, options) => data.loadPayslipPayments(id, options),
+                createPayslip: (draft, options) => data.createPayslip(draft, options),
+              } : {}),
               listSignedPayslips: typeof data.listSignedPayslips === 'function'
                 ? (row, options) => data.listSignedPayslips(row, options) : undefined,
               ...(typeof data.uploadSignedPayslips === 'function' && typeof data.listSignedPayslips === 'function'

@@ -9,6 +9,43 @@ function response(gallery, page = 1, rows = [], hasMore = false) {
   return { gallery, page, pageSize: 25, fields: [], rows, hasMore, nextCursor: hasMore ? "opaque-next-page" : null };
 }
 
+for (const presentation of ['gallery', 'report']) {
+  test(`cria holerite por fornecedor a partir da apresentação ${presentation}`, async t => {
+    const dom = new JSDOM('<main id="app"></main>');
+    const doc = dom.window.document, root = doc.querySelector('main');
+    const calls = [];
+    const gallery = createHrPayrollGallery({ root, gallery: 'HOLERITE', presentation,
+      request: async kind => ({ ...response(kind), dateGroups: [] }),
+      loadPayslipSuppliers: async () => [{ id: '17', label: 'ADA', branch: 'MATRIZ' }, { id: '18', label: 'BIA' }],
+      loadPayslipPayments: async id => {
+        calls.push(id);
+        return [{ id: 'launch:91', paidDate: '2026-11-13', label: 'Salário', rubric: 'salary', cents: 12500 }];
+      },
+      createPayslip: async draft => { calls.push(draft); return { id: '42', date: draft.date }; },
+    });
+    t.after(() => { gallery.destroy(); dom.window.close(); });
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    await gallery.open();
+    doc.querySelector('[data-action="create-manual-payslip"]').click();
+    await settle();
+    const screen = doc.querySelector('[role="dialog"][aria-label="Criar holerite"]');
+    const cards = [...screen.querySelectorAll('details')];
+    assert.deepEqual(cards.map(card => card.querySelector('summary').textContent), ['ADA', 'BIA']);
+    assert.deepEqual(calls, []);
+    cards[0].open = true;
+    await new Promise(resolve => setTimeout(resolve, 15));
+    assert.deepEqual(calls, ['17']);
+    assert.match(cards[0].textContent, /125,00/);
+    screen.querySelector('input[type="date"]').value = '2026-11-13';
+    cards[0].querySelector('input[type="checkbox"]').click();
+    cards[0].querySelector('button[data-action="generate-manual-payslip"]').click();
+    await settle();
+    assert.deepEqual(calls[1], { supplierId: '17', date: '2026-11-13',
+      selections: [{ id: 'launch:91', rubric: 'salary', paidDate: '2026-11-13', cents: 12500 }] });
+    assert.match(screen.textContent, /Holerite de ADA gerado/);
+  });
+}
+
 test('payroll filter edits cancel previous page reads before applying the final filters', async t => {
   const dom = new JSDOM('<main id="root"></main>');
   const root = dom.window.document.querySelector('#root'), work = [];

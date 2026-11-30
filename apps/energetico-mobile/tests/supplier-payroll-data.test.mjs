@@ -12,6 +12,30 @@ const module={...production,createSupplierPayrollData(options){
   }
   return production.createSupplierPayrollData(options);
 }};
+test('manual holerite confirms a single original PDF without creating financial rows', async () => {
+  const f = fixture();
+  const draft = { supplier: { id: '1', label: 'EDGAR', branch: 'OBRA A' }, date: '2026-11-13',
+    lines: [{ rubrica: 'salary', label: 'Salário', quantity: '1', unitValue: '125.50', total: 125.50,
+      formaPgto: 'PIX', sourcePayments: [{ id: 'launch:91', date: '2026-11-12', cents: 12550 }] }] };
+  const first = await f.data.saveManualHolerite(draft);
+  assert.equal((await f.data.saveManualHolerite(draft)).id, first.id);
+  assert.equal(f.rows.HOLERITE.length, 1);
+  assert.equal(f.uploads.length, 1);
+  assert.match(f.uploads[0], /Holerite-manual-2026-11-13-1\.pdf/);
+  assert.equal(f.writes.filter(write => write.list !== 'HOLERITE').length, 0);
+  const next = await f.data.saveManualHolerite({ ...draft, date: '2026-11-12' });
+  assert.notEqual(next.id, first.id);
+  assert.equal(f.rows.HOLERITE.length, 2);
+});
+
+test('postagem semanal reconhece um holerite avulso da mesma data antes de gravar provisões', async () => {
+  const f = fixture();
+  await f.data.saveManualHolerite({ supplier: f.draft.supplier, date: f.draft.date,
+    lines: [{ rubrica: 'salary', quantity: 1, unitValue: 10, sourcePayments: [{ id: 'launch:5', date: f.draft.date, cents: 1000 }] }] });
+  await assert.rejects(f.data.post(f.draft, { operationId: 'existing-manual' }, undefined, { weekly: true }),
+    /Já existe um holerite criado manualmente/);
+  assert.deepEqual(f.writes.map(row => row.list), ['HOLERITE']);
+});
 test('option progress counts resolved schema and real pages without inventing a page total', async () => {
   const f = fixture(), events = []; let release;
   f.repository.getItemsPage = async (_site, list, _query, options) => options.cursor
