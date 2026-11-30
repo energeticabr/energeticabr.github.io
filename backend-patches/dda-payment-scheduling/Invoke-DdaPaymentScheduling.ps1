@@ -14,6 +14,7 @@ $certificate = $null
 $bankSession = $null
 $quotedHeaders = $null
 $quotedConfiguration = $null
+$dispatchStarted = $false
 
 function Get-ScopeHeaders($Client, [string]$Scope) {
     $response = Invoke-DdaBankRequest {
@@ -134,9 +135,8 @@ function Get-ReceiptState($Response) {
 }
 
 function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
-    $submitted = $false
     try {
-        if ($Operation -eq 'dispatch') {
+        if ($Operation -eq 'dispatch' -and $KeepSession) {
             Write-DispatchMarker 'DDA_DISPATCH_PREFLIGHT_V1'
         }
         $company = Read-PrivateJson (Join-Path $env:DDA_PRIVATE_ROOT 'sharepoint-bank-credentials.dpapi')
@@ -231,14 +231,14 @@ function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
                 $data.date = $inputData.date
                 $data.debtorAccount = @{issuer=[int]$payments.cooperative; number=[long]$account; accountType=0; personType=1}
                 $headers['x-idempotency-key'] = $orderKey
+                $script:dispatchStarted = $true
                 Write-DispatchMarker 'DDA_DISPATCH_STARTED_V1'
-                $submitted = $true
                 Get-ReceiptState (Invoke-Bank POST "/boletos/pagamentos/$barcode" $headers $data)
             }
         }
         return $result
     } catch {
-        if ($Operation -eq 'dispatch' -and -not $submitted) { return @{status='not_sent'} }
+        if ($Operation -eq 'dispatch' -and -not $script:dispatchStarted) { return @{status='not_sent'} }
         if ($Operation -ne 'quote') { return @{status='pending'} }
         throw
     }
@@ -250,6 +250,9 @@ function Write-SchedulingResult($Result) {
 }
 
 try {
+    if ($Operation -eq 'dispatch' -and -not $KeepSession) {
+        Write-DispatchMarker 'DDA_DISPATCH_PREFLIGHT_V1'
+    }
     . (Join-Path $collector 'DdaPlatform.ps1')
     . (Join-Path $collector 'DdaBankHttp.ps1')
     if ($KeepSession) {
@@ -276,6 +279,10 @@ try {
         Write-SchedulingResult (Invoke-SchedulingOperation $Operation $inputData)
     }
 } catch {
+    if ($Operation -eq 'dispatch' -and -not $script:dispatchStarted) {
+        Write-SchedulingResult @{status='not_sent'}
+        exit 0
+    }
     if ($Operation -eq 'lookup') { Write-SchedulingResult @{status='pending'}; exit 0 }
     exit 1
 } finally {
