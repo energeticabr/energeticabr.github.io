@@ -1050,7 +1050,7 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 .chat-supplies-pair__primary, .chat-supplies-extras__primary { min-width: 0; display: grid; }
 .chat-supplies-extras__primary { gap: var(--supplies-gap); }
 .chat-supplies-extras { grid-template-columns: minmax(0, 1fr); }
-.chat-supplies-extra-pair, .chat-supplies-transfer-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--supplies-gap); min-width: 0; }
+.chat-supplies-extra-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--supplies-gap); min-width: 0; }
 .chat-choice-columns--launch-menu .chat-supplies-extra-pair .chat-gallery-actions { grid-template-rows: minmax(var(--supplies-gallery-height), 1fr); }
 .chat-choice-columns--launch-menu .chat-gallery-actions { display: grid; grid-template-rows: repeat(2, minmax(var(--supplies-gallery-height), 1fr)); gap: var(--supplies-gap); }
 .chat-choice-columns--launch-menu .chat-supplies-pair--three-galleries .chat-gallery-actions { grid-template-rows: repeat(3, minmax(var(--supplies-gallery-height), 1fr)); }
@@ -1062,30 +1062,6 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 .chat-supplies-button-text { min-width: 0; overflow-wrap: anywhere; }
 .chat-choice-columns--launch-menu .chat-choice-button--gallery { height: 100%; padding: 6px 4px; color: #fff; border-color: #454c53; background: #454c53; font-size: clamp(.72rem, 2.8vw, .96rem); font-weight: 600; overflow-wrap: anywhere; }
 .chat-choice-columns--launch-menu .chat-choice-button--gallery:hover:not(:disabled) { background: #343a40; }
-.pix-transfer-dialog { box-sizing: border-box; width: min(480px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: clamp(14px, 4vw, 24px); border: 1px solid #b6cbd4; border-radius: 16px; color: #173949; background: #fff; }
-.pix-transfer-dialog::backdrop { background: #0b2533a6; }
-.pix-transfer-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.pix-transfer-dialog h2 { margin: 0; font-size: clamp(1.05rem, 5vw, 1.35rem); }
-.pix-transfer-dialog p { margin: 8px 0 12px; overflow-wrap: anywhere; }
-.pix-transfer-dialog .pix-transfer-bank { font-size: .9rem; color: #476772; }
-.pix-transfer-dialog form { display: grid; gap: 12px; }
-.pix-transfer-dialog [hidden] { display: none; }
-.pix-transfer-dialog label { display: grid; gap: 5px; font-weight: 700; }
-.pix-transfer-dialog input, .pix-transfer-dialog select, .pix-transfer-dialog button { min-width: 0; min-height: 44px; box-sizing: border-box; border: 1px solid #7394a2; border-radius: 8px; padding: 6px 10px; color: inherit; background: #fff; font: inherit; }
-.pix-transfer-dialog input, .pix-transfer-dialog select { width: 100%; font-size: max(16px, 1rem); }
-.pix-transfer-dialog [data-pix-history] { margin-bottom: 12px; }
-.pix-transfer-dialog [data-pix-favorites] { display: grid; gap: 8px; padding-block: 12px; margin-block: 4px 12px; border-block: 1px solid #d4e3e7; }
-.pix-transfer-dialog [data-pix-favorites][hidden], .pix-transfer-dialog [data-pix-favorite-feedback]:empty { display: none; }
-.pix-transfer-dialog [data-pix-favorites] h3 { margin: 0; font-size: 1rem; }
-.pix-transfer-dialog [data-pix-favorite-feedback] { margin: 0; }
-.pix-transfer-dialog button { font-weight: 700; cursor: pointer; }
-.pix-transfer-dialog button:disabled { opacity: .6; }
-.pix-transfer-dialog .pix-transfer-primary { color: #fff; background: var(--brand, #0a566a); }
-.pix-transfer-dialog dl { margin: 0 0 12px; padding: 12px; border-radius: 8px; background: #edf6f8; }
-.pix-transfer-dialog dt { font-size: .85rem; }
-.pix-transfer-dialog dd { margin: 0 0 7px; font-weight: 700; overflow-wrap: anywhere; }
-.pix-transfer-dialog dd:last-child { margin-bottom: 0; }
-.pix-transfer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .chat-message--registration-menu { gap: 0; }
 .chat-message--registration-menu .chat-bubble { width: min(100%, 1120px); max-width: 100%; }
 .chat-choice-columns--registration-menu { --registration-row-height: max(58px, var(--control-height)); display: grid; gap: clamp(8px, 1vw, 14px); }
@@ -1129,7 +1105,7 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
   .chat-supplies-pair, .chat-supplies-extras { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); }
   .chat-supplies-extras { grid-template-columns: minmax(0, 1fr); }
   .chat-choice-columns--launch-menu .chat-choice-button--gallery { padding-inline: 2px; font-size: 10px; }
-  .chat-supplies-extra-pair, .chat-supplies-transfer-row { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); }
+  .chat-supplies-extra-pair { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); }
   .chat-registration-pair { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
   .chat-choice-columns--registration-menu .chat-choice-button--gallery { padding-inline: 2px; font-size: 10px; }
   .chat-choice-columns--task-menu { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }

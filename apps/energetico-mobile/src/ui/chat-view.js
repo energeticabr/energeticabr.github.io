@@ -1135,8 +1135,7 @@ function suppliesMenuChoices(options, galleries, busy) {
         ? gallery(galleries.quotes, "GALERIA DE COTAÇÕES")
         : isSupplyAssetOption(option) ? gallery(galleries.assets, "IMOBILIZADOS")
           : option === registration ? gallery(galleries.registrations, "GALERIA DE CADASTROS") : "";
-      const transfer = isSupplyAssetOption(option) ? `<div class="chat-supplies-transfer-row"><div class="chat-supplies-extras__primary"><button type="button" class="chat-choice-button chat-choice-button--supplies" data-action="open-pix-transfer"${busy ? " disabled" : ""}><span class="chat-supplies-button-text">EFETUAR TRANSFERÊNCIA</span></button></div></div>` : "";
-      return `<div class="chat-supplies-extra-pair"><div class="chat-supplies-extras__primary">${primary(option)}</div>${sideGallery ? `<div class="chat-gallery-actions">${sideGallery}</div>` : ""}</div>${transfer}`;
+      return `<div class="chat-supplies-extra-pair"><div class="chat-supplies-extras__primary">${primary(option)}</div>${sideGallery ? `<div class="chat-gallery-actions">${sideGallery}</div>` : ""}</div>`;
     }).join("")}</div>
   </div>`;
 }
