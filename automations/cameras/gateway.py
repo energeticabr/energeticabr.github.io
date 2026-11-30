@@ -93,7 +93,7 @@ def graph_identity(token):
 
 
 class Stream:
-    def __init__(self, entry, ffmpeg, viewer, *, preview=False, direct=False):
+    def __init__(self, entry, ffmpeg, viewer, *, preview=False, direct=False, both_lenses=False):
         self.directory = None
         self.source = self.encoder = None
         self.entry = entry
@@ -104,6 +104,7 @@ class Stream:
         self.viewer = viewer
         self.mode = entry.get("input", {}).get("operation", "live")
         self.direct = direct
+        self.both_lenses = both_lenses
         self.playlist = f'{entry["format"]}.m3u8' if direct else "index.m3u8"
         self.last_move = 0
         self.last_request = time.monotonic()
@@ -121,17 +122,10 @@ class Stream:
     def path(self):
         return f"{MEDIA}/{self.capability}/{self.playlist}"
 
-    def launch(self):
-        entry, ffmpeg, preview = self.entry, self.ffmpeg, self.preview
-        self.directory = tempfile.TemporaryDirectory(prefix="energetico-camera-")
-        now = time.monotonic()
-        self.started_at = now
-        self.startup_deadline = now + START_TIMEOUT_SECONDS
-        self.expires = now + PLAYBACK_URL_SECONDS
+    def _hls_output(self, lens, prefix):
+        entry, preview = self.entry, self.preview
         width, fps = (384, 6) if preview else (640, 10)
         segment_seconds = 1 if self.mode == "live" else 2
-        probe_duration = ("500000" if self.mode == "live" and entry["format"] in {"h264", "hevc"}
-                          else "1500000")
         bitrate = ["-crf", "28", "-maxrate", "320k", "-bufsize", "320k"] if preview else []
         playlist_size = str((24 if preview else 8) // segment_seconds)
         retained_segments = str((32 if preview else 2) // segment_seconds)
@@ -140,15 +134,48 @@ class Stream:
             video = ["-map", "0:v:0", "-c:v", "copy", "-bsf:v",
                      r"setts=pts=if(eq(PTS\,NOPTS)\,N*DURATION\,PTS):dts=if(eq(DTS\,NOPTS)\,N*DURATION\,DTS)"]
         else:
-            # Discard unused frames before resizing them.
-            video = ["-vf", f"fps={fps},scale={width}:-2", "-c:v", "libx264",
-                     "-preset", "ultrafast", "-threads", "1", "-pix_fmt", "yuv420p",
-                     *bitrate, "-g", str(fps * segment_seconds), "-sc_threshold", "0"]
+            if lens:
+                top = "0" if lens == "top" else "ih/2"
+                filters = f"crop=iw:ih/2:0:{top},setsar=1"
+                # Both grid and single view can reuse this stream. Keep lens detail
+                # and the camera's frame rate while aligning keyframes with HLS.
+                bitrate = ["-crf", "20"]
+                if self.mode == "live":
+                    bitrate += ["-maxrate", "1600k", "-bufsize", "1600k"]
+                keyframes = ["-force_key_frames", f"expr:gte(t,n_forced*{segment_seconds})"]
+            else:
+                filters = f"fps={fps},scale={width}:-2"
+                keyframes = ["-g", str(fps * segment_seconds)]
+            video = ["-vf", filters, "-c:v", "libx264",
+                     "-preset", "veryfast" if lens else "ultrafast", "-threads", "1", "-pix_fmt", "yuv420p",
+                     *bitrate, *keyframes, "-sc_threshold", "0"]
         fmp4 = self.direct and entry["format"] == "hevc"
         container = ["-tag:v", "hvc1", "-hls_segment_type", "fmp4",
                      "-hls_fmp4_init_filename", "init.mp4"] if fmp4 else []
         segment = "segment-%08d.m4s" if fmp4 else "segment-%08d.ts"
+        return ["-an", *video, "-f", "hls", *container,
+                "-hls_time", str(segment_seconds), "-hls_list_size", playlist_size,
+                "-hls_delete_threshold", retained_segments,
+                "-hls_flags", "delete_segments+temp_file+independent_segments",
+                "-hls_segment_filename", prefix + segment, prefix + self.playlist]
+
+    def launch(self):
+        entry, ffmpeg, preview = self.entry, self.ffmpeg, self.preview
+        self.directory = tempfile.TemporaryDirectory(prefix="energetico-camera-")
+        now = time.monotonic()
+        self.started_at = now
+        self.startup_deadline = now + START_TIMEOUT_SECONDS
+        self.expires = now + PLAYBACK_URL_SECONDS
+        probe_duration = ("500000" if self.mode == "live" and entry["format"] in {"h264", "hevc"}
+                          else "1500000")
         try:
+            if self.both_lenses:
+                outputs = []
+                for lens in ("top", "bottom"):
+                    (Path(self.directory.name) / lens).mkdir()
+                    outputs.extend(self._hls_output(lens, lens + "/"))
+            else:
+                outputs = self._hls_output(entry.get("stackedLens"), "")
             # The executable is selected by server configuration. No request
             # data can alter the argument list or the input sent to the adapter.
             self.source = subprocess.Popen(
@@ -163,11 +190,7 @@ class Stream:
                  "-threads", "1", "-filter_threads", "1",
                  "-fflags", "+genpts", "-analyzeduration", probe_duration, "-probesize", "65536",
                  "-f", entry["format"], "-i", "pipe:0",
-                 "-an", *video, "-f", "hls", *container,
-                 "-hls_time", str(segment_seconds), "-hls_list_size", playlist_size,
-                 "-hls_delete_threshold", retained_segments,
-                 "-hls_flags", "delete_segments+temp_file+independent_segments",
-                 "-hls_segment_filename", segment, self.playlist],
+                 *outputs],
                 cwd=self.directory.name, stdin=self.source.stdout, stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL, close_fds=True,
             )
@@ -242,6 +265,60 @@ class Stream:
             self.directory.cleanup()
 
 
+class StackedLensStream(Stream):
+    """Separate authorized playlists backed by one live device connection."""
+
+    def __init__(self, entry, ffmpeg, viewer, *, preview, pool, key):
+        self.pool = pool
+        self.key = key
+        self.capture = None
+        super().__init__(entry, ffmpeg, viewer, preview=preview)
+
+    def launch(self):
+        capture = self.pool.get(self.key)
+        if capture is None or not self._can_attach(capture):
+            capture = Stream(self.entry, self.ffmpeg, self.viewer, preview=True, both_lenses=True)
+            capture.launch()
+            capture.subscribers = 0
+            self.pool[self.key] = capture
+        self.capture = capture
+        capture.subscribers += 1
+        self.started_at = time.monotonic()
+        self.startup_deadline = self.started_at + START_TIMEOUT_SECONDS
+        self.expires = self.started_at + PLAYBACK_URL_SECONDS
+
+    def _can_attach(self, capture):
+        if not capture.alive():
+            return False
+        path = Path(capture.directory.name) / self.entry["stackedLens"] / self.playlist
+        try:
+            return time.time() - path.stat().st_mtime < LIVE_HANDOFF_STALE_SECONDS
+        except FileNotFoundError:
+            return time.monotonic() < capture.startup_deadline
+
+    def alive(self):
+        return self.capture is None or self.capture.alive()
+
+    def control(self, direction):
+        self.capture.control(direction)
+
+    def read(self, filename):
+        assert MEDIA_FILE.fullmatch(filename)
+        capture = self.capture
+        if capture is None:
+            raise FileNotFoundError(filename)
+        return (Path(capture.directory.name) / self.entry["stackedLens"] / filename).read_bytes()
+
+    def close(self):
+        capture, self.capture = self.capture, None
+        if capture is not None:
+            capture.subscribers -= 1
+            if capture.subscribers == 0:
+                if self.pool.get(self.key) is capture:
+                    del self.pool[self.key]
+                capture.close()
+
+
 class Gateway:
     def __init__(self, config, identity=graph_identity, status_store=None):
         self.users = {uid.casefold() for uid in config["viewers"]}
@@ -251,6 +328,7 @@ class Gateway:
             channel_id = entry["id"]
             if (not CHANNEL_ID.fullmatch(channel_id) or channel_id in self.entries
                     or entry["format"] not in {"hevc", "h264", "mpegts"}
+                    or entry.get("stackedLens") not in (None, "top", "bottom")
                     or not isinstance(entry["command"], list) or not entry["command"]
                     or not os.path.isabs(entry["command"][0])):
                 raise ValueError("Invalid camera configuration")
@@ -259,6 +337,7 @@ class Gateway:
         self.identity = identity
         self.lock = threading.Lock()
         self.streams = {}
+        self.lens_captures = {}
         self.graph_slots = threading.BoundedSemaphore(2)
         self.query_slots = threading.BoundedSemaphore(1)
         self.query_active = False
@@ -436,8 +515,15 @@ class Gateway:
             self.status_store.reset_source_misses(channel_key)
 
     def _icsee_live_channel_status_locked(self, channel):
+        related = {channel}
+        entry = self.entries[channel]
+        if entry.get("stackedLens"):
+            source_channel = entry["input"].get("channel")
+            related.update(other for other in self.camera_groups[self.camera_id_by_channel[channel]]
+                           if self.entries[other].get("stackedLens")
+                           and self.entries[other]["input"].get("channel") == source_channel)
         existing = [stream for stream in self.streams.values()
-                    if stream.channel == channel and stream.mode == "live"]
+                    if stream.channel in related and stream.mode == "live"]
         if not existing:
             return None
         return "online" if any(stream.ready_to_play() for stream in existing) else "unknown"
@@ -576,7 +662,8 @@ class Gateway:
                 raise PlaybackError(503) from None
 
     def _stream_key(self, channel, viewer, codecs):
-        return viewer, channel, self.entries[channel]["format"] in codecs
+        entry = self.entries[channel]
+        return viewer, channel, not entry.get("stackedLens") and entry["format"] in codecs
 
     @staticmethod
     def _renew_live_capability(stream, now):
@@ -606,7 +693,13 @@ class Gateway:
         if recording is not None:
             entry["input"] = {**entry.get("input", {}), "operation": "playback", "recording": recording}
         try:
-            stream = Stream(entry, self.ffmpeg, viewer, preview=preview, direct=direct)
+            if entry.get("stackedLens") and recording is None:
+                # A physical input may itself have more than one native channel.
+                physical = (viewer, self.camera_id_by_channel[channel], entry.get("input", {}).get("channel"))
+                stream = StackedLensStream(entry, self.ffmpeg, viewer, preview=preview,
+                                           pool=self.lens_captures, key=physical)
+            else:
+                stream = Stream(entry, self.ffmpeg, viewer, preview=preview, direct=direct)
         except OSError:
             raise PlaybackError(503) from None
         self.streams[key] = stream
