@@ -14,6 +14,7 @@ import worker
 
 worker.__path__.insert(0, str(SOURCE / "worker"))
 from worker.config import load_workflow_config
+from worker.payment_provision_group import provision_preview
 from worker.workflow import WorkflowEngine
 
 
@@ -84,6 +85,36 @@ class ProvisionBlankPaymentMethodTests(unittest.TestCase):
     def test_review_has_no_payment_method_edit(self):
         self.state["answers"]["forma_pagamento"] = "SWILE"
         self.assertNotIn(self.index, {item["value"] for item in self.engine._editable_options(self.state)})
+
+    def test_stale_edit_does_not_reset_the_discount(self):
+        self.state.update(stage="editing_field_choice",
+                          options=[{"id": self.index + 1, "value": self.index, "title": "FORMAPGTO"}])
+        self.engine._prompt_edit_field = Mock(return_value={"status": "prompt"})
+        self.engine._provision_prepare_discount_edit = Mock()
+        self.engine._handle_edit_field_reply(
+            {"reply_id": str(self.index + 1), "message_id": "stale-edit"}, self.state, "etag")
+        self.engine._prompt_edit_field.assert_called_once_with(self.state, "etag")
+        self.engine._provision_prepare_discount_edit.assert_not_called()
+
+    def test_progress_summary_omits_a_legacy_payment_method_without_writing(self):
+        self.state["answers"]["forma_pagamento"] = "SWILE"
+        self.state["fields"]["FORMAPGTO"] = "SWILE"
+        original = deepcopy(self.state)
+        self.engine._current_flow_title = Mock(return_value="NOVA PROVISÃO")
+        rows = self.engine._progress_summary_rows(self.state)
+        self.assertNotIn("SWILE", {row["value"] for row in rows})
+        self.assertEqual(self.state, original)
+
+    def test_line_preview_only_exposes_a_method_for_a_frozen_or_completed_provision(self):
+        self.state["provision_lines"] = [{"fields": {
+            "PRODUTO": "QA", "QTD": "1", "VALOR TOTAL": "15", "FORMAPGTO": "SWILE"}}]
+        original = deepcopy(self.state)
+        self.assertEqual(provision_preview(self.state)["lines"][0]["details"]["paymentMethod"],
+                         "Em branco")
+        self.assertEqual(self.state, original)
+        self.state["provision_commit"] = {"parent_id": "1"}
+        self.assertEqual(provision_preview(self.state)["lines"][0]["details"]["paymentMethod"],
+                         "SWILE")
 
     def test_new_payload_blanks_payment_for_parent_and_each_child(self):
         for mode, count in (("UNICO", 1), ("MULTIPLOS", 2)):

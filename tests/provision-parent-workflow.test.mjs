@@ -190,17 +190,27 @@ test("closed-group queue reselection preserves rejected row fields and files", a
 
 test("default creation verifies new parent before child and preserves supplied child data", async () => {
   const repo = fakeRepository();
-  const saved = await save(repo, { fields: { ...baseFields, Title: "Documento explícito", DATAPGTOEFETUADO: "2026-10-01T00:00:00Z" } });
+  const saved = await save(repo, { fields: { ...baseFields, Title: "Documento explícito" } });
   const writes = repo.calls.filter(call => call[0] === "create");
   assert.deepEqual(writes.map(call => call[1]), ["parents", "children"]);
   assert.equal(saved.fields.DESCRITIVOPROVISAO, "20");
   assert.equal(saved.fields.Title, "Documento explícito");
-  assert.equal(saved.fields.DATAPGTOEFETUADO, "2026-10-01T00:00:00Z");
+  assert.equal(saved.fields.FORMAPGTO, null);
   const createdParent = repo.data.parents.get("20");
   assert.equal(createdParent.fields.VALORTOTAL, "26,225");
   assert.equal(createdParent.fields.OBS, "Nota");
+  assert.equal(createdParent.fields.FORMAPGTO, null);
   for (const marker of markers) assert.equal(createdParent.fields[marker], null);
   assert.ok(repo.calls.findIndex(call => call[0] === "get" && call[1] === "parents") < repo.calls.findIndex(call => call[0] === "create" && call[1] === "children"));
+});
+
+test("registering a payment already made keeps its payment method", async () => {
+  const repo = fakeRepository();
+  const paidOn = "2026-10-01T00:00:00Z";
+  const saved = await save(repo, { fields: { ...baseFields, DATAPGTOEFETUADO: paidOn } });
+  assert.equal(saved.fields.DATAPGTOEFETUADO, paidOn);
+  assert.equal(saved.fields.FORMAPGTO, "PIX");
+  assert.equal(repo.data.parents.get("20").fields.FORMAPGTO, "PIX");
 });
 
 test("existing selection adds no parent and sums paid plus pending children without metadata writes", async () => {

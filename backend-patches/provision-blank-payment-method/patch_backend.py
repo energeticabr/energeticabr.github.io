@@ -118,17 +118,43 @@ def change_workflow(source):
                     return provision_result
                 self._mark_processed(state, message_id)
 ''')
+    source = replace_once(source, '''        snapshot.setdefault("answers", {})
+        flow = self._flow_config(snapshot)
+''', '''        snapshot.setdefault("answers", {})
+        if snapshot.get("flow") == "payment" and not snapshot.get("provision_commit"):
+            self._provision_blank_payment_method(snapshot)
+        flow = self._flow_config(snapshot)
+''')
+    return replace_once(source, '''        self._provision_prepare_discount_edit(state)
+        target_index = int(selected["value"])
+        steps = self._flow_config(state)["steps"]
+        steps = document_batch.edit_steps(self, state, steps)
+        edited_step = steps[target_index]
+''', '''        target_index = int(selected["value"])
+        steps = self._flow_config(state)["steps"]
+        steps = document_batch.edit_steps(self, state, steps)
+        edited_step = steps[target_index]
+        if state.get("flow") == "payment" and edited_step["key"] == "forma_pagamento":
+            return self._prompt_edit_field(state, etag)
+        self._provision_prepare_discount_edit(state)
+''')
+
+
+def change_preview(source):
     return replace_once(source,
-        '        edited_step = steps[target_index]\n',
-        '        edited_step = steps[target_index]\n'
-        '        if state.get("flow") == "payment" and edited_step["key"] == "forma_pagamento":\n'
-        '            return self._prompt_edit_field(state, etag)\n')
+        '                "paymentMethod": _display(fields, display, "FORMAPGTO", "FORMA PGTO"),',
+        '                "paymentMethod": (\n'
+        '                    _display(fields, display, "FORMAPGTO", "FORMA PGTO")\n'
+        '                    if state.get("provision_commit") or state.get("stage") == "completed"\n'
+        '                    else "Em branco"\n'
+        '                ),')
 
 
 CHANGES = {
     "worker/workflow_config.json": change_config,
     "worker/payment_provision_flow.py": change_provision,
     "worker/workflow.py": change_workflow,
+    "worker/payment_provision_group.py": change_preview,
 }
 
 

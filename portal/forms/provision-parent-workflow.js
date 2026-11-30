@@ -1,5 +1,5 @@
 import { canReselectQueuedProvisionParent } from "./multi-entry.js";
-import { PROVISION_FISCAL_DRAFT_STATUS, provisionDueFields, provisionEarliestUnpaidDue, sameProvisionDue, provisionChildrenStamp } from './provision-parent-due.js';
+import { PROVISION_FISCAL_DRAFT_STATUS, provisionDateKey, provisionDueFields, provisionEarliestUnpaidDue, sameProvisionDue, provisionChildrenStamp } from './provision-parent-due.js';
 
 const PAYMENT_MARKERS = ["DATAPGTOEFETUADO", "PGTOAGENDADO", "DATAPGTOAGENDADO", "DATAEXECUCAOAGENDAMENTO"];
 const PARENT_TEXT = ["Title", "FILIAL", "FORNECEDOR", "FORMAPGTO", "OBS", "VALORTOTAL"];
@@ -298,13 +298,19 @@ export async function persistProvisionParentWorkflow(repository, entity, supplie
     if (!state) {
       const selected = selection(options.provisionParentChoice || options.retryState?.provisionParentChoice);
       const fields = structuredClone(options.fields || {});
+      const paymentField = resolveField(columns, "FORMAPGTO", ["text", "choice"]);
+      const paymentMethod = provisionDateKey(fields[child.fields.DATAPGTOEFETUADO])
+        ? fields[paymentField] ?? null
+        : null;
+      fields[paymentField] = paymentMethod;
       const link = fields[child.fields.DESCRITIVOPROVISAO];
       if (!blank(link) && (selected.mode !== "existing" || String(link) !== selected.id)) throw new Error("A provisão já contém vínculo conflitante com outro descritivo.");
       const initialTotal = provisionTextTotal(decimalText(total(fields, child.fields)));
       const token = globalThis.crypto.randomUUID();
       if (blank(fields[child.fields.Title])) fields[child.fields.Title] = `provisao:${token}`;
       const parentPayload = { [parent.fields.Title]: `descritivo:${token}`, [parent.fields.VALORTOTAL]: initialTotal };
-      for (const name of ["FILIAL", "FORNECEDOR", "FORMAPGTO", "OBS", "DATAPREVISTOPGTO"]) {
+      parentPayload[parent.fields.FORMAPGTO] = paymentMethod;
+      for (const name of ["FILIAL", "FORNECEDOR", "OBS", "DATAPREVISTOPGTO"]) {
         const source = columns.find(column => canonical(column.name) === canonical(name)) || columns.find(column => canonical(column.displayName) === canonical(name));
         parentPayload[parent.fields[name]] = source ? fields[source.name] ?? null : null;
       }

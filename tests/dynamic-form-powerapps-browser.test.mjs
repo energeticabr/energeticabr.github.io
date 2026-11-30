@@ -128,14 +128,21 @@ renderDynamicForm(provisaoRoot, {
     { name: "DATA", label: "Data", control: "date", editable: true, hidden: false },
     { name: "DATAPREVISTOPGTO", label: "Data prevista", control: "date", editable: true, hidden: false },
     { name: "DATAPGTOEFETUADO", label: "Data do pagamento", control: "date", editable: true, hidden: false },
+    { name: "FORMAPGTO", label: "Forma de pagamento", control: "select", choices: ["PIX"], editable: true },
   ],
 });
 const stage = provisaoRoot.querySelector("[data-provisao-payment-stage]");
 const data = provisaoRoot.querySelector('[name="DATA"]');
 const prevista = provisaoRoot.querySelector('[name="DATAPREVISTOPGTO"]');
 const paga = provisaoRoot.querySelector('[name="DATAPGTOEFETUADO"]');
+const paymentMethod = provisaoRoot.querySelector("[data-provisao-payment-method]");
+const plannedHidesPaymentMethod = paymentMethod?.hidden === true;
 stage.value = "EMPENHADO, LIQUIDADO E PAGO HOJE";
 stage.dispatchEvent(new Event("change", { bubbles: true }));
+const paidShowsPaymentMethod = paymentMethod?.hidden === false;
+const method = provisaoRoot.querySelector('[name="FORMAPGTO"]');
+method.value = "PIX";
+method.dispatchEvent(new Event("change", { bubbles: true }));
 const today = data.value;
 data.value = "2026-08-01";
 prevista.value = "2026-10-01";
@@ -143,6 +150,7 @@ paga.value = "2026-10-02";
 stage.value = "EMPENHADO HOJE";
 stage.dispatchEvent(new Event("change", { bubbles: true }));
 const incompatibleDatesCleared = data.value === "2026-08-01" && prevista.value === "" && paga.value === "";
+const removingPaymentClearsMethod = paymentMethod?.hidden === true && method.value === "";
 paga.value = "2026-10-02";
 stage.value = "LIQUIDADO HOJE";
 stage.dispatchEvent(new Event("change", { bubbles: true }));
@@ -150,7 +158,8 @@ const unchangedFormulaPreservesManual = prevista.value === today && paga.value =
 stage.value = "PAGO HOJE";
 stage.dispatchEvent(new Event("change", { bubbles: true }));
 const changedFormulasReapply = data.value === "2026-08-01" && prevista.value === "" && paga.value === today;
-results.provisao = incompatibleDatesCleared && unchangedFormulaPreservesManual && changedFormulasReapply;
+results.provisao = incompatibleDatesCleared && unchangedFormulaPreservesManual && changedFormulasReapply
+  && plannedHidesPaymentMethod && paidShowsPaymentMethod && removingPaymentClearsMethod;
 
 document.querySelector("#result").textContent = JSON.stringify(results);
 </script></body></html>`;
