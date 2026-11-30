@@ -76,6 +76,8 @@ export function createDdaProvisionPicker({service, ...options}){
   reviewCurrentLinks(row){
    const {provisionId,orderId}=expectedLink(row);
    if(provisionId&&orderId)return `Descritivo provisão · ID ${provisionId}\nPedido · ID ${orderId}`;
+   if(provisionId&&!row.provisionId)return `Descritivo provisão · ${provisionId}`;
+   if(orderId&&!row.orderId)return `Pedido · ${orderId}`;
   },
   alternateSource:orderEnabled?{
    primary:['provision','DESCRITIVO PROVISÃO'],
