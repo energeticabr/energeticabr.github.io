@@ -334,6 +334,8 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
 
   function showDescriptionDeletion(state) {
     let context;
+    const status = element('p');
+    status.setAttribute('role', 'status');
     const details = element('div');
     const actions = element('div', 'gallery-record-dialog-buttons');
     const cancel = button('Cancelar', 'data-gallery-confirm', 'no', () => {
@@ -343,7 +345,7 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
     confirm.classList.add('gallery-record-dialog-button--danger');
     const refresh = button('Atualizar confirmação', 'data-gallery-delete-refresh-preview', '', () => { void preview(); });
     actions.append(confirm, refresh, cancel);
-    state.body.append(details, actions);
+    state.body.append(status, details, actions);
 
     async function preview() {
       if (!active(state) || state.busy || refresh.disabled) return;
@@ -354,20 +356,19 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
       state.error.hidden = true;
       state.dialog.setAttribute('aria-busy', 'true');
       cancel.focus();
-      const loading = element('p', '', 'Consultando provisões vinculadas…');
-      loading.setAttribute('role', 'status');
-      details.replaceChildren(loading);
+      status.hidden = false;
+      status.textContent = 'Consultando provisões vinculadas…';
+      details.replaceChildren();
       try {
         const result = await descriptionDeletion.preview(state.row.id);
         if (!active(state)) return;
         if (String(result?.id) !== String(state.row.id) || !Array.isArray(result.children)) {
           throw new Error('Não foi possível conferir o descritivo e suas provisões vinculadas.');
         }
-        const message = result.children.length
+        if (result.supplier) details.append(element('strong', '', result.supplier));
+        status.textContent = result.children.length
           ? 'O descritivo e as provisões vinculadas abaixo serão excluídos.'
           : 'O descritivo será excluído. Nenhuma provisão vinculada foi encontrada.';
-        details.replaceChildren(element('p', '', message));
-        if (result.supplier) details.prepend(element('strong', '', result.supplier));
         if (result.children.length) {
           const items = element('ul');
           for (const child of result.children) {
@@ -381,6 +382,7 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
         confirm.disabled = false;
       } catch (error) {
         if (!active(state)) return;
+        status.hidden = true;
         details.replaceChildren();
         refresh.hidden = false;
         showError(state, error);
@@ -397,9 +399,13 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
       await mutate(state, async () => {
         try {
           const result = await descriptionDeletion.remove(context, { confirm: true });
-          if (result?.deleted !== true || String(result.id) !== String(state.row.id)) {
+          if (result?.deleted !== true || String(result.id) !== String(state.row.id) || !Array.isArray(result.deletedChildIds)) {
             throw new Error('Não foi possível confirmar a exclusão completa. Atualize a confirmação.');
           }
+          state.deletionSummary = [
+            { label: 'Fornecedor', value: context.supplier },
+            { label: 'Provisões vinculadas excluídas', value: result.deletedChildIds.join(', ') || 'Nenhuma' },
+          ];
           return result;
         } catch (error) {
           if (error?.code !== 'PROVISION_DESCRIPTION_DELETE_INCOMPLETE' || error.requiresPreview || error.retryable === false) context = null;

@@ -26,7 +26,7 @@ test('the description trash action previews linked provisions and requires a fre
       writes.push({context, options});
       if (writes.length === 1) throw Object.assign(new Error('O vínculo mudou.'), {requiresPreview: true});
       rows.length = 0;
-      return {id: '42', deleted: true};
+      return {id: '42', deleted: true, deletedChildIds: ['3']};
     },
   });
   const edit = doc.querySelector('[data-gallery-action="edit"]');
@@ -55,7 +55,7 @@ test('the description trash action previews linked provisions and requires a fre
   await nextTick();
   assert.equal(writes[1].context, previews[2]);
   assert.equal(doc.querySelector('[data-registration-row="42"]'), null);
-  assert.ok(doc.querySelector('[data-gallery-delete-success]'));
+  assert.match(doc.querySelector('[data-gallery-delete-success]').textContent, /Provisões vinculadas excluídas\s*3/);
 });
 test('small financial and audit labels have readable contrast on every gallery card background',()=>{const css=readFileSync(new URL('../src/ui/registration-gallery.css',import.meta.url),'utf8');const color=/\.rg-provision-detail dt \{ color: (#[a-f0-9]{6})/.exec(css)[1];const luminance=hex=>{const rgb=hex.slice(1).match(/../g).map(n=>parseInt(n,16)/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;};for(const background of ['#ffffff','#e5f3fc','#e9fbef','#fff0f3'])assert.ok((luminance(background)+.05)/(luminance(color)+.05)>=4.5,background);});
 test('description card groups financial data and dates with separate audit columns and visible blanks',async t=>{const doc=await view(t,[{id:'17',hasAttachments:false,fields:{FORNECEDOR:'COPASA',FILIAL:'004 - EDIFÍCIO XAVANTE',DATAPREVISTOPGTO:'2026-11-05',Created:'2026-10-08',Modified:'2026-10-09',OBS:'<b>Texto literal</b>',FORMAPGTO:'PIX',PGTOAGENDADO:'2026-11-01'}}]);const card=doc.querySelector('[data-registration-row="17"]');assert.ok(card.classList.contains('rg-row--provision-description'));assert.equal(card.querySelector('[data-field="VALORTOTAL"] dd').textContent,'—');assert.equal(card.querySelector('[data-field="DATAPGTOEFETUADO"] dd').textContent,'—');assert.equal(card.querySelector('[data-field="DATA PREVISTO PGTO"] dd').textContent,'05/11/2026');assert.deepEqual([...card.querySelector('.rg-provision-audit').children].map(n=>n.dataset.field),['Criado por','Criado','Modificado por','Modificado']);assert.match(card.textContent,/Usuário não identificado/);assert.match(card.textContent,/<b>Texto literal<\/b>/);assert.equal(card.querySelector('b'),null);assert.match(card.textContent,/PIX|01\/11\/2026/);assert.equal(card.querySelectorAll('[data-gallery-action="edit"]').length,1);});

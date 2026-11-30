@@ -97,6 +97,19 @@ test('the registration gallery uses the confirmed cascade and keeps unrelated pr
   assert.deepEqual([...f.records.children.keys()], ['9']);
 });
 
+test('the registration gallery preserves incomplete child-page markers during the deletion preview and confirmation', async () => {
+  const f = fixture();
+  const gallery = createRegistrationGalleryData({kind: 'provisionDescription', repository: f.repository});
+  const context = await gallery.previewDeletion('42');
+  f.hooks.page = () => ({
+    items: Object.assign([], {truncated: true}),
+    hasMore: false,
+  });
+  await assert.rejects(gallery.previewDeletion('42'), /enumeração das provisões está incompleta/);
+  await assert.rejects(gallery.deleteDescription(context, {confirm: true}), /enumeração das provisões está incompleta/);
+  assert.deepEqual(f.writes, []);
+});
+
 test('a fiscal provision description retains its invoice link during ordinary deletion', async () => {
   const f = fixture();
   f.records.parents.get('42').fields.NFEORIGEM = '35261112345678000123550010000000011000000011';

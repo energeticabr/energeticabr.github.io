@@ -89,7 +89,7 @@ test("galeria pai apresenta moeda e datas, permite filtrar fornecedor e voltar s
   assert.match(root.textContent, /08\/10\/2026/);
   assert.match(root.textContent, /Duas linhas/);
   assert.equal(root.querySelectorAll('[data-gallery-action="edit"]').length, 2, "cada pai oferece um lápis");
-  assert.equal(root.querySelector('[data-gallery-action="delete"]'), null, "exclusão do pai não foi solicitada");
+  assert.equal(root.querySelector('[data-gallery-action="delete"]'), null, "sem o serviço de confirmação, a exclusão não é oferecida");
   const supplier = root.querySelector('[data-filter-field="FORNECEDOR"]');
   supplier.value = "FORNECEDOR B";
   supplier.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
@@ -190,7 +190,7 @@ test("lápis abre o formulário real do pai e salva só campos comprovados com o
   const pencil = doc.querySelector('[data-registration-row="9"] [data-gallery-action="edit"]');
   assert.ok(pencil, "o item pai precisa oferecer o lápis");
   assert.equal(pencil.getAttribute("aria-label"), "Editar item de ID 9");
-  assert.equal(doc.querySelector('[data-gallery-action="delete"]'), null);
+  assert.equal(pencil.nextElementSibling?.getAttribute('aria-label'), 'Excluir descritivo de provisão de ID 9');
   pencil.click();
   await waitFor(() => doc.querySelector('[data-dynamic-form]'));
   const form = doc.querySelector('[data-dynamic-form]');
@@ -242,7 +242,11 @@ test("lápis abre o formulário real do pai e salva só campos comprovados com o
   assert.equal(fixture.child.fields.VALORTOTAL, '2345.67', 'o total editado no pai ajusta a única provisão vinculada');
   assert.equal(fixture.child.fields.FILIAL, 'FILIAL B');
   assert.equal(fixture.child.fields.FORNECEDOR, 'FORNECEDOR B');
-  assert.equal(doc.querySelector('[data-gallery-action="delete"]'), null, "atualizar a galeria mantém somente edição");
+  statusFilter.value = '';
+  statusFilter.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  const updatedPencil = doc.querySelector('[data-registration-row="9"] [data-gallery-action="edit"]');
+  assert.equal(updatedPencil?.nextElementSibling?.dataset.galleryAction, 'delete',
+    `a galeria atualizada mantém os dois controles (filtro: ${statusFilter.value})`);
 });
 
 test("editor do pai rejeita campos de identidade, auditoria e relacionamento fora da whitelist", async () => {

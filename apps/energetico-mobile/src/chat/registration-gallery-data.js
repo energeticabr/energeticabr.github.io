@@ -389,7 +389,9 @@ function galleryRepository(options) {
         }
         if (page?.hasMore === true && (typeof page.nextLink !== "string" || !page.nextLink)) throw new Error("A paginação da galeria não retornou o próximo cursor.");
         if (!Array.isArray(page?.items)) return page;
-        const items = (Array.isArray(page?.items) ? page.items : []).map(item => {
+        // Preserve collection markers that the deletion service uses to reject incomplete reads.
+        if ([page, page.items].some(value => value.complete === false || value.partial || value.truncated)) return page;
+        const items = page.items.map(item => {
           // Preserve invalid shapes so the complete-group reader can reject
           // them instead of treating a malformed response as an empty group.
           if (!item?.fields || typeof item.fields !== "object" || Array.isArray(item.fields)) return item;
