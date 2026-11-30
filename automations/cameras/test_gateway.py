@@ -528,6 +528,50 @@ class CameraGatewayTest(unittest.TestCase):
                         (Path(stream.directory.name) / playlist).write_bytes(b"#EXTINF:2")
                         self.assertTrue(stream.ready())
 
+    def test_stacked_lenses_render_the_selected_half_for_live_grid_and_recordings(self):
+        for lens, top in (("top", "0"), ("bottom", "ih/2")):
+            entry = {**self.gateway.entries["ch-1"], "stackedLens": lens}
+            self.gateway.entries["ch-1"] = entry
+            for preview, operation in ((False, "live"), (True, "live"), (False, "playback")):
+                with self.subTest(lens=lens, preview=preview, operation=operation), patch("gateway.subprocess.Popen") as spawn:
+                    _, _, direct = self.gateway._stream_key("ch-1", "owner", [entry["format"]])
+                    self.assertFalse(direct)
+                    stream = Stream({**entry, "input": {"operation": operation}}, "/unused", "owner", preview=preview, direct=direct)
+                    self.addCleanup(stream.close)
+                    if preview:
+                        stream.launch()
+                    command = spawn.call_args.args[0]
+                    self.assertEqual(command[command.index("-vf") + 1], f"crop=iw:ih/2:0:{top},setsar=1")
+                    self.assertEqual(command[command.index("-c:v") + 1], "libx264")
+                    self.assertEqual(command[-1], "index.m3u8")
+
+    def test_lens_views_share_a_live_capture_and_close_it_after_the_last_view(self):
+        from gateway import StackedLensStream
+        entry = self.gateway.entries["ch-1"]
+        pool = {}
+        with patch("gateway.subprocess.Popen") as spawn:
+            spawn.return_value.poll.return_value = None
+            views = [StackedLensStream({**entry, "stackedLens": lens}, "/unused", "owner",
+                                       preview=True, pool=pool, key=("owner", "camera", 0))
+                     for lens in ("top", "bottom")]
+            for view in views:
+                self.addCleanup(view.close)
+                view.launch()
+            self.assertEqual(spawn.call_count, 2)
+            capture = views[0].capture
+            self.assertIs(capture, views[1].capture)
+            cmd = spawn.call_args.args[0]
+            for lens, view in zip(("top", "bottom"), views):
+                self.assertIn(lens + "/index.m3u8", cmd)
+                (Path(capture.directory.name)/lens/"index.m3u8").write_text(lens)
+                self.assertEqual(view.read("index.m3u8"), lens.encode())
+            views[0].close()
+            spawn.return_value.terminate.assert_not_called()
+            self.assertTrue(views[1].alive())
+            views[1].close()
+            self.assertFalse(pool)
+            self.assertFalse(Path(capture.directory.name).exists())
+
     def test_fragmented_mp4_media_uses_scoped_paths_and_correct_mime(self):
         capability = secrets.token_urlsafe(32)
         stream = MagicMock(capability=capability, playlist="hevc.m3u8", startup_deadline=1)
