@@ -44,7 +44,7 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     onClose?.();
   }
 
-  function show({ itemId, key, existing }, trigger) {
+  function show({ itemId, key, due, existing }, trigger) {
     if (current || host.hidden || !host.isConnected) return;
     const overlay = make('div', 'gallery-record-overlay dda-payment-overlay');
     const dialog = make('section', 'gallery-record-dialog dda-payment-dialog dda-schedule-dialog');
@@ -59,6 +59,15 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     input.type = 'date';
     input.required = true;
     input.min = new Date(Date.parse(ddaTodayKey() + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+    if (!existing && due) {
+      const paymentDate = new Date(due + 'T00:00:00Z');
+      const weekday = paymentDate.getUTCDay();
+      if (weekday === 0 || weekday === 6) {
+        paymentDate.setUTCDate(paymentDate.getUTCDate() + (weekday === 6 ? 2 : 1));
+      }
+      const suggestedDay = paymentDate.toISOString().slice(0, 10);
+      if (suggestedDay >= input.min) input.value = suggestedDay;
+    }
     label.append(input);
     const summary = make('p', 'dda-payment-summary');
     summary.hidden = true;

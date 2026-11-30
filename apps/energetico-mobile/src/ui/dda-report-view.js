@@ -432,7 +432,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
     schedule.addEventListener('click',()=>{
      if(destroyed||root.hidden||root.getAttribute('aria-busy')==='true'||nestedViewOpen()||settlementOpening
       ||!schedule.isConnected||!rows?.includes(row))return;
-     scheduleDialog.show({itemId,key:row.key,existing:followSchedule?scheduleEntry:null},schedule);
+     scheduleDialog.show({itemId,key:row.key,due:row.due,existing:followSchedule?scheduleEntry:null},schedule);
     });
     status.append(schedule);
    }
