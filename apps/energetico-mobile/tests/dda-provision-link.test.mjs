@@ -541,3 +541,40 @@ test('confirming the shared link cannot overwrite an edit made while the popup w
  await assert.rejects(service.save({ddaId:'31',provisionId:'2',sharedLinkETag:proposed.eTag}),/alterado durante a confirmação/);
  assert.equal(state.writes.length,0);
 });
+for(const [previousLink,reviewLabel] of [['69',/Descritivo provisão · ID 69/],['legado',/Descritivo provisão · legado/]]){
+ test(`shows the current DDA link (${previousLink}) for a new confirmation when the report snapshot is stale`,async t=>{
+  const {state,api}=repository();
+  const dda={id:'31',eTag:'"v4"',fields:{[DDA_PROVISION_FIELD]:previousLink,IDPEDIDO:null}};
+  const resolve=api.resolveList,getItem=api.getItem;
+  api.resolveList=async(site,names)=>names[0]==='NOTASPENDENTES'?{status:'resolved',id:'order'}:resolve(site,names);
+  api.getItem=async(site,list,id)=>list==='dda'?dda:list==='order'?{id,fields:{FORNECEDOR:'PEDIDO'}}:getItem(site,list,id);
+  api.updateItem=async(_site,list,id,fields,{eTag})=>{
+   state.writes.push({list,id,fields,eTag});
+   Object.assign(dda.fields,fields);
+   return dda;
+  };
+  const service=createDdaProvisionLink({repository:api,loadOrderOptions:async()=>[{id:'609',supplier:'PEDIDO',amount:300}]});
+  const dom=new JSDOM('<body><main></main></body>'),doc=dom.window.document;
+  const completed=[];
+  const picker=createDdaProvisionPicker({document:doc,host:doc.querySelector('main'),service,onLinked:value=>completed.push(value)});
+  t.after(()=>{picker.destroy();dom.window.close();});
+  await picker.show({id:'31',supplier:'FORNECEDOR',amount:300,linkSnapshot:{provisionId:'',orderId:''}});
+  const source=doc.querySelector('.dda-provision-source'),submit=doc.querySelector('.dda-provision-save');
+  source.value='order';
+  source.dispatchEvent(new dom.window.Event('change'));
+  await tick();
+  doc.querySelector('input[value="609"]').click();
+  submit.click();await tick();
+  doc.querySelector('[data-edit-review-submit]').click();await tick();
+  assert.equal(state.writes.length,0);
+  assert.match(doc.querySelector('.dda-provision-feedback').textContent,/vínculo do DDA mudou/i);
+  assert.equal(doc.querySelector('input[value="609"]').checked,true);
+  submit.click();await tick();
+  assert.match(doc.querySelector('[data-edit-review]').textContent,reviewLabel);
+  assert.equal(state.writes.length,0);
+  doc.querySelector('[data-edit-review-submit]').click();await tick();
+  assert.deepEqual(state.writes,[{list:'dda',id:'31',fields:{[DDA_PROVISION_FIELD]:null,IDPEDIDO:'609'},eTag:'"v4"'}]);
+  assert.deepEqual(completed,[{ddaId:'31',orderId:'609'}]);
+  assert.equal(picker.isOpen,false);
+ });
+}
