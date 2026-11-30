@@ -1,7 +1,9 @@
 import tempfile
 from datetime import datetime, timezone
+from email.message import Message
 import unittest
 from pathlib import Path
+from urllib.error import HTTPError
 
 from unittest.mock import patch
 
@@ -423,6 +425,27 @@ class ServiceTests(unittest.TestCase):
             ],
         }, result['swile'])
 
+    def test_boleto_download_uses_a_browser_user_agent_for_the_swile_link(self):
+        boleto = 'https://dash-rh.swile.com.br/boleto/ORDER-A'
+        with patch('swile_recharges.build_opener') as opener:
+            open_document = opener.return_value.open
+            response = open_document.return_value.__enter__.return_value
+            response.headers = Message()
+            response.headers['Content-Type'] = 'application/pdf'
+            response.read.return_value = b'%PDF-verified'
+
+            def serve_boleto(request, *, timeout):
+                self.assertEqual(boleto, request.full_url)
+                self.assertEqual('application/pdf', request.get_header('Accept'))
+                self.assertIsNone(request.get_header('Authorization'))
+                if not request.get_header('User-agent', '').startswith('Mozilla/5.0 '):
+                    raise HTTPError(boleto, 403, 'Request blocked', Message(), None)
+                return open_document.return_value
+
+            open_document.side_effect = serve_boleto
+            self.assertEqual(b'%PDF-verified', download_document('boleto', boleto))
+            self.assertEqual(1, open_document.call_count)
+
     def test_document_download_only_accepts_verified_pdf_sources(self):
         municipal = 'https://nfe.prefeitura.sp.gov.br/contribuinte/notaprint.aspx?inscricao=1&nf=2&verificacao=X'
         expected = municipal.replace('notaprint.aspx', 'notaprintpdf.aspx')
@@ -439,6 +462,7 @@ class ServiceTests(unittest.TestCase):
             request = opener.return_value.open.call_args.args[0]
             self.assertEqual(expected, request.full_url)
             self.assertIsNone(request.get_header('Authorization'))
+            self.assertIsNone(request.get_header('User-agent'))
             response.read.return_value = b'<html>PDF unavailable</html>'
             with self.assertRaises(SwileError):
                 download_document('invoice', municipal)

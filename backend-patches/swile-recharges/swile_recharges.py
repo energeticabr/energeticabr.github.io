@@ -36,6 +36,8 @@ CLOSED_ORDER_STATUSES = frozenset({'DRAFT', 'APPROVED', 'CANCELED', 'CREATION_ER
 MIXED_CREDIT_STATUSES = frozenset({'PROCESSING', 'APPROVED_PARTIALLY', 'PROCESSED_ERROR', 'PROCESSING_CANCEL'})
 DOCUMENT_FIELDS = {'boleto': ('slipLink', 'Boleto'), 'invoice': ('invoiceLink', 'Nota fiscal')}
 MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
+BOLETO_USER_AGENT = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+                     '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
 
 
 class SwileError(Exception):
@@ -170,8 +172,12 @@ def download_document(kind, link):
     url = document_url(kind, link)
     if not url:
         raise SwileError('Documento indisponível para este pedido.', 404)
+    headers = {'Accept': 'application/pdf'}
+    if kind == 'boleto':
+        # Dash RH serves these boleto links to browsers and rejects urllib's default user agent.
+        headers['User-Agent'] = BOLETO_USER_AGENT
     try:
-        with build_opener(NoRedirect()).open(Request(url, headers={'Accept': 'application/pdf'}), timeout=12) as response:
+        with build_opener(NoRedirect()).open(Request(url, headers=headers), timeout=12) as response:
             if response.headers.get_content_type() == 'application/pdf':
                 data = response.read(MAX_DOCUMENT_BYTES + 1)
                 if len(data) <= MAX_DOCUMENT_BYTES and data.startswith(b'%PDF-'):
