@@ -1855,6 +1855,23 @@ test('adiciona canais à direita da última câmera até completar a grade sem r
   assert.deepEqual([...picker().querySelectorAll('input')].map(input => input.value), ['site-16', 'site-17']);
 });
 
+test('seletor mostra a última imagem salva de cada canal e informa quando ela não existe', async t => {
+  const image = 'data:image/jpeg;base64,AAAA';
+  const storage = new Map([['energetico:camera-preview:v1:conta:site-2', image]]);
+  const { document } = setup(t, { accountKey: 'conta', storage: { getItem: key => storage.get(key) } });
+  await flush();
+  document.querySelector('[data-camera-open="site-1"]').click();
+  await flush();
+  document.querySelector('[data-camera-player-add]').click();
+  const picker = document.querySelector('[data-camera-player-picker]');
+  const saved = picker.querySelector('input[value="site-2"]').closest('label');
+  const missing = picker.querySelector('input[value="site-3"]').closest('label');
+  assert.equal(saved.querySelector('img')?.getAttribute('src'), image);
+  assert.match(missing.textContent, /Sem imagem disponível/);
+  saved.click();
+  assert.equal(saved.querySelector('input').checked, true);
+});
+
 test('adiciona uma câmera à reprodução individual e ativa a ampliação na grade', async t => {
   const { document, starts } = setup(t);
   await flush();
