@@ -1468,6 +1468,7 @@ for (const savedView of [false, true]) {
     const silentAttempt = starts.at(-1);
     const notice = affected.parentElement.querySelector('.cameras-player__status');
     if (savedView) emit(affected, 'waiting');
+    const unavailableDeadline = [...timers].find(([, { delay }]) => delay === 45_000)?.[0];
     assert.equal(notice.textContent, 'Reconectando…');
     elapse(20_000);
     elapse(4_000);
@@ -1479,6 +1480,14 @@ for (const savedView of [false, true]) {
       assert.equal(starts.find(({ id }) => id === 'site-2').signal.aborted, false);
       assert.equal(healthy.parentElement.querySelector('.cameras-player__tile-live').hidden, false);
       assert.equal(document.querySelector('.cameras-player__title').textContent, 'Visual 1');
+      assert.ok(timers.has(unavailableDeadline), 'uma nova playlist silenciosa não reinicia o prazo de indisponibilidade');
+      elapse(45_000);
+      assert.equal(notice.textContent, 'Sem vídeo');
+      elapse(20_000);
+      elapse([...timers.values()].find(({ delay }) => delay >= 30_000 && delay < 35_000).delay);
+      await flush();
+      assert.equal(notice.textContent, 'Sem vídeo');
+      assert.equal(starts.filter(({ id }) => id === 'site-1').length, 4);
     }
     emit(affected, 'playing');
     assert.equal(notice.textContent, '');

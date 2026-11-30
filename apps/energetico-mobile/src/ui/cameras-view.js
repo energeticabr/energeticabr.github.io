@@ -1311,9 +1311,10 @@ export function createCamerasView(documentRef) {
       }
       item.updateControls?.(); item.updateHeader?.();
     }
-    async function connect(item, channel, recordingId = null, startPlayback = start, { preserveViewState = false } = {}) {
+    async function connect(item, channel, recordingId = null, startPlayback = start,
+      { preserveViewState = false, keepUnavailableState = false } = {}) {
       saveThumbnail(item);
-      setStreamUnavailable(item, false);
+      if (!keepUnavailableState) setStreamUnavailable(item, false);
       item.controller.abort();
       item.onPlaybackError = null;
       detachVideo(item);
@@ -1381,17 +1382,14 @@ export function createCamerasView(documentRef) {
       };
       item.video.addEventListener('canplay', tryAutoplay, { once: true });
       signal.addEventListener('abort', () => item.video.removeEventListener('canplay', tryAutoplay), { once: true });
-      const reopenLive = previousUrl => {
+      const reopenLive = (previousUrl, keepUnavailableState = false) => {
         const open = item.preview && prepareGrid
           ? (id, options) => prepareGrid([id], { ...options, previousUrl })(id, options)
           : (id, options) => start(id, { ...options, previousUrl });
-        void connect(item, channel, null, open, { preserveViewState: true });
+        void connect(item, channel, null, open, { preserveViewState: true, keepUnavailableState });
       };
-      const retryCompatible = previousUrl => {
-        item.codecs = [];
-        reopenLive(previousUrl);
-      };
-      function retryNetwork({ resumeOfflineAttempt = false, previousUrl, playlistUnavailable = false, warning = '' } = {}) {
+      function retryNetwork({ resumeOfflineAttempt = false, previousUrl, playlistUnavailable = false,
+        keepUnavailableState = false, warning = '' } = {}) {
         if (item.cancelRecovery) return true;
         const pauseStarted = item.waitStartedAt ?? windowRef.Date.now();
         if (item.playingSince !== null && pauseStarted - item.playingSince >= LIVE_STABLE_MS) {
@@ -1403,7 +1401,7 @@ export function createCamerasView(documentRef) {
         }
         item.playingSince = null;
         item.playlistFailures = playlistUnavailable ? item.playlistFailures + 1 : 0;
-        clearUnavailableDeadline(item);
+        if (!keepUnavailableState) clearUnavailableDeadline(item);
         const online = windowRef.navigator.onLine !== false;
         if (online && item.playlistFailures > LIVE_NETWORK_RETRIES) setStreamUnavailable(item, true);
         showWaiting(item, true, {
@@ -1421,7 +1419,7 @@ export function createCamerasView(documentRef) {
             };
             return;
           }
-          reopenLive(previousUrl);
+          reopenLive(previousUrl, keepUnavailableState);
         }
         // Keep trying a failed tile without restarting the grid or sending bursts during an outage.
         const retryDelay = item.networkRetries > LIVE_NETWORK_RETRIES
@@ -1480,14 +1478,17 @@ export function createCamerasView(documentRef) {
         const failed = (network = false, { stalled = false } = {}) => {
           if (signal.aborted || item.cancelRecovery) return;
           clearWaiting(item);
+          // Silent replacements carry the original no-video deadline until a frame arrives.
+          const firstFrameStalled = stalled && !item.played;
           const decoderStalled = android && stalled && hasPlaybackBuffer(item.video);
           if (!recordingId && (!network || decoderStalled) && item.codecs.length
             && /\/(?:h264|hevc)\.m3u8$/.test(new URL(url).pathname)) {
-            retryCompatible(url);
+            item.codecs = [];
+            reopenLive(url, firstFrameStalled);
             return;
           }
           if (!recordingId && network && retryNetwork({
-            previousUrl: url, warning: item.played ? '' : 'Falha ao reproduzir',
+            previousUrl: url, keepUnavailableState: firstFrameStalled, warning: item.played ? '' : 'Falha ao reproduzir',
           })) return;
           showDisconnected('Transmissão interrompida.', network);
         };
