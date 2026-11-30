@@ -77,13 +77,15 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         && bounds.left >= (inactive.tabs[index - 1]?.bounds.right ?? 0)
         && bounds.right <= width && bounds.height >= 44 && Math.abs(bounds.width - inactive.tabs[0].bounds.width) < 1),
       `Tabs at ${width}x${height}: ${JSON.stringify(inactive.tabs)}`);
-      const { create, filter, createEditor, nameFocused, clear, filteredCount, assignment, checkbox, checked } = layout.tagsLayout;
-      for (const [name, bounds] of Object.entries({ create, filter, createEditor, clear, assignment })) {
+      const { create, filter, appFilter, createEditor, nameFocused, clear, filteredCount, assignment, checkbox, checked } = layout.tagsLayout;
+      for (const [name, bounds] of Object.entries({ create, filter, appFilter, createEditor, clear, assignment })) {
         assert.ok(bounds.left >= 0 && bounds.right <= width && bounds.top >= 0 && bounds.bottom <= height,
           `${name} at ${width}x${height}: ${JSON.stringify(bounds)}; ${JSON.stringify(layout.tagsLayout)}`);
       }
       assert.ok(create.right > width / 2 && create.right <= layout.tabs.right && create.bottom <= layout.tabs.top);
       assert.ok(filter.height >= 44 && clear.width >= 44 && clear.height >= 44);
+      assert.ok(filter.right <= appFilter.left && filter.top === appFilter.top && appFilter.height >= 44,
+        `Os filtros devem caber lado a lado em ${width}x${height}`);
       assert.ok(checkbox.width > 0 && checkbox.width <= 24 && checkbox.height <= 24);
       assert.equal(nameFocused, true);
       assert.equal(filteredCount, 3);
@@ -115,10 +117,12 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       for (const headings of [layout.listCameraHeadings, layout.selectionCameraHeadings]) {
         assert.equal(headings.length, headings === layout.listCameraHeadings ? 7 : 8);
         assert.equal(new Set(headings.map(camera => camera.groupColor)).size, headings.length);
-        for (const { heading, title, pencil, pencilCount } of headings) {
+        for (const { heading, title, badge, app, badgeColor, pencil, pencilCount } of headings) {
           assert.equal(pencilCount, 1);
-          assert.ok(pencil.left - title.right >= 0 && pencil.left - title.right <= 12,
-            `Pencil must sit directly after the camera name at ${width}x${height}`);
+          assert.ok(badge.left - title.right >= 0 && badge.left - title.right <= 12
+            && pencil.left >= badge.right && badge.top >= heading.top && badge.bottom <= heading.bottom,
+          `A etiqueta deve caber à direita do nome em ${width}x${height}`);
+          assert.equal(badgeColor, { yoosee: 'rgb(18, 58, 114)', icsee: 'rgb(20, 83, 45)', v380: 'rgb(250, 204, 21)' }[app]);
           assert.ok(pencil.width === 44 && pencil.height === 44 && pencil.right <= heading.right,
             `Pencil must be fully visible with a 44px circular touch target at ${width}x${height}`);
         }

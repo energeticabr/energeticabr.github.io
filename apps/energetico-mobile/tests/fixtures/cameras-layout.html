@@ -55,6 +55,7 @@ createCamerasView(document).open({
     status: index === 0 || (listMode && index === 9) || (location.search === '?player' && index === 1) ? 'offline' : 'online',
     lastOnlineAt: index === 0 ? '2026-11-24T12:00:00Z' : null,
     supportsPtz: index === 0,
+    cameraApp: groupedChannels.includes(index) ? 'icsee' : index % 2 ? 'yoosee' : 'v380',
     ...(groupedChannels.includes(index) ? { cameraGroup: 'camera-1', cameraLabel: 'Obra Xavante' } : {}),
   })),
   start: async id => {
@@ -111,8 +112,10 @@ const cardHeadings = () => [...document.querySelectorAll('.camera-card__heading'
 });
 const cameraHeadings = () => [...document.querySelectorAll('.camera-group__heading')].map(heading => {
   const title = heading.querySelector('h2');
+  const badge = heading.querySelector('[data-camera-app]');
   return {
     heading: rect(heading), title: rect(title),
+    badge: rect(badge), app: badge.dataset.cameraApp, badgeColor: getComputedStyle(badge).backgroundColor,
     cameraId: title.id, groupColor: getComputedStyle(heading.parentElement).backgroundColor,
     pencil: rect(heading.querySelector('[data-camera-rename]')),
     pencilCount: heading.parentElement.querySelectorAll('[data-camera-rename]').length,
@@ -144,7 +147,8 @@ if (listHeadings.length) {
   const filter = document.querySelector('[data-camera-tag-filter]');
   createTag.click();
   const createEditor = document.querySelector('[data-camera-tag-editor]');
-  tagsLayout = { create: rect(createTag), filter: rect(filter), createEditor: rect(createEditor),
+  tagsLayout = { create: rect(createTag), filter: rect(filter),
+    appFilter: rect(document.querySelector('[data-camera-app-filter]')), createEditor: rect(createEditor),
     nameFocused: document.activeElement === createEditor.querySelector('input') };
   createEditor.querySelector('[data-camera-tag-close]').click();
   filter.value = '1';

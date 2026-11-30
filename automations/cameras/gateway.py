@@ -82,6 +82,16 @@ def camera_device_key(channel_id, entry):
     return ("channel", channel_id)
 
 
+def camera_app(entry):
+    configured = entry.get("cameraApp")
+    if configured in ("yoosee", "icsee", "v380"):
+        return configured
+    if any(Path(arg).name == "v380_source.py" for arg in entry["command"]):
+        return "v380"
+    field, _ = camera_device_key(entry["id"], entry)
+    return {"cloudId": "icsee", "deviceId": "yoosee"}.get(field)
+
+
 def graph_identity(token):
     request = urllib.request.Request(GRAPH_ME, headers={"Authorization": "Bearer " + token})
     # Do not follow redirects to an unrelated authentication endpoint.
@@ -384,9 +394,12 @@ class Gateway:
         channels = []
         for entry in self.entries.values():
             status = self.status_store.get(entry["id"])
-            channels.append({"id": entry["id"], "label": entry["label"],
-                             "status": status["status"], "lastOnlineAt": status["lastOnlineAt"],
-                             "supportsPtz": entry.get("supportsPtz") is True})
+            channel = {"id": entry["id"], "label": entry["label"],
+                       "status": status["status"], "lastOnlineAt": status["lastOnlineAt"],
+                       "supportsPtz": entry.get("supportsPtz") is True}
+            if app := camera_app(entry):
+                channel["cameraApp"] = app
+            channels.append(channel)
         by_id = {channel["id"]: channel for channel in channels}
         for camera_id, members in self.camera_groups.items():
             if len(members) > 1:

@@ -494,10 +494,12 @@ class CameraGatewayTest(unittest.TestCase):
             ("unidentified", "Pátio · canal 3", {}),
             ("no-label", None, {"cloudId": "private-icsee-19", "channel": 0}),
             ("garden", "Jardim · canal 2", {"cloudId": "private-icsee-19", "channel": 1}),
+            ("garage", "Garagem", {"deviceId": 42}),
         ]
         sample_password = secrets.token_urlsafe(16)
         self.start_gateway([
-            {"id": channel, "label": label, "format": "hevc", "command": ["/unused"],
+            {"id": channel, "label": label, "format": "hevc",
+             "command": ["/unused", "/opt/cameras/v380_source.py"] if channel == "garage" else ["/unused"],
              "input": {"password": sample_password, **settings},
              **({"supportsPtz": True} if channel == "patio-1" else {})}
             for channel, label, settings in sources
@@ -506,19 +508,22 @@ class CameraGatewayTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(response), {"channels": [
             {"id": "patio-1", "label": "Pátio · canal 1", "status": "unknown", "lastOnlineAt": None,
-             "cameraGroup": "patio-1", "cameraLabel": "Pátio", "supportsPtz": True},
-            {"id": "other", "label": "Pátio · canal 1", "status": "unknown", "lastOnlineAt": None, "supportsPtz": False},
+             "cameraGroup": "patio-1", "cameraLabel": "Pátio", "cameraApp": "icsee", "supportsPtz": True},
+            {"id": "other", "label": "Pátio · canal 1", "status": "unknown", "lastOnlineAt": None,
+             "cameraApp": "icsee", "supportsPtz": False},
             {"id": "patio-2", "label": "Pátio - canal 2", "status": "unknown", "lastOnlineAt": None,
-             "cameraGroup": "patio-1", "cameraLabel": "Pátio", "supportsPtz": False},
+             "cameraGroup": "patio-1", "cameraLabel": "Pátio", "cameraApp": "icsee", "supportsPtz": False},
             {"id": "yoosee-1", "label": "Entrada (Yoosee)", "status": "unknown", "lastOnlineAt": None,
-             "cameraGroup": "yoosee-1", "cameraLabel": "Entrada (Yoosee)", "supportsPtz": False},
+             "cameraGroup": "yoosee-1", "cameraLabel": "Entrada (Yoosee)", "cameraApp": "yoosee", "supportsPtz": False},
             {"id": "yoosee-2", "label": "Entrada (Yoosee)", "status": "unknown", "lastOnlineAt": None,
-             "cameraGroup": "yoosee-1", "cameraLabel": "Entrada (Yoosee)", "supportsPtz": False},
+             "cameraGroup": "yoosee-1", "cameraLabel": "Entrada (Yoosee)", "cameraApp": "yoosee", "supportsPtz": False},
             {"id": "unidentified", "label": "Pátio · canal 3", "status": "unknown", "lastOnlineAt": None, "supportsPtz": False},
             {"id": "no-label", "label": None, "status": "unknown", "lastOnlineAt": None,
-             "cameraGroup": "no-label", "cameraLabel": "Jardim", "supportsPtz": False},
+             "cameraGroup": "no-label", "cameraLabel": "Jardim", "cameraApp": "icsee", "supportsPtz": False},
             {"id": "garden", "label": "Jardim · canal 2", "status": "unknown", "lastOnlineAt": None,
-             "cameraGroup": "no-label", "cameraLabel": "Jardim", "supportsPtz": False},
+             "cameraGroup": "no-label", "cameraLabel": "Jardim", "cameraApp": "icsee", "supportsPtz": False},
+            {"id": "garage", "label": "Garagem", "status": "unknown", "lastOnlineAt": None,
+             "cameraApp": "v380", "supportsPtz": False},
         ]})
 
     def test_request_cannot_choose_a_source_or_access_files_without_a_capability(self):
