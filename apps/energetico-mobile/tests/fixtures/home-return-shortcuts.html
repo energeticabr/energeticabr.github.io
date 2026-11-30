@@ -96,7 +96,7 @@ document.documentElement.dataset.layout = JSON.stringify({
       button.dataset.action === 'open-pending-payroll-links' && button.textContent.includes('IDFOLHA')
     ),
   }; }),
-  notice: root.querySelector('.chat-choice-card > p')?.textContent || '',
+  heading: root.querySelector('.chat-choice-card > p')?.textContent || '',
   attachment: root.querySelector('.chat-attachments')?.textContent || '',
   overflow: document.documentElement.scrollWidth > innerWidth + 1,
 });
