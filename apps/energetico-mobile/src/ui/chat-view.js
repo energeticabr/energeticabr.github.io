@@ -2110,8 +2110,13 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
     const selectAll = `<button class="chat-select-all chat-launch-payroll-select__select-all" type="button" data-action="launch-payroll-select-all"${busy || !launchPayrollCurrent || !eligibleCount ? " disabled" : ""}>Selecionar todas as opções</button>`;
     return `<div class="chat-launch-payroll-select">${selectAll}${records.join("")}${unavailableWarning}<button class="chat-launch-payroll-select__proceed" type="button" data-action="launch-payroll-select-proceed"${busy || !launchPayrollCurrent ? " disabled" : ""}>${proceedLabel}</button></div>`;
   })() : "";
+  // The controller can use the original notice to confirm the attachment transfer.
+  const displayedQuestion = changeTableQuestion(message, changeTable).replace(
+    /^\s*(?:📎\s*)?OS DADOS DO FLUXO FORAM ELIMINADOS\.\s+OS ANEXOS FORAM TRANSFERIDOS PARA O PRÓXIMO FLUXO\.\s+(QUAL ÁREA VOCÊ DESEJA ACESSAR\?)\s*$/iu,
+    "$1",
+  );
   return `<div class="chat-choice-card${isPendingAttendanceList ? " chat-choice-card--pending-attendance" : ""}${isHrGalleryMenu ? " chat-choice-card--hr-galleries" : ""}">
-    ${launchPaymentSummary || rhidAttendanceReport || initialAreaMenu || isLaunchMenu || isHrGalleryMenu || provisionReview ? "" : `<p>${payrollAssignment ? formatQuestionText(payrollQuestion) : supplierDefaultsComparison ? formatQuestionText(questionText.split(/\r?\n/)[0]) : attendanceDayQuestionMarkup(message) ?? formatQuestionText(presenceSummaryQuestion(changeTableQuestion(message, changeTable), presenceTable) || "Escolha uma opção")}</p>`}
+    ${launchPaymentSummary || rhidAttendanceReport || initialAreaMenu || isLaunchMenu || isHrGalleryMenu || provisionReview ? "" : `<p>${payrollAssignment ? formatQuestionText(payrollQuestion) : supplierDefaultsComparison ? formatQuestionText(questionText.split(/\r?\n/)[0]) : attendanceDayQuestionMarkup(message) ?? formatQuestionText(presenceSummaryQuestion(displayedQuestion, presenceTable) || "Escolha uma opção")}</p>`}
     ${currentPoll ? singleLaunchConfirmationMarkup(message, activeFlow) : ""}
     ${changeTableMarkup(changeTable)}
     ${provisionVariationChangesMarkup(rawChangeTable, questionText)}
