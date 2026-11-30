@@ -499,7 +499,7 @@ class CameraGatewayTest(unittest.TestCase):
         sample_password = secrets.token_urlsafe(16)
         self.start_gateway([
             {"id": channel, "label": label, "format": "hevc",
-             "command": ["/unused", "/opt/cameras/v380_source.py"] if channel == "garage" else ["/unused"],
+             "command": ["/unused", "/opt/energetico-cameras/v380/source.py"] if channel == "garage" else ["/unused"],
              "input": {"password": sample_password, **settings},
              **({"supportsPtz": True} if channel == "patio-1" else {})}
             for channel, label, settings in sources

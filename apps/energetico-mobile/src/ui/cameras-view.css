@@ -162,9 +162,17 @@
 .camera-group--single { grid-column: auto; }
 .camera-group__heading {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+}
+.camera-group__identity, .camera-group__actions {
+  display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 .camera-group__title {
   min-width: 0;
@@ -185,6 +193,22 @@
 .camera-group__app[data-camera-app="yoosee"] { background: #123a72; }
 .camera-group__app[data-camera-app="icsee"] { background: #14532d; }
 .camera-group__app[data-camera-app="v380"] { background: #facc15; color: #3b2a05; }
+.camera-group__select {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+.camera-group__select input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: #3279e8;
+  cursor: inherit;
+}
+.camera-group__select:has(input:disabled) { cursor: default; }
 .camera-group__tag-list {
   display: flex;
   flex-wrap: wrap;

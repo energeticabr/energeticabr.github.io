@@ -86,8 +86,12 @@ def camera_app(entry):
     configured = entry.get("cameraApp")
     if configured in ("yoosee", "icsee", "v380"):
         return configured
-    if any(Path(arg).name == "v380_source.py" for arg in entry["command"]):
-        return "v380"
+    for arg in entry["command"]:
+        if not isinstance(arg, str):
+            continue
+        path = Path(arg)
+        if path.name == "v380_source.py" or (path.name == "source.py" and path.parent.name == "v380"):
+            return "v380"
     field, _ = camera_device_key(entry["id"], entry)
     return {"cloudId": "icsee", "deviceId": "yoosee"}.get(field)
 

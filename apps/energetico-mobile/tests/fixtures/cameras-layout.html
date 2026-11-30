@@ -113,6 +113,7 @@ const cardHeadings = () => [...document.querySelectorAll('.camera-card__heading'
 const cameraHeadings = () => [...document.querySelectorAll('.camera-group__heading')].map(heading => {
   const title = heading.querySelector('h2');
   const badge = heading.querySelector('[data-camera-app]');
+  const selectGroup = heading.querySelector('[data-camera-select-group]');
   return {
     heading: rect(heading), title: rect(title),
     badge: rect(badge), app: badge.dataset.cameraApp, badgeColor: getComputedStyle(badge).backgroundColor,
@@ -120,6 +121,7 @@ const cameraHeadings = () => [...document.querySelectorAll('.camera-group__headi
     pencil: rect(heading.querySelector('[data-camera-rename]')),
     pencilCount: heading.parentElement.querySelectorAll('[data-camera-rename]').length,
     plus: heading.querySelector('[data-camera-tags]') && rect(heading.querySelector('[data-camera-tags]')),
+    selectGroup: selectGroup && rect(selectGroup.parentElement),
   };
 });
 const listHeadings = listMode ? cardHeadings() : [];

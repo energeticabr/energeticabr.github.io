@@ -152,6 +152,8 @@ test('filtra pelo aplicativo e pela tarja sem separar os canais de uma câmera',
     control.dispatchEvent(new document.defaultView.Event('change', { bubbles: true }));
   };
   await flush();
+  assert.deepEqual([...document.querySelector('[data-camera-app-filter]').options].map(option => option.value),
+    ['', 'yoosee', 'icsee']);
   assert.deepEqual([...document.querySelectorAll('.camera-group__title + [data-camera-app]')]
     .map(node => node.textContent), ['icsee', 'yoosee', 'V380 Pro']);
   select('app', 'yoosee');
@@ -160,10 +162,16 @@ test('filtra pelo aplicativo e pela tarja sem separar os canais de uma câmera',
   assert.deepEqual(visible(), []);
   select('app', 'icsee');
   assert.deepEqual(visible(), ['obra-1', 'obra-2']);
-  select('app', 'v380');
-  assert.deepEqual(visible(), ['patio']);
   select('app', '');
   assert.deepEqual(visible(), ['obra-1', 'obra-2', 'patio']);
+  select('tag', '');
+  select('app', 'yoosee');
+  document.querySelector('[data-camera-select-group="entrada"]').click();
+  select('app', 'icsee');
+  document.querySelector('[data-camera-select-group="obra-1"]').click();
+  select('app', '');
+  assert.deepEqual([...document.querySelectorAll('[data-camera-select]:checked')].map(node => node.dataset.cameraSelect),
+    ['obra-1', 'obra-2', 'entrada']);
 });
 
 test('mantém a tarja recém-criada quando uma atualização antiga chega depois da criação', async t => {
@@ -840,6 +848,82 @@ const mixedCatalog = [
   { id: 'patio-2', label: 'Pátio · canal 2', cameraGroup: 'patio-1', cameraLabel: 'Pátio' },
   { id: 'patio-3', label: 'Pátio · canal 3', cameraGroup: 'patio-1', cameraLabel: 'Pátio' },
 ];
+
+test('marca e desmarca todos os canais da câmera pelo checkbox ao lado do botão de tarjas', async t => {
+  const { document } = setup(t, { catalog: mixedCatalog, tagService: {
+    listTags: async () => [], createTag: async () => {}, assignTag: async () => {},
+  } });
+  const groupCheckbox = () => document.querySelector('[data-camera-tags="patio-1"]').nextElementSibling
+    ?.querySelector('input[type="checkbox"]') ?? null;
+  const channelCheckbox = id => document.querySelector(`[data-camera-select="${id}"]`);
+  const checkedChannels = () => [...document.querySelectorAll('[data-camera-select]:checked')]
+    .map(input => input.dataset.cameraSelect);
+  await flush();
+  assert.ok(groupCheckbox(), 'o checkbox da câmera deve ficar à direita do botão +');
+  assert.equal(groupCheckbox().checked, false);
+  assert.equal(document.querySelector('.cameras-selection').hidden, true);
+  groupCheckbox().focus();
+  groupCheckbox().click();
+  assert.equal(document.querySelector('.cameras-selection').hidden, false);
+  assert.deepEqual(checkedChannels(), ['patio-1', 'patio-2', 'patio-3']);
+  assert.equal(document.activeElement, groupCheckbox());
+  assert.match(document.querySelector('[data-camera-count]').textContent, /^3 de 16/);
+
+  channelCheckbox('other').click();
+  channelCheckbox('patio-3').click();
+  assert.equal(groupCheckbox().indeterminate, true);
+  groupCheckbox().click();
+  assert.deepEqual(checkedChannels(), ['patio-1', 'patio-2', 'patio-3', 'other']);
+  assert.equal(groupCheckbox().checked, true);
+  assert.equal(groupCheckbox().indeterminate, false);
+  assert.match(document.querySelector('[data-camera-count]').textContent, /^4 de 16/);
+
+  groupCheckbox().click();
+  assert.deepEqual(checkedChannels(), ['other']);
+  assert.match(document.querySelector('[data-camera-count]').textContent, /^1 de 16/);
+});
+
+test('selecionar a câmera exige espaço na grade para todos os seus canais restantes', async t => {
+  const catalog = [...mixedCatalog, ...Array.from({ length: 14 }, (_, index) => ({
+    id: `site-${index + 1}`, label: `Obra ${index + 1}`,
+  }))];
+  const { document } = setup(t, { catalog });
+  const groupCheckbox = () => document.querySelector('[data-camera-select-group="patio-1"]');
+  const channelCheckbox = id => document.querySelector(`[data-camera-select="${id}"]`);
+  await flush();
+  document.querySelector('[data-camera-grid]').click();
+  assert.ok(groupCheckbox());
+  channelCheckbox('patio-1').click();
+  for (let i = 1; i <= 14; i++) channelCheckbox(`site-${i}`).click();
+  assert.equal(groupCheckbox().disabled, true);
+  groupCheckbox().click();
+  assert.equal(channelCheckbox('patio-2').checked, false);
+  assert.equal(channelCheckbox('patio-3').checked, false);
+
+  channelCheckbox('site-14').click();
+  assert.equal(groupCheckbox().disabled, false);
+  groupCheckbox().click();
+  assert.match(document.querySelector('[data-camera-count]').textContent, /^16 de 16/);
+  assert.equal(groupCheckbox().disabled, false);
+  groupCheckbox().click();
+  assert.match(document.querySelector('[data-camera-count]').textContent, /^13 de 16/);
+});
+
+test('devolve o foco ao botão de seleção se a câmera sair do catálogo', async t => {
+  let catalog = mixedCatalog;
+  const timerControl = { cleared: [] };
+  const { document } = setup(t, { timerControl, cameraList: async () => catalog });
+  await flush();
+  Object.defineProperty(document, 'hidden', { value: false });
+  const gridButton = document.querySelector('[data-camera-grid]');
+  gridButton.click();
+  document.querySelector('[data-camera-select-group="patio-1"]').focus();
+
+  catalog = [{ id: 'other', label: 'Outra câmera' }];
+  await timerControl.callback();
+  await flush();
+  assert.equal(document.activeElement, gridButton);
+});
 
 test('usa o apelido anterior do canal principal no cabeçalho da câmera e numera os cartões', async t => {
   const client = createChatClient({
@@ -1722,7 +1806,8 @@ test('edita o nome pelo lápis, persiste por câmera e isola a conta', async t =
   assert.ok(pencil, 'câmeras com um só canal também podem ser renomeadas');
   const heading = pencil.closest('.camera-group__heading');
   const title = heading.querySelector('h2');
-  assert.equal(title.nextElementSibling, pencil, 'o lápis deve ficar à direita do nome');
+  assert.ok(title.compareDocumentPosition(pencil) & first.document.defaultView.Node.DOCUMENT_POSITION_FOLLOWING,
+    'o lápis deve vir depois do nome da câmera');
   assert.equal(pencil.getAttribute('aria-label'), 'Editar nome da câmera Obra 2');
   pencil.click();
   const editor = first.document.querySelector('[data-camera-name-editor]');
@@ -1749,12 +1834,12 @@ test('edita o nome pelo lápis, persiste por câmera e isola a conta', async t =
 
   const reopened = setup(t, { accountKey, storage });
   await flush();
-  assert.equal(reopened.document.querySelector('[data-camera-rename="site-2"]')?.previousElementSibling?.textContent, 'Portão principal');
+  assert.equal(reopened.document.querySelector('#camera-group-site-2')?.textContent, 'Portão principal');
   reopened.view.close();
 
   const otherAccount = setup(t, { accountKey: 'outra-conta@example.com', storage });
   await flush();
-  assert.equal(otherAccount.document.querySelector('[data-camera-rename="site-2"]')?.previousElementSibling?.textContent, 'Obra 2');
+  assert.equal(otherAccount.document.querySelector('#camera-group-site-2')?.textContent, 'Obra 2');
   otherAccount.view.close();
 });
 

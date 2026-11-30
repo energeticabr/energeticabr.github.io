@@ -90,8 +90,11 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.equal(nameFocused, true);
       assert.equal(filteredCount, 3);
       assert.equal(checked, true);
-      for (const { plus, pencil, heading } of layout.listCameraHeadings) {
+      for (const { plus, pencil, heading, selectGroup } of [...layout.listCameraHeadings, ...layout.selectionCameraHeadings]) {
         assert.ok(plus.left >= pencil.right && plus.right <= heading.right && plus.width === 44 && plus.height === 44);
+        assert.ok(selectGroup && selectGroup.left >= plus.right && selectGroup.right <= heading.right
+          && selectGroup.width === 44 && selectGroup.height === 44,
+        `Group checkbox must fit to the right of the plus button at ${width}x${height}`);
       }
       assert.ok(layout.noSignalStatus, `Channel status ribbon missing at ${width}x${height}`);
       const { ribbon, label, lastOnline, preview } = layout.noSignalStatus;
@@ -117,11 +120,13 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       for (const headings of [layout.listCameraHeadings, layout.selectionCameraHeadings]) {
         assert.equal(headings.length, headings === layout.listCameraHeadings ? 7 : 8);
         assert.equal(new Set(headings.map(camera => camera.groupColor)).size, headings.length);
-        for (const { heading, title, badge, app, badgeColor, pencil, pencilCount } of headings) {
+        for (const { heading, title, badge, app, badgeColor, pencil, pencilCount, cameraId } of headings) {
           assert.equal(pencilCount, 1);
           assert.ok(badge.left - title.right >= 0 && badge.left - title.right <= 12
-            && pencil.left >= badge.right && badge.top >= heading.top && badge.bottom <= heading.bottom,
-          `A etiqueta deve caber à direita do nome em ${width}x${height}`);
+            && badge.right <= heading.right && badge.top >= heading.top && badge.bottom <= heading.bottom,
+          `Etiqueta de ${cameraId} em ${width}x${height}: ${JSON.stringify({ heading, title, badge })}`);
+          if (cameraId === 'camera-group-camera-9') assert.ok(title.width >= 100, 'O nome longo precisa de espaço para leitura');
+          assert.ok(pencil.left >= badge.right || pencil.top >= Math.max(title.bottom, badge.bottom));
           assert.equal(badgeColor, { yoosee: 'rgb(18, 58, 114)', icsee: 'rgb(20, 83, 45)', v380: 'rgb(250, 204, 21)' }[app]);
           assert.ok(pencil.width === 44 && pencil.height === 44 && pencil.right <= heading.right,
             `Pencil must be fully visible with a 44px circular touch target at ${width}x${height}`);

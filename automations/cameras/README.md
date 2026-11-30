@@ -24,7 +24,7 @@ O JSON tem os campos `viewers` (IDs dos usuários no diretório), `origins` (ori
 
 O catálogo identifica os canais da mesma câmera pelo `input.cloudId` do iCSee ou pelo `input.deviceId` do Yoosee. Para câmeras com mais de um canal, o catálogo inclui o ID do primeiro canal como `cameraGroup` e o primeiro nome cadastrado disponível, sem o sufixo de canal, como `cameraLabel`. O aplicativo mantém juntas as entradas do mesmo grupo, na posição em que aparece o primeiro canal.
 
-O catálogo publica `cameraApp` para as fontes identificadas. O gateway reconhece `v380_source.py`, `input.cloudId` e `input.deviceId`, nessa ordem. Para um adaptador personalizado, informe `cameraApp` com o valor `v380`, `icsee` ou `yoosee` na entrada do canal.
+O catálogo publica `cameraApp` para as fontes identificadas. O gateway reconhece `v380/source.py` e `v380_source.py` para V380 Pro, `input.cloudId` para iCSee e `input.deviceId` para Yoosee. Para um adaptador personalizado, informe `cameraApp` com o valor `v380`, `icsee` ou `yoosee` na entrada do canal.
 
 O adaptador iCSee utiliza a interface do cliente `xmplayer` instalado separadamente. Configure `PYTHONPATH` para apontar para essa instalação e para suas dependências, com Python 3.11 ou superior para o adaptador. O diretório do cliente precisa conter `desktop_monitor.json` e o diretório `screenshots` criado previamente. O campo `input` inclui `cloudId`, `username`, `password`, `channel` (índice a partir de zero), e `tlsPins` (`status` e `relay`, SHA-256 dos certificados aprovados). Se o fornecedor trocar um desses certificados, valide o novo certificado antes de atualizar o pin. Uma fonte compatível com o mesmo contrato pode ser usada para outros fabricantes.
 
