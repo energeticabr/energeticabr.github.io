@@ -146,9 +146,9 @@ jobs:
 
   native-share-tests:
     name: Testes nativos do compartilhamento
-    # Keep ARM by default; Intel is an explicit fallback for runner capacity.
+    # Keep automatic TestFlight releases moving when macOS ARM capacity is limited.
     # Warm the runtime before the same Swift/HTTP and 18 UIKit assertions.
-    runs-on: ${{ inputs.use_intel_runner == true && 'macos-26-intel' || 'macos-26' }}
+    runs-on: ${{ (inputs.use_intel_runner == true || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'macos-26-intel' || 'macos-26' }}
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
@@ -162,7 +162,7 @@ jobs:
           xcrun swiftc ios/ShareExtension/SharedInboxStore.swift ios/ShareExtension/SharedUploadProgress.swift tests/native-share/progress.swift tests/native-share/main.swift -o "$RUNNER_TEMP/energetico-share-tests"
           node scripts/verify-native-share.mjs "$RUNNER_TEMP/energetico-share-tests"
       - name: Aquecer runtime do simulador no executor Intel
-        if: ${{ inputs.use_intel_runner == true }}
+        if: ${{ runner.arch == 'X64' }}
         timeout-minutes: 15
         shell: bash
         run: |
@@ -189,7 +189,7 @@ jobs:
 
   ios-simulator:
     name: Build iOS sem assinatura
-    runs-on: ${{ inputs.use_intel_runner == true && 'macos-26-intel' || 'macos-26' }}
+    runs-on: ${{ (inputs.use_intel_runner == true || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'macos-26-intel' || 'macos-26' }}
     needs: [web-tests, native-share-tests]
     steps:
       - name: Baixar código
@@ -220,8 +220,8 @@ jobs:
         working-directory: apps/energetico-mobile
         run: |
           pnpm assets:generate
-          # Keep every test; run files serially on the constrained Intel fallback.
-          pnpm exec node --test --test-concurrency=${{ inputs.use_intel_runner == true && '1' || '2' }} tests/*.test.mjs
+          # Keep every test; run files serially on Intel.
+          pnpm exec node --test --test-concurrency=${{ runner.arch == 'X64' && '1' || '2' }} tests/*.test.mjs
           pnpm build
           pnpm cap:sync
           node scripts/configure-share-extension.mjs
@@ -300,7 +300,6 @@ jobs:
   testflight:
     name: Distribuição TestFlight
     if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.distribute == true) }}
-    # The distribution job does not boot a simulator; keep ARM capacity for its prerequisites.
     runs-on: macos-26-intel
     needs:
       - web-tests
