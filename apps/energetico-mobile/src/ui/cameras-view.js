@@ -2019,6 +2019,7 @@ export function createCamerasView(documentRef) {
   }
   return {
     open,
+    isOpen: () => Boolean(dialog?.open),
     close: () => closeCurrent?.(),
     suspend: () => suspendCurrent?.(),
     resume: () => resumeCurrent?.(),

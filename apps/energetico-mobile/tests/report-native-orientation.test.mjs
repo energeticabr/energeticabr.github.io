@@ -81,6 +81,34 @@ test('only an open connected native report locks landscape; closing restores por
   assert.equal(calls.length, 3, 'reopening must reacquire landscape');
 });
 
+test('an open Cameras screen blocks report locks and still lets its player follow the device', async t => {
+  const { dom, calls, report, flush, orientation } = setup(t);
+  const camera = dom.window.document.createElement('dialog');
+  camera.open = true;
+  dom.window.document.body.append(camera);
+  const cameraBinding = orientation.bindCameraPlayer(camera);
+  t.after(() => cameraBinding.destroy());
+
+  const { root } = report({ hidden: false });
+  await flush();
+  assert.deepEqual(calls, []);
+
+  const player = camera.appendChild(dom.window.document.createElement('section'));
+  player.className = 'cameras-player';
+  await flush();
+  assert.deepEqual(calls, [['lock', { orientation: 'any' }]]);
+
+  root.hidden = true;
+  player.remove();
+  await flush();
+  assert.deepEqual(calls, [['lock', { orientation: 'any' }], ['lock', { orientation: 'portrait' }]]);
+
+  camera.remove();
+  root.hidden = false;
+  await flush();
+  assert.deepEqual(calls.at(-1), ['lock', { orientation: 'landscape' }]);
+});
+
 test('overlapping reports keep landscape until the last closes in either order', async t => {
   for (const closeFirst of [0, 1]) {
     const { calls, report, flush } = setup(t);
