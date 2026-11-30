@@ -14,6 +14,11 @@ para gravar `sicoob-pix-transfer-credentials.dpapi` com `clientId`, `cnpj` e
 `accountNumber`, `cooperative`, `ispb` e `accountHolder` da conta pagadora.
 Preserve a credencial enquanto houver ordens em análise.
 
+Os favoritos são salvos por operador junto ao estado em
+`/var/lib/energetica-whatsapp/pix-transfer`. A lista fica acessível mesmo
+quando o banco está indisponível. Selecionar um favorito preenche a chave
+para o fluxo normal de conferência do titular no Sicoob.
+
 O estado das ordens fica em `/var/lib/energetica-whatsapp/pix-transfer`. O
 servidor registra a tentativa antes de enviar a confirmação e não a reenvia.
 Quando o resultado está pendente, o app consulta o mesmo `endToEndId` no
@@ -28,4 +33,6 @@ O instalador `install.py` usa as funções de instalação de
 SHA-256 independentes dos dois `channel_bridge.py` e o SHA-256 dos bytes
 concatenados de `pix_transfer.py` e `Invoke-SicoobPixTransfer.ps1`, nessa ordem.
 Passe como `--operator` o e-mail Microsoft do operador autorizado. A instalação
-vincula o acesso ao identificador Graph já verificado pelo portal.
+vincula o acesso ao identificador Graph já verificado pelo portal. Para uma
+instalação existente, passe `--installed-module-sha SHA256` com o hash vigente
+do módulo `pix_transfer.py`, no lugar de `--operator`.

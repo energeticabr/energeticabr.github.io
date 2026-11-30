@@ -15,11 +15,15 @@ END_TO_END = re.compile(r'E[0-9]{20}[a-zA-Z0-9]{11}')
 TRANSFER_ID = re.compile(r'[a-f0-9]{32}')
 OBJECT_ID = re.compile(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}')
 TERMINAL = ('paid', 'rejected', 'not_sent')
+PIX_KEY = re.compile(r'[^\s\x00-\x1f\x7f]{3,77}')
+FAVORITE_NAME = re.compile(r'[^\x00-\x1f\x7f]{1,100}')
 OPERATIONS = {
     'pix_transfer_list': frozenset(('action',)),
     'pix_transfer_quote': frozenset(('action', 'pixKey', 'amountCents')),
     'pix_transfer_confirm': frozenset(('action', 'id')),
     'pix_transfer_status': frozenset(('action', 'id')),
+    'pix_transfer_favorite_save': frozenset(('action', 'name', 'pixKey')),
+    'pix_transfer_favorite_remove': frozenset(('action', 'id')),
 }
 
 
@@ -53,6 +57,11 @@ class TransferService:
                     configuration TEXT NOT NULL, state TEXT NOT NULL)
             """)
             connection.execute('CREATE INDEX IF NOT EXISTS pix_owner_state ON transfers(owner, state)')
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS pix_favorites (
+                    id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, pix_key TEXT NOT NULL,
+                    UNIQUE(owner, pix_key))
+            """)
             if write:
                 connection.execute('BEGIN IMMEDIATE')
             with connection:
@@ -80,6 +89,27 @@ class TransferService:
     def owned(db, owner, transfer_id):
         return db.execute('SELECT * FROM transfers WHERE id=? AND owner=?', (transfer_id, owner)).fetchone()
 
+    @staticmethod
+    def favorites(db, owner):
+        rows = db.execute("""
+            SELECT id, name, pix_key AS pixKey FROM pix_favorites
+            WHERE owner=? ORDER BY name COLLATE NOCASE, id
+        """, (owner,))
+        return [dict(row) for row in rows]
+
+    def save_favorite(self, owner, name, key):
+        with self.database(write=True) as db:
+            db.execute("""
+                INSERT INTO pix_favorites (id, owner, name, pix_key) VALUES (?, ?, ?, ?)
+                ON CONFLICT(owner, pix_key) DO UPDATE SET name=excluded.name
+            """, (uuid.uuid4().hex, owner, name, key))
+            return {'status': 'saved', 'favorites': self.favorites(db, owner)}
+
+    def remove_favorite(self, owner, favorite_id):
+        with self.database(write=True) as db:
+            db.execute('DELETE FROM pix_favorites WHERE owner=? AND id=?', (owner, favorite_id))
+            return {'status': 'removed', 'favorites': self.favorites(db, owner)}
+
     def list(self, owner):
         with self.database() as db:
             pending = db.execute("""
@@ -88,10 +118,12 @@ class TransferService:
             last = db.execute("""
                 SELECT * FROM transfers WHERE owner=? AND state IN ('paid','rejected','not_sent')
                 ORDER BY changed DESC LIMIT 1""", (owner,)).fetchone()
+            favorites = self.favorites(db, owner)
         status = self.bank('probe', {}).get('status')
         if status not in ('available', 'unavailable', 'temporary'):
             status = 'temporary'
-        return {'status': status, 'entries': [self.public(row) for row in pending + ([last] if last else [])]}
+        return {'status': status, 'favorites': favorites,
+                'entries': [self.public(row) for row in pending + ([last] if last else [])]}
 
     def quote(self, owner, key, amount):
         request_time = self.clock()
@@ -187,16 +219,23 @@ SERVICE = TransferService()
 
 def handle_portal(identity, body, *, service=SERVICE, authorize=authorized_owner):
     action = body.get('action')
-    if action not in OPERATIONS or set(body) != OPERATIONS[action]:
+    if not isinstance(action, str) or action not in OPERATIONS or set(body) != OPERATIONS[action]:
         raise ValueError('Operação Pix inválida.')
     owner = authorize(identity)
     if not owner:
         result = {'status': 'unauthorized', 'entries': []}
     elif action == 'pix_transfer_list':
         result = service.list(owner)
+    elif action == 'pix_transfer_favorite_save':
+        name = body['name'].strip() if isinstance(body['name'], str) else ''
+        key = body['pixKey'].strip() if isinstance(body['pixKey'], str) else ''
+        if FAVORITE_NAME.fullmatch(name) and PIX_KEY.fullmatch(key):
+            result = service.save_favorite(owner, name, key)
+        else:
+            result = {'status': 'invalid_input'}
     elif action == 'pix_transfer_quote':
         key, amount = body['pixKey'], body['amountCents']
-        if (not isinstance(key, str) or not re.fullmatch(r'[^\s\x00-\x1f\x7f]{3,77}', key)
+        if (not isinstance(key, str) or not PIX_KEY.fullmatch(key)
                 or type(amount) is not int or not 0 < amount < 10 ** 15):
             result = {'status': 'invalid_input'}
         else:
@@ -205,6 +244,7 @@ def handle_portal(identity, body, *, service=SERVICE, authorize=authorized_owner
         transfer_id = body['id']
         if not isinstance(transfer_id, str) or not TRANSFER_ID.fullmatch(transfer_id):
             raise ValueError('Identificador Pix inválido.')
-        operation = service.confirm if action == 'pix_transfer_confirm' else service.status
+        operation = {'pix_transfer_confirm': service.confirm, 'pix_transfer_status': service.status,
+                     'pix_transfer_favorite_remove': service.remove_favorite}[action]
         result = operation(owner, transfer_id)
     return {'status': 'processed', 'messages': [], 'pixTransfer': result}

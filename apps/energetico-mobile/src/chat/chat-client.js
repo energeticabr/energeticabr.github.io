@@ -812,7 +812,9 @@ export function createChatClient({
     return schedule;
   }
   async function pixTransfer(operation, payload = {}, { signal } = {}) {
-    if (!['list', 'quote', 'confirm', 'status'].includes(operation)) throw new Error('Operação Pix inválida.');
+    if (!['list', 'quote', 'confirm', 'status', 'favorite_save', 'favorite_remove'].includes(operation)) {
+      throw new Error('Operação Pix inválida.');
+    }
     if (apiPrefix === '/api/demo') return { status: 'unavailable', entries: [] };
     const token = await cancellableToken(tokenProvider, signal);
     const result = await request(chatUrl.href, {
@@ -822,7 +824,8 @@ export function createChatClient({
     }, response => parsePortalResponse(response, 'A transferência Pix'), operation === 'list' || operation === 'status');
     const transfer = result?.pixTransfer;
     if (!transfer || typeof transfer.status !== 'string'
-      || (operation === 'list' && !Array.isArray(transfer.entries))) {
+      || (operation === 'list' && !Array.isArray(transfer.entries))
+      || (['saved', 'removed'].includes(transfer.status) && !Array.isArray(transfer.favorites))) {
       throw new Error('O servidor não confirmou a situação da transferência Pix.');
     }
     return transfer;

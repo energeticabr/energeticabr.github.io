@@ -1074,6 +1074,10 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 .pix-transfer-dialog input, .pix-transfer-dialog select, .pix-transfer-dialog button { min-width: 0; min-height: 44px; box-sizing: border-box; border: 1px solid #7394a2; border-radius: 8px; padding: 6px 10px; color: inherit; background: #fff; font: inherit; }
 .pix-transfer-dialog input, .pix-transfer-dialog select { width: 100%; font-size: max(16px, 1rem); }
 .pix-transfer-dialog [data-pix-history] { margin-bottom: 12px; }
+.pix-transfer-dialog [data-pix-favorites] { display: grid; gap: 8px; padding-block: 12px; margin-block: 4px 12px; border-block: 1px solid #d4e3e7; }
+.pix-transfer-dialog [data-pix-favorites][hidden], .pix-transfer-dialog [data-pix-favorite-feedback]:empty { display: none; }
+.pix-transfer-dialog [data-pix-favorites] h3 { margin: 0; font-size: 1rem; }
+.pix-transfer-dialog [data-pix-favorite-feedback] { margin: 0; }
 .pix-transfer-dialog button { font-weight: 700; cursor: pointer; }
 .pix-transfer-dialog button:disabled { opacity: .6; }
 .pix-transfer-dialog .pix-transfer-primary { color: #fff; background: var(--brand, #0a566a); }

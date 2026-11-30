@@ -49,7 +49,7 @@ class PixTransferTest(unittest.TestCase):
 
     def test_unavailable_app_is_visible_without_creating_bank_order(self):
         self.bank.allowed = False
-        self.assertEqual(self.service.list('operator'), {'status': 'unavailable', 'entries': []})
+        self.assertEqual(self.service.list('operator'), {'status': 'unavailable', 'entries': [], 'favorites': []})
         self.assertEqual([name for name, _ in self.bank.calls], ['probe'])
 
     def test_confirmation_is_owned_and_reuses_the_transaction_after_retry(self):

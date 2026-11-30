@@ -30,6 +30,7 @@ test('o botão e a transferência Pix cabem em Suprimentos no celular e no PC', 
         assert.equal(layout.transferBelowAsset, true, 'ordem do botão ' + width);
         assert.equal(layout.transferFits, true, 'botão ' + width);
         assert.equal(layout.pixDialogFits, true, 'diálogo ' + width);
+        assert.equal(layout.favoritesFit, true, 'favoritos ' + width);
       } finally {
         dom.window.close();
       }
