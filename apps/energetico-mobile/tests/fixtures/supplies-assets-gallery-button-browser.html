@@ -15,6 +15,8 @@
   <script type="module">
     import { createChatView } from "../../src/ui/chat-view.js";
 
+    import { openPixTransferDialog } from "../../src/ui/pix-transfer-dialog.js";
+
     const root = document.querySelector("#fixture");
     const view = createChatView(root);
     view.render({
@@ -41,11 +43,29 @@
     requestAnimationFrame(() => {
       const primary = root.querySelector('[data-reply-id="action_supply_fixed_assets"]');
       const gallery = root.querySelector('[data-reply-id="action_asset_hub"]');
+      const transfer = root.querySelector('[data-action="open-pix-transfer"]');
+      const pix = new URLSearchParams(location.search).has("pix");
+      if (pix) {
+        transfer.scrollIntoView({ block: "center" });
+        view.on("open-pix-transfer", () => openPixTransferDialog({
+          document, returnFocus: transfer, request: async () => ({ status: "available", entries: [] }),
+        }));
+        transfer.click();
+      }
       if (new URLSearchParams(location.search).has("focusAssets")) primary.scrollIntoView({ block: "center" });
       requestAnimationFrame(() => {
         const primaryBox = primary.getBoundingClientRect();
         const galleryBox = gallery.getBoundingClientRect();
+        const transferBox = transfer.getBoundingClientRect();
+        const dialog = document.querySelector(".pix-transfer-dialog");
+        const dialogBox = dialog?.getBoundingClientRect();
+        const form = dialog?.querySelector("form");
         document.documentElement.dataset.layout = JSON.stringify({
+          transferBelowAsset: transferBox.top >= primaryBox.bottom,
+          transferFits: transferBox.width >= 100 && transferBox.height >= 48
+            && transferBox.right <= document.documentElement.clientWidth,
+          pixDialogFits: pix ? !!dialogBox && dialogBox.left >= 0 && dialogBox.right <= document.documentElement.clientWidth
+            && dialog.scrollWidth <= dialog.clientWidth && form?.hidden === false : null,
           viewport: document.documentElement.clientWidth,
           overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
           labels: [primary.textContent.trim(), gallery.textContent.trim()],
