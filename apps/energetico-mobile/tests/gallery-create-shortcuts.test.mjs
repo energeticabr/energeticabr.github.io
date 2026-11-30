@@ -135,7 +135,7 @@ for (const entry of galleryCases) {
   });
 
   if (entry.options?.kind === 'provisionDescription') {
-    test(`${entry.name}: edit-only parent offers a pencil and + starts the linked creation flow`, async t => {
+    test(`${entry.name}: a parent without a deletion service offers edit and linked creation`, async t => {
       let creates = 0;
       const ctx = setup(t, entry, {
         onCreate: () => { creates++; },
@@ -158,14 +158,16 @@ for (const entry of galleryCases) {
         async getItemsPage(_site, list) { return { items: list === 'parent-list' ? [structuredClone(item)] : [], hasMore: false }; },
         async getItem() { return structuredClone(item); },
         async updateItem(_site, _list, _id, fields) { saves++; await mutation.promise; Object.assign(item.fields, fields); item.eTag = '"v4"'; return structuredClone(item); },
-        async deleteItem() { assert.fail('the parent policy permits editing only'); },
+        async deleteItem() { assert.fail('editing must not delete a provision'); },
       } });
       const ctx = setup(t, entry, { data, onCreate: () => { creates++; } });
       await ctx.gallery.open();
       const button = shortcut(ctx);
-      assert.equal(ctx.root().querySelector('[data-gallery-action="delete"]'), null);
       const edit = ctx.root().querySelector('[data-gallery-action="edit"]');
-      assert.ok(edit); edit.click();
+      const remove = edit?.nextElementSibling;
+      assert.equal(remove?.dataset.galleryAction, 'delete');
+      assert.equal(remove.disabled, false);
+      edit.click();
       for (let attempt = 0; attempt < 100 && !ctx.root().querySelector('[data-dynamic-form]'); attempt++) await settle();
       const form = ctx.root().querySelector('[data-dynamic-form]');
       assert.ok(form, 'the actual metadata form opens');
@@ -178,16 +180,19 @@ for (const entry of galleryCases) {
       review.querySelector('[data-edit-review-submit]').click(); await settle();
       assert.equal(saves, 1);
       assert.equal(button.disabled, true);
+      assert.equal(remove.disabled, true);
       forceClick(ctx, button);
       assert.equal(creates, 0);
       assert.equal(ctx.root().hidden, false);
       ctx.gallery.close(); await ctx.gallery.open();
       assert.equal(button.disabled, true, 'reopening cannot bypass an unfinished edit');
+      const reopenedRemove = ctx.root().querySelector('[data-gallery-action="delete"]');
+      assert.equal(reopenedRemove?.disabled, true);
       forceClick(ctx, button);
       assert.equal(creates, 0);
       mutation.resolve({ id: '7', fields: { OBS: 'ALTERADO' } }); await settle(); await settle();
       assert.equal(button.disabled, false);
-      assert.equal(ctx.root().querySelector('[data-gallery-action="delete"]'), null);
+      assert.equal(reopenedRemove.disabled, false);
     });
     continue;
   }
