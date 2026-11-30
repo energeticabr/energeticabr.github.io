@@ -377,7 +377,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    const row=displayed.sourceRow??displayed;
    const refused=row.status===DDA_REFUSED_STATUS;
    const scheduleEntry=scheduleFor(displayed);
-   const followSchedule=['pending','approval','scheduled'].includes(scheduleEntry?.status);
+   const followSchedule=['pending','approval'].includes(scheduleEntry?.status);
    const line=make('tr');line.dataset.ddaId=row.id;
    line.toggleAttribute('data-dda-paid',displayed.status==='Pago');
    line.toggleAttribute('data-dda-prioritized',Boolean(row.priorityDate));
@@ -444,7 +444,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    }
    const itemId=Number(row.id);
    if(!printAll&&schedulingAllowed&&Number.isSafeInteger(itemId)&&itemId>0&&/^[a-f0-9]{64}$/.test(row.key)
-    &&(followSchedule||(!scheduleEntry&&displayed.status==='Em aberto'&&row.canSchedule))){
+    &&!scheduled&&(followSchedule||(!scheduleEntry&&displayed.status==='Em aberto'&&row.canSchedule))){
     const schedule=button(followSchedule?'Acompanhar agendamento do DDA '+row.id:'Agendar pagamento do DDA '+row.id,
      followSchedule?'ACOMPANHAR':'AGENDAR');
     schedule.className='ddr-schedule-payment';schedule.dataset.ddaSchedule=row.id;schedule.dataset.reportScreenOnly='';
