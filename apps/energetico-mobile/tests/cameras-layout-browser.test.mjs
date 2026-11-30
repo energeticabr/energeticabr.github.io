@@ -23,6 +23,19 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/cameras-layout.html?${mode}` });
     if (screenshot) writeFileSync(process.env.CAMERA_CONTROLS_SCREENSHOT, screenshot);
     const dom=new JSDOM(stdout), layout=JSON.parse(dom.window.document.documentElement.dataset.layout); dom.window.close();
+    if (mode === 'full-grid') assert.equal(layout.add, null);
+    else if (layout.player) {
+      const { add } = layout;
+      const last = layout.tiles.at(-1);
+      assert.ok(add && layout.addClickable, `Add button at ${width}x${height} in ${mode}`);
+      assert.ok(add.left >= last.right && add.right <= width && add.top >= last.top && add.bottom <= last.bottom);
+      assert.ok(add.width >= 44 && add.width === add.height);
+    }
+    if (mode === 'pair') {
+      const { bounds, modal, checkboxFocused, focusRestored } = layout.cameraPicker;
+      assert.ok(modal && checkboxFocused && focusRestored);
+      assert.ok(bounds.left >= 0 && bounds.top >= 0 && bounds.right <= width && bounds.bottom <= height);
+    }
     if (layout.closeButtons) {
       assert.equal(layout.closeButtons.length, layout.tiles.length);
       for (const { tile, button, overlays, clickable } of layout.closeButtons) {
@@ -209,17 +222,19 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
             rows.set(video.top, (rows.get(video.top) ?? 0) + video.width);
             assert.ok(video.top >= view.stage.top && video.bottom <= view.stage.bottom);
           }
+          const last = view.videos.at(-1);
+          rows.set(last.top, rows.get(last.top) + view.add.width + 8);
           assert.equal(rows.size, height > width ? Math.ceil(count / 2) : 2);
           assert.ok([...rows.values()].every(width => Math.abs(width - view.stage.width) < 2));
         }
         const first = layout.six.videos[0];
         assert.ok(height > width ? first.height > layout.tiles[0].height : first.width > layout.tiles[0].width);
         for (const view of ['focused', 'individual']) {
-          const { stage, videos } = layout[view];
+          const { stage, videos, add } = layout[view];
           assert.equal(videos.length, 1);
           const [video] = videos;
           assert.ok(Math.abs(video.left - stage.left) < 2 && Math.abs(video.top - stage.top) < 2
-            && Math.abs(video.width - stage.width) < 2 && Math.abs(video.height - stage.height) < 2,
+            && Math.abs(video.width + (add ? add.width + 8 : 0) - stage.width) < 2 && Math.abs(video.height - stage.height) < 2,
           `The camera must fill the stage in ${view} mode at ${width}x${height}: ${JSON.stringify(layout[view])}`);
         }
         assert.equal(layout.restored.videos.length, 8);
