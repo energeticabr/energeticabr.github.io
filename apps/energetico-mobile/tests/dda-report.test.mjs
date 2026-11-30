@@ -148,6 +148,7 @@ test('the DDA report opens bank scheduling for eligible rows and tracks the resu
   assert.match(dialog().querySelector('[role="status"]').textContent,/Agendamento confirmado/);
   assert.deepEqual(calls.slice(-2),[['confirm',{quoteId:'b'.repeat(32)}],['status',{itemId:1,key}]]);
   click('Voltar'); await settle();
+  assert.equal(action(),null);
   assert.match(doc.querySelector('[data-dda-scheduled-total] strong').textContent,/^R\$\s24,68$/);
  } finally { view.destroy(); dom.window.close(); }
 });
