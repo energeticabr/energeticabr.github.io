@@ -227,7 +227,7 @@
   flex: none;
   gap: 6px;
 }
-.camera-visual-card__open, .camera-visual-card__edit {
+.camera-visual-card__open, .camera-visual-card__edit, .camera-visual-card__delete {
   flex: none;
   min-height: 42px;
   padding: 8px 12px;
@@ -245,7 +245,13 @@
   background: #edf3fc;
   color: #1b56ad;
 }
-.camera-visual-card__edit:disabled { opacity: .55; }
+.camera-visual-card__delete {
+  min-height: 44px;
+  background: #fff1ef;
+  color: #a1261d;
+}
+.camera-visual-card__edit:disabled, .camera-visual-card__delete:disabled { opacity: .55; }
+[data-camera-visual-delete-form] h2 { overflow-wrap: anywhere; }
 .camera-card {
   min-width: 0;
   overflow: hidden;
@@ -394,6 +400,7 @@ dialog.camera-visual-editor::backdrop { background: #101113a8; }
 }
 .camera-name-editor__actions :is([data-camera-name-cancel], [data-camera-visual-cancel], [data-camera-tag-close]) { background: #eef0f3; color: #343a40; }
 .camera-name-editor__actions button[type="submit"] { background: #2674e8; color: #fff; }
+[data-camera-visual-delete-form] button[type="submit"] { background: #a1261d; }
 .camera-tag-editor h2 { overflow-wrap: anywhere; }
 .camera-tag-editor__choices { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .camera-tag-editor__choices label {

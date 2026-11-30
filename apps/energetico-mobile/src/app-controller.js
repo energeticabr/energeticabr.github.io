@@ -11820,6 +11820,7 @@ export function createAppController({
         createVisual: client.createCameraVisual,
         importVisual: client.importCameraVisual,
         renameVisual: client.renameCameraVisual,
+        deleteVisual: client.deleteCameraVisual,
         editVisualCameras: client.editCameraVisualCameras,
         listTags: client.listCameraTags,
         createTag: client.createCameraTag,

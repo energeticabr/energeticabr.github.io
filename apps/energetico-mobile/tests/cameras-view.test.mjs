@@ -2055,3 +2055,55 @@ test('ignora entradas inválidas do armazenamento sem perder visuais válidos', 
   await flush();
   assert.deepEqual(grids.map(grid => grid.ids), [['site-4', 'site-2']]);
 });
+
+test('exclui somente o visual confirmado e permite cancelar ou tentar novamente', async t => {
+  let visuals = ['a', 'b'].map(letter => ({ id: letter.repeat(32), name: 'Portão', cameraIds: ['site-1'] }));
+  let target = visuals[1].id;
+  let attempts = 0, finish;
+  const { document } = setup(t, { accountKey: 'conta', visualService: {
+    listVisuals: async () => [...visuals],
+    deleteVisual: async id => {
+      assert.equal(id, target);
+      if (++attempts === 1) throw new Error('offline');
+      await new Promise(resolve => { finish = resolve; });
+      visuals = visuals.filter(item => item.id !== id);
+    },
+  } });
+  await flush();
+  document.querySelector('[data-camera-tab="visuals"]').click();
+  await flush();
+  const trigger = () => document.querySelector('[data-camera-visual-delete="1"]');
+  const form = () => document.querySelector('[data-camera-visual-delete-form]');
+  const submit = () => form().dispatchEvent(new document.defaultView.Event('submit', { bubbles: true, cancelable: true }));
+  trigger().click();
+  assert.match(form().querySelector('h2').textContent, /Portão/);
+  assert.equal(document.activeElement, form().querySelector('[data-camera-visual-cancel]'));
+  document.activeElement.click();
+  assert.equal(form(), null);
+  assert.equal(attempts, 0);
+  assert.equal(document.activeElement, trigger());
+  trigger().click();
+  submit();
+  await flush();
+  assert.match(form().querySelector('[role="alert"]').textContent, /Tente novamente/);
+  assert.equal(document.querySelectorAll('[data-camera-visual-card]').length, 2);
+  submit();
+  submit();
+  assert.equal(attempts, 2);
+  finish();
+  await flush();
+  assert.equal(form(), null);
+  assert.equal(document.querySelectorAll('[data-camera-visual-card]').length, 1);
+  document.querySelector('[data-camera-tab="cameras"]').click();
+  assert.equal(document.querySelectorAll('.camera-card').length, 10);
+  document.querySelector('[data-camera-tab="visuals"]').click();
+  await flush();
+  target = visuals[0].id;
+  document.querySelector('[data-camera-visual-delete="0"]').click();
+  submit();
+  finish();
+  await flush();
+  assert.equal(document.querySelectorAll('[data-camera-visual-card]').length, 0);
+  assert.match(document.querySelector('[role="status"]').textContent, /Nenhum visual salvo/);
+  assert.equal(document.activeElement, document.querySelector('[data-camera-create-visual]'));
+});

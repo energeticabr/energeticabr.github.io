@@ -112,7 +112,7 @@ export function createCamerasView(documentRef) {
     } catch { /* Preview storage is optional. */ }
   }
 
-  function open({ accountKey, list, listVisuals, createVisual, importVisual, renameVisual, editVisualCameras,
+  function open({ accountKey, list, listVisuals, createVisual, importVisual, renameVisual, editVisualCameras, deleteVisual,
     listTags, createTag, assignTag, start, prepareGrid, renewLive, playbackIsGone, move, listRecordings, playRecording }) {
     if (dialog) return true;
     const previousFocus = documentRef.activeElement;
@@ -129,7 +129,7 @@ export function createCamerasView(documentRef) {
     let cameraLoadError = '';
     let cameraOrientationBinding = null;
     let nameEditor = null, nameEditorReturnFocus = null, nameEditorCameraId = null;
-    let visualNameEditor = null, visualNameEditorReturnFocus = null;
+    let visualEditor = null, visualEditorReturnFocus = null;
     let playerReturnFocus = null, playerReturnChannelId = null;
     let playerSuspended = false;
     let backgroundTimer = null, backgroundSince = null;
@@ -259,7 +259,7 @@ export function createCamerasView(documentRef) {
           }
         } catch { /* Retrying the same import does not duplicate it. */ }
       }
-      return { imported, pending };
+      return { imported: imported.filter(Boolean), pending };
     }
 
     function savedVisualStatus() {
@@ -271,7 +271,7 @@ export function createCamerasView(documentRef) {
     }
 
     function refreshVisuals() {
-      if (!listVisuals || page.signal.aborted || player || savingVisual || visualNameEditor || editingVisual) return;
+      if (!listVisuals || page.signal.aborted || player || savingVisual || visualEditor || editingVisual) return;
       if (visualRefresh) return visualRefresh;
       visualRefresh = (async () => {
         const { imported, pending } = await migrateVisuals();
@@ -296,12 +296,13 @@ export function createCamerasView(documentRef) {
           const rename = focused?.dataset.cameraVisualRename;
           const open = focused?.dataset.cameraVisualOpen;
           const edit = focused?.dataset.cameraVisualEdit;
-          const focusedId = visuals[rename ?? open ?? edit]?.id;
+          const remove = focused?.dataset.cameraVisualDelete;
+          const focusedId = visuals[rename ?? open ?? edit ?? remove]?.id;
           visuals = next;
           if (activeTab === 'visuals') {
             render();
             const index = focusedId ? visuals.findIndex(visual => visual.id === focusedId) : -1;
-            const action = edit !== undefined ? 'edit' : rename !== undefined ? 'rename' : 'open';
+            const action = remove !== undefined ? 'delete' : edit !== undefined ? 'edit' : rename !== undefined ? 'rename' : 'open';
             if (index >= 0) dialog.querySelector(`[data-camera-visual-${action}="${index}"]`)?.focus({ preventScroll: true });
           }
         }
@@ -483,25 +484,87 @@ export function createCamerasView(documentRef) {
       input.select();
     }
 
-    function closeVisualNameEditor({ restoreFocus = true } = {}) {
-      if (!visualNameEditor) return;
-      const editor = visualNameEditor;
-      visualNameEditor = null;
+    function closeVisualEditor({ restoreFocus = true } = {}) {
+      if (!visualEditor) return;
+      const editor = visualEditor;
+      visualEditor = null;
       if (editor.open && typeof editor.close === 'function') editor.close();
       editor.remove();
       if (restoreFocus) {
-        const trigger = visualNameEditorReturnFocus;
+        const trigger = visualEditorReturnFocus;
         const target = trigger?.isConnected ? trigger
-          : dialog.querySelector(`[data-camera-visual-rename="${trigger?.dataset.cameraVisualRename}"]`);
+          : trigger?.hasAttribute('data-camera-visual-delete')
+            ? dialog.querySelector(`[data-camera-visual-delete="${trigger.dataset.cameraVisualDelete}"]`) ?? createVisualButton
+            : dialog.querySelector(`[data-camera-visual-rename="${trigger?.dataset.cameraVisualRename}"]`);
         target?.focus({ preventScroll: true });
       }
-      visualNameEditorReturnFocus = null;
+      visualEditorReturnFocus = null;
       if (restoreFocus && activeTab === 'visuals') void refreshVisuals();
+    }
+
+    function showVisualEditor(editor, trigger) {
+      visualEditor = editor;
+      visualEditorReturnFocus = trigger;
+      editor.addEventListener('cancel', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!savingVisual) closeVisualEditor();
+      });
+      editor.querySelector('[data-camera-visual-cancel]').addEventListener('click', () => closeVisualEditor());
+      documentRef.body.append(editor);
+      editor.showModal();
+    }
+
+    function confirmVisualDeletion(visual, trigger) {
+      if (visualEditor || savingVisual) return;
+      const editor = documentRef.createElement('dialog');
+      editor.className = 'camera-visual-editor';
+      editor.setAttribute('aria-labelledby', 'camera-visual-delete-title');
+      editor.innerHTML = `
+        <form class="camera-name-editor__form" data-camera-visual-delete-form>
+          <h2 id="camera-visual-delete-title"></h2>
+          <p class="camera-name-editor__error" role="alert"></p>
+          <div class="camera-name-editor__actions">
+            <button type="button" data-camera-visual-cancel>Cancelar</button>
+            <button type="submit">Excluir visual</button>
+          </div>
+        </form>`;
+      editor.querySelector('h2').textContent = `Excluir o visual “${visual.name}”?`;
+      const cancel = editor.querySelector('[data-camera-visual-cancel]');
+      const submit = editor.querySelector('[type="submit"]');
+      const error = editor.querySelector('[role="alert"]');
+      editor.querySelector('form').addEventListener('submit', async event => {
+        event.preventDefault();
+        if (savingVisual) return;
+        savingVisual = cancel.disabled = submit.disabled = true;
+        error.textContent = '';
+        try {
+          if (visualRefresh) await visualRefresh;
+          if (page.signal.aborted) return;
+          await deleteVisual(visual.id, { signal: page.signal });
+        } catch {
+          if (!page.signal.aborted) error.textContent = 'Não foi possível excluir o visual. Tente novamente.';
+          return;
+        } finally {
+          savingVisual = cancel.disabled = submit.disabled = false;
+        }
+        if (page.signal.aborted) return;
+        const index = visuals.findIndex(item => item.id === visual.id);
+        visuals = visuals.filter(item => item.id !== visual.id);
+        closeVisualEditor({ restoreFocus: false });
+        render();
+        status.textContent = visuals.length ? 'Visual excluído.' : 'Nenhum visual salvo.';
+        (dialog.querySelector(`[data-camera-visual-open="${Math.min(index, visuals.length - 1)}"]`) ?? createVisualButton)
+          .focus({ preventScroll: true });
+        void refreshVisuals();
+      });
+      showVisualEditor(editor, trigger);
+      cancel.focus({ preventScroll: true });
     }
 
     function openVisualNameEditor(trigger, { cameraIds, visualIndex }) {
       const original = visuals[visualIndex];
-      if (visualNameEditor || (!original && !cameraIds?.length)) return;
+      if (visualEditor || (!original && !cameraIds?.length)) return;
       const editor = documentRef.createElement('dialog');
       editor.className = 'camera-visual-editor';
       editor.dataset.cameraVisualEditor = '';
@@ -524,14 +587,6 @@ export function createCamerasView(documentRef) {
       const submit = form.querySelector('[type="submit"]');
       let newVisual;
       if (original) input.value = original.name;
-      visualNameEditor = editor;
-      visualNameEditorReturnFocus = trigger;
-      editor.addEventListener('cancel', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!savingVisual) closeVisualNameEditor();
-      });
-      cancel.addEventListener('click', () => closeVisualNameEditor());
       form.addEventListener('submit', async event => {
         event.preventDefault();
         if (savingVisual) return;
@@ -576,7 +631,7 @@ export function createCamerasView(documentRef) {
         let index = visuals.findIndex(visual => visual.id === saved.id);
         if (index < 0) index = visuals.length;
         visuals[index] = saved;
-        closeVisualNameEditor({ restoreFocus: false });
+        closeVisualEditor({ restoreFocus: false });
         creatingVisual = false;
         choosing = false;
         activeTab = 'visuals';
@@ -588,8 +643,7 @@ export function createCamerasView(documentRef) {
         dialog.querySelector(focusSelector)?.focus({ preventScroll: true });
         void refreshVisuals();
       });
-      documentRef.body.append(editor);
-      editor.showModal();
+      showVisualEditor(editor, trigger);
       input.focus({ preventScroll: true });
       if (original) input.select();
     }
@@ -766,6 +820,14 @@ export function createCamerasView(documentRef) {
             edit.setAttribute('aria-label', `Editar câmeras do visual ${visual.name}`);
             edit.addEventListener('click', () => selectVisualCameras(visual));
             actions.append(edit);
+          }
+          if (deleteVisual) {
+            const remove = make('button', 'camera-visual-card__delete', 'Excluir visual');
+            remove.type = 'button'; remove.dataset.cameraVisualDelete = String(index);
+            remove.disabled = !visual.id;
+            remove.setAttribute('aria-label', `Excluir visual ${visual.name}`);
+            remove.addEventListener('click', () => confirmVisualDeletion(visual, remove));
+            actions.append(remove);
           }
           card.append(details, actions);
           cards.append(card);
@@ -1116,7 +1178,7 @@ export function createCamerasView(documentRef) {
       if (refreshTimer !== null) windowRef?.clearInterval(refreshTimer);
       refreshTimer = null;
       closeNameEditor({ restoreFocus: false });
-      closeVisualNameEditor({ restoreFocus: false });
+      closeVisualEditor({ restoreFocus: false });
       cameraTags?.close();
       stopPlayer({ restoreFocus: false });
       cameraOrientationBinding?.destroy(); cameraOrientationBinding = null;
@@ -1837,7 +1899,7 @@ export function createCamerasView(documentRef) {
     dialog.addEventListener('cancel', event => {
       event.preventDefault();
       if (nameEditor) closeNameEditor();
-      else if (visualNameEditor) closeVisualNameEditor();
+      else if (visualEditor) closeVisualEditor();
       else if (cameraTags?.open) cameraTags.cancel();
       else if (player) stopPlayer();
       else if (editingVisual) closeVisualCameraSelection();

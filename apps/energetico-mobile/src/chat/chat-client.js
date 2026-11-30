@@ -1020,7 +1020,13 @@ export function createChatClient({
 
   async function writeCameraVisual(action, visual, { signal } = {}) {
     const result = await cameraRequest({ action, ...visual }, signal);
-    return readCameraVisual(result?.visual);
+    const saved = readCameraVisual(result?.visual);
+    return action === "import-visual" && result.deletedId === saved.id ? null : saved;
+  }
+
+  async function deleteCameraVisual(id, { signal } = {}) {
+    const result = await cameraRequest({ action: "delete-visual", id }, signal);
+    if (result?.deletedId !== id) throw new Error("O serviço não confirmou a exclusão do visual.");
   }
 
   async function cameraTags(payload, { signal } = {}) {
@@ -1185,6 +1191,7 @@ export function createChatClient({
     createCameraVisual: writeCameraVisual.bind(null, "create-visual"),
     importCameraVisual: writeCameraVisual.bind(null, "import-visual"),
     renameCameraVisual: writeCameraVisual.bind(null, "rename-visual"),
+    deleteCameraVisual,
     editCameraVisualCameras: writeCameraVisual.bind(null, "edit-visual-cameras"),
     listCameraTags: options => cameraTags({ action: "list-tags" }, options),
     createCameraTag: (name, options) => cameraTags({ action: "create-tag", name }, options),

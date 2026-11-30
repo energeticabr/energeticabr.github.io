@@ -136,7 +136,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
     } else if (mode === 'visuals') {
       assert.equal(layout.visualCards.length, 2);
       assert.ok(layout.tabs.left >= 0 && layout.tabs.right <= width);
-      for (const { bounds, title, pencil, open, edit } of layout.visualCards) {
+      for (const { bounds, title, pencil, open, edit, remove } of layout.visualCards) {
         assert.ok(bounds.left >= 0 && bounds.right <= width);
         assert.ok(pencil.left - title.right >= 0 && pencil.left - title.right <= 12,
           `Pencil must sit directly after the visual name at ${width}x${height}`);
@@ -144,8 +144,13 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         assert.equal(pencil.height, 44);
         assert.ok(pencil.right < open.left && open.right < bounds.right);
         assert.ok(edit.top >= open.bottom && edit.bottom <= bounds.bottom);
+        assert.ok(remove.top >= edit.bottom && remove.right <= bounds.right && remove.bottom <= bounds.bottom);
+        assert.ok(remove.height >= 44 && remove.width === edit.width);
         assert.ok(edit.width === open.width && edit.height >= 44 && edit.right < bounds.right);
       }
+      const confirmation = layout.deleteConfirmation;
+      assert.ok(confirmation.bounds.left >= 0 && confirmation.bounds.right <= width && confirmation.bounds.bottom <= height);
+      assert.ok(confirmation.focusOnCancel);
       const { bounds, inputFocused } = layout.visualEditor;
       assert.ok(bounds.left >= 0 && bounds.right <= width && bounds.top >= 0 && bounds.bottom <= height);
       assert.ok(inputFocused);

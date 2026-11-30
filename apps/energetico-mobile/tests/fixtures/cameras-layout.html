@@ -41,6 +41,7 @@ createCamerasView(document).open({
   ...(visualsMode ? {
     listVisuals: async () => savedVisuals.map((visual, index) => ({ ...visual, id: String(index + 1).repeat(32) })),
     editVisualCameras: async () => {},
+    deleteVisual: async () => {},
   } : {}),
   ...(listMode ? {
     listTags: async () => [{ id: 1, name: 'Obras ativas', cameraIds: ['camera-1'] }],
@@ -163,11 +164,17 @@ const visualCards = [...document.querySelectorAll('.camera-visual-card')].map(ca
   title: rect(card.querySelector('.camera-visual-card__name')),
   pencil: rect(card.querySelector('[data-camera-visual-rename]')),
   open: rect(card.querySelector('[data-camera-visual-open]')),
+  remove: card.querySelector('[data-camera-visual-delete]') && rect(card.querySelector('[data-camera-visual-delete]')),
   edit: card.querySelector('[data-camera-visual-edit]') && rect(card.querySelector('[data-camera-visual-edit]')),
 }));
 let visualEditor = null;
 let visualCameraEditor = null;
+let deleteConfirmation = null;
 if (visualsMode) {
+  document.querySelector('[data-camera-visual-delete]').click();
+  const deletion = document.querySelector('[data-camera-visual-delete-form]');
+  deleteConfirmation = { bounds: rect(deletion.closest('dialog')), focusOnCancel: document.activeElement === deletion.querySelector('[data-camera-visual-cancel]') };
+  deletion.querySelector('[data-camera-visual-cancel]').click();
   document.querySelector('[data-camera-visual-rename]').click();
   const editor = document.querySelector('[data-camera-visual-editor]');
   visualEditor = { bounds: rect(editor), inputFocused: document.activeElement === editor.querySelector('input') };
@@ -196,7 +203,7 @@ const layout = {viewport:rect(dialog),
     lastOnline:rect(document.querySelector('.camera-card__last-online')),
     preview:rect(document.querySelector('.camera-card__preview')),
   },
-  visualCards, visualEditor, visualCameraEditor,
+  visualCards, visualEditor, visualCameraEditor, deleteConfirmation,
   groups:[...document.querySelectorAll('.camera-group:not(.camera-group--single)')].map(group => ({
     bounds:rect(group), children:[...group.querySelectorAll('.camera-card')].map(rect),
   })),
