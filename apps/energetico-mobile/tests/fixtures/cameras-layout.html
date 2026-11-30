@@ -111,12 +111,14 @@ const cardHeadings = () => [...document.querySelectorAll('.camera-card__heading'
 });
 const cameraHeadings = () => [...document.querySelectorAll('.camera-group__heading')].map(heading => {
   const title = heading.querySelector('h2');
+  const selectGroup = heading.querySelector('[data-camera-select-group]');
   return {
     heading: rect(heading), title: rect(title),
     cameraId: title.id, groupColor: getComputedStyle(heading.parentElement).backgroundColor,
     pencil: rect(heading.querySelector('[data-camera-rename]')),
     pencilCount: heading.parentElement.querySelectorAll('[data-camera-rename]').length,
     plus: heading.querySelector('[data-camera-tags]') && rect(heading.querySelector('[data-camera-tags]')),
+    selectGroup: selectGroup && rect(selectGroup.parentElement),
   };
 });
 const listHeadings = listMode ? cardHeadings() : [];

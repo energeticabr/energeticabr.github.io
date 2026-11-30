@@ -865,6 +865,7 @@ export function createCamerasView(documentRef) {
         cluster.setAttribute('aria-labelledby', title.id);
         cluster.append(heading);
         if (showTags) cameraTags?.appendControls(heading, cluster, camera);
+        if (choosing) heading.append(cameraGroupCheckbox(group));
         const groupCards = make('div', 'camera-group__cards');
         groupCards.append(...group.map(channel => createCameraCard(channel, inactiveGroups.has(group))));
         cluster.append(groupCards);
@@ -879,6 +880,31 @@ export function createCamerasView(documentRef) {
         card.append(row);
         cards.append(card);
       });
+    }
+
+    function cameraGroupCheckbox(group) {
+      const { cameraName, cameraNameId } = group[0];
+      const unselected = group.filter(channel => !selected.has(channel.id));
+      const exceedsLimit = selected.size + unselected.length > GRID_LIMIT;
+      const control = make('label', 'camera-group__select');
+      const checkbox = documentRef.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.dataset.cameraSelectGroup = cameraNameId;
+      checkbox.setAttribute('aria-label', `Selecionar todos os canais de ${cameraName}`);
+      checkbox.checked = unselected.length === 0;
+      checkbox.indeterminate = unselected.length > 0 && unselected.length < group.length;
+      checkbox.disabled = savingVisual || (!checkbox.checked && exceedsLimit);
+      if (exceedsLimit) control.title = `Limite de ${GRID_LIMIT} canais. Desmarque canais para selecionar a câmera inteira.`;
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) {
+          for (const channel of unselected) selected.add(channel.id);
+        } else {
+          for (const channel of group) selected.delete(channel.id);
+        }
+        renderUpdatedChannels();
+      });
+      control.append(checkbox);
+      return control;
     }
 
     function cameraCheckbox(id, label) {
@@ -960,6 +986,7 @@ export function createCamerasView(documentRef) {
       const focused = documentRef.activeElement;
       const focusedOpenId = focused?.dataset?.cameraOpen;
       const focusedSelectId = focused?.dataset?.cameraSelect;
+      const focusedSelectGroupId = focused?.dataset?.cameraSelectGroup;
       const focusedCameraId = focused?.dataset?.cameraRename;
       const focusedTagCameraId = focused?.dataset?.cameraTags;
       render();
@@ -970,7 +997,14 @@ export function createCamerasView(documentRef) {
         target?.focus({ preventScroll: true });
       } else if (focusedSelectId && activeTab === 'cameras' && choosing) Array.from(dialog.querySelectorAll('[data-camera-select]'))
         .find(input => input.dataset.cameraSelect === focusedSelectId)?.focus({ preventScroll: true });
-      else if (focusedCameraId || focusedTagCameraId) {
+      else if (focusedSelectGroupId && choosing) {
+        const checkbox = Array.from(dialog.querySelectorAll('[data-camera-select-group]'))
+          .find(input => input.dataset.cameraSelectGroup === focusedSelectGroupId);
+        const target = checkbox && !checkbox.disabled ? checkbox
+          : checkbox?.closest('.camera-group__heading')?.querySelector('[data-camera-rename]:enabled')
+            ?? (gridCancel.hidden ? gridButton : gridCancel);
+        target.focus({ preventScroll: true });
+      } else if (focusedCameraId || focusedTagCameraId) {
         const selector = focusedCameraId ? `[data-camera-rename="${focusedCameraId}"]` : `[data-camera-tags="${focusedTagCameraId}"]`;
         (dialog.querySelector(selector) ?? selectedTab())?.focus({ preventScroll: true });
       }
