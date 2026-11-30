@@ -23,6 +23,11 @@ FIELDS = ('Id', 'CHAVE_DDA', 'CNPJ_PAGADOR', 'CODIGO_BARRAS', 'VENCIMENTO', 'STA
 RETRYABLE = ('rejected', 'cancelled', 'not_sent')
 BANK_TIMEOUT = 35
 QUOTE_TTL = 300
+AUTH_TTL = 300
+MICROSOFT_TENANT = '0c10f511-7ede-4702-a2d9-bedb26937e0e'
+MICROSOFT_APP = '94018e25-f756-4aa6-974e-27b8b43d7fe9'
+MICROSOFT_LOGIN = 'https://login.microsoftonline.com/' + MICROSOFT_TENANT
+AUTH_REQUIRED = 'Autentique-se novamente com a Microsoft para agendar este boleto.'
 PREFLIGHT_MARKER = 'DDA_DISPATCH_PREFLIGHT_V1'
 SUBMISSION_MARKER = 'DDA_DISPATCH_STARTED_V1'
 BANK_READ_ERROR = 'Não foi possível consultar o boleto no Sicoob. Tente novamente.'
@@ -234,6 +239,7 @@ class Scheduling:
     def __init__(self, path=ROOT / 'orders.sqlite3', *, bank=call_bank, today=today_in_brasilia, clock=time.time):
         self.path = Path(path)
         self.bank, self.today, self.clock = bank, today, clock
+        self.microsoft_keys = None
 
     @contextmanager
     def database(self, *, write=False):
@@ -252,6 +258,16 @@ class Scheduling:
                     barcode TEXT PRIMARY KEY, quote TEXT NOT NULL, status TEXT NOT NULL,
                     changed REAL NOT NULL, bank_id INTEGER,
                     FOREIGN KEY (quote) REFERENCES quotes(id))""")
+            database.execute("""
+                CREATE TABLE IF NOT EXISTS schedule_auth (
+                    id TEXT PRIMARY KEY, nonce TEXT NOT NULL, owner TEXT NOT NULL,
+                    item INTEGER NOT NULL, item_key TEXT NOT NULL, issued REAL NOT NULL,
+                    expires REAL NOT NULL, verified INTEGER NOT NULL DEFAULT 0,
+                    used INTEGER NOT NULL DEFAULT 0)""")
+            database.execute("""
+                CREATE TABLE IF NOT EXISTS quote_auth (
+                    quote TEXT PRIMARY KEY REFERENCES quotes(id) ON DELETE CASCADE,
+                    authorization TEXT NOT NULL)""")
             if write:
                 database.execute('BEGIN IMMEDIATE')
             with database:
@@ -277,9 +293,63 @@ class Scheduling:
         return {'status': 'available', 'entries': [
             self.public(row, 'pending' if row['status'] == 'submitting' else row['status']) for row in rows]}
 
-    def quote(self, owner, repository, item, key, day):
+    def challenge(self, owner, item, key):
+        auth_id, nonce = uuid.uuid4().hex, uuid.uuid4().hex
+        now = self.clock()
+        with self.database(write=True) as database:
+            database.execute('DELETE FROM schedule_auth WHERE expires<=?', (now,))
+            database.execute("""INSERT INTO schedule_auth (id,nonce,owner,item,item_key,issued,expires)
+                VALUES (?,?,?,?,?,?,?)""", (auth_id, nonce, owner, item, key, now, now + AUTH_TTL))
+        return {'status': 'challenge', 'authorization': auth_id, 'nonce': nonce}
+
+    def verify_microsoft(self, token, owner, challenge):
+        import jwt
+
+        if self.microsoft_keys is None:
+            self.microsoft_keys = jwt.PyJWKClient(MICROSOFT_LOGIN + '/discovery/v2.0/keys', timeout=8)
+        try:
+            key = self.microsoft_keys.get_signing_key_from_jwt(token).key
+            claims = jwt.decode(token, key, algorithms=['RS256'], audience=MICROSOFT_APP,
+                                issuer=MICROSOFT_LOGIN + '/v2.0', leeway=5, options={
+                                    'require': ['exp', 'iat', 'nbf', 'auth_time', 'oid', 'tid', 'nonce'],
+                                    'strict_aud': True,
+                                })
+        except jwt.PyJWKClientConnectionError:
+            raise RuntimeError('A validação Microsoft está temporariamente indisponível.') from None
+        except (jwt.PyJWTError, ValueError, TypeError):
+            raise PermissionError(AUTH_REQUIRED) from None
+        auth_time = claims['auth_time']
+        if (claims['tid'] != MICROSOFT_TENANT or claims['oid'] != owner or claims['nonce'] != challenge['nonce']
+                or type(auth_time) is not int or not int(challenge['issued']) <= auth_time <= self.clock() + 5):
+            raise PermissionError(AUTH_REQUIRED)
+
+    def authenticate(self, owner, auth_id, token):
+        with self.database() as database:
+            challenge = database.execute("""SELECT * FROM schedule_auth
+                WHERE id=? AND owner=? AND expires>? AND verified=0""", (auth_id, owner, self.clock())).fetchone()
+        if challenge is None:
+            raise PermissionError(AUTH_REQUIRED)
+        self.verify_microsoft(token, owner, challenge)
+        with self.database(write=True) as database:
+            updated = database.execute("""UPDATE schedule_auth SET verified=1
+                WHERE id=? AND owner=? AND expires>? AND verified=0""", (auth_id, owner, self.clock()))
+            if updated.rowcount != 1:
+                raise PermissionError(AUTH_REQUIRED)
+        return {'status': 'authorized', 'authorization': auth_id}
+
+    def require_authorization(self, database, auth_id, owner, item, key):
+        approval = database.execute("""SELECT expires FROM schedule_auth
+            WHERE id=? AND owner=? AND item=? AND item_key=? AND expires>? AND verified=1 AND used=0""",
+            (auth_id, owner, item, key, self.clock())).fetchone()
+        if approval is None:
+            raise PermissionError(AUTH_REQUIRED)
+        return approval['expires']
+
+    def quote(self, owner, repository, item, key, day, auth_id):
         if valid_day(day) <= self.today():
             raise ValueError('Escolha uma data futura para agendar.')
+        with self.database() as database:
+            self.require_authorization(database, auth_id, owner, item, key)
         row = read_row(repository, item, key)
         barcode = open_barcode(row)
         with self.database() as database:
@@ -312,15 +382,20 @@ class Scheduling:
                 payload['bankSession'] = result['bankSession']
             payload.update(barcode=barcode, company=repository.company, date=day, due=due, orderKey=str(uuid.uuid4()))
             with self.database(write=True) as database:
+                expires = self.require_authorization(database, auth_id, owner, item, key)
+                if valid_day(day) <= self.today():
+                    raise ValueError('Escolha uma data futura para agendar.')
                 database.execute('DELETE FROM quotes WHERE expires<? AND id NOT IN (SELECT quote FROM orders)', (self.clock(),))
                 database.execute('INSERT INTO quotes VALUES (?,?,?,?,?,?,?,?)',
-                    (quote_id, owner, item, key, barcode, day, self.clock() + QUOTE_TTL, json.dumps(payload)))
+                    (quote_id, owner, item, key, barcode, day, min(expires, self.clock() + QUOTE_TTL), json.dumps(payload)))
+                database.execute('INSERT INTO quote_auth VALUES (?,?)', (quote_id, auth_id))
             public['quoteId'] = quote_id
         return public
 
     def confirm(self, owner, repository, quote_id):
         with self.database() as database:
-            quote = database.execute('SELECT * FROM quotes WHERE id=? AND owner=?', (quote_id, owner)).fetchone()
+            quote = database.execute("""SELECT q.*,a.authorization FROM quotes q JOIN quote_auth a ON a.quote=q.id
+                WHERE q.id=? AND q.owner=?""", (quote_id, owner)).fetchone()
             if quote is None:
                 raise PermissionError('Conferência DDA indisponível para esta sessão.')
             order = self.order(database, quote['barcode'])
@@ -339,6 +414,8 @@ class Scheduling:
                 current = database.execute('SELECT expires FROM quotes WHERE id=? AND owner=?', (quote_id, owner)).fetchone()
                 if current is None or current['expires'] <= self.clock() or valid_day(quote['day']) <= self.today():
                     raise ValueError('A conferência expirou. Consulte o boleto novamente.')
+                self.require_authorization(database, quote['authorization'], owner, quote['item'], quote['item_key'])
+                database.execute('UPDATE schedule_auth SET used=1 WHERE id=?', (quote['authorization'],))
                 database.execute('INSERT OR REPLACE INTO orders VALUES (?,?,?,?,NULL)',
                                  (quote['barcode'], quote_id, 'submitting', self.clock()))
         if not claimed:
@@ -421,19 +498,29 @@ def handle_portal(identity, body, repository=None, *, bridge_client=None, servic
     action = body.get('action')
     if action == 'dda_schedule_list' and set(body) == {'action'}:
         result = service.list(owner)
+    elif (action == 'dda_schedule_authenticate' and set(body) == {'action', 'authorization', 'idToken'}
+          and isinstance(body['authorization'], str) and QUOTE.fullmatch(body['authorization'])
+          and isinstance(body['idToken'], str) and 1 <= len(body['idToken']) <= 16384):
+        result = service.authenticate(owner, body['authorization'], body['idToken'])
     elif (action == 'dda_schedule_confirm' and set(body) == {'action', 'quoteId'}
           and isinstance(body['quoteId'], str) and QUOTE.fullmatch(body['quoteId'])):
         result = service.confirm(owner, repository or sharepoint_repository(bridge_client), body['quoteId'])
-    elif (action in ('dda_schedule_quote', 'dda_schedule_status')
-          and set(body) == ({'action', 'itemId', 'key', 'date'} if action == 'dda_schedule_quote'
+    elif (action in ('dda_schedule_quote', 'dda_schedule_status', 'dda_schedule_challenge')
+          and set(body) == ({'action', 'itemId', 'key', 'date', 'authorization'} if action == 'dda_schedule_quote'
                             else {'action', 'itemId', 'key'})
           and type(body['itemId']) is int and 1 <= body['itemId'] <= 2147483647
           and isinstance(body['key'], str) and KEY.fullmatch(body['key'])):
         if action == 'dda_schedule_quote':
+            if not isinstance(body['authorization'], str) or not QUOTE.fullmatch(body['authorization']):
+                raise PermissionError(AUTH_REQUIRED)
             result = service.quote(owner, repository or sharepoint_repository(bridge_client),
-                                   body['itemId'], body['key'], body['date'])
+                                   body['itemId'], body['key'], body['date'], body['authorization'])
+        elif action == 'dda_schedule_challenge':
+            result = service.challenge(owner, body['itemId'], body['key'])
         else:
             result = service.status(owner, body['itemId'], body['key'])
+    elif action == 'dda_schedule_quote' and 'authorization' not in body:
+        raise PermissionError(AUTH_REQUIRED)
     else:
         raise ValueError('Pedido de agendamento DDA inválido.')
     return {'status': 'processed', 'messages': [], 'ddaSchedule': result}

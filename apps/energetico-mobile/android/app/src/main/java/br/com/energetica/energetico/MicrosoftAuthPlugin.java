@@ -51,6 +51,7 @@ public class MicrosoftAuthPlugin extends Plugin {
     private static final String PREF_PENDING_STARTED_AT = "pendingStartedAt";
     private static final String PREF_PENDING_SCOPES = "pendingScopes";
     private static final String PREF_PENDING_ACCOUNT_ID = "pendingExpectedAccountId";
+    private static final String PREF_PENDING_STEP_UP = "pendingStepUp";
     private static final String PREF_GRANTED_SCOPES = "grantedScopes";
     private static final long PENDING_TRANSACTION_TTL_MS = 10 * 60 * 1000L;
     private static final long TOKEN_SKEW_MS = 60_000L;
@@ -125,6 +126,13 @@ public class MicrosoftAuthPlugin extends Plugin {
     @PluginMethod
     public void signIn(PluginCall call) {
         final List<String> requestedScopes = OAuthScopeSupport.withOpenIdScopes(scopes(call));
+        final String authorizationMode = clean(call.getString("authorizationMode"));
+        final boolean stepUp = "step_up".equals(authorizationMode);
+        final String nonce = clean(call.getString("nonce"));
+        if (stepUp && nonce.isEmpty()) {
+            call.reject("A autenticação Microsoft está indisponível.", "AUTH_FAILED");
+            return;
+        }
         final String localClientId;
         final String localTenantId;
         final String localRedirect;
@@ -149,6 +157,10 @@ public class MicrosoftAuthPlugin extends Plugin {
                 redirectUri = localRedirect;
             }
             pendingSignIn = call;
+            if (stepUp || preferences.getBoolean(PREF_PENDING_STEP_UP, false)) {
+                clearPendingTransaction();
+                clearPendingRedirect();
+            }
             savedTransaction = readPendingTransaction(requestedScopes);
             savedRedirect = readPendingRedirect();
         }
@@ -178,10 +190,10 @@ public class MicrosoftAuthPlugin extends Plugin {
                 pendingState = state;
             }
             String expectedAccountId = clean(call.getString("expectedHomeAccountId"));
-            persistPendingTransaction(state, verifier, localClientId, localTenantId, localRedirect, authorizeScopes, expectedAccountId);
-            String authorizationMode = clean(call.getString("authorizationMode"));
+            persistPendingTransaction(state, verifier, localClientId, localTenantId, localRedirect, authorizeScopes,
+                expectedAccountId, stepUp);
             String loginHint = clean(call.getString("loginHint"));
-            String prompt = "incremental".equals(authorizationMode) ? "consent" : "select_account";
+            String prompt = stepUp ? "login" : ("incremental".equals(authorizationMode) ? "consent" : "select_account");
             String authorize = "https://login.microsoftonline.com/" + encode(localTenantId)
                 + "/oauth2/v2.0/authorize?client_id=" + encode(localClientId)
                 + "&response_type=code&redirect_uri=" + encode(localRedirect)
@@ -189,6 +201,7 @@ public class MicrosoftAuthPlugin extends Plugin {
                 + "&code_challenge=" + encode(challenge)
                 + "&code_challenge_method=S256&state=" + encode(state)
                 + "&prompt=" + encode(prompt)
+                + (stepUp ? "&nonce=" + encode(nonce) + "&max_age=0" : "")
                 + (loginHint.isEmpty() ? "" : "&login_hint=" + encode(loginHint));
             Uri authorizeUri = Uri.parse(authorize);
             // Capacitor invokes plugin methods on its own HandlerThread. UI
@@ -362,10 +375,14 @@ public class MicrosoftAuthPlugin extends Plugin {
                     rejectOnMain(call, "A autorização precisa usar a mesma conta Microsoft da conversa.", "AUTH_ACCOUNT_MISMATCH");
                     return;
                 }
-                saveTokenResponse(response, transaction.tenantId, transaction.scopes);
-                if (account == null) account = accountFromPreferences();
-                if (account == null) throw new Exception("A conta não foi retornada.");
                 JSObject result = new JSObject();
+                if ("step_up".equals(call.getString("authorizationMode"))) {
+                    result.put("idToken", response.optString("id_token", ""));
+                } else {
+                    saveTokenResponse(response, transaction.tenantId, transaction.scopes);
+                    if (account == null) account = accountFromPreferences();
+                }
+                if (account == null) throw new Exception("A conta não foi retornada.");
                 result.put("account", account);
                 resolveOnMain(call, result);
             } catch (Exception failure) {
@@ -445,7 +462,7 @@ public class MicrosoftAuthPlugin extends Plugin {
 
     private void persistPendingTransaction(String state, String verifier, String localClientId,
                                            String localTenantId, String localRedirect, List<String> scopes,
-                                           String expectedAccountId) {
+                                           String expectedAccountId, boolean stepUp) {
         preferences.edit()
             .putString(PREF_PENDING_STATE, state)
             .putString(PREF_PENDING_VERIFIER, verifier)
@@ -454,6 +471,7 @@ public class MicrosoftAuthPlugin extends Plugin {
             .putString(PREF_PENDING_REDIRECT_URI, localRedirect)
             .putString(PREF_PENDING_SCOPES, String.join(" ", OAuthScopeSupport.normalize(scopes)))
             .putString(PREF_PENDING_ACCOUNT_ID, expectedAccountId == null ? "" : expectedAccountId)
+            .putBoolean(PREF_PENDING_STEP_UP, stepUp)
             .putLong(PREF_PENDING_STARTED_AT, System.currentTimeMillis())
             // The browser may be killed immediately after the intent is
             // launched. Commit the PKCE transaction before leaving our task.
@@ -502,6 +520,7 @@ public class MicrosoftAuthPlugin extends Plugin {
             .remove(PREF_PENDING_REDIRECT_URI)
             .remove(PREF_PENDING_SCOPES)
             .remove(PREF_PENDING_ACCOUNT_ID)
+            .remove(PREF_PENDING_STEP_UP)
             .remove(PREF_PENDING_STARTED_AT)
             .commit();
     }

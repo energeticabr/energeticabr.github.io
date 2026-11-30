@@ -5,6 +5,8 @@ from subprocess import TimeoutExpired
 from tempfile import TemporaryDirectory
 from threading import Event
 import sys
+import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import call, patch
 
@@ -67,7 +69,10 @@ class SchedulingTests(unittest.TestCase):
                              self.repository, service=self.service, authorize=authorize)['ddaSchedule']
 
     def quote(self, day=DATE):
-        return self.call('quote', itemId=12, key=KEY, date=day)
+        proof = self.call('challenge', itemId=12, key=KEY)
+        with patch.object(self.service, 'verify_microsoft', return_value=None):
+            self.call('authenticate', authorization=proof['authorization'], idToken='proof')
+        return self.call('quote', itemId=12, key=KEY, date=day, authorization=proof['authorization'])
 
     def test_quote_uses_the_authoritative_barcode_and_omits_private_banking_data(self):
         quote = self.quote()
@@ -80,8 +85,65 @@ class SchedulingTests(unittest.TestCase):
 
     def test_today_is_not_an_agendamento_and_never_calls_the_bank(self):
         with self.assertRaises(ValueError):
-            self.quote('2026-11-27')
+            self.call('quote', itemId=12, key=KEY, date='2026-11-27', authorization='a' * 32)
         self.assertEqual(self.bank.calls, [])
+
+    def test_a_graph_session_alone_cannot_quote_or_dispatch(self):
+        with self.assertRaises(PermissionError):
+            self.call('quote', itemId=12, key=KEY, date=DATE)
+        self.assertEqual(self.bank.calls, [])
+
+    def test_microsoft_challenge_is_bound_to_boleto_identity_and_one_dispatch(self):
+        challenge = self.call('challenge', itemId=12, key=KEY)
+        auth_id = challenge['authorization']
+        with self.assertRaises(PermissionError):
+            self.call('quote', itemId=12, key=KEY, date=DATE, authorization=auth_id)
+        with patch.object(self.service, 'verify_microsoft', return_value=None) as verify:
+            with self.assertRaises(PermissionError):
+                self.call('authenticate', identity={'oid': 'other'}, authorization=auth_id, idToken='proof')
+            self.assertEqual(self.call('authenticate', authorization=auth_id, idToken='proof')['status'], 'authorized')
+            with self.assertRaises(PermissionError):
+                self.call('authenticate', authorization=auth_id, idToken='proof')
+            verify.assert_called_once()
+        with self.assertRaises(PermissionError):
+            self.call('quote', itemId=13, key=KEY, date=DATE, authorization=auth_id)
+        quote = self.call('quote', itemId=12, key=KEY, date=DATE, authorization=auth_id)
+        self.assertEqual(self.call('confirm', quoteId=quote['quoteId'])['status'], 'scheduled')
+        self.assertEqual(self.call('confirm', quoteId=quote['quoteId'])['status'], 'scheduled')
+        with self.assertRaises(PermissionError):
+            self.call('quote', itemId=12, key=KEY, date=DATE, authorization=auth_id)
+        self.assertEqual([operation for operation, _ in self.bank.calls], ['quote', 'dispatch'])
+
+    def test_signed_microsoft_proof_requires_fresh_authentication_and_correct_claims(self):
+        import jwt
+        from cryptography.hazmat.primitives.asymmetric import rsa
+
+        private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        owner, nonce, now = IDENTITY['oid'], 'test-challenge', int(time.time())
+        signer = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=private.public_key()))
+        self.service.microsoft_keys = signer
+        base_claims = {
+            'oid': owner, 'tid': dda_payment_scheduling.MICROSOFT_TENANT, 'nonce': nonce,
+            'aud': dda_payment_scheduling.MICROSOFT_APP, 'iss': dda_payment_scheduling.MICROSOFT_LOGIN + '/v2.0',
+            'auth_time': now, 'iat': now, 'nbf': now, 'exp': now + 300,
+        }
+        challenge = {'nonce': nonce, 'issued': now}
+        self.service.verify_microsoft(jwt.encode(base_claims, private, algorithm='RS256'), owner, challenge)
+        for changes in ({'oid': 'other'}, {'tid': 'other'}, {'nonce': 'other'}, {'aud': 'other'}, {'iss': 'other'},
+                        {'auth_time': now - 30}, {'auth_time': None}, {'auth_time': str(now)}, {'exp': now - 60}):
+            with self.subTest(changes=changes), self.assertRaises(PermissionError):
+                self.service.verify_microsoft(jwt.encode(base_claims | changes, private, algorithm='RS256'), owner, challenge)
+        stale = {key: value for key, value in base_claims.items() if key != 'auth_time'}
+        with self.assertRaises(PermissionError):
+            self.service.verify_microsoft(jwt.encode(stale, private, algorithm='RS256'), owner, challenge)
+
+    def test_midnight_between_quote_and_confirm_prevents_dispatch(self):
+        days = iter((date(2026, 11, 27), date(2026, 11, 27), date.fromisoformat(DATE)))
+        self.service.today = lambda: next(days)
+        quote = self.quote()
+        with self.assertRaises(ValueError):
+            self.call('confirm', quoteId=quote['quoteId'])
+        self.assertEqual([operation for operation, _ in self.bank.calls], ['quote'])
 
     def test_read_only_quote_cannot_be_used_to_send_order(self):
         self.bank.can_confirm = False

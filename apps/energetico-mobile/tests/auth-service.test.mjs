@@ -14,6 +14,26 @@ const config = Object.freeze({
   scopes: ["openid", "User.Read"],
 });
 
+test("autenticação DDA usa o navegador nativo para a mesma conta e encaminha o desafio", async () => {
+  const account = { homeAccountId: "account-1", username: "pessoa@empresa.com" };
+  const requests = [];
+  const auth = createAuthService({
+    async initialize() { return { account }; },
+    async signIn(request) {
+      requests.push(request);
+      return { account: requests.length === 1 ? account : { homeAccountId: "account-2" }, idToken: "proof" };
+    },
+  }, config);
+  await auth.initialize();
+  assert.equal(await auth.reauthenticate("first"), "proof");
+  await assert.rejects(auth.reauthenticate("second"), /mesma conta Microsoft/);
+  assert.deepEqual(requests.map(({ nonce, authorizationMode, expectedHomeAccountId }) =>
+    [nonce, authorizationMode, expectedHomeAccountId]), [
+    ["first", "step_up", account.homeAccountId],
+    ["second", "step_up", account.homeAccountId],
+  ]);
+});
+
 test("inicializa sem conta armazenada", async () => {
   const calls = [];
   const plugin = {

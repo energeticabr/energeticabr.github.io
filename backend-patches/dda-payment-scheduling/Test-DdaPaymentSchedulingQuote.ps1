@@ -119,11 +119,12 @@ foreach ($case in $outcomes) {
 }
 
 Remove-Item -LiteralPath Function:Start-Sleep
-$limiter = $ast.Find({
+$limiterFunctions = $ast.FindAll({
     param($node)
-    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Invoke-LimitedBankWebRequest'
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -in 'Invoke-LimitedBankWebRequest','Test-FutureSchedulingDate'
 }, $false)
-. ([scriptblock]::Create($limiter.Extent.Text))
+foreach ($definition in $limiterFunctions) { . ([scriptblock]::Create($definition.Extent.Text)) }
 $paymentRatePath = [IO.Path]::GetTempFileName()
 try {
     $script:requestTimes = [Collections.Generic.List[long]]::new()
@@ -147,7 +148,17 @@ try {
     }
     Assert-Equal $script:dispatchStarted $false
     Assert-Equal $script:requestTimes.Count 3
+    [IO.File]::WriteAllBytes($paymentRatePath, [byte[]]@())
+    $today = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, 'America/Sao_Paulo').ToString('yyyy-MM-dd')
+    try {
+        Invoke-LimitedBankWebRequest $options $today | Out-Null
+        throw 'Expected the payment transport to reject today.'
+    } catch {
+        Assert-Equal $_.Exception.Message 'DDA_DATE_NOT_FUTURE'
+    }
+    Assert-Equal $script:dispatchStarted $false
+    Assert-Equal $script:requestTimes.Count 3
 } finally {
     Remove-Item -LiteralPath $paymentRatePath
 }
-Write-Output "$($cases.Count + 2 + $outcomes.Count) testes de transporte e resposta do agendamento DDA passaram."
+Write-Output "$($cases.Count + 3 + $outcomes.Count) testes de transporte e resposta do agendamento DDA passaram."

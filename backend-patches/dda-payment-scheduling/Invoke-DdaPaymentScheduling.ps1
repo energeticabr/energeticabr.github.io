@@ -43,7 +43,12 @@ function Write-DispatchMarker([string]$Marker) {
     $stream.Flush()
 }
 
-function Invoke-LimitedBankWebRequest([hashtable]$Options) {
+function Test-FutureSchedulingDate([string]$Date) {
+    $today = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, 'America/Sao_Paulo').ToString('yyyy-MM-dd')
+    return $Date -cmatch '^\d{4}-\d{2}-\d{2}$' -and [string]::CompareOrdinal($Date, $today) -gt 0
+}
+
+function Invoke-LimitedBankWebRequest([hashtable]$Options, [string]$PaymentDate) {
     # Cobrança Bancária Pagamentos allows two requests per second across its operations.
     $wait = [Diagnostics.Stopwatch]::StartNew()
     $lock = $null
@@ -69,6 +74,7 @@ function Invoke-LimitedBankWebRequest([hashtable]$Options) {
         $response = $null
         try {
             if ($Options.Method -eq 'POST') {
+                if (-not (Test-FutureSchedulingDate $PaymentDate)) { throw 'DDA_DATE_NOT_FUTURE' }
                 $script:dispatchStarted = $true
                 Write-DispatchMarker 'DDA_DISPATCH_STARTED_V1'
             }
@@ -101,7 +107,7 @@ function Invoke-Bank([string]$Method, [string]$Path, [hashtable]$Headers, [hasht
         $options.Body = $Payment | ConvertTo-Json -Depth 5 -Compress
     }
     # A connection failure after submission leaves the result uncertain.
-    if ($Method -eq 'POST') { return Invoke-LimitedBankWebRequest $options }
+    if ($Method -eq 'POST') { return Invoke-LimitedBankWebRequest $options $Payment.date }
     $response = Invoke-DdaBankRequest { Invoke-LimitedBankWebRequest $options }
     # Renew credentials for reads only. A payment POST must be sent at most once.
     for ($attempt = 1; $Method -eq 'GET' -and $response.StatusCode -eq 401 -and $attempt -le 3; $attempt++) {
@@ -293,8 +299,7 @@ function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
                     break
                 }
                 if (Get-PendingBankOrder) { @{status='not_sent'}; break }
-                $today = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, 'America/Sao_Paulo').ToString('yyyy-MM-dd')
-                if ([string]::CompareOrdinal($inputData.date,$today) -le 0) { @{status='not_sent'}; break }
+                if (-not (Test-FutureSchedulingDate $inputData.date)) { @{status='not_sent'}; break }
                 $bank = Get-BankBoletoQuote
                 $data = $bank.bankQuote
                 $validationFields = 'beneficiary','beneficiaryDocument','valorBoleto','valorDescontoAbatimento','valorMultaMora','nomePortador'

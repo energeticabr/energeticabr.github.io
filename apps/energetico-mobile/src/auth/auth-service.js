@@ -225,12 +225,34 @@ export function createAuthService(plugin, config) {
     account = null;
   }
 
+  async function reauthenticate(nonce) {
+    if (!account) throw new AuthInteractionRequiredError();
+    const activeAccount = account;
+    const generation = authorizationGeneration;
+    const result = await invoke("signIn", {
+      clientId: String(config.clientId),
+      tenantId: String(config.tenantId),
+      redirectUri: `msauth.${config.bundleId}://auth`,
+      scopes: ["User.Read"],
+      authorizationMode: "step_up",
+      expectedHomeAccountId: activeAccount.homeAccountId,
+      loginHint: activeAccount.username,
+      nonce,
+    });
+    if (account !== activeAccount || generation !== authorizationGeneration) throw new AuthCancelledError();
+    if (normalizeAccount(result?.account)?.homeAccountId !== activeAccount.homeAccountId || !result.idToken) {
+      throw new AuthError("AUTH_FAILED", "Autentique-se com a mesma conta Microsoft usada no aplicativo.");
+    }
+    return result.idToken;
+  }
+
   return Object.freeze({
     initialize,
     signIn,
     cancelSignIn,
     getToken,
     authorize,
+    reauthenticate,
     signOut,
     getAccount: () => account,
   });

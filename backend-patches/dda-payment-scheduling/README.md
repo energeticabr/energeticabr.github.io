@@ -1,6 +1,12 @@
 # Agendamento de boletos na galeria DDA
 
 A rota do portal usa a identidade Microsoft e a lista privada de operadores DDA.
+Para cada novo agendamento, o app solicita um login interativo Microsoft.
+No registro Entra do Energético, inclua a declaração opcional `auth_time`
+no **token de ID**. O servidor exige essa declaração, a mesma conta corporativa
+e o desafio exclusivo do boleto. A autorização expira em cinco minutos e é
+consumida no primeiro envio da ordem.
+
 O banco recebe a ordem pelo servidor. A galeria usa a credencial de consulta
 existente para conferir o boleto enquanto o escopo de inclusão estiver indisponível.
 
@@ -25,5 +31,7 @@ Na VPS, execute `deploy.py --check --live-base HASH --mirror-base HASH
 --package-sha HASH` e depois repita sem `--check`. Os hashes são SHA-256 dos
 dois arquivos `channel_bridge.py` instalados e dos bytes concatenados de
 `dda_payment_scheduling.py` e `Invoke-DdaPaymentScheduling.ps1`, nessa ordem.
+Para atualizar uma instalação existente, informe também
+`--previous-module HASH --previous-bank HASH` com os hashes dos arquivos instalados.
 O instalador testa o pacote, usa a trava de implantação existente, guarda as
 versões anteriores, valida a saúde do serviço e restaura os arquivos se falhar.

@@ -797,14 +797,16 @@ export function createChatClient({
     return validateDdaPaymentReceipt(result?.ddaPaymentConfirmation, { itemId, key });
   }
   async function scheduleDdaPayment(operation, payload = {}, { signal } = {}) {
-    if (!['list', 'quote', 'confirm', 'status'].includes(operation)) throw new Error('Operação de agendamento inválida.');
+    if (!['list', 'challenge', 'authenticate', 'quote', 'confirm', 'status'].includes(operation)) {
+      throw new Error('Operação de agendamento inválida.');
+    }
     if (apiPrefix === '/api/demo') return { status: 'unavailable' };
     const token = await cancellableToken(tokenProvider, signal);
     const result = await request(chatUrl.href, {
       method: 'POST', signal,
       headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, action: `dda_schedule_${operation}` }), cache: 'no-store', credentials: 'omit',
-    }, response => parsePortalResponse(response, 'O agendamento DDA'), operation !== 'confirm');
+    }, response => parsePortalResponse(response, 'O agendamento DDA'), !['confirm', 'authenticate'].includes(operation));
     const schedule = result?.ddaSchedule;
     if (!schedule || typeof schedule.status !== 'string' || (operation === 'list' && !Array.isArray(schedule.entries))) {
       throw new Error('O servidor não confirmou a situação do agendamento.');

@@ -85,7 +85,15 @@ final class MicrosoftAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         )
         let authorizationMode = call.getString("authorizationMode") ?? ""
         let expectedAccountId = call.getString("expectedHomeAccountId") ?? ""
-        if authorizationMode == "incremental" {
+        if authorizationMode == "step_up" {
+            guard let nonce = call.getString("nonce"), !nonce.isEmpty else {
+                call.reject("A autenticação Microsoft está indisponível.", "AUTH_FAILED")
+                return
+            }
+            parameters.promptType = .login
+            parameters.loginHint = call.getString("loginHint")
+            parameters.extraQueryParameters = ["nonce": nonce, "max_age": "0"]
+        } else if authorizationMode == "incremental" {
             parameters.promptType = .consent
             parameters.loginHint = call.getString("loginHint")
         } else {
@@ -102,7 +110,15 @@ final class MicrosoftAuthPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             if !expectedAccountId.isEmpty && result.account.identifier != expectedAccountId {
+                if authorizationMode == "step_up" {
+                    // MSAL caches the interactive result before invoking this callback.
+                    try? application.remove(result.account)
+                }
                 call.reject("A autorização precisa usar a mesma conta Microsoft da conversa.", "AUTH_ACCOUNT_MISMATCH")
+                return
+            }
+            if authorizationMode == "step_up" {
+                self.resolve(call, account: result.account, idToken: result.idToken)
                 return
             }
             self.currentAccount = result.account
@@ -175,19 +191,21 @@ final class MicrosoftAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         return Array(Set(values.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }))
     }
 
-    private func resolve(_ call: CAPPluginCall, account: MSALAccount?) {
+    private func resolve(_ call: CAPPluginCall, account: MSALAccount?, idToken: String? = nil) {
         guard let account, let identifier = account.identifier else {
             call.resolve(["account": NSNull()])
             return
         }
         let displayName = account.accountClaims?["name"] as? String ?? account.username ?? ""
-        call.resolve([
+        var payload: [String: Any] = [
             "account": [
                 "homeAccountId": identifier,
                 "username": account.username ?? "",
                 "name": displayName
             ]
-        ])
+        ]
+        if let idToken { payload["idToken"] = idToken }
+        call.resolve(payload)
     }
 
     private func reject(_ call: CAPPluginCall, error: Error) {

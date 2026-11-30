@@ -41,6 +41,8 @@ const syncMonitor=syncMode?{get running(){return syncRunning;},subscribe(fn){syn
 const report=decorateReportPrint(decorateReportNavigation(createDdaReportView({document,now:()=>new Date('2026-10-28T12:00:00Z'),
  ...(scheduleMode?{async schedulePayment(action,payload){
   if(action==='list')return {status:'available',entries:[]};
+  if(action==='challenge')return {status:'challenge',authorization:'e'.repeat(32),nonce:'f'.repeat(32)};
+  if(action==='authenticate')return {status:'authorized',authorization:payload.authorization};
   if(action==='quote')return {status:'quoted',beneficiary:'Fornecedor de teste',amountCents:50000,
    date:payload.date,canConfirm:true,quoteId:'a'.repeat(32)};
   throw new Error('A conferência do layout só consulta o boleto.');
@@ -74,6 +76,7 @@ if(scheduleMode){
  const buttonFits=trigger.offsetWidth>0&&trigger.offsetWidth<=trigger.parentElement.clientWidth
   &&priority.matches('[data-dda-prioritize]')&&trigger.offsetTop>=priority.offsetTop+priority.offsetHeight;
  trigger.click();
+ await new Promise(resolve=>requestAnimationFrame(resolve));
  const dialog=document.querySelector('[data-dda-schedule-dialog]');
  const fits=node=>{
   const box=node.getBoundingClientRect();
