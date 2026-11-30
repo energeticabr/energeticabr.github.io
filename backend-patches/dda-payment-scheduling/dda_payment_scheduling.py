@@ -26,12 +26,24 @@ def today_in_brasilia():
 
 def call_bank(operation, payload):
     try:
-        process = subprocess.run(
+        with subprocess.Popen(
             ['pwsh', '-NoLogo', '-NoProfile', '-NonInteractive', '-File', str(READER), operation],
-            input=json.dumps(payload), capture_output=True, text=True, encoding='utf-8', timeout=35)
-        if process.returncode:
-            raise RuntimeError()
-        response = json.loads(process.stdout)
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8',
+        ) as process:
+            try:
+                stdout, _ = process.communicate(json.dumps(payload), timeout=35)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                # Drain the pipe after termination in case the submission marker arrived at the deadline.
+                _, stderr = process.communicate()
+                markers = stderr.splitlines()
+                if (operation == 'dispatch' and 'DDA_DISPATCH_PREFLIGHT_V1' in markers
+                        and 'DDA_DISPATCH_STARTED_V1' not in markers):
+                    return {'status': 'not_sent'}
+                raise
+            if process.returncode:
+                raise RuntimeError()
+        response = json.loads(stdout)
         if not isinstance(response, dict):
             raise ValueError()
         return response

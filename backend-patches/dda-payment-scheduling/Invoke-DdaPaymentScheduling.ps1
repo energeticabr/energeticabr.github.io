@@ -30,15 +30,19 @@ function Invoke-Bank([string]$Method, [string]$Path, [hashtable]$Headers, [hasht
         $options.ContentType = 'application/json'
         $options.Body = $Payment | ConvertTo-Json -Depth 5 -Compress
     }
+    # A connection failure after submission leaves the result uncertain.
+    if ($Method -eq 'POST') { return Invoke-WebRequest @options }
     $response = Invoke-DdaBankRequest { Invoke-WebRequest @options }
-    if ($Operation -eq 'quote' -and $Method -eq 'GET' -and $response.StatusCode -eq 401) {
-        # A fresh token can restore a rejected read. Never repeat a payment order.
-        $scope = if ($usingPaymentClient) { 'pagamentos_consulta pagamentos_inclusao' } else { 'pagamentos_consulta' }
+    # Renew credentials for reads only. A payment POST must be sent at most once.
+    for ($attempt = 1; $Method -eq 'GET' -and $response.StatusCode -eq 401 -and $attempt -le 3; $attempt++) {
+        $scope = if ($usingPaymentClient -and $Operation -ne 'lookup') {
+            'pagamentos_consulta pagamentos_inclusao'
+        } else { 'pagamentos_consulta' }
+        Start-Sleep -Milliseconds (400 * $attempt)
         $renewed = Get-ScopeHeaders $Headers.client_id $scope
-        if ($renewed) {
-            $Headers.Authorization = $renewed.Authorization
-            $response = Invoke-DdaBankRequest { Invoke-WebRequest @options }
-        }
+        if (-not $renewed) { break }
+        $Headers.Authorization = $renewed.Authorization
+        $response = Invoke-DdaBankRequest { Invoke-WebRequest @options }
     }
     return $response
 }
@@ -110,6 +114,10 @@ function Get-ReceiptState($Response) {
 }
 
 try {
+    if ($Operation -eq 'dispatch') {
+        [Console]::Error.WriteLine('DDA_DISPATCH_PREFLIGHT_V1')
+        [Console]::Error.Flush()
+    }
     . (Join-Path $collector 'DdaPlatform.ps1')
     . (Join-Path $collector 'DdaBankHttp.ps1')
     $inputData = [Console]::In.ReadToEnd() | ConvertFrom-Json -AsHashtable
@@ -187,6 +195,8 @@ try {
             $data.date = $inputData.date
             $data.debtorAccount = @{issuer=[int]$payments.cooperative; number=[long]$account; accountType=0; personType=1}
             $headers['x-idempotency-key'] = $orderKey
+            [Console]::Error.WriteLine('DDA_DISPATCH_STARTED_V1')
+            [Console]::Error.Flush()
             $submitted = $true
             Get-ReceiptState (Invoke-Bank POST "/boletos/pagamentos/$barcode" $headers $data)
         }
