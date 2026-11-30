@@ -294,6 +294,7 @@ class Scheduling:
             messages = {
                 'already_scheduled': 'O Sicoob já tem um agendamento para este boleto.',
                 'unavailable': 'O Sicoob não disponibilizou este boleto para a data escolhida.',
+                'rate_limited': 'O Sicoob limitou as consultas temporariamente. Aguarde e confira o boleto novamente.',
             }
             raise ValueError(messages.get(result.get('status'), 'O Sicoob não confirmou a consulta do boleto.'))
         if (result.get('date') != day or type(result.get('amountCents')) is not int
