@@ -111,3 +111,64 @@ test('the DDA report displays the bank balance independently of the filters and 
   dom.window.close();
  }
 });
+
+test('the card after the balance sums confirmed scheduled DDAs across all filters and pages', async t => {
+ const dom = new JSDOM('<main id="app"></main>');
+ const doc = dom.window.document;
+ const due = '2026-11-08';
+ const scheduled = id => row(id,due,0.1,'Agendado','Banco B');
+ const bankRows = [
+  ...Array.from({length:51},(_,i)=>scheduled(i+1)),
+  row(52,due,0.2),
+  row(53,due,50,'Agendado'),
+  row(54,due,80),
+  row(55,due,100,'Pago'),
+  row(56,due,200,'Recusado'),
+  row(57,due,300,'Baixado'),
+  row(58,due,400),
+  row(59,due,0.4,'Agendado'),
+  row(60,due,500),
+  row(61,due,600),
+ ];
+ const entries = [[52,'scheduled'],[53,'effective'],[54,'pending'],[59,'approval'],[60,'approval'],[61,'scheduled']].map(([itemId,status])=>{
+  const key = String(itemId).padStart(64,'0');
+  bankRows[itemId-1].fields.CHAVE_DDA = key;
+  return {itemId,key,status,date:itemId===61?'2026-11-04':due};
+ });
+ bankRows[54].fields.DDA_CICLO_AGENDAMENTO = 'PAGO_AGENDADO';
+ for(const index of [55,56])bankRows[index].fields.STATUS_DDA = 'Agendado';
+ bankRows[57].fields.PGTO_CONFIRMADO = true;
+ bankRows[57].fields.STATUS_DDA = 'Agendado';
+ let snapshot = bankRows;
+ const view = createDdaReportView({
+  document:doc,now,
+  data:{loadSnapshot:async()=>({rows:snapshot})},
+  loadBalance:async()=>({balanceCents:20433,asOf:'2026-11-06T01:30:00Z'}),
+  schedulePayment:async()=>({status:'available',entries}),
+ });
+ t.after(()=>{view.destroy();dom.window.close();});
+ const card = ()=>doc.querySelector('[data-sicoob-balance]').nextElementSibling;
+ const tick = ()=>new Promise(resolve=>setImmediate(resolve));
+ const refresh = async rows=>{
+  snapshot=rows;
+  doc.querySelector('.pl-refresh').click();
+  await tick();
+ };
+
+ await view.open();
+ await tick();
+ assert.equal(card().querySelector('span').textContent,'Boletos com pagamento agendado');
+ assert.match(card().querySelector('strong').textContent,/^R\$\s5,70$/);
+ const search=doc.querySelector('[name="search"]');
+ search.value='inexistente';
+ search.dispatchEvent(new dom.window.Event('input'));
+ assert.equal(doc.querySelectorAll('[data-dda-id]').length,0);
+ assert.match(card().querySelector('strong').textContent,/^R\$\s5,70$/);
+ const restore=await view.preparePrint();
+ assert.doesNotMatch(JSON.stringify(captureFilteredReport(view.element)),/Boletos com pagamento agendado/);
+ restore();
+ await refresh([row(1,due,10)]);
+ assert.match(card().querySelector('strong').textContent,/^R\$\s0,00$/);
+ await refresh([row(1,due,null,'Agendado')]);
+ assert.equal(card().querySelector('strong').textContent,'Não disponível');
+});
