@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([Parameter(Mandatory, Position=0)][ValidateSet('quote','dispatch','lookup')][string]$Operation)
+param(
+    [Parameter(Mandatory, Position=0)][ValidateSet('quote','dispatch','lookup')][string]$Operation,
+    [switch]$KeepSession
+)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -8,7 +11,10 @@ $env:DDA_PRIVATE_ROOT = '/var/lib/energetica-whatsapp/dda-collector'
 $collector = '/opt/energetica-whatsapp/dda-collector'
 $tokenUrl = 'https://auth.sicoob.com.br/auth/realms/cooperado/protocol/openid-connect/token'
 $certificate = $null
-$submitted = $false
+$bankSession = $null
+$quotedHeaders = $null
+$quotedConfiguration = $null
+$dispatchStarted = $false
 
 function Get-ScopeHeaders($Client, [string]$Scope) {
     $response = Invoke-DdaBankRequest {
@@ -23,8 +29,21 @@ function Get-ScopeHeaders($Client, [string]$Scope) {
     return @{Authorization='Bearer ' + $token.access_token; client_id=$Client; Accept='application/json'}
 }
 
+function Reset-SchedulingBankSession {
+    if ($script:bankSession) { $script:bankSession.Dispose() }
+    $script:bankSession = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    $script:bankSession.Certificates = [Security.Cryptography.X509Certificates.X509CertificateCollection]::new()
+    [void]$script:bankSession.Certificates.Add($script:certificate)
+}
+
+function Write-DispatchMarker([string]$Marker) {
+    $stream = if ($KeepSession) { [Console]::Out } else { [Console]::Error }
+    $stream.WriteLine($Marker)
+    $stream.Flush()
+}
+
 function Invoke-Bank([string]$Method, [string]$Path, [hashtable]$Headers, [hashtable]$Payment) {
-    $options = @{Method=$Method; Uri=$api + $Path; Headers=$Headers; Certificate=$certificate;
+    $options = @{Method=$Method; Uri=$api + $Path; Headers=$Headers; WebSession=$script:bankSession;
         TimeoutSec=8; MaximumRedirection=0; SkipHttpErrorCheck=$true}
     if ($Payment) {
         $options.ContentType = 'application/json'
@@ -41,6 +60,8 @@ function Invoke-Bank([string]$Method, [string]$Path, [hashtable]$Headers, [hasht
         Start-Sleep -Milliseconds (400 * $attempt)
         $renewed = Get-ScopeHeaders $Headers.client_id $scope
         if (-not $renewed) { break }
+        Reset-SchedulingBankSession
+        $options.WebSession = $script:bankSession
         $Headers.Authorization = $renewed.Authorization
         $response = Invoke-DdaBankRequest { Invoke-WebRequest @options }
     }
@@ -113,99 +134,158 @@ function Get-ReceiptState($Response) {
     }
 }
 
+function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
+    try {
+        if ($Operation -eq 'dispatch' -and $KeepSession) {
+            Write-DispatchMarker 'DDA_DISPATCH_PREFLIGHT_V1'
+        }
+        $company = Read-PrivateJson (Join-Path $env:DDA_PRIVATE_ROOT 'sharepoint-bank-credentials.dpapi')
+        $barcode = [string]$inputData.barcode
+        $account = [string]$company.accountNumber
+        if ($barcode -notmatch '^[0-9]{44}$' -or $account -notmatch '^[0-9]{1,14}$' -or
+            $inputData.date -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' -or $inputData.due -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' -or
+            $inputData.company -cne $company.cnpj) { throw 'INVALID_DDA_SCOPE' }
+        $currentCertificate = Get-CompanyClientCertificate -Cnpj $company.cnpj
+        if ($script:certificate -and $currentCertificate.Thumbprint -ceq $script:certificate.Thumbprint) {
+            $currentCertificate.Dispose()
+        } else {
+            if ($script:certificate) { $script:certificate.Dispose() }
+            $script:certificate = $currentCertificate
+            $script:quotedHeaders = $null
+        }
+        $headers = $null
+        $usingPaymentClient = $false
+        $usingQuotedSession = $false
+        $version = 'v3'
+        try {
+            $payments = Read-PrivateJson (Join-Path $env:DDA_PRIVATE_ROOT 'sicoob-payments-credentials.dpapi')
+            if ($payments.Count) {
+                if ($payments.cnpj -cne $company.cnpj -or [string]$payments.accountNumber -cne $account -or
+                    [string]$payments.cooperative -notmatch '^[0-9]{1,4}$' -or -not $payments.clientId -or
+                    ($payments.apiVersion -and $payments.apiVersion -cnotin 'v3','v4')) { throw 'DDA_PAYMENT_CONFIGURATION_MISMATCH' }
+                $scopes = if ($Operation -eq 'lookup') { 'pagamentos_consulta' } else { 'pagamentos_consulta pagamentos_inclusao' }
+                $paymentVersion = if ($payments.apiVersion) { $payments.apiVersion } else { $version }
+                $identity = "$($payments.clientId)|$account|$($payments.cooperative)|$paymentVersion"
+                $configuration = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($identity)))
+                $usingQuotedSession = $Operation -eq 'dispatch' -and $script:quotedHeaders -and
+                    $configuration -ceq $script:quotedConfiguration
+                $headers = if ($usingQuotedSession) { $script:quotedHeaders } else {
+                    Get-ScopeHeaders $payments.clientId $scopes
+                }
+                if ($headers) {
+                    $usingPaymentClient = $true
+                    $version = $paymentVersion
+                }
+            }
+        } catch {
+            if ($Operation -ne 'quote') { throw }
+            $headers = $null
+            $usingPaymentClient = $false
+            $version = 'v3'
+        }
+        if ($Operation -eq 'quote' -and -not $headers) { $headers = Get-ScopeHeaders $company.clientId 'pagamentos_consulta' }
+        if (-not $headers) { throw 'DDA_PAYMENT_AUTH_UNAVAILABLE' }
+        $api = "https://api.sicoob.com.br/pagamentos/$version"
+        if (-not $usingQuotedSession) { Reset-SchedulingBankSession }
+
+        $result = switch ($Operation) {
+            'quote' {
+                if (Get-PendingBankOrder) { @{status='already_scheduled'}; break }
+                $bank = Get-BankBoletoQuote
+                if (-not $bank) { @{status='unavailable'}; break }
+                $quoted = @{status='quoted'; date=$inputData.date; amountCents=$bank.amountCents;
+                    beneficiary=$bank.beneficiary; canConfirm=$usingPaymentClient}
+                if ($usingPaymentClient) {
+                    $quoted.configuration = $configuration
+                    $quoted.bankQuote = $bank.bankQuote
+                    if ($KeepSession) {
+                        $script:quotedHeaders = $headers
+                        $script:quotedConfiguration = $configuration
+                    }
+                }
+                $quoted
+            }
+            default {
+                if (-not $usingPaymentClient -or $inputData.configuration -cne $configuration -or
+                    $inputData.orderKey -notmatch '^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$') { throw 'DDA_PAYMENT_AUTH_UNAVAILABLE' }
+                $orderKey = "$($payments.cooperative)-$account-$($inputData.orderKey)"
+                if ($Operation -eq 'lookup') {
+                    Get-ReceiptState (Invoke-Bank GET "/boletos/pagamentos/$orderKey/idempotency/comprovantes" $headers)
+                    break
+                }
+                if (Get-PendingBankOrder) { @{status='not_sent'}; break }
+                $today = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, 'America/Sao_Paulo').ToString('yyyy-MM-dd')
+                if ([string]::CompareOrdinal($inputData.date,$today) -le 0) { @{status='not_sent'}; break }
+                $bank = Get-BankBoletoQuote
+                $data = $bank.bankQuote
+                $validationFields = 'beneficiary','beneficiaryDocument','valorBoleto','valorDescontoAbatimento','valorMultaMora','nomePortador'
+                if (-not $data -or $bank.amountCents -ne $inputData.amountCents -or
+                    @($validationFields | Where-Object { $data[$_] -cne $inputData.bankQuote[$_] }).Count) {
+                    @{status='not_sent'}; break
+                }
+                $data.Remove('beneficiary')
+                $data.Remove('beneficiaryDocument')
+                $data.aceitaValorDivergente = $false
+                $data.numeroCpfCnpjPortador = $company.cnpj
+                $data.amount = [decimal]$inputData.amountCents / 100
+                $data.date = $inputData.date
+                $data.debtorAccount = @{issuer=[int]$payments.cooperative; number=[long]$account; accountType=0; personType=1}
+                $headers['x-idempotency-key'] = $orderKey
+                $script:dispatchStarted = $true
+                Write-DispatchMarker 'DDA_DISPATCH_STARTED_V1'
+                Get-ReceiptState (Invoke-Bank POST "/boletos/pagamentos/$barcode" $headers $data)
+            }
+        }
+        return $result
+    } catch {
+        if ($Operation -eq 'dispatch' -and -not $script:dispatchStarted) { return @{status='not_sent'} }
+        if ($Operation -ne 'quote') { return @{status='pending'} }
+        throw
+    }
+}
+
+function Write-SchedulingResult($Result) {
+    [Console]::Out.WriteLine(($Result | ConvertTo-Json -Depth 8 -Compress))
+    [Console]::Out.Flush()
+}
+
 try {
-    if ($Operation -eq 'dispatch') {
-        [Console]::Error.WriteLine('DDA_DISPATCH_PREFLIGHT_V1')
-        [Console]::Error.Flush()
+    if ($Operation -eq 'dispatch' -and -not $KeepSession) {
+        Write-DispatchMarker 'DDA_DISPATCH_PREFLIGHT_V1'
     }
     . (Join-Path $collector 'DdaPlatform.ps1')
     . (Join-Path $collector 'DdaBankHttp.ps1')
-    $inputData = [Console]::In.ReadToEnd() | ConvertFrom-Json -AsHashtable
-    $company = Read-PrivateJson (Join-Path $env:DDA_PRIVATE_ROOT 'sharepoint-bank-credentials.dpapi')
-    $barcode = [string]$inputData.barcode
-    $account = [string]$company.accountNumber
-    if ($barcode -notmatch '^[0-9]{44}$' -or $account -notmatch '^[0-9]{1,14}$' -or
-        $inputData.date -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' -or $inputData.due -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' -or
-        $inputData.company -cne $company.cnpj) { throw 'INVALID_DDA_SCOPE' }
-    $certificate = Get-CompanyClientCertificate -Cnpj $company.cnpj
-    $headers = $null
-    $usingPaymentClient = $false
-    $version = 'v3'
-    try {
-        $payments = Read-PrivateJson (Join-Path $env:DDA_PRIVATE_ROOT 'sicoob-payments-credentials.dpapi')
-        if ($payments.Count) {
-            if ($payments.cnpj -cne $company.cnpj -or [string]$payments.accountNumber -cne $account -or
-                [string]$payments.cooperative -notmatch '^[0-9]{1,4}$' -or -not $payments.clientId -or
-                ($payments.apiVersion -and $payments.apiVersion -cnotin 'v3','v4')) { throw 'DDA_PAYMENT_CONFIGURATION_MISMATCH' }
-            $scopes = if ($Operation -eq 'lookup') { 'pagamentos_consulta' } else { 'pagamentos_consulta pagamentos_inclusao' }
-            $headers = Get-ScopeHeaders $payments.clientId $scopes
-            if ($headers) {
-                $usingPaymentClient = $true
-                if ($payments.apiVersion) { $version = $payments.apiVersion }
-                $identity = "$($payments.clientId)|$account|$($payments.cooperative)|$version"
-                $configuration = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($identity)))
+    if ($KeepSession) {
+        if ($Operation -ne 'quote') { throw 'INVALID_DDA_SESSION_OPERATION' }
+        $inputData = [Console]::In.ReadLine() | ConvertFrom-Json -AsHashtable
+        $quoted = Invoke-SchedulingOperation 'quote' $inputData
+        Write-SchedulingResult $quoted
+        if ($quoted.status -eq 'quoted' -and $quoted.canConfirm) {
+            $confirmation = [Console]::In.ReadLine()
+            if ($confirmation) {
+                $paymentInput = $confirmation | ConvertFrom-Json -AsHashtable
+                $confirmed = if (@('barcode','company','date','due' | Where-Object {
+                    $paymentInput[$_] -cne $inputData[$_]
+                }).Count) {
+                    @{status='not_sent'}
+                } else {
+                    Invoke-SchedulingOperation 'dispatch' $paymentInput
+                }
+                Write-SchedulingResult $confirmed
             }
         }
-    } catch {
-        if ($Operation -ne 'quote') { throw }
-        $headers = $null
-        $usingPaymentClient = $false
-        $version = 'v3'
+    } else {
+        $inputData = [Console]::In.ReadToEnd() | ConvertFrom-Json -AsHashtable
+        Write-SchedulingResult (Invoke-SchedulingOperation $Operation $inputData)
     }
-    if ($Operation -eq 'quote' -and -not $headers) { $headers = Get-ScopeHeaders $company.clientId 'pagamentos_consulta' }
-    if (-not $headers) { throw 'DDA_PAYMENT_AUTH_UNAVAILABLE' }
-    $api = "https://api.sicoob.com.br/pagamentos/$version"
-
-    $result = switch ($Operation) {
-        'quote' {
-            if (Get-PendingBankOrder) { @{status='already_scheduled'}; break }
-            $bank = Get-BankBoletoQuote
-            if (-not $bank) { @{status='unavailable'}; break }
-            $quoted = @{status='quoted'; date=$inputData.date; amountCents=$bank.amountCents;
-                beneficiary=$bank.beneficiary; canConfirm=$usingPaymentClient}
-            if ($usingPaymentClient) {
-                $quoted.configuration = $configuration
-                $quoted.bankQuote = $bank.bankQuote
-            }
-            $quoted
-        }
-        default {
-            if (-not $usingPaymentClient -or $inputData.configuration -cne $configuration -or
-                $inputData.orderKey -notmatch '^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$') { throw 'DDA_PAYMENT_AUTH_UNAVAILABLE' }
-            $orderKey = "$($payments.cooperative)-$account-$($inputData.orderKey)"
-            if ($Operation -eq 'lookup') {
-                Get-ReceiptState (Invoke-Bank GET "/boletos/pagamentos/$orderKey/idempotency/comprovantes" $headers)
-                break
-            }
-            if (Get-PendingBankOrder) { @{status='not_sent'}; break }
-            $today = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, 'America/Sao_Paulo').ToString('yyyy-MM-dd')
-            if ([string]::CompareOrdinal($inputData.date,$today) -le 0) { @{status='not_sent'}; break }
-            $bank = Get-BankBoletoQuote
-            $data = $bank.bankQuote
-            $validationFields = 'beneficiary','beneficiaryDocument','valorBoleto','valorDescontoAbatimento','valorMultaMora','nomePortador'
-            if (-not $data -or $bank.amountCents -ne $inputData.amountCents -or
-                @($validationFields | Where-Object { $data[$_] -cne $inputData.bankQuote[$_] }).Count) {
-                @{status='not_sent'}; break
-            }
-            $data.Remove('beneficiary')
-            $data.Remove('beneficiaryDocument')
-            $data.aceitaValorDivergente = $false
-            $data.numeroCpfCnpjPortador = $company.cnpj
-            $data.amount = [decimal]$inputData.amountCents / 100
-            $data.date = $inputData.date
-            $data.debtorAccount = @{issuer=[int]$payments.cooperative; number=[long]$account; accountType=0; personType=1}
-            $headers['x-idempotency-key'] = $orderKey
-            [Console]::Error.WriteLine('DDA_DISPATCH_STARTED_V1')
-            [Console]::Error.Flush()
-            $submitted = $true
-            Get-ReceiptState (Invoke-Bank POST "/boletos/pagamentos/$barcode" $headers $data)
-        }
-    }
-    [Console]::Out.WriteLine(($result | ConvertTo-Json -Depth 8 -Compress))
 } catch {
-    if ($Operation -eq 'dispatch' -and -not $submitted) { [Console]::Out.WriteLine('{"status":"not_sent"}'); exit 0 }
-    if ($Operation -ne 'quote') { [Console]::Out.WriteLine('{"status":"pending"}'); exit 0 }
+    if ($Operation -eq 'dispatch' -and -not $script:dispatchStarted) {
+        Write-SchedulingResult @{status='not_sent'}
+        exit 0
+    }
+    if ($Operation -eq 'lookup') { Write-SchedulingResult @{status='pending'}; exit 0 }
     exit 1
 } finally {
+    if ($bankSession) { $bankSession.Dispose() }
     if ($certificate) { $certificate.Dispose() }
 }

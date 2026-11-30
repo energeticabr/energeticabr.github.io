@@ -13,13 +13,15 @@ $invokeBank = $ast.Find({
 function Invoke-DdaBankRequest([scriptblock]$Action) {
     try { & $Action } catch [System.Net.Http.HttpRequestException] { & $Action }
 }
-function Invoke-WebRequest($Method, $Uri, $Headers, $Certificate, $TimeoutSec, $MaximumRedirection,
+function Invoke-WebRequest($Method, $Uri, $Headers, $WebSession, $TimeoutSec, $MaximumRedirection,
     $SkipHttpErrorCheck, $ContentType, $Body) {
     $script:requests.Add("$Method $($Headers.Authorization)")
+    $script:connections.Add($WebSession)
     $status = $script:responses.Dequeue()
     if ($status -eq 0) { throw [System.Net.Http.HttpRequestException]::new("Connection reset") }
     return @{StatusCode=$status}
 }
+function Reset-SchedulingBankSession { $script:bankSession++ }
 function Start-Sleep([int]$Milliseconds) {}
 function Get-ScopeHeaders($Client, $Scope) {
     $script:renewals.Add("$Client $Scope")
@@ -46,18 +48,23 @@ foreach ($case in $cases) {
     $responses = [Collections.Generic.Queue[int]]::new()
     foreach ($status in $case.responses) { $responses.Enqueue($status) }
     $requests = [Collections.Generic.List[string]]::new()
+    $connections = [Collections.Generic.List[int]]::new()
     $renewals = [Collections.Generic.List[string]]::new()
+    $script:bankSession = 10
     $headers = @{Authorization='Bearer original'; client_id='test-client'}
     $response = Invoke-Bank $case.method '/boletos' $headers
     Assert-Equal "$($case.name): $($response.StatusCode)" "$($case.name): $($case.expected)"
     $expectedRequests = @("$($case.method) Bearer original")
     $expectedRenewals = @()
+    $expectedConnections = @(10)
     for ($attempt = 1; $attempt -le $case.retries; $attempt++) {
         $expectedRequests += "$($case.method) Bearer renewed-$attempt"
         $expectedRenewals += "test-client $($case.scope)"
+        $expectedConnections += 10 + $attempt
     }
     Assert-Equal ($requests.ToArray() -join '|') ($expectedRequests -join '|')
     Assert-Equal ($renewals.ToArray() -join '|') ($expectedRenewals -join '|')
+    Assert-Equal ($connections.ToArray() -join '|') ($expectedConnections -join '|')
     Assert-Equal $responses.Count 0
 }
 

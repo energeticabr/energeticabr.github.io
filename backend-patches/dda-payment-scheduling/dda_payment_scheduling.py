@@ -1,11 +1,13 @@
 """Authenticated boleto scheduling for the company account."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import date, datetime
 import json
 from pathlib import Path
+from queue import Empty, Queue
 import re
 import sqlite3
 import subprocess
+from threading import Lock, Thread, Timer
 import time
 import uuid
 from zoneinfo import ZoneInfo
@@ -18,27 +20,35 @@ BARCODE = re.compile('[0-9]{44}')
 FIELDS = ('Id', 'CHAVE_DDA', 'CNPJ_PAGADOR', 'CODIGO_BARRAS', 'VENCIMENTO', 'STATUS_DDA',
           'SITUACAO', 'PGTO_CONFIRMADO', 'DDA_RECUSADO', 'BLOQUEADO', 'DDA_CICLO_AGENDAMENTO')
 RETRYABLE = ('rejected', 'cancelled', 'not_sent')
+BANK_TIMEOUT = 35
+QUOTE_TTL = 300
+PREFLIGHT_MARKER = 'DDA_DISPATCH_PREFLIGHT_V1'
+SUBMISSION_MARKER = 'DDA_DISPATCH_STARTED_V1'
+BANK_READ_ERROR = 'Não foi possível consultar o boleto no Sicoob. Tente novamente.'
 
 
 def today_in_brasilia():
     return datetime.now(ZoneInfo('America/Sao_Paulo')).date()
 
 
+def bank_command(operation):
+    return ['pwsh', '-NoLogo', '-NoProfile', '-NonInteractive', '-File', str(READER), operation]
+
+
 def call_bank(operation, payload):
     try:
         with subprocess.Popen(
-            ['pwsh', '-NoLogo', '-NoProfile', '-NonInteractive', '-File', str(READER), operation],
+            bank_command(operation),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8',
         ) as process:
             try:
-                stdout, _ = process.communicate(json.dumps(payload), timeout=35)
+                stdout, _ = process.communicate(json.dumps(payload), timeout=BANK_TIMEOUT)
             except subprocess.TimeoutExpired:
                 process.kill()
                 # Drain the pipe after termination in case the submission marker arrived at the deadline.
                 _, stderr = process.communicate()
                 markers = stderr.splitlines()
-                if (operation == 'dispatch' and 'DDA_DISPATCH_PREFLIGHT_V1' in markers
-                        and 'DDA_DISPATCH_STARTED_V1' not in markers):
+                if operation == 'dispatch' and PREFLIGHT_MARKER in markers and SUBMISSION_MARKER not in markers:
                     return {'status': 'not_sent'}
                 raise
             if process.returncode:
@@ -50,7 +60,129 @@ def call_bank(operation, payload):
     except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired):
         if operation in ('dispatch', 'lookup'):
             return {'status': 'pending'}
-        raise RuntimeError('Não foi possível consultar o boleto no Sicoob. Tente novamente.') from None
+        raise RuntimeError(BANK_READ_ERROR) from None
+
+
+class BankQuoteSession:
+    """Keep a successful bank connection available for the confirmation of one quote."""
+
+    def __init__(self):
+        self.process = subprocess.Popen(
+            [*bank_command('quote'), '-KeepSession'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True, encoding='utf-8',
+        )
+        self.output = Queue()
+        self.drained = False
+        self.reader = Thread(target=self.read_output, daemon=True)
+        self.reader.start()
+
+    def read_output(self):
+        try:
+            for line in self.process.stdout:
+                self.output.put(line.rstrip('\r\n'))
+            self.drained = True
+        except (OSError, ValueError):
+            pass
+        finally:
+            self.output.put(None)
+
+    def close(self):
+        if not self.process.stdin.closed:
+            with suppress(OSError):
+                self.process.kill()
+            with suppress(subprocess.TimeoutExpired):
+                self.process.wait(timeout=2)
+            self.reader.join(timeout=2)
+            with suppress(OSError):
+                self.process.stdin.close()
+            if not self.reader.is_alive():
+                self.process.stdout.close()
+        return self.process.poll() is not None and not self.reader.is_alive() and self.drained
+
+    def request(self, operation, payload):
+        deadline = time.monotonic() + BANK_TIMEOUT
+        markers = set()
+        try:
+            self.process.stdin.write(json.dumps(payload) + '\n')
+            self.process.stdin.flush()
+            while True:
+                line = self.output.get(timeout=max(0, deadline - time.monotonic()))
+                if line in (PREFLIGHT_MARKER, SUBMISSION_MARKER):
+                    markers.add(line)
+                    continue
+                if line is None:
+                    raise EOFError()
+                result = json.loads(line)
+                if not isinstance(result, dict):
+                    raise ValueError()
+                return result
+        except (OSError, ValueError, EOFError, Empty):
+            # Confirm that the child stopped before deciding whether the bank could have received the order.
+            stopped = self.close()
+            while stopped and not self.output.empty():
+                markers.add(self.output.get_nowait())
+            if operation == 'dispatch':
+                return {'status': 'not_sent' if stopped and SUBMISSION_MARKER not in markers else 'pending'}
+            raise RuntimeError(BANK_READ_ERROR) from None
+
+
+class BankSessions:
+    def __init__(self):
+        self.sessions = {}
+        self.lock = Lock()
+
+    def take(self, session_id):
+        with self.lock:
+            entry = self.sessions.pop(session_id, None)
+        if entry:
+            session, timer = entry
+            timer.cancel()
+            return session
+
+    def expire(self, session_id):
+        session = self.take(session_id)
+        if session:
+            session.close()
+
+    def retain(self, session):
+        session_id = uuid.uuid4().hex
+        timer = Timer(QUOTE_TTL, self.expire, args=(session_id,))
+        timer.daemon = True
+        with self.lock:
+            evicted = self.sessions.pop(next(iter(self.sessions))) if len(self.sessions) >= 4 else None
+            self.sessions[session_id] = (session, timer)
+            timer.start()
+        if evicted:
+            old_session, old_timer = evicted
+            old_timer.cancel()
+            old_session.close()
+        return session_id
+
+    def __call__(self, operation, payload):
+        if operation == 'quote':
+            try:
+                session = BankQuoteSession()
+            except OSError:
+                raise RuntimeError(BANK_READ_ERROR) from None
+            retained = False
+            try:
+                result = session.request(operation, payload)
+                if result.get('status') == 'quoted' and result.get('canConfirm') is True:
+                    result['bankSession'] = self.retain(session)
+                    retained = True
+                return result
+            finally:
+                if not retained:
+                    session.close()
+        if operation == 'dispatch':
+            session = self.take(payload.get('bankSession'))
+            if session:
+                try:
+                    if session.process.poll() is None:
+                        return session.request(operation, payload)
+                finally:
+                    session.close()
+        return call_bank(operation, payload)
 
 
 def read_row(repository, item_id, key):
@@ -173,11 +305,13 @@ class Scheduling:
                 raise RuntimeError('O Sicoob retornou uma conferência incompleta.')
             quote_id = uuid.uuid4().hex
             payload = {name: result[name] for name in ('bankQuote', 'configuration', 'amountCents')}
+            if isinstance(result.get('bankSession'), str) and QUOTE.fullmatch(result['bankSession']):
+                payload['bankSession'] = result['bankSession']
             payload.update(barcode=barcode, company=repository.company, date=day, due=due, orderKey=str(uuid.uuid4()))
             with self.database(write=True) as database:
                 database.execute('DELETE FROM quotes WHERE expires<? AND id NOT IN (SELECT quote FROM orders)', (self.clock(),))
                 database.execute('INSERT INTO quotes VALUES (?,?,?,?,?,?,?,?)',
-                    (quote_id, owner, item, key, barcode, day, self.clock() + 300, json.dumps(payload)))
+                    (quote_id, owner, item, key, barcode, day, self.clock() + QUOTE_TTL, json.dumps(payload)))
             public['quoteId'] = quote_id
         return public
 
@@ -255,7 +389,7 @@ class Scheduling:
         return self.public(quote, 'pending' if current['status'] == 'submitting' else current['status'])
 
 
-SERVICE = Scheduling()
+SERVICE = Scheduling(bank=BankSessions())
 
 
 def handle_portal(identity, body, repository=None, *, bridge_client=None, service=SERVICE, authorize=None):
