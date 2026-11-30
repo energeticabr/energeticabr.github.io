@@ -1,3 +1,5 @@
+import { bindPixKeyInput, normalizePixKey } from './pix-key-input.js';
+
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const messages = {
@@ -84,6 +86,8 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
   const favoriteAdd = select('[data-pix-favorite-add]');
   const favoriteRemove = select('[data-pix-favorite-remove]');
   const favoriteFeedback = select('[data-pix-favorite-feedback]');
+  const transferKeyInput = bindPixKeyInput(key);
+  const favoriteKeyInput = bindPixKeyInput(favoriteKey);
   const abort = new AbortController();
   let busy = false;
   let current;
@@ -110,6 +114,7 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
 
   function closeFavoriteEditor() {
     favoriteEditor.reset();
+    favoriteKeyInput.set('');
     favoriteEditor.hidden = true;
     favoriteAdd.hidden = false;
   }
@@ -124,6 +129,7 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
   function showForm(reset = false) {
     if (reset) {
       form.reset();
+      transferKeyInput.set('');
       favoritePicker.value = '';
       favoriteRemove.hidden = true;
     }
@@ -207,17 +213,21 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
     if (form.hidden) showForm(true);
     favoritePicker.value = favorite.id;
     favoriteRemove.hidden = false;
-    key.value = favorite.pixKey;
+    transferKeyInput.set(favorite.pixKey);
     amount.focus();
   });
-  key.addEventListener('input', () => {
-    if (favorites.get(favoritePicker.value)?.pixKey === key.value) return;
+  function syncSelectedFavorite(event) {
+    if (event.isComposing) return;
+    const favorite = favorites.get(favoritePicker.value);
+    if (favorite && normalizePixKey(favorite.pixKey) === transferKeyInput.read()) return;
     favoritePicker.value = '';
     favoriteRemove.hidden = true;
-  });
+  }
+  key.addEventListener('input', syncSelectedFavorite);
+  key.addEventListener('compositionend', syncSelectedFavorite);
   favoriteAdd.addEventListener('click', () => {
     favoriteFeedback.textContent = '';
-    favoriteKey.value = key.value.trim();
+    favoriteKeyInput.set(transferKeyInput.read());
     favoriteName.value = current?.status === 'review' ? current.beneficiary : '';
     favoriteEditor.hidden = false;
     favoriteAdd.hidden = true;
@@ -231,7 +241,7 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
   favoriteEditor.addEventListener('submit', event => {
     event.preventDefault();
     const name = favoriteName.value.trim();
-    const pixKey = favoriteKey.value.trim();
+    const pixKey = favoriteKeyInput.read();
     const error = () => { favoriteFeedback.textContent = 'Não foi possível salvar o favorito. Tente novamente.'; };
     void run('favorite_save', { name, pixKey }, 'Salvando favorito…', result => {
       if (result.status === 'invalid_input') {
@@ -257,7 +267,7 @@ export function openPixTransferDialog({ document, returnFocus, request, onClose 
 
   form.addEventListener('submit', event => {
     event.preventDefault();
-    const pixKey = key.value.trim();
+    const pixKey = transferKeyInput.read();
     const value = /^(\d{1,13})(?:[,.](\d{1,2}))?$/.exec(amount.value.trim());
     const amountCents = value ? Number(value[1]) * 100 + Number((value[2] || '').padEnd(2, '0')) : 0;
     if (!pixKey || !Number.isSafeInteger(amountCents) || amountCents <= 0) {
