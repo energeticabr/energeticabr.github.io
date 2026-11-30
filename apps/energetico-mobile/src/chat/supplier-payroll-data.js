@@ -415,7 +415,9 @@ export function createSupplierPayrollData({
     const { buildSupplierHoleritePdf } = await import("./supplier-holerite-pdf.js");
     const fileName = "Holerite-" + token + ".pdf";
     const logoBytes = await loadHoleriteLogo();
-    const pdf = new File([await buildSupplierHoleritePdf({ ...draft, week, lines }, { logoBytes })],
+    const pdfLines = manual ? lines.map(line => ({ ...line, label: line.pagamentos?.some(item => item.description)
+      ? [line.label, ...line.pagamentos.filter(item => item.description).map(item => item.description)].join(' — ') : line.label })) : lines;
+    const pdf = new File([await buildSupplierHoleritePdf({ ...draft, week, lines: pdfLines }, { logoBytes })],
       fileName, { type: "application/pdf" });
     const receipts = draft.lines.filter(line => line.alreadyPaid).flatMap(line => line.files.map((file, index) => ({
       file, name: line.rubric + "-" + (index + 1) + "-" + file.name.slice(-150),

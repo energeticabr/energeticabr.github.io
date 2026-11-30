@@ -136,10 +136,15 @@ export function createManualPayslipData({ repository, assertSession, loadHolerit
       throw new Error('Informe a data e selecione pelo menos um pagamento.');
     await loadSuppliers({ signal });
     const supplier = catalog.get(String(supplierId));
-    const payments = new Map((await loadPayments(supplierId, { signal })).map(payment => [payment.id, payment]));
+    if (!supplier || supplier.unavailable) throw new Error(supplier?.unavailable || 'Fornecedor da folha indisponível.');
+    const payments = selections.some(item => !String(item.id).startsWith('manual:'))
+      ? new Map((await loadPayments(supplierId, { signal })).map(payment => [payment.id, payment])) : new Map();
     const grouped = new Map(), seen = new Set();
     for (const selected of selections) {
-      const payment = payments.get(selected.id);
+      const isManual = /^manual:[a-f0-9-]{36}$/i.test(String(selected.id));
+      const payment = isManual && selected.paidDate === date && Number.isSafeInteger(selected.cents) && selected.cents > 0
+        && typeof selected.description === 'string' && selected.description.trim() && selected.description.length <= 255
+        ? { ...selected, label: selected.description.trim() } : payments.get(selected.id);
       if (!payment || payment.cents !== selected.cents || payment.paidDate !== selected.paidDate || seen.has(selected.id))
         throw Object.assign(new Error('Os pagamentos selecionados mudaram. Atualize a lista e confira os valores.'), { code: 'PAYSLIP_PAYMENTS_CHANGED' });
       if (!WEEKLY_PAYSLIP_RUBRICS.some(rubric => rubric.id === selected.rubric))
@@ -155,7 +160,8 @@ export function createManualPayslipData({ repository, assertSession, loadHolerit
         formaPgto: [...new Set(rows.map(row => row.method).filter(Boolean))].sort().join(' / ').slice(0, 255) };
     });
     const lines = weeklyPayslipLines(rows).map(line => ({ ...line, sourcePayments: grouped.get(line.rubrica)
-      .map(row => ({ id: row.id, date: row.paidDate, cents: row.cents })).sort((a, b) => a.id.localeCompare(b.id)) }));
+      .map(row => ({ id: row.id, date: row.paidDate, cents: row.cents,
+        ...(row.id.startsWith('manual:') ? { description: row.label } : {}) })).sort((a, b) => a.id.localeCompare(b.id)) }));
     signal?.throwIfAborted();
     return payroll.saveManualHolerite({ supplier, date, lines });
   }

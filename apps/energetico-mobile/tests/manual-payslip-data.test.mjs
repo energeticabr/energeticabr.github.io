@@ -2,6 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createManualPayslipData } from '../src/chat/manual-payslip-data.js';
 
+test('item criado no holerite soma na rubrica e guarda descrição e data sem consultar pagamentos', async () => {
+  let result;
+  const data = createManualPayslipData({
+    payroll: {
+      loadPayslipCatalog: async () => ({ suppliers: [{ id: '1', label: 'ANA', branch: 'OBRA' }], sheets: [{ id: '2', supplier: 'ANA' }] }),
+      saveManualHolerite: async draft => { result = draft; return draft; },
+    },
+    loadPaidLaunches: () => assert.fail('Consulta de pagamentos desnecessária'),
+  });
+  await data.save({ supplierId: '1', date: '2026-11-30', selections: [{
+    id: 'manual:00000000-0000-4000-8000-000000000001', paidDate: '2026-11-30',
+    cents: 5500, rubric: 'transport', description: 'VALE TRANSPORTE',
+  }] });
+  assert.equal(result.lines[0].total, 55);
+  assert.equal(result.lines[0].sourcePayments[0].description, 'VALE TRANSPORTE');
+  assert.equal(result.lines[0].sourcePayments[0].date, '2026-11-30');
+});
+
 test('usa folhas cadastradas, concilia baixa e rateios e confirma os valores na geração', async () => {
   const saved = [];
   let reads = 0, liveAmount = 10500;
