@@ -165,8 +165,10 @@ test('the card after the balance sums confirmed scheduled DDAs across all filter
  assert.equal(doc.querySelectorAll('[data-dda-id]').length,0);
  assert.match(card().querySelector('strong').textContent,/^R\$\s5,70$/);
  const restore=await view.preparePrint();
+ assert.equal(doc.querySelector('[data-dda-scheduled-total]'),null);
  assert.doesNotMatch(JSON.stringify(captureFilteredReport(view.element)),/Boletos com pagamento agendado/);
  restore();
+ assert.match(card().querySelector('strong').textContent,/^R\$\s5,70$/);
  await refresh([row(1,due,10)]);
  assert.match(card().querySelector('strong').textContent,/^R\$\s0,00$/);
  await refresh([row(1,due,null,'Agendado')]);
