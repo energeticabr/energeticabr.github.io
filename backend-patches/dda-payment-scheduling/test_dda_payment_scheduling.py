@@ -4,9 +4,11 @@ from pathlib import Path
 from subprocess import TimeoutExpired
 from tempfile import TemporaryDirectory
 from threading import Event
+import sys
 import unittest
 from unittest.mock import call, patch
 
+import dda_payment_scheduling
 from dda_payment_scheduling import Scheduling, call_bank, handle_portal
 
 KEY = 'a' * 64
@@ -87,6 +89,51 @@ class SchedulingTests(unittest.TestCase):
         self.assertFalse(quote['canConfirm'])
         self.assertNotIn('quoteId', quote)
         self.assertEqual([operation for operation, _ in self.bank.calls], ['quote'])
+
+    def test_confirmation_reuses_the_session_held_by_its_quote(self):
+        worker = """
+import json, sys
+first = json.loads(sys.stdin.readline())
+print(json.dumps({'status': 'quoted', 'date': first['date'], 'beneficiary': 'Fornecedor',
+                  'amountCents': 53042, 'canConfirm': True, 'configuration': 'same', 'bankQuote': {}}), flush=True)
+second = json.loads(sys.stdin.readline())
+assert first['barcode'] == second['barcode'] and first['date'] == second['date']
+print('DDA_DISPATCH_PREFLIGHT_V1', flush=True)
+print('DDA_DISPATCH_STARTED_V1', flush=True)
+print(json.dumps({'status': 'scheduled', 'paymentId': 27}), flush=True)
+"""
+        self.service.bank = dda_payment_scheduling.BankSessions()
+        with patch.object(dda_payment_scheduling, 'bank_command', return_value=[sys.executable, '-c', worker]) as command:
+            result = self.quote()
+            self.assertNotIn('bankSession', result)
+            self.assertEqual(self.call('confirm', quoteId=result['quoteId'])['status'], 'scheduled')
+            self.assertEqual(command.call_count, 1)
+
+    def test_warm_dispatch_checks_the_submission_marker_on_disconnect(self):
+        worker = """
+import json, sys
+sys.stdin.readline()
+print(json.dumps({'status': 'quoted', 'canConfirm': True}), flush=True)
+sys.stdin.readline()
+print('DDA_DISPATCH_PREFLIGHT_V1', flush=True)
+if sys.argv[1] == 'True':
+    print('DDA_DISPATCH_STARTED_V1', flush=True)
+"""
+        for sent, status in ((False, 'not_sent'), (True, 'pending')):
+            with self.subTest(sent=sent):
+                sessions = dda_payment_scheduling.BankSessions()
+                with patch.object(dda_payment_scheduling, 'bank_command',
+                                  return_value=[sys.executable, '-c', worker, str(sent)]) as command:
+                    quote = sessions('quote', {})
+                    self.assertEqual(sessions('dispatch', {'bankSession': quote['bankSession']}), {'status': status})
+                    self.assertEqual(command.call_count, 1)
+
+    def test_quotes_without_a_retained_session_use_the_existing_transport(self):
+        sessions = dda_payment_scheduling.BankSessions()
+        payload = {'barcode': BARCODE}
+        with patch.object(dda_payment_scheduling, 'call_bank', return_value={'status': 'pending'}) as fallback:
+            self.assertEqual(sessions('dispatch', payload), {'status': 'pending'})
+            fallback.assert_called_once_with('dispatch', payload)
 
     def test_uncertain_dispatch_reconciles_by_the_same_key_without_sending_again(self):
         self.bank.outcome = {'status': 'pending'}
