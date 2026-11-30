@@ -137,7 +137,9 @@ if(settlementLayout){
  const action=document.querySelector('[data-dda-settle-provision="4"]');
  const pendingLink=document.querySelector('[data-dda-id="5"] .ddr-settlement-pending');
  const paidRow=badge.closest('tr');
- const paidBackgrounds=[...new Set([paidRow,...paidRow.cells].map(cell=>getComputedStyle(cell).backgroundColor))];
+ const paidAmount=paidRow.querySelector('.ddr-money');
+ const paidBackgrounds=[...new Set([paidRow,...paidRow.cells].filter(cell=>cell!==paidAmount).map(cell=>getComputedStyle(cell).backgroundColor))];
+ const paidAmountBackground=getComputedStyle(paidAmount).backgroundColor;
  const openBackground=getComputedStyle(document.querySelector('[data-dda-id="1"]')).backgroundColor;
  action?.click();
  await new Promise(resolve=>setTimeout(resolve,0));
@@ -145,7 +147,7 @@ if(settlementLayout){
   fits:badge?.scrollWidth<=badge?.clientWidth+1&&note?.scrollWidth<=note?.clientWidth+1,
   aligned:badge?.parentElement.children.length===1,
   actionFits:action?.offsetWidth>0&&action.offsetWidth<=action.parentElement.clientWidth,
-  selected:document.documentElement.dataset.ddaSettlementSelected,paidBackgrounds,openBackground,
+  selected:document.documentElement.dataset.ddaSettlementSelected,paidBackgrounds,paidAmountBackground,openBackground,
   pendingLink:pendingLink?.textContent,pendingLinkFits:pendingLink?.scrollWidth<=pendingLink?.clientWidth+1});
 }
 if(syncMode){

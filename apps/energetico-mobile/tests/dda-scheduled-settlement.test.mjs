@@ -288,7 +288,7 @@ test('the pending payment badge and settlement button fit on phones and desktop'
     const layout=JSON.parse(dom.window.document.documentElement.dataset.settlement);
     assert.deepEqual(layout,{
      label:'PAGO POR AGENDAMENTO',pending:'Baixa pendente',fits:true,aligned:true,actionFits:true,selected:'56',
-     paidBackgrounds:['rgb(224, 242, 230)'],openBackground:'rgb(255, 255, 255)',
+     paidBackgrounds:['rgb(224, 242, 230)'],paidAmountBackground:'rgb(255, 234, 237)',openBackground:'rgb(255, 255, 255)',
      pendingLink:'Vinculação pendente',pendingLinkFits:true,
     },JSON.stringify({width,layout}));
    }finally{dom.window.close();}

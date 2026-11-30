@@ -11,7 +11,7 @@ const report=createDdaReportView({document,now:()=>new Date('2026-11-04T22:00:00
   VENCIMENTO:due,EMISSAO:i===4?null:'2026-10-23',VALOR:2500,SITUACAO:'Em aberto',BANCO:'BANCO EXEMPLO',DOCUMENTO:'EX-001',
   STATUS_DDA:i<2||i===3?'Agendado':i===4?'Não confirmado':'Em aberto',
   ULTIMA_CONSULTA:'2026-11-04T18:15:00Z',
-  DESCRITIVOPROVIS_x00c3_O:i===1?'8':'',
+  DESCRITIVOPROVIS_x00c3_O:i===0?'8':'',
   DDA_x0020_sem_x0020_vincula_x00e:i===3
  }}))}),unlinkedReview:{save(){throw new Error('A fixture não deve gravar.');}}}});
 await report.open();
@@ -31,7 +31,7 @@ state.linkRows=[...document.querySelectorAll('[data-dda-id]')].map(row=>{
   fits:Boolean(warning&&warning.scrollWidth<=warning.clientWidth+1),
   rowBackground:getComputedStyle(row).backgroundColor,
   dueDateColor:getComputedStyle(row.querySelector('.ddr-due-date')).color,
-  cellBackgrounds:[...row.cells].map(cell=>getComputedStyle(cell).backgroundColor)};
+  warningBackgrounds:[...row.cells].filter(cell=>!cell.matches('.ddr-money')).map(cell=>getComputedStyle(cell).backgroundColor)};
 });
 state.schedules=[...document.querySelectorAll('.ddr-status-cluster')].map(badge=>{
  const style=getComputedStyle(badge);
@@ -50,7 +50,10 @@ state.clusters=[...document.querySelectorAll('[data-dda-id]')].map(row=>{
  const money=row.querySelector('.ddr-money-cluster'),supplier=row.querySelector('.ddr-supplier-cluster'),
   bank=row.querySelector('[data-dda-bank-cluster]'),number=row.querySelector('[data-dda-document-cluster]'),
   check=row.querySelector('.ddr-provision-check'),arrow=row.querySelector('.ddr-barcode-toggle');
- return {moneyBackground:getComputedStyle(money).backgroundColor,moneyColor:getComputedStyle(money).color,
+ const moneyStyle=getComputedStyle(money),cellStyle=getComputedStyle(money.parentElement),due=row.querySelector('.ddr-due');
+ return {id:row.dataset.ddaId,dueBackground:getComputedStyle(due).backgroundColor,
+  moneyBackground:moneyStyle.backgroundColor,moneyColor:moneyStyle.color,moneyAccent:moneyStyle.borderLeftColor,
+  moneyCellBackground:cellStyle.backgroundColor,moneyCellPrintColorAdjust:cellStyle.printColorAdjust,
   supplierBackground:getComputedStyle(supplier).backgroundColor,bankBackground:getComputedStyle(bank).backgroundColor,
   bankContainsNumber:number.parentElement===bank,
   fits:[money,supplier,bank].every(node=>node.scrollWidth<=node.clientWidth+1),

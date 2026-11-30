@@ -7,7 +7,7 @@ import {JSDOM} from 'jsdom';
 import {createIsolatedViteServer} from './helpers/isolated-vite-server.mjs';
 import {runBrowserLayout} from './helpers/browser-layout-runner.mjs';
 
-test('DDA date and linkage clusters fit on phones, desktop and print',{timeout:90000},async t=>{
+test('DDA date, nominal amount and linkage clusters fit on phones, desktop and print',{timeout:90000},async t=>{
  const browser=[process.env.CHROME_BIN,'C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&existsSync(p));
  if(!browser)return t.skip('Chrome unavailable');
  const root=resolve(fileURLToPath(new URL('..',import.meta.url)));
@@ -23,15 +23,15 @@ test('DDA date and linkage clusters fit on phones, desktop and print',{timeout:9
    try{
     const state=JSON.parse(dom.window.document.documentElement.dataset.dueDays);
     assert.equal(state.overflow,false,JSON.stringify({width,state}));
-    assert.deepEqual(state.linkRows.filter(row=>row.warning).map(row=>row.id),['1']);
-    const unlinked=state.linkRows.find(row=>row.id==='1');
+    assert.deepEqual(state.linkRows.filter(row=>row.warning).map(row=>row.id),['2']);
+    const unlinked=state.linkRows.find(row=>row.id==='2');
     assert.equal(unlinked.link,'N/A');
     assert.equal(unlinked.warning,'ATENÇÃO');
     assert.ok(unlinked.below&&unlinked.fits,JSON.stringify({width,unlinked}));
     assert.equal(unlinked.rowBackground,'rgb(255, 197, 204)');
     assert.equal(unlinked.dueDateColor,'rgb(113, 16, 30)');
-    assert.ok(unlinked.cellBackgrounds.every(background=>background===unlinked.rowBackground));
-    assert.equal(state.linkRows.find(row=>row.id==='2').link,'ID 8');
+    assert.ok(unlinked.warningBackgrounds.every(background=>background===unlinked.rowBackground));
+    assert.equal(state.linkRows.find(row=>row.id==='1').link,'ID 8');
     const regularized=state.linkRows.find(row=>row.id==='4');
     assert.equal(regularized.link,'SEM VINCULAÇÃO');
     assert.equal(regularized.warning,null);
@@ -48,9 +48,21 @@ test('DDA date and linkage clusters fit on phones, desktop and print',{timeout:9
       assert.equal(badge.date,'04/11/2026, 15:15');
      }
     }
+    const red=['rgb(255, 234, 237)','rgb(252, 221, 226)','rgb(183, 24, 42)'];
+    const amountColors={
+     1:red,2:['rgb(255, 240, 219)','rgb(250, 226, 197)','rgb(169, 75, 0)'],3:red,
+     4:['rgb(234, 248, 238)','rgb(218, 239, 226)','rgb(23, 100, 63)'],
+     5:['rgb(238, 238, 238)','rgb(225, 225, 225)','rgb(85, 85, 85)']
+    };
+    assert.equal(state.clusters.length,Object.keys(amountColors).length);
     for(const cluster of state.clusters){
-     assert.equal(cluster.moneyBackground,'rgb(255, 234, 237)');
-     assert.equal(cluster.moneyColor,'rgb(165, 20, 42)');
+     const [cell,fill,accent]=amountColors[cluster.id];
+     assert.equal(cluster.moneyCellBackground,cell);
+     if(cluster.id!==unlinked.id)assert.equal(cluster.moneyCellBackground,cluster.dueBackground);
+     assert.equal(cluster.moneyBackground,fill);
+     assert.equal(cluster.moneyColor,accent);
+     assert.equal(cluster.moneyAccent,accent);
+     assert.equal(cluster.moneyCellPrintColorAdjust,'exact');
      assert.equal(cluster.supplierBackground,'rgb(234, 242, 255)');
      assert.equal(cluster.bankBackground,'rgb(234, 242, 255)');
      assert.ok(cluster.bankContainsNumber&&cluster.fits,JSON.stringify({width,cluster}));
