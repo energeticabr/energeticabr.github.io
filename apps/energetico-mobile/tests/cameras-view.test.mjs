@@ -1733,6 +1733,85 @@ test('movimenta a câmera ao vivo e abre gravação da data escolhida', async t 
   video.dispatchEvent(new Event('playing'));
   assert.equal(document.querySelector('[data-camera-move="up"]').disabled, false);
 });
+test('adiciona canais à direita da última câmera até completar a grade sem reabrir os vídeos', async t => {
+  const ids = Array.from({ length: 17 }, (_, index) => `site-${index + 1}`);
+  const { document, starts, grids } = setup(t, {
+    useGrid: true, accountKey: 'conta',
+    catalog: ids.map((id, index) => ({ id, label: `Obra ${index + 1}` })),
+  });
+  const { localStorage } = document.defaultView;
+  const key = 'energetico:camera-visual:v1:conta';
+  const saved = JSON.stringify([{ name: 'Portaria', cameraIds: ids.slice(0, 14) }]);
+  localStorage.setItem(key, saved);
+  await flush();
+  document.querySelector('[data-camera-tab="visuals"]').click();
+  document.querySelector('[data-camera-visual-open]').click();
+  await flush();
+
+  const videos = () => [...document.querySelectorAll('[data-camera-video]')];
+  const add = () => document.querySelector('[data-camera-player-add]');
+  const picker = () => document.querySelector('[data-camera-player-picker]');
+  const existing = videos();
+  assert.ok(add(), 'a grade incompleta oferece o botão de adição');
+  assert.equal(add().previousElementSibling, existing.at(-1).parentElement);
+  add().click();
+  const choices = [...picker().querySelectorAll('input[type="checkbox"]')];
+  assert.deepEqual(choices.map(input => input.value), ['site-15', 'site-16', 'site-17']);
+  choices[0].click();
+  picker().querySelector('button[type="button"]').click();
+  assert.equal(picker(), null);
+  assert.equal(document.activeElement, add());
+  assert.deepEqual(videos(), existing);
+  assert.equal(grids.length, 1);
+
+  add().click();
+  const [first, second, extra] = picker().querySelectorAll('input[type="checkbox"]');
+  first.click();
+  second.click();
+  assert.equal(extra.disabled, true);
+  picker().querySelector('button[type="submit"]').click();
+  await flush();
+  assert.equal(picker(), null);
+  assert.equal(add(), null);
+  assert.deepEqual(videos().slice(0, 14), existing);
+  assert.deepEqual(videos().map(video => video.dataset.cameraVideo), ids.slice(0, 16));
+  assert.deepEqual(grids.map(grid => grid.ids), [ids.slice(0, 14), ['site-15', 'site-16']]);
+  assert.equal(starts.length, 16);
+  assert.ok(starts.every(({ signal }) => !signal.aborted));
+  assert.equal(localStorage.getItem(key), saved);
+
+  videos()[15].parentElement.querySelector('[data-camera-dismiss]').click();
+  assert.equal(add().previousElementSibling, videos().at(-1).parentElement);
+  add().click();
+  assert.deepEqual([...picker().querySelectorAll('input')].map(input => input.value), ['site-16', 'site-17']);
+});
+
+test('adiciona uma câmera à reprodução individual e ativa a ampliação na grade', async t => {
+  const { document, starts } = setup(t);
+  await flush();
+  document.querySelector('[data-camera-open="site-1"]').click();
+  await flush();
+  const original = document.querySelector('[data-camera-video="site-1"]');
+  const audio = document.querySelector('[data-camera-audio]');
+  audio.click();
+  document.querySelector('[data-camera-player-add]').click();
+  const picker = document.querySelector('[data-camera-player-picker]');
+  picker.querySelector('input[value="site-2"]').click();
+  picker.querySelector('button[type="submit"]').click();
+  await flush();
+  assert.equal(document.querySelector('[data-camera-video="site-1"]'), original);
+  assert.deepEqual(starts.map(item => item.id), ['site-1', 'site-2']);
+  assert.ok(!starts[0].signal.aborted);
+  assert.equal(original.muted, false);
+  original.click();
+  original.click();
+  assert.equal(original.parentElement.dataset.focused, 'true');
+  assert.equal(document.querySelector('[data-camera-channel-controls]').hidden, false);
+  assert.equal(document.querySelector('[data-camera-player-add]').previousElementSibling, original.parentElement);
+  original.parentElement.querySelector('[data-camera-dismiss]').click();
+  assert.equal(audio.getAttribute('aria-pressed'), 'false');
+});
+
 test('grade seleciona até dezesseis câmeras e abre todas simultaneamente', async t => {
   const lastImage = 'data:image/jpeg;base64,AAAA';
   const storage = new Map([['energetico:camera-preview:v1:owner:site-2', lastImage]]);
@@ -1755,6 +1834,7 @@ test('grade seleciona até dezesseis câmeras e abre todas simultaneamente', asy
   assert.deepEqual(starts.map(item => item.id), selected);
   const videos = [...document.querySelectorAll('.cameras-player__stage video')];
   assert.equal(videos.length, 16);
+  assert.equal(document.querySelector('[data-camera-player-add]'), null);
   assert.ok(videos.every(video => !video.controls && video.muted && video.playsInline));
   const { Event, MouseEvent } = document.defaultView;
   const resumed = [];

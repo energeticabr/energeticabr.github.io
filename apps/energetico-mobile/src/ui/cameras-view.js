@@ -1184,12 +1184,13 @@ export function createCamerasView(documentRef) {
         updateSavedFrame(item);
       }
     }
-    function connectPlayer() {
+    function connectPlayer({ from = 0, preserveViewState = false } = {}) {
+      const itemsToConnect = playback.slice(from);
       const starters = new Map();
       if (playerChannels.length > 1 && prepareGrid) {
-        gridRequest = new AbortController();
+        gridRequest ??= new AbortController();
         const batches = new Map();
-        for (const item of playback) {
+        for (const item of itemsToConnect) {
           const profile = item.codecs.join(',');
           if (!batches.has(profile)) batches.set(profile, []);
           batches.get(profile).push(item);
@@ -1201,9 +1202,9 @@ export function createCamerasView(documentRef) {
           for (const item of items) starters.set(item.channelId, startBatch);
         }
       }
-      playerChannels.forEach((channel, index) => {
-        void connect(playback[index], channel, playback[index].recordingId ?? null, starters.get(channel.id) ?? start,
-          { preserveViewState: true });
+      itemsToConnect.forEach((item, index) => {
+        void connect(item, playerChannels[from + index], item.recordingId ?? null,
+          starters.get(item.channelId) ?? start, { preserveViewState });
       });
     }
     function clearBackgroundTimer() {
@@ -1238,7 +1239,7 @@ export function createCamerasView(documentRef) {
         suspendPlayer();
       }
       playerSuspended = false;
-      connectPlayer();
+      connectPlayer({ preserveViewState: true });
     }
     function close() {
       page.abort();
@@ -1532,14 +1533,13 @@ export function createCamerasView(documentRef) {
       }
     }
     function openPlayer(chosen, trigger = documentRef.activeElement, { visualName = '', notice = '' } = {}) {
-      const preview = chosen.length > 1;
+      let preview = chosen.length > 1;
       const replacingPlayer = Boolean(player);
       if (!replacingPlayer) {
         playerReturnFocus = trigger;
         playerReturnChannelId = playerReturnFocus?.dataset?.cameraOpen || null;
       }
       stopPlayer({ restoreFocus: false, preserveReturnFocus: replacingPlayer });
-      playerChannels = [...chosen];
       for (const node of background) node.inert = true;
       player = make('div', 'cameras-player');
       player.dataset.count = String(chosen.length);
@@ -1569,10 +1569,16 @@ export function createCamerasView(documentRef) {
       const grid = make('div', 'cameras-player__grid');
       grid.dataset.count = String(chosen.length);
       stage.append(grid);
+      const add = make('button', 'cameras-player__add', '+');
+      add.type = 'button';
+      add.dataset.cameraPlayerAdd = '';
+      add.setAttribute('aria-label', 'Adicionar câmeras');
+      add.setAttribute('aria-haspopup', 'dialog');
+      add.addEventListener('click', openCameraPicker);
       const tileItems = [];
       let focusedCameraId = null;
       let pendingCameraTap = null;
-      const channelControls = preview && (move || listRecordings)
+      const channelControls = (move || listRecordings)
         ? make('button', 'cameras-player__channel-controls', 'Controles') : null;
       if (channelControls) {
         channelControls.type = 'button';
@@ -1586,10 +1592,107 @@ export function createCamerasView(documentRef) {
         });
         header.insertBefore(channelControls, expand);
       }
+      function placeAddButton() {
+        if (playerChannels.length >= GRID_LIMIT) {
+          add.remove();
+          return;
+        }
+        const focused = tileItems.find(({ item }) => String(item.channelId) === focusedCameraId);
+        (focused?.tile.parentElement ?? grid.lastElementChild).append(add);
+      }
+      function updateGrid() {
+        const count = playerChannels.length;
+        player.dataset.count = grid.dataset.count = String(count);
+        player.classList.toggle('cameras-player--wall', count > 4);
+        if (!visualName) title.textContent = count === 1 ? channelDisplayName(playerChannels[0]) : `${count} câmeras`;
+        placeAddButton();
+        updateAudioButton();
+        updateHeader();
+      }
+      function openCameraPicker() {
+        if (player.querySelector('[data-camera-player-picker]') || playerChannels.length >= GRID_LIMIT) return;
+        const currentIds = new Set(playerChannels.map(channel => channel.id));
+        const capacity = GRID_LIMIT - currentIds.size;
+        const available = channels.filter(channel => !currentIds.has(channel.id));
+        const picker = make('dialog', 'camera-name-editor');
+        picker.dataset.cameraPlayerPicker = '';
+        picker.setAttribute('aria-labelledby', 'camera-player-picker-title');
+        const form = make('form', 'camera-name-editor__form');
+        const heading = make('h2', '', 'Adicionar câmeras');
+        heading.id = 'camera-player-picker-title';
+        const status = make('p', 'cameras-player__picker-note');
+        status.setAttribute('role', 'status');
+        const options = make('div', 'camera-tag-editor__choices cameras-player__picker-options');
+        const choices = available.map(channel => {
+          const label = make('label', '');
+          const input = documentRef.createElement('input');
+          input.type = 'checkbox';
+          input.value = channel.id;
+          label.append(input, channelDisplayName(channel));
+          options.append(label);
+          return { input, channel };
+        });
+        const buttons = make('div', 'camera-name-editor__actions');
+        const cancel = make('button', '', 'Cancelar');
+        cancel.type = 'button';
+        cancel.dataset.cameraPlayerPickerCancel = '';
+        const submit = make('button', '', 'Adicionar');
+        submit.type = 'submit';
+        submit.hidden = !choices.length;
+        buttons.append(cancel, submit);
+        form.append(heading, status, options, buttons);
+        picker.append(form);
+        function closePicker() {
+          picker.close?.();
+          picker.remove();
+          (add.isConnected ? add : back).focus({ preventScroll: true });
+        }
+        function updatePicker() {
+          const count = choices.filter(({ input }) => input.checked).length;
+          status.textContent = choices.length
+            ? `${count} selecionadas. Vagas disponíveis: ${capacity}.`
+            : 'Todas as câmeras do catálogo já estão na visualização.';
+          submit.disabled = count === 0;
+          for (const { input } of choices) input.disabled = !input.checked && count >= capacity;
+        }
+        picker.addEventListener('cancel', event => {
+          event.preventDefault();
+          event.stopPropagation();
+          closePicker();
+        });
+        cancel.addEventListener('click', closePicker);
+        options.addEventListener('change', updatePicker);
+        form.addEventListener('submit', event => {
+          event.preventDefault();
+          const next = choices.filter(({ input }) => input.checked).slice(0, capacity);
+          if (!next.length) return;
+          const from = playback.length;
+          if (!preview) {
+            preview = true;
+            player.setAttribute('data-camera-grid-view', '');
+            controlStatus.textContent = '';
+            const first = playback[0];
+            first.audioButton = null;
+            first.searchController?.abort();
+            first.updatePtz?.();
+          }
+          if (from === 1) setTilePreview(tileItems[0]);
+          for (const { channel } of next) addCameraTile(channel);
+          if (focusedCameraId) setCameraFocus(null);
+          updateGrid();
+          closePicker();
+          if (!playerSuspended) connectPlayer({ from });
+        });
+        updatePicker();
+        player.append(picker);
+        picker.showModal();
+        (choices[0]?.input ?? cancel).focus({ preventScroll: true });
+      }
       function setCameraFocus(channelId) {
         focusedCameraId = channelId;
         stage.dataset.focused = String(Boolean(focusedCameraId));
-        if (channelControls) channelControls.hidden = !focusedCameraId && tileItems.length > 1;
+        if (channelControls) channelControls.hidden = !focusedCameraId && (!preview || tileItems.length > 1);
+        placeAddButton();
         // Keep all media elements rendered when another camera covers the grid.
         for (const { tile, item } of tileItems) {
           const focused = focusedCameraId === String(item.channelId);
@@ -1609,6 +1712,7 @@ export function createCamerasView(documentRef) {
         rememberLiveVideo(item);
         clearUnavailableDeadline(item);
         item.controller.abort();
+        item.searchController?.abort();
         item.stackedPreview?.destroy();
         detachVideo(item);
         playback.splice(index, 1);
@@ -1616,8 +1720,6 @@ export function createCamerasView(documentRef) {
         tileItems.splice(index, 1);
         slot.remove();
         const count = playerChannels.length;
-        player.dataset.count = grid.dataset.count = String(count);
-        if (!visualName) title.textContent = count === 1 ? channelDisplayName(playerChannels[0]) : `${count} câmeras`;
         if (count === 1) {
           const { video } = tileItems[0];
           video.classList.remove('cameras-player__video--focusable');
@@ -1627,10 +1729,19 @@ export function createCamerasView(documentRef) {
         }
         pendingCameraTap = null;
         if (count === 1 || focusedCameraId === String(item.channelId)) setCameraFocus(null);
-        updateHeader();
+        updateGrid();
         back.focus({ preventScroll: true });
       }
-      for (const channel of chosen) {
+      function setTilePreview({ tile, video, item }) {
+        item.preview = true;
+        video.classList.add('cameras-player__video--focusable');
+        video.title = 'Toque duas vezes para ampliar; toque duas vezes novamente para ver todas as câmeras.';
+        video.setAttribute('aria-keyshortcuts', 'Enter');
+        video.tabIndex = 0;
+        if (!item.stackedPreview) item.stackedPreview = bindStackedCameraPreview(tile, video, item.savedFrame, item.savedFrameImage);
+        else item.stackedPreview.setEnabled(true);
+      }
+      function addCameraTile(channel) {
         const displayName = channelDisplayName(channel);
         const tile = make('div', 'cameras-player__tile');
         const video = documentRef.createElement('video');
@@ -1639,12 +1750,6 @@ export function createCamerasView(documentRef) {
         video.setAttribute('autoplay', ''); video.setAttribute('muted', ''); video.setAttribute('playsinline', '');
         video.crossOrigin = 'anonymous'; video.setAttribute('aria-label', displayName);
         video.dataset.cameraVideo = channel.id;
-        if (preview) {
-          video.classList.add('cameras-player__video--focusable');
-          video.title = 'Toque duas vezes para ampliar; toque duas vezes novamente para ver todas as câmeras.';
-          video.setAttribute('aria-keyshortcuts', 'Enter');
-          video.tabIndex = 0;
-        }
         const label = make('span', 'cameras-player__label', displayName);
         const savedFrame = make('div', 'cameras-player__saved-frame');
         savedFrame.hidden = true;
@@ -1662,7 +1767,7 @@ export function createCamerasView(documentRef) {
         dismiss.dataset.cameraDismiss = '';
         dismiss.setAttribute('aria-label', `Ocultar ${displayName} desta visualização`);
         const slot = make('div', 'cameras-player__slot');
-        const item = { controller: new AbortController(), video, status: notice, retry, liveBadge,
+        const item = { controller: new AbortController(), video, status: notice, retry, liveBadge, updateHeader,
           savedFrame, savedFrameImage, hls: null,
           mode: 'live', connected: false, connectionState: 'connecting', failureLabel: '', playAttempted: false,
           preview, channelId: channel.id, cameraGroup: channel.cameraGroup, recordingId: null, searchButton: null, searchResults: null,
@@ -1710,38 +1815,38 @@ export function createCamerasView(documentRef) {
           const code = video.error?.code;
           if (!item.controller.signal.aborted) item.onPlaybackError?.(code === 2 || (code === 4 && item.played));
         });
-        if (preview) {
-          const resume = () => {
-            if (item.reconnect) { item.reconnect(); return; }
-            if (item.connected && video.paused) void video.play().catch(() => {});
-          };
-          const toggleFocus = () => {
-            if (playerChannels.length < 2) return;
-            const id = String(channel.id);
-            setCameraFocus(focusedCameraId === id ? null : id);
-          };
-          video.addEventListener('click', event => {
-            resume();
-            if (playerChannels.length < 2) return;
-            const now = Date.now();
-            const isDoubleTap = pendingCameraTap?.channelId === channel.id
-              && now - pendingCameraTap.time <= 400
-              && Math.hypot(event.clientX - pendingCameraTap.x, event.clientY - pendingCameraTap.y) <= 32;
-            if (isDoubleTap) {
-              pendingCameraTap = null;
-              toggleFocus();
-            } else pendingCameraTap = { channelId: channel.id, time: now, x: event.clientX, y: event.clientY };
-          });
-          video.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault(); resume();
-              if (event.key === 'Enter' && !event.repeat) toggleFocus();
-            }
-          });
-        }
-        playback.push(item); tileItems.push({ tile, video, item, channel });
+        const resume = () => {
+          if (item.reconnect) { item.reconnect(); return; }
+          if (item.connected && video.paused) void video.play().catch(() => {});
+        };
+        const toggleFocus = () => {
+          if (playerChannels.length < 2) return;
+          const id = String(channel.id);
+          setCameraFocus(focusedCameraId === id ? null : id);
+        };
+        video.addEventListener('click', event => {
+          if (!preview) return;
+          resume();
+          if (playerChannels.length < 2) return;
+          const now = Date.now();
+          const isDoubleTap = pendingCameraTap?.channelId === channel.id
+            && now - pendingCameraTap.time <= 400
+            && Math.hypot(event.clientX - pendingCameraTap.x, event.clientY - pendingCameraTap.y) <= 32;
+          if (isDoubleTap) {
+            pendingCameraTap = null;
+            toggleFocus();
+          } else pendingCameraTap = { channelId: channel.id, time: now, x: event.clientX, y: event.clientY };
+        });
+        video.addEventListener('keydown', event => {
+          if (preview && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault(); resume();
+            if (event.key === 'Enter' && !event.repeat) toggleFocus();
+          }
+        });
+        const entry = { tile, video, item, channel };
+        playback.push(item); tileItems.push(entry); playerChannels.push(channel);
         tile.append(video, savedFrame, dismiss, label, liveBadge, notice, retry, footer);
-        if (preview) item.stackedPreview = bindStackedCameraPreview(tile, video, savedFrame, savedFrameImage);
+        if (preview) setTilePreview(entry);
         slot.append(tile);
         grid.append(slot);
       }
@@ -1782,19 +1887,32 @@ export function createCamerasView(documentRef) {
         liveState.dataset.connected = String(playback.every(item => item.connectionState === 'playing'));
         liveState.dataset.state = allOffline ? 'error' : count === 1 && !first.streamUnavailable ? first.connectionState : 'group';
       }
-      playback.forEach(item => { item.updateHeader = updateHeader; });
+      chosen.forEach(addCameraTile);
+      placeAddButton();
 
       const actions = make('nav', 'cameras-player__actions'); actions.setAttribute('aria-label', 'Controles da câmera');
       const controlStatus = make('p', 'cameras-player__control-status'); controlStatus.setAttribute('role', 'status');
+      const actionButton = (key, glyph, label) => {
+        const button = make('button', 'cameras-player__action'); button.type = 'button'; button.dataset[key] = '';
+        const icon = make('span', 'cameras-player__action-icon', glyph); icon.setAttribute('aria-hidden', 'true');
+        const caption = make('span', 'cameras-player__action-label', label); button.append(icon, caption);
+        return button;
+      };
+      const audioButton = actionButton('cameraAudio', '◖', 'Áudio'); audioButton.setAttribute('aria-pressed', 'false');
+      function updateAudioButton() {
+        const enabled = tileItems.some(({ video }) => !video.muted);
+        audioButton.setAttribute('aria-pressed', String(enabled));
+        audioButton.querySelector('.cameras-player__action-label').textContent = enabled ? 'Som ligado' : 'Áudio';
+      }
+      audioButton.addEventListener('click', () => {
+        const muted = tileItems.some(({ video }) => !video.muted);
+        for (const { video } of tileItems) video.muted = muted;
+        updateAudioButton();
+      });
+      actions.append(audioButton);
       let drawer;
       if (chosen.length === 1) {
         const { channel } = tileItems[0]; const item = playback[0];
-        const actionButton = (key, glyph, label) => {
-          const button = make('button', 'cameras-player__action'); button.type = 'button'; button.dataset[key] = '';
-          const icon = make('span', 'cameras-player__action-icon', glyph); icon.setAttribute('aria-hidden', 'true');
-          const caption = make('span', 'cameras-player__action-label', label); button.append(icon, caption);
-          return button;
-        };
         if (move) {
           const ptzToggle = actionButton('cameraPtz', '⊙', 'PTZ'); ptzToggle.setAttribute('aria-expanded', 'false');
           const ptzPanel = make('aside', 'cameras-player__ptz'); ptzPanel.hidden = true;
@@ -1824,7 +1942,7 @@ export function createCamerasView(documentRef) {
           });
           ptzPanel.append(arrows);
           item.updatePtz = () => {
-            const supported = channels.find(entry => entry.id === channel.id)?.supportsPtz === true;
+            const supported = !preview && channels.find(entry => entry.id === channel.id)?.supportsPtz === true;
             if (supported === ptzToggle.isConnected) return;
             if (supported) {
               actions.prepend(ptzToggle);
@@ -1840,13 +1958,7 @@ export function createCamerasView(documentRef) {
             ptzToggle.setAttribute('aria-expanded', 'false');
           };
         }
-        const audioButton = actionButton('cameraAudio', '◖', 'Áudio'); audioButton.setAttribute('aria-pressed', 'false');
         item.audioButton = audioButton;
-        audioButton.addEventListener('click', () => {
-          item.video.muted = !item.video.muted;
-          audioButton.setAttribute('aria-pressed', String(!item.video.muted));
-          audioButton.querySelector('.cameras-player__action-label').textContent = item.video.muted ? 'Áudio' : 'Som ligado';
-        });
         const snapshotButton = actionButton('cameraSnapshot', '▣', 'Foto');
         snapshotButton.addEventListener('click', () => {
           if (!item.video.videoWidth || !item.video.videoHeight) { controlStatus.textContent = 'A imagem ainda está carregando.'; return; }
@@ -1862,7 +1974,7 @@ export function createCamerasView(documentRef) {
             controlStatus.textContent = 'Imagem capturada.';
           } catch { controlStatus.textContent = 'Não foi possível capturar a imagem desta transmissão.'; }
         });
-        actions.append(audioButton, snapshotButton);
+        actions.append(snapshotButton);
 
         if (listRecordings && playRecording) {
           const recordingsButton = actionButton('cameraRecordings', '▤', 'Gravações'); recordingsButton.setAttribute('aria-expanded', 'false');
@@ -1929,16 +2041,6 @@ export function createCamerasView(documentRef) {
           drawer = history;
           actions.append(recordingsButton);
         }
-      } else {
-        const audioButton = make('button', 'cameras-player__action'); audioButton.type = 'button'; audioButton.dataset.cameraAudio = '';
-        audioButton.setAttribute('aria-pressed', 'false'); audioButton.append(make('span', 'cameras-player__action-icon', '◖'), make('span', 'cameras-player__action-label', 'Áudio'));
-        audioButton.addEventListener('click', () => {
-          const muted = tileItems.some(({ video }) => !video.muted);
-          for (const { video } of tileItems) video.muted = muted;
-          audioButton.setAttribute('aria-pressed', String(!muted));
-          audioButton.querySelector('.cameras-player__action-label').textContent = muted ? 'Áudio' : 'Som ligado';
-        });
-        actions.append(audioButton);
       }
       panel.append(header);
       if (visualNotice) panel.append(visualNotice);
@@ -1948,14 +2050,7 @@ export function createCamerasView(documentRef) {
       player.append(panel); dialog.append(player);
       playback[0].updatePtz?.();
       back.focus({ preventScroll: true });
-      let startPlayback = start;
-      if (preview && prepareGrid) {
-        gridRequest = new AbortController();
-        startPlayback = prepareGrid(chosen.map(channel => channel.id), {
-          signal: gridRequest.signal, codecs: playback[0].codecs,
-        });
-      }
-      chosen.forEach((channel, index) => { void connect(playback[index], channel, null, startPlayback); });
+      connectPlayer();
     }
     closeCurrent = close;
     suspendCurrent = scheduleSuspension;

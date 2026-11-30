@@ -439,8 +439,9 @@ dialog.camera-visual-editor::backdrop { background: #101113a8; }
   font-weight: 650;
   cursor: pointer;
 }
-.camera-name-editor__actions :is([data-camera-name-cancel], [data-camera-visual-cancel], [data-camera-tag-close]) { background: #eef0f3; color: #343a40; }
+.camera-name-editor__actions :is([data-camera-name-cancel], [data-camera-visual-cancel], [data-camera-tag-close], [data-camera-player-picker-cancel]) { background: #eef0f3; color: #343a40; }
 .camera-name-editor__actions button[type="submit"] { background: #2674e8; color: #fff; }
+.camera-name-editor__actions button:disabled { opacity: .5; cursor: default; }
 [data-camera-visual-delete-form] button[type="submit"] { background: #a1261d; }
 .camera-tag-editor h2 { overflow-wrap: anywhere; }
 .camera-tag-editor__choices { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -572,6 +573,7 @@ dialog.camera-visual-editor::backdrop { background: #101113a8; }
 .cameras-player__live-state[data-mode="playback"] { color: #3378dd; }
 .cameras-player__live-state[data-mode="playback"]::before { background: #3378dd; }
 .cameras-player__stage {
+  --camera-add-size: clamp(44px, 8vw, 56px);
   position: relative;
   display: grid;
   flex: 1 1 auto;
@@ -589,6 +591,26 @@ dialog.camera-visual-editor::backdrop { background: #101113a8; }
   min-height: 0;
 }
 .cameras-player__grid { overflow: hidden; }
+.cameras-player__slot:has(> .cameras-player__add) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+  padding-inline-end: 4px;
+}
+.cameras-player__add {
+  align-self: center;
+  width: var(--camera-add-size);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid #66717d;
+  border-radius: 4px;
+  background: #20252b;
+  color: #fff;
+  font: 28px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.cameras-player__add:focus-visible { outline: 2px solid #8cc4ff; outline-offset: 1px; }
+.cameras-player__picker-note { margin: 0; color: #4b535c; font-size: 14px; }
+.cameras-player__picker-options { max-height: min(48dvh, 340px); overflow: auto; overscroll-behavior: contain; }
 .cameras-player__grid:has(> :nth-child(9)) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: none;
@@ -660,7 +682,18 @@ dialog.camera-visual-editor::backdrop { background: #101113a8; }
   display: none;
 }
 .cameras-player[data-camera-grid-view] :is(.cameras-player__label, .cameras-player__tile-live, .cameras-player__tile-footer) { display: none; }
+.cameras-player[data-camera-grid-view] :is([data-camera-snapshot], [data-camera-recordings], .cameras-player__drawer) { display: none; }
 .cameras-player__tile[data-focused="true"] { position: absolute; inset: 0; z-index: 1; }
+.cameras-player__tile[data-focused="true"]:has(+ .cameras-player__add) {
+  inset-inline-end: calc(var(--camera-add-size) + 8px);
+}
+.cameras-player__tile[data-focused="true"] + .cameras-player__add {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 4px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+}
 .cameras-player__video--focusable { touch-action: manipulation; cursor: zoom-in; }
 .cameras-player__stage[data-focused="true"] .cameras-player__video--focusable { cursor: zoom-out; }
 .cameras-player__label, .cameras-player__tile-live {

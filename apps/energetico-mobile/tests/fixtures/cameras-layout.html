@@ -75,8 +75,12 @@ createCamerasView(document).open({
   playRecording: async () => new Promise(() => {}),
 });
 await new Promise(resolve => setTimeout(resolve, 100));
+let singleAddClickable;
 if (location.search.includes('single')) {
   document.querySelector('[data-camera-open]').click();
+  const add = document.querySelector('[data-camera-player-add]');
+  const { x, y, width, height } = add.getBoundingClientRect();
+  singleAddClickable = document.elementFromPoint(x + width / 2, y + height / 2) === add;
   document.querySelector('[data-camera-recordings]').click();
 } else if (location.search.includes('visuals')) {
   document.querySelector('[data-camera-tab="visuals"]').click();
@@ -109,6 +113,7 @@ if (window.innerWidth === 320) {
 }
 const rect=node=>{const r=node.getBoundingClientRect(); return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
 const visible = node => node.getClientRects().length > 0;
+const addButton = root => root.querySelector('[data-camera-player-add]');
 const cardHeadings = () => [...document.querySelectorAll('.camera-card__heading')].map(heading => {
   const checkbox = heading.querySelector('[data-camera-select]');
   return {
@@ -244,6 +249,22 @@ const layout = {viewport:rect(dialog),
   liveStateText:player?.querySelector('.cameras-player__live-state').textContent,
   recording:document.querySelector('.cameras-player__recording') && rect(document.querySelector('.cameras-player__recording')),
   recordingTime:document.querySelector('.cameras-player__recording-times') && rect(document.querySelector('.cameras-player__recording-times'))};
+if (player) {
+  const add = addButton(player);
+  layout.add = add && rect(add);
+  layout.addClickable = singleAddClickable ?? (add && document.elementFromPoint(layout.add.left + layout.add.width / 2,
+    layout.add.top + layout.add.height / 2) === add);
+  if (location.search === '?pair') {
+    add.click();
+    const picker = player.querySelector('[data-camera-player-picker]');
+    layout.cameraPicker = {
+      bounds: rect(picker), modal: picker.matches(':modal'),
+      checkboxFocused: document.activeElement === picker.querySelector('input'),
+    };
+    picker.querySelector('[data-camera-player-picker-cancel]').click();
+    layout.cameraPicker.focusRestored = document.activeElement === add;
+  }
+}
 if (location.search === '?single') {
   const actions = () => [...dialog.querySelectorAll('.cameras-player__action-label')].map(label => label.textContent);
   layout.movableActions = actions();
@@ -270,6 +291,7 @@ if (wallMode) {
   const measurePlayer = () => ({
     stage: rect(dialog.querySelector('.cameras-player__stage')),
     videos: [...dialog.querySelectorAll('.cameras-player__tile:not([inert]):not([hidden]) video')].map(rect),
+    add: addButton(dialog) && rect(addButton(dialog)),
   });
   const doubleTap = video => { video.click(); video.click(); };
   if (stackedGridMode) {
