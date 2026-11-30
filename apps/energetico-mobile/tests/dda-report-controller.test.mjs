@@ -21,6 +21,29 @@ test('only the gallery receives the authenticated payment callback and it expire
  await h.view.emit('sign-out');await assert.rejects(gallery.confirmPayment({itemId:31,key:'a'.repeat(64)}));assert.equal(calls,1);
  assert.throws(()=>settle('56'));
 });
+test('the report and gallery share the authenticated bank scheduling operation', async t => {
+ const calls = [];
+ let gallery;
+ const h = setup(t, {
+  client: {
+   sendText: async () => ({status:'processed',messages:[]}),
+   scheduleDdaPayment: async (...args) => { calls.push(args); return {status:'available',entries:[]}; },
+  },
+  registrationGalleryFactory: async options => { gallery = options; return {open(){},close(){},destroy(){}}; },
+ });
+ await h.controller.start();
+ await h.view.emit('open-dda-report');
+ await h.view.emit('select-reply',{replyId:'action_dda_gallery',label:'GALERIA DDA'});
+ const request = h.factories[0].schedulePayment;
+ const options = {signal:new AbortController().signal};
+ const payload = {itemId:31,key:'a'.repeat(64),date:'2099-01-01'};
+ await request('quote',payload,options);
+ await gallery.schedulePayment('list',{},options);
+ assert.deepEqual(calls,[['quote',payload,options],['list',{},options]]);
+ await h.view.emit('sign-out');
+ await assert.rejects(request('quote',payload,options),/sessão.*encerrada/);
+ assert.equal(calls.length,2);
+});
 function setup(t,options={},viewOverrides={}){
  const handlers=new Map(),calls=[],opened=[],factories=[],renders=[],account={homeAccountId:'dda-test',name:'Teste'};let sequence=0;
  const store=createConversationStore({randomUUID:()=>String(++sequence)}),view={render(state){renders.push(state);},on(type,handler){handlers.set(type,handler);return()=>handlers.delete(type);},emit(type,command={}){return handlers.get(type)?.({type,...command});},focusComposer(){},destroy(){},...viewOverrides};

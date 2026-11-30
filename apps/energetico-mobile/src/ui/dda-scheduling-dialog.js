@@ -13,7 +13,7 @@ const messages = {
 const formatAmount = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const formatDay = day => day.split('-').reverse().join('/');
 
-export function createDdaSchedulingDialog({ document: doc, host, request, onResult }) {
+export function createDdaSchedulingDialog({ document: doc, host, request, onResult, onClose }) {
   let current = null;
   const make = (tag, className, text) => {
     const element = doc.createElement(tag);
@@ -41,6 +41,7 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
         : host.querySelector('[data-dda-schedule="' + entry.itemId + '"]');
       (target || host).focus({ preventScroll: true });
     }
+    onClose?.();
   }
 
   function show({ itemId, key, existing }, trigger) {

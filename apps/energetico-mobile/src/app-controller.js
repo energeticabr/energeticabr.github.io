@@ -10463,9 +10463,8 @@ export function createAppController({
             ...(!isDdaReport && sourceKind === 'dda' ? {
               refreshBank: options => refreshDdaBank(client, { ...options, assertSession }),
             } : {}),
-            ...(sourceKind === 'dda' ? { syncMonitor: ensureFinancialSync('dda') } : {}),
-            ...(!isDdaReport && sourceKind === 'dda' ? {
-              confirmPayment: async options => { assertSession(); const receipt = await client.confirmDdaPayment(options); assertSession(); return receipt; },
+            ...(sourceKind === 'dda' ? {
+              syncMonitor: ensureFinancialSync('dda'),
               ...(typeof client.scheduleDdaPayment === 'function' ? {
                 schedulePayment: async (operation, payload, options) => {
                   assertSession();
@@ -10474,6 +10473,9 @@ export function createAppController({
                   return result;
                 },
               } : {}),
+            } : {}),
+            ...(!isDdaReport && sourceKind === 'dda' ? {
+              confirmPayment: async options => { assertSession(); const receipt = await client.confirmDdaPayment(options); assertSession(); return receipt; },
               onStartLaunch: ddaPaymentLaunchHandler(data, assertSession),
               onStartProvision: ddaPaymentLaunchHandler(data, assertSession, {
                 flowId: 'payment', replyId: 'action_payment', text: 'CRIAR UMA PROVISÃO DE PAGAMENTO',

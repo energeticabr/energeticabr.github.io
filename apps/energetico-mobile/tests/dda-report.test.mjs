@@ -98,6 +98,68 @@ test('DDA source rejects malformed pages before the gallery can discard invalid 
  }
 });
 function setup(data,options={}){const dom=new JSDOM('<body><main id="app"><button id="home">DDA</button></main></body>',{url:'https://example.test'});dom.window.document.querySelector('button').focus();const view=createDdaReportView({document:dom.window.document,data,now,...options});return {dom,view,doc:dom.window.document};}
+test('the DDA report opens bank scheduling for eligible rows and tracks the result in place', async () => {
+ const key = 'a'.repeat(64), barcode = '1'.repeat(44);
+ const bill = (id, fields = {}) => ({...row(id),fields:{...row(id).fields,CHAVE_DDA:key,CODIGO_BARRAS:barcode,...fields}});
+ const source = [bill(1),bill(2,{BLOQUEADO:true}),bill(3,{STATUS_DDA:'Agendado'}),
+  bill(4,{PGTO_CONFIRMADO:true}),bill(5,{DDA_RECUSADO:true}),bill(6,{CODIGO_BARRAS:''}),
+  bill(7,{DDA_CICLO_AGENDAMENTO:'AGENDADO'})];
+ const calls = [];
+ const {dom,view,doc} = setup({loadSnapshot:async () => ({rows:source})},{
+  schedulePayment:async (action,payload,{signal}) => {
+   assert.equal(signal.aborted,false);
+   calls.push([action,payload]);
+   if(action==='list')return {status:'available',entries:[]};
+   if(action==='quote')return {status:'quoted',beneficiary:'Fornecedor de teste',amountCents:1234,
+    date:payload.date,canConfirm:true,quoteId:'b'.repeat(32)};
+   return {status:action==='confirm'?'approval':'scheduled',itemId:1,key,date:'2099-01-02'};
+  },
+ });
+ const action = () => doc.querySelector('[data-dda-schedule="1"]');
+ const dialog = () => doc.querySelector('[data-dda-schedule-dialog]');
+ const click = label => [...dialog().querySelectorAll('button')].find(control=>control.textContent===label).click();
+ try {
+  await view.open(); await settle();
+  assert.deepEqual([...doc.querySelectorAll('[data-dda-schedule]')].map(btn=>btn.dataset.ddaSchedule),['1']);
+  assert.equal(action().textContent,'AGENDAR');
+  assert.equal(action().closest('td').classList.contains('ddr-status'),true);
+  const restorePrint = await view.preparePrint();
+  assert.equal(action(),null);
+  restorePrint();
+  action().click();
+  const input = dialog().querySelector('input[type="date"]');
+  assert.equal(doc.activeElement,input);
+  assert.equal(doc.querySelector('.ddr-dialog').inert,true);
+  input.value='2099-01-02'; click('Conferir boleto'); await settle();
+  assert.match(dialog().querySelector('.dda-payment-summary').textContent,/Fornecedor de teste[\s\S]*12,34[\s\S]*02\/01\/2099/);
+  assert.deepEqual(calls,[['list',{}],['quote',{itemId:1,key,date:'2099-01-02'}]]);
+  click('Confirmar agendamento'); await settle();
+  assert.match(dialog().querySelector('[role="status"]').textContent,/aguarda assinatura/);
+  click('Voltar'); await settle();
+  assert.equal(dialog(),null);
+  assert.equal(view.element.hidden,false);
+  assert.equal(action().textContent,'ACOMPANHAR');
+  assert.equal(doc.activeElement,action());
+  action().click(); click('Consultar situação'); await settle();
+  assert.match(dialog().querySelector('[role="status"]').textContent,/Agendamento confirmado/);
+  assert.deepEqual(calls.slice(-2),[['confirm',{quoteId:'b'.repeat(32)}],['status',{itemId:1,key}]]);
+ } finally { view.destroy(); dom.window.close(); }
+});
+
+test('a denied scheduling list keeps the DDA report readable without payment controls', async () => {
+ const bill = row(1);
+ Object.assign(bill.fields,{CHAVE_DDA:'a'.repeat(64),CODIGO_BARRAS:'1'.repeat(44)});
+ let listReads = 0;
+ const {dom,view,doc} = setup({loadSnapshot:async () => ({rows:[bill]})},{
+  schedulePayment:async () => { listReads++; throw new Error('Operador sem acesso'); },
+ });
+ try {
+  await view.open(); await settle();
+  assert.equal(listReads,1);
+  assert.ok(doc.querySelector('[data-dda-id="1"]'));
+  assert.equal(doc.querySelector('[data-dda-schedule]'),null);
+ } finally { view.destroy(); dom.window.close(); }
+});
 test('a refusal takes precedence over all bank and payment states and stays out of Todas',()=>{
  const source=['Em aberto','Agendado','Pago','Baixado'].map((status,index)=>{
   const item=row(index+1,status,'2026-10-27');

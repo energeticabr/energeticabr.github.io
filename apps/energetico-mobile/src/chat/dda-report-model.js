@@ -4,7 +4,7 @@ import {REGISTRATION_GALLERY_MODELS,registrationRawField,registrationDateKey,reg
 import {ddaTodayKey} from '../ui/dda-card.js';
 import {ddaPaidManually} from './dda-payment-confirmation.js';
 import {resolveDdaPaymentLine} from './dda-payment-line.js';
-import {DDA_ORDER_FIELD,DDA_PRIORITY_FIELD,DDA_REFUSED_STATUS,DDA_UNLINKED_REVIEW_FIELD,ddaBankSchedule,isDdaOpenStatus,normalizeDdaStatus} from './dda-bank-status.js';
+import {DDA_ORDER_FIELD,DDA_PRIORITY_FIELD,DDA_REFUSED_FIELD,DDA_REFUSED_STATUS,DDA_UNLINKED_REVIEW_FIELD,ddaBankSchedule,isDdaOpenStatus,normalizeDdaStatus} from './dda-bank-status.js';
 const Money=Decimal.clone({precision:40});
 export {ddaSearchKey} from './dda-bank-status.js';
 const text=value=>typeof value==='string'||typeof value==='number'?String(value).trim():'';
@@ -63,6 +63,10 @@ export function normalizeDdaReportRows(snapshot){
   const audited=paidManually&&text(value('PGTO_CONFIRMADO_POR'))&&Number.isFinite(auditTime(confirmedAt));
   const paidBySchedule=scheduleLifecycle==='PAGO_AGENDADO'||Boolean(audited&&ddaWasScheduledAt({scheduledAt},confirmedAt));
   const status=normalizeDdaStatus(value('SITUACAO'));
+  const bankStatus=text(value('STATUS_DDA'));
+  const canSchedule=status==='Em aberto'&&(!bankStatus||normalizeDdaStatus(bankStatus)==='Em aberto')
+   &&!['AGENDADO','PAGO_AGENDADO'].includes(scheduleLifecycle)&&/^\d{44}$/.test(text(value('CODIGO_BARRAS')))
+   &&!['BLOQUEADO',DDA_REFUSED_FIELD,'PGTO_CONFIRMADO'].some(field=>/^(sim|s|1|true)$/i.test(String(value(field)??'').trim()));
   const priorityDate=registrationDateKey(value(DDA_PRIORITY_FIELD));
   const created=value('Created')??value('Criado')??row.createdDateTime;
   const requiresSettledLink=auditTime(created)>=DDA_SETTLED_LINK_START;
@@ -70,7 +74,7 @@ export function normalizeDdaReportRows(snapshot){
   const linkSnapshot=Object.freeze({
    provisionId:text(value('DESCRITIVOPROVIS_x00c3_O')),orderId:text(value(DDA_ORDER_FIELD)),
   });
-  return {id,paymentLine,key:text(value('CHAVE_DDA')),paidManually,confirmedAt,paidBySchedule,scheduledAt,supplier:text(value('FORNECEDOR'))||'Fornecedor não informado',supplierCnpj:supplierCnpj(value('CNPJ_FORNECEDOR')),due:registrationDateKey(value('VENCIMENTO')),priorityDate,issued:registrationDateKey(value('EMISSAO')),amount,status:paidBySchedule&&status!==DDA_REFUSED_STATUS?'Pago':status,schedule,document:text(value('DOCUMENTO')),bank:text(value('BANCO')),payer:text(value('PAGADOR')),checkedAt,provisionId:linkId(linkSnapshot.provisionId),orderId:linkId(linkSnapshot.orderId),linkSnapshot,linkReviewed:value(DDA_UNLINKED_REVIEW_FIELD)===true,requiresSettledLink};
+  return {id,paymentLine,key:text(value('CHAVE_DDA')),canSchedule,paidManually,confirmedAt,paidBySchedule,scheduledAt,supplier:text(value('FORNECEDOR'))||'Fornecedor não informado',supplierCnpj:supplierCnpj(value('CNPJ_FORNECEDOR')),due:registrationDateKey(value('VENCIMENTO')),priorityDate,issued:registrationDateKey(value('EMISSAO')),amount,status:paidBySchedule&&status!==DDA_REFUSED_STATUS?'Pago':status,schedule,document:text(value('DOCUMENTO')),bank:text(value('BANCO')),payer:text(value('PAGADOR')),checkedAt,provisionId:linkId(linkSnapshot.provisionId),orderId:linkId(linkSnapshot.orderId),linkSnapshot,linkReviewed:value(DDA_UNLINKED_REVIEW_FIELD)===true,requiresSettledLink};
  });
  const counts=new Map();
  for(const row of normalized)if(row.supplierCnpj)counts.set(row.supplierCnpj,(counts.get(row.supplierCnpj)||0)+1);
