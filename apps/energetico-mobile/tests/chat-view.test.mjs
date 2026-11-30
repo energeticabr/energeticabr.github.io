@@ -346,7 +346,7 @@ for (const [variant, field, separator] of [
   ['parágrafos separados', 'question', '\n\n'], ['mesma linha', 'question', ' '],
   ['quebra CRLF', 'question', '\r\n'], ['prompt restaurado', 'prompt', '\n'], ['text restaurado', 'text', '\n'],
 ]) {
-  test(`retorno ao início com aviso restaura os mascotes e preserva bandeja (${variant})`, t => {
+  test(`retorno ao início mostra só a pergunta e preserva mascotes e bandeja (${variant})`, t => {
     const dom = new JSDOM('<main id="app"></main>'), root = dom.window.document.querySelector('#app');
     const view = createChatView(root);
     t.after(() => { view.destroy(); dom.window.close(); });
@@ -363,8 +363,7 @@ for (const [variant, field, separator] of [
     for (let render = 0; render < 2; render++) {
       const article = root.querySelector('.chat-message--assistant');
       assert.deepEqual([...article.querySelectorAll('button[data-action^="open-"]')].map(button => button.dataset.action), returnedHomeActions);
-      assert.match(article.querySelector('.chat-choice-card > p')?.textContent || '', /OS DADOS DO FLUXO FORAM ELIMINADOS/);
-      assert.match(article.textContent, /OS ANEXOS FORAM TRANSFERIDOS/);
+      assert.equal(article.querySelector('.chat-choice-card > p')?.textContent, returnedHomeQuestion);
       assert.match(root.querySelector('.chat-attachments').textContent, /Documento transferido\.pdf/);
       assert.ok([...article.querySelectorAll('button[data-action^="open-"]')].every(button => !button.disabled && button.closest('.chat-bubble') === null));
       article.querySelector('[data-action="open-payment-ledger"] img').click();
@@ -372,6 +371,8 @@ for (const [variant, field, separator] of [
     }
     assert.deepEqual(opened, ['payments', 'payments'], 'um evento por clique, mesmo após re-renderizar');
     assert.deepEqual(selected, [], 'abrir relatório não responde a uma opção do fluxo');
+    root.querySelector('[data-reply-id="group_supplies"]').click();
+    assert.deepEqual(selected, ['group_supplies']);
   });
 }
 

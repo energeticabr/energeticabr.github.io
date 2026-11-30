@@ -24,7 +24,7 @@ export function dismissGalleryOverlay(host) {
 }
 
 /** Shared actions for gallery records; persistence remains owned by the gallery data layer. */
-export function createGalleryRecordActions({ document, host, loadEditor, saveEditor, deleteItem, onChanged, onError, onEdit, renderEditorExtra, getReceiptAttachments, readReceiptAttachment,
+export function createGalleryRecordActions({ document, host, loadEditor, saveEditor, deleteItem, descriptionDeletion, onChanged, onError, onEdit, renderEditorExtra, getReceiptAttachments, readReceiptAttachment,
   galleryTitle, getDeletionSummary = row => galleryDeletionFields(row.fields || row),
   actions = ["edit", "delete"], deleteConfirmedVersion = false } = {}) {
   if (!document?.createElement) throw new TypeError("As ações do registro requerem um documento.");
@@ -161,7 +161,7 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
     const overlay = element("div", "gallery-record-overlay");
     const dialog = element("section", `gallery-record-dialog gallery-record-dialog--${operation}`);
     const heading = element("h2", "gallery-record-dialog-title", operation === "delete"
-      ? `Tem certeza que deseja deletar o item de ID ${row.id}?`
+      ? (descriptionDeletion ? `Excluir descritivo de provisão de ID ${row.id}` : `Tem certeza que deseja deletar o item de ID ${row.id}?`)
       : `Editar item de ID ${row.id}`);
     heading.id = `gallery-record-dialog-title-${++dialogSequence}`;
     dialog.setAttribute("role", "dialog");
@@ -317,6 +317,7 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
     if (disposed || mutationPending || deletedIds.has(String(row.id))) return;
     const state = openDialog(row, "delete", trigger);
     state.deletionSummary = getDeletionSummary(row).map(({ label, value }) => ({ label: String(label ?? ''), value: String(value ?? '') }));
+    if (descriptionDeletion) { showDescriptionDeletion(state); return; }
     const actions = element("div", "gallery-record-dialog-buttons");
     const yes = button("Sim", "data-gallery-confirm", "yes", () => {
       void mutate(state, () => {
@@ -329,6 +330,97 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
     actions.append(yes, no);
     state.body.append(actions);
     no.focus();
+  }
+
+  function showDescriptionDeletion(state) {
+    let context;
+    const status = element('p');
+    status.setAttribute('role', 'status');
+    const details = element('div');
+    const actions = element('div', 'gallery-record-dialog-buttons');
+    const cancel = button('Cancelar', 'data-gallery-confirm', 'no', () => {
+      if (active(state) && !state.busy) close();
+    });
+    const confirm = button('Excluir', 'data-gallery-confirm', 'yes', () => { void remove(); });
+    confirm.classList.add('gallery-record-dialog-button--danger');
+    const refresh = button('Atualizar confirmação', 'data-gallery-delete-refresh-preview', '', () => { void preview(); });
+    actions.append(confirm, refresh, cancel);
+    state.body.append(status, details, actions);
+
+    async function preview() {
+      if (!active(state) || state.busy || refresh.disabled) return;
+      confirm.disabled = true;
+      confirm.hidden = true;
+      refresh.disabled = true;
+      refresh.hidden = true;
+      state.error.hidden = true;
+      state.dialog.setAttribute('aria-busy', 'true');
+      cancel.focus();
+      status.hidden = false;
+      status.textContent = 'Consultando provisões vinculadas…';
+      details.replaceChildren();
+      try {
+        const result = await descriptionDeletion.preview(state.row.id);
+        if (!active(state)) return;
+        if (String(result?.id) !== String(state.row.id) || !Array.isArray(result.children)) {
+          throw new Error('Não foi possível conferir o descritivo e suas provisões vinculadas.');
+        }
+        if (result.supplier) details.append(element('strong', '', result.supplier));
+        status.textContent = result.children.length
+          ? 'O descritivo e as provisões vinculadas abaixo serão excluídos.'
+          : 'O descritivo será excluído. Nenhuma provisão vinculada foi encontrada.';
+        if (result.children.length) {
+          const items = element('ul');
+          for (const child of result.children) {
+            const description = [`ID ${child.id}`, child.supplier, child.product, child.status].filter(Boolean).join(' · ');
+            items.append(element('li', '', description));
+          }
+          details.append(items);
+        }
+        context = result;
+        confirm.hidden = false;
+        confirm.disabled = false;
+      } catch (error) {
+        if (!active(state)) return;
+        status.hidden = true;
+        details.replaceChildren();
+        refresh.hidden = false;
+        showError(state, error);
+      } finally {
+        if (active(state)) {
+          refresh.disabled = false;
+          state.dialog.setAttribute('aria-busy', 'false');
+        }
+      }
+    }
+
+    async function remove() {
+      if (!context) return;
+      await mutate(state, async () => {
+        try {
+          const result = await descriptionDeletion.remove(context, { confirm: true });
+          if (result?.deleted !== true || String(result.id) !== String(state.row.id) || !Array.isArray(result.deletedChildIds)) {
+            throw new Error('Não foi possível confirmar a exclusão completa. Atualize a confirmação.');
+          }
+          state.deletionSummary = [
+            { label: 'Fornecedor', value: context.supplier },
+            { label: 'Provisões vinculadas excluídas', value: result.deletedChildIds.join(', ') || 'Nenhuma' },
+          ];
+          return result;
+        } catch (error) {
+          if (error?.code !== 'PROVISION_DESCRIPTION_DELETE_INCOMPLETE' || error.requiresPreview || error.retryable === false) context = null;
+          throw error;
+        }
+      });
+      if (active(state) && !context) {
+        confirm.disabled = true;
+        confirm.hidden = true;
+        refresh.hidden = false;
+        refresh.focus();
+      }
+    }
+
+    void preview();
   }
 
   function editorRetry(state, options) {
@@ -494,7 +586,7 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", action === "edit" ? "M4 16.5V20h3.5L19 8.5 15.5 5 4 16.5ZM14 6.5l3.5 3.5M17 3.5l3.5 3.5" : "m6 6 12 12M18 6 6 18");
+    path.setAttribute("d", action === "trash" ? "M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6m4-6v6" : "m6 6 12 12M18 6 6 18");
     path.setAttribute("fill", "none");
     path.setAttribute("stroke", "currentColor");
     path.setAttribute("stroke-width", "2.5");
@@ -528,11 +620,16 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
           else openDelete(row, control);
         });
         control.className = `gallery-record-action gallery-record-action--${action}`;
-        control.setAttribute("aria-label", `${action === "edit" ? "Editar" : "Deletar"} item de ID ${row.id}`);
+        const label = action === 'edit' ? 'Editar item' : descriptionDeletion ? 'Excluir descritivo de provisão' : 'Deletar item';
+        control.setAttribute("aria-label", `${label} de ID ${row.id}`);
+        if (descriptionDeletion && action === 'delete') {
+          control.title = label;
+          control.setAttribute('aria-haspopup', 'dialog');
+        }
         control.dataset.recordId = String(row.id);
         control.disabled = disposed || mutationPending || deletedIds.has(String(row.id));
         if (action === "edit") control.textContent = "✏️";
-        else control.append(icon(action));
+        else control.append(icon(descriptionDeletion ? 'trash' : action));
         recordButtons.add(control);
         wrapper.append(control);
       }
