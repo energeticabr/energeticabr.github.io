@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { createRegistrationGallery } from '../src/ui/registration-gallery-view.js';
+import { createDdaReportView } from '../src/ui/dda-report-view.js';
 
 const key = 'a'.repeat(64);
 const date = '2090-08-15';
@@ -23,6 +24,50 @@ async function gallery(t, schedulePayment) {
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
+
+for (const surface of ['gallery', 'report']) {
+  test(`the DDA ${surface} suggests the due date or the following Monday when eligible`, async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-30T00:30:00Z') });
+    const dates = [
+      ['2026-12-02T00:00:00Z', '2026-12-02'],
+      ['28/11/2026', '2026-11-30'],
+      ['2026-12-06', '2026-12-07'],
+      ['2028-12-30', '2029-01-01'],
+      ['2026-11-27', ''],
+      ['2026-11-30', '2026-11-30'],
+      ['2026-11-31', ''],
+      ['', ''],
+    ];
+    const dom = new JSDOM('<body></body>');
+    const doc = dom.window.document;
+    const options = {
+      document: doc,
+      data: { loadSnapshot: async () => ({
+        rows: dates.map(([due], index) => ({
+          id: String(index + 1),
+          fields: { ...rows[0].fields, VENCIMENTO: due },
+        })),
+      }) },
+      schedulePayment: async () => ({ status: 'available', entries: [] }),
+    };
+    const view = surface === 'gallery'
+      ? createRegistrationGallery({ ...options, kind: 'dda' })
+      : createDdaReportView(options);
+    t.after(() => { view.destroy(); dom.window.close(); });
+    await view.open();
+    await flush();
+
+    for (const [index, [due, expected]] of dates.entries()) {
+      doc.querySelector(`[data-dda-schedule="${index + 1}"]`).click();
+      const dialog = doc.querySelector('[data-dda-schedule-dialog]');
+      const input = dialog.querySelector('input[type=date]');
+      assert.equal(input.min, '2026-11-30');
+      assert.equal(input.value, expected, due || 'missing due date');
+      assert.equal(input.checkValidity(), Boolean(expected));
+      dialog.querySelector('button').click();
+    }
+  });
+}
 
 test('AGENDAR asks for a date, reviews the bank quote and shows the scheduled day only after confirmation', async t => {
   const calls = [];

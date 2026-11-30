@@ -435,7 +435,8 @@ export function createRegistrationGallery({ document: doc = globalThis.document,
     return { scheduleEntry: entry, onSchedule: canFollow || canSchedule ? trigger => {
       if (destroyed || root.hidden || bankController || provisionController || paymentConfirmation?.isOpen
         || root.getAttribute('aria-busy') === 'true') return;
-      scheduleDialog.show({ itemId, key, existing: canFollow ? entry : null }, trigger);
+      const due = registrationDateKey(registrationRawField(row.fields, 'VENCIMENTO', model));
+      scheduleDialog.show({ itemId, key, due, existing: canFollow ? entry : null }, trigger);
     } : undefined };
   }
   const bankReceipt = kind === 'dda' ? createDdaSyncReceipt({ document: doc, host: root,
