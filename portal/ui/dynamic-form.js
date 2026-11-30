@@ -1,5 +1,6 @@
 import { escapeHtml } from "../core/utils.js";
 import { getProvisaoPaymentStageDefaults, PROVISAO_PAYMENT_STAGE_LABELS } from "../forms/provisao-payment-stage.js?v=20260906-f3-stage-v1";
+import { provisionDateKey } from "../forms/provision-parent-due.js";
 import { deriveF18ImobilizadoDefaults, getF18NextMonthDepreciationDate } from "../forms/imobilizados-powerapps-rules.js?v=20260906-f18-f20-rules-v1";
 import { mapSharePointColumns, validateFormValues } from "../data/column-mapper.js";
 import { createSearchableSelect } from "../forms/searchable-select.js?v=20260906-suprimentos-parity-v1";
@@ -706,6 +707,18 @@ export function formMarkup({ entity, columns = [], mode = "create", values = {},
   const displayValues = retryState?.displayValues && typeof retryState.displayValues === "object"
     ? { ...resolvedValues, ...retryState.displayValues }
     : resolvedValues;
+  const formControls = visibleColumns.map(column => {
+    if (column.control === "lookup" || column.control === "person") {
+      return relationshipControlMarkup(column, displayValues, submitting, relationshipLabels, column.readOnly === true);
+    }
+    const control = controlMarkup(column, displayValues[column.name], submitting,
+      Boolean(retryState?.displayValues && Object.hasOwn(retryState.displayValues, column.name)));
+    if (entity?.id === "provisoes-de-pagamento" && mode === "create" && column.name === "FORMAPGTO") {
+      const hasPaymentDate = provisionDateKey(displayValues.DATAPGTOEFETUADO);
+      return `<div data-provisao-payment-method${hasPaymentDate ? "" : " hidden"}>${control}</div>`;
+    }
+    return control;
+  }).join("");
   const action = mode === 'edit' ? 'SUBMETER' : submitLabel || 'Salvar registro';
   const formHeading = mode === "create" && entity?.id === "notas-pendentes"
     ? "Novo Pedido Form42_7"
@@ -742,14 +755,7 @@ export function formMarkup({ entity, columns = [], mode = "create", values = {},
     <div class="dynamic-form-heading"><div><p class="page-eyebrow">${mode === "edit" ? "Editar registro" : "Novo registro"}</p><h2>${escapeHtml(formHeading)}</h2></div>${mode === 'edit' ? '' : `<button class="button-secondary" type="button" data-form-cancel${submitting ? " disabled" : ""}>Cancelar</button>`}</div>
     <p class="dynamic-form-errors" data-form-errors role="alert"${error ? "" : " hidden"}>${escapeHtml(error)}</p>
     ${conflictMarkup(conflict, visibleColumns, submitting)}
-    <div class="dynamic-form-grid">${provisaoPaymentStageMarkup(entity, mode, submitting)}${visibleColumns.map(column => column.control === "lookup" || column.control === "person"
-      ? relationshipControlMarkup(column, displayValues, submitting, relationshipLabels, column.readOnly === true)
-      : controlMarkup(
-        column,
-        displayValues[column.name],
-        submitting,
-        Boolean(retryState?.displayValues && Object.hasOwn(retryState.displayValues, column.name)),
-      )).join("") || '<p class="entity-empty">Não há campos editáveis nesta lista.</p>'}</div>
+    <div class="dynamic-form-grid">${provisaoPaymentStageMarkup(entity, mode, submitting)}${formControls || '<p class="entity-empty">Não há campos editáveis nesta lista.</p>'}</div>
     ${formAttachmentFieldMarkup({ ...attachments, disabled: submitting })}
     <div class="dynamic-form-actions">${mode === 'edit' ? `<button class="button-secondary" type="button" data-form-cancel${submitting ? " disabled" : ""}>CANCELAR</button>` : ''}<button class="button-primary" type="submit" data-form-save${submitting ? " disabled" : ""}>${submitting ? "Salvando..." : action}</button>${mode === 'edit' ? '' : `<button class="button-secondary form-clear-button" type="reset" data-form-clear${submitting ? " disabled" : ""}>Limpar formulário</button>`}</div>
   </form>`;
@@ -1691,13 +1697,27 @@ function localIsoDate(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-function bindProvisaoPaymentStage(form, options = {}) {
+function bindProvisaoPaymentStage(form, options, choiceBindings) {
   const select = form?.querySelector?.("[data-provisao-payment-stage]");
   if (!select || options.mode === "edit") return Object.freeze({ cleanup() {} });
   const controls = Object.fromEntries(["DATA", "DATAPREVISTOPGTO", "DATAPGTOEFETUADO"].map(name => [
     name,
     form.elements?.namedItem?.(name) || null,
   ]));
+  const paymentDate = controls.DATAPGTOEFETUADO;
+  const paymentField = form.querySelector("[data-provisao-payment-method]");
+  const paymentControl = form.elements?.namedItem?.("FORMAPGTO");
+  const syncPaymentField = () => {
+    if (!paymentField || !paymentControl) return;
+    const paid = Boolean(provisionDateKey(paymentDate?.value));
+    paymentField.hidden = !paid;
+    if (!paid) {
+      choiceBindings.setValue("FORMAPGTO", "");
+      paymentControl.value = "";
+    }
+  };
+  paymentDate?.addEventListener("input", syncPaymentField);
+  paymentDate?.addEventListener("change", syncPaymentField);
   let previousAutomaticValues = null;
   const apply = () => {
     const today = localIsoDate();
@@ -1716,6 +1736,7 @@ function bindProvisaoPaymentStage(form, options = {}) {
     previousAutomaticValues = Object.freeze(Object.fromEntries(
       Object.entries(defaults).map(([name, value]) => [name, value ?? ""]),
     ));
+    syncPaymentField();
   };
   const mount = form.querySelector('[data-provisao-payment-stage-root]');
   let syncing = false;
@@ -1758,6 +1779,8 @@ function bindProvisaoPaymentStage(form, options = {}) {
     return Object.freeze({ cleanup() {
       disposed = true;
       form.removeEventListener('reset', reset);
+      paymentDate?.removeEventListener("input", syncPaymentField);
+      paymentDate?.removeEventListener("change", syncPaymentField);
       observer?.disconnect(); picker?.destroy(); field?.removeAttribute('data-combobox-field');
       select.removeEventListener?.("change", change);
     } });
@@ -1852,7 +1875,7 @@ export function renderDynamicForm(root, options = {}) {
   const choiceBindings = bindChoiceSelectors(form, descriptors, options);
   const relationshipBindings = bindRelationshipSelectors(form, descriptors, options);
   const attachmentBindings = bindFormAttachments(root, options.attachments);
-  const provisaoPaymentStageBinding = bindProvisaoPaymentStage(form, options);
+  const provisaoPaymentStageBinding = bindProvisaoPaymentStage(form, options, choiceBindings);
   const recurringExpenseBinding = bindRecurringExpenseRules(form, options);
   const imobilizadoDefaultsBinding = bindImobilizadoPowerAppsDefaults(form, options, choiceBindings);
   const editBaseline = options.editBaseline ?? options.values ?? {};
