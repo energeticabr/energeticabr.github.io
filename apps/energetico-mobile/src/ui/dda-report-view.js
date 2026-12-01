@@ -100,7 +100,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   const payments=scheduled.map(row=>{const entry=scheduleFor(row);return {amount:row.amount,date:entry?.status==='scheduled'&&entry.date>=today?entry.date:null};});
   const day=scheduleDialog&&!schedulingAllowed?undefined:forecastScheduledBalance(currentBalance?.balanceCents,payments);
   const count=day?Math.max(0,-daysSince(day,today)):0;
-  value.textContent=day?date(day)+' ('+count+' '+(count===1?'dia':'dias')+')':day===null?'Saldo suficiente':'Não disponível';
+  value.textContent=day?date(day)+' ('+count+')':day===null?'Saldo suficiente':'Não disponível';
  }
  function populate(){
   const result=buildDdaReport(displayRows(),{},now());
@@ -380,7 +380,9 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    forecast.append(make('span','','Saldo insuficiente em'),make('strong','','Não disponível'));summary.append(forecast);updateForecast();
   }
   const scheduledCount=result.rows.filter(row=>isScheduled(row,scheduleFor(row))).length;
-  for(const [label,value,hint] of [['DDAs encontrados / agendados',result.rows.length+' / '+scheduledCount,'Total encontrado / quantidade com pagamento agendado, conforme os filtros.'],['Valor nominal total',money(result.total)],['Vencidos no filtro',result.overdue],['Vencem hoje',result.today],['Qtd DDA vencendo em 1d / 4d',result.dueWithin1Day+' / '+result.dueWithin4Days,'De hoje até cada prazo, inclusive, conforme os filtros.'],['Qtd DDA vencendo em 7d',result.dueWithin7Days,'De hoje até daqui a 7 dias, inclusive, conforme os filtros.'],['Valor DDA vencendo em 7d',money(result.totalDueWithin7Days),'De hoje até daqui a 7 dias, inclusive, conforme os filtros.'],['Valor DDA vencendo hoje',money(result.totalDueToday),'Vencimento hoje, conforme os filtros.']]){const metric=make('div','ddr-metric');if(hint)metric.title=hint;metric.append(make('span','',label),make('strong','',value));summary.append(metric);}
+  const counts=make('div','ddr-metric');counts.title='Quantidade com pagamento agendado / total encontrado, conforme os filtros.';
+  const countsValue=make('strong','ddr-counts');const scheduledValue=make('span','',String(scheduledCount));scheduledValue.dataset.ddaScheduledCount='';const totalValue=make('span','',String(result.rows.length));totalValue.dataset.ddaTotalCount='';countsValue.append(scheduledValue,doc.createTextNode(' / '),totalValue);counts.append(make('span','','DDAs agendados / totais'),countsValue);summary.append(counts);
+  for(const [label,value,hint] of [['Valor nominal total',money(result.total)],['Qtd DDA vencendo hoje / valor',result.today+' / '+money(result.totalDueToday),'Vencimento hoje, conforme os filtros.'],['Qtd DDA vencendo em 7d',result.dueWithin7Days,'De hoje até daqui a 7 dias, inclusive, conforme os filtros.'],['Valor DDA vencendo em 7d',money(result.totalDueWithin7Days),'De hoje até daqui a 7 dias, inclusive, conforme os filtros.']]){const metric=make('div','ddr-metric');if(hint)metric.title=hint;metric.append(make('span','',label),make('strong','',value));summary.append(metric);}
   summary.append(lastUpdate.element,refreshStatus.element);content.append(summary);
   content.append(make('p','ddr-source','Situação bancária, pagamento confirmado ou recusa registrada pelo usuário. Ordenação pela data de priorização, quando indicada, ou pelo vencimento.'));
   if(result.visibleOutsideStatus)content.append(make('p','ddr-source',`${result.visibleOutsideStatus} DDA(s) em acompanhamento ficam fora dos totais da situação selecionada.`));

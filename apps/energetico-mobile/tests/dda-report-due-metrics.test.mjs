@@ -17,10 +17,13 @@ test('the found DDAs card counts scheduled rows within the active filters',async
  const view=createDdaReportView({document:doc,now,data:{loadSnapshot:async()=>({rows:bankRows})},schedulePayment:async()=>({status:'available',entries:[{itemId:2,key:bankRows[1].fields.CHAVE_DDA,status:'scheduled',date:'2026-11-08'}]})});
  t.after(()=>{view.destroy();dom.window.close();});
  await view.open();await new Promise(resolve=>setImmediate(resolve));
- const card=()=>[...doc.querySelectorAll('.ddr-metric')].find(n=>n.querySelector('span')?.textContent==='DDAs encontrados / agendados');
- assert.equal(card().querySelector('strong').textContent,'3 / 2');
+ const card=()=>[...doc.querySelectorAll('.ddr-metric')].find(n=>n.querySelector('span')?.textContent==='DDAs agendados / totais');
+ assert.equal(card().querySelector('strong').textContent,'2 / 3');
+ assert.equal(card().querySelector('[data-dda-scheduled-count]').textContent,'2');
+ assert.equal(card().querySelector('[data-dda-total-count]').textContent,'3');
+ assert.equal([...doc.querySelectorAll('.ddr-metric')].some(n=>/Vencidos no filtro|vencendo em 1d|^Vencem hoje$|^Valor DDA vencendo hoje$/.test(n.querySelector('span')?.textContent)),false);
  const bank=doc.querySelector('[name=bank]');bank.value='Banco A';bank.dispatchEvent(new dom.window.Event('change'));
- assert.equal(card().querySelector('strong').textContent,'2 / 1');
+ assert.equal(card().querySelector('strong').textContent,'1 / 2');
  const search=doc.querySelector('[name=search]');search.value='inexistente';search.dispatchEvent(new dom.window.Event('input'));
  assert.equal(card().querySelector('strong').textContent,'0 / 0');
 });
@@ -48,9 +51,9 @@ test('forecast updates after balance and schedules load and ignores report filte
  t.after(()=>{view.destroy();dom.window.close();});
  await view.open();await new Promise(resolve=>setImmediate(resolve));
  const forecast=()=>doc.querySelector('[data-dda-balance-forecast] strong').textContent;
- assert.equal(forecast(),'08/11/2026 (3 dias)');
+ assert.equal(forecast(),'08/11/2026 (3)');
  const search=doc.querySelector('[name=search]');search.value='inexistente';search.dispatchEvent(new dom.window.Event('input'));
- assert.equal(forecast(),'08/11/2026 (3 dias)');
+ assert.equal(forecast(),'08/11/2026 (3)');
 });
 
 test('due metrics include today and day seven, exclude overdue and day eight, and sum cents exactly in Sao Paulo',()=>{
@@ -84,7 +87,7 @@ test('visible and printed metrics include all filtered pages and recalculate wit
  const check=(count,week,today)=>{
   assert.equal(metrics()['Qtd DDA vencendo em 7d'],count);
   assert.equal(metrics()['Valor DDA vencendo em 7d'],week);
-  assert.equal(metrics()['Valor DDA vencendo hoje'],today);
+  assert.equal(metrics()['Qtd DDA vencendo hoje / valor'].split(' / ')[1],today);
  };
  const filter=(name,value)=>{const control=doc.querySelector(`[name="${name}"]`);control.value=value;control.dispatchEvent(new dom.window.Event(name==='search'?'input':'change'));};
  try{
