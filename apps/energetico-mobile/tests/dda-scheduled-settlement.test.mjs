@@ -52,7 +52,7 @@ test('scheduled payments bypass only situation and remain outside the selected s
  assert.deepEqual(ids(),['2','4','1']);
  assert.match(doc.querySelector('[data-dda-id="2"] .ddr-status').textContent,/PAGO POR AGENDAMENTO.*Baixa pendente/s);
  const metrics=Object.fromEntries([...doc.querySelectorAll('.ddr-metric')].map(metric=>[metric.firstChild.textContent,metric.lastChild.textContent]));
- assert.equal(metrics['DDAs encontrados'],'3');
+ assert.equal(metrics['DDAs encontrados / agendados'],'3 / 0');
  assert.match(metrics['Valor nominal total'],/10,00/);
  assert.equal(metrics['Vencidos no filtro'],'0');
  assert.equal(metrics['Vencem hoje'],'1');
