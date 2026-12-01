@@ -481,8 +481,7 @@ class Scheduling:
             return self.finish(prior, result, previous=state)
         return self.public(prior, state)
 
-    @staticmethod
-    def log_bank_response(operation, quote, result):
+    def log_bank_response(self, operation, quote, result):
         http = result.get('httpStatus')
         trace = result.get('traceId')
         codes = result.get('errorCodes')
@@ -491,6 +490,20 @@ class Scheduling:
         trace = trace if isinstance(trace, str) and re.fullmatch('[0-9A-Fa-f-]{8,64}', trace) else '-'
         safe_codes = [code for code in (codes[:8] if isinstance(codes, list) else [])
                       if isinstance(code, str) and re.fullmatch('[0-9]{1,6}', code)]
+        details = result.get('errorDetails')
+        details = [value[:2048] for value in details[:9] if isinstance(value, str) and value.strip()] if isinstance(details, list) else []
+        if http >= 400 and details:
+            try:
+                with self.database(write=True) as database:
+                    database.execute('''CREATE TABLE IF NOT EXISTS bank_error_diagnostics (
+                        created REAL NOT NULL, item INTEGER NOT NULL, quote TEXT NOT NULL,
+                        operation TEXT NOT NULL, http_status INTEGER NOT NULL,
+                        trace_id TEXT NOT NULL, codes TEXT NOT NULL, details TEXT NOT NULL)''')
+                    database.execute('INSERT INTO bank_error_diagnostics VALUES (?,?,?,?,?,?,?,?)',
+                        (self.clock(), quote['item'], quote['id'], operation, http, trace,
+                         json.dumps(safe_codes), json.dumps(details, ensure_ascii=False)))
+            except Exception:
+                LOG.exception('Failed to store DDA bank error diagnostics')
         log = LOG.info if http in (200, 202) and result.get('status') != 'pending' else LOG.warning
         log('DDA bank response operation=%s item=%s http=%s trace=%s codes=%s',
             operation, quote['item'], http, trace, ','.join(safe_codes) or '-')

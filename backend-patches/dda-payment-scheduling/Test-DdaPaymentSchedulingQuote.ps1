@@ -94,6 +94,9 @@ foreach ($definition in $receiptFunctions) { . ([scriptblock]::Create($definitio
 $verifiedRejection = '{"httpCode":"401","httpMessage":"Unauthorized","moreInformation":"Invalid client id or secret."}'
 $throttledRejection = '{"httpCode":"429","httpMessage":"Too Many Requests","moreInformation":"Assembly Rate Limit exceeded"}'
 $missingReceipt = '{"mensagens":[{"codigo":10275,"mensagem":"Comprovante de pagamento não encontrado."}]}'
+$Operation = 'dispatch'
+$detail = Get-BankOrderOutcome @{StatusCode=422; Content='{"mensagens":[{"codigo":"0001","mensagem":"Motivo detalhado do banco"}]}'; Headers=@{}}
+Assert-Equal $detail.errorDetails[0] 'Motivo detalhado do banco'
 $outcomes = @(
     @{operation='dispatch'; code=204; expected='scheduled'; acknowledged=$true},
     @{operation='dispatch'; code=202; expected='approval'},
