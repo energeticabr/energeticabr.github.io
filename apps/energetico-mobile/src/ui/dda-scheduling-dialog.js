@@ -84,6 +84,9 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     confirm.classList.add('dda-payment-yes');
     const change = button('Alterar data');
     const check = button('Consultar situação');
+    const finish = button('Finalizar');
+    finish.classList.add('dda-payment-yes');
+    finish.addEventListener('click', () => close());
     actions.append(cancel);
     dialog.append(title, label, summary, feedback, actions);
     overlay.append(dialog);
@@ -127,9 +130,17 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
       feedback.setAttribute('role', 'status');
       feedback.textContent = differentOrder && result.status === 'scheduled'
         ? 'Este boleto já estava agendado para a data exibida.' : messages[result.status];
-      title.textContent = result.status === 'scheduled' ? 'Pagamento agendado' : 'Situação do agendamento';
-      const canCheck = ['pending', 'approval', 'scheduled'].includes(result.status);
-      actions.replaceChildren(cancel, ...(canCheck ? [check] : []));
+      const success = result.status === 'scheduled' || result.status === 'effective';
+      feedback.classList.toggle('dda-payment-success', success);
+      if (success) {
+        title.textContent = result.status === 'scheduled' ? 'Pagamento agendado' : 'Pagamento confirmado';
+        actions.replaceChildren(finish);
+        finish.focus();
+      } else {
+        title.textContent = 'Situação do agendamento';
+        const canCheck = result.status === 'pending' || result.status === 'approval';
+        actions.replaceChildren(cancel, ...(canCheck ? [check] : []));
+      }
       onResult(result);
     }
 
@@ -238,9 +249,10 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     confirm.addEventListener('click', () => {
       if (quoteId && futureDay()) void run('confirm', { quoteId }, 'Enviando agendamento ao Sicoob…', showResult);
     });
-    check.addEventListener('click', () => {
+    function checkStatus() {
       void run('status', { itemId, key }, 'Consultando situação no Sicoob…', showResult);
-    });
+    }
+    check.addEventListener('click', checkStatus);
     change.addEventListener('click', clearReview);
     overlay.addEventListener('keydown', event => {
       if (event.key === 'Escape') {
@@ -257,9 +269,15 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
           : (index + (event.shiftKey ? -1 : 1) + controls.length) % controls.length)] || dialog).focus();
       }
     });
-    if (existing) {
+    if (existing?.status === 'scheduled') {
+      title.textContent = 'Situação do agendamento';
+      label.hidden = true;
+      actions.replaceChildren(cancel, check);
+      dialog.focus();
+      checkStatus();
+    } else if (existing) {
       showResult(existing);
-      check.focus();
+      (check.isConnected ? check : actions.firstElementChild).focus();
     } else {
       showAuthentication();
       dialog.focus();

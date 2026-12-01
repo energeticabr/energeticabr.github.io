@@ -83,9 +83,10 @@ class SchedulingTests(unittest.TestCase):
         self.assertNotIn('bankQuote', quote)
         self.assertNotIn('configuration', quote)
 
-    def test_today_is_not_an_agendamento_and_never_calls_the_bank(self):
-        with self.assertRaises(ValueError):
-            self.call('quote', itemId=12, key=KEY, date='2026-11-27', authorization='a' * 32)
+    def test_today_and_past_days_never_call_the_bank(self):
+        for day in ('2026-11-27', '2026-11-26', '2025-12-31'):
+            with self.subTest(day=day), self.assertRaisesRegex(ValueError, 'data futura'):
+                self.call('quote', itemId=12, key=KEY, date=day, authorization='a' * 32)
         self.assertEqual(self.bank.calls, [])
 
     def test_a_graph_session_alone_cannot_quote_or_dispatch(self):

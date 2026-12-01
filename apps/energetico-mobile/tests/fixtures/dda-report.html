@@ -34,6 +34,7 @@ source.forEach((row,index)=>row.fields.CHAVE_DDA=String(index+1).repeat(64));
 source.forEach(row=>row.fields.CODIGO_BARRAS='00197100000000123451234567890123456789012345');
 window.ddaBarcodeCopies=[];
 window.ddaPaymentCalls=0;
+let reviewedScheduleDate;
 window.ddaMirrorClicks=0;window.ddaPdfRows=0;
 const syncMode=new URLSearchParams(location.search).get('sync'),syncListeners=new Set();let syncRunning=false,syncStarts=0,snapshotLoads=0;
 const emitSync=running=>{syncRunning=running;for(const fn of syncListeners)fn({running,latest:{status:running?'running':'succeeded'},notice:running?'Consultando o Sicoob e atualizando o SharePoint…':''});};
@@ -43,9 +44,13 @@ const report=decorateReportPrint(decorateReportNavigation(createDdaReportView({d
   if(action==='list')return {status:'available',entries:[]};
   if(action==='challenge')return {status:'challenge',authorization:'e'.repeat(32),nonce:'f'.repeat(32)};
   if(action==='authenticate')return {status:'authorized',authorization:payload.authorization};
-  if(action==='quote')return {status:'quoted',beneficiary:'Fornecedor de teste',amountCents:50000,
-   date:payload.date,canConfirm:true,quoteId:'a'.repeat(32)};
-  throw new Error('A conferência do layout só consulta o boleto.');
+  if(action==='quote'){
+   reviewedScheduleDate=payload.date;
+   return {status:'quoted',beneficiary:'Fornecedor de teste',amountCents:50000,
+    date:payload.date,canConfirm:true,quoteId:'a'.repeat(32)};
+  }
+  if(action==='confirm')return {status:'scheduled',itemId:2,key:source[1].fields.CHAVE_DDA,date:reviewedScheduleDate};
+  throw new Error('A demonstração do agendamento não consulta o banco.');
  }}:{}),
  copyText:async text=>{window.ddaBarcodeCopies.push(text);},syncMonitor,data:{
   loadSnapshot:async()=>{snapshotLoads++;return {rows:source};},
@@ -87,9 +92,20 @@ if(scheduleMode){
  dialog.querySelector('[data-dda-schedule-next]').click();
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  const confirm=dialog.querySelector('[data-dda-schedule-confirm]');
- document.documentElement.dataset.layout=JSON.stringify({buttonFits,dateFits,dateFocused,
+ const layout={buttonFits,dateFits,dateFocused,
   reviewFits:fits(dialog),reviewText:dialog.querySelector('.dda-payment-summary').textContent.includes('Fornecedor de teste'),
-  confirmationVisible:Boolean(confirm&&!confirm.disabled&&fits(confirm))});
+  confirmationVisible:Boolean(confirm&&!confirm.disabled&&fits(confirm))};
+ confirm.click();
+ await new Promise(resolve=>requestAnimationFrame(resolve));
+ const feedback=getComputedStyle(dialog.querySelector('.dda-payment-feedback'));
+ const finish=[...dialog.querySelectorAll('button')].find(control=>control.textContent==='Finalizar');
+ const finalStyle=finish&&getComputedStyle(finish);
+ layout.successColor=feedback.color;
+ layout.successBackground=feedback.backgroundColor;
+ layout.finishGreen=Boolean(finish&&fits(finish)&&finalStyle.backgroundColor==='rgb(18, 100, 67)'&&finalStyle.color==='rgb(255, 255, 255)');
+ finish?.click();
+ layout.closed=!dialog.isConnected;
+ document.documentElement.dataset.layout=JSON.stringify(layout);
 }
 if(priorityMode){
  await document.fonts.ready;

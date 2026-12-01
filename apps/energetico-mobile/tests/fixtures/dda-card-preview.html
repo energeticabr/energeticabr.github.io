@@ -24,6 +24,7 @@ schedulePayment:schedule?async(action,payload)=>{
  if(action==='list')return {status:'available',entries:[]};
  if(action==='challenge')return {status:'challenge',authorization:'e'.repeat(32),nonce:'f'.repeat(32)};
  if(action==='authenticate')return {status:'authorized',authorization:payload.authorization};
+ if(action==='confirm')return {status:'scheduled',itemId:1,key:rows[0].fields.CHAVE_DDA,date:due(2).slice(0,10)};
  return {status:'quoted',amountCents:12345,beneficiary:'Fornecedor fictício',date:payload.date,canConfirm:true,quoteId:'c'.repeat(32)};
 }:undefined,
 confirmPayment:async({itemId,key})=>{await new Promise(r=>setTimeout(r,200));const confirmedAt=new Date().toISOString(),confirmedBy='demonstracao@example.test';Object.assign(rows.find(row=>Number(row.id)===itemId).fields,{PGTO_CONFIRMADO:true,PGTO_CONFIRMADO_EM:confirmedAt,PGTO_CONFIRMADO_POR:confirmedBy});return {status:'confirmed',itemId,key,confirmedAt,confirmedBy};},
@@ -49,8 +50,19 @@ if(schedule){
  dialog.querySelector('[data-dda-schedule-next]').click();
  await afterRender();
  const confirmation=dialog.querySelector('[data-dda-schedule-confirm]');
- document.documentElement.dataset.layout=JSON.stringify({buttonFits,dateFits,dateFocused,
+ const layout={buttonFits,dateFits,dateFocused,
   reviewFits:fits(dialog,document.documentElement),reviewText:dialog.textContent.includes('Fornecedor fictício'),
-  confirmationVisible:fits(confirmation,dialog)});
+  confirmationVisible:fits(confirmation,dialog)};
+ confirmation.click();
+ await afterRender();
+ const feedback=getComputedStyle(dialog.querySelector('.dda-payment-feedback'));
+ const finish=[...dialog.querySelectorAll('button')].find(control=>control.textContent==='Finalizar');
+ const finalStyle=finish&&getComputedStyle(finish);
+ layout.successColor=feedback.color;
+ layout.successBackground=feedback.backgroundColor;
+ layout.finishGreen=Boolean(finish&&fits(finish,dialog)&&finalStyle.backgroundColor==='rgb(18, 100, 67)'&&finalStyle.color==='rgb(255, 255, 255)');
+ finish?.click();
+ layout.closed=!dialog.isConnected;
+ document.documentElement.dataset.layout=JSON.stringify(layout);
 }
 </script></body></html>
