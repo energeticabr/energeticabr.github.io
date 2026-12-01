@@ -13246,3 +13246,15 @@ test('anexos usam tipo da linha e bloqueiam operações durante envio', async t=
  assert.equal(await h.view.emit('edit-pending-provision-due-date',{paymentId:'306'}),false);assert.equal(await h.view.emit('dismiss-pending-provisions'),false);release();await send;assert.deepEqual(writes,[['provision-description','a.pdf']]);
 });
 test('fechar aviso invalida seletor de anexos pendente',async t=>{let finish;const h=makeHarness();t.after(()=>h.controller.stop());h.client.getPendingProvisionSnapshot=async()=>({due:true,rows:[{id:'306'}]});h.native.pickDocuments=async()=>new Promise(r=>finish=r);await h.controller.start();await new Promise(r=>setImmediate(r));await h.view.emit('toggle-pending-provision-attachments',{paymentId:'306'});const pick=h.view.emit('pick-pending-provision-attachments',{paymentId:'306'});await new Promise(r=>setImmediate(r));await h.view.emit('close-pending-provisions');finish([new File(['x'],'stale.pdf')]);await pick;assert.equal(h.view.renders.at(-1).pendingProvisionUploads['306']?.items.length||0,0);});
+
+test('galeria encaminha renovação forçada pedida pela consulta Microsoft', async t => {
+  let provider;
+  const h = makeHarness({ registrationGalleryDataFactory: async ({ tokenProvider }) => { provider = tokenProvider; return {}; }, registrationGalleryFactory: async () => ({ open() {}, destroy() {} }) });
+  const calls = [];
+  h.auth.getToken = async (scopes, options) => { calls.push({ scopes, options }); return 'renovado'; };
+  t.after(() => h.controller.stop());
+  await h.controller.start();
+  await h.view.emit('select-reply', { replyId: 'action_provision_description_gallery' });
+  assert.equal(await provider(['Sites.Read.All'], { forceRefresh: true }), 'renovado');
+  assert.deepEqual(calls.at(-1), { scopes: ['Sites.Read.All'], options: { forceRefresh: true } });
+});
