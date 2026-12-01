@@ -1147,3 +1147,16 @@ test('Sicoob reads the latest collection outcome without starting or acknowledgi
   assert.equal(await client.getSicoobLatestAttempt(), null);
   await assert.rejects(client.getSicoobLatestAttempt(), /Sicoob/);
 });
+
+test('consultas de provisões e saldo renovam token rejeitado uma única vez', async () => {
+  for (const [method, payload] of [['getPendingProvisionSnapshot', { pendingProvisions: { rows: [] } }], ['getSicoobBalance', { sicoobBalance: null }], ['getSicoobLatestAttempt', { sicoobRefresh: { status: 'unknown' } }]]) {
+    const tokens = [], requests = [];
+    const client = createChatClient({ apiBaseUrl: API_BASE, tokenProvider: async (_scopes, options) => { tokens.push(options?.forceRefresh === true); return options?.forceRefresh ? 'fresh' : 'old'; }, fetchImpl: async (_url, options) => {
+      requests.push(options.headers.Authorization);
+      return requests.length === 1 ? jsonResponse({ code: 'microsoft_token_rejected' }, 401) : jsonResponse({ status: 'processed', messages: [], ...payload });
+    } });
+    await client[method]();
+    assert.deepEqual(requests, ['Bearer old', 'Bearer fresh']);
+    assert.deepEqual(tokens, [false, true]);
+  }
+});

@@ -718,12 +718,13 @@ export function createChatClient({
     const source = sicoob ? 'Sicoob' : 'DDA';
     if ((requestId || (isStatus && !extra.mode) || (sicoob && !isStatus)) && !/^[a-f0-9]{32}$/.test(String(requestId || ''))) throw new Error(`Pedido ${source} inválido.`);
     const token = await cancellableToken(tokenProvider, signal);
-    const result = await request(chatUrl.href, {
+    const send = accessToken => request(chatUrl.href, {
       method: 'POST', signal,
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, ...(requestId ? { requestId } : {}), ...extra }),
       cache: 'no-store', credentials: 'omit',
-    }, response => parsePortalResponse(response, `A consulta ${source}`), isStatus);
+    }, response => parsePortalResponse(response, `A consulta ${source}`, { resumeControl: sicoob && extra.mode === 'latest' }), isStatus);
+    const result = sicoob && extra.mode === 'latest' ? await retryResumeAuthentication(send, token, signal) : await send(token);
     const receipt = sicoob ? result?.sicoobRefresh : result?.ddaRefresh;
     if (sicoob && extra.mode === 'latest') {
       return validateSicoobLatestAttempt(receipt);
@@ -799,12 +800,13 @@ export function createChatClient({
   async function getSicoobBalance({ signal } = {}) {
     if (apiPrefix === '/api/demo') return null;
     const token = await cancellableToken(tokenProvider, signal);
-    const result = await request(chatUrl.href, {
+    const send = accessToken => request(chatUrl.href, {
       method: 'POST', signal,
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'sicoob_balance' }),
       cache: 'no-store', credentials: 'omit',
-    }, response => parsePortalResponse(response, 'A consulta de saldo Sicoob'), true);
+    }, response => parsePortalResponse(response, 'A consulta de saldo Sicoob', { resumeControl: true }), true);
+    const result = await retryResumeAuthentication(send, token, signal);
     const balance = result?.sicoobBalance;
     if (balance === null) return null;
     if (!Number.isSafeInteger(balance?.balanceCents) || typeof balance.asOf !== 'string'
@@ -920,14 +922,15 @@ export function createChatClient({
     try {
     const token = await acquireToken(tokenProvider);
     progress?.prepared();
-    const result = await request(chatUrl.href, {
+    const send = accessToken => request(chatUrl.href, {
       method: "POST",
-      headers: { Accept: "application/json", Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
       body: JSON.stringify({ action, ...payload, ...(progress ? { progressRequestId: progressId } : {}) }),
       cache: "no-store",
       credentials: "omit",
       ...(readOnly && options.signal ? { signal: options.signal } : {}),
-    }, response => parsePortalResponse(response, failurePrefix, { allowRecovery }), readOnly);
+    }, response => parsePortalResponse(response, failurePrefix, { allowRecovery, resumeControl: action === 'pending_provisions_snapshot' }), readOnly);
+    const result = action === 'pending_provisions_snapshot' ? await retryResumeAuthentication(send, token, options.signal) : await send(token);
     progress?.accept(result);
     return result;
     } finally { progress?.stop(); }

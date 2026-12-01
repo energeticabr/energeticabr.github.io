@@ -10416,15 +10416,15 @@ export function createAppController({
             const currentOptions = registrationGalleryOpenOptions.get(registrationGalleries.get(kind)) ?? openOptions;
             if (currentOptions.fromGalleryMenu === 'registrationMenu') return { returnToRegistrationMenu: true };
           }) : null;
-          const data = isGalleryMenu ? null : await registrationGalleryDataFactory({ kind: sourceKind,assertSession, accountKey: galleryAccount.homeAccountId || galleryAccount.localAccountId || galleryAccount.idTokenClaims?.oid || "", userEmail: galleryAccount.username || galleryAccount.email || "", tokenProvider: async (scopes, { signal } = {}) => {
+          const data = isGalleryMenu ? null : await registrationGalleryDataFactory({ kind: sourceKind,assertSession, accountKey: galleryAccount.homeAccountId || galleryAccount.localAccountId || galleryAccount.idTokenClaims?.oid || "", userEmail: galleryAccount.username || galleryAccount.email || "", tokenProvider: async (scopes, { signal, forceRefresh = false } = {}) => {
             if (catalogToken) {
               signal?.throwIfAborted();
-              const token = await catalogToken(scopes);
+              const token = await catalogToken(scopes, { forceRefresh });
               signal?.throwIfAborted();
               return token;
             }
             assertSession();
-            const token = await auth.getToken(scopes).catch(async error => {
+            const token = await auth.getToken(scopes, forceRefresh ? { forceRefresh: true } : undefined).catch(async error => {
               if (error?.code !== "AUTH_REQUIRED" || typeof auth.authorize !== "function") throw error;
               assertSession();
               signal?.throwIfAborted();
