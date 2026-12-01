@@ -16,7 +16,7 @@ export function createReportOrientationController({
   const transitions = new Set();
   let requested = 'portrait', applied = 'portrait', pending = Promise.resolve();
 
-  function update() {
+  function update(force = false) {
     const entries = [...documents.values()];
     const cameras = entries.flatMap(({ cameraRoots }) => [...cameraRoots]).find(root => root.isConnected && root.open);
     let orientation = 'portrait';
@@ -26,19 +26,21 @@ export function createReportOrientationController({
       [...roots].some(root => root.isConnected && !root.closest('[hidden]')))) {
       orientation = 'landscape';
     }
-    if (orientation === requested) return pending;
+    if (!force && orientation === requested) return pending;
     requested = orientation;
-    pending = pending.then(() => {
+    pending = pending.then(async () => {
       // An earlier bridge call can outlive several opens/closes. Reconcile
       // with the latest visibility rather than replaying obsolete rotations.
-      if (requested === applied) return;
-      applied = requested;
+      if (!force && requested === applied) return;
+      const target = requested;
       // The camera modal takes precedence over reports behind it. Its player
       // follows the device sensor, while the camera list stays in portrait.
-      return screenOrientation.lock({ orientation: applied });
+      await screenOrientation.lock({ orientation: target });
+      applied = target;
     }).catch(() => {
       // The system may deny rotation (e.g. tablet multitasking). Keep the CSS
       // fallback usable and restore portrait on close when the system allows it.
+      applied = null;
     });
     return pending;
   }
@@ -48,7 +50,7 @@ export function createReportOrientationController({
     const doc = root.ownerDocument;
     let entry = documents.get(doc), destroyed = false;
     if (!entry) {
-      const observer = new doc.defaultView.MutationObserver(update);
+      const observer = new doc.defaultView.MutationObserver(() => update());
       observer.observe(doc.documentElement, {
         childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open'],
       });
@@ -74,6 +76,7 @@ export function createReportOrientationController({
   }
 
   return Object.freeze({
+    reconcile() { return isNative() ? update(true) : pending; },
     // Navigation closes the source before asynchronously building its neighbor.
     // Retain landscape across that gap, without rotating a browser or a route
     // that did not already own native report orientation.

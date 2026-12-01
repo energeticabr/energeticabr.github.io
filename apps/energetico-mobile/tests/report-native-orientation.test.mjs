@@ -185,3 +185,26 @@ test('a native denial preserves the CSS report and still restores the orientatio
   root.hidden = true; binding.update(); await flush();
   assert.deepEqual(calls, [['lock', { orientation: 'landscape' }], ['lock', { orientation: 'portrait' }]]);
 });
+
+test('startup and foreground reconcile the actual native orientation with the visible screen', async t => {
+  const { calls, report, flush, orientation } = setup(t);
+  await orientation.reconcile();
+  assert.deepEqual(calls, [['lock', { orientation: 'portrait' }]]);
+  const { root } = report({ hidden: false }); await flush();
+  await orientation.reconcile();
+  assert.deepEqual(calls.slice(-2), [['lock', { orientation: 'landscape' }], ['lock', { orientation: 'landscape' }]]);
+  root.hidden = true; await flush();
+  await orientation.reconcile();
+  assert.deepEqual(calls.at(-1), ['lock', { orientation: 'portrait' }]);
+});
+
+test('a failed portrait restore is retried when the app returns', async t => {
+  let rejectPortrait = true;
+  const { calls, report, flush, orientation } = setup(t, { lock: () => {
+    if (calls.at(-1)[1].orientation === 'portrait' && rejectPortrait) { rejectPortrait = false; throw new Error('not ready'); }
+  } });
+  const { root } = report({ hidden: false }); await flush();
+  root.hidden = true; await flush();
+  await orientation.reconcile();
+  assert.deepEqual(calls.map(call => call[1].orientation), ['landscape', 'portrait', 'portrait']);
+});
