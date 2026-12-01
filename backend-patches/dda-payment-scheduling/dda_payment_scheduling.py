@@ -18,8 +18,9 @@ READER = Path(__file__).with_name('Invoke-DdaPaymentScheduling.ps1')
 KEY = re.compile('[a-f0-9]{64}')
 QUOTE = re.compile('[a-f0-9]{32}')
 BARCODE = re.compile('[0-9]{44}')
+PROVISION_FIELD = 'DESCRITIVOPROVIS_x00c3_O'
 FIELDS = ('Id', 'CHAVE_DDA', 'CNPJ_PAGADOR', 'CODIGO_BARRAS', 'VENCIMENTO', 'STATUS_DDA',
-          'SITUACAO', 'PGTO_CONFIRMADO', 'DDA_RECUSADO', 'BLOQUEADO', 'DDA_CICLO_AGENDAMENTO')
+          'SITUACAO', 'PGTO_CONFIRMADO', 'DDA_RECUSADO', 'BLOQUEADO', 'DDA_CICLO_AGENDAMENTO', PROVISION_FIELD)
 RETRYABLE = ('rejected', 'cancelled', 'not_sent')
 BANK_TIMEOUT = 35
 QUOTE_TTL = 300
@@ -223,6 +224,17 @@ def valid_day(value):
         raise ValueError('Data de agendamento inválida.') from None
 
 
+def require_provision(repository, row):
+    value = row.get(PROVISION_FIELD)
+    link = str(value).strip() if type(value) in (str, int) else ''
+    if not re.fullmatch('[1-9][0-9]{0,9}', link) or int(link) > 2147483647:
+        raise ValueError('Vincule um descritivo de provisão para agendar este boleto.')
+    provision = int(link)
+    if not repository.has_provision(provision):
+        raise ValueError('Vincule um descritivo de provisão existente para agendar este boleto.')
+    return provision
+
+
 def sharepoint_repository(bridge_client):
     from dda_manual_payment import SharePointRepository
 
@@ -231,6 +243,16 @@ def sharepoint_repository(bridge_client):
             result = self.client._request('GET', f"web/lists(guid'{self.list_id}')/items({item_id})",
                 params={'$select': ','.join(FIELDS)}, headers={'Accept': 'application/json;odata=verbose'})
             return result.get('d', result)
+
+        def has_provision(self, item_id):
+            try:
+                result = self.client._request('GET', f"web/lists/getbytitle('DESCRITIVOPROVISAO')/items({item_id})",
+                    params={'$select': 'Id'}, headers={'Accept': 'application/json;odata=verbose'})
+            except Exception as exc:
+                if getattr(getattr(exc, 'response', None), 'status_code', None) == 404:
+                    return False
+                raise
+            return result.get('d', result).get('Id') == item_id
 
     return Repository.from_bridge(bridge_client)
 
@@ -352,6 +374,7 @@ class Scheduling:
             self.require_authorization(database, auth_id, owner, item, key)
         row = read_row(repository, item, key)
         barcode = open_barcode(row)
+        provision = require_provision(repository, row)
         with self.database() as database:
             order = self.order(database, barcode)
         if order and order['status'] not in RETRYABLE:
@@ -380,7 +403,8 @@ class Scheduling:
             payload = {name: result[name] for name in ('bankQuote', 'configuration', 'amountCents')}
             if isinstance(result.get('bankSession'), str) and QUOTE.fullmatch(result['bankSession']):
                 payload['bankSession'] = result['bankSession']
-            payload.update(barcode=barcode, company=repository.company, date=day, due=due, orderKey=str(uuid.uuid4()))
+            payload.update(barcode=barcode, company=repository.company, date=day, due=due,
+                           provisionId=provision, orderKey=str(uuid.uuid4()))
             with self.database(write=True) as database:
                 expires = self.require_authorization(database, auth_id, owner, item, key)
                 if valid_day(day) <= self.today():
@@ -407,6 +431,8 @@ class Scheduling:
         payload = json.loads(quote['payload'])
         if open_barcode(row) != quote['barcode'] or str(row.get('VENCIMENTO') or '')[:10] != payload['due']:
             raise ValueError('O boleto mudou. Consulte novamente antes de agendar.')
+        if require_provision(repository, row) != payload.get('provisionId'):
+            raise ValueError('Confira o boleto novamente para validar o vínculo com o descritivo de provisão.')
         with self.database(write=True) as database:
             order = self.order(database, quote['barcode'])
             claimed = not order or (order['status'] in RETRYABLE and order['quote'] != quote_id)

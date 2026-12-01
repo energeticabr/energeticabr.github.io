@@ -4,11 +4,10 @@ import {REGISTRATION_GALLERY_MODELS,registrationRawField,registrationDateKey,reg
 import {ddaTodayKey} from '../ui/dda-card.js';
 import {ddaPaidManually} from './dda-payment-confirmation.js';
 import {resolveDdaPaymentLine} from './dda-payment-line.js';
-import {DDA_ORDER_FIELD,DDA_PRIORITY_FIELD,DDA_REFUSED_FIELD,DDA_REFUSED_STATUS,DDA_UNLINKED_REVIEW_FIELD,ddaBankSchedule,isDdaOpenStatus,normalizeDdaStatus} from './dda-bank-status.js';
+import {DDA_ORDER_FIELD,DDA_PROVISION_FIELD,DDA_PRIORITY_FIELD,DDA_REFUSED_FIELD,DDA_REFUSED_STATUS,DDA_UNLINKED_REVIEW_FIELD,ddaBankSchedule,ddaLinkId,isDdaOpenStatus,normalizeDdaStatus} from './dda-bank-status.js';
 const Money=Decimal.clone({precision:40});
 export {ddaSearchKey} from './dda-bank-status.js';
 const text=value=>typeof value==='string'||typeof value==='number'?String(value).trim():'';
-const linkId=value=>{const id=text(value);return /^[1-9]\d*$/.test(id)&&Number.isSafeInteger(Number(id))?id:'';};
 const auditTime=value=>/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value)?Date.parse(value):NaN;
 // Apply the rule to new SharePoint entries starting at 16:00 Brasília on 26/11/2026.
 const DDA_SETTLED_LINK_START=Date.parse('2026-11-26T19:00:00Z');
@@ -72,9 +71,9 @@ export function normalizeDdaReportRows(snapshot){
   const requiresSettledLink=auditTime(created)>=DDA_SETTLED_LINK_START;
   // Preserve legacy text for the write precondition even when it is not a usable link ID.
   const linkSnapshot=Object.freeze({
-   provisionId:text(value('DESCRITIVOPROVIS_x00c3_O')),orderId:text(value(DDA_ORDER_FIELD)),
+   provisionId:text(value(DDA_PROVISION_FIELD)),orderId:text(value(DDA_ORDER_FIELD)),
   });
-  return {id,paymentLine,key:text(value('CHAVE_DDA')),canSchedule,paidManually,confirmedAt,paidBySchedule,scheduledAt,supplier:text(value('FORNECEDOR'))||'Fornecedor não informado',supplierCnpj:supplierCnpj(value('CNPJ_FORNECEDOR')),due:registrationDateKey(value('VENCIMENTO')),priorityDate,issued:registrationDateKey(value('EMISSAO')),amount,status:paidBySchedule&&status!==DDA_REFUSED_STATUS?'Pago':status,schedule,document:text(value('DOCUMENTO')),bank:text(value('BANCO')),payer:text(value('PAGADOR')),checkedAt,provisionId:linkId(linkSnapshot.provisionId),orderId:linkId(linkSnapshot.orderId),linkSnapshot,linkReviewed:value(DDA_UNLINKED_REVIEW_FIELD)===true,requiresSettledLink};
+  return {id,paymentLine,key:text(value('CHAVE_DDA')),canSchedule,paidManually,confirmedAt,paidBySchedule,scheduledAt,supplier:text(value('FORNECEDOR'))||'Fornecedor não informado',supplierCnpj:supplierCnpj(value('CNPJ_FORNECEDOR')),due:registrationDateKey(value('VENCIMENTO')),priorityDate,issued:registrationDateKey(value('EMISSAO')),amount,status:paidBySchedule&&status!==DDA_REFUSED_STATUS?'Pago':status,schedule,document:text(value('DOCUMENTO')),bank:text(value('BANCO')),payer:text(value('PAGADOR')),checkedAt,provisionId:ddaLinkId(linkSnapshot.provisionId),orderId:ddaLinkId(linkSnapshot.orderId),linkSnapshot,linkReviewed:value(DDA_UNLINKED_REVIEW_FIELD)===true,requiresSettledLink};
  });
  const counts=new Map();
  for(const row of normalized)if(row.supplierCnpj)counts.set(row.supplierCnpj,(counts.get(row.supplierCnpj)||0)+1);

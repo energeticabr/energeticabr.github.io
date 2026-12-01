@@ -16,7 +16,7 @@ import { renderAssetGalleryCard } from './asset-gallery-card.js';
 import { renderAssetLaunchesCard, assetLaunchesIcon } from './asset-launches-card.js';
 import { createAssetReportView } from './asset-report-view.js';
 import { renderDdaCard, updateDdaDueTones, ddaTodayKey } from './dda-card.js';
-import { DDA_REFUSED_STATUS, isDdaOpenStatus } from '../chat/dda-bank-status.js';
+import { DDA_PROVISION_FIELD, DDA_REFUSED_STATUS, ddaLinkId, isDdaOpenStatus } from '../chat/dda-bank-status.js';
 import { createDdaSyncReceipt } from './dda-sync-receipt.js';
 import { createDdaPaymentConfirmation } from './dda-payment-confirmation.js';
 import { createDdaSchedulingDialog } from './dda-scheduling-dialog.js';
@@ -432,7 +432,8 @@ export function createRegistrationGallery({ document: doc = globalThis.document,
     const canSchedule = !entry && rowFieldValue(row, 'SITUACAO') === 'Em aberto'
       && /^[0-9]{44}$/.test(registrationRawField(row.fields, 'CODIGO_BARRAS', model) || '')
       && !/^(sim|s|1|true)$/i.test(String(registrationRawField(row.fields, 'BLOQUEADO', model) || '').trim());
-    return { scheduleEntry: entry, onSchedule: canFollow || canSchedule ? trigger => {
+    const scheduleNeedsProvision = canSchedule && !ddaLinkId(registrationRawField(row.fields, DDA_PROVISION_FIELD, model));
+    return { scheduleEntry: entry, scheduleNeedsProvision, onSchedule: canFollow || (canSchedule && !scheduleNeedsProvision) ? trigger => {
       if (destroyed || root.hidden || bankController || provisionController || paymentConfirmation?.isOpen
         || root.getAttribute('aria-busy') === 'true') return;
       const due = registrationDateKey(registrationRawField(row.fields, 'VENCIMENTO', model));

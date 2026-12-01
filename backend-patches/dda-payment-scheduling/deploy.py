@@ -31,7 +31,9 @@ def digest(value):
 
 
 def patch_bridge(source, *, update=False):
-    if update and source.count(BASE_ROUTE) == 1:
+    if update and source.count(ROUTE) == 1:
+        candidate = source
+    elif update and source.count(BASE_ROUTE) == 1:
         candidate = source.replace(BASE_ROUTE, ROUTE)
     elif not update and source.count(ANCHOR) == 1 and 'dda_schedule_confirm' not in source:
         candidate = source.replace(ANCHOR, ROUTE + ANCHOR)
@@ -118,19 +120,23 @@ def deploy(options):
         written = []
         try:
             for index, (bridge, (base, owner, candidate)) in enumerate(updates.items()):
-                shutil.copy2(bridge, backup / f'channel_bridge.{index}.py')
                 for name, content in release.items():
                     target = bridge.parent / name
                     original = target.read_bytes() if update else None
+                    if original == content:
+                        continue
                     target_owner = target.stat() if update else owner
                     target_mode = target_owner.st_mode & 0o777 if update else 0o640
                     if update:
                         shutil.copy2(target, backup / f'{index}.{name}')
                     atomic(target, content, target_owner, target_mode)
                     written.append((target, original, target_owner, target_mode))
-                atomic(bridge, candidate, owner, owner.st_mode & 0o777)
-                written.append((bridge, base, owner, owner.st_mode & 0o777))
-            restart()
+                if base != candidate:
+                    shutil.copy2(bridge, backup / f'channel_bridge.{index}.py')
+                    atomic(bridge, candidate, owner, owner.st_mode & 0o777)
+                    written.append((bridge, base, owner, owner.st_mode & 0o777))
+            if written:
+                restart()
         except BaseException:
             for target, original, owner, mode in reversed(written):
                 if original is None:
