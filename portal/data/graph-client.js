@@ -185,6 +185,7 @@ export function createGraphClient(tokenProvider, environment = {}) {
       if (credentialRejection) {
         refreshed = true;
         const renewedToken = await tokenProvider(scopes, { signal: options.signal, forceRefresh: true });
+        if (options.signal?.aborted) throw abortedRequestError();
         if (!renewedToken) {
           throw new GraphRequestError({
             status: 401,
