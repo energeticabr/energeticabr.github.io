@@ -134,7 +134,7 @@ export function createGraphClient(tokenProvider, environment = {}) {
       if (options.signal?.aborted) throw abortedRequestError();
       const controller = new AbortController();
       let timedOut = false;
-      let refreshAfterResponse = false;
+      let credentialRejection;
       const timeout = globalThis.setTimeout(() => {
         timedOut = true;
         controller.abort();
@@ -162,7 +162,7 @@ export function createGraphClient(tokenProvider, environment = {}) {
 
         const error = toGraphError(response, payload);
         if (error.status === 401 && !refreshed && /^(?:InvalidAuthenticationToken|invalid_token)$/i.test(error.code)) {
-          refreshAfterResponse = true;
+          credentialRejection = error;
         } else if (error.status === 429 && !throttled) {
           throttled = true;
           await waitForRetry(sleep, (error.retryAfter || 0) * 1000, options.signal);
@@ -182,16 +182,19 @@ export function createGraphClient(tokenProvider, environment = {}) {
         removeAbortListener?.();
       }
 
-      if (refreshAfterResponse) {
+      if (credentialRejection) {
         refreshed = true;
-        token = await tokenProvider(scopes, { signal: options.signal, forceRefresh: true });
-        if (!token) {
+        const renewedToken = await tokenProvider(scopes, { signal: options.signal, forceRefresh: true });
+        if (options.signal?.aborted) throw abortedRequestError();
+        if (!renewedToken) {
           throw new GraphRequestError({
             status: 401,
             code: "token_unavailable",
             message: "Nao foi possivel obter um token Microsoft Graph para o usuario conectado.",
           });
         }
+        if (renewedToken === token) throw credentialRejection;
+        token = renewedToken;
       }
     }
   }

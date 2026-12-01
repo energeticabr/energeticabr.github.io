@@ -34,6 +34,29 @@ for (const code of ['InvalidAuthenticationToken', 'invalid_token']) {
   });
 }
 
+for (const cancel of [false, true]) {
+  test(cancel ? 'Graph preserva o cancelamento durante a renovação' : 'Graph preserva o erro original quando a renovação devolve a mesma credencial', async () => {
+    const refreshes = [];
+    const controller = new AbortController();
+    let requests = 0;
+    const graph = createGraphClient(async (_scopes, options) => {
+      refreshes.push(options?.forceRefresh === true);
+      if (cancel && options?.forceRefresh) controller.abort();
+      return 'unchanged-token';
+    }, {
+      fetch: async () => {
+        requests++;
+        return Response.json({ error: { code: 'InvalidAuthenticationToken', message: 'Invalid token lifetime.' } }, { status: 401 });
+      },
+    });
+
+    await assert.rejects(graph.request('/sites/test', { signal: controller.signal }), cancel
+      ? { code: 'request_aborted' } : { status: 401, code: 'InvalidAuthenticationToken' });
+    assert.deepEqual(refreshes, [false, true]);
+    assert.equal(requests, 1);
+  });
+}
+
 test('real repository retries a cached failed site discovery and can recover after manual retry', async () => {
   const sites = { personal: { host: 'tenant.sharepoint.com', path: '/sites/test', readTransport: 'graph', writeTransport: 'graph' } };
   const calls = []; let siteAttempts = 0, failuresRemaining = 1;
