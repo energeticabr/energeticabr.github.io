@@ -15,7 +15,7 @@ async function inspectPdf(blob) {
  try {
   const page=await pdf.getPage(1), {items}=await page.getTextContent(), operators=await page.getOperatorList();
   const measure=label=>items.find(item=>item.str.startsWith(label))?.transform.slice(4);
-  return {cards:['DDAs encontrados','Valor nominal total','Vencidos no filtro','Vencem hoje','Qtd DDA vencendo','Valor DDA vencendo em','Valor DDA vencendo hoje'].map(measure),
+  return {cards:['DDAs agendados','Valor nominal total','Qtd DDA vencendo hoje','Qtd DDA vencendo em','Valor DDA'].map(measure),
     fonts:items.filter(item=>item.str==='23'||item.str==='R$ 1.610,00').map(item=>item.height),
     fills:[...new Set(operators.argsArray.filter((_,i)=>operators.fnArray[i]===OPS.setFillRGBColor).map(args=>args[0]))],
     actions:items.some(item=>item.str==='AÇÕES'), pages:pdf.numPages};

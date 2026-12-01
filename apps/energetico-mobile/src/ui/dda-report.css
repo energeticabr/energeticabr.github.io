@@ -477,3 +477,7 @@ button.ddr-link-cluster:focus-visible { outline:2px solid #105367; outline-offse
 }
 .ddr-table .ddr-schedule-payment:focus-visible { outline: 3px solid #236ca6; outline-offset: 2px; }
 @media print { .ddr-prioritize, .ddr-schedule-payment { display: none !important; } }
+
+.ddr-overlay .ddr-summary [data-dda-balance-forecast] strong{font-size:16px;white-space:nowrap;overflow-wrap:normal}
+.ddr-counts [data-dda-scheduled-count]{color:#b00020}.ddr-counts [data-dda-total-count]{color:#16713f}
+.ddr-overlay .ddr-summary{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
