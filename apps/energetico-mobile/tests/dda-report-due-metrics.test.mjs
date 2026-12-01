@@ -10,6 +10,21 @@ const row=(id,due,amount,status='Em aberto',bank='Banco A')=>({id:String(id),fie
 const source=[row(1,'2026-11-04',900),row(2,'2026-11-05',0.1),row(3,'2026-11-05',0.2),row(4,'2026-11-06',10),row(5,'2026-11-12',20),row(6,'2026-11-13',800),row(7,null,700),row(8,'2026-11-05',100,'Pago'),row(9,'2026-11-08',40,'Agendado','Banco B')];
 const report=(rows,filters)=>buildDdaReport(normalizeDdaReportRows({rows}),filters,now());
 
+test('the found DDAs card counts scheduled rows within the active filters',async t=>{
+ const dom=new JSDOM('<main id="app"></main>'),doc=dom.window.document;
+ const bankRows=[row(1,'2026-11-08',10,'Agendado','Banco A'),row(2,'2026-11-08',10,'Em aberto','Banco B'),row(3,'2026-11-08',10,'Em aberto','Banco A'),row(4,'2026-11-08',10,'Pago','Banco A')];
+ bankRows[1].fields.CHAVE_DDA='2'.padStart(64,'0');
+ const view=createDdaReportView({document:doc,now,data:{loadSnapshot:async()=>({rows:bankRows})},schedulePayment:async()=>({status:'available',entries:[{itemId:2,key:bankRows[1].fields.CHAVE_DDA,status:'scheduled',date:'2026-11-08'}]})});
+ t.after(()=>{view.destroy();dom.window.close();});
+ await view.open();await new Promise(resolve=>setImmediate(resolve));
+ const card=()=>[...doc.querySelectorAll('.ddr-metric')].find(n=>n.querySelector('span')?.textContent==='DDAs encontrados / agendados');
+ assert.equal(card().querySelector('strong').textContent,'3 / 2');
+ const bank=doc.querySelector('[name=bank]');bank.value='Banco A';bank.dispatchEvent(new dom.window.Event('change'));
+ assert.equal(card().querySelector('strong').textContent,'2 / 1');
+ const search=doc.querySelector('[name=search]');search.value='inexistente';search.dispatchEvent(new dom.window.Event('input'));
+ assert.equal(card().querySelector('strong').textContent,'0 / 0');
+});
+
 test('forecasts the first day scheduled payments exceed the balance using exact cents',()=>{
  const payments=[{date:'2026-11-07',amount:'10.00'},{date:'2026-11-06',amount:'5.00'},{date:'2026-11-07',amount:'0.01'}];
  assert.equal(forecastScheduledBalance(1500,payments),'2026-11-07');
