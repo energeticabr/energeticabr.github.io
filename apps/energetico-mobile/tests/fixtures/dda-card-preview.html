@@ -19,6 +19,7 @@ const rows=[2,0,1].map((offset,index)=>({id:String(index+1),fields:{
 let synced=false;
 const outcome=new URLSearchParams(location.search).get('outcome');
 const schedule=new URLSearchParams(location.search).has('schedule');
+if(schedule)rows[0].fields.DESCRITIVOPROVIS_x00c3_O='93';
 const gallery=createRegistrationGallery({document,kind:'dda',onHome:()=>{},
 schedulePayment:schedule?async(action,payload)=>{
  if(action==='list')return {status:'available',entries:[]};

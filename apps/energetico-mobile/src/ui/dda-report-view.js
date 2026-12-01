@@ -448,8 +448,13 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
     const schedule=button(followSchedule?'Acompanhar agendamento do DDA '+row.id:'Agendar pagamento do DDA '+row.id,
      followSchedule?'ACOMPANHAR':'AGENDAR');
     schedule.className='ddr-schedule-payment';schedule.dataset.ddaSchedule=row.id;schedule.dataset.reportScreenOnly='';
+    if(!followSchedule&&!row.provisionId){
+     schedule.disabled=true;
+     schedule.title='Vincule um descritivo de provisão para agendar.';
+     schedule.setAttribute('aria-label','Agendar pagamento do DDA '+row.id+'. '+schedule.title);
+    }
     schedule.addEventListener('click',()=>{
-     if(destroyed||root.hidden||root.getAttribute('aria-busy')==='true'||nestedViewOpen()||settlementOpening
+     if(schedule.disabled||destroyed||root.hidden||root.getAttribute('aria-busy')==='true'||nestedViewOpen()||settlementOpening
       ||!schedule.isConnected||!rows?.includes(row))return;
      scheduleDialog.show({itemId,key:row.key,due:row.due,existing:followSchedule?scheduleEntry:null},schedule);
     });

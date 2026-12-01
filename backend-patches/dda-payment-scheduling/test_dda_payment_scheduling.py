@@ -23,11 +23,17 @@ DATE = '2026-12-04'
 class Repository:
     company = COMPANY
     situation = 'Em aberto'
+    provision = '93'
+    existing_provisions = {93, 95}
 
     def read(self, item_id):
         return {'Id': item_id, 'CHAVE_DDA': KEY, 'CNPJ_PAGADOR': COMPANY,
                 'CODIGO_BARRAS': BARCODE, 'VENCIMENTO': '2026-12-05', 'STATUS_DDA': 'Em aberto',
-                'SITUACAO': self.situation}
+                'SITUACAO': self.situation, 'IDPEDIDO': '999',
+                'DESCRITIVOPROVIS_x00c3_O': self.provision}
+
+    def has_provision(self, item_id):
+        return item_id in self.existing_provisions
 
 
 class Bank:
@@ -88,6 +94,26 @@ class SchedulingTests(unittest.TestCase):
             with self.subTest(day=day), self.assertRaisesRegex(ValueError, 'data futura'):
                 self.call('quote', itemId=12, key=KEY, date=day, authorization='a' * 32)
         self.assertEqual(self.bank.calls, [])
+
+    def test_invalid_or_deleted_provision_blocks_quote_even_when_order_is_linked(self):
+        for provision in (None, '', '0', 'N/A', '999', True):
+            self.repository.provision = provision
+            with self.subTest(provision=provision), self.assertRaisesRegex(ValueError, 'descritivo de provisão'):
+                self.quote()
+        self.assertEqual(self.bank.calls, [])
+
+    def test_confirm_rereads_provision_and_requires_the_same_link_as_quote(self):
+        quote = self.quote()
+        for provision in (None, '95'):
+            self.repository.provision = provision
+            with self.subTest(provision=provision), self.assertRaisesRegex(ValueError, 'descritivo de provisão'):
+                self.call('confirm', quoteId=quote['quoteId'])
+        self.assertEqual([operation for operation, _ in self.bank.calls], ['quote'])
+        self.repository.provision = '93'
+        self.assertEqual(self.call('confirm', quoteId=quote['quoteId'])['status'], 'scheduled')
+        self.repository.provision = None
+        self.assertEqual(self.call('confirm', quoteId=quote['quoteId'])['status'], 'scheduled')
+        self.assertEqual([operation for operation, _ in self.bank.calls], ['quote', 'dispatch'])
 
     def test_a_graph_session_alone_cannot_quote_or_dispatch(self):
         with self.assertRaises(PermissionError):

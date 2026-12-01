@@ -61,7 +61,7 @@ export async function copyDdaText(doc,text){
  finally{area.remove();if(focused?.isConnected)focused.focus?.();}
 }
 /** Compact presentation only: never changes bank status or financial values. */
-export function renderDdaCard({document:doc,container,rowId,title,value,raw=value,now=new Date(),copyText=text=>copyDdaText(doc,text),onConfirmPayment,onCreateProvision,provisionBusy=false,onSchedule,scheduleEntry}){
+export function renderDdaCard({document:doc,container,rowId,title,value,raw=value,now=new Date(),copyText=text=>copyDdaText(doc,text),onConfirmPayment,onCreateProvision,provisionBusy=false,onSchedule,scheduleEntry,scheduleNeedsProvision=false}){
  const el=(tag,cls,text)=>{const e=doc.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e;};
  const heading=el('div','rg-dda-heading');heading.append(el('strong','rg-row-title',title),el('span','rg-dda-id','ID '+rowId));container.append(heading);
  const actions=el('div','rg-dda-card-actions');
@@ -78,11 +78,16 @@ export function renderDdaCard({document:doc,container,rowId,title,value,raw=valu
   button.disabled=provisionBusy;button.setAttribute('aria-label','Criar provisão de pagamento com anexos do DDA '+rowId);
   button.addEventListener('click',()=>onCreateProvision(button));actions.append(button);
  }
- if(onSchedule){
+ if(onSchedule||scheduleNeedsProvision){
   const label=scheduleEntry?'ACOMPANHAR':'AGENDAR';
   const button=el('button','rg-dda-schedule-payment',label);button.type='button';button.dataset.ddaSchedule=String(rowId);
   button.setAttribute('aria-label',label==='AGENDAR'?'Agendar pagamento do DDA '+rowId:'Acompanhar agendamento do DDA '+rowId);
-  button.addEventListener('click',()=>onSchedule(button));actions.append(button);
+  if(scheduleNeedsProvision){
+   button.disabled=true;
+   button.title='Vincule um descritivo de provisão para agendar.';
+   button.setAttribute('aria-label','Agendar pagamento do DDA '+rowId+'. '+button.title);
+  }else button.addEventListener('click',()=>onSchedule(button));
+  actions.append(button);
  }
  if(actions.childNodes.length)heading.append(actions);
  const pair=(parent,field,label,symbol,cls='')=>{

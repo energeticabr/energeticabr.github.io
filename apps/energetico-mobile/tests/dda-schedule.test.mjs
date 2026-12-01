@@ -17,7 +17,7 @@ const withMicrosoft = request => async (action, body) => {
   return request(action, body);
 };
 const rows = [
-  { id: String(itemId), fields: { Title: 'Fornecedor de teste', SITUACAO: 'Em aberto', CHAVE_DDA: key,
+  { id: String(itemId), fields: { Title: 'Fornecedor de teste', SITUACAO: 'Em aberto', CHAVE_DDA: key, DESCRITIVOPROVIS_x00c3_O: '93',
     CODIGO_BARRAS: '1'.repeat(44) } },
   { id: '13', fields: { Title: 'Pago', SITUACAO: 'Pago', CHAVE_DDA: 'b'.repeat(64),
     CODIGO_BARRAS: '2'.repeat(44) } },
@@ -33,6 +33,44 @@ async function gallery(t, schedulePayment) {
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
+
+for (const surface of ['gallery', 'report']) {
+  test(`only a valid provision link enables a new DDA schedule in the ${surface}`, async t => {
+    const dom = new JSDOM('<body></body>');
+    const doc = dom.window.document;
+    const calls = [];
+    const options = {
+      document: doc,
+      data: { loadSnapshot: async () => ({ rows: [
+        { id: '1', fields: { ...rows[0].fields, DESCRITIVOPROVIS_x00c3_O: null } },
+        { id: '2', fields: { ...rows[0].fields, DESCRITIVOPROVIS_x00c3_O: '', IDPEDIDO: '95' } },
+        { id: '3', fields: { ...rows[0].fields, DESCRITIVOPROVIS_x00c3_O: 'N/A' } },
+        { id: '4', fields: { ...rows[0].fields, DESCRITIVOPROVIS_x00c3_O: ' 95 ' } },
+      ] }) },
+      schedulePayment: async (action, payload) => {
+        calls.push([action, payload]);
+        if (action === 'list') return { status: 'available', entries: [] };
+        return action === 'challenge' ? challenge : approved;
+      },
+    };
+    const view = surface === 'gallery' ? createRegistrationGallery({ ...options, kind: 'dda' }) : createDdaReportView(options);
+    t.after(() => { view.destroy(); dom.window.close(); });
+    await view.open();
+    await flush();
+    for (const id of ['1', '2', '3']) {
+      const control = doc.querySelector(`[data-dda-schedule="${id}"]`);
+      assert.equal(control.disabled, true);
+      control.click();
+    }
+    assert.equal(doc.querySelector('[data-dda-schedule-dialog]'), null);
+    assert.deepEqual(calls.map(([action]) => action), ['list']);
+    const linked = doc.querySelector('[data-dda-schedule="4"]');
+    assert.equal(linked.disabled, false);
+    linked.click();
+    await flush();
+    assert.deepEqual(calls[1], ['challenge', { itemId: 4, key }]);
+  });
+}
 
 test('AGENDAR blocks the payment date until Microsoft approves and rechecks Brasília at midnight', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-30T02:59:00Z') });

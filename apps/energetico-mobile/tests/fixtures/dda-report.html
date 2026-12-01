@@ -18,7 +18,10 @@ const paymentMode=new URLSearchParams(location.search).get('payment');
 const refusalMode=new URLSearchParams(location.search).has('refusal');
 const priorityMode=new URLSearchParams(location.search).get('priority');
 const scheduleMode=new URLSearchParams(location.search).has('schedule');
-if(scheduleMode)await import('/src/ui/registration-gallery.css');
+if(scheduleMode){
+ source[1].fields.DESCRITIVOPROVIS_x00c3_O='95';
+ await import('/src/ui/registration-gallery.css');
+}
 if(settlementLayout){
  Object.assign(source[3].fields,{VENCIMENTO:'2026-10-28',DDA_CICLO_AGENDAMENTO:'PAGO_AGENDADO',DESCRITIVOPROVIS_x00c3_O:'56'});
  source.push({id:'5',fields:{Title:'PAGO SEM VÍNCULO — EXEMPLO',VENCIMENTO:'2026-12-02',SITUACAO:'Pago',VALOR:50,Created:'2026-11-27T13:00:00Z'}});

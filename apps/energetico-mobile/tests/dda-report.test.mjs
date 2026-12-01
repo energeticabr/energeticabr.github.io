@@ -102,7 +102,7 @@ test('the DDA report opens bank scheduling for eligible rows and tracks the resu
  const key = 'a'.repeat(64), barcode = '1'.repeat(44);
  const authorization = 'e'.repeat(32), nonce = 'f'.repeat(32);
  const bill = (id, fields = {}) => ({...row(id),fields:{...row(id).fields,CHAVE_DDA:key,CODIGO_BARRAS:barcode,...fields}});
- const source = [bill(1),bill(2,{BLOQUEADO:true}),bill(3,{STATUS_DDA:'Agendado'}),
+ const source = [bill(1,{DESCRITIVOPROVIS_x00c3_O:'93'}),bill(2,{BLOQUEADO:true}),bill(3,{STATUS_DDA:'Agendado'}),
   bill(4,{PGTO_CONFIRMADO:true}),bill(5,{DDA_RECUSADO:true}),bill(6,{CODIGO_BARRAS:''}),
   bill(7,{DDA_CICLO_AGENDAMENTO:'AGENDADO'})];
  const calls = [];
