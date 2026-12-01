@@ -93,10 +93,12 @@ export function createBrowserAuth({ client, config, storage }) {
     }
   }
 
-  async function getToken(scopes = ["User.Read"]) {
+  async function getToken(scopes = ["User.Read"], options = {}) {
     if (!account || !msalAccount) throw new BrowserAuthError("AUTH_REQUIRED", "Entre novamente com a Microsoft.");
     try {
-      const result = await client.acquireTokenSilent({ account: msalAccount, scopes: [...scopes] });
+      const request = { account: msalAccount, scopes: [...scopes] };
+      if (options?.forceRefresh === true) request.forceRefresh = true;
+      const result = await client.acquireTokenSilent(request);
       if (!result?.accessToken) throw { errorCode: "interaction_required" };
       return result.accessToken;
     } catch (error) {

@@ -117,7 +117,7 @@ export function createGraphClient(tokenProvider, environment = {}) {
     const url = graphUrl(path);
     const scopes = options.scopes || DEFAULT_SCOPES;
     if (options.signal?.aborted) throw abortedRequestError();
-    const token = await tokenProvider(scopes, { signal: options.signal });
+    let token = await tokenProvider(scopes, { signal: options.signal });
     if (!token) {
       throw new GraphRequestError({
         status: 401,
@@ -128,10 +128,13 @@ export function createGraphClient(tokenProvider, environment = {}) {
 
     const { method, headers, body } = normalizeRequest(options);
 
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+    let throttled = false;
+    let refreshed = false;
+    while (true) {
       if (options.signal?.aborted) throw abortedRequestError();
       const controller = new AbortController();
       let timedOut = false;
+      let refreshAfterResponse = false;
       const timeout = globalThis.setTimeout(() => {
         timedOut = true;
         controller.abort();
@@ -158,11 +161,13 @@ export function createGraphClient(tokenProvider, environment = {}) {
         if (response.ok) return payload;
 
         const error = toGraphError(response, payload);
-        if (error.status === 429 && attempt === 0) {
+        if (error.status === 401 && !refreshed) {
+          refreshAfterResponse = true;
+        } else if (error.status === 429 && !throttled) {
+          throttled = true;
           await waitForRetry(sleep, (error.retryAfter || 0) * 1000, options.signal);
           continue;
-        }
-        throw error;
+        } else throw error;
       } catch (error) {
         if (error instanceof GraphRequestError) throw error;
         if (options.signal?.aborted) throw abortedRequestError();
@@ -175,6 +180,18 @@ export function createGraphClient(tokenProvider, environment = {}) {
       } finally {
         globalThis.clearTimeout(timeout);
         removeAbortListener?.();
+      }
+
+      if (refreshAfterResponse) {
+        refreshed = true;
+        token = await tokenProvider(scopes, { signal: options.signal, forceRefresh: true });
+        if (!token) {
+          throw new GraphRequestError({
+            status: 401,
+            code: "token_unavailable",
+            message: "Nao foi possivel obter um token Microsoft Graph para o usuario conectado.",
+          });
+        }
       }
     }
   }

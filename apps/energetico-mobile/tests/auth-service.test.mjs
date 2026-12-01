@@ -71,6 +71,27 @@ test("obtém token silenciosamente para os escopos pedidos", async () => {
   assert.doesNotMatch(JSON.stringify(auth), /token-secreto/);
 });
 
+test("permite solicitar token novo sem alterar a chamada silenciosa normal", async () => {
+  const calls = [];
+  const account = { homeAccountId: "account-1", username: "pessoa@empresa.com" };
+  const plugin = {
+    async initialize() { return { account }; },
+    async getToken(options) {
+      calls.push(options);
+      return { accessToken: "token-novo" };
+    },
+  };
+  const auth = createAuthService(plugin, config);
+  await auth.initialize();
+
+  assert.equal(await auth.getToken(["Sites.Read.All"], { forceRefresh: true }), "token-novo");
+  assert.deepEqual(calls, [{
+    scopes: ["Sites.Read.All"],
+    homeAccountId: "account-1",
+    forceRefresh: true,
+  }]);
+});
+
 test("expõe necessidade de interação sem vazar o erro nativo", async () => {
   const secret = "eyJ-token-que-nao-pode-vazar";
   const plugin = {

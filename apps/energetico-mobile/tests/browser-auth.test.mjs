@@ -86,6 +86,24 @@ test("restaura a conta do retorno Microsoft e obtém token silenciosamente", asy
   assert.doesNotMatch(JSON.stringify(auth), /segredo/);
 });
 
+test("solicita ao MSAL um token novo após rejeição do bearer pelo Graph", async () => {
+  const calls = [];
+  const account = { homeAccountId: "account-1", username: "pessoa@energeticabr.com" };
+  const client = {
+    async initialize() {},
+    async handleRedirectPromise() { return { account }; },
+    async acquireTokenSilent(request) {
+      calls.push(request);
+      return { accessToken: "token-novo" };
+    },
+  };
+  const auth = createBrowserAuth({ client, config });
+  await auth.initialize();
+
+  assert.equal(await auth.getToken(["Sites.Read.All"], { forceRefresh: true }), "token-novo");
+  assert.deepEqual(calls, [{ account, scopes: ["Sites.Read.All"], forceRefresh: true }]);
+});
+
 test("saída entrega ao MSAL a conta completa preservada internamente", async () => {
   const account = {
     homeAccountId: "account-1",

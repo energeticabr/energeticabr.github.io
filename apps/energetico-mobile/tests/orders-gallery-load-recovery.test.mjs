@@ -10,6 +10,28 @@ const failure = (code = 'request_timeout', status = 0) => Object.assign(
   new Error('A requisicao Microsoft Graph excedeu o tempo limite.'),
   { name: 'GraphRequestError', code, status, retryAfter: undefined });
 
+test('Graph renova o token quando rejeita o bearer por lifetime invalido', async () => {
+  const tokenCalls = [];
+  const authorizationHeaders = [];
+  const graph = createGraphClient(async (scopes, options) => {
+    tokenCalls.push({ scopes, options });
+    return options?.forceRefresh ? 'fresh-token' : 'stale-token';
+  }, {
+    fetch: async (_url, options) => {
+      authorizationHeaders.push(options.headers.Authorization);
+      if (authorizationHeaders.length === 1) {
+        return Response.json({ error: { code: 'invalid_token', message: 'Invalid token lifetime.' } }, { status: 401 });
+      }
+      return Response.json({ value: [{ id: 'recovered' }] });
+    },
+  });
+
+  assert.deepEqual(await graph.request('/sites/test'), { value: [{ id: 'recovered' }] });
+  assert.deepEqual(authorizationHeaders, ['Bearer stale-token', 'Bearer fresh-token']);
+  assert.equal(tokenCalls.length, 2);
+  assert.equal(tokenCalls[1].options.forceRefresh, true);
+});
+
 test('real repository retries a cached failed site discovery and can recover after manual retry', async () => {
   const sites = { personal: { host: 'tenant.sharepoint.com', path: '/sites/test', readTransport: 'graph', writeTransport: 'graph' } };
   const calls = []; let siteAttempts = 0, failuresRemaining = 1;

@@ -7041,14 +7041,15 @@ export function createAppController({
 
   function ordersGalleryTokenProvider(assertSession, resumeAction = ORDERS_GALLERY_ID, getResumeOptions) {
     const inFlight = new Map();
-    return async scopes => {
+    return async (scopes, options = {}) => {
       assertSession();
-      const key = JSON.stringify(scopes ? [...scopes].sort() : null);
+      const forceRefresh = options?.forceRefresh === true;
+      const key = JSON.stringify({ scopes: scopes ? [...scopes].sort() : null, forceRefresh });
       if (inFlight.has(key)) return inFlight.get(key);
       const request = Promise.resolve().then(async () => {
         assertSession();
         try {
-          const token = await auth.getToken(scopes);
+          const token = await auth.getToken(scopes, forceRefresh ? { forceRefresh: true } : undefined);
           assertSession();
           return token;
         } catch (error) {
@@ -7056,7 +7057,7 @@ export function createAppController({
           if (error?.code !== "AUTH_REQUIRED" || typeof auth.authorize !== "function") throw error;
           await auth.authorize(scopes, { resumeAction, ...getResumeOptions?.() });
           assertSession();
-          const token = await auth.getToken(scopes);
+          const token = await auth.getToken(scopes, forceRefresh ? { forceRefresh: true } : undefined);
           assertSession();
           return token;
         }

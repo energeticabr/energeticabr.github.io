@@ -260,10 +260,11 @@ public class MicrosoftAuthPlugin extends Plugin {
     @PluginMethod
     public void getToken(PluginCall call) {
         final List<String> requestedScopes = OAuthScopeSupport.normalize(scopes(call));
+        final boolean forceRefresh = Boolean.TRUE.equals(call.getBoolean("forceRefresh"));
         final String token = preferences.getString("accessToken", "");
         final long expiresAt = preferences.getLong("expiresAt", 0L);
         final String grantedScopes = preferences.getString(PREF_GRANTED_SCOPES, "");
-        if (!token.isEmpty() && expiresAt > System.currentTimeMillis() + TOKEN_SKEW_MS
+        if (!forceRefresh && !token.isEmpty() && expiresAt > System.currentTimeMillis() + TOKEN_SKEW_MS
             && OAuthScopeSupport.covers(grantedScopes, requestedScopes)) {
             JSObject result = new JSObject();
             result.put("accessToken", token);
