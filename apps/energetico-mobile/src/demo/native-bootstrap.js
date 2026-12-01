@@ -38,7 +38,7 @@ export function createNativeBootstrap({ root, auth, native, config, fetchImpl = 
       ensureMicrophonePermission: ports.requestMicrophonePermission,
     };
     const client = createChatClient({ apiBaseUrl: demo ? DEMO_API_ORIGIN : config.apiBaseUrl,
-      apiPrefix: demo ? "/api/demo" : "/api", fetchImpl, tokenProvider: scopes => sessionAuth.getToken(scopes) });
+      apiPrefix: demo ? "/api/demo" : "/api", fetchImpl, tokenProvider: (scopes, options) => sessionAuth.getToken(scopes, options) });
     viewOptions.transcribeAudio = file => client.transcribeAudio(file);
     if (demo) {
       viewOptions.demo = true;

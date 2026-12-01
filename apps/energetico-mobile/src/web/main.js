@@ -83,7 +83,7 @@ async function start() {
   const preview = createAttachmentPreview({ exportMedia: ports.exportMedia });
   const client = createChatClient({
     apiBaseUrl: APP_CONFIG.apiBaseUrl,
-    tokenProvider: scopes => auth.getToken(scopes),
+    tokenProvider: (scopes, options) => auth.getToken(scopes, options),
   });
   const view = createChatView(root, {
     onOpenSettings: installView ? () => installView.open() : undefined,

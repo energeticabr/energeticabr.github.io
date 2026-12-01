@@ -37,16 +37,16 @@ function checkRequestCancellation(signal) {
   if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
 }
 
-async function cancellableToken(tokenProvider, signal) {
+async function cancellableToken(tokenProvider, signal, options = {}) {
   checkRequestCancellation(signal);
-  if (!signal) return acquireToken(tokenProvider);
+  if (!signal) return acquireToken(scopes => tokenProvider(scopes, options));
   let cancel;
   const cancellation = new Promise((_, reject) => {
     cancel = () => reject(new DOMException('Consulta cancelada.', 'AbortError'));
     signal.addEventListener('abort', cancel, { once: true });
   });
   try {
-    const token = await Promise.race([acquireToken(scopes => tokenProvider(scopes, { signal })), cancellation]);
+    const token = await Promise.race([acquireToken(scopes => tokenProvider(scopes, { ...options, signal })), cancellation]);
     checkRequestCancellation(signal);
     return token;
   } finally { signal.removeEventListener('abort', cancel); }
@@ -84,9 +84,22 @@ function confirmedResult(result, { allowRecovery = false } = {}) {
   );
 }
 
+const MICROSOFT_TOKEN_REJECTED = 'microsoft_token_rejected';
+
+function microsoftTokenRejection(response, result) {
+  const rejected = (response.status === 401 && result?.code === MICROSOFT_TOKEN_REJECTED)
+    // Older bridges forwarded the Microsoft Graph failure as a validation error.
+    || (response.status === 422 && result?.error === 'HTTP Error 401: Unauthorized');
+  if (rejected) return Object.assign(new Error('A sessão Microsoft precisa ser renovada. Seus rascunhos foram preservados.'), {
+    status: 401, code: MICROSOFT_TOKEN_REJECTED,
+  });
+}
+
 async function parsePortalResponse(response, failurePrefix, options = {}) {
   const result = await readJson(response);
   if (!response.ok) {
+    const tokenError = options.resumeControl && microsoftTokenRejection(response, result);
+    if (tokenError) throw tokenError;
     const message = result?.error || `${failurePrefix} respondeu com erro ${response.status}.`;
     const error = new Error(message);
     error.status = response.status;
@@ -232,6 +245,17 @@ export function createChatClient({
       : `${Date.now()}-${Math.random().toString(16).slice(2)}`
   );
 
+  // The bridge rejects the token before reading the request body. Only the
+  // read-only controls used to resume a conversation may be dispatched again.
+  async function retryResumeAuthentication(send, token, signal) {
+    try {
+      return await send(token);
+    } catch (error) {
+      if (error?.code !== MICROSOFT_TOKEN_REJECTED) throw error;
+    }
+    return send(await cancellableToken(tokenProvider, signal, { forceRefresh: true }));
+  }
+
   function operationMonitor(callback, signal, requestId) {
     if (typeof callback !== "function") return null;
     const task = beginLoadingTask(callback, { signal });
@@ -284,18 +308,19 @@ export function createChatClient({
       onProgress, signal: progressSignal,
       read: signal => getDiaryAttachmentProgress(payload.messageId, { signal }),
     }) : null;
-      const result = await request(chatUrl.href, {
+      const send = accessToken => request(chatUrl.href, {
       method: "POST",
       headers: {
         Accept: "application/json",
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify(payload),
       cache: "no-store",
       credentials: "omit",
       ...(resumeControl && progressSignal ? { signal: progressSignal } : {}),
-      }, response => parsePortalResponse(response, "O canal do Energético", { allowRecovery: true }));
+      }, response => parsePortalResponse(response, "O canal do Energético", { allowRecovery: true, resumeControl }));
+      const result = await (resumeControl ? retryResumeAuthentication(send, token, progressSignal) : send(token));
       if (result.status === "processed" && !result.error
           && !result.results?.some(item => /error|fail|paused|invalid|unavailable|reupload/i.test(String(item?.status || "")))
           && result.diaryEvidenceProgress?.requestId === payload.messageId) progress?.complete(result.diaryEvidenceProgress);
@@ -333,9 +358,9 @@ export function createChatClient({
       let result;
       try {
         const token = await cancellableToken(tokenProvider, abort.signal);
-        result = await request(chatUrl.href, {
+        const send = accessToken => request(chatUrl.href, {
           method: 'POST', signal: abort.signal,
-          headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'diary_evidence_pending' }), cache: 'no-store', credentials: 'omit',
         }, async response => {
           if (response.status === 404) return { status: 'unavailable' };
@@ -343,6 +368,8 @@ export function createChatClient({
           // Before this action existed, the bridge rejected its action-only
           // payload as an empty message, before any workflow mutation.
           if (response.status === 422 && value?.error === 'Mensagem vazia') return { status: 'unavailable' };
+          const tokenError = microsoftTokenRejection(response, value);
+          if (tokenError) throw tokenError;
           if (!response.ok) throw Object.assign(new Error('Não foi possível acompanhar o PDF. Verifique a conexão e retome a conversa.'), { status: response.status });
           if (value?.status === 'unavailable') return value;
           if (value?.status !== 'running' || typeof value.requestId !== 'string'
@@ -351,6 +378,7 @@ export function createChatClient({
           }
           return value;
         }, true);
+        result = await retryResumeAuthentication(send, token, abort.signal);
       } finally {
         clearTimeout(timeout);
         signal?.removeEventListener('abort', cancel);

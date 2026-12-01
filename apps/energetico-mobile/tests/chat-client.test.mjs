@@ -344,6 +344,78 @@ test('resume control forwards cancellation to fetch without changing ordinary te
   assert.equal(signal, abort.signal);
 });
 
+test('PDF preflight renews a Microsoft credential rejected by the legacy bridge', async () => {
+  const requests = [], progress = [];
+  let currentToken = 'cached';
+  const client = clientWith(async (_url, options) => {
+    requests.push([options.headers.Authorization, JSON.parse(options.body)]);
+    if (requests.length === 1) return jsonResponse({ error: 'HTTP Error 401: Unauthorized' }, 422);
+    if (requests.length === 2) return jsonResponse({ requestId: 'original', status: 'running', percent: 60 });
+    return jsonResponse({ status: 'unavailable' });
+  }, {
+    tokenProvider: async (scopes, options) => {
+      assert.deepEqual(scopes, ['User.Read']);
+      if (options?.forceRefresh) currentToken = 'renewed';
+      return currentToken;
+    },
+    retryDelay: async () => {},
+  });
+  await client.waitForDiaryEvidence({ onProgress: value => progress.push(value.requestId) });
+  assert.deepEqual(requests, ['cached', 'renewed', 'renewed'].map(token => [
+    'Bearer ' + token, { action: 'diary_evidence_pending' },
+  ]));
+  assert.deepEqual(progress, ['original']);
+});
+
+test('conversation resume renews a rejected credential and repeats the same control request', async () => {
+  const requests = [];
+  const client = clientWith(async (_url, options) => {
+    requests.push([options.headers.Authorization, JSON.parse(options.body)]);
+    return requests.length === 1
+      ? jsonResponse({ code: 'microsoft_token_rejected' }, 401)
+      : jsonResponse({ status: 'processed', messages: [] });
+  }, { tokenProvider: async (_scopes, options) => options?.forceRefresh ? 'renewed' : 'cached' });
+  await client.sendText({ replyId: 'input_continue' });
+  assert.deepEqual(requests, ['cached', 'renewed'].map(token => [
+    'Bearer ' + token, { messageId: 'message-id', text: '', replyId: 'input_continue' },
+  ]));
+});
+
+test('a rejected renewed credential stops resume and leaves user messages and access denials alone', async () => {
+  const authRequests = [];
+  const rejectToken = async () => jsonResponse({ code: 'microsoft_token_rejected' }, 401);
+  const tokenProvider = async (_scopes, options) => {
+    authRequests.push(options?.forceRefresh === true);
+    return 'token';
+  };
+  const client = clientWith(rejectToken, { tokenProvider });
+  await assert.rejects(client.waitForDiaryEvidence(), { status: 401, code: 'microsoft_token_rejected' });
+  await assert.rejects(client.sendText({ text: 'Confirmar' }), { status: 401 });
+  const denied = clientWith(async () => jsonResponse({ error: 'Conta Microsoft não autorizada' }, 401), { tokenProvider });
+  await assert.rejects(denied.sendText({ replyId: 'input_continue' }), /não autorizada/);
+  assert.deepEqual(authRequests, [false, true, false, false]);
+});
+
+test('aborting during credential renewal prevents a second resume request', async () => {
+  const abort = new AbortController();
+  const requests = [];
+  let startRenewal;
+  const renewing = new Promise(resolve => { startRenewal = resolve; });
+  const client = clientWith(async (_url, options) => {
+    requests.push(options);
+    return jsonResponse({ code: 'microsoft_token_rejected' }, 401);
+  }, { tokenProvider: async (_scopes, options) => {
+    if (!options?.forceRefresh) return 'cached';
+    startRenewal();
+    return new Promise(() => {});
+  } });
+  const pending = client.sendText({ replyId: 'input_continue' }, { progressSignal: abort.signal });
+  await Promise.race([renewing, pending]);
+  abort.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(requests.length, 1);
+});
+
 test('attachment snapshot forwards the resume cancellation signal to its request', async () => {
   const abort = new AbortController(); let signal;
   const client = clientWith(async (_url, options) => { signal = options.signal; return jsonResponse({ status: 'processed', messages: [], attachments: [] }); });
