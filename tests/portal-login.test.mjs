@@ -329,6 +329,35 @@ test("o adaptador Microsoft usa redirect somente quando o token silencioso exige
   ]);
 });
 
+test("o adaptador Microsoft encaminha a renovação forçada solicitada pelo Graph", async () => {
+  const account = { username: "bernardonotini@energeticabr.com" };
+  const calls = [];
+
+  class PublicClientApplication {
+    async handleRedirectPromise() {
+      return { account };
+    }
+
+    setActiveAccount() {}
+
+    async acquireTokenSilent(request) {
+      calls.push(request);
+      return { accessToken: "token-novo" };
+    }
+  }
+
+  const auth = createMicrosoftAuth({
+    clientId: "public-client-id",
+    authority: "https://login.microsoftonline.com/tenant-id",
+    redirectUri: "https://www.energeticabr.com/admin.html",
+    scopes: initialScopes,
+  }, { PublicClientApplication });
+
+  await auth.initialize();
+  assert.equal(await auth.getToken(["User.Read"], { forceRefresh: true }), "token-novo");
+  assert.deepEqual(calls, [{ account, scopes: ["User.Read"], forceRefresh: true }]);
+});
+
 test("o adaptador Microsoft nao redireciona quando a falha silenciosa nao exige interacao", async () => {
   const account = { username: "bernardonotini@energeticabr.com" };
   let redirected = false;

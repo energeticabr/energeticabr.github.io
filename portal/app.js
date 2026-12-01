@@ -98,9 +98,9 @@ function showAccessDenied(account, access) {
 }
 
 function createPortalAccessRepository() {
-  const graph = createGraphClient(scopes => microsoftAuthClient.getToken(scopes));
+  const graph = createGraphClient((scopes, options) => microsoftAuthClient.getToken(scopes, options));
   const restTransport = createSharePointAttachmentTransport({
-    tokenProvider: scopes => microsoftAuthClient.getToken(scopes),
+    tokenProvider: (scopes, options) => microsoftAuthClient.getToken(scopes, options),
     allowedSites: Object.values(portalConfig.sharepointSites),
   });
   sharepointRepository = createSharePointRepository(graph, portalConfig.sharepointSites, {
@@ -425,7 +425,7 @@ function mountAuthorizedPortal(account, access) {
   });
   const chatClient = portalConfig.assistant?.endpoint ? createPortalChatClient({
     endpoint: portalConfig.assistant.endpoint,
-    tokenProvider: scopes => microsoftAuthClient.getToken(scopes),
+    tokenProvider: (scopes, options) => microsoftAuthClient.getToken(scopes, options),
   }) : undefined;
   operationsAssistant = createOperationsAssistant(portalShell.assistantHost, {
     ...session,

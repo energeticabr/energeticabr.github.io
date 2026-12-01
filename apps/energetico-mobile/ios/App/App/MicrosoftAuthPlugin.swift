@@ -137,6 +137,7 @@ final class MicrosoftAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         let parameters = MSALSilentTokenParameters(scopes: scopes(from: call), account: account)
+        if call.getBool("forceRefresh") == true { parameters.forceRefresh = true }
         application.acquireTokenSilent(with: parameters) { [weak self] result, error in
             guard let self else { return }
             if let error {

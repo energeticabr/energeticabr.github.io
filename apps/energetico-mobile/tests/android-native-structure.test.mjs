@@ -46,6 +46,8 @@ test("Android preserva escopos OAuth e não reutiliza token de outra API SharePo
     "a troca e a renovação não podem fixar permissões antigas, ignorando o recurso solicitado");
   const refreshRequest = auth.match(/"grant_type=refresh_token&refresh_token="[\s\S]*?\);/)?.[0] || "";
   assert.match(refreshRequest, /client_id=/, "a renovação do token precisa enviar o client_id do aplicativo");
+  assert.match(auth, /getBoolean\("forceRefresh"\)/, "o Android precisa ignorar o cache quando o Graph rejeitar o bearer");
+  assert.match(auth, /!forceRefresh && !token\.isEmpty\(\)/, "o cache nativo não pode vencer uma renovação explícita");
 });
 
 test("Android mantém a ampliação do WebView desativada na tela Power BI", async () => {
@@ -63,4 +65,6 @@ test("iOS fixa a autorização incremental na conta já autenticada", async () =
   assert.match(ios, /result\.account\.identifier.*expectedAccountId/);
   assert.match(ios, /parameters\.loginHint/);
   assert.match(ios, /parameters\.promptType\s*=\s*\.consent/);
+  assert.match(ios, /getBool\("forceRefresh"\)/, "o iOS precisa solicitar token novo ao receber 401 do Graph");
+  assert.match(ios, /parameters\.forceRefresh\s*=\s*true/);
 });

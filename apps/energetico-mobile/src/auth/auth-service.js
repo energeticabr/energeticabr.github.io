@@ -181,13 +181,15 @@ export function createAuthService(plugin, config) {
     return Boolean(operation);
   }
 
-  async function getToken(scopes) {
+  async function getToken(scopes, options = {}) {
     if (!account) throw new AuthInteractionRequiredError();
     const activeAccount = account, generation = authorizationGeneration;
-    const result = await invoke("getToken", {
+    const request = {
       scopes: normalizeScopes(scopes),
       homeAccountId: account.homeAccountId,
-    });
+    };
+    if (options?.forceRefresh === true) request.forceRefresh = true;
+    const result = await invoke("getToken", request);
     if (account !== activeAccount || generation !== authorizationGeneration) throw new AuthCancelledError();
     const accessToken = String(result?.accessToken || "");
     if (!accessToken) throw new AuthInteractionRequiredError();

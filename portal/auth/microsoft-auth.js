@@ -109,10 +109,11 @@ export function createMicrosoftAuth(config, msal = globalThis.msal, storage = gl
       return getClient().loginRedirect({ ...authRequest(config.scopes), prompt: "select_account" });
     },
 
-    async getToken(scopes = config.scopes) {
+    async getToken(scopes = config.scopes, options = {}) {
       if (!account) return undefined;
 
       const request = { account, ...authRequest(scopes) };
+      if (options?.forceRefresh === true) request.forceRefresh = true;
       try {
         return (await getClient().acquireTokenSilent(request))?.accessToken;
       } catch (error) {
