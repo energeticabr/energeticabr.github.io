@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
-import {normalizeDdaReportRows,buildDdaReport} from '../src/chat/dda-report-model.js';
+import {normalizeDdaReportRows,buildDdaReport,forecastScheduledBalance} from '../src/chat/dda-report-model.js';
 import {createDdaReportView} from '../src/ui/dda-report-view.js';
 import {captureFilteredReport} from '../src/ui/report-print.js';
 
@@ -9,6 +9,34 @@ const now=()=>new Date('2026-11-06T01:30:00Z'); // Still November 5 in Sao Paulo
 const row=(id,due,amount,status='Em aberto',bank='Banco A')=>({id:String(id),fields:{Title:'Fornecedor exemplo '+id,VENCIMENTO:due,VALOR:amount,SITUACAO:status,BANCO:bank}});
 const source=[row(1,'2026-11-04',900),row(2,'2026-11-05',0.1),row(3,'2026-11-05',0.2),row(4,'2026-11-06',10),row(5,'2026-11-12',20),row(6,'2026-11-13',800),row(7,null,700),row(8,'2026-11-05',100,'Pago'),row(9,'2026-11-08',40,'Agendado','Banco B')];
 const report=(rows,filters)=>buildDdaReport(normalizeDdaReportRows({rows}),filters,now());
+
+test('forecasts the first day scheduled payments exceed the balance using exact cents',()=>{
+ const payments=[{date:'2026-11-07',amount:'10.00'},{date:'2026-11-06',amount:'5.00'},{date:'2026-11-07',amount:'0.01'}];
+ assert.equal(forecastScheduledBalance(1500,payments),'2026-11-07');
+ assert.equal(forecastScheduledBalance(1501,payments),null);
+ assert.equal(forecastScheduledBalance(1500,[{date:null,amount:'1.00'}]),undefined);
+ assert.equal(forecastScheduledBalance(null,payments),undefined);
+ assert.equal(forecastScheduledBalance(1500,[{date:'2026-11-07',amount:null}]),undefined);
+});
+
+test('counts DDAs due within one and four calendar days',()=>{
+ const result=report(source);
+ assert.equal(result.dueWithin1Day,3);
+ assert.equal(result.dueWithin4Days,4);
+});
+
+test('forecast updates after balance and schedules load and ignores report filters',async t=>{
+ const dom=new JSDOM('<main id="app"></main>'),doc=dom.window.document;
+ const bankRows=[row(1,'2026-11-10',10),row(2,'2026-11-12',6)];
+ const entries=bankRows.map((r,i)=>{r.fields.CHAVE_DDA=String(i+1).padStart(64,'0');return {itemId:i+1,key:r.fields.CHAVE_DDA,status:'scheduled',date:i?'2026-11-08':'2026-11-06'};});
+ const view=createDdaReportView({document:doc,now,data:{loadSnapshot:async()=>({rows:bankRows})},loadBalance:async()=>({balanceCents:1500,asOf:'2026-11-06T01:30:00Z'}),schedulePayment:async()=>({status:'available',entries})});
+ t.after(()=>{view.destroy();dom.window.close();});
+ await view.open();await new Promise(resolve=>setImmediate(resolve));
+ const forecast=()=>doc.querySelector('[data-dda-balance-forecast] strong').textContent;
+ assert.equal(forecast(),'08/11/2026 (3 dias)');
+ const search=doc.querySelector('[name=search]');search.value='inexistente';search.dispatchEvent(new dom.window.Event('input'));
+ assert.equal(forecast(),'08/11/2026 (3 dias)');
+});
 
 test('due metrics include today and day seven, exclude overdue and day eight, and sum cents exactly in Sao Paulo',()=>{
  const result=report(source);

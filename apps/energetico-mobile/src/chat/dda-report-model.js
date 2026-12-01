@@ -94,6 +94,15 @@ export function hasDdaMenuAlert(rows,now=new Date()){
 export function totalDdaAmount(rows){
  return rows.some(row=>row.amount==null)?null:rows.reduce((sum,row)=>sum.plus(row.amount),new Money(0)).toFixed(2);
 }
+export function forecastScheduledBalance(balanceCents,payments){
+ if(!Number.isSafeInteger(balanceCents)||payments.some(p=>!/^\d{4}-\d{2}-\d{2}$/.test(p.date||'')||p.amount==null))return undefined;
+ let remaining=new Money(balanceCents);
+ for(const payment of [...payments].sort((a,b)=>a.date.localeCompare(b.date))){
+  remaining=remaining.minus(new Money(payment.amount).times(100));
+  if(remaining.isNegative())return payment.date;
+ }
+ return null;
+}
 export function buildDdaReport(rows,{status='Em aberto',bank='',search='',settledDdaIds}={},now=new Date()){
  const query=normalizeSearchText(search),today=ddaTodayKey(now);
  const seventhDay=new Date(Date.parse(today+'T12:00:00Z')+7*86400000).toISOString().slice(0,10);
@@ -112,6 +121,8 @@ export function buildDdaReport(rows,{status='Em aberto',bank='',search='',settle
  const dueWithin7Days=inStatus.filter(row=>row.due&&row.due>=today&&row.due<=seventhDay);
  return {rows:filtered,total:totalDdaAmount(inStatus),missingAmounts,visibleOutsideStatus:filtered.length-inStatus.length,
   overdue:inStatus.filter(row=>row.due&&row.due<today).length,today:dueToday.length,
+  dueWithin1Day:inStatus.filter(row=>row.due>=today&&row.due<=new Date(Date.parse(today+'T12:00:00Z')+86400000).toISOString().slice(0,10)).length,
+  dueWithin4Days:inStatus.filter(row=>row.due>=today&&row.due<=new Date(Date.parse(today+'T12:00:00Z')+4*86400000).toISOString().slice(0,10)).length,
   dueWithin7Days:dueWithin7Days.length,totalDueWithin7Days:totalDdaAmount(dueWithin7Days),totalDueToday:totalDdaAmount(dueToday),
   statuses:[...new Set(['Em aberto','Não pagos',DDA_REFUSED_STATUS,...rows.map(row=>row.status)])].sort((a,b)=>a.localeCompare(b,'pt-BR')),
   banks:[...new Set(rows.map(row=>row.bank).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'))};
