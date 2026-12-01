@@ -749,6 +749,7 @@ test("sessão encerrada depois da criação impede outros lançamentos", async (
   };
   const data = module.createSupplierPayrollData({
     repository: f.repository,
+    now: () => new Date("2026-10-02T20:00:00Z"),
     assertSession: () => {
       if (!valid) throw new Error("sessão encerrada");
     },
