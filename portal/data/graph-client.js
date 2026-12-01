@@ -161,7 +161,7 @@ export function createGraphClient(tokenProvider, environment = {}) {
         if (response.ok) return payload;
 
         const error = toGraphError(response, payload);
-        if (error.status === 401 && !refreshed) {
+        if (error.status === 401 && !refreshed && /^(?:InvalidAuthenticationToken|invalid_token)$/i.test(error.code)) {
           refreshAfterResponse = true;
         } else if (error.status === 429 && !throttled) {
           throttled = true;
