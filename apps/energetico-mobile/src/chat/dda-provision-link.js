@@ -1,9 +1,9 @@
 import {provisionTotal} from './pending-provision-dates.js';
-import {DDA_ORDER_FIELD} from './dda-bank-status.js';
+import {DDA_ORDER_FIELD,DDA_PROVISION_FIELD} from './dda-bank-status.js';
 import {provisionDescriptionLinkColumn} from './provision-description-detail-data.js';
 import {PROVISION_FISCAL_DRAFT_STATUS,provisionChildPaid,provisionDateKey as paymentDateKey,provisionDueFields,sameProvisionDue} from '../../../../portal/forms/provision-parent-due.js';
 
-export const DDA_PROVISION_FIELD='DESCRITIVOPROVIS_x00c3_O';
+export {DDA_PROVISION_FIELD};
 const validId=value=>/^[1-9]\d*$/.test(String(value??''))&&Number.isSafeInteger(Number(value));
 const CHILD_LISTS=['PROVISÃO PGTOS','PROVISAO PGTOS','PROVISAO PAGAMENTOS'];
 function hasItemIdentity(item,expectedId=String(item?.id)){

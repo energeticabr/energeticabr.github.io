@@ -5,6 +5,12 @@ export const DDA_REFUSED_FIELD = 'DDA_RECUSADO';
 export const DDA_REFUSED_STATUS = 'Recusado';
 export const DDA_PRIORITY_FIELD = 'DATA_PRIOR';
 export const DDA_ORDER_FIELD = 'IDPEDIDO';
+export const DDA_PROVISION_FIELD = 'DESCRITIVOPROVIS_x00c3_O';
+
+export function ddaLinkId(value) {
+  const id = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+  return /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? id : '';
+}
 
 const statusLabels = new Map([
   ['em aberto', 'Em aberto'],
