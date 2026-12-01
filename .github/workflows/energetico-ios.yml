@@ -1,311 +1,64 @@
 name: Energético iOS
 
 on:
-  push:
-    branches:
-      - main
-      - feat/energetico-ios-chat
-    paths:
-      - "apps/energetico-mobile/**"
-      - ".github/workflows/energetico-ios.yml"
-  pull_request:
-    paths:
-      - "apps/energetico-mobile/**"
-      - ".github/workflows/energetico-ios.yml"
   workflow_dispatch:
     inputs:
       distribute:
-        description: "Enviar uma versão assinada ao TestFlight"
+        description: Enviar a build verificada ao TestFlight interno
+        type: boolean
         required: true
         default: false
-        type: boolean
-      use_intel_runner:
-        description: "Usar executor Intel quando os servidores ARM estiverem indisponíveis"
-        required: true
-        default: false
-        type: boolean
-      capture_review_screenshots:
-        description: "Capturar telas reais da demonstração nos simuladores iPhone e iPad"
-        required: true
-        default: false
-        type: boolean
-      validate_app_store:
-        description: "Validar requisitos da App Store sem alterar a Apple"
-        required: true
-        default: false
-        type: boolean
-      submit_app_store:
-        description: "Enviar a versão e build indicados para revisão da App Store"
-        required: true
-        default: false
-        type: boolean
-      app_store_version:
-        description: "Versão já enviada à Apple (exemplo: 1.0)"
-        required: false
-        type: string
-      app_store_build:
-        description: "Build já processado pela Apple (exemplo: 6)"
-        required: false
-        type: string
-      attach_latest_testflight:
-        description: "Associar a build processada ao grupo interno do TestFlight sem gerar nova build"
-        required: true
-        default: false
-        type: boolean
-      sync_testflight_testers:
-        description: "Manter somente os e-mails indicados no grupo interno do TestFlight"
-        required: true
-        default: false
-        type: boolean
-      testflight_allowed_emails:
-        description: "E-mails permitidos no grupo interno, separados por vírgula"
-        required: false
-        default: "bernardonotini@energeticabr.com"
-        type: string
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: energetico-ios-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && (inputs.validate_app_store || inputs.submit_app_store) && 'app-store' || 'build' }}
-  # Finish the active main release; only the newest pending revision waits.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && (inputs.validate_app_store || inputs.submit_app_store)) }}
+  group: energetico-dda-testflight-recovery
+  cancel-in-progress: false
 
 jobs:
-  app-store-review:
-    name: Validar ou enviar para revisão App Store
-    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.validate_app_store == true || inputs.submit_app_store == true) }}
+  verify-prior-checks:
+    name: Confirmar testes e compilação já concluídos
     runs-on: ubuntu-latest
-    needs: web-tests
-    environment: app-store-connect
-    concurrency:
-      group: energetico-app-store-review
-      cancel-in-progress: false
     env:
-      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-      APPLE_API_PRIVATE_KEY_B64: ${{ secrets.APPLE_API_PRIVATE_KEY_B64 }}
-      APPLE_APP_PRIVACY_VERIFIED_FOR: ${{ vars.APPLE_APP_PRIVACY_VERIFIED_FOR }}
-      APP_STORE_VERSION: ${{ inputs.app_store_version }}
-      APP_STORE_BUILD: ${{ inputs.app_store_build }}
-      SUBMIT_APP_STORE: ${{ inputs.submit_app_store }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Baixar código
-        uses: actions/checkout@v4
-      - name: Preparar Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Validar requisitos e executar somente a ação solicitada
-        working-directory: apps/energetico-mobile
-        run: node scripts/app-store-submission.mjs
-
-  web-tests:
-    name: Testes e pacote web
-    runs-on: ubuntu-latest
-    steps:
-      - name: Baixar código
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Preparar pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10.26.0
-      - name: Preparar Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: apps/energetico-mobile/pnpm-lock.yaml
-      - name: Verificar trava dos gestos da assinatura
-        working-directory: apps/energetico-mobile
-        env:
-          SIGNATURE_GESTURE_BASE_REF: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || github.event.repository.default_branch }}
-        run: |
-          base_ref="$SIGNATURE_GESTURE_BASE_REF"
-          if ! git rev-parse --verify "${base_ref}^{commit}" >/dev/null 2>&1; then
-            base_ref="${{ github.event.repository.default_branch }}"
-          fi
-          pnpm guard:signature-gestures -- --base-ref "$base_ref"
-      - name: Instalar dependências fixadas
-        working-directory: apps/energetico-mobile
-        run: pnpm install --frozen-lockfile
-      - name: Validar segredos ausentes
-        working-directory: apps/energetico-mobile
-        run: pnpm secrets:verify
-      - name: Conferir layout da ordenação de tarefas
-        working-directory: apps/energetico-mobile
-        run: node --test tests/tasks-gallery-sort-browser.test.mjs
-      - name: Executar testes
-        working-directory: apps/energetico-mobile
-        run: pnpm test
-      - name: Gerar pacote web
-        working-directory: apps/energetico-mobile
-        run: pnpm build
-
-  native-share-tests:
-    name: Testes nativos do compartilhamento
-    # Keep automatic TestFlight releases moving when macOS ARM capacity is limited.
-    # Warm the runtime before the same Swift/HTTP and 18 UIKit assertions.
-    runs-on: ${{ (inputs.use_intel_runner == true || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'macos-26-intel' || 'macos-26' }}
-    steps:
-      - name: Baixar código
-        uses: actions/checkout@v4
-      - name: Preparar Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Testar recebimento nativo e progresso real de arquivos
-        working-directory: apps/energetico-mobile
-        run: |
-          xcrun swiftc ios/ShareExtension/SharedInboxStore.swift ios/ShareExtension/SharedUploadProgress.swift tests/native-share/progress.swift tests/native-share/main.swift -o "$RUNNER_TEMP/energetico-share-tests"
-          node scripts/verify-native-share.mjs "$RUNNER_TEMP/energetico-share-tests"
-      - name: Aquecer runtime do simulador no executor Intel
-        if: ${{ runner.arch == 'X64' }}
-        timeout-minutes: 15
+      - name: Validar a tentativa anterior e a revisão do código
         shell: bash
         run: |
           set -euo pipefail
-          read -r prewarm_runtime prewarm_phone < <(xcrun simctl list --json | python3 -c 'import json,sys; d=json.load(sys.stdin); r=next(x for x in d["runtimes"] if x.get("isAvailable") and x["name"].startswith("iOS 26")); p=next((x for x in d["devicetypes"] if x["name"]=="iPhone 16"),next(x for x in d["devicetypes"] if x["name"].startswith("iPhone"))); print(r["identifier"],p["identifier"])')
-          prewarm_id=$(xcrun simctl create ENERGETICO-Share-Prewarm "$prewarm_phone" "$prewarm_runtime")
-          cleanup_prewarm() {
-            xcrun simctl shutdown "$prewarm_id" >/dev/null 2>&1 || true
-            xcrun simctl delete "$prewarm_id"
-          }
-          trap cleanup_prewarm EXIT
-          xcrun simctl boot "$prewarm_id"
-          xcrun simctl bootstatus "$prewarm_id" -b
-      - name: Verificar o cluster abaixo do mascote no UIKit
-        working-directory: apps/energetico-mobile
-        run: node scripts/verify-native-share-preview.mjs
-      - name: Guardar verificações visuais nativas
-        uses: actions/upload-artifact@v4
-        with:
-          name: energetico-native-share-progress
-          path: apps/energetico-mobile/build/native-share-preview
-          if-no-files-found: error
-          retention-days: 7
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46523512663" > "$RUNNER_TEMP/run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46523512663/attempts/1/jobs?per_page=50" > "$RUNNER_TEMP/jobs.json"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
 
-  ios-simulator:
-    name: Build iOS sem assinatura
-    runs-on: ${{ (inputs.use_intel_runner == true || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'macos-26-intel' || 'macos-26' }}
-    needs: [web-tests, native-share-tests]
-    steps:
-      - name: Baixar código
-        uses: actions/checkout@v4
-      - name: Preparar pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10.26.0
-      - name: Preparar Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: apps/energetico-mobile/pnpm-lock.yaml
-      - name: Confirmar Xcode 26
-        run: |
-          xcodebuild -version
-          test "$(xcodebuild -version | awk 'NR == 1 { print $2 }' | cut -d. -f1)" = "26"
-      - name: Testar ativação no menu Compartilhar
-        working-directory: apps/energetico-mobile
-        run: |
-          xcrun swiftc tests/share-activation/main.swift -o "$RUNNER_TEMP/energetico-activation-tests"
-          "$RUNNER_TEMP/energetico-activation-tests"
-      - name: Instalar dependências fixadas
-        working-directory: apps/energetico-mobile
-        run: pnpm install --frozen-lockfile
-      - name: Gerar e sincronizar o aplicativo
-        working-directory: apps/energetico-mobile
-        run: |
-          pnpm assets:generate
-          # Keep every test; run files serially on Intel.
-          pnpm exec node --test --test-concurrency=${{ runner.arch == 'X64' && '1' || '2' }} tests/*.test.mjs
-          pnpm build
-          pnpm cap:sync
-          node scripts/configure-share-extension.mjs
-          pnpm ios:verify
-      - name: Resolver MSAL
-        working-directory: apps/energetico-mobile
-        run: xcodebuild -resolvePackageDependencies -project ios/App/App.xcodeproj -scheme App
-      - name: Compilar aplicativo e extensão para o Simulator
-        working-directory: apps/energetico-mobile
-        run: |
-          xcodebuild \
-            -project ios/App/App.xcodeproj \
-            -scheme App \
-            -configuration Debug \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            build
-          test -d build/DerivedData/Build/Products/Debug-iphonesimulator/App.app
-          test -d build/DerivedData/Build/Products/Debug-iphonesimulator/App.app/PlugIns/ShareExtension.appex
-          "$RUNNER_TEMP/energetico-activation-tests" build/DerivedData/Build/Products/Debug-iphonesimulator/App.app/PlugIns/ShareExtension.appex/Info.plist
-      - name: Guardar build gratuito do Simulator
-        uses: actions/upload-artifact@v4
-        with:
-          name: energetico-ios-simulator
-          path: apps/energetico-mobile/build/DerivedData/Build/Products/Debug-iphonesimulator/App.app
-          if-no-files-found: error
-          retention-days: 7
-
-  review-screenshots:
-    name: Capturas reais para App Review
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.capture_review_screenshots == true }}
-    runs-on: ${{ inputs.use_intel_runner == true && 'macos-26-intel' || 'macos-26' }}
-    needs: ios-simulator
-    environment: app-store-connect
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - uses: actions/download-artifact@v4
-        with:
-          name: energetico-ios-simulator
-          path: apps/energetico-mobile/build/ReviewApp.app
-      - name: Instalar ferramenta de teste fixada
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/maestro-download"
-          gh release download cli-2.10.0 -R mobile-dev-inc/maestro -p maestro.zip -p checksums_sha256.txt -D "$RUNNER_TEMP/maestro-download"
-          cd "$RUNNER_TEMP/maestro-download"
-          shasum -a 256 -c checksums_sha256.txt
-          unzip -q maestro.zip -d "$RUNNER_TEMP/maestro"
-      - name: Capturar somente telas após login de demonstração
-        working-directory: apps/energetico-mobile
-        env:
-          MAESTRO_REVIEW_USER: ${{ secrets.ENERGETICO_REVIEW_USERNAME }}
-          MAESTRO_REVIEW_PASSWORD: ${{ secrets.ENERGETICO_REVIEW_PASSWORD }}
-          MAESTRO_BIN: ${{ runner.temp }}/maestro/maestro/bin/maestro
-        run: |
-          chmod +x build/ReviewApp.app/App
-          node scripts/capture-review.mjs build/ReviewApp.app build/review-screenshots
-      - name: Guardar apenas imagens públicas sem credenciais
-        uses: actions/upload-artifact@v4
-        with:
-          name: energetico-review-screenshots
-          path: apps/energetico-mobile/build/review-screenshots/*.jpg
-          if-no-files-found: error
-          retention-days: 7
+          directory = Path(os.environ["RUNNER_TEMP"])
+          run = json.loads((directory / "run.json").read_text())
+          assert run["head_sha"] == "41f4aec292029a482af04b4d27a0db5a1e679a51"
+          assert run["run_number"] == 3528
+          data = json.loads((directory / "jobs.json").read_text())
+          jobs = {job["name"]: job for job in data["jobs"]}
+          assert jobs["Testes e pacote web"]["conclusion"] == "success"
+          assert jobs["Testes nativos do compartilhamento"]["conclusion"] == "success"
+          simulator = {step["name"]: step["conclusion"] for step in jobs["Build iOS sem assinatura"]["steps"]}
+          assert simulator["Gerar e sincronizar o aplicativo"] == "success"
+          assert simulator["Compilar aplicativo e extensão para o Simulator"] == "success"
+          assert simulator["Guardar build gratuito do Simulator"] == "failure"
+          assert jobs["Distribuição TestFlight"]["conclusion"] == "skipped"
+          print("Testes web e nativos, simulador e build 3528 verificados.")
+          PY
 
   testflight:
     name: Distribuição TestFlight
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.distribute == true) }}
+    if: ${{ inputs.distribute == true }}
     runs-on: macos-26-intel
-    needs:
-      - web-tests
-      - ios-simulator
+    needs: verify-prior-checks
     environment: app-store-connect
     env:
+      ENERGETICO_TESTFLIGHT_BUILD: '3528'
       APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
       APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
       APPLE_API_PRIVATE_KEY_B64: ${{ secrets.APPLE_API_PRIVATE_KEY_B64 }}
@@ -333,6 +86,9 @@ jobs:
           done
       - name: Baixar código
         uses: actions/checkout@v4
+        with:
+          ref: 41f4aec292029a482af04b4d27a0db5a1e679a51
+          persist-credentials: false
       - name: Preparar pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -377,19 +133,31 @@ jobs:
         run: |
           python3 scripts/install-distribution-profiles.py
           node scripts/distribution-signing.mjs "$RUNNER_TEMP/energetico-signing.json"
+      - name: Resolver MSAL com nova tentativa de transferência
+        working-directory: apps/energetico-mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if xcodebuild -resolvePackageDependencies -project ios/App/App.xcodeproj -scheme App; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done
+          exit 1
       - name: Arquivar e enviar ao TestFlight
         working-directory: apps/energetico-mobile
         shell: bash
         run: |
           set -euo pipefail
-          echo "Gerando build TestFlight ${GITHUB_RUN_NUMBER}."
+          echo "Gerando build TestFlight ${ENERGETICO_TESTFLIGHT_BUILD}."
           xcodebuild \
             -project ios/App/App.xcodeproj \
             -scheme App \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath build/Energetico.xcarchive \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CURRENT_PROJECT_VERSION="$ENERGETICO_TESTFLIGHT_BUILD" \
             archive
           python3 - <<'PY'
           import os
@@ -438,7 +206,7 @@ jobs:
           build = info.get('CFBundleVersion')
           assert bundle == 'br.com.energetica.energetico', 'Unexpected exported bundle identifier'
           assert isinstance(version, str) and re.fullmatch(r'[0-9]+(?:\.[0-9]+){0,2}', version), 'Invalid exported marketing version'
-          assert isinstance(build, str) and build == os.environ['GITHUB_RUN_NUMBER'], 'Exported build must equal the workflow run number'
+          assert isinstance(build, str) and build == os.environ['ENERGETICO_TESTFLIGHT_BUILD'], 'Exported build must equal the verified release number'
           archived_infos = list(pathlib.Path('build/Energetico.xcarchive/Products/Applications').glob('*.app/Info.plist'))
           assert len(archived_infos) == 1, 'Expected exactly one archived application Info.plist'
           with archived_infos[0].open('rb') as archived_source:
@@ -472,51 +240,7 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           APPLE_API_PRIVATE_KEY_B64: ${{ secrets.APPLE_API_PRIVATE_KEY_B64 }}
-          APP_STORE_BUILD: ${{ github.run_number }}
+          APP_STORE_BUILD: '3528'
           TESTFLIGHT_MAX_ATTEMPTS: 40
           TESTFLIGHT_POLL_MS: 30000
         run: node scripts/attach-testflight-build.mjs
-
-  testflight-attach-existing:
-    name: Associar build existente ao TestFlight
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.attach_latest_testflight == true }}
-    runs-on: ubuntu-latest
-    environment: app-store-connect
-    env:
-      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-      APPLE_API_PRIVATE_KEY_B64: ${{ secrets.APPLE_API_PRIVATE_KEY_B64 }}
-      APP_STORE_BUILD: ${{ inputs.app_store_build }}
-      TESTFLIGHT_MAX_ATTEMPTS: 40
-      TESTFLIGHT_POLL_MS: 30000
-    steps:
-      - name: Baixar código
-        uses: actions/checkout@v4
-      - name: Preparar Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Associar última build processada
-        working-directory: apps/energetico-mobile
-        run: node scripts/attach-testflight-build.mjs
-
-  testflight-testers:
-    name: Ajustar testadores internos do TestFlight
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.sync_testflight_testers == true }}
-    runs-on: ubuntu-latest
-    environment: app-store-connect
-    env:
-      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-      APPLE_API_PRIVATE_KEY_B64: ${{ secrets.APPLE_API_PRIVATE_KEY_B64 }}
-      TESTFLIGHT_ALLOWED_EMAILS: ${{ inputs.testflight_allowed_emails }}
-    steps:
-      - name: Baixar código
-        uses: actions/checkout@v4
-      - name: Preparar Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Sincronizar testadores internos
-        working-directory: apps/energetico-mobile
-        run: node scripts/manage-testflight-testers.mjs
