@@ -381,6 +381,16 @@ test('conversation resume renews a rejected credential and repeats the same cont
   ]));
 });
 
+test('resume does not repeat a legacy 422 that may have happened after processing the control', async () => {
+  let requests = 0;
+  const client = clientWith(async () => {
+    requests++;
+    return jsonResponse({ error: 'HTTP Error 401: Unauthorized' }, 422);
+  });
+  await assert.rejects(client.sendText({ replyId: 'input_continue' }), { status: 422 });
+  assert.equal(requests, 1);
+});
+
 test('a rejected renewed credential stops resume and leaves user messages and access denials alone', async () => {
   const authRequests = [];
   const rejectToken = async () => jsonResponse({ code: 'microsoft_token_rejected' }, 401);

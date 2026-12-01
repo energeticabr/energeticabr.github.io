@@ -86,10 +86,10 @@ function confirmedResult(result, { allowRecovery = false } = {}) {
 
 const MICROSOFT_TOKEN_REJECTED = 'microsoft_token_rejected';
 
-function microsoftTokenRejection(response, result) {
+function microsoftTokenRejection(response, result, { allowLegacy = false } = {}) {
   const rejected = (response.status === 401 && result?.code === MICROSOFT_TOKEN_REJECTED)
-    // Older bridges forwarded the Microsoft Graph failure as a validation error.
-    || (response.status === 422 && result?.error === 'HTTP Error 401: Unauthorized');
+    // The generic legacy response is safe to retry only for the PDF status query.
+    || (allowLegacy && response.status === 422 && result?.error === 'HTTP Error 401: Unauthorized');
   if (rejected) return Object.assign(new Error('A sessão Microsoft precisa ser renovada. Seus rascunhos foram preservados.'), {
     status: 401, code: MICROSOFT_TOKEN_REJECTED,
   });
@@ -245,8 +245,7 @@ export function createChatClient({
       : `${Date.now()}-${Math.random().toString(16).slice(2)}`
   );
 
-  // The bridge rejects the token before reading the request body. Only the
-  // read-only controls used to resume a conversation may be dispatched again.
+  // A structured token rejection occurs before the bridge reads the request body.
   async function retryResumeAuthentication(send, token, signal) {
     try {
       return await send(token);
@@ -368,7 +367,7 @@ export function createChatClient({
           // Before this action existed, the bridge rejected its action-only
           // payload as an empty message, before any workflow mutation.
           if (response.status === 422 && value?.error === 'Mensagem vazia') return { status: 'unavailable' };
-          const tokenError = microsoftTokenRejection(response, value);
+          const tokenError = microsoftTokenRejection(response, value, { allowLegacy: true });
           if (tokenError) throw tokenError;
           if (!response.ok) throw Object.assign(new Error('Não foi possível acompanhar o PDF. Verifique a conexão e retome a conversa.'), { status: response.status });
           if (value?.status === 'unavailable') return value;
