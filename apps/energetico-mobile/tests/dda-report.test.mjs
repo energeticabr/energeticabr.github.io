@@ -145,9 +145,10 @@ test('the DDA report opens bank scheduling for eligible rows and tracks the resu
   assert.equal(action().textContent,'ACOMPANHAR');
   assert.equal(doc.activeElement,action());
   action().click(); click('Consultar situação'); await settle();
-  assert.match(dialog().querySelector('[role="status"]').textContent,/Agendamento confirmado/);
+  assert.match(dialog().querySelector('.dda-payment-success[role="status"]')?.textContent||'',/Agendamento confirmado/);
   assert.deepEqual(calls.slice(-2),[['confirm',{quoteId:'b'.repeat(32)}],['status',{itemId:1,key}]]);
-  click('Voltar'); await settle();
+  click('Finalizar'); await settle();
+  assert.equal(dialog(),null);
   assert.equal(action(),null);
   assert.match(doc.querySelector('[data-dda-scheduled-total] strong').textContent,/^R\$\s24,68$/);
  } finally { view.destroy(); dom.window.close(); }
@@ -188,7 +189,8 @@ test('a report refresh gates scheduling until the list arrives and preserves a c
   assert.equal(action(1).textContent,'ACOMPANHAR');
   assert.equal(action(2).textContent,'AGENDAR');
   action(1).click(); click('Consultar situação'); await settle();
-  click('Voltar'); await settle();
+  assert.match(doc.querySelector('[data-dda-schedule-dialog] .dda-payment-success')?.textContent||'',/Pagamento confirmado/);
+  click('Finalizar'); await settle();
   assert.match(status(),/PAGO POR AGENDAMENTO/);
   assert.equal(action(1),null);
   const total = [...doc.querySelectorAll('.ddr-metric')].find(metric=>metric.textContent.includes('Valor nominal total'));

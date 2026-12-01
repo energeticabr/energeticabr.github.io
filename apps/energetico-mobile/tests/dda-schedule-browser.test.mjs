@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 import { createIsolatedViteServer } from './helpers/isolated-vite-server.mjs';
 import { runBrowserLayout } from './helpers/browser-layout-runner.mjs';
 
-test('DDA gallery and report date pickers and bank reviews fit on narrow and desktop screens', { timeout: 120_000 }, async t => {
+test('DDA gallery and report fit the date, review and green success on narrow and desktop screens', { timeout: 120_000 }, async t => {
   const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
     '/usr/bin/google-chrome', '/usr/bin/chromium'].find(path => path && existsSync(path));
   if (!browser) return t.skip('Chrome unavailable');
@@ -28,6 +28,8 @@ test('DDA gallery and report date pickers and bank reviews fit on narrow and des
           assert.deepEqual(JSON.parse(measured), {
             buttonFits: true, dateFits: true, dateFocused: true, reviewFits: true,
             reviewText: true, confirmationVisible: true,
+            successColor: 'rgb(32, 92, 65)', successBackground: 'rgb(234, 248, 239)',
+            finishGreen: true, closed: true,
           }, fixture + ' viewport ' + width);
         } finally {
           dom.window.close();

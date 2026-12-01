@@ -57,13 +57,42 @@ test('AGENDAR blocks the payment date until Microsoft approves and rechecks Bras
   allow(approved);
   await flush();
   assert.equal(input.closest('label').hidden, false);
-  input.value = '2026-11-30';
   t.mock.timers.setTime(Date.parse('2026-11-30T03:00:00Z'));
+  for (const invalidDate of ['2026-11-30', '2026-11-29', '2025-12-01']) {
+    input.value = invalidDate;
+    dialog.querySelector('[data-dda-schedule-next]').click();
+    await flush();
+    assert.equal(input.min, '2026-12-01');
+    assert.equal(input.validity.rangeUnderflow, true);
+    assert.match(dialog.textContent, /data futura/);
+  }
+  assert.deepEqual(calls.map(([action]) => action), ['list', 'challenge', 'authenticate']);
+});
+
+test('a payment date that becomes today after review never reaches confirmation', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-30T02:59:00Z') });
+  const calls = [];
+  const doc = await gallery(t, withMicrosoft(async (action, body) => {
+    calls.push(action);
+    if (action === 'list') return { status: 'available', entries: [] };
+    return { status: 'quoted', date: body.date, amountCents: 1542,
+      beneficiary: 'Beneficiário do banco', quoteId: 'c'.repeat(32), canConfirm: true };
+  }));
+  await flush();
+  doc.querySelector('[data-dda-schedule]').click();
+  await flush();
+  const dialog = doc.querySelector('[data-dda-schedule-dialog]');
+  const input = dialog.querySelector('input[type=date]');
+  input.value = '2026-11-30';
   dialog.querySelector('[data-dda-schedule-next]').click();
   await flush();
+  t.mock.timers.setTime(Date.parse('2026-11-30T03:00:00Z'));
+  dialog.querySelector('[data-dda-schedule-confirm]').click();
+  await flush();
   assert.equal(input.min, '2026-12-01');
-  assert.match(dialog.textContent, /data futura/);
-  assert.deepEqual(calls.map(([action]) => action), ['list', 'challenge', 'authenticate']);
+  assert.equal(input.closest('label').hidden, false);
+  assert.match(dialog.querySelector('[role=alert]').textContent, /data futura/);
+  assert.deepEqual(calls, ['list', 'quote']);
 });
 
 test('cancelling Microsoft preserves the block and clicking Agendar again requests a new challenge', async t => {
@@ -140,7 +169,8 @@ test('AGENDAR asks for a date, reviews the bank quote and shows the scheduled da
     if (action === 'list') return { status: 'available', entries: [] };
     if (action === 'quote') return { status: 'quoted', date, amountCents: 1542,
       beneficiary: 'Beneficiário do banco', quoteId: 'c'.repeat(32), canConfirm: true };
-    return { status: 'scheduled', itemId, key, date };
+    if (action === 'status' && calls.length === 4) throw new Error('Consulta temporariamente indisponível.');
+    return { status: action === 'status' ? 'cancelled' : 'scheduled', itemId, key, date };
   }));
   await flush();
   const button = doc.querySelector('[data-dda-schedule]');
@@ -164,6 +194,26 @@ test('AGENDAR asks for a date, reviews the bank quote and shows the scheduled da
   const status = doc.querySelector('[data-registration-row="12"] [data-field="SITUACAO"]');
   assert.equal(status.dataset.statusTone, 'scheduled');
   assert.match(status.textContent, /Agendado.*15\/08\/2090/s);
+  assert.match(dialog.querySelector('.dda-payment-success[role=status]')?.textContent || '', /Agendamento confirmado/);
+  const actions = [...dialog.querySelectorAll('button')];
+  assert.deepEqual(actions.map(control => control.textContent), ['Finalizar']);
+  assert.equal(doc.activeElement, actions[0]);
+  actions[0].click();
+  assert.equal(doc.querySelector('[data-dda-schedule-dialog]'), null);
+  assert.equal(doc.querySelector('[data-registration-row="12"]').isConnected, true);
+  assert.equal(calls.length, 3);
+
+  const follow = doc.querySelector('[data-dda-schedule]');
+  assert.equal(follow.textContent, 'ACOMPANHAR');
+  follow.click();
+  await flush();
+  assert.deepEqual(calls[3], ['status', { itemId, key }]);
+  const followDialog = doc.querySelector('[data-dda-schedule-dialog]');
+  assert.match(followDialog.querySelector('[role=alert]').textContent, /temporariamente indisponível/);
+  [...followDialog.querySelectorAll('button')].find(control => control.textContent === 'Consultar situação').click();
+  await flush();
+  assert.deepEqual(calls[4], ['status', { itemId, key }]);
+  assert.match(followDialog.querySelector('[role=status]').textContent, /confirmou o cancelamento/);
 });
 
 test('a read-only bank quote leaves the calendar usable and never offers dispatch', async t => {

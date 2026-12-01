@@ -141,6 +141,13 @@
 .dda-payment-dialog .gallery-record-dialog-buttons { flex-wrap: wrap; }
 .dda-payment-dialog .dda-payment-yes { background: #126443; color: white; border-color: #126443; }
 .dda-payment-feedback { color: #a71932; }
+.dda-schedule-dialog .dda-payment-feedback.dda-payment-success {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #eaf8ef;
+  color: #205c41;
+  font-weight: 700;
+}
 @media (max-width: 420px) {
   .dda-payment-dialog[data-dda-launch-offer] .gallery-record-dialog-buttons { flex-direction: column; }
   .dda-payment-dialog[data-dda-launch-offer] .gallery-record-dialog-button {
