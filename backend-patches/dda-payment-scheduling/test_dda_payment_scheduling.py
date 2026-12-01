@@ -80,6 +80,19 @@ class SchedulingTests(unittest.TestCase):
             self.call('authenticate', authorization=proof['authorization'], idToken='proof')
         return self.call('quote', itemId=12, key=KEY, date=day, authorization=proof['authorization'])
 
+    def test_bank_error_detail_is_stored_without_exposing_it_to_the_client(self):
+        self.bank.outcome = {'status': 'pending', 'httpStatus': 422, 'traceId': 'abcdef0123456789',
+                             'errorCodes': ['0001'], 'errorDetails': ['Motivo detalhado do banco']}
+        quote = self.quote()
+        result = self.call('confirm', quoteId=quote['quoteId'])
+        self.assertEqual(result['status'], 'pending')
+        self.assertNotIn('errorDetails', result)
+        with self.service.database() as database:
+            row = database.execute('SELECT item, operation, http_status, trace_id, details FROM bank_error_diagnostics').fetchone()
+        self.assertEqual((row['item'], row['operation'], row['http_status'], row['trace_id']),
+                         (12, 'dispatch', 422, 'abcdef0123456789'))
+        self.assertIn('Motivo detalhado do banco', row['details'])
+
     def test_quote_uses_the_authoritative_barcode_and_omits_private_banking_data(self):
         quote = self.quote()
         self.assertEqual(self.bank.calls, [('quote', {

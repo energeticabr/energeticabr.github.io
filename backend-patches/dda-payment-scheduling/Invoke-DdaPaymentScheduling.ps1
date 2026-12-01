@@ -214,6 +214,12 @@ function Get-BankOrderOutcome($Response) {
     $result.httpStatus = $httpStatus
     $result.errorCodes = @($body.mensagens | ForEach-Object { [string]$_.codigo } |
         Where-Object { $_ -match '^[0-9]{1,6}$' } | Select-Object -First 8)
+    $result.errorDetails = @($body.mensagens | ForEach-Object { $_.mensagem } |
+        Where-Object { $_ -is [string] -and -not [string]::IsNullOrWhiteSpace($_) } |
+        Select-Object -First 8 | ForEach-Object { $_.Substring(0, [Math]::Min($_.Length, 2048)) })
+    if ($body.moreInformation -is [string] -and $body.moreInformation.Length -gt 0) {
+        $result.errorDetails += $body.moreInformation.Substring(0, [Math]::Min($body.moreInformation.Length, 2048))
+    }
     $trace = [string](@($Response.Headers['X-Global-Transaction-ID']) -join '')
     if ($trace -match '^[A-Fa-f0-9-]{8,64}$') { $result.traceId = $trace }
     return $result
