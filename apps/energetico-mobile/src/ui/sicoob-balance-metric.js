@@ -3,7 +3,7 @@ const consultationTime = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short',
 });
 
-export function createSicoobBalanceMetric(doc, loadBalance, label = 'Saldo em conta corrente') {
+export function createSicoobBalanceMetric(doc, loadBalance, label = 'Saldo em conta corrente', onChange = () => {}) {
   const element = doc.createElement('div');
   element.className = 'ddr-metric';
   element.dataset.sicoobBalance = '';
@@ -22,6 +22,7 @@ export function createSicoobBalanceMetric(doc, loadBalance, label = 'Saldo em co
     time.hidden = !balance;
     time.dateTime = balance?.asOf ?? '';
     time.textContent = balance ? consultationTime.format(new Date(balance.asOf)) : '';
+    onChange(balance);
   }
 
   return {

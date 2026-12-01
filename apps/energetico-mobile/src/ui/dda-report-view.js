@@ -1,4 +1,4 @@
-import {normalizeDdaReportRows,buildDdaReport,ddaSettlementPending,readSettledDdaIds,canReviewDdaUnlinked,totalDdaAmount} from '../chat/dda-report-model.js';
+import {normalizeDdaReportRows,buildDdaReport,ddaSettlementPending,readSettledDdaIds,canReviewDdaUnlinked,totalDdaAmount,forecastScheduledBalance} from '../chat/dda-report-model.js';
 import {DDA_REFUSED_STATUS,canPrioritizeDda,isDdaOpenStatus} from '../chat/dda-bank-status.js';
 import {ddaDueTone,ddaTodayKey} from './dda-card.js';
 import {bindReportLandscape} from './report-landscape.js';
@@ -45,7 +45,8 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
  const lastUpdate=createFinancialReportLastUpdate(doc,{loadLatestUpdate,onAdvance:() => { if(rows) void reloadFromBank(); }});
  const refreshStatus=createFinancialReportRefreshStatus(doc);
  const summary=make('div','ddr-summary');summary.dataset.ddaSummary='';
- const balanceMetric=loadBalance?createSicoobBalanceMetric(doc,loadBalance,'Saldo em conta corrente (Sicoob)'):null;
+ let currentBalance=null;
+ const balanceMetric=loadBalance?createSicoobBalanceMetric(doc,loadBalance,'Saldo em conta corrente (Sicoob)',balance=>{currentBalance=balance;updateForecast();}):null;
  let settledDdaIds=new Set(),settlementVerified=false,settlementRequest=null,rowsRenderPending=false,settlementOpening=false;
  let schedulingAllowed=false,scheduleRevision=0;
  const scheduleEntries=new Map(),scheduleReceipts=new Map();
@@ -90,6 +91,16 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
  function displayRows(){
   return rows.map(row=>scheduleFor(row)?.status==='effective'
    ? {...row,status:'Pago',paidBySchedule:true,sourceRow:row}:row);
+ }
+ function updateForecast(){
+  const value=summary.querySelector('[data-dda-balance-forecast] strong');
+  if(!value||!rows)return;
+  const today=ddaTodayKey(now());
+  const scheduled=displayRows().filter(row=>{const entry=scheduleFor(row);return isScheduled(row,entry?.date>=today?entry:null);});
+  const payments=scheduled.map(row=>{const entry=scheduleFor(row);return {amount:row.amount,date:entry?.status==='scheduled'&&entry.date>=today?entry.date:null};});
+  const day=scheduleDialog&&!schedulingAllowed?undefined:forecastScheduledBalance(currentBalance?.balanceCents,payments);
+  const count=day?Math.max(0,-daysSince(day,today)):0;
+  value.textContent=day?date(day)+' ('+count+' '+(count===1?'dia':'dias')+')':day===null?'Saldo suficiente':'Não disponível';
  }
  function populate(){
   const result=buildDdaReport(displayRows(),{},now());
@@ -364,8 +375,11 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    scheduledMetric.title='Soma dos valores nominais dos boletos identificados como agendados em toda a lista DDA.';
    scheduledMetric.append(make('span','','Boletos com pagamento agendado'),make('strong','',money(scheduledTotal)));
    summary.append(scheduledMetric);
+   const forecast=make('div','ddr-metric');forecast.dataset.ddaBalanceForecast='';forecast.dataset.reportScreenOnly='';
+   forecast.title='Primeira data em que os pagamentos agendados acumulados superam o saldo atual. Requer valores e datas de todos os agendamentos.';
+   forecast.append(make('span','','Saldo insuficiente em'),make('strong','','Não disponível'));summary.append(forecast);updateForecast();
   }
-  for(const [label,value,hint] of [['DDAs encontrados',result.rows.length],['Valor nominal total',money(result.total)],['Vencidos no filtro',result.overdue],['Vencem hoje',result.today],['Qtd DDA vencendo em 7d',result.dueWithin7Days,'De hoje até daqui a 7 dias, inclusive, conforme os filtros.'],['Valor DDA vencendo em 7d',money(result.totalDueWithin7Days),'De hoje até daqui a 7 dias, inclusive, conforme os filtros.'],['Valor DDA vencendo hoje',money(result.totalDueToday),'Vencimento hoje, conforme os filtros.']]){const metric=make('div','ddr-metric');if(hint)metric.title=hint;metric.append(make('span','',label),make('strong','',value));summary.append(metric);}
+  for(const [label,value,hint] of [['DDAs encontrados',result.rows.length],['Valor nominal total',money(result.total)],['Vencidos no filtro',result.overdue],['Vencem hoje',result.today],['Qtd DDA vencendo em 1d / 4d',result.dueWithin1Day+' / '+result.dueWithin4Days,'De hoje até cada prazo, inclusive, conforme os filtros.'],['Qtd DDA vencendo em 7d',result.dueWithin7Days,'De hoje até daqui a 7 dias, inclusive, conforme os filtros.'],['Valor DDA vencendo em 7d',money(result.totalDueWithin7Days),'De hoje até daqui a 7 dias, inclusive, conforme os filtros.'],['Valor DDA vencendo hoje',money(result.totalDueToday),'Vencimento hoje, conforme os filtros.']]){const metric=make('div','ddr-metric');if(hint)metric.title=hint;metric.append(make('span','',label),make('strong','',value));summary.append(metric);}
   summary.append(lastUpdate.element,refreshStatus.element);content.append(summary);
   content.append(make('p','ddr-source','Situação bancária, pagamento confirmado ou recusa registrada pelo usuário. Ordenação pela data de priorização, quando indicada, ou pelo vencimento.'));
   if(result.visibleOutsideStatus)content.append(make('p','ddr-source',`${result.visibleOutsideStatus} DDA(s) em acompanhamento ficam fora dos totais da situação selecionada.`));

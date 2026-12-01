@@ -69,8 +69,8 @@ test('DDA date, nominal amount and linkage clusters fit on phones, desktop and p
      if(mediaType==='screen')assert.ok(cluster.stacked&&cluster.centered,JSON.stringify({width,cluster}));
     }
     const screen=mediaType==='screen';
-    const firstDueMetric=screen?6:4;
-    assert.equal(state.metrics.length,screen?10:8);
+    const firstDueMetric=screen?8:5;
+    assert.equal(state.metrics.length,screen?12:9);
     if(screen){
      const [balance,scheduled]=state.metrics;
      assert.equal(balance.value,'R$ 204,33');
