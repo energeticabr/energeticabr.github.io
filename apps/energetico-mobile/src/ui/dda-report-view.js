@@ -451,7 +451,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
     priority.append(make('strong','','DATA PRIOR'),day);
     status.append(priority);
    }
-   if(!printAll&&row.key&&canPrioritizeDda(displayed.status)&&typeof data.prioritizeDda==='function'){
+   if(!printAll&&!scheduled&&row.key&&canPrioritizeDda(displayed.status)&&typeof data.prioritizeDda==='function'){
     const prioritize=button('Priorizar DDA '+row.id,'PRIORIZAR');
     prioritize.className='ddr-prioritize';prioritize.dataset.ddaPrioritize=row.id;
     prioritize.addEventListener('click',()=>askPriority(row,prioritize));

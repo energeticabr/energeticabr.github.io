@@ -76,6 +76,29 @@ test('priority cannot be newly assigned after settlement or refusal on the serve
   }
 });
 
+test('scheduled DDAs do not offer priority, while open DDAs still do', async t => {
+  const source = [row(1, '2026-11-25'), row(2, '2026-11-25'), row(3, '2026-11-25')];
+  source[0].fields.STATUS_DDA = 'Agendado';
+  source[0].fields.DATA_PRIOR = '2026-11-24';
+  const dom = new JSDOM('<body><main id="app"></main></body>');
+  const doc = dom.window.document;
+  const view = createDdaReportView({ document: doc, now, data: {
+    loadSnapshot: async () => ({ rows: source }), prioritizeDda: async () => {},
+  }, schedulePayment: async () => ({ status: 'available', entries: [
+    { itemId: 2, key: 'dda-2', status: 'scheduled', date: '2026-11-25' },
+  ] }) });
+  t.after(() => { view.destroy(); dom.window.close(); });
+  await view.open();
+  await tick();
+  for (const id of ['1', '2']) {
+    const line = doc.querySelector(`[data-dda-id="${id}"]`);
+    assert.equal(line.querySelector('.ddr-schedule-cluster strong').textContent, 'AGENDADO');
+    assert.equal(line.querySelector('[data-dda-prioritize]'), null);
+  }
+  assert.ok(doc.querySelector('[data-dda-id="1"] .ddr-priority-cluster'));
+  assert.ok(doc.querySelector('[data-dda-prioritize="3"]'));
+});
+
 test('priority dialog requires a date and saves, reloads and edits the priority below the bank status', async t => {
   const source = [row(1, '2026-11-25'), row(2, '2027-01-04')];
   const dom = new JSDOM('<body><main id="app"></main></body>');
