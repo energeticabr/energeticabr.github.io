@@ -24,6 +24,10 @@ function retryable(error) {
     || [408, 425, 500, 502, 503, 504].includes(Number(error?.status));
 }
 
+function optionalDiaryEvidenceFailure(error) {
+  return [401, 403].includes(Number(error?.status));
+}
+
 function timeoutError() {
   return Object.assign(new Error('A retomada demorou demais. Seu rascunho foi preservado; tente novamente.'), { code: 'RESUME_TIMEOUT' });
 }
@@ -62,15 +66,23 @@ export async function resumeConversation(client, { signal, timeoutMs = RESUME_IN
     try {
       const work = (async () => {
         if (checkDiaryEvidence && typeof client.waitForDiaryEvidence === 'function') {
-          await client.waitForDiaryEvidence({ signal: request.signal, onProgress: value => {
-            if (request.signal.aborted) return;
-            const key = JSON.stringify([value?.requestId, value?.stage]);
-            const percent = Number.isFinite(value?.percent) ? value.percent : -1;
-            if (!progressByStage.has(key) || percent > progressByStage.get(key)) {
-              progressByStage.set(key, percent); touch(); touchTotal();
-            }
-            onEvidenceProgress?.(value);
-          } });
+          try {
+            await client.waitForDiaryEvidence({ signal: request.signal, onProgress: value => {
+              if (request.signal.aborted) return;
+              const key = JSON.stringify([value?.requestId, value?.stage]);
+              const percent = Number.isFinite(value?.percent) ? value.percent : -1;
+              if (!progressByStage.has(key) || percent > progressByStage.get(key)) {
+                progressByStage.set(key, percent); touch(); touchTotal();
+              }
+              onEvidenceProgress?.(value);
+            } });
+          } catch (error) {
+            check(request.signal);
+            // This is an optional, read-only probe. If the current session is
+            // not authorized to read it, continue with the authoritative
+            // conversation query instead of locking the whole app.
+            if (!optionalDiaryEvidenceFailure(error)) throw error;
+          }
           check(request.signal);
           // Finishing the preflight is progress, even if there was no PDF.
           // Later retries must still share the existing inactivity window.

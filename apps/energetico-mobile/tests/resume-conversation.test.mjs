@@ -25,6 +25,24 @@ test('ordinary resume can skip the diary evidence preflight', async () => {
   assert.equal(resumes, 1);
 });
 
+test('an authorization failure in the optional PDF preflight does not lock conversation recovery', async () => {
+  let checks = 0, resumes = 0;
+  const result = await resumeConversation({
+    waitForDiaryEvidence: async () => {
+      checks++;
+      throw Object.assign(new Error('Não foi possível acompanhar o PDF.'), { status: 403 });
+    },
+    sendText: async body => {
+      resumes++;
+      assert.deepEqual(body, { text: '', replyId: 'input_continue' });
+      return 'menu';
+    },
+  }, { retryDelay: async () => {} });
+  assert.equal(result, 'menu');
+  assert.equal(checks, 1);
+  assert.equal(resumes, 1);
+});
+
 test('a completed diary check leaves a fresh window to load the current question', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let finishCheck, finishQuestion, signal;
