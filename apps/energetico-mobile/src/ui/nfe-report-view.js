@@ -181,7 +181,7 @@ export function createNfeReportView({ document:doc = globalThis.document, data, 
     onClose:reloadFiscalRows,
   });
   const provision = data.provisionProposal && createNfeProposalView({
-    document:doc, host:root, service:data.provisionProposal, provision:true,
+    document:doc, host:root, service:data.provisionProposal, attachments:proposalAttachments, provision:true,
     onPosted:showLinked, onClose:reloadFiscalRows,
   });
   const proposalOpen = () => proposal?.isOpen || provision?.isOpen;
@@ -219,6 +219,10 @@ export function createNfeReportView({ document:doc = globalThis.document, data, 
     }
     if (row.provisionDescriptionId) {
       cell.replaceChildren(make('span', 'nfe-link-cluster nfe-link-linked', `Descritivo de provisão #${row.provisionDescriptionId}`));
+      if (provision && proposalAttachments?.hasPending?.(row)) {
+        const resume = button('Concluir anexos da provisão',()=>void provision.show(row,resume),'nfe-link-propose');
+        cell.append(resume);
+      }
       return;
     }
     if (!interactive) {
@@ -683,7 +687,7 @@ export function createNfeReportView({ document:doc = globalThis.document, data, 
 
   return Object.freeze({
     element:root,
-    captureAttachmentReceiver:() => proposal?.captureAttachmentReceiver() || null,
+    captureAttachmentReceiver:() => proposal?.captureAttachmentReceiver() || provision?.captureAttachmentReceiver() || null,
     capturePrint,
     async open() {
       if (!root.hidden) return;

@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { createNfeProposalView } from '../src/ui/nfe-proposal-view.js';
 
-function fixture(t, overrides = {}) {
+function fixture(t, overrides = {}, provision = false) {
   const dom = new JSDOM('<main></main>');
   const doc = dom.window.document, host = doc.querySelector('main');
   const writes = [], discarded = [], picked = [];
   const fiscal = { total:'10',issueDate:'2026-11-18',dueDate:'2026-11-19',lines:[{number:'1',description:'Teste',unit:'UN',quantity:'1',unitPrice:'10',discount:'0',adjustment:'0'}] };
   const draft = {supplierId:'1',branchId:'2',accountId:'3',date:fiscal.issueDate,paymentDate:'2026-11-18',lines:[{...fiscal.lines[0],productId:'4',stageId:'5',date:fiscal.issueDate,dueDate:fiscal.dueDate}]};
   const catalog = {suppliers:[{id:'1',label:'Fornecedor'}],branches:[{id:'2',label:'Obra'}],accounts:[{id:'3',label:'Conta'}],products:[{id:'4',label:'Produto',unit:'UN',expenseType:'MATERIAL'}],stages:[{id:'5',label:'Etapa',branch:'Obra'}]};
-  const view = createNfeProposalView({ document:doc,host,onPosted:()=>{},
+  const view = createNfeProposalView({ document:doc,host,provision,onPosted:()=>{},
     attachments:{async pick(source) { picked.push(source); return [new File([source], `${source}.jpg`)]; },async discard(sourceId) {discarded.push(sourceId);}},
     service:{async load(){return {fiscal,catalog,draft:structuredClone(draft)};},async submit(_row,_draft,options){writes.push(options.additionalAttachments);return {orderId:'40'};},async appendAttachments(row,files){return this.submit(row,null,{additionalAttachments:files});},...overrides},
   });
@@ -84,4 +84,22 @@ test('a linked order resumes only attachment delivery without rebuilding or subm
   await h.view.captureAttachmentReceiver()([new File(['pending'],'pending.jpg')]);
   h.host.querySelector('[data-nfe-proposal-submit]').click();await tick();
   assert.equal(creates,0);assert.equal(appends,1);assert.equal(h.view.isOpen,false);
+});
+for (const provision of [false, true]) {
+  test(`${provision ? 'provision' : 'launch'} displays the mandatory invoice in its attachment tray`, async t => {
+    const h = fixture(t, { async invoiceAttachment() { return new File(['%PDF-1.7\noriginal\n%%EOF\n'], 'nota.pdf', {type:'application/pdf'}); } }, provision);
+    await h.view.show({id:'7',pdfName:'nota.pdf'});
+    const tray = h.host.querySelector('.nfe-proposal-attachments');
+    assert.ok(tray);
+    assert.match(tray.textContent, /nota\.pdf/);
+    assert.equal(tray.querySelector('[aria-label="Remover nota.pdf"]'), null);
+  });
+}
+test('a linked provision resumes pending attachment delivery without creating financial rows', async t => {
+  let creates=0, appends=0;
+  const h=fixture(t,{async load(){throw new Error('must not reload');}, async submit(){creates++;}, async appendAttachments(_row,files){appends++; assert.equal(files[0].name,'pending.jpg'); return {provisionDescriptionId:'40'};}},true);
+  await h.view.show({id:'7',provisionDescriptionId:'40'});
+  await h.view.captureAttachmentReceiver()([new File(['pending'],'pending.jpg')]);
+  h.host.querySelector('[data-nfe-proposal-submit]').click(); await tick();
+  assert.equal(creates,0); assert.equal(appends,1); assert.equal(h.view.isOpen,false);
 });

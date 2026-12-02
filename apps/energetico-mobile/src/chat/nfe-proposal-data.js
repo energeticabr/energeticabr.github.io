@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { nfeAttachmentNames } from './nfe-proposal-attachments.js';
+import { nfeAttachmentNames, nfeAttachmentFingerprint } from './nfe-proposal-attachments.js';
 import { provisionTextTotal } from '../../../../portal/forms/provision-parent-workflow.js';
 import { buildNfeProposal, nfeProposalAmounts, nfeProposalKey, validateNfeProposal } from './nfe-proposal-model.js';
 import {
@@ -260,6 +260,12 @@ export function createNfeProposalData({ repository, fiscalData, tokenProvider, s
 
   return Object.freeze({
     productRegistration:createNfeProductRegistration({ repository, authorizeWrite, assertSession }),
+    async invoiceAttachment(row, { signal } = {}) {
+      const files = await downloadAttachments(row, { signal });
+      const file = files.find(item => item.name === row.pdfName);
+      await nfeAttachmentFingerprint(file, row.pdfName);
+      return file;
+    },
     async load(row, { signal } = {}) {
       const reserved = await posting.loadReservation(row, { signal });
       await authorizeWrite({ signal });
