@@ -536,6 +536,7 @@ export function createNfeProposalPosting({ repository, assertSession = () => {},
       const token = `${invoice.key}-${line.number}`;
       const fields = { ...line.fields, [childLink]:parentId };
       const id = await financialItem(childList, LINE_ORIGIN, token, fields, { readOnly, pending:childDraft, signal });
+      await ensureAttachment(childList, id, attachments.find(file => file.name === invoice.pdfName), false, signal);
       confirmed.push({ id, fields:{ ...fields, [LINE_ORIGIN]:token } });
       if (typeof onProgress === 'function') {
         try {
@@ -544,6 +545,7 @@ export function createNfeProposalPosting({ repository, assertSession = () => {},
       }
     }
     for (const attachment of attachments) await ensureAttachment(parentList, parentId, attachment, true, signal);
+    for (const { id } of confirmed) await ensureAttachment(childList, id, attachments.find(file => file.name === invoice.pdfName), true, signal);
     if (readOnly) await confirmSourceAttachments(source, fiscalAttachments, signal);
     if (!readOnly) {
       const reserved = current.rawReservation;
@@ -595,7 +597,7 @@ export function createNfeProposalPosting({ repository, assertSession = () => {},
       await ensureAttachment(parentList,parentId,{name,file,hash},true,signal);
     }
     active(signal);
-    return {invoiceId:invoice.id,orderId:parentId};
+    return provision ? {invoiceId:invoice.id,provisionDescriptionId:parentId} : {invoiceId:invoice.id,orderId:parentId};
   }
   return Object.freeze({ loadReservation, submit, appendAttachments });
 }

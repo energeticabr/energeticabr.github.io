@@ -13,11 +13,10 @@ const unitMoney = new Intl.NumberFormat('pt-BR', { style:'currency', currency:'B
 const displayDate = date => date ? date.split('-').reverse().join('/') : 'Não informado';
 const labelOf = (options, id, empty) => options.find(option => option.id === id)?.label || (id ? `ID ${id}` : empty);
 
-export function createNfeProposalView({ document:doc, host, service, onPosted, onClose, attachments, provision = false }) {
+export function createNfeProposalView({ document:doc, host, service, onPosted, onClose, attachments, provision = false, retained = new Map() }) {
   const heading = provision ? 'Proposta de provisão' : 'Relatório proposto de lançamentos';
   const submitLabel = provision ? 'CRIAR DESCRITIVO E PROVISÕES' : 'SUBMETER PEDIDO E LANÇAMENTOS';
   let current;
-  const retained = new Map();
   const el = (tag, className = '', text) => {
     const node = doc.createElement(tag);
     if (className) node.className = className;
@@ -34,6 +33,7 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
   function close() {
     if (!current) return;
     const { controller, overlay, background, trigger } = current;
+    if (current.session.active === current) current.session.active = null;
     current = undefined;
     Promise.resolve(attachments?.deactivate?.()).catch(()=>{});
     controller.abort();
@@ -98,22 +98,24 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
       status.textContent = text;
       status.setAttribute('role', error ? 'alert' : 'status');
     };
-    const tray = !provision ? createProposalAttachmentTray({
-      document:doc, files, attachments, signal, changed:()=>{
-        if(current?.session === session) current.refresh?.();
+    const tray = createProposalAttachmentTray({
+      document:doc, files, attachments, signal, provision, changed:()=>{
+        session.active?.tray?.render();
+        session.active?.refresh?.();
         const snapshot=[...files];
         session.pendingSave = session.pendingSave.catch(()=>{}).then(()=>attachments?.save?.(row,snapshot));
         session.pendingSave.catch(error=>{ if(isCurrent())feedback(error.message,true); });
         return session.pendingSave;
       }, isBusy:()=>entry.busy,
-    }) : null;
+    });
     entry.tray = tray;
     entry.refresh = lock;
     entry.receive = incoming => tray?.append(incoming);
+    session.active = entry;
     function lock() {
       closeControl.disabled = entry.busy;
       submit.disabled = entry.busy || entry.registering || !entry.draft && !entry.attachmentOnly || Boolean(tray?.picking);
-      submit.textContent = entry.attachmentOnly ? 'ENVIAR ANEXOS AO PEDIDO' : entry.reserved ? 'RETOMAR ENVIO' : submitLabel;
+      submit.textContent = entry.attachmentOnly ? (provision ? 'ENVIAR ANEXOS À PROVISÃO' : 'ENVIAR ANEXOS AO PEDIDO') : entry.reserved ? 'RETOMAR ENVIO' : submitLabel;
       for (const fields of body.querySelectorAll('fieldset')) fields.disabled = entry.busy || entry.reserved;
       tray?.render();
     }
@@ -430,8 +432,9 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
 
     try {
       entry.ready = (async()=>{
-        if (provision) return;
         await attachments?.activate?.(row);
+        session.pendingSave = session.pendingSave.catch(() => attachments?.save?.(row,[...files]));
+        await session.pendingSave;
         const persisted = await attachments?.load?.(row) || [];
         for (const file of persisted) if (!files.some(item=>item === file || file.sourceId && item.sourceId === file.sourceId
           || file.proposalAttachmentId && item.proposalAttachmentId === file.proposalAttachmentId)) files.push(file);
@@ -439,15 +442,16 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
       })();
       await entry.ready;
       if (!isCurrent()) return;
-      if (!provision && row.orderId) {
+      if (provision ? row.provisionDescriptionId : row.orderId) {
         entry.attachmentOnly = true;
         body.append(tray.element);
-        feedback(`Envie os anexos pendentes ao pedido #${row.orderId}.`);
-        submit.textContent = 'ENVIAR ANEXOS AO PEDIDO';
+        feedback(provision ? `Envie os anexos pendentes ao descritivo #${row.provisionDescriptionId}.` : `Envie os anexos pendentes ao pedido #${row.orderId}.`);
         lock();
         return;
       }
       const proposal = await service.load(row, { signal });
+      if (!isCurrent()) return;
+      if (service.invoiceAttachment) tray.setInvoice(await service.invoiceAttachment(row, { signal }));
       if (!isCurrent()) return;
       Object.assign(entry, proposal);
       feedback(entry.reserved ? 'Há um envio pendente para esta nota. Retome para concluir a gravação.' :
@@ -461,7 +465,7 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
 
   return Object.freeze({ show, close,
     captureAttachmentReceiver:() => {
-      if (provision || !current || current.delivered) return null;
+      if (!current || current.delivered) return null;
       const entry = current;
       let finish;
       const pending = new Promise(resolve=>{finish=resolve;});
