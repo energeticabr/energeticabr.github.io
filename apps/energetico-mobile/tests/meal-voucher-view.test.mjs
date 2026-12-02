@@ -72,6 +72,10 @@ test('vale transporte inicia os valores e sugere OBS com a data de Brasília', a
   assert.deepEqual([...doc.querySelectorAll('[data-meal-quantity]')].map(node => node.value), ['5','0','0','0','0','0','0']);
   assert.deepEqual([...doc.querySelectorAll('[data-meal-value]')].map(node => node.value), ['11,11','0','0','0','0','0','0']);
   click('[data-meal-next]'); await tick(); click('[data-meal-order-new]');
+  for (const name of ['meal-date', 'meal-due-date', 'meal-payment-date']) assert.equal(doc.querySelector('[name="' + name + '"]').value, '2026-11-15');
+  value('meal-payment-date', '');
+  click('[aria-label="Voltar"]'); click('[data-meal-order-new]');
+  assert.equal(doc.querySelector('[name="meal-payment-date"]').value, '', 'uma data limpa permanece vazia ao voltar');
   for (const [name,val] of [['meal-date','2026-11-13'],['meal-due-date','2026-11-20'],['meal-reference-month','2026-11'],['meal-account','8'],['meal-stage','7']]) value(name,val);
   click('[data-meal-next]'); await tick();
   assert.equal(doc.querySelector('[name="meal-obs"]').value, 'VALE TRANSPORTE (15/11/2026)');
