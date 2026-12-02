@@ -1,9 +1,9 @@
-export function createProposalAttachmentTray({ document:doc, files, attachments, changed, signal, isBusy }) {
+export function createProposalAttachmentTray({ document:doc, files, attachments, changed, signal, isBusy, provision = false }) {
   const root = doc.createElement('section');
   root.className = 'nfe-proposal-attachments';
-  root.setAttribute('aria-label', 'Anexos do pedido');
-  const heading = doc.createElement('h3'); heading.textContent = 'Anexos do pedido';
-  const hint = doc.createElement('p'); hint.textContent = 'Os anexos adicionados aqui serão enviados junto com o pedido.';
+  root.setAttribute('aria-label', 'Anexos da proposta');
+  const heading = doc.createElement('h3'); heading.textContent = 'Anexos da proposta';
+  const hint = doc.createElement('p'); hint.textContent = provision ? 'A nota fiscal e os anexos serão enviados com a provisão.' : 'A nota fiscal e os anexos serão enviados com o pedido.';
   const add = doc.createElement('button'); add.type = 'button'; add.textContent = '＋ Adicionar anexos'; add.dataset.addProposalAttachment = '';
   const sources = doc.createElement('div'); sources.className = 'nfe-proposal-attachment-sources'; sources.hidden = true;
   const list = doc.createElement('ul');
@@ -33,10 +33,12 @@ export function createProposalAttachmentTray({ document:doc, files, attachments,
       finally { picking=false; if (!signal.aborted) { changed(); render(); } }
     });
   }
+  let invoice;
   function render() {
     add.disabled=picking || isBusy();
     for (const button of sources.children) button.disabled=add.disabled;
-    list.replaceChildren(...files.map(file=>{
+    const required = invoice ? (()=>{ const li=doc.createElement('li'); const open=doc.createElement('button'); open.type='button'; open.textContent=invoice.name; open.disabled=typeof attachments?.open !== 'function'; open.addEventListener('click',async()=>{try {await attachments.open(invoice);}catch(error){status.textContent=error.message;}}); li.append(open); return li; })() : null;
+    list.replaceChildren(...(required ? [required] : []), ...files.map(file=>{
       const li=doc.createElement('li'); li.dataset.proposalFile='';
       const open=doc.createElement('button'); open.type='button'; open.textContent=file.name;
       open.disabled=typeof attachments?.open !== 'function';
@@ -52,5 +54,5 @@ export function createProposalAttachmentTray({ document:doc, files, attachments,
     }));
   }
   render();
-  return { element:root, append, render, get picking(){return picking;} };
+  return { element:root, append, render, setInvoice(file){ invoice=file; render(); }, get picking(){return picking;} };
 }

@@ -86,6 +86,7 @@ function fixture(provision = false) {
     XML_URL:{ Url:xmlUrl }, NUMERO_NOTA:'1' };
   const tables = { NOTASPENDENTES:[], LANCAMENTOS:[], DESCRITIVOPROVISAO:[], 'PROVISÃO PGTOS':[] };
   const files = new Map();
+  const childFiles = new Map();
   const events = [];
   const state = { revision:1, orderRevision:1, sourcePdf:pdf };
   const attachmentListId = '12345678-1234-1234-1234-123456789abc';
@@ -177,10 +178,12 @@ function fixture(provision = false) {
       return { id };
     },
     async listAttachments(site, list, id, options) {
+      if (list === children) return [...(childFiles.get(id)?.keys() || [])].map(name => ({name}));
       assert.deepEqual([site,list,id], ['personal',parents,'40']);
       return attachmentRepository.listAttachments(site, attachmentListId, id, options);
     },
     async uploadAttachment(site, list, id, file, name) {
+      if (list === children) { if (state.rejectChildAttachment === id) throw new Error('child attachment unavailable'); if (!childFiles.has(id)) childFiles.set(id, new Map()); childFiles.get(id).set(name, await file.arrayBuffer()); return; }
       assert.deepEqual([site,list,id], ['personal',parents,'40']);
       if (state.rejectAttachment || state.rejectAttachmentName === name) throw new Error('attachment upload unavailable');
       const bytes = await file.arrayBuffer();
@@ -190,6 +193,7 @@ function fixture(provision = false) {
       if (state.loseAttachment) throw new Error('response lost after attachment');
     },
     async downloadAttachment(site, list, id, name) {
+      if (list === children) return childFiles.get(id)?.get(name);
       assert.deepEqual([site,list,id], ['personal',parents,'40']);
       if (state.rejectAttachmentRead) throw new Error('attachment read unavailable');
       return files.get(name);
@@ -217,7 +221,7 @@ function fixture(provision = false) {
       state.onDownload?.();
       return [new File([state.sourcePdf], pdfName, { type:'application/pdf' }), ...(state.extraSourceFiles || [])];
     } });
-  return { fiscal, tables, files, events, state, service };
+  return { fiscal, tables, files, childFiles, events, state, service };
 }
 
 test('marks a retry as reserved before regenerating its frozen plan', async () => {
@@ -681,3 +685,24 @@ test('accepts SharePoint numeric and civil date representations of the same save
   };
   assert.deepEqual(await service().submit(invoice,draft), expected);
 });
+for (const provision of [false, true]) {
+  test(`${provision ? 'provision' : 'launch'} attaches the original invoice to every created financial item`, async () => {
+    const h = fixture(provision);
+    await h.service().submit(invoice, draft);
+    for (const id of ['50','51']) assert.deepEqual(h.childFiles.get(id)?.get(pdfName), await pdf.arrayBuffer());
+    await h.service().submit(invoice, draft);
+    for (const id of ['50','51']) assert.equal(h.childFiles.get(id)?.size, 1);
+  });
+}
+for (const provision of [false, true]) {
+  test(`${provision ? 'provision' : 'launch'} resumes safely if an item invoice upload fails`, async () => {
+    const h = fixture(provision);
+    h.state.rejectChildAttachment = '50';
+    await assert.rejects(h.service().submit(invoice, draft), /child attachment unavailable/);
+    assert.ok(!h.fiscal.IDPEDIDO && !h.fiscal.NFEDESCRITIVO);
+    h.state.rejectChildAttachment = null;
+    await h.service().submit(invoice, draft);
+    assert.equal(h.tables[provision ? 'PROVISÃO PGTOS' : 'LANCAMENTOS'].length, 2);
+    for (const id of ['50','51']) assert.deepEqual(h.childFiles.get(id).get(pdfName), await pdf.arrayBuffer());
+  });
+}
