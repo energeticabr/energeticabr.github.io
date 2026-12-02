@@ -18,7 +18,7 @@ test("workflow mantém validação gratuita antes da distribuição TestFlight",
   assert.match(workflow, /^permissions:\s*\n\s+contents: read/m);
   assert.match(workflow, /workflow_dispatch:[\s\S]*distribute:[\s\S]*type: boolean/);
   assert.ok(/use_intel_runner:[\s\S]*?default: false\s+type: boolean/.test(workflow), 'manual Intel fallback must be a boolean disabled by default');
-  assert.match(testflightJob, /^    runs-on: macos-26-intel$/m);
+  assert.match(testflightJob, /^    runs-on: xcode-27$/m);
   for (const id of ['native-share-tests', 'ios-simulator', 'review-screenshots']) {
     const nativeJob = workflow.match(new RegExp(`\\n  ${id}:\\n([\\s\\S]*?)(?=\\n  [\\w-]+:\\n|$)`))?.[1] || '';
     const selector = nativeJob.match(/^    runs-on: \$\{\{ (.*) \}\}$/m)?.[1];
@@ -59,12 +59,24 @@ test("TestFlight distribui main validada e respeita os controles manuais", async
     ["pull_request", "refs/pull/185/merge", { distribute: true }, false],
     ["workflow_dispatch", "refs/heads/main", { distribute: true }, true],
     ["workflow_dispatch", "refs/heads/main", { distribute: false }, false],
+    ["workflow_dispatch", "refs/heads/main", { validate_testflight_archive: true }, true],
     ["workflow_dispatch", "refs/heads/main", { submit_app_store: true, distribute: false }, false],
     ["schedule", "refs/heads/main", {}, false],
   ]) {
     const actual = Boolean(runInNewContext(condition, { github: { event_name, ref }, inputs }, { timeout: 100 }));
     assert.equal(actual, expected, `${event_name} ${ref}: ${JSON.stringify(inputs)}`);
   }
+  const uploadCondition = job.match(/name: Enviar IPA ao TestFlight\n\s+if: \$\{\{ (.*) \}\}/)?.[1];
+  assert.ok(uploadCondition, "condição do upload ausente");
+  for (const [event_name, inputs, expected] of [
+    ["push", {}, true],
+    ["workflow_dispatch", { distribute: true }, true],
+    ["workflow_dispatch", { validate_testflight_archive: true }, false],
+    ["workflow_dispatch", { validate_testflight_archive: true, distribute: true }, false],
+  ]) {
+    assert.equal(Boolean(runInNewContext(uploadCondition, { github: { event_name }, inputs }, { timeout: 100 })), expected);
+  }
+  assert.ok(job.includes(`name: Associar build processada ao grupo interno do TestFlight\n        if: \${{ ${uploadCondition} }}`));
   const review = workflow.match(/\n  app-store-review:\n([\s\S]*?)\n  web-tests:/)?.[1] || "";
   const reviewCondition = review.match(/^    if: \$\{\{ (.*) \}\}$/m)?.[1];
   assert.ok(reviewCondition, "condição de revisão App Store ausente");
