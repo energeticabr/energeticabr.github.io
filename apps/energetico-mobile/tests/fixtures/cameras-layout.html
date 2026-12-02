@@ -414,6 +414,7 @@ if (wallMode) {
     });
     doubleTap(video);
     layout.focused = measurePlayer();
+    layout.focused.cover = rect(tile);
     doubleTap(video);
     layout.restored = measurePlayer();
     tile.querySelector('[data-camera-dismiss]').click();
