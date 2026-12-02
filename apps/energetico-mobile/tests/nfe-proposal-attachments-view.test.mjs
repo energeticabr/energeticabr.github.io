@@ -120,3 +120,28 @@ test('switching proposal type preserves removal of an attachment for the same in
   await provision.show(row); host.querySelector('[aria-label="Remover extra.jpg"]').click(); await tick(); provision.close();
   await launch.show(row); assert.equal(host.querySelector('[aria-label="Remover extra.jpg"]'),null);
 });
+test('a native file received after switching proposal types appears in the active tray', async t => {
+  const dom=new JSDOM('<main></main>'),doc=dom.window.document,host=doc.querySelector('main'),retained=new Map();
+  const fiscal={total:'10',issueDate:'2026-11-18',lines:[{number:'1',description:'Teste',unit:'UN',quantity:'1',unitPrice:'10',discount:'0',adjustment:'0'}]};
+  const draft={supplierId:'1',branchId:'2',accountId:'3',date:fiscal.issueDate,paymentDate:fiscal.issueDate,lines:[{...fiscal.lines[0],productId:'4',stageId:'5',date:fiscal.issueDate}]};
+  const catalog={suppliers:[{id:'1',label:'Fornecedor'}],branches:[{id:'2',label:'Obra'}],accounts:[{id:'3',label:'Conta'}],products:[{id:'4',label:'Produto',unit:'UN'}],stages:[{id:'5',label:'Etapa',branch:'Obra'}]};
+  const service={async load(){return {fiscal,catalog,draft:structuredClone(draft)};}};
+  const launch=createNfeProposalView({document:doc,host,service,retained});
+  const provision=createNfeProposalView({document:doc,host,service,retained,provision:true});
+  t.after(()=>{launch.close();provision.close();dom.window.close();});
+  await launch.show({id:'7'}); const receiver=launch.captureAttachmentReceiver(); launch.close();
+  await provision.show({id:'7'}); await receiver([new File(['x'],'compartilhado.jpg')]);
+  assert.ok(host.querySelector('[aria-label="Remover compartilhado.jpg"]'));
+});
+test('reopening retries a failed attachment draft save and retains the selected file', async t => {
+  const dom=new JSDOM('<main></main>'),doc=dom.window.document,host=doc.querySelector('main');
+  const fiscal={total:'10',issueDate:'2026-11-18',lines:[{number:'1',description:'Teste',unit:'UN',quantity:'1',unitPrice:'10',discount:'0',adjustment:'0'}]};
+  const draft={supplierId:'1',branchId:'2',accountId:'3',date:fiscal.issueDate,paymentDate:fiscal.issueDate,lines:[{...fiscal.lines[0],productId:'4',stageId:'5',date:fiscal.issueDate}]};
+  const catalog={suppliers:[{id:'1',label:'Fornecedor'}],branches:[{id:'2',label:'Obra'}],accounts:[{id:'3',label:'Conta'}],products:[{id:'4',label:'Produto',unit:'UN'}],stages:[{id:'5',label:'Etapa',branch:'Obra'}]};
+  let stored=[],fail=true;
+  const attachments={async pick(){return [new File(['x'],'extra.jpg')];},async save(_row,files){if(files.length && fail) throw new Error('temporarily unavailable');stored=[...files];},async load(){return stored;}};
+  const view=createNfeProposalView({document:doc,host,service:{async load(){return {fiscal,catalog,draft:structuredClone(draft)};}},attachments});
+  t.after(()=>{view.close();dom.window.close();});
+  await view.show({id:'7'}); host.querySelector('[data-add-proposal-attachment]').click();host.querySelector('[data-proposal-source="files"]').click();await tick(); view.close(); fail=false;
+  await view.show({id:'7'});assert.ok(host.querySelector('[aria-label="Remover extra.jpg"]'));assert.equal(stored[0].name,'extra.jpg');
+});

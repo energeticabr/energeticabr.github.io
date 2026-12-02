@@ -33,6 +33,7 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
   function close() {
     if (!current) return;
     const { controller, overlay, background, trigger } = current;
+    if (current.session.active === current) current.session.active = null;
     current = undefined;
     Promise.resolve(attachments?.deactivate?.()).catch(()=>{});
     controller.abort();
@@ -99,7 +100,8 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
     };
     const tray = createProposalAttachmentTray({
       document:doc, files, attachments, signal, provision, changed:()=>{
-        if(current?.session === session) current.refresh?.();
+        session.active?.tray?.render();
+        session.active?.refresh?.();
         const snapshot=[...files];
         session.pendingSave = session.pendingSave.catch(()=>{}).then(()=>attachments?.save?.(row,snapshot));
         session.pendingSave.catch(error=>{ if(isCurrent())feedback(error.message,true); });
@@ -109,6 +111,7 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
     entry.tray = tray;
     entry.refresh = lock;
     entry.receive = incoming => tray?.append(incoming);
+    session.active = entry;
     function lock() {
       closeControl.disabled = entry.busy;
       submit.disabled = entry.busy || entry.registering || !entry.draft && !entry.attachmentOnly || Boolean(tray?.picking);
@@ -430,6 +433,7 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
     try {
       entry.ready = (async()=>{
         await attachments?.activate?.(row);
+        session.pendingSave = session.pendingSave.catch(() => attachments?.save?.(row,[...files]));
         await session.pendingSave;
         const persisted = await attachments?.load?.(row) || [];
         for (const file of persisted) if (!files.some(item=>item === file || file.sourceId && item.sourceId === file.sourceId
