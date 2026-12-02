@@ -692,7 +692,8 @@ dialog.camera-name-editor[data-camera-player-picker] { width: min(760px, calc(10
 .cameras-player[data-camera-grid-view] :is([data-camera-snapshot], [data-camera-recordings], .cameras-player__drawer) { display: none; }
 .cameras-player__tile[data-focused="true"] { position: absolute; inset: 0; z-index: 1; }
 .cameras-player__tile[data-focused="true"]:has(+ .cameras-player__add) {
-  inset-inline-end: calc(var(--camera-add-size) + 8px);
+  box-sizing: border-box;
+  padding-inline-end: calc(var(--camera-add-size) + 8px);
 }
 .cameras-player__tile[data-focused="true"] + .cameras-player__add {
   position: absolute;

@@ -207,6 +207,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.ok(layout.tiles.every(tile => tile.width > 100 && tile.height > minimumTileHeight
         && tile.left >= 0 && tile.right <= width && tile.top >= 0 && tile.bottom <= height));
       if (mode === 'player') {
+        assert.deepEqual(layout.focused.cover, layout.focused.stage, `Focused camera must cover the whole stage at ${width}x${height}`);
         assert.deepEqual(layout.unavailableChannels.map(({ label, offline }) => ({ label, offline })), [
           { label: 'Canal sem sinal', offline: false }, { label: 'OFF-LINE', offline: true },
         ]);
