@@ -79,7 +79,8 @@ export function createMealVoucherView({ data, root, documentRef = globalThis.doc
   }
   function reset() {
     bulkValues = { quantity:'5', unitValue:'45' };
-    draft = { lines: [], orderMode: '', orderId: '', date: '', dueDate: '', paymentDate: '', referenceMonth: '', account: null, stage: null, obs: transport ? null : '', files: [] };
+    const today = transport ? observationDate.format(now()).split('/').reverse().join('-') : '';
+    draft = { lines: [], orderMode: '', orderId: '', date: today, dueDate: today, paymentDate: today, referenceMonth: '', account: null, stage: null, obs: transport ? null : '', files: [] };
     progress = { operationId: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}` };
     expectedFiles = []; reviewedTray = null; result = null; orders = []; assignments = {}; swileHandled = false; step = 'lines';
   }
