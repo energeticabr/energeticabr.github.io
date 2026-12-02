@@ -19,6 +19,11 @@ on:
         required: true
         default: false
         type: boolean
+      validate_testflight_archive:
+        description: "Validar o IPA assinado sem enviá-lo à Apple"
+        required: true
+        default: false
+        type: boolean
       use_intel_runner:
         description: "Usar executor Intel quando os servidores ARM estiverem indisponíveis"
         required: true
@@ -299,8 +304,8 @@ jobs:
 
   testflight:
     name: Distribuição TestFlight
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.distribute == true) }}
-    runs-on: macos-26-intel
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.distribute == true || inputs.validate_testflight_archive == true)) }}
+    runs-on: xcode-27
     needs:
       - web-tests
       - ios-simulator
@@ -377,7 +382,7 @@ jobs:
         run: |
           python3 scripts/install-distribution-profiles.py
           node scripts/distribution-signing.mjs "$RUNNER_TEMP/energetico-signing.json"
-      - name: Arquivar e enviar ao TestFlight
+      - name: Arquivar e validar IPA do TestFlight
         working-directory: apps/energetico-mobile
         shell: bash
         run: |
@@ -436,6 +441,9 @@ jobs:
           bundle = info.get('CFBundleIdentifier')
           version = info.get('CFBundleShortVersionString')
           build = info.get('CFBundleVersion')
+          sdk = re.fullmatch(r'iphoneos([0-9]+)(?:\.[0-9]+)*', info.get('DTSDKName', ''))
+          assert sdk and int(sdk.group(1)) >= 27, 'The exported IPA must use the iOS 27 SDK or later'
+          print(f"SDK do IPA exportado: {info['DTSDKName']}")
           assert bundle == 'br.com.energetica.energetico', 'Unexpected exported bundle identifier'
           assert isinstance(version, str) and re.fullmatch(r'[0-9]+(?:\.[0-9]+){0,2}', version), 'Invalid exported marketing version'
           assert isinstance(build, str) and build == os.environ['GITHUB_RUN_NUMBER'], 'Exported build must equal the workflow run number'
@@ -453,6 +461,11 @@ jobs:
           metadata.write_text(''.join(f'{key}={shlex.quote(value)}\n' for key, value in values.items()), encoding='utf-8')
           metadata.chmod(0o600)
           PY
+      - name: Enviar IPA ao TestFlight
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.validate_testflight_archive != true }}
+        shell: bash
+        run: |
+          set -euo pipefail
           source "$RUNNER_TEMP/energetico-ipa-metadata.env"
           xcrun --find altool >/dev/null
           test -r "$HOME/.appstoreconnect/private_keys/AuthKey_${APPLE_API_KEY_ID}.p8"
@@ -467,6 +480,7 @@ jobs:
               --apiIssuer "$APPLE_API_ISSUER_ID" \
               --output-format json
       - name: Associar build processada ao grupo interno do TestFlight
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.validate_testflight_archive != true }}
         working-directory: apps/energetico-mobile
         env:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
