@@ -35,8 +35,8 @@ async function startNative({ storage = memoryStorage(), accountId = "test", init
   const native = { async importSharedItems() { return []; } };
   const executable = `${assembly.replace(/^import .*;\r?\n/gm, "").replace(/^export /gm, "")}\n${entry.replace(/^import .*;\r?\n/gm, "")}`;
   runInNewContext(executable, {
-    document: { querySelector() { return {}; } }, addEventListener(name, handler) { lifecycle.set(name, handler); },
-    APP_CONFIG: {}, MicrosoftAuth: {}, installAppZoomGuard,
+    document: { querySelector(selector) { return selector === '#app' ? {} : null; }, addEventListener(name, handler) { lifecycle.set(name, handler); } }, addEventListener(name, handler) { lifecycle.set(name, handler); },
+    APP_CONFIG: {}, MicrosoftAuth: {}, installAppZoomGuard, reportOrientation: { reconcile() {} },
     createAuthService: () => ({ async initialize() { return { homeAccountId: accountId }; }, async signOut() {} }),
     createChatClient: () => client,
     createNativePorts: () => native,
