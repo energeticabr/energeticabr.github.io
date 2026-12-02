@@ -13,11 +13,10 @@ const unitMoney = new Intl.NumberFormat('pt-BR', { style:'currency', currency:'B
 const displayDate = date => date ? date.split('-').reverse().join('/') : 'Não informado';
 const labelOf = (options, id, empty) => options.find(option => option.id === id)?.label || (id ? `ID ${id}` : empty);
 
-export function createNfeProposalView({ document:doc, host, service, onPosted, onClose, attachments, provision = false }) {
+export function createNfeProposalView({ document:doc, host, service, onPosted, onClose, attachments, provision = false, retained = new Map() }) {
   const heading = provision ? 'Proposta de provisão' : 'Relatório proposto de lançamentos';
   const submitLabel = provision ? 'CRIAR DESCRITIVO E PROVISÕES' : 'SUBMETER PEDIDO E LANÇAMENTOS';
   let current;
-  const retained = new Map();
   const el = (tag, className = '', text) => {
     const node = doc.createElement(tag);
     if (className) node.className = className;
@@ -431,6 +430,7 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
     try {
       entry.ready = (async()=>{
         await attachments?.activate?.(row);
+        await session.pendingSave;
         const persisted = await attachments?.load?.(row) || [];
         for (const file of persisted) if (!files.some(item=>item === file || file.sourceId && item.sourceId === file.sourceId
           || file.proposalAttachmentId && item.proposalAttachmentId === file.proposalAttachmentId)) files.push(file);

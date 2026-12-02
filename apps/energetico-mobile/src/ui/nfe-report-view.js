@@ -175,13 +175,14 @@ export function createNfeReportView({ document:doc = globalThis.document, data, 
   let sourceRunning = Boolean(syncMonitor?.sourceRunning ?? fiscalRunning), fiscalStartWarning = '';
   const fiscalFacts = new Map();
   const orderLink = data.orderLink;
+  const retainedProposalAttachments = new Map();
   const proposal = data.proposal && createNfeProposalView({
-    document:doc, host:root, service:data.proposal, attachments:proposalAttachments,
+    document:doc, host:root, service:data.proposal, attachments:proposalAttachments, retained:retainedProposalAttachments,
     onPosted(receipt) { showLinked(receipt); picker?.close(); },
     onClose:reloadFiscalRows,
   });
   const provision = data.provisionProposal && createNfeProposalView({
-    document:doc, host:root, service:data.provisionProposal, attachments:proposalAttachments, provision:true,
+    document:doc, host:root, service:data.provisionProposal, attachments:proposalAttachments, provision:true, retained:retainedProposalAttachments,
     onPosted:showLinked, onClose:reloadFiscalRows,
   });
   const proposalOpen = () => proposal?.isOpen || provision?.isOpen;

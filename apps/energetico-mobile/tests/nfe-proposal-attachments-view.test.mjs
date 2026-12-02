@@ -103,3 +103,20 @@ test('a linked provision resumes pending attachment delivery without creating fi
   h.host.querySelector('[data-nfe-proposal-submit]').click(); await tick();
   assert.equal(creates,0); assert.equal(appends,1); assert.equal(h.view.isOpen,false);
 });
+test('switching proposal type preserves removal of an attachment for the same invoice', async t => {
+  const dom = new JSDOM('<main></main>');
+  const doc = dom.window.document, host = doc.querySelector('main'), retained = new Map();
+  const fiscal={total:'10',issueDate:'2026-11-18',dueDate:'2026-11-19',lines:[{number:'1',description:'Teste',unit:'UN',quantity:'1',unitPrice:'10',discount:'0',adjustment:'0'}]};
+  const draft={supplierId:'1',branchId:'2',accountId:'3',date:fiscal.issueDate,paymentDate:fiscal.issueDate,lines:[{...fiscal.lines[0],productId:'4',stageId:'5',date:fiscal.issueDate,dueDate:fiscal.dueDate}]};
+  const catalog={suppliers:[{id:'1',label:'Fornecedor'}],branches:[{id:'2',label:'Obra'}],accounts:[{id:'3',label:'Conta'}],products:[{id:'4',label:'Produto',unit:'UN'}],stages:[{id:'5',label:'Etapa',branch:'Obra'}]};
+  let stored=[];
+  const attachments={async pick(){return [new File(['x'],'extra.jpg')];},async load(){return [...stored];},async save(_row,files){stored=[...files];}};
+  const service={async load(){return {fiscal,catalog,draft:structuredClone(draft)};}};
+  const launch=createNfeProposalView({document:doc,host,service,attachments,retained});
+  const provision=createNfeProposalView({document:doc,host,service,attachments,retained,provision:true});
+  t.after(()=>{launch.close();provision.close();dom.window.close();});
+  const row={id:'7',pdfName:'nota.pdf'};
+  await launch.show(row); host.querySelector('[data-add-proposal-attachment]').click(); host.querySelector('[data-proposal-source="files"]').click(); await tick(); launch.close();
+  await provision.show(row); host.querySelector('[aria-label="Remover extra.jpg"]').click(); await tick(); provision.close();
+  await launch.show(row); assert.equal(host.querySelector('[aria-label="Remover extra.jpg"]'),null);
+});
