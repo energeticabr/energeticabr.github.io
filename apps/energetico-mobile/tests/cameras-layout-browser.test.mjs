@@ -23,7 +23,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/cameras-layout.html?${mode}` });
     if (screenshot) writeFileSync(process.env.CAMERA_CONTROLS_SCREENSHOT, screenshot);
     const dom=new JSDOM(stdout), layout=JSON.parse(dom.window.document.documentElement.dataset.layout); dom.window.close();
-    if (mode === 'full-grid') assert.equal(layout.add, null);
+    if (mode === 'full-grid' || mode === 'single') assert.equal(layout.add, null);
     else if (layout.player) {
       const { add } = layout;
       const last = layout.tiles.at(-1);
@@ -232,6 +232,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         for (const view of ['focused', 'individual']) {
           const { stage, videos, add } = layout[view];
           assert.equal(videos.length, 1);
+          assert.equal(add, null);
           const [video] = videos;
           assert.ok(Math.abs(video.left - stage.left) < 2 && Math.abs(video.top - stage.top) < 2
             && Math.abs(video.width + (add ? add.width + 8 : 0) - stage.width) < 2 && Math.abs(video.height - stage.height) < 2,

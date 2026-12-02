@@ -79,8 +79,7 @@ let singleAddClickable;
 if (location.search.includes('single')) {
   document.querySelector('[data-camera-open]').click();
   const add = document.querySelector('[data-camera-player-add]');
-  const { x, y, width, height } = add.getBoundingClientRect();
-  singleAddClickable = document.elementFromPoint(x + width / 2, y + height / 2) === add;
+  singleAddClickable = Boolean(add);
   document.querySelector('[data-camera-recordings]').click();
 } else if (location.search.includes('visuals')) {
   document.querySelector('[data-camera-tab="visuals"]').click();

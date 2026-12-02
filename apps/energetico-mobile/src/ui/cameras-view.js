@@ -1595,12 +1595,11 @@ export function createCamerasView(documentRef) {
         header.insertBefore(channelControls, expand);
       }
       function placeAddButton() {
-        if (playerChannels.length >= GRID_LIMIT) {
+        if (playerChannels.length <= 1 || focusedCameraId || playerChannels.length >= GRID_LIMIT) {
           add.remove();
           return;
         }
-        const focused = tileItems.find(({ item }) => String(item.channelId) === focusedCameraId);
-        (focused?.tile.parentElement ?? grid.lastElementChild).append(add);
+        grid.lastElementChild.append(add);
       }
       function updateGrid() {
         const count = playerChannels.length;
