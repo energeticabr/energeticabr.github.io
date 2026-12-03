@@ -90,12 +90,8 @@ createCamerasView(document).open({
   playRecording: async () => new Promise(() => {}),
 });
 await new Promise(resolve => setTimeout(resolve, 100));
-let singleAddClickable;
 if (location.search.includes('single')) {
   document.querySelector('[data-camera-open]').click();
-  const add = document.querySelector('[data-camera-player-add]');
-  const { x, y, width, height } = add.getBoundingClientRect();
-  singleAddClickable = document.elementFromPoint(x + width / 2, y + height / 2) === add;
   document.querySelector('[data-camera-recordings]').click();
 } else if (location.search.includes('visuals')) {
   document.querySelector('[data-camera-tab="visuals"]').click();
@@ -287,8 +283,8 @@ const layout = {viewport:rect(dialog),
 if (player) {
   const add = addButton(player);
   layout.add = add && rect(add);
-  layout.addClickable = singleAddClickable ?? (add && document.elementFromPoint(layout.add.left + layout.add.width / 2,
-    layout.add.top + layout.add.height / 2) === add);
+  layout.addClickable = add && document.elementFromPoint(layout.add.left + layout.add.width / 2,
+    layout.add.top + layout.add.height / 2) === add;
   if (location.search === '?pair') {
     add.click();
     const picker = player.querySelector('[data-camera-player-picker]');

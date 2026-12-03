@@ -23,7 +23,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/cameras-layout.html?${mode}` });
     if (screenshot) writeFileSync(process.env.CAMERA_CONTROLS_SCREENSHOT, screenshot);
     const dom=new JSDOM(stdout), layout=JSON.parse(dom.window.document.documentElement.dataset.layout); dom.window.close();
-    if (mode === 'full-grid') assert.equal(layout.add, null);
+    if (mode === 'single' || mode === 'full-grid') assert.equal(layout.add, null);
     else if (layout.player) {
       const { add } = layout;
       const last = layout.tiles.at(-1);
@@ -197,6 +197,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       if (height < width) assert.equal(layout.liveStateColor, 'rgb(242, 244, 246)');
       if (mode === 'single') {
         assert.equal(layout.liveStateText, 'Canal sem sinal');
+        assert.equal(layout.tiles[0].left, layout.player.left);
+        assert.equal(layout.tiles[0].right, layout.player.right);
         assert.deepEqual(layout.movableActions, ['PTZ', 'Áudio', 'Foto', 'Gravações']);
         assert.deepEqual(layout.fixedActions, ['Áudio', 'Foto', 'Gravações']);
         assert.equal(layout.fixedHasPtzPanel, false);
@@ -239,6 +241,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         }
         const first = layout.six.videos[0];
         assert.ok(height > width ? first.height > layout.tiles[0].height : first.width > layout.tiles[0].width);
+        assert.equal(layout.individual.add, null);
         for (const view of ['focused', 'individual']) {
           const { stage, videos, add } = layout[view];
           assert.equal(videos.length, 1);

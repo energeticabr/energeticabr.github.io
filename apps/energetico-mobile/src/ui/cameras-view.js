@@ -1648,7 +1648,7 @@ export function createCamerasView(documentRef) {
         return GRID_LIMIT - playerChannels.length - pending.size;
       }
       function placeAddButton() {
-        if (!playerChannels.length || availableSlots() <= 0) {
+        if (!preview || !playerChannels.length || availableSlots() <= 0) {
           add.remove();
           return;
         }

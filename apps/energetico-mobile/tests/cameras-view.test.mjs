@@ -1911,7 +1911,10 @@ test('seletor mostra a última imagem salva de cada canal e informa quando ela n
   const storage = new Map([['energetico:camera-preview:v1:conta:site-2', image]]);
   const { document } = setup(t, { accountKey: 'conta', storage: { getItem: key => storage.get(key) } });
   await flush();
-  document.querySelector('[data-camera-open="site-1"]').click();
+  document.querySelector('[data-camera-grid]').click();
+  document.querySelector('[data-camera-select="site-1"]').click();
+  document.querySelector('[data-camera-select="site-4"]').click();
+  document.querySelector('[data-camera-open-grid]').click();
   await flush();
   document.querySelector('[data-camera-player-add]').click();
   const picker = document.querySelector('[data-camera-player-picker]');
@@ -1923,30 +1926,15 @@ test('seletor mostra a última imagem salva de cada canal e informa quando ela n
   assert.equal(saved.querySelector('input').checked, true);
 });
 
-test('adiciona uma câmera à reprodução individual e ativa a ampliação na grade', async t => {
+test('abre uma câmera individual com seus controles e sem o botão de adicionar câmeras', async t => {
   const { document, starts } = setup(t);
   await flush();
   document.querySelector('[data-camera-open="site-1"]').click();
   await flush();
-  const original = document.querySelector('[data-camera-video="site-1"]');
-  const audio = document.querySelector('[data-camera-audio]');
-  audio.click();
-  document.querySelector('[data-camera-player-add]').click();
-  const picker = document.querySelector('[data-camera-player-picker]');
-  picker.querySelector('input[value="site-2"]').click();
-  picker.querySelector('button[type="submit"]').click();
-  await flush();
-  assert.equal(document.querySelector('[data-camera-video="site-1"]'), original);
-  assert.deepEqual(starts.map(item => item.id), ['site-1', 'site-2']);
-  assert.ok(!starts[0].signal.aborted);
-  assert.equal(original.muted, false);
-  original.click();
-  original.click();
-  assert.equal(original.parentElement.dataset.focused, 'true');
-  assert.equal(document.querySelector('[data-camera-channel-controls]').hidden, false);
-  assert.equal(document.querySelector('[data-camera-player-add]').previousElementSibling, original.parentElement);
-  original.parentElement.querySelector('[data-camera-dismiss]').click();
-  assert.equal(audio.getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(starts.map(item => item.id), ['site-1']);
+  assert.ok(document.querySelector('[data-camera-video="site-1"]'));
+  assert.ok(document.querySelector('[data-camera-recordings]'));
+  assert.equal(document.querySelector('[data-camera-player-add]'), null);
 });
 
 test('grade seleciona até dezesseis câmeras e abre todas simultaneamente', async t => {
