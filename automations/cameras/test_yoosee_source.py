@@ -21,6 +21,25 @@ def make_hub(device):
 
 
 class YooseeReconnectTest(unittest.IsolatedAsyncioTestCase):
+
+    async def test_catalog_reuses_existing_session_and_does_not_open_video_or_log_in(self):
+        hub = Hub(Path("."), [123], allow_on_demand=True)
+        hub.access = AsyncMock(side_effect=AssertionError("catalog must not log in"))
+        reader = SimpleNamespace(readline=AsyncMock(return_value=b"CATALOG\n"), read=AsyncMock())
+        writer = Mock(drain=AsyncMock(), wait_closed=AsyncMock())
+        await hub.connect(reader, writer)
+        self.assertFalse(writer.write.called)
+        hub.session = object()
+        hub.session_account = "camera@example.test"
+        devices = [{"deviceId": "123", "label": "Entrada", "addedAt": None}]
+        with patch("yoosee_source.fetch_yoosee_catalog", new=AsyncMock(return_value=devices)) as fetch:
+            await hub.connect(reader, writer)
+            await hub.connect(reader, writer)
+            fetch.assert_awaited_once_with(hub.session, hub.session_account)
+        self.assertEqual(json.loads(writer.write.call_args.args[0]), devices)
+        self.assertFalse(hub.workers)
+        hub.access.assert_not_awaited()
+
     async def test_on_demand_device_shares_one_worker_and_releases_it_after_viewers_leave(self):
         device, added = 7312456789, 7312456788
         hub = Hub(Path("."), [device], allow_on_demand=True)

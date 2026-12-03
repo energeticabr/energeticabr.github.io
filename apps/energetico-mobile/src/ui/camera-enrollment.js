@@ -1,17 +1,16 @@
+import { compareCameraAddedAt, formatCameraAddedAt } from './camera-dates.js';
+
 const APP_NAMES = { icsee: 'iCSee', yoosee: 'Yoosee' };
 
 const ERRORS = {
   400: 'Confira os dados informados.',
   403: 'Sua conta não tem permissão para cadastrar esta câmera.',
   409: 'Esta câmera já está cadastrada.',
-  422: {
-    icsee: 'Não foi possível receber vídeo do primeiro canal. Confira o número de série, o usuário e a senha da câmera.',
-    yoosee: 'Não foi possível receber vídeo. Confira o ID e se a câmera está online e compartilhada com a conta Yoosee do Energético.',
-  },
+  422: 'Não foi possível receber vídeo do primeiro canal. Confira o número de série, o usuário e a senha da câmera.',
   429: 'Há outro cadastro em andamento. Tente novamente em instantes.',
 };
 
-export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCamera, signal, onAdded }) {
+export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCamera, listYooseeCameras, importYooseeCamera, signal, onAdded }) {
   const document = trigger.ownerDocument;
   const editor = document.createElement('dialog');
   editor.className = 'camera-name-editor';
@@ -43,10 +42,10 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
         <small id="camera-enrollment-channels-help">O cadastro verifica o primeiro canal.</small>
       </fieldset>
       <fieldset data-enrollment-yoosee hidden disabled>
-        <label>ID da câmera
-          <input name="deviceId" type="text" inputmode="numeric" pattern="[0-9]{1,20}" maxlength="20" autocomplete="off" aria-describedby="camera-enrollment-yoosee-help" required>
-        </label>
-        <small id="camera-enrollment-yoosee-help">A câmera deve estar compartilhada com a conta Yoosee do Energético.</small>
+        <legend>Câmeras disponíveis no Yoosee</legend>
+        <p data-yoosee-list-status role="status"></p>
+        <button type="button" data-yoosee-retry hidden>Tentar novamente</button>
+        <div data-yoosee-choices class="camera-enrollment__choices"></div>
       </fieldset>
       <p class="camera-name-editor__error" role="alert"></p>
       <p class="camera-enrollment__status" role="status"></p>
@@ -59,19 +58,75 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
   const app = form.elements.namedItem('app');
   const label = form.elements.namedItem('label');
   const error = editor.querySelector('[role="alert"]');
-  const status = editor.querySelector('[role="status"]');
+  const status = editor.querySelector('.camera-enrollment__status');
   const cancel = editor.querySelector('[data-enrollment-cancel]');
   const submit = editor.querySelector('[type="submit"]');
-  if (yooseeShareAccount) {
-    editor.querySelector('#camera-enrollment-yoosee-help').textContent =
-      `No Yoosee, compartilhe a câmera com ${yooseeShareAccount}.`;
-  }
+  const choices = editor.querySelector('[data-yoosee-choices]');
+  const listStatus = editor.querySelector('[data-yoosee-list-status]');
+  const retry = editor.querySelector('[data-yoosee-retry]');
   let busy = false;
+  let catalogRequest;
+  let cameras = [];
+  const selected = new Set();
 
-  for (const id of apps) app.add(new document.defaultView.Option(APP_NAMES[id], id));
+  function renderChoices() {
+    choices.replaceChildren();
+    for (const camera of cameras) {
+      const row = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = camera.deviceId;
+      checkbox.checked = selected.has(camera.deviceId);
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) selected.add(camera.deviceId);
+        else selected.delete(camera.deviceId);
+        render();
+      });
+      const details = document.createElement('span');
+      const name = document.createElement('strong');
+      const date = document.createElement('small');
+      name.textContent = camera.label;
+      date.textContent = formatCameraAddedAt(camera.addedAt);
+      details.append(name, date);
+      row.append(checkbox, details);
+      choices.append(row);
+    }
+  }
+
+  async function loadYooseeCameras() {
+    catalogRequest?.abort();
+    const request = new AbortController();
+    catalogRequest = request;
+    const listSignal = AbortSignal.any([signal, request.signal]);
+    retry.hidden = true;
+    listStatus.textContent = 'Carregando câmeras do Yoosee…';
+    try {
+      const available = await listYooseeCameras({ signal: listSignal });
+      if (listSignal.aborted) return;
+      cameras = [...available].sort(compareCameraAddedAt);
+      listStatus.textContent = cameras.length ? '' : 'Nenhuma câmera do Yoosee disponível para adicionar.';
+      if (!cameras.length && yooseeShareAccount) {
+        listStatus.textContent += ' Para trazer outra câmera, compartilhe-a no Yoosee com ' + yooseeShareAccount + '.';
+      }
+      renderChoices();
+    } catch {
+      if (listSignal.aborted) return;
+      listStatus.textContent = 'Não foi possível carregar as câmeras do Yoosee.';
+      retry.hidden = false;
+    }
+    render();
+  }
+
+  retry.addEventListener('click', () => void loadYooseeCameras());
+
+  for (const id of apps) {
+    if (id !== 'yoosee' || (listYooseeCameras && importYooseeCamera)) {
+      app.add(new document.defaultView.Option(APP_NAMES[id], id));
+    }
+  }
   function render() {
-    label.disabled = busy || !app.value;
-    label.parentElement.hidden = !app.value;
+    label.parentElement.hidden = app.value !== 'icsee';
+    label.disabled = busy || label.parentElement.hidden;
     for (const id of Object.keys(APP_NAMES)) {
       const fieldset = editor.querySelector(`[data-enrollment-${id}]`);
       fieldset.hidden = id !== app.value;
@@ -79,9 +134,10 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
       for (const input of fieldset.querySelectorAll('input')) input.disabled = fieldset.disabled;
     }
     app.disabled = cancel.disabled = busy;
-    submit.disabled = busy || !app.value;
+    submit.disabled = busy || !app.value || (app.value === 'yoosee' && !selected.size);
   }
   function close() {
+    catalogRequest?.abort();
     signal.removeEventListener('abort', close);
     if (editor.open) editor.close?.();
     form.reset();
@@ -98,14 +154,58 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
   app.addEventListener('change', () => {
     form.elements.namedItem('password').value = '';
     error.textContent = '';
+    catalogRequest?.abort();
+    cameras = [];
+    selected.clear();
+    renderChoices();
     render();
+    if (app.value === 'yoosee') void loadYooseeCameras();
   });
+  async function importSelectedCameras() {
+    let added = 0;
+    const failed = [];
+    const queue = cameras.filter(camera => selected.has(camera.deviceId));
+    for (const [index, camera] of queue.entries()) {
+      if (signal.aborted) return;
+      status.textContent = 'Adicionando câmera ' + (index + 1) + ' de ' + queue.length + '…';
+      try {
+        await importYooseeCamera(camera.deviceId, { signal });
+        selected.delete(camera.deviceId);
+        cameras = cameras.filter(item => item.deviceId !== camera.deviceId);
+        added++;
+      } catch {
+        failed.push(camera.label);
+      }
+    }
+    if (signal.aborted) return;
+    if (added) onAdded('yoosee', added);
+    if (!failed.length) {
+      close();
+      return;
+    }
+    renderChoices();
+    error.textContent = 'Não foi possível adicionar ' + failed.join(', ') + '. Tente novamente.';
+  }
+
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy || !app.value) return;
-    const { app: cameraApp, ...fields } = Object.fromEntries(new document.defaultView.FormData(form));
-    const camera = { ...fields, app: cameraApp, label: fields.label.trim() };
-    if (cameraApp === 'icsee') camera.channelCount = Number(fields.channelCount);
+    if (app.value === 'yoosee') {
+      if (!selected.size) return;
+      busy = true;
+      error.textContent = '';
+      render();
+      try {
+        await importSelectedCameras();
+      } finally {
+        busy = false;
+        status.textContent = '';
+        render();
+      }
+      return;
+    }
+    const fields = Object.fromEntries(new document.defaultView.FormData(form));
+    const camera = { ...fields, label: fields.label.trim(), channelCount: Number(fields.channelCount) };
     busy = true;
     error.textContent = '';
     status.textContent = 'Verificando a conexão com a câmera…';
@@ -114,12 +214,11 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
       await addCamera(camera, { signal });
       if (!signal.aborted) {
         close();
-        onAdded(cameraApp);
+        onAdded('icsee', 1);
       }
     } catch (failure) {
       if (!signal.aborted) {
-        const message = ERRORS[failure?.status];
-        error.textContent = (failure?.status === 422 ? message[cameraApp] : message)
+        error.textContent = ERRORS[failure?.status]
           ?? 'Não foi possível concluir o cadastro. Tente novamente.';
       }
     } finally {

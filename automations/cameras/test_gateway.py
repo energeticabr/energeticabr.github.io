@@ -258,6 +258,38 @@ class CameraGatewayTest(unittest.TestCase):
             for private in (password, request["cloudId"], "/unused"):
                 self.assertNotIn(private.encode(), result)
 
+
+    def test_yoosee_account_catalog_only_exposes_missing_devices_to_enrollment_managers(self):
+        template = {"id": "template", "label": "Pátio", "format": "hevc",
+                    "command": ["/unused"], "input": {"deviceId": 123}}
+        settings = {"enrollment": {"managers": ["owner"], "yoosee": "template"}, "viewers": ["owner", "viewer"]}
+        devices = [{"deviceId": "123", "label": "Pátio", "addedAt": None},
+                   {"deviceId": "9007199254740999", "label": "Portão", "addedAt": "2026-11-20T11:00:00Z"}]
+        action = {"action": "list-yoosee-cameras"}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "private.json"
+            self.start_gateway([template], settings=settings, enrollment_path=path)
+            with patch("gateway.read_yoosee_catalog", return_value=devices) as read:
+                self.assertEqual(self.request("POST", CATALOG, "viewer", action)[0], 403)
+                read.assert_not_called()
+                status, _, catalog = self.request("POST", CATALOG, "owner", action)
+                self.assertEqual((status, json.loads(catalog)), (200, {"cameras": devices[1:]}))
+                request = {"action": "import-yoosee-camera", "deviceId": devices[1]["deviceId"], "label": "Ignorar"}
+                with patch.object(self.gateway, "verify_enrollment_video") as probe:
+                    status, _, added = self.request("POST", CATALOG, "owner", request)
+                    probe.assert_not_called()
+                self.assertEqual(status, 200)
+                repeat_status, _, repeat = self.request("POST", CATALOG, "owner", request)
+                self.assertEqual((repeat_status, repeat), (200, added))
+                status, _, catalog = self.request("POST", CATALOG, "owner", action)
+                self.assertEqual((status, json.loads(catalog)), (200, {"cameras": []}))
+                self.assertEqual(self.request("POST", CATALOG, "owner", {**request, "deviceId": "20"})[0], 404)
+            self.start_gateway([template], settings=settings, enrollment_path=path)
+            _, _, body = self.request("POST", CATALOG, "owner", {"action": "list"})
+            catalog = json.loads(body)
+            self.assertEqual(catalog["channels"][1]["label"], "Portão")
+            self.assertRegex(catalog["channels"][1]["addedAt"], r"\d{4}-\d{2}-\d{2}T.*Z")
+
     def test_yoosee_enrollment_uses_the_trusted_socket_source_and_preserves_large_ids(self):
         template = {
             "id": "template", "label": "Existente", "format": "hevc", "command": ["/yoosee-adapter"],

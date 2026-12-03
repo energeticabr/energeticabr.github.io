@@ -11949,6 +11949,8 @@ export function createAppController({
         accountKey,
         list: client.listCameraChannels,
         addCamera: client.addCamera,
+        listYooseeCameras: client.listYooseeCameras,
+        importYooseeCamera: client.importYooseeCamera,
         listVisuals: client.listCameraVisuals,
         createVisual: client.createCameraVisual,
         importVisual: client.importCameraVisual,
