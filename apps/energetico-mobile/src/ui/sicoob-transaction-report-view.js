@@ -147,6 +147,10 @@ export function createSicoobTransactionReportView({ document: doc = globalThis.d
   content.setAttribute('aria-label', 'Transações importadas do Sicoob');
   const summary = make('div', 'ddr-summary sicoob-transaction-summary');
   const balanceMetric = createSicoobBalanceMetric(doc, loadBalance);
+  const unlinkedMetric = make('div', 'ddr-metric sicoob-transaction-unlinked-count', 'Sem vinculação');
+  const unlinkedValue = make('strong', '');
+  unlinkedMetric.dataset.reportScreenOnly = '';
+  unlinkedMetric.append(unlinkedValue);
   const notice = make('p', 'ddr-notice');
   notice.setAttribute('role', 'status');
   notice.hidden = true;
@@ -259,6 +263,7 @@ export function createSicoobTransactionReportView({ document: doc = globalThis.d
         render();
         return;
       }
+      updateUnlinkedMetric(filteredTransactions());
       const cell = content.querySelector(`[data-sicoob-movement-link="${movementId}"]`);
       if (!cell) return;
       const row = cell.parentElement;
@@ -428,6 +433,12 @@ export function createSicoobTransactionReportView({ document: doc = globalThis.d
       && (!account || row.payerAccount === account) && matchesSearch(row, query));
   }
 
+  function updateUnlinkedMetric(transactions) {
+    const count = transactions.filter(row => !row.orderIds.length).length;
+    unlinkedValue.textContent = String(count);
+    unlinkedMetric.toggleAttribute('data-has-unlinked', count > 0);
+  }
+
   function renderOrderLink(cell, transaction, interactive = true) {
     const linked = transaction.orderIds.length > 0;
     const validMovement = sicoobOrderId(transaction.id) === transaction.id;
@@ -475,7 +486,8 @@ export function createSicoobTransactionReportView({ document: doc = globalThis.d
     const totalLabel = filtered.some(row => row.value === null) ? 'Total com valor informado' : 'Valor total';
     const totalMetric = make('div', 'ddr-metric', totalLabel);
     totalMetric.append(make('strong', '', currency.format(total.toFixed(2))));
-    summary.append(count, totalMetric, lastUpdate.element, refreshStatus.element);
+    updateUnlinkedMetric(filtered);
+    summary.append(count, totalMetric, lastUpdate.element, refreshStatus.element, unlinkedMetric);
     const scope = make('p', 'ddr-source', 'Pagamentos importados do Sicoob · Galeria de Movimentação');
     content.replaceChildren(summary, scope);
     if (!filtered.length) {

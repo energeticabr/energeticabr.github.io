@@ -262,7 +262,11 @@ test('shows all imported payments across pages and prepares all filtered rows fo
   const { document } = dom.window;
   const opener = document.querySelector('button');
   opener.focus();
-  const rows = Array.from({ length: 51 }, (_, index) => payment(index + 1));
+  const rows = [
+    payment(1, { IDPEDIDO: 19 }),
+    payment(2, { SICOOB_SEM_VINCULACAO_REGULAR: true }),
+    ...Array.from({ length: 49 }, (_, index) => payment(index + 3)),
+  ];
   rows.push(payment(52, {
     DATAPAGAMENTO: '2026-11-09T12:00:00Z', RAZAOSOCIALRECEBEDOR: '',
     CONTAPAGADORA: '00002-3', DESCRICAO: 'TED', REFERENCIABANCARIA: 'ref-52', VALOR: '1.200,20',
@@ -274,17 +278,21 @@ test('shows all imported payments across pages and prepares all filtered rows fo
   });
   const root = view.element;
   const rowCount = () => root.querySelectorAll('tbody tr').length;
+  const unlinkedCount = () => root.querySelector('.sicoob-transaction-unlinked-count strong')?.textContent;
   try {
     await view.open();
     assert.equal(calls[0].refresh, true);
     assert.equal(rowCount(), 50);
+    assert.equal(unlinkedCount(), '51');
     assert.match(root.querySelector('tbody tr').textContent, /09\/11\/2026.*N\/A.*TED.*ref-52/);
     assert.match(root.textContent, /1\.205,30/);
     root.querySelector('button[aria-label="Próxima página"]').click();
     assert.equal(rowCount(), 2);
+    assert.equal(unlinkedCount(), '51');
     const restore = await view.preparePrint();
     assert.equal(rowCount(), 52);
     const pdf = captureFilteredReport(root);
+    assert.doesNotMatch(JSON.stringify(pdf), /Sem vinculação/);
     const table = pdf.pages.flatMap(page => page.blocks).find(block => block.type === 'table');
     assert.equal(table.rows.filter(row => !row.header).length, 52);
     assert.equal(table.rows[1].cells[2].runs.map(run => run.text).join(''), 'TED');
@@ -294,11 +302,13 @@ test('shows all imported payments across pages and prepares all filtered rows fo
     search.value = 'comercio exemplo';
     search.dispatchEvent(new dom.window.Event('input'));
     assert.equal(rowCount(), 50);
+    assert.equal(unlinkedCount(), '50');
     assert.match(root.textContent, /R\$\s*5,10/);
     const from = root.querySelector('input[name="from"]');
     from.value = '2026-11-09';
     from.dispatchEvent(new dom.window.Event('input'));
     assert.equal(rowCount(), 0);
+    assert.equal(unlinkedCount(), '0');
     view.close();
     assert.equal(document.activeElement, opener);
   } finally {
@@ -722,6 +732,9 @@ test('returns to the Sicoob report after linking or replacing an order and retai
   const search = query('input[name="search"]');
   search.value = 'Comércio Exemplo';
   search.dispatchEvent(new Event('input', { bubbles: true }));
+  const unlinked = query('.sicoob-transaction-unlinked-count');
+  assert.equal(unlinked?.querySelector('strong').textContent, '1');
+  assert.equal(document.defaultView.getComputedStyle(unlinked).backgroundColor, 'rgb(165, 20, 42)');
   const scroll = query('.ddr-content');
   scroll.scrollTop = 95;
   const paymentRow = query('tbody tr');
@@ -749,6 +762,8 @@ test('returns to the Sicoob report after linking or replacing an order and retai
   assert.equal(search.value, 'Comércio Exemplo');
   assert.deepEqual([...paymentRow.cells].slice(0, 5).map(cell => cell.textContent), originalPayment);
   assert.equal(query('tbody td:last-child').textContent, 'ID 44');
+  assert.equal(unlinked.querySelector('strong').textContent, '0');
+  assert.equal(document.defaultView.getComputedStyle(unlinked).backgroundColor, 'rgb(234, 244, 247)');
   assert.equal(document.defaultView.getComputedStyle(paymentRow).backgroundColor, 'rgb(234, 248, 238)');
   assert.equal(picker(), null);
   assert.equal(root.ownerDocument.activeElement, linkButton());
