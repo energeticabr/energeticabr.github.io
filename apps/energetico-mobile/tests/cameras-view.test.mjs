@@ -6,7 +6,7 @@ import { createCamerasView } from '../src/ui/cameras-view.js';
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, android = false,
-  cameraList, timerControl, catalog, startError, waitForStart, visualService, tagService, renewLive, playbackIsGone } = {}) {
+  cameraList, timerControl, catalog, startError, waitForStart, visualService, tagService, addCamera, renewLive, playbackIsGone } = {}) {
   const dom = new JSDOM('<button>Menu</button>', { url: 'https://example.com' });
   t.after(() => dom.window.close());
   const { document, HTMLMediaElement, HTMLDialogElement } = dom.window;
@@ -34,7 +34,7 @@ function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, 
   view.open({ accountKey, list: cameraList ?? (async () => catalog ?? Array.from({ length: 10 }, (_, index) => ({
     id: `site-${index + 1}`, label: `Obra ${index + 1}`,
   }))),
-    ...visualService, ...tagService,
+    ...visualService, ...tagService, addCamera,
     start, renewLive, playbackIsGone,
     prepareGrid: useGrid ? (ids, { signal, previousUrl, codecs }) => {
       grids.push({ ids, signal, previousUrl, codecs });
@@ -45,6 +45,46 @@ function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, 
     playRecording: async (id, record, {signal}) => { archives.push({id,record,signal}); return 'https://video.example/archive.m3u8'; } });
   return { document, starts, grids, moves, searches, archives, view };
 }
+
+test('o mais antes da grade cadastra pelo formulário da marca e atualiza a galeria', async t => {
+  const catalog = [];
+  const requests = [];
+  const client = createChatClient({
+    apiBaseUrl: 'https://example.com',
+    tokenProvider: async () => 'test-session',
+    fetchImpl: async (_, request) => {
+      const { action, ...camera } = JSON.parse(request.body);
+      if (action === 'list') return Response.json({ channels: catalog, enrollmentApps: ['icsee', 'yoosee'] });
+      assert.equal(action, 'add-camera');
+      requests.push(camera);
+      catalog.push({ id: 'portao-1', label: camera.label, cameraApp: camera.app });
+      return Response.json({ cameraId: 'portao-1' });
+    },
+  });
+  const { document } = setup(t, { cameraList: client.listCameraChannels, addCamera: client.addCamera });
+  await flush();
+  const add = document.querySelector('[aria-label="Adicionar câmera"]');
+  assert.ok(add && !add.hidden);
+  assert.ok(add.nextElementSibling.matches('[data-camera-grid]'));
+  add.click();
+  const editor = document.querySelector('dialog[data-camera-enrollment]');
+  const field = name => editor.querySelector(`[name="${name}"]`);
+  field('app').value = 'icsee';
+  field('app').dispatchEvent(new document.defaultView.Event('change'));
+  assert.equal(field('password').type, 'password');
+  assert.equal(field('deviceId').disabled, true);
+  field('app').value = 'yoosee';
+  field('app').dispatchEvent(new document.defaultView.Event('change'));
+  assert.equal(field('password').disabled, true);
+  field('label').value = 'Portão';
+  field('deviceId').value = '9007199254740999';
+  editor.querySelector('form').requestSubmit();
+  await flush();
+  await flush();
+  assert.deepEqual(requests, [{ app: 'yoosee', label: 'Portão', deviceId: '9007199254740999' }]);
+  assert.equal(editor.isConnected, false);
+  assert.ok(document.querySelector('[data-camera-open="portao-1"]'));
+});
 
 test('cria, aplica, filtra e retira a tarja de uma câmera física com vários canais', async t => {
   const catalog = [

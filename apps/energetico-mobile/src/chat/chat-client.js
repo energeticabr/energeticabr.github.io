@@ -982,12 +982,24 @@ export function createChatClient({
       if (!response.ok) throw Object.assign(new Error("O serviço de câmeras está indisponível. Tente novamente em instantes."),
         { status: response.status });
       return readJson(response);
-    }, payload.action !== "move");
+    }, !["move", "add-camera"].includes(payload.action));
   }
 
-  async function listCameraChannels({ signal } = {}) {
+  async function addCamera(camera, { signal } = {}) {
+    const result = await cameraRequest({ ...camera, action: "add-camera" }, signal);
+    if (typeof result?.cameraId !== "string" || !/^[a-z0-9-]{1,48}$/.test(result.cameraId)) {
+      throw new Error("Não foi possível confirmar o cadastro da câmera.");
+    }
+    return result.cameraId;
+  }
+
+  async function listCameraChannels({ signal, onEnrollmentApps } = {}) {
     const result = await cameraRequest({ action: "list" }, signal);
     if (!Array.isArray(result?.channels)) throw new Error("Não foi possível carregar as câmeras.");
+    const advertisedApps = Array.isArray(result.enrollmentApps) ? result.enrollmentApps : [];
+    const enrollmentApps = ["icsee", "yoosee"].filter(app => advertisedApps.includes(app));
+    const yooseeShareAccount = typeof result.yooseeShareAccount === "string" ? result.yooseeShareAccount : "";
+    onEnrollmentApps?.(enrollmentApps, yooseeShareAccount);
     return result.channels.filter(channel => /^[a-z0-9-]{1,48}$/.test(channel?.id)
       && typeof channel.label === "string" && channel.label.length <= 120).map(channel => {
       const lastOnlineAt = typeof channel.lastOnlineAt === "string"
@@ -1223,6 +1235,7 @@ export function createChatClient({
   }
 
   return Object.freeze({
+    addCamera,
     listCameraVisuals,
     createCameraVisual: writeCameraVisual.bind(null, "create-visual"),
     importCameraVisual: writeCameraVisual.bind(null, "import-visual"),

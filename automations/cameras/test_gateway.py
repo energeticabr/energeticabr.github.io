@@ -167,15 +167,16 @@ class CameraGatewayTest(unittest.TestCase):
             "command": ["/unused"], "input": {"password": secrets.token_urlsafe(16)},
         }])
 
-    def start_gateway(self, channels, *, status_store=None):
+    def start_gateway(self, channels, *, status_store=None, settings=None, enrollment_path=None):
         config = {
             "origins": ["https://www.energeticabr.com"],
             "viewers": ["owner"],
             "ffmpeg": "unused",
             "channels": channels,
+            **(settings or {}),
         }
         gateway = Gateway(config, identity=lambda token: {"id": token, "userType": "Member"},
-                          status_store=status_store)
+                          status_store=status_store, **({"enrollment_path": enrollment_path} if enrollment_path else {}))
         self.gateway = gateway
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(gateway))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -219,6 +220,68 @@ class CameraGatewayTest(unittest.TestCase):
         self.assertEqual(channel["lastOnlineAt"], "2026-11-24T12:00:00Z")
         self.assertNotIn("input", channel)
         self.assertNotIn("command", channel)
+
+    def test_enrollment_checks_permission_and_video_then_persists_a_single_physical_camera(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.check_enrollment(Path(directory) / "private.json")
+
+    def check_enrollment(self, path):
+        template = {
+            "id": "template", "label": "Existente", "format": "hevc", "command": ["/unused"],
+            "input": {"cloudId": "existing", "tlsPins": {"status": "pin", "relay": "pin"}},
+        }
+        settings = {"enrollment": {"managers": ["owner"], "icsee": "template"}, "viewers": ["owner", "viewer"]}
+        self.start_gateway([template], settings=settings, enrollment_path=path)
+        password = secrets.token_urlsafe(16)
+        request = {"action": "add-camera", "app": "icsee", "label": "Pátio",
+                   "cloudId": "ABCDEF1234", "username": "admin", "password": password, "channelCount": 2}
+        with patch.object(self.gateway, "verify_enrollment_video", return_value=False) as probe:
+            self.assertEqual(self.request("POST", CATALOG, "viewer", request)[0], 403)
+            self.assertEqual(self.request("POST", CATALOG, "owner", {**request, "channelCount": True})[0], 400)
+            probe.assert_not_called()
+            self.assertEqual(self.request("POST", CATALOG, "owner", request)[0], 422)
+            self.assertFalse(path.exists())
+            probe.return_value = True
+            status, _, result = self.request("POST", CATALOG, "owner", request)
+            self.assertEqual(status, 200)
+            camera_id = json.loads(result)["cameraId"]
+            self.assertEqual(self.request("POST", CATALOG, "owner", request)[0], 200)
+            self.assertEqual(self.request("POST", CATALOG, "owner", {**request, "label": "Outra"})[0], 409)
+            self.assertEqual(probe.call_count, 2)
+        self.start_gateway([template], settings=settings, enrollment_path=path)
+        for user in ("owner", "viewer"):
+            _, _, result = self.request("POST", CATALOG, user, {"action": "list"})
+            catalog = json.loads(result)
+            self.assertEqual(catalog.get("enrollmentApps", []), ["icsee"] if user == "owner" else [])
+            self.assertEqual([item["cameraGroup"] for item in catalog["channels"][1:]], [camera_id, camera_id])
+            self.assertEqual([item["label"] for item in catalog["channels"][1:]], ["Pátio · Canal 1", "Pátio · Canal 2"])
+            for private in (password, request["cloudId"], "/unused"):
+                self.assertNotIn(private.encode(), result)
+
+    def test_yoosee_enrollment_uses_the_trusted_socket_source_and_preserves_large_ids(self):
+        template = {
+            "id": "template", "label": "Existente", "format": "hevc", "command": ["/yoosee-adapter"],
+            "input": {"deviceId": 34567890},
+        }
+        settings = {"enrollment": {"managers": ["owner"], "yoosee": "template"}}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "private.json"
+            self.start_gateway([template], settings=settings, enrollment_path=path)
+            request = {"action": "add-camera", "app": "yoosee", "label": "Portão",
+                       "deviceId": "9007199254740999", "command": ["/ignored"]}
+            with patch.object(self.gateway, "verify_enrollment_video", return_value=True) as probe:
+                status, _, response = self.request("POST", CATALOG, "owner", request)
+                self.assertEqual(status, 200)
+                self.assertEqual(probe.call_args.args[0], {
+                    "id": json.loads(response)["cameraId"], "label": "Portão", "cameraApp": "yoosee",
+                    "format": "hevc", "command": ["/yoosee-adapter"], "input": {"deviceId": 9007199254740999},
+                })
+            self.start_gateway([template], enrollment_path=path)
+            _, _, response = self.request("POST", CATALOG, "owner", {"action": "list"})
+            catalog = json.loads(response)
+            self.assertNotIn("enrollmentApps", catalog)
+            self.assertEqual(catalog["channels"][1]["label"], "Portão")
+            self.assertNotIn(request["deviceId"].encode(), response)
 
     def test_saved_visuals_sync_only_with_the_same_viewer_and_preserve_camera_order(self):
         self.gateway.users.add("other-owner")

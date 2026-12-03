@@ -52,8 +52,11 @@ createCamerasView(document).open({
     },
     createTag: async () => {},
     assignTag: async () => {},
+    addCamera: async () => {},
   } : {}),
-  list: async () => Array.from({ length: Math.max(wallCount, listMode ? 10 : 9) }, (_, index) => ({
+  list: async ({ onEnrollmentApps }) => {
+    onEnrollmentApps(['icsee', 'yoosee']);
+    return Array.from({ length: Math.max(wallCount, listMode ? 10 : 9) }, (_, index) => ({
     id: 'camera-' + (index + 1),
     label: groupedChannels.includes(index) ? 'Obra Xavante • canal ' + (groupedChannels.indexOf(index) + 1)
       : listMode && index === 8 ? 'Pátio ' + 'NomeLongoSemEspaços'.repeat(5) : 'Obra ' + (index + 1),
@@ -62,7 +65,8 @@ createCamerasView(document).open({
     supportsPtz: index === 0,
     cameraApp: groupedChannels.includes(index) ? 'icsee' : index % 2 ? 'yoosee' : 'v380',
     ...(groupedChannels.includes(index) ? { cameraGroup: 'camera-1', cameraLabel: 'Obra Xavante' } : {}),
-  })),
+    }));
+  },
   start: async id => {
     if ((location.search === '?single' && id === 'camera-1')
       || (location.search === '?player' && ['camera-1', 'camera-2'].includes(id))) {
@@ -154,6 +158,7 @@ let selectionHeadings = [];
 let selectionCameraHeadings = [];
 let tagsLayout = null;
 let inactiveLayout = null;
+let enrollmentLayout = null;
 if (listHeadings.length) {
   const inactiveTab = document.querySelector('[data-camera-tab="inactive"]');
   inactiveTab.click();
@@ -170,6 +175,19 @@ if (listHeadings.length) {
   selectionCameraHeadings = cameraHeadings();
   document.querySelector('[data-camera-grid]').click();
   const createTag = document.querySelector('[data-camera-create-tag]');
+  const add = document.querySelector('[data-camera-add]');
+  const grid = document.querySelector('[data-camera-grid]');
+  enrollmentLayout = { add: rect(add), grid: rect(grid), tag: rect(createTag), heading: rect(dialog.querySelector('h1')) };
+  add.click();
+  const enrollment = document.querySelector('[data-camera-enrollment]');
+  const app = enrollment.querySelector('[name=app]');
+  enrollmentLayout.focused = document.activeElement === app;
+  app.value = 'icsee';
+  app.dispatchEvent(new Event('change', { bubbles: true }));
+  enrollmentLayout.editor = rect(enrollment);
+  enrollmentLayout.button = rect(enrollment.querySelector('[type=submit]'));
+  enrollment.querySelector('[data-enrollment-cancel]').click();
+  enrollmentLayout.focusRestored = document.activeElement === add;
   createTag.click();
   const createEditor = document.querySelector('[data-camera-tag-editor]');
   tagsLayout = { create: rect(createTag), filter: rect(filter),
@@ -224,7 +242,7 @@ if (visualsMode) {
 }
 const layout = {viewport:rect(dialog),
   tabs:document.querySelector('.cameras-header__tabs') && rect(document.querySelector('.cameras-header__tabs')),
-  listHeadings, selectionHeadings, listCameraHeadings, selectionCameraHeadings, tagsLayout, inactiveLayout,
+  listHeadings, selectionHeadings, listCameraHeadings, selectionCameraHeadings, tagsLayout, inactiveLayout, enrollmentLayout,
   cards:[...document.querySelectorAll('.camera-card')].map(rect),
   noSignalStatus:document.querySelector('[data-camera-status]') && {
     ribbon:rect(document.querySelector('[data-camera-status]')),

@@ -19,6 +19,7 @@ from urllib.error import HTTPError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from camera_enrollment import enrollment_details, registered_channels, save_registrations, verify_video
 from camera_status import (
     MAX_CAMERA_REVISION, CameraStatusMonitor, CameraStatusStore, VisualRevisionConflict, is_icsee_entry, utc_text,
 )
@@ -32,7 +33,7 @@ CHANNEL_ID = re.compile(r"[a-z0-9-]{1,48}")
 VISUAL_ID = re.compile(r"(?:[a-f0-9]{32}|[a-f0-9]{64})")
 VISUAL_ACTIONS = {"list-visuals", "create-visual", "import-visual", "rename-visual", "edit-visual-cameras", "delete-visual"}
 TAG_ACTIONS = {"list-tags", "create-tag", "assign-tag"}
-LARGE_REQUEST_ACTIONS = VISUAL_ACTIONS | {"renew-live"}
+LARGE_REQUEST_ACTIONS = VISUAL_ACTIONS | {"renew-live", "add-camera"}
 # Match the whitespace accepted by the app's String.trim(), including for legacy names.
 VISUAL_BLANK = re.compile(r"[\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*")
 CHANNEL_LABEL_SUFFIX = re.compile(r"\s*[·•–—-]\s*canal\s+\d+\s*$", re.IGNORECASE)
@@ -119,7 +120,7 @@ class Stream:
         self.mode = entry.get("input", {}).get("operation", "live")
         self.direct = direct
         self.both_lenses = both_lenses
-        self.playlist = f'{entry["format"]}.m3u8' if direct else "index.m3u8"
+        self.playlist = f'{entry["format"]}.m3u8' if direct and entry["format"] != "auto" else "index.m3u8"
         self.last_move = 0
         self.last_request = time.monotonic()
         self.capability = secrets.token_urlsafe(32)
@@ -182,6 +183,7 @@ class Stream:
         self.expires = now + PLAYBACK_URL_SECONDS
         probe_duration = ("500000" if self.mode == "live" and entry["format"] in {"h264", "hevc"}
                           else "1500000")
+        input_format = [] if entry["format"] == "auto" else ["-f", entry["format"]]
         try:
             if self.both_lenses:
                 outputs = []
@@ -203,7 +205,7 @@ class Stream:
                 [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
                  "-threads", "1", "-filter_threads", "1",
                  "-fflags", "+genpts", "-analyzeduration", probe_duration, "-probesize", "65536",
-                 "-f", entry["format"], "-i", "pipe:0",
+                 *input_format, "-i", "pipe:0",
                  *outputs],
                 cwd=self.directory.name, stdin=self.source.stdout, stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL, close_fds=True,
@@ -334,19 +336,19 @@ class StackedLensStream(Stream):
 
 
 class Gateway:
-    def __init__(self, config, identity=graph_identity, status_store=None):
+    def __init__(self, config, identity=graph_identity, status_store=None, enrollment_path=None):
         self.users = {uid.casefold() for uid in config["viewers"]}
         self.origins = set(config["origins"])
-        self.entries = {}
+        self.static_entries = {}
         for entry in config.get("channels", []):
             channel_id = entry["id"]
-            if (not CHANNEL_ID.fullmatch(channel_id) or channel_id in self.entries
+            if (not CHANNEL_ID.fullmatch(channel_id) or channel_id in self.static_entries
                     or entry["format"] not in {"hevc", "h264", "mpegts"}
                     or entry.get("stackedLens") not in (None, "top", "bottom")
                     or not isinstance(entry["command"], list) or not entry["command"]
                     or not os.path.isabs(entry["command"][0])):
                 raise ValueError("Invalid camera configuration")
-            self.entries[channel_id] = entry
+            self.static_entries[channel_id] = entry
         self.ffmpeg = config["ffmpeg"]
         self.identity = identity
         self.lock = threading.Lock()
@@ -357,20 +359,101 @@ class Gateway:
         self.query_active = False
         self.recording_tokens = {}
         self.status_store = status_store or CameraStatusStore(":memory:")
-        self.camera_groups = self._camera_channel_groups()
-        self.camera_id_by_channel = {channel_id: camera_id for camera_id, channels in self.camera_groups.items()
-                                     for channel_id in channels}
-        self.camera_labels = {camera_id: self._camera_label(channels)
-                              for camera_id, channels in self.camera_groups.items()}
-        self.tag_key_by_camera = {
-            camera_id: hashlib.sha256(json.dumps(camera_device_key(camera_id, self.entries[camera_id])).encode()).hexdigest()
-            for camera_id in self.camera_groups
-        }
-        self.camera_by_tag_key = {key: camera_id for camera_id, key in self.tag_key_by_camera.items()}
-        self.status_store.configure_camera_groups({
-            camera_id: channels for camera_id, channels in self.camera_groups.items() if len(channels) > 1
-        })
         self.status_monitor = None
+        enrollment = config.get("enrollment", {})
+        self.enrollment_managers = {uid.casefold() for uid in enrollment.get("managers", [])}
+        self.yoosee_share_account = enrollment.get("yooseeShareAccount")
+        self.enrollment_templates = {}
+        for app in ("icsee", "yoosee"):
+            if template := self.static_entries.get(enrollment.get(app)):
+                if camera_app(template) != app:
+                    raise ValueError("Invalid camera enrollment source")
+                self.enrollment_templates[app] = template
+        self.enrollment_path = enrollment_path
+        self.enrollment_lock = threading.Lock()
+        self.registrations = []
+        if enrollment_path and enrollment_path.is_file():
+            self.registrations = json.loads(enrollment_path.read_text(encoding="utf-8"))
+        self.update_channel_catalog()
+
+    def update_channel_catalog(self):
+        entries = dict(self.static_entries)
+        old_entries = getattr(self, "entries", {})
+        for registration in self.registrations:
+            app = registration["details"]["app"]
+            template = self.enrollment_templates.get(app, registration["source"])
+            for entry in registered_channels(registration, template):
+                if entry["id"] in entries:
+                    raise ValueError("Duplicate registered camera channel")
+                entries[entry["id"]] = old_entries.get(entry["id"], entry)
+        camera_groups = self._camera_channel_groups(entries)
+        with self.lock:
+            self.status_store.configure_camera_groups({
+                camera_id: channels for camera_id, channels in camera_groups.items() if len(channels) > 1
+            })
+            self.camera_groups = camera_groups
+            self.camera_id_by_channel = {channel_id: camera_id for camera_id, channels in camera_groups.items()
+                                         for channel_id in channels}
+            self.camera_labels = {camera_id: self._camera_label(channels, entries)
+                                  for camera_id, channels in camera_groups.items()}
+            self.tag_key_by_camera = {
+                camera_id: hashlib.sha256(json.dumps(camera_device_key(camera_id, entries[camera_id])).encode()).hexdigest()
+                for camera_id in camera_groups
+            }
+            self.camera_by_tag_key = {key: camera_id for camera_id, key in self.tag_key_by_camera.items()}
+            self.entries = entries
+            if self.status_monitor is not None:
+                self.status_monitor.entries = list(entries.values())
+
+    def enrollment_apps(self, viewer):
+        if self.enrollment_path is None or viewer not in self.enrollment_managers:
+            return []
+        return list(self.enrollment_templates)
+
+    def verify_enrollment_video(self, entry):
+        return verify_video(entry, self.ffmpeg)
+
+    def add_camera(self, viewer, data):
+        apps = self.enrollment_apps(viewer)
+        if not apps:
+            raise PlaybackError(403)
+        details = enrollment_details(data)
+        app = details["app"]
+        if app not in apps:
+            raise PlaybackError(403)
+        field = "cloudId" if app == "icsee" else "deviceId"
+        identifier = details[field].casefold()
+        if not self.enrollment_lock.acquire(blocking=False):
+            raise PlaybackError(429)
+        try:
+            for registration in self.registrations:
+                existing = registration["details"]
+                if existing.get(field, "").casefold() == identifier:
+                    if {**existing, field: identifier} != {**details, field: identifier}:
+                        raise PlaybackError(409)
+                    if registration["id"] not in self.entries:
+                        self.update_channel_catalog()
+                    return {"cameraId": registration["id"]}
+            for channel_id, entry in self.static_entries.items():
+                kind, device = camera_device_key(channel_id, entry)
+                if kind == field and device.casefold() == identifier:
+                    raise PlaybackError(409)
+            template = self.enrollment_templates[app]
+            source = {"command": template["command"]}
+            if app == "icsee":
+                source["input"] = {"tlsPins": template["input"]["tlsPins"]}
+            registration = {"id": "cam-" + secrets.token_hex(12), "details": details, "source": source}
+            first = registered_channels(registration, template)[0]
+            if not self.verify_enrollment_video(first):
+                raise PlaybackError(422)
+            registrations = [*self.registrations, registration]
+            save_registrations(self.enrollment_path, registrations)
+            self.registrations = registrations
+            self.update_channel_catalog()
+            self.status_store.update(first["id"], "online", checked_at=utc_text())
+            return {"cameraId": registration["id"]}
+        finally:
+            self.enrollment_lock.release()
 
     def authorize(self, authorization):
         scheme, _, token = authorization.partition(" ")
@@ -395,8 +478,10 @@ class Gateway:
         return viewer
 
     def catalog(self):
+        with self.lock:
+            entries, groups, labels = self.entries, self.camera_groups, self.camera_labels
         channels = []
-        for entry in self.entries.values():
+        for entry in entries.values():
             status = self.status_store.get(entry["id"])
             channel = {"id": entry["id"], "label": entry["label"],
                        "status": status["status"], "lastOnlineAt": status["lastOnlineAt"],
@@ -405,10 +490,10 @@ class Gateway:
                 channel["cameraApp"] = app
             channels.append(channel)
         by_id = {channel["id"]: channel for channel in channels}
-        for camera_id, members in self.camera_groups.items():
+        for camera_id, members in groups.items():
             if len(members) > 1:
                 for channel_id in members:
-                    by_id[channel_id].update(cameraGroup=camera_id, cameraLabel=self.camera_labels[camera_id])
+                    by_id[channel_id].update(cameraGroup=camera_id, cameraLabel=labels[camera_id])
         return channels
 
     def camera_tags(self, viewer, action, data):
@@ -518,15 +603,17 @@ class Gateway:
                 events.append({**event, "channelId": camera_id, "label": self.camera_labels[camera_id]})
         return {"events": events, "cursor": result["cursor"], "generation": result["generation"]}
 
-    def _camera_channel_groups(self):
+    @staticmethod
+    def _camera_channel_groups(entries):
         by_device = {}
-        for channel_id, entry in self.entries.items():
+        for channel_id, entry in entries.items():
             by_device.setdefault(camera_device_key(channel_id, entry), []).append(channel_id)
         # Only the first public channel ID leaves the gateway.
         return {channels[0]: tuple(channels) for channels in by_device.values()}
 
-    def _camera_label(self, channels):
-        labels = (self.entries[channel_id].get("label") for channel_id in channels)
+    @staticmethod
+    def _camera_label(channels, entries):
+        labels = (entries[channel_id].get("label") for channel_id in channels)
         label = next((name.strip() for name in labels if isinstance(name, str) and name.strip()), "Câmera")
         return CHANNEL_LABEL_SUFFIX.sub("", label).strip() or label
 
@@ -983,6 +1070,12 @@ def handler_for(gateway):
                                if isinstance(offered, list) and codec in offered)
                 if data.get("action") == "list":
                     result = {"channels": gateway.catalog()}
+                    if apps := gateway.enrollment_apps(viewer):
+                        result["enrollmentApps"] = apps
+                        if "yoosee" in apps and gateway.yoosee_share_account:
+                            result["yooseeShareAccount"] = gateway.yoosee_share_account
+                elif action == "add-camera":
+                    result = gateway.add_camera(viewer, data)
                 elif action in VISUAL_ACTIONS:
                     result = gateway.camera_visuals(viewer, action, data)
                 elif action in TAG_ACTIONS:
@@ -1015,7 +1108,7 @@ def handler_for(gateway):
                 self.send(200, json.dumps(result).encode())
             except PlaybackError as error:
                 self.send(error.status)
-            except sqlite3.Error:
+            except (sqlite3.Error, OSError):
                 self.send(503)
             except (ValueError, UnicodeError):
                 self.send(400)
@@ -1043,7 +1136,8 @@ if __name__ == "__main__":
     config = json.loads(Path(os.environ["ENERGETICO_CAMERA_CONFIG"]).read_text(encoding="utf-8"))
     status_path = os.environ.get("ENERGETICO_CAMERA_STATUS_DB",
                                  "/var/lib/energetico-cameras/camera-status.sqlite3")
-    gateway = Gateway(config, status_store=CameraStatusStore(status_path))
+    gateway = Gateway(config, status_store=CameraStatusStore(status_path),
+                      enrollment_path=Path(status_path).with_name("camera-enrollment.json"))
     gateway.start_status_monitor()
     threading.Thread(target=gateway.reap, daemon=True).start()
     with ThreadingHTTPServer(("127.0.0.1", int(config.get("port", 8872))), handler_for(gateway)) as server:

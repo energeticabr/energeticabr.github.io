@@ -11948,6 +11948,7 @@ export function createAppController({
       opened = view.openCameras?.({
         accountKey,
         list: client.listCameraChannels,
+        addCamera: client.addCamera,
         listVisuals: client.listCameraVisuals,
         createVisual: client.createCameraVisual,
         importVisual: client.importCameraVisual,

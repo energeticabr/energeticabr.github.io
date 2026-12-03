@@ -9,6 +9,7 @@ import re
 import shutil
 import socket
 import sys
+import tempfile
 import time
 from ctypes import c_int64
 from pathlib import Path
@@ -16,6 +17,8 @@ from pathlib import Path
 SOCKET = "/run/energetico-yoosee/live.sock"
 OFFLINE_AFTER_SECONDS = 130
 MAX_START_BUFFER = 512 * 1024
+MAX_ON_DEMAND_DEVICES = 16
+ON_DEMAND_IDLE_SECONDS = 20
 HEVC_VPS = b"\x00\x00\x01\x40"
 
 
@@ -60,7 +63,8 @@ def remember_video(buffer, packet):
 def launch(sdk_root, device_id):
     runtime = sdk_root / "runtime" / "usr"
     loader = runtime / "bin" / "wine64"
-    state = Path(os.environ["STATE_DIRECTORY"]) / str(device_id)
+    default_state = Path(os.environ["STATE_DIRECTORY"]) / str(device_id)
+    state = Path(os.environ.get("YOOSEE_DEVICE_STATE", default_state))
     mingw = runtime / "x86_64-w64-mingw32" / "sys-root" / "mingw" / "bin"
     system32 = state / "wine" / "drive_c" / "windows" / "system32"
     system32.mkdir(parents=True, exist_ok=True)
@@ -91,7 +95,7 @@ def launch(sdk_root, device_id):
 
 
 class Hub:
-    def __init__(self, root, devices, *, assume_observer_confirmed=True):
+    def __init__(self, root, devices, *, assume_observer_confirmed=True, allow_on_demand=False):
         self.root = root
         self.clients = {device: set() for device in devices}
         self.buffers = {device: bytearray() for device in devices}
@@ -103,6 +107,11 @@ class Hub:
         self.observer_confirmed = {device: assume_observer_confirmed for device in devices}
         self.observer_usable = {device: assume_observer_confirmed for device in devices}
         self.workers = {}
+        self.allow_on_demand = allow_on_demand
+        self.on_demand = set()
+        self.idle_tasks = {}
+        self.stopping = set()
+        self.recent_on_demand = {}
         self.session = None
         self.session_at = 0.0
         self.login_lock = asyncio.Lock()
@@ -130,9 +139,13 @@ class Hub:
             if not re.fullmatch(rb"[0-9]{1,20}\n", line):
                 return
             device = int(line)
-            watchers = self.clients.get(device)
-            if watchers is None:
+            while device in self.stopping:
+                await asyncio.shield(self.idle_tasks[device])
+            if device not in self.clients and not self.start_on_demand(device):
                 return
+            if idle := self.idle_tasks.pop(device, None):
+                idle.cancel()
+            watchers = self.clients[device]
             watchers.add(writer)
             if self.buffers[device]:
                 writer.write(bytes(self.buffers[device]))
@@ -142,13 +155,51 @@ class Hub:
         finally:
             if watchers is not None:
                 watchers.discard(writer)
+                if not watchers and device in self.on_demand and device not in self.idle_tasks:
+                    self.idle_tasks[device] = asyncio.create_task(self.release_on_demand(device))
             writer.close()
             with contextlib.suppress(OSError):
                 await writer.wait_closed()
 
+    def start_on_demand(self, device):
+        if (not self.allow_on_demand or not 0 < device < 2**64
+                or len(self.on_demand) >= MAX_ON_DEMAND_DEVICES):
+            return False
+        self.on_demand.add(device)
+        self.recent_on_demand.pop(device, None)
+        self.clients[device] = set()
+        self.buffers[device] = bytearray()
+        self.last_video_at[device] = self.last_online_at[device] = None
+        self.observer_confirmed[device] = self.observer_usable[device] = False
+        self.workers[device] = asyncio.create_task(self.pump(device, self.clients[device]))
+        return True
+
+    async def release_on_demand(self, device):
+        await asyncio.sleep(ON_DEMAND_IDLE_SECONDS)
+        self.stopping.add(device)
+        try:
+            self.workers[device].cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self.workers[device]
+        finally:
+            if self.observer_usable[device] and self.last_video_at[device] is not None:
+                self.recent_on_demand[device] = (self.last_video_at[device], self.last_online_at[device])
+            self.on_demand.remove(device)
+            self.stopping.remove(device)
+            del self.idle_tasks[device]
+            for records in (self.clients, self.buffers, self.last_video_at, self.last_online_at,
+                            self.observer_confirmed, self.observer_usable, self.workers):
+                del records[device]
+
     def status_snapshot(self, now=None):
         current = time.monotonic() if now is None else now
         result = {}
+        self.recent_on_demand = {
+            device: evidence for device, evidence in self.recent_on_demand.items()
+            if current - evidence[0] < OFFLINE_AFTER_SECONDS
+        }
+        for device, (_, last_online) in self.recent_on_demand.items():
+            result[str(device)] = {"status": "online", "lastOnlineAt": last_online}
         for device in self.clients:
             last_video = self.last_video_at[device]
             if not self.observer_confirmed[device] or not self.observer_usable[device]:
@@ -166,6 +217,7 @@ class Hub:
         while True:
             process = None
             logger = None
+            private_state = None
             phase = "access"
             if not self.observer_confirmed[device]:
                 self.observer_usable[device] = False
@@ -174,11 +226,15 @@ class Hub:
                     started = time.monotonic()
                     session = await self.access()
                     phase = "launch"
+                    environment = None
+                    if device in self.on_demand:
+                        private_state = tempfile.mkdtemp(prefix="on-demand-", dir=os.environ["STATE_DIRECTORY"])
+                        environment = {**os.environ, "YOOSEE_DEVICE_STATE": private_state}
                     print(f"Yoosee {device % 10000:04d}: abrindo vídeo", file=sys.stderr, flush=True)
                     process = await asyncio.create_subprocess_exec(
                         sys.executable, "-B", __file__, str(self.root), "worker", str(device),
                         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.PIPE, env=environment,
                     )
                     logger = asyncio.create_task(self.report(process.stderr, device))
                     process.stdin.write(sdk_input(session, device))
@@ -218,6 +274,8 @@ class Hub:
                         with contextlib.suppress(ProcessLookupError):
                             process.kill()
                         await process.communicate()
+                if private_state is not None:
+                    shutil.rmtree(private_state, ignore_errors=True)
             await asyncio.sleep(5)
 
     async def report(self, stream, device):
@@ -270,7 +328,8 @@ class Hub:
 
 async def serve(root, devices, socket_path):
     sys.path.insert(0, str(root))
-    hub = Hub(root, devices, assume_observer_confirmed=False)
+    hub = Hub(root, devices, assume_observer_confirmed=False,
+              allow_on_demand=os.environ.get("YOOSEE_ON_DEMAND") == "1")
     Path(socket_path).unlink(missing_ok=True)
     async with await asyncio.start_unix_server(hub.connect, path=socket_path, limit=4096) as server:
         os.chmod(socket_path, 0o600)

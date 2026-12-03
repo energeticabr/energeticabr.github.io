@@ -21,6 +21,38 @@ def make_hub(device):
 
 
 class YooseeReconnectTest(unittest.IsolatedAsyncioTestCase):
+    async def test_on_demand_device_shares_one_worker_and_releases_it_after_viewers_leave(self):
+        device, added = 7312456789, 7312456788
+        hub = Hub(Path("."), [device], allow_on_demand=True)
+        frame = b"\x00\x00\x01\x40test video"
+
+        async def pump(device_id, watchers):
+            hub.publish(device_id, watchers, frame)
+            await asyncio.Future()
+
+        hub.pump = pump
+        viewers = [Mock(drain=AsyncMock(), wait_closed=AsyncMock()) for _ in range(2)]
+        for writer in viewers:
+            writer.transport.get_write_buffer_size.return_value = 0
+        readers = [asyncio.StreamReader() for _ in viewers]
+        for reader in readers:
+            reader.feed_data(f"{added}\n".encode())
+        connections = [asyncio.create_task(hub.connect(reader, writer))
+                       for reader, writer in zip(readers, viewers)]
+        try:
+            for _ in range(10):
+                await asyncio.sleep(0)
+            self.assertEqual([writer.write.call_args.args[0] for writer in viewers], [frame, frame])
+            self.assertEqual(len(hub.workers), 1)
+        finally:
+            with patch("yoosee_source.ON_DEMAND_IDLE_SECONDS", 0):
+                for reader in readers:
+                    reader.feed_eof()
+                await asyncio.gather(*connections)
+                await asyncio.gather(*hub.idle_tasks.values())
+        self.assertNotIn(added, hub.workers)
+        self.assertIn(device, hub.clients)
+
     async def test_sends_initial_video_and_keeps_subscribers_when_the_sdk_disconnects(self):
         device = 7312456789
         hub = Hub(Path("."), [device])

@@ -46,6 +46,8 @@
   cursor: pointer;
 }
 .cameras-header button[aria-pressed="true"] { color: #2474e8; background: #eaf2ff; }
+.cameras-header [data-camera-add] { min-width: 44px; min-height: 44px; color: #1659af; font-weight: 650; flex: none; }
+.cameras-header [data-camera-add][hidden] { display: none; }
 .cameras-header .cameras-header__create-tag {
   flex: none;
   padding: 0 12px;
@@ -57,8 +59,10 @@
 }
 .cameras-header__create-tag:disabled { opacity: .55; cursor: default; }
 @media (max-width: 360px) {
-  .cameras-header__bar { gap: 4px; }
-  .cameras-header .cameras-header__create-tag { padding-inline: 8px; }
+  .cameras-header { padding-inline: 8px; }
+  .cameras-header__bar { gap: 3px; }
+  .cameras-header h1 { font-size: 18px; }
+  .cameras-header .cameras-header__create-tag { padding-inline: 6px; }
 }
 .cameras-header__tabs {
   display: flex;
@@ -414,7 +418,7 @@ dialog.camera-visual-editor::backdrop { background: #101113a8; }
 .camera-name-editor__form { display: grid; gap: 12px; }
 .camera-name-editor__form h2 { margin: 0; font-size: 19px; }
 .camera-name-editor__form label { font-size: 14px; font-weight: 650; }
-.camera-name-editor__form input {
+.camera-name-editor__form :is(input, select) {
   width: 100%;
   min-height: 46px;
   box-sizing: border-box;
@@ -425,7 +429,14 @@ dialog.camera-visual-editor::backdrop { background: #101113a8; }
   color: inherit;
   font: inherit;
 }
-.camera-name-editor__form input:focus-visible { outline: 2px solid #2674e8; outline-offset: 1px; }
+.camera-name-editor__form :is(input, select):focus-visible { outline: 2px solid #2674e8; outline-offset: 1px; }
+.camera-name-editor__form [data-enrollment-cancel] { background: #eef0f3; color: #343a40; }
+[data-camera-enrollment] :is(label, fieldset) { display: grid; gap: 5px; }
+[data-camera-enrollment] fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; gap: 12px; }
+[data-camera-enrollment] [hidden] { display: none; }
+[data-camera-enrollment] small { color: #58616b; font-size: 13px; }
+.camera-enrollment__status { margin: 0; font-size: 14px; }
+.camera-enrollment__status:empty { display: none; }
 .camera-name-editor__error { margin: 0; color: #b42318; font-size: 13px; }
 .camera-name-editor__error:empty { display: none; }
 .camera-name-editor__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }

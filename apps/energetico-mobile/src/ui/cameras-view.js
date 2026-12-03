@@ -3,6 +3,7 @@ import { CAMERA_GRID_LIMIT as GRID_LIMIT } from '../chat/camera-grid-limit.js';
 import { CAMERA_APPS } from '../chat/camera-apps.js';
 import { bindStackedCameraPreview } from './cameras-stacked-preview.js';
 import { createCameraTags } from './cameras-tags.js';
+import { openCameraEnrollment } from './camera-enrollment.js';
 
 const THUMBNAIL_PREFIX = 'energetico:camera-preview:v1:';
 const CAMERA_NAME_PREFIX = 'energetico:camera-name:v2:';
@@ -114,12 +115,15 @@ export function createCamerasView(documentRef) {
   }
 
   function open({ accountKey, list, listVisuals, createVisual, importVisual, renameVisual, editVisualCameras, deleteVisual,
-    listTags, createTag, assignTag, start, prepareGrid, renewLive, playbackIsGone, move, listRecordings, playRecording }) {
+    listTags, createTag, assignTag, addCamera, start, prepareGrid, renewLive, playbackIsGone, move, listRecordings, playRecording }) {
     if (dialog) return true;
     const previousFocus = documentRef.activeElement;
     const page = new AbortController();
     let player, gridRequest, playback = [], playerChannels = [], channels = [], choosing = false;
     let refreshTimer = null, refreshing = false;
+    let refreshAfterEnrollment = false;
+    let enrollmentApps = [];
+    let yooseeShareAccount = '';
     let leaseRenewal = null, nextLeaseRenewal = 0;
     let cameraGroups = [];
     const cameraHues = new Map();
@@ -361,7 +365,8 @@ export function createCamerasView(documentRef) {
     dialog.innerHTML = `
       <header class="cameras-header">
         <div class="cameras-header__bar"><button type="button" data-camera-back aria-label="Voltar">‹</button>
-        <h1 id="camera-heading" data-camera-heading>Câmeras</h1><button type="button" data-camera-grid aria-label="Selecionar várias câmeras" title="Selecionar várias câmeras">▦</button>
+        <h1 id="camera-heading" data-camera-heading>Câmeras</h1>
+        <button type="button" data-camera-add aria-label="Adicionar câmera" title="Adicionar câmera" hidden>+</button><button type="button" data-camera-grid aria-label="Selecionar várias câmeras" title="Selecionar várias câmeras">▦</button>
         <button class="cameras-header__create-tag" type="button" data-camera-create-tag hidden disabled>Criar tarja</button></div>
         <nav class="cameras-header__tabs" data-camera-tabs role="tablist" aria-label="Navegação de câmeras">
           <button type="button" id="camera-tab-cameras" role="tab" aria-selected="true" data-camera-tab="cameras">Câmeras</button>
@@ -371,6 +376,7 @@ export function createCamerasView(documentRef) {
       </header>
       <main class="cameras-list" id="camera-panel" role="tabpanel" aria-labelledby="camera-tab-cameras">
         <p role="status" aria-live="polite"></p>
+        <p class="camera-enrollment__status" data-camera-enrollment-notice role="status"></p>
         <div class="camera-filters" data-camera-filters hidden>
           <div class="camera-filters__field" data-camera-tag-toolbar hidden>
             <label for="camera-tag-filter">Filtrar por tarja</label>
@@ -400,6 +406,8 @@ export function createCamerasView(documentRef) {
     const selection = dialog.querySelector('.cameras-selection');
     const background = Array.from(dialog.children);
     const gridButton = dialog.querySelector('[data-camera-grid]');
+    const addButton = dialog.querySelector('[data-camera-add]');
+    const enrollmentNotice = dialog.querySelector('[data-camera-enrollment-notice]');
     const gridOpen = dialog.querySelector('[data-camera-open-grid]');
     const gridCancel = dialog.querySelector('[data-camera-create-cancel]');
     const cameraBack = dialog.querySelector('[data-camera-back]');
@@ -418,6 +426,19 @@ export function createCamerasView(documentRef) {
       onChange: () => {
         if (activeTab !== 'visuals' && !creatingVisual && !editingVisual) renderUpdatedChannels();
       } });
+    addButton.addEventListener('click', () => {
+      if (addButton.hidden) return;
+      enrollmentNotice.textContent = '';
+      openCameraEnrollment({
+        trigger: addButton, apps: enrollmentApps, yooseeShareAccount, addCamera, signal: page.signal,
+        onAdded: app => {
+          if (appFilter.value && appFilter.value !== app) appFilter.value = '';
+          if (cameraTags?.filtering) dialog.querySelector('[data-camera-tag-clear]').click();
+          enrollmentNotice.textContent = 'Câmera adicionada.';
+          void refreshChannels({ afterEnrollment: true });
+        },
+      });
+    });
     const make = (tag, className, text) => {
       const node = documentRef.createElement(tag);
       node.className = className;
@@ -795,6 +816,8 @@ export function createCamerasView(documentRef) {
       createVisualButton.hidden = activeTab !== 'visuals' || selectingVisual;
       createVisualButton.disabled = channels.length === 0;
       gridButton.hidden = selectingVisual || activeTab !== 'cameras';
+      addButton.hidden = gridButton.hidden || choosing || !addCamera || !enrollmentApps.length;
+      enrollmentNotice.hidden = activeTab !== 'cameras' || selectingVisual;
       filters.hidden = !showFilters;
       appFilter.toggleAttribute('data-filtered', Boolean(selectedApp));
       cameraTags?.render(showFilters);
@@ -1043,16 +1066,25 @@ export function createCamerasView(documentRef) {
       }
     }
 
-    async function refreshChannels({ initial = false } = {}) {
-      if (page.signal.aborted || (!initial && documentRef.hidden) || refreshing) return;
+    async function refreshChannels({ initial = false, afterEnrollment = false } = {}) {
+      if (page.signal.aborted || (!initial && !afterEnrollment && documentRef.hidden)) return;
+      if (refreshing) {
+        refreshAfterEnrollment ||= afterEnrollment;
+        return;
+      }
       refreshing = true;
       try {
-        const result = await list({ signal: page.signal });
+        let advertisedApps = [];
+        const result = await list({ signal: page.signal, onEnrollmentApps: (apps, shareAccount = '') => {
+          advertisedApps = apps;
+          yooseeShareAccount = shareAccount;
+        } });
         if (page.signal.aborted) return;
         const nextGroups = loadCameraGroups(result);
         const flatNextChannels = nextGroups.flat();
         const initial = !camerasLoaded;
-        const changed = initial || !sameChannels(flatNextChannels);
+        const changed = initial || !sameChannels(flatNextChannels) || enrollmentApps.join() !== advertisedApps.join();
+        enrollmentApps = advertisedApps;
         cameraLoadError = '';
         camerasLoaded = true;
         if (changed) {
@@ -1082,6 +1114,10 @@ export function createCamerasView(documentRef) {
         }
       } finally {
         refreshing = false;
+        if (refreshAfterEnrollment) {
+          refreshAfterEnrollment = false;
+          void refreshChannels({ afterEnrollment: true });
+        }
       }
     }
 
