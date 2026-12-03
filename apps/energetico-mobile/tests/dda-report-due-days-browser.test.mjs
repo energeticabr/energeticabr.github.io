@@ -16,7 +16,7 @@ test('DDA date, nominal amount and linkage clusters fit on phones, desktop and p
   server:{host:'127.0.0.1',port:0,hmr:false,fs:{allow:[resolve(root,'../..')]}},logLevel:'silent'});
  try{
   await server.listen();
-  for(const [width,height,mediaType] of [[320,740,'screen'],[390,844,'screen'],[844,390,'screen'],[1365,900,'screen'],[1365,900,'print']]){
+  for(const [width,height,mediaType] of [[320,740,'screen'],[390,844,'screen'],[844,390,'screen'],[1130,589,'screen'],[1365,900,'screen'],[1365,900,'print']]){
    const capture=process.env.DDA_DUE_DAYS_CAPTURE_DIR;
    const result=await runBrowserLayout(browser,{width,height,mediaType,captureScreenshot:Boolean(capture),url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/dda-report-due-days.html`});
    const dom=new JSDOM(result.stdout);
@@ -69,21 +69,35 @@ test('DDA date, nominal amount and linkage clusters fit on phones, desktop and p
      if(mediaType==='screen')assert.ok(cluster.stacked&&cluster.centered,JSON.stringify({width,cluster}));
     }
     const screen=mediaType==='screen';
-    const firstDueMetric=screen?6:3;
-    assert.equal(state.metrics.length,screen?9:6);
+    assert.equal(state.metrics.length,screen?10:5);
     if(screen){
-     const [balance,scheduled]=state.metrics;
+     const [balance,scheduled,unscheduled,forecast,counts,nominal,today,,,status]=state.metrics;
      assert.equal(balance.value,'R$ 204,33');
      assert.equal(scheduled.label,'Boletos com pagamento agendado');
-     assert.equal(scheduled.value,'R$ 7.500,00');
-     assert.equal(scheduled.top,balance.top);
-     assert.ok(scheduled.left>balance.left);
+     assert.equal(scheduled.value,'R$ 7.500.000,00');
+     assert.equal(scheduled.background,'rgb(24, 94, 150)');
+     assert.equal(scheduled.valueColor,'rgb(255, 255, 255)');
+     assert.equal(unscheduled.label,'Boletos não agendados');
+     assert.equal(unscheduled.value,'R$ 2.500.000,00');
+     assert.equal(balance.background,'rgb(8, 72, 121)');
+     assert.equal(nominal.label,'Valor nominal total');
+     assert.equal(nominal.background,'rgb(173, 29, 49)');
+     assert.equal(nominal.valueColor,'rgb(255, 255, 255)');
+     assert.equal(today.background,'rgb(237, 248, 237)');
+     assert.equal(status.label,'SUCESSO EM ATUALIZAR');
+     assert.ok(state.metrics.every(metric=>metric.visibleIcon));
+     assert.ok(state.metrics.every(metric=>metric.amountUnbroken),JSON.stringify({width,metrics:state.metrics}));
+     if(width>=844){
+      assert.ok([scheduled,unscheduled,forecast,counts].every(metric=>metric.top===balance.top));
+      assert.ok(balance.left<scheduled.left&&scheduled.left<unscheduled.left);
+      assert.ok(state.metrics.slice(5).every(metric=>metric.top===nominal.top));
+      assert.ok(nominal.top>balance.top);
+     }
+    }else{
+     assert.ok(state.metrics.every(metric=>!metric.visibleIcon));
     }
-    assert.deepEqual(state.metrics.slice(firstDueMetric,firstDueMetric+2).map(({label,value})=>({label,value})),[
-     {label:'Qtd DDA vencendo em 7d',value:'3'},
-     {label:'Valor DDA vencendo em 7d',value:'R$ 7.500,00'}
-    ]);
-    assert.deepEqual(state.metrics.find(metric=>metric.label==='Qtd DDA vencendo hoje / valor') && (({label,value})=>({label,value}))(state.metrics.find(metric=>metric.label==='Qtd DDA vencendo hoje / valor')),{label:'Qtd DDA vencendo hoje / valor',value:'1 / R$ 2.500,00'});
+    assert.equal(state.metrics.find(metric=>metric.label==='DDA vencendo em 7 dias / valor')?.value,'3 / R$ 7.500.000,00');
+    assert.equal(state.metrics.find(metric=>metric.label==='DDA vencendo hoje / valor')?.value,'1 / R$ 2.500.000,00');
     for(const metric of state.metrics)assert.ok(metric.fits,JSON.stringify({width,metric}));
     assert.equal(state.missing,'Não informado');
     assert.deepEqual(state.rows.map(row=>row.text),['-1 d','0 d','1 d','5 d']);

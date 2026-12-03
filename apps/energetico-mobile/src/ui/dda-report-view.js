@@ -17,6 +17,31 @@ const date=value=>value?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0
 const weekday=new Intl.DateTimeFormat('pt-BR',{weekday:'long',timeZone:'UTC'});
 const daysSince=(day,today)=>Math.round((Date.parse(`${today}T00:00:00Z`)-Date.parse(`${day}T00:00:00Z`))/86400000);
 const ROW_CONTROLS=['data-dda-pdf','data-dda-provision-check','data-dda-provision-pencil','data-dda-settle-provision','data-dda-toggle-barcode','data-dda-copy-barcode','data-dda-unlinked-review','data-dda-refuse','data-dda-prioritize','data-dda-schedule'];
+const metricIcons = {
+ bank: 'm2 8 10-5 10 5H2Zm2 11h16M2 22h20M6 11v6m6-6v6m6-6v6',
+ barcode: 'M3 4v16M7 4v16M11 4v16M14 4v16M18 4v16M21 4v16',
+ unscheduled: 'M3 4v16M7 4v16M11 4v16M15 4v4m0 8v4m5-16v4m0 8v4m-5-8h7',
+ calendar: 'M3 6h18v15H3zM7 3v6m10-6v6M3 11h18M8 15h1m6 0h1m-8 3h1m6 0h1',
+ layers: 'm12 3 10 5-10 5L2 8l10-5Zm-10 9 10 5 10-5m-20 4 10 5 10-5',
+ coins: 'M11 5a5 2.5 0 1 0 10 0 5 2.5 0 1 0-10 0Zm0 0v5m10-5v10c0 1.4-2.2 2.5-5 2.5H12m3-5c2.8 0 6-1.1 6-2.5M2 13a5 2.5 0 1 0 10 0 5 2.5 0 1 0-10 0Zm0 0v5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-5m-10 2.5C2 17 4.2 18 7 18s5-1 5-2.5',
+ clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2',
+ refresh: 'M21 4v6h-6M3 20v-6h6M4 9a8 8 0 0 1 13-4l4 5M3 14l4 5a8 8 0 0 0 13-4',
+};
+const svgNamespace = 'http://www.w3.org/2000/svg';
+
+function addSummaryIcon(card, name) {
+ const doc = card.ownerDocument;
+ const icon = doc.createElementNS(svgNamespace, 'svg');
+ icon.classList.add('ddr-metric-icon');
+ icon.setAttribute('viewBox', '0 0 24 24');
+ icon.setAttribute('aria-hidden', 'true');
+ icon.setAttribute('data-report-screen-only', '');
+ const path = doc.createElementNS(svgNamespace, 'path');
+ path.setAttribute('d', metricIcons[name]);
+ icon.append(path);
+ card.firstElementChild.prepend(icon);
+}
+
 function rowControlSelector(element){
  const attribute=ROW_CONTROLS.find(name=>element?.hasAttribute(name));
  return attribute?`[${attribute}="${element.getAttribute(attribute)}"]`:null;
@@ -24,6 +49,19 @@ function rowControlSelector(element){
 export function createDdaReportView({document:doc=globalThis.document,data,openMediaCollection,onStartSettlement,syncMonitor,loadLatestUpdate,loadBalance,schedulePayment,copyText,onRowsChange=()=>{},onClose=()=>{},now=()=>new Date()}={}){
  if(!doc?.body||typeof data?.loadSnapshot!=='function')throw new TypeError('O relatório requer a sessão SharePoint.');
  const make=(tag,cls='',value)=>{const node=doc.createElement(tag);node.className=cls;if(value!==undefined)node.textContent=String(value);return node;};
+ const makeSummaryMetric=(icon,label,value,{hint,tone,fitValue=false}={})=>{
+  const card=make('div','ddr-metric');
+  const amount=make('strong','',value);
+  if(hint)card.title=hint;
+  if(tone)card.dataset.ddaMetricTone=tone;
+  if(fitValue){
+   amount.dataset.ddaFitValue='';
+   amount.style.setProperty('--dda-value-chars',String(value.length));
+  }
+  card.append(make('span','',label),amount);
+  addSummaryIcon(card,icon);
+  return card;
+ };
  const button=(label,text=label)=>{const node=make('button','',text);node.type='button';node.setAttribute('aria-label',label);return node;};
  const root=make('div','pl-overlay ddr-overlay');root.hidden=true;root.tabIndex=-1;root.setAttribute('aria-busy','false');
  const panel=make('section','pl-dialog ddr-dialog');panel.tabIndex=-1;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','Relatório DDA');
@@ -47,6 +85,8 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
  const summary=make('div','ddr-summary');summary.dataset.ddaSummary='';
  let currentBalance=null;
  const balanceMetric=loadBalance?createSicoobBalanceMetric(doc,loadBalance,'Saldo em conta corrente (Sicoob)',balance=>{currentBalance=balance;updateForecast();}):null;
+ addSummaryIcon(lastUpdate.element, 'refresh');
+ if(balanceMetric)addSummaryIcon(balanceMetric.element, 'bank');
  let settledDdaIds=new Set(),settlementVerified=false,settlementRequest=null,rowsRenderPending=false,settlementOpening=false;
  let schedulingAllowed=false,scheduleRevision=0;
  const scheduleEntries=new Map(),scheduleReceipts=new Map();
@@ -75,16 +115,18 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
  }});
  const selected=()=>Object.fromEntries(Object.entries(controls).map(([key,node])=>[key,node.value]));
  const option=(label,value)=>Object.assign(make('option','',label),{value});
- function scheduleFor(row){
-  if(!isDdaOpenStatus(row.status))return null;
+ function recordedSchedule(row){
   const receipt=scheduleReceipts.get(row.id),entry=scheduleEntries.get(row.id);
   if(receipt?.key===row.key&&receipt.status==='effective')return receipt;
   if(entry?.key===row.key)return entry;
   return receipt?.key===row.key?receipt:null;
  }
+ function scheduleFor(row){
+  return isDdaOpenStatus(row.status)?recordedSchedule(row):null;
+ }
+ const awaitingPayment=row=>!row.paidManually&&['Em aberto','Agendado','Vencido'].includes(row.status);
  function isScheduled(row,entry){
-  return !row.paidManually&&['Em aberto','Agendado','Vencido'].includes(row.status)
-   &&(row.schedule.state==='scheduled'||entry?.status==='scheduled');
+  return awaitingPayment(row)&&(row.schedule.state==='scheduled'||entry?.status==='scheduled');
  }
  // A confirmed bank receipt updates the display and totals immediately. Writes,
  // linkage checks and settlement continue to use the original SharePoint row.
@@ -362,27 +404,60 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   const currentDate=now(),today=ddaTodayKey(currentDate),displayedRows=displayRows();
   const result=buildDdaReport(displayedRows,{...selected(),settledDdaIds},currentDate),pages=Math.max(1,Math.ceil(result.rows.length/50));page=Math.min(page,pages);
   summary.replaceChildren();
+  summary.toggleAttribute('data-dda-print-layout',printAll);
   if(balanceMetric)summary.append(balanceMetric.element);
   // The PDF measures the grid before omitting screen-only content.
   if(!printAll){
-   const scheduledTotal=totalDdaAmount(displayedRows.filter(row=>{
+   const scheduled=[],unscheduled=[];
+   for(const row of displayedRows){
+    if(!awaitingPayment(row))continue;
     const entry=scheduleFor(row);
-    return isScheduled(row,entry?.date>=today?entry:null);
-   }));
-   const scheduledMetric=make('div','ddr-metric');
+    if(isScheduled(row,entry?.date>=today?entry:null))scheduled.push(row);
+    else if(row.schedule.state==='unscheduled'){
+     const status=recordedSchedule(row)?.status;
+     if(!['scheduled','pending','approval','effective'].includes(status))unscheduled.push(row);
+    }
+   }
+   const scheduledMetric=makeSummaryMetric('barcode','Boletos com pagamento agendado',money(totalDdaAmount(scheduled)),{
+    hint:'Soma dos valores nominais dos boletos identificados como agendados em toda a lista DDA.',fitValue:true,
+   });
    scheduledMetric.dataset.ddaScheduledTotal='';
    scheduledMetric.dataset.reportScreenOnly='';
-   scheduledMetric.title='Soma dos valores nominais dos boletos identificados como agendados em toda a lista DDA.';
-   scheduledMetric.append(make('span','','Boletos com pagamento agendado'),make('strong','',money(scheduledTotal)));
-   summary.append(scheduledMetric);
-   const forecast=make('div','ddr-metric');forecast.dataset.ddaBalanceForecast='';forecast.dataset.reportScreenOnly='';
-   forecast.title='Primeira data em que os pagamentos agendados acumulados superam o saldo atual. Requer valores e datas de todos os agendamentos.';
-   forecast.append(make('span','','Saldo insuficiente em'),make('strong','','Não disponível'));summary.append(forecast);updateForecast();
+   const unscheduledMetric=makeSummaryMetric('unscheduled','Boletos não agendados',money(totalDdaAmount(unscheduled)),{
+    hint:'Soma dos boletos a pagar confirmados como não agendados em toda a lista DDA.',fitValue:true,
+   });
+   unscheduledMetric.dataset.reportScreenOnly='';
+   const forecast=makeSummaryMetric('calendar','Saldo insuficiente em','Não disponível',{
+    hint:'Primeira data em que os pagamentos agendados acumulados superam o saldo atual. Requer valores e datas de todos os agendamentos.',
+   });
+   forecast.dataset.ddaBalanceForecast='';
+   forecast.dataset.reportScreenOnly='';
+   summary.append(scheduledMetric,unscheduledMetric,forecast);
+   updateForecast();
   }
   const scheduledCount=result.rows.filter(row=>isScheduled(row,scheduleFor(row))).length;
   const counts=make('div','ddr-metric');counts.title='Quantidade com pagamento agendado / total encontrado, conforme os filtros.';
-  const countsValue=make('strong','ddr-counts');const scheduledValue=make('span','',String(scheduledCount));scheduledValue.dataset.ddaScheduledCount='';const totalValue=make('span','',String(result.rows.length));totalValue.dataset.ddaTotalCount='';countsValue.append(scheduledValue,doc.createTextNode(' / '),totalValue);counts.append(make('span','','DDAs agendados / totais'),countsValue);summary.append(counts);
-  for(const [label,value,hint] of [['Valor nominal total',money(result.total)],['Qtd DDA vencendo hoje / valor',result.today+' / '+money(result.totalDueToday),'Vencimento hoje, conforme os filtros.'],['Qtd DDA vencendo em 7d',result.dueWithin7Days,'De hoje até daqui a 7 dias, inclusive, conforme os filtros.'],['Valor DDA vencendo em 7d',money(result.totalDueWithin7Days),'De hoje até daqui a 7 dias, inclusive, conforme os filtros.']]){const metric=make('div','ddr-metric');if(hint)metric.title=hint;metric.append(make('span','',label),make('strong','',value));summary.append(metric);}
+  const countsValue=make('strong','ddr-counts');const scheduledValue=make('span','',String(scheduledCount));scheduledValue.dataset.ddaScheduledCount='';const totalValue=make('span','',String(result.rows.length));totalValue.dataset.ddaTotalCount='';countsValue.append(scheduledValue,doc.createTextNode(' / '),totalValue);counts.append(make('span','','DDAs agendados / totais'),countsValue);
+  addSummaryIcon(counts,'layers');summary.append(counts);
+  const weekHint='De hoje até daqui a 7 dias, inclusive, conforme os filtros.';
+  const weekAmount=money(result.totalDueWithin7Days);
+  const todayLabel=printAll?'Qtd DDA vencendo hoje / valor':'DDA vencendo hoje / valor';
+  summary.append(
+   makeSummaryMetric('coins','Valor nominal total',money(result.total),{tone:'nominal',fitValue:true}),
+   makeSummaryMetric('calendar',todayLabel,`${result.today} / ${money(result.totalDueToday)}`,{
+    tone:'today',hint:'Vencimento hoje, conforme os filtros.',fitValue:true,
+   }),
+  );
+  if(printAll){
+   summary.append(
+    makeSummaryMetric('clock','Qtd DDA vencendo em 7d',result.dueWithin7Days,{hint:weekHint}),
+    makeSummaryMetric('coins','Valor DDA vencendo em 7d',weekAmount,{hint:weekHint}),
+   );
+  }else{
+   summary.append(makeSummaryMetric('clock','DDA vencendo em 7 dias / valor',`${result.dueWithin7Days} / ${weekAmount}`,{
+    tone:'week',hint:weekHint,fitValue:true,
+   }));
+  }
   summary.append(lastUpdate.element,refreshStatus.element);content.append(summary);
   content.append(make('p','ddr-source','Situação bancária, pagamento confirmado ou recusa registrada pelo usuário. Ordenação pela data de priorização, quando indicada, ou pelo vencimento.'));
   if(result.visibleOutsideStatus)content.append(make('p','ddr-source',`${result.visibleOutsideStatus} DDA(s) em acompanhamento ficam fora dos totais da situação selecionada.`));

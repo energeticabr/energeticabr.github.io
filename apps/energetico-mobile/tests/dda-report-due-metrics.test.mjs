@@ -84,10 +84,17 @@ test('visible and printed metrics include all filtered pages and recalculate wit
  const data=[...Array.from({length:51},(_,i)=>row(i+1,'2026-11-05',10)),row(52,'2026-11-12',20,'Em aberto','Banco B'),row(53,'2026-11-05',100,'Pago')];
  const view=createDdaReportView({document:doc,now,data:{loadSnapshot:async()=>({rows:data})}});
  const metrics=()=>Object.fromEntries([...doc.querySelectorAll('.ddr-metric:not([data-report-refresh-status])')].map(n=>[n.querySelector('span').textContent,n.querySelector('strong').textContent.replace(/\s/g,' ')]));
- const check=(count,week,today)=>{
-  assert.equal(metrics()['Qtd DDA vencendo em 7d'],count);
-  assert.equal(metrics()['Valor DDA vencendo em 7d'],week);
-  assert.equal(metrics()['Qtd DDA vencendo hoje / valor'].split(' / ')[1],today);
+ const check=(count,week,today,{printing=false}={})=>{
+  if(printing){
+   assert.equal(metrics()['Qtd DDA vencendo em 7d'],count);
+   assert.equal(metrics()['Valor DDA vencendo em 7d'],week);
+  }else{
+   assert.equal(metrics()['DDA vencendo em 7 dias / valor'],count+' / '+week);
+   assert.equal(metrics()['Qtd DDA vencendo em 7d'],undefined);
+   assert.equal(metrics()['Valor DDA vencendo em 7d'],undefined);
+  }
+  const label=printing?'Qtd DDA vencendo hoje / valor':'DDA vencendo hoje / valor';
+  assert.equal(metrics()[label].split(' / ')[1],today);
  };
  const filter=(name,value)=>{const control=doc.querySelector(`[name="${name}"]`);control.value=value;control.dispatchEvent(new dom.window.Event(name==='search'?'input':'change'));};
  try{
@@ -96,7 +103,7 @@ test('visible and printed metrics include all filtered pages and recalculate wit
   const restore=await view.preparePrint();
   const snapshot=captureFilteredReport(view.element,{title:'Relatório DDA'});
   assert.match(JSON.stringify(snapshot),/Valor DDA vencendo em 7d/);
-  check('52','R$ 530,00','R$ 510,00');restore();
+  check('52','R$ 530,00','R$ 510,00',{printing:true});restore();
   filter('bank','Banco B');check('1','R$ 20,00','R$ 0,00');
   filter('bank','');filter('status','');check('53','R$ 630,00','R$ 610,00');
   filter('search','inexistente');check('0','R$ 0,00','R$ 0,00');
@@ -158,7 +165,7 @@ test('the DDA report displays the bank balance independently of the filters and 
  }
 });
 
-test('the card after the balance sums confirmed scheduled DDAs across all filters and pages', async t => {
+test('adjacent cards sum scheduled and confirmed unscheduled DDAs across filters and pages', async t => {
  const dom = new JSDOM('<main id="app"></main>');
  const doc = dom.window.document;
  const due = '2026-11-08';
@@ -175,8 +182,11 @@ test('the card after the balance sums confirmed scheduled DDAs across all filter
   row(59,due,0.4,'Agendado'),
   row(60,due,500),
   row(61,due,600),
+  row(62,due,700),
+  row(63,due,800,'Vencido'),
+  row(64,due,900,'Vencido'),
  ];
- const entries = [[52,'scheduled'],[53,'effective'],[54,'pending'],[59,'approval'],[60,'approval'],[61,'scheduled']].map(([itemId,status])=>{
+ const entries = [[52,'scheduled'],[53,'effective'],[54,'pending'],[59,'approval'],[60,'approval'],[61,'scheduled'],[64,'scheduled']].map(([itemId,status])=>{
   const key = String(itemId).padStart(64,'0');
   bankRows[itemId-1].fields.CHAVE_DDA = key;
   return {itemId,key,status,date:itemId===61?'2026-11-04':due};
@@ -185,6 +195,9 @@ test('the card after the balance sums confirmed scheduled DDAs across all filter
  for(const index of [55,56])bankRows[index].fields.STATUS_DDA = 'Agendado';
  bankRows[57].fields.PGTO_CONFIRMADO = true;
  bankRows[57].fields.STATUS_DDA = 'Agendado';
+ bankRows[61].fields.STATUS_DDA = 'Não confirmado';
+ bankRows[62].fields.STATUS_DDA = 'Em aberto';
+ bankRows[63].fields.STATUS_DDA = 'Em aberto';
  let snapshot = bankRows;
  const view = createDdaReportView({
   document:doc,now,
@@ -194,6 +207,7 @@ test('the card after the balance sums confirmed scheduled DDAs across all filter
  });
  t.after(()=>{view.destroy();dom.window.close();});
  const card = ()=>doc.querySelector('[data-sicoob-balance]').nextElementSibling;
+ const unscheduled = ()=>card().nextElementSibling;
  const tick = ()=>new Promise(resolve=>setImmediate(resolve));
  const refresh = async rows=>{
   snapshot=rows;
@@ -205,18 +219,24 @@ test('the card after the balance sums confirmed scheduled DDAs across all filter
  await tick();
  assert.equal(card().querySelector('span').textContent,'Boletos com pagamento agendado');
  assert.match(card().querySelector('strong').textContent,/^R\$\s5,70$/);
+ assert.equal(unscheduled().querySelector('span').textContent,'Boletos não agendados');
+ assert.match(unscheduled().querySelector('strong').textContent,/^R\$\s800,00$/);
  const search=doc.querySelector('[name="search"]');
  search.value='inexistente';
  search.dispatchEvent(new dom.window.Event('input'));
  assert.equal(doc.querySelectorAll('[data-dda-id]').length,0);
  assert.match(card().querySelector('strong').textContent,/^R\$\s5,70$/);
+ assert.match(unscheduled().querySelector('strong').textContent,/^R\$\s800,00$/);
  const restore=await view.preparePrint();
  assert.equal(doc.querySelector('[data-dda-scheduled-total]'),null);
- assert.doesNotMatch(JSON.stringify(captureFilteredReport(view.element)),/Boletos com pagamento agendado/);
+ assert.doesNotMatch(JSON.stringify(captureFilteredReport(view.element)),/Boletos com pagamento agendado|Boletos não agendados/);
  restore();
  assert.match(card().querySelector('strong').textContent,/^R\$\s5,70$/);
  await refresh([row(1,due,10)]);
  assert.match(card().querySelector('strong').textContent,/^R\$\s0,00$/);
+ assert.match(unscheduled().querySelector('strong').textContent,/^R\$\s10,00$/);
+ await refresh([row(1,due,null)]);
+ assert.equal(unscheduled().querySelector('strong').textContent,'Não disponível');
  await refresh([row(1,due,null,'Agendado')]);
  assert.equal(card().querySelector('strong').textContent,'Não disponível');
 });

@@ -249,10 +249,10 @@ button.ddr-link-cluster:focus-visible { outline:2px solid #105367; outline-offse
     .sicoob-transaction-summary:has(.sicoob-transaction-unlinked-count):has([data-report-refresh-status]:not([hidden])) {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
-  .ddr-overlay[data-report-width-mode="wide"] [data-dda-summary]:has([data-sicoob-balance]) {
+  .ddr-overlay[data-report-width-mode="wide"] [data-dda-print-layout]:has([data-sicoob-balance]) {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
-  .ddr-overlay[data-report-width-mode="narrow"] [data-dda-summary]:has([data-sicoob-balance]),
+  .ddr-overlay[data-report-width-mode="narrow"] [data-dda-print-layout]:has([data-sicoob-balance]),
   .sicoob-transaction-overlay[data-report-width-mode="narrow"] .sicoob-transaction-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -262,7 +262,7 @@ button.ddr-link-cluster:focus-visible { outline:2px solid #105367; outline-offse
 }
 @media print {
   .sicoob-transaction-overlay .sicoob-transaction-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  [data-sicoob-balance], [data-dda-scheduled-total], [data-dda-balance-forecast],
+  [data-sicoob-balance], [data-dda-summary] > [data-report-screen-only],
   .sicoob-transaction-unlinked-count { display: none; }
   [data-report-refresh-status]:not([hidden]) { display: none; }
 }
@@ -493,6 +493,147 @@ button.ddr-link-cluster:focus-visible { outline:2px solid #105367; outline-offse
 .ddr-table .ddr-schedule-payment:focus-visible { outline: 3px solid #236ca6; outline-offset: 2px; }
 @media print { .ddr-prioritize, .ddr-schedule-payment { display: none !important; } }
 
-.ddr-overlay .ddr-summary [data-dda-balance-forecast] strong{font-size:16px;white-space:nowrap;overflow-wrap:normal}
 .ddr-counts [data-dda-scheduled-count]{color:#b00020}.ddr-counts [data-dda-total-count]{color:#16713f}
 .ddr-overlay .ddr-summary{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+.ddr-metric-icon { display: none; }
+
+@media screen {
+  .ddr-content:has(> [data-dda-summary]) { container: dda-summary / inline-size; }
+  .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) {
+    --dda-icon-size: clamp(26px, 22cqi, 44px);
+    --dda-label-gap: clamp(6px, 5cqi, 12px);
+    --dda-card-gap: clamp(6px, 1cqi, 12px);
+    gap: var(--dda-card-gap);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) > .ddr-metric:not([hidden]) {
+    container-type: inline-size;
+    box-sizing: border-box;
+    min-height: clamp(68px, 9.3cqi, 108px);
+    padding: clamp(6px, .85cqi, 11px);
+    gap: clamp(3px, .45cqi, 6px);
+    border-radius: 12px;
+    font-size: clamp(10px, 1.22cqi, 14px);
+    line-height: 1.2;
+  }
+  .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) > :where(.ddr-metric:not([data-report-refresh-status])) {
+    --dda-icon-background: #d6e9f8;
+    --dda-icon-color: #0d5386;
+    border-color: #d0e0ee;
+    background: #e8f2fb linear-gradient(145deg, #f5f9ff, #e3eff9);
+    color: #102f49;
+  }
+  .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) > [data-sicoob-balance] {
+    --dda-icon-background: #1467ae;
+    --dda-icon-color: #fff;
+    border-color: #084879;
+    background: #084879 linear-gradient(140deg, #11335d, #08588f);
+    color: #fff;
+  }
+  .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) > [data-dda-scheduled-total] {
+    --dda-icon-background: #ffffff2e;
+    --dda-icon-color: #fff;
+    border-color: #185e96;
+    background: #185e96;
+    color: #fff;
+  }
+  .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) > [data-dda-metric-tone="nominal"] {
+    --dda-icon-background: #ffffff2e;
+    --dda-icon-color: #fff;
+    border-color: #ad1d31;
+    background: #ad1d31;
+    color: #fff;
+  }
+  .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) > [data-dda-metric-tone="today"] {
+    --dda-icon-background: #e1f3dd;
+    --dda-icon-color: #216c35;
+    border-color: #d7ead8;
+    background: #edf8ed;
+  }
+
+  .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) .ddr-metric > span {
+    display: flex;
+    align-items: center;
+    gap: var(--dda-label-gap);
+    width: 100%;
+    font-weight: 700;
+    text-align: left;
+  }
+  .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) .ddr-metric > strong {
+    max-width: 100%;
+    font-size: clamp(14px, 12cqi, 28px);
+    font-weight: 800;
+    color: inherit;
+    line-height: 1.1;
+  }
+  .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) .ddr-metric > strong[data-dda-fit-value] {
+    /* Reserve 0.7em per character so the full amount fits on the narrow cards. */
+    font-size: min(var(--dda-value-size, clamp(14px, 12cqi, 28px)), calc(100cqi / var(--dda-value-chars) / .7));
+    white-space: nowrap;
+  }
+  [data-dda-summary] [data-dda-metric-tone="week"] { --dda-value-size: clamp(11px, 9cqi, 21px); }
+  .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) [data-report-last-update] > strong {
+    font-size: clamp(14px, 11cqi, 24px);
+  }
+  .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) [data-sicoob-balance] > time {
+    font-size: clamp(10px, 6cqi, 13px);
+  }
+
+  [data-dda-summary]:not([data-dda-print-layout]) :is(.ddr-metric-icon, [data-report-refresh-status] svg) {
+    display: block;
+    flex: none;
+    box-sizing: border-box;
+    width: var(--dda-icon-size);
+    height: var(--dda-icon-size);
+    padding: calc(var(--dda-icon-size) / 6);
+    border-radius: 10px;
+    background: var(--dda-icon-background, #d6e9f8);
+    color: var(--dda-icon-color, currentColor);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  [data-dda-summary]:not([data-dda-print-layout]) [data-report-refresh-status="success"] {
+    --dda-icon-background: #d8f2db;
+    --dda-icon-color: #217a35;
+  }
+  [data-dda-summary]:not([data-dda-print-layout]) [data-report-refresh-status="error"] {
+    --dda-icon-background: #f8dada;
+  }
+  .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) [data-report-refresh-status] > [role="status"] {
+    font-size: clamp(10px, 7.3cqi, 17px);
+    font-weight: 800;
+    text-align: center;
+  }
+  [data-dda-summary] [data-refresh-status-label] { flex: 1; }
+
+  @container dda-summary (min-width: 256px) {
+    .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container dda-summary (min-width: 420px) {
+    .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @container dda-summary (min-width: 565px) {
+    .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @container dda-summary (min-width: 740px) {
+    .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]):has([data-sicoob-balance]) {
+      grid-template-columns: minmax(0, 1.2fr) repeat(4, minmax(0, 1fr));
+    }
+  }
+  @container dda-summary (min-width: 900px) {
+    .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) [data-sicoob-balance] :is(strong, time) {
+      box-sizing: border-box;
+      width: 100%;
+      padding-inline-start: calc(var(--dda-icon-size) + var(--dda-label-gap));
+      text-align: left;
+    }
+    .ddr-overlay [data-dda-summary]:not([data-dda-print-layout]) [data-sicoob-balance] > strong {
+      font-size: clamp(16px, calc((100cqi - var(--dda-icon-size) - var(--dda-label-gap)) * .12), 28px);
+    }
+  }
+}
