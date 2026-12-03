@@ -15,7 +15,7 @@ const amountLabel = value => {
   return Number.isFinite(number) ? number.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}) : 'A informar';
 };
 
-export function createTaxGuidesReportView({document:doc=globalThis.document,data,openMediaCollection,pickAttachments,onSnapshot}={}) {
+export function createTaxGuidesReportView({document:doc=globalThis.document,data,openMediaCollection,pickAttachments}={}) {
   if (!doc?.body || typeof data?.loadSnapshot!=='function') throw new TypeError('O relatório requer documento e dados das guias.');
   const make=(tag,cls='',text)=>{const node=doc.createElement(tag);node.className=cls;if(text!==undefined)node.textContent=text;return node;};
   const root=make('div','tgr-backdrop');root.hidden=true;root.dataset.taxGuidesReport='';
@@ -127,7 +127,6 @@ export function createTaxGuidesReportView({document:doc=globalThis.document,data
       if(destroyed||root.hidden||active.signal.aborted||current!==revision)return;
       rows=[...(snapshot.rows||[])].sort((a,b)=>dateKey(b.fields?.COMPETENCIA).localeCompare(dateKey(a.fields?.COMPETENCIA))||String(a.fields?.TIPO||'').localeCompare(String(b.fields?.TIPO||'')));
       loaded=true;syncFilters();render();
-      onSnapshot?.(snapshot);
     }catch(error){if(!active.signal.aborted&&current===revision&&!root.hidden)feedback.textContent='Não foi possível consultar as guias. Toque em atualizar para tentar novamente.';}
     finally{if(current===revision){root.setAttribute('aria-busy','false');refresh.disabled=false;}}
   }

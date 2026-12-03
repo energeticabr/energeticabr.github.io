@@ -1731,16 +1731,21 @@ export function createAppController({
   }
   let taxGuidesMenuAlert = false;
   let taxGuidesMenuRequest = null;
+  let taxGuidesReadVersion = 0;
+  let taxGuidesSnapshotVersion = 0;
   function cancelTaxGuidesMenuRead() {
-    taxGuidesMenuRequest?.abort();
+    taxGuidesMenuRequest?.controller.abort();
     taxGuidesMenuRequest = null;
   }
   function resetTaxGuidesMenuAlert() {
     cancelTaxGuidesMenuRead();
     taxGuidesMenuAlert = false;
   }
-  function updateTaxGuidesMenuAlert(snapshot) {
-    if (!Array.isArray(snapshot?.rows)) return;
+  function updateTaxGuidesMenuAlert(snapshot, version) {
+    if (version < taxGuidesSnapshotVersion || !Array.isArray(snapshot?.rows)
+      || snapshot.complete === false || snapshot.hasMore === true) return;
+    taxGuidesSnapshotVersion = version;
+    if (taxGuidesMenuRequest?.version < version) cancelTaxGuidesMenuRead();
     const pending = snapshot.rows.some(row => taxGuideStatus(row) === 'PENDENTE');
     if (taxGuidesMenuAlert === pending) return;
     taxGuidesMenuAlert = pending;
@@ -1749,8 +1754,9 @@ export function createAppController({
   async function refreshTaxGuidesMenuAlert() {
     if (!enableTaxGuidesMenuAlert || !account || stopped || sessionStatus !== 'authenticated' || taxGuidesMenuRequest) return;
     const owner = account, revision = sessionRevision;
-    const request = taxGuidesMenuRequest = new AbortController();
-    const { signal } = request;
+    const controller = new AbortController();
+    const request = taxGuidesMenuRequest = { controller, version: ++taxGuidesReadVersion };
+    const { signal } = controller;
     function assertSession() {
       signal.throwIfAborted();
       if (stopped || account !== owner || sessionRevision !== revision) {
@@ -1767,9 +1773,9 @@ export function createAppController({
         assertSession,
         accountKey: owner.homeAccountId || owner.localAccountId || owner.idTokenClaims?.oid || '',
         userEmail: owner.username || owner.email || '',
-        async tokenProvider(scopes) {
+        async tokenProvider(scopes, { forceRefresh = false } = {}) {
           assertSession();
-          const token = await auth.getToken(scopes);
+          const token = await auth.getToken(scopes, forceRefresh ? { forceRefresh: true } : undefined);
           assertSession();
           return token;
         },
@@ -1777,7 +1783,7 @@ export function createAppController({
       assertSession();
       const snapshot = await data.loadSnapshot({ refresh: true, signal });
       assertSession();
-      updateTaxGuidesMenuAlert(snapshot);
+      updateTaxGuidesMenuAlert(snapshot, request.version);
     } catch { /* A failed read keeps the last confirmed alert. */ }
     finally {
       clearTimeout(timeout);
@@ -10524,13 +10530,29 @@ export function createAppController({
             assertSession();
           }
           const panel = await factory({
-            kind: sourceKind, data,
-            ...(isTaxGuidesReport ? { presentation: 'report',
-              onSnapshot(snapshot) {
+            kind: sourceKind,
+            data: sourceKind === 'taxGuides' ? {
+              ...data,
+              async loadSnapshot(options) {
+                const version = ++taxGuidesReadVersion;
+                const snapshot = await data.loadSnapshot(options);
+                options?.signal?.throwIfAborted();
                 assertSession();
-                cancelTaxGuidesMenuRead();
-                updateTaxGuidesMenuAlert(snapshot);
+                updateTaxGuidesMenuAlert(snapshot, version);
+                return snapshot;
               },
+              ...(typeof data.saveEditor === 'function' ? {
+                async saveEditor(context, fields, options) {
+                  const result = await data.saveEditor(context, fields, options);
+                  if (Object.hasOwn(fields ?? {}, 'STATUS') && account === galleryAccount && sessionRevision === galleryRevision) {
+                    cancelTaxGuidesMenuRead();
+                    void refreshTaxGuidesMenuAlert();
+                  }
+                  return result;
+                },
+              } : {}),
+            } : data,
+            ...(isTaxGuidesReport ? { presentation: 'report',
               async pickAttachments(source, { signal } = {}) {
                 assertSession();signal?.throwIfAborted();
                 const picker={camera:native.capturePhoto,scan:native.scanDocument,files:native.pickDocuments,photos:native.pickPhotos}[source];

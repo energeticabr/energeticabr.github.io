@@ -1096,23 +1096,29 @@ test('INSS home report uses the tax guides source and keeps the conversation int
 test('INSS mascot follows all guide statuses and rejects stale background results', async t => {
   const pending = { fields: { TIPO: 'FGTS', STATUS: ' pendente ' } };
   const submitted = { fields: { TIPO: 'INSS', STATUS: 'SUBMETIDO' } };
-  let resume, finishRead, readSignal, fail = false, hold = false;
+  let resume, heldRead, fail = false, hold = false, reportSource;
   let rows = [submitted, pending];
   const h = makeHarness({
     enableTaxGuidesMenuAlert: true,
     registrationGalleryDataFactory: async ({ kind }) => {
       assert.equal(kind, 'taxGuides');
-      return { async loadSnapshot({ signal }) {
-        if (fail) throw new Error('Offline');
-        if (hold) {
-          readSignal = signal;
-          return new Promise(resolve => { finishRead = resolve; });
-        }
-        return { rows };
-      } };
+      return {
+        async loadSnapshot({ signal } = {}) {
+          if (fail) throw new Error('Offline');
+          if (hold) {
+            hold = false;
+            return new Promise(resolve => { heldRead = { signal, resolve }; });
+          }
+          return { rows };
+        },
+        async saveEditor() { rows = [submitted]; },
+      };
     },
-    registrationGalleryFactory: async ({ onSnapshot }) => ({
-      async open() { onSnapshot({ rows }); },
+    registrationGalleryFactory: async ({ data, presentation }) => ({
+      async open() {
+        if (presentation === 'report') reportSource = data;
+        await data.loadSnapshot({ signal: new AbortController().signal });
+      },
       close() {},
       destroy() {},
     }),
@@ -1136,17 +1142,43 @@ test('INSS mascot follows all guide statuses and rejects stale background result
   await tick();
   rows = [submitted];
   assert.equal(await h.view.emit('open-tax-guides-report'), true);
-  assert.equal(readSignal.aborted, true);
+  assert.equal(heldRead.signal.aborted, true);
   assert.equal(alert(), false, 'a última pendência deixou de existir');
-  finishRead({ rows: [pending] });
+  heldRead.resolve({ rows: [pending] });
   await tick();
   assert.equal(alert(), false, 'a consulta anterior não repõe a cor de alerta');
 
-  hold = false;
-  rows = [{ fields: { TIPO: 'INSS', STATUS: 'PENDENTE' } }];
+  const pendingInss = { fields: { TIPO: 'INSS', STATUS: 'PENDENTE' } };
+  rows = [pendingInss];
   await resume();
   await tick();
   assert.equal(alert(), true);
+
+  hold = true;
+  const reportRead = reportSource.loadSnapshot();
+  rows = [submitted];
+  await resume();
+  await tick();
+  assert.equal(alert(), false);
+  heldRead.resolve({ rows: [pendingInss] });
+  await reportRead;
+  assert.equal(alert(), false, 'relatório antigo não sobrepõe a nova consulta do menu');
+
+  rows = [pendingInss];
+  await h.view.emit('select-reply', { replyId: 'action_hr_tax_guides_gallery' });
+  assert.equal(alert(), true, 'a galeria de RH também atualiza o mascote');
+
+  await reportSource.saveEditor({}, { STATUS: 'SUBMETIDO' });
+  await tick();
+  assert.equal(alert(), false, 'o salvamento atualiza o mascote mesmo sem reler o relatório');
+
+  rows = [pendingInss];
+  await resume();
+  await tick();
+  assert.equal(alert(), true);
+  rows = [submitted];
+  await h.view.emit('select-reply', { replyId: 'action_hr_tax_guides_gallery' });
+  assert.equal(alert(), false, 'a galeria de RH também atualiza o mascote');
 });
 
 test("descritivo provisão abre localmente e reutiliza a galeria sem enviar comandos para a VM", async t => {

@@ -33,12 +33,15 @@ const report = createPaymentLedgerView({ document, data: { async loadPaymentsSna
     description: 'Dado fictício', order: '1', disbursement: 'SIM', account: 'Conta de teste', unit: 45, quantity: 1, freight: 0, total: 45 }] };
 } } });
 view.on('open-payment-ledger', () => { opened.push('payments'); opening = report.open(); });
-const baseTaxReport=createTaxGuidesReportView({document,onSnapshot:({ rows })=>{
+const baseTaxReport=createTaxGuidesReportView({document,data:{async loadSnapshot(){
+  reads.push('taxGuides');
+  const rows=[
+    {id:'7',hasAttachments:false,fields:{TIPO:'INSS',STATUS:'PENDENTE',FILIAL:'004 - EDIFÍCIO XAVANTE',COMPETENCIA:'2026-10-20',VENCIMENTO:'2026-11-20',VALOR:null}},
+    {id:'8',hasAttachments:false,fields:{TIPO:'FGTS',STATUS:'PENDENTE',FILIAL:'004 - EDIFÍCIO XAVANTE',COMPETENCIA:'2026-10-20',VENCIMENTO:'2026-11-20',VALOR:1407.4}},
+  ];
   view.render({ ...state, taxGuidesMenuAlert: rows.some(row => row.fields.STATUS === 'PENDENTE') });
-},data:{async loadSnapshot(){reads.push('taxGuides');return {rows:[
-  {id:'7',hasAttachments:false,fields:{TIPO:'INSS',STATUS:'PENDENTE',FILIAL:'004 - EDIFÍCIO XAVANTE',COMPETENCIA:'2026-10-20',VENCIMENTO:'2026-11-20',VALOR:null}},
-  {id:'8',hasAttachments:false,fields:{TIPO:'FGTS',STATUS:'PENDENTE',FILIAL:'004 - EDIFÍCIO XAVANTE',COMPETENCIA:'2026-10-20',VENCIMENTO:'2026-11-20',VALOR:1407.4}},
-]};}}});
+  return { rows };
+}}});
 const taxReport=decorateReportPrint(baseTaxReport,{action:'open-tax-guides-report'});
 view.on('open-tax-guides-report',()=>{opened.push('taxGuides');opening=taxReport.open();});
 view.on('select-reply', event => selected.push(event.replyId));
