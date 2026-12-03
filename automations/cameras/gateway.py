@@ -140,10 +140,11 @@ class Stream:
     def _hls_output(self, lens, prefix):
         entry, preview = self.entry, self.preview
         width, fps = (384, 6) if preview else (640, 10)
-        segment_seconds = 1 if self.mode == "live" else 2
+        low_delay = self.mode == "live" and not self.direct and entry.get("supportsPtz") is True
+        segment_seconds = 0.6 if low_delay else 1 if self.mode == "live" else 2
         bitrate = ["-crf", "28", "-maxrate", "320k", "-bufsize", "320k"] if preview else []
-        playlist_size = str((24 if preview else 8) // segment_seconds)
-        retained_segments = str((32 if preview else 2) // segment_seconds)
+        playlist_size = str(math.ceil((24 if preview else 8) / segment_seconds))
+        retained_segments = str(math.ceil((32 if preview else 2) / segment_seconds))
         if self.direct:
             # Preserve timing the demuxer knows and fill missing Annex B timestamps.
             video = ["-map", "0:v:0", "-c:v", "copy", "-bsf:v",
@@ -160,9 +161,11 @@ class Stream:
                 keyframes = ["-force_key_frames", f"expr:gte(t,n_forced*{segment_seconds})"]
             else:
                 filters = f"fps={fps},scale={width}:-2"
-                keyframes = ["-g", str(fps * segment_seconds)]
+                keyframes = ["-g", str(round(fps * segment_seconds))]
+            # PTZ needs current frames, so disable x264 lookahead and B-frame reordering.
+            tune = ["-tune", "zerolatency"] if low_delay else []
             video = ["-vf", filters, "-c:v", "libx264",
-                     "-preset", "veryfast" if lens else "ultrafast", "-threads", "1", "-pix_fmt", "yuv420p",
+                     "-preset", "veryfast" if lens else "ultrafast", *tune, "-threads", "1", "-pix_fmt", "yuv420p",
                      *bitrate, *keyframes, "-sc_threshold", "0"]
         fmp4 = self.direct and entry["format"] == "hevc"
         container = ["-tag:v", "hvc1", "-hls_segment_type", "fmp4",
@@ -813,7 +816,16 @@ class Gateway:
         try:
             if entry.get("stackedLens") and recording is None:
                 # A physical input may itself have more than one native channel.
-                physical = (viewer, self.camera_id_by_channel[channel], entry.get("input", {}).get("channel"))
+                camera_id = self.camera_id_by_channel[channel]
+                native_channel = entry.get("input", {}).get("channel")
+                physical = (viewer, camera_id, native_channel)
+                # Either lens can open the shared encoder first. Use the PTZ setting
+                # of the whole capture while enforcing controls on the requested lens.
+                entry["supportsPtz"] = any(
+                    sibling.get("stackedLens") and sibling.get("supportsPtz") is True
+                    and sibling.get("input", {}).get("channel") == native_channel
+                    for sibling in (self.entries[c] for c in self.camera_groups[camera_id])
+                )
                 stream = StackedLensStream(entry, self.ffmpeg, viewer, preview=preview,
                                            pool=self.lens_captures, key=physical)
             else:

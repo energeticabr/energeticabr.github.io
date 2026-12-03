@@ -58,6 +58,19 @@ function hasPlaybackBuffer(video) {
   return false;
 }
 
+function catchUpNativePtz(video) {
+  if (video.seeking) return;
+  const { seekable, buffered, currentTime } = video;
+  if (!seekable.length || !buffered.length) return;
+  const live = seekable.length - 1;
+  const loaded = buffered.length - 1;
+  // Keep enough downloaded video to play smoothly through the seek.
+  const target = Math.min(seekable.end(live) - 1.25, buffered.end(loaded) - 0.75);
+  if (target > Math.max(currentTime + 1, seekable.start(live), buffered.start(loaded))) {
+    video.currentTime = target;
+  }
+}
+
 function groupCameraChannels(channels) {
   const groups = new Map();
   for (const channel of channels) {
@@ -1549,8 +1562,12 @@ export function createCamerasView(documentRef) {
         else {
           const { default: Hls } = playerModule;
           if (!Hls.isSupported()) throw new Error('Reprodução não disponível neste dispositivo.');
-          item.hls = new Hls(recordingId ? { maxBufferLength: 8 }
-            : { maxBufferLength: 12, maxMaxBufferLength: 16, backBufferLength: 8 });
+          const ptzLive = !recordingId && !item.preview
+            && channels.find(entry => entry.id === channel.id)?.supportsPtz === true;
+          item.hls = new Hls(recordingId ? { maxBufferLength: 8 } : {
+            maxBufferLength: 12, maxMaxBufferLength: 16, backBufferLength: 8,
+            ...(ptzLive && { liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 4, maxLiveSyncPlaybackRate: 1.15 }),
+          });
           item.hls.on(Hls.Events.ERROR, (_event, details) => {
             if (details.fatal) failed(details.type === Hls.ErrorTypes.NETWORK_ERROR);
           });
@@ -2028,20 +2045,39 @@ export function createCamerasView(documentRef) {
           const ptzPanel = make('aside', 'cameras-player__ptz'); ptzPanel.hidden = true;
           ptzPanel.setAttribute('aria-label', 'Direções da câmera');
           const arrows = make('div', 'cameras-player__arrows'); const buttons = [];
+          const sendingMessage = 'Enviando comando…';
+          let latestMove;
+          const clearPendingMove = () => {
+            latestMove = null;
+            if (controlStatus.textContent === sendingMessage) controlStatus.textContent = '';
+          };
+          const catchUpPtz = () => {
+            if (ptzToggle.isConnected && !ptzPanel.hidden && item.connected && item.mode === 'live' && !item.hls) {
+              catchUpNativePtz(item.video);
+            }
+          };
+          item.video.addEventListener('timeupdate', catchUpPtz);
           for (const [direction, label, symbol] of [['up','Mover para cima','↑'],['left','Mover para a esquerda','←'],['down','Mover para baixo','↓'],['right','Mover para a direita','→']]) {
             const button = make('button', 'cameras-player__arrow', symbol); button.type = 'button'; button.dataset.cameraMove = direction;
             button.setAttribute('aria-label', label); button.disabled = true;
             button.addEventListener('click', async () => {
               if (!ptzToggle.isConnected) return;
               button.disabled = true;
+              const { signal } = item.controller;
+              const command = Symbol();
+              latestMove = command;
+              const clearOnAbort = () => { if (latestMove === command) clearPendingMove(); };
+              signal.addEventListener('abort', clearOnAbort, { once: true });
+              controlStatus.textContent = sendingMessage;
               try {
-                await move(channel.id, direction, { signal: item.controller.signal });
-                if (ptzToggle.isConnected) controlStatus.textContent = 'Comando enviado.';
+                await move(channel.id, direction, { signal });
+                if (latestMove === command) controlStatus.textContent = 'Comando enviado.';
               } catch (error) {
-                if (ptzToggle.isConnected && !item.controller.signal.aborted) {
-                  controlStatus.textContent = error.message || 'Não foi possível mover a câmera.';
-                }
-              } finally { item.updateControls(); }
+                if (latestMove === command) controlStatus.textContent = error.message || 'Não foi possível mover a câmera.';
+              } finally {
+                signal.removeEventListener('abort', clearOnAbort);
+                item.updateControls();
+              }
             });
             arrows.append(button); buttons.push(button);
           }
@@ -2049,6 +2085,7 @@ export function createCamerasView(documentRef) {
           ptzToggle.addEventListener('click', () => {
             const expanded = ptzPanel.hidden; ptzPanel.hidden = !expanded;
             ptzToggle.setAttribute('aria-expanded', String(expanded));
+            catchUpPtz();
           });
           ptzPanel.append(arrows);
           item.updatePtz = () => {
@@ -2062,6 +2099,7 @@ export function createCamerasView(documentRef) {
             }
             const focused = documentRef.activeElement;
             if (focused === ptzToggle || ptzPanel.contains(focused)) back.focus({ preventScroll: true });
+            clearPendingMove();
             ptzToggle.remove();
             ptzPanel.remove();
             ptzPanel.hidden = true;
