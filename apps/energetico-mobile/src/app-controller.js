@@ -3657,8 +3657,8 @@ export function createAppController({
         if (result?.deleted !== true || String(result.revisionId) !== String(revisionId)) {
           throw new Error("A VM não confirmou a exclusão do registro.");
         }
-        const deleted = attendanceRhidDeletedRevisions.get(date) || new Set();
-        deleted.add(JSON.stringify([personKey, slot, String(revisionId)]));
+        const deleted = attendanceRhidDeletedRevisions.get(date) || new Map();
+        deleted.set(JSON.stringify([personKey, slot]), Number(revisionId));
         attendanceRhidDeletedRevisions.set(date, deleted);
         attendanceRhidConfirmedAdjustments.delete(adjustmentKey);
       } else {
@@ -5469,12 +5469,16 @@ export function createAppController({
       ? `rhid:${String(row.ID_PESSOA_RHID).trim()}` : `id:${String(row?.Id || "").trim()}`;
     const deleted = attendanceRhidDeletedRevisions.get(day);
     if (deleted?.size) {
-      // A delayed read can still include the deleted revision. Keep every
-      // other slot and any newer revision of the same slot.
+      // SharePoint's adjustment IDs increase with each revision. A delayed
+      // read can contain the withdrawn revision or one it had superseded.
       rows = rows.map(row => {
         const adjustments = Object.entries(row?.ADMIN_AJUSTES || {});
         const personKey = keyFor(row);
-        const active = adjustments.filter(([slot, value]) => !deleted.has(JSON.stringify([personKey, slot, String(value?.id)])));
+        const active = adjustments.filter(([slot, value]) => {
+          const revision = Number(value?.id);
+          const withdrawnThrough = deleted.get(JSON.stringify([personKey, slot]));
+          return !(revision > 0 && revision <= withdrawnThrough);
+        });
         return active.length === adjustments.length ? row : { ...row, ADMIN_AJUSTES: Object.fromEntries(active) };
       });
     }

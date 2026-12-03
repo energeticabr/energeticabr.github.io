@@ -92,10 +92,17 @@ test('validation deletes only the selected own blue punch and preserves the pend
   await tick(); await tick();
   assert.equal(correctionButton(h, 'entry2').textContent, 'E2- —', 'a lagging read cannot restore the deleted revision');
   h.client.getRhidAttendanceReport = async date => ({ date, rows: [afternoonAdjustments({
-    entry2: { ...ownBluePunch, id: 49, time: '13:05' },
+    entry2: { ...ownBluePunch, id: 46, time: '12:55' },
   })] });
   clock += 61_000;
   h.store.setDraft('');
+  await tick(); await tick();
+  assert.equal(correctionButton(h, 'entry2').textContent, 'E2- —', 'an older adjustment cannot reappear either');
+  h.client.getRhidAttendanceReport = async date => ({ date, rows: [afternoonAdjustments({
+    entry2: { ...ownBluePunch, id: 49, time: '13:05' },
+  })] });
+  clock += 61_000;
+  h.store.setDraft('HELISON');
   await tick(); await tick();
   assert.equal(correctionButton(h, 'entry2').textContent, 'E2- 13:05', 'a later revision must remain visible');
 });

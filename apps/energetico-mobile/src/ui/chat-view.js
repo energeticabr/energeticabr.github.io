@@ -5170,10 +5170,10 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       return;
     }
     if (command.type === "attendance-rhid-adjust-open") {
-      const messages = lastState?.messages || [];
-      const message = messages.findLast(item => item?.role !== "user" && item?.type === "poll");
+      const messages = [...(lastState?.messages || [])].reverse();
+      const message = messages.find(item => item?.role !== "user" && item?.type === "poll");
       const option = message?.options?.find(item => attendanceSelectionId(item) === command.replyId);
-      const deletion = !demo && message === messages.findLast(item => item?.role !== "user")
+      const deletion = !demo && message === messages.find(item => item?.role !== "user")
         && attendanceDeletablePunchContext(option, message, command.slot, lastState?.account);
       const target = deletion || attendanceEditablePunchContext(option, message, command.slot);
       if (composerBusy || attendanceIrregularityDialog || attendanceIrregularityPending || rhidAttendanceAdjustment
