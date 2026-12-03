@@ -587,19 +587,22 @@ test('identifica um canal sem sinal quando outro canal da câmera está on-line,
   document.querySelector('[data-camera-visual-open]').click();
   await flush();
   const statuses = [...document.querySelectorAll('.cameras-player__status')];
-  assert.deepEqual(statuses.map(status => status.textContent), ['Canal sem sinal', 'OFF-LINE']);
-  assert.deepEqual(statuses.map(status => status.hasAttribute('data-offline')), [false, true]);
+  assert.deepEqual(statuses.map(status => status.textContent), ['Canal sem sinal']);
+  assert.deepEqual(statuses.map(status => status.hasAttribute('data-offline')), [false]);
   assert.equal(statuses[0].closest('.cameras-player__tile').querySelector('[data-camera-dismiss]').hidden, false);
-  assert.equal(document.querySelector('.cameras-player__live-state').textContent, 'Falha ao conectar');
+  assert.equal(document.querySelector('.cameras-player__live-state').textContent, 'Canal sem sinal');
 });
 
 test('o vídeo de um canal atualiza o estado da câmera mesmo durante uma interrupção breve', async t => {
-  const { document } = setup(t, { accountKey: 'conta', catalog: [
+  const timerControl = { cleared: [] };
+  let cameraStatus = 'online';
+  const { document } = setup(t, { accountKey: 'conta', timerControl, cameraList: async () => [
     { id: 'cam-1', label: 'Portão', cameraGroup: 'cam-1', status: 'offline' },
-    { id: 'cam-2', label: 'Pátio', cameraGroup: 'cam-1', status: 'offline' },
+    { id: 'cam-2', label: 'Pátio', cameraGroup: 'cam-1', status: cameraStatus },
     { id: 'cam-3', label: 'Outra câmera', status: 'online' },
   ], startError: ({ id }) => id === 'cam-1' ? new Error('Não foi possível abrir o canal') : null });
   const { defaultView: window } = document;
+  Object.defineProperty(document, 'hidden', { value: false });
   window.localStorage.setItem('energetico:camera-visual:v1:conta',
     JSON.stringify([{ name: 'Visual 1', cameraIds: ['cam-1', 'cam-2', 'cam-3'] }]));
   await flush();
@@ -609,6 +612,9 @@ test('o vídeo de um canal atualiza o estado da câmera mesmo durante uma interr
   window.clearTimeout = id => timers.delete(id);
   document.querySelector('[data-camera-tab="visuals"]').click();
   document.querySelector('[data-camera-visual-open]').click();
+  await flush();
+  cameraStatus = 'offline';
+  timerControl.callback();
   await flush();
 
   const [first, second, other] = document.querySelectorAll('[data-camera-video]');
@@ -736,10 +742,13 @@ test('uma câmera registrada on-line sem vídeo só aparece off-line após a con
 
 test('oculta câmeras off-line e ao vivo sem reabrir os outros vídeos ou editar o visual salvo', async t => {
   const ids = ['site-1', 'site-2', 'site-3'];
-  const { document, starts, grids, view } = setup(t, { useGrid: true, accountKey: 'conta',
-    catalog: ids.map((id, index) => ({ id, label: `Obra ${index + 1}`, status: index === 0 ? 'offline' : 'online' })),
+  const timerControl = { cleared: [] };
+  let cameraStatus = 'online';
+  const { document, starts, grids, view } = setup(t, { useGrid: true, accountKey: 'conta', timerControl,
+    cameraList: async () => ids.map((id, index) => ({ id, label: `Obra ${index + 1}`, status: index === 0 ? cameraStatus : 'online' })),
   });
   const { defaultView: window } = document;
+  Object.defineProperty(document, 'hidden', { value: false });
   window.localStorage.setItem('energetico:camera-visual:v1:conta', JSON.stringify([{ name: 'Visual 1', cameraIds: ids }]));
   await flush();
   const timers = new Map();
@@ -748,6 +757,9 @@ test('oculta câmeras off-line e ao vivo sem reabrir os outros vídeos ou editar
   window.clearTimeout = id => timers.delete(id);
   document.querySelector('[data-camera-tab="visuals"]').click();
   document.querySelector('[data-camera-visual-open]').click();
+  await flush();
+  cameraStatus = 'offline';
+  timerControl.callback();
   await flush();
   const [offline, ...remaining] = document.querySelectorAll('[data-camera-video]');
   assert.equal(document.querySelectorAll('[data-camera-dismiss]:not([hidden])').length, 3);
@@ -788,7 +800,6 @@ test('oculta câmeras off-line e ao vivo sem reabrir os outros vídeos ou editar
   assert.equal(document.querySelector('.cameras-player__stage').dataset.focused, 'false');
   assert.equal(document.querySelector('.cameras-player__live-state').textContent, 'AO VIVO');
 
-  Object.defineProperty(document, 'hidden', { value: false });
   window.dispatchEvent(new window.Event('pagehide'));
   view.resume();
   assert.deepEqual(starts.slice(3).map(({ id }) => id), ['site-3']);
@@ -799,7 +810,7 @@ test('oculta câmeras off-line e ao vivo sem reabrir os outros vídeos ou editar
   assert.ok(document.querySelector('[data-camera-recordings]'));
   document.querySelector('[data-camera-player-back]').click();
   document.querySelector('[data-camera-visual-open]').click();
-  assert.deepEqual([...document.querySelectorAll('[data-camera-video]')].map(video => video.dataset.cameraVideo), ids);
+  assert.deepEqual([...document.querySelectorAll('[data-camera-video]')].map(video => video.dataset.cameraVideo), ids.slice(1));
 });
 
 test('exibe Sem vídeo quando a abertura não entrega imagem e retira o aviso ao recuperar', async t => {
@@ -2330,6 +2341,88 @@ test('retoma a criação sem duplicar se a resposta se perder e o nome for corri
   assert.equal(document.querySelector('[data-camera-visual-editor]'), null);
   assert.equal(document.querySelector('[data-camera-visual-card] strong').textContent, 'Entrada da obra');
   assert.equal(document.querySelectorAll('[data-camera-visual-card]').length, 1);
+});
+
+test('recoloca a câmera reativada no visual sem reiniciar as outras transmissões', async t => {
+  const timerControl = { cleared: [] };
+  let recoveredStatus = 'offline';
+  const cameraIds = ['cam-1', 'cam-2', 'cam-3'];
+  const { document, grids, starts } = setup(t, {
+    timerControl, useGrid: true, accountKey: 'conta',
+    cameraList: async () => [
+      { id: 'cam-1', label: 'Portão', status: 'online' },
+      { id: 'cam-2', label: 'Pátio', status: recoveredStatus },
+      { id: 'cam-3', label: 'Garagem', status: 'online' },
+    ],
+  });
+  Object.defineProperty(document, 'hidden', { value: false });
+  const { defaultView: window } = document;
+  const storageKey = 'energetico:camera-visual:v1:conta';
+  window.localStorage.setItem(storageKey, JSON.stringify([{ name: 'Visual 1', cameraIds }]));
+  await flush();
+  document.querySelector('[data-camera-tab="visuals"]').click();
+  document.querySelector('[data-camera-visual-open]').click();
+  await flush();
+
+  const videos = () => [...document.querySelectorAll('[data-camera-video]')];
+  const [portao, garagem] = videos();
+  assert.deepEqual(videos().map(video => video.dataset.cameraVideo), ['cam-1', 'cam-3']);
+  assert.deepEqual(grids.map(({ ids }) => ids), [['cam-1', 'cam-3']]);
+  assert.deepEqual(starts.map(({ id }) => id), ['cam-1', 'cam-3']);
+  portao.dispatchEvent(new window.Event('playing'));
+  portao.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
+
+  recoveredStatus = 'unknown';
+  timerControl.callback();
+  await flush();
+  assert.deepEqual(starts.map(({ id }) => id), ['cam-1', 'cam-3']);
+
+  recoveredStatus = 'online';
+  timerControl.callback();
+  await flush();
+  assert.deepEqual(videos().map(video => video.dataset.cameraVideo), cameraIds);
+  assert.equal(videos()[0], portao);
+  assert.equal(videos()[2], garagem);
+  assert.equal(portao.closest('.cameras-player__tile').dataset.focused, 'true');
+  assert.ok(videos()[1].closest('.cameras-player__tile').hasAttribute('inert'));
+  assert.deepEqual(starts.map(({ id }) => id), ['cam-1', 'cam-3', 'cam-2']);
+  assert.ok(starts.every(({ signal }) => !signal.aborted));
+  assert.equal(document.querySelector('.cameras-player__visual-notice').hidden, true);
+  assert.deepEqual(JSON.parse(window.localStorage.getItem(storageKey))[0].cameraIds, cameraIds);
+
+  document.querySelector('[data-camera-dismiss]').click();
+  timerControl.callback();
+  await flush();
+  assert.deepEqual(videos().map(video => video.dataset.cameraVideo), ['cam-2', 'cam-3']);
+  assert.equal(starts.length, 3);
+});
+
+test('mantém o visual aberto sem transmissões quando todas as câmeras estão inativas', async t => {
+  const timerControl = { cleared: [] };
+  let cameraStatus = 'offline';
+  const { document, starts } = setup(t, {
+    accountKey: 'conta', timerControl,
+    cameraList: async () => [{ id: 'cam-1', label: 'Portão', status: cameraStatus }],
+  });
+  Object.defineProperty(document, 'hidden', { value: false });
+  document.defaultView.localStorage.setItem('energetico:camera-visual:v1:conta',
+    JSON.stringify([{ name: 'Visual 1', cameraIds: ['cam-1'] }]));
+  await flush();
+  document.querySelector('[data-camera-tab="visuals"]').click();
+  document.querySelector('[data-camera-visual-open]').click();
+  assert.equal(document.querySelector('.cameras-player__title').textContent, 'Visual 1');
+  assert.match(document.querySelector('.cameras-player__visual-notice').textContent, /nenhuma câmera/i);
+  assert.equal(document.querySelectorAll('[data-camera-video]').length, 0);
+  assert.deepEqual(starts, []);
+
+  cameraStatus = 'online';
+  timerControl.callback();
+  await flush();
+  assert.equal(document.querySelector('[data-camera-video]').dataset.cameraVideo, 'cam-1');
+  assert.ok(document.querySelector('[data-camera-recordings]'));
+  assert.deepEqual(starts.map(({ id }) => id), ['cam-1']);
+  document.querySelector('[data-camera-player-back]').click();
+  assert.equal(document.activeElement, document.querySelector('[data-camera-visual-open]'));
 });
 
 test('informa quando membros do visual estão indisponíveis e abre os demais', async t => {

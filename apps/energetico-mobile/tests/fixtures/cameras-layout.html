@@ -10,7 +10,18 @@ const liveGridMode = location.search === '?live-grid';
 const fullGridMode = location.search === '?full-grid';
 const twelveGridMode = location.search === '?twelve-grid';
 const stackedGridMode = location.search === '?stacked-grid';
-const wallMode = location.search === '?player' || liveGridMode || fullGridMode || twelveGridMode || stackedGridMode;
+const playerMode = location.search === '?player';
+const wallMode = playerMode || liveGridMode || fullGridMode || twelveGridMode || stackedGridMode;
+let secondCameraStatus = 'online';
+let refreshCameraStatus;
+let rejectSecondCamera;
+if (playerMode) {
+  const setInterval = window.setInterval.bind(window);
+  window.setInterval = (callback, delay, ...args) => {
+    if (delay === 60_000) refreshCameraStatus = callback;
+    return setInterval(callback, delay, ...args);
+  };
+}
 const wallCount = fullGridMode ? 16 : twelveGridMode || stackedGridMode ? 12 : liveGridMode ? 5 : 8;
 localStorage.setItem('energetico:camera-preview:v1:' + accountKey + ':camera-1', 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAB//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8Af//Z');
 const savedVisuals = [{
@@ -60,7 +71,7 @@ createCamerasView(document).open({
     id: 'camera-' + (index + 1),
     label: groupedChannels.includes(index) ? 'Obra Xavante • canal ' + (groupedChannels.indexOf(index) + 1)
       : listMode && index === 8 ? 'Pátio ' + 'NomeLongoSemEspaços'.repeat(5) : 'Obra ' + (index + 1),
-    status: index === 0 || (listMode && index === 9) || (location.search === '?player' && index === 1) ? 'offline' : 'online',
+    status: index === 0 || (listMode && index === 9) ? 'offline' : index === 1 ? secondCameraStatus : 'online',
     lastOnlineAt: index === 0 ? '2026-11-24T12:00:00Z' : null,
     supportsPtz: index === 0,
     cameraApp: groupedChannels.includes(index) ? 'icsee' : index % 2 ? 'yoosee' : 'v380',
@@ -68,10 +79,10 @@ createCamerasView(document).open({
     }));
   },
   start: async id => {
-    if ((location.search === '?single' && id === 'camera-1')
-      || (location.search === '?player' && ['camera-1', 'camera-2'].includes(id))) {
+    if ((location.search === '?single' || playerMode) && id === 'camera-1') {
       throw new Error('Não foi possível abrir o canal');
     }
+    if (playerMode && id === 'camera-2') return new Promise((_, reject) => { rejectSecondCamera = reject; });
     return new Promise(() => {});
   },
   move: async () => {},
@@ -96,6 +107,12 @@ if (location.search.includes('single')) {
 } else if (wallMode) {
   document.querySelector('[data-camera-tab="visuals"]').click();
   document.querySelector('[data-camera-visual-open]').click();
+  if (playerMode) {
+    secondCameraStatus = 'offline';
+    refreshCameraStatus();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    rejectSecondCamera(new Error('Não foi possível abrir o canal'));
+  }
 }
 await new Promise(resolve => setTimeout(resolve, 100));
 if (location.search.includes('single')) {
@@ -420,7 +437,7 @@ if (wallMode) {
       clearInterval(repaint);
       for (const { stream } of sources) stream.getTracks().forEach(track => track.stop());
     }
-  } else if (location.search === '?player') {
+  } else if (playerMode) {
     const video = player.querySelector('[data-camera-video="camera-1"]');
     const liveVideo = player.querySelector('[data-camera-video="camera-3"]');
     const tile = video.closest('.cameras-player__tile');
@@ -441,6 +458,17 @@ if (wallMode) {
     layout.six = measurePlayer();
     player.querySelector('[data-camera-player-back]').click();
     dialog.querySelector('[data-camera-visual-open]').click();
+    const reopened = dialog.querySelector('.cameras-player');
+    const existing = reopened.querySelector('[data-camera-video="camera-1"]');
+    const add = addButton(reopened);
+    add.focus();
+    layout.skipsInactiveCamera = !reopened.querySelector('[data-camera-video="camera-2"]');
+    secondCameraStatus = 'online';
+    refreshCameraStatus();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    layout.restoresInactiveCamera = Boolean(reopened.querySelector('[data-camera-video="camera-2"]'))
+      && reopened.querySelector('[data-camera-video="camera-1"]') === existing;
+    layout.keepsAddFocused = document.activeElement === add;
     doubleTap(dialog.querySelector('[data-camera-video="camera-1"]'));
     dialog.querySelector('[data-camera-channel-controls]')?.click();
     layout.individual = measurePlayer();
