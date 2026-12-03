@@ -64,6 +64,12 @@ createCamerasView(document).open({
     createTag: async () => {},
     assignTag: async () => {},
     addCamera: async () => {},
+    importYooseeCamera: async () => {},
+    listYooseeCameras: async () => Array.from({ length: 12 }, (_, index) => ({
+      deviceId: String(index + 1),
+      label: index === 0 ? "Entrada " + "NomeLongoSemEspaços".repeat(5) : "Câmera " + index,
+      addedAt: index === 0 ? "2026-12-03T12:00:00Z" : null,
+    })),
   } : {}),
   list: async ({ onEnrollmentApps }) => {
     onEnrollmentApps(['icsee', 'yoosee']);
@@ -199,6 +205,16 @@ if (listHeadings.length) {
   app.dispatchEvent(new Event('change', { bubbles: true }));
   enrollmentLayout.editor = rect(enrollment);
   enrollmentLayout.button = rect(enrollment.querySelector('[type=submit]'));
+  app.value = 'yoosee';
+  app.dispatchEvent(new Event('change', { bubbles: true }));
+  await new Promise(requestAnimationFrame);
+  const choices = enrollment.querySelector('[data-yoosee-choices]');
+  const checkbox = choices.querySelector('input');
+  checkbox.click();
+  const submit = enrollment.querySelector('[type=submit]');
+  enrollmentLayout.yoosee = { editor: rect(enrollment), choices: rect(choices), checkbox: rect(checkbox),
+    button: rect(submit), selected: checkbox.checked && !submit.disabled,
+    fits: choices.scrollWidth <= choices.clientWidth && choices.scrollHeight > choices.clientHeight };
   enrollment.querySelector('[data-enrollment-cancel]').click();
   enrollmentLayout.focusRestored = document.activeElement === add;
   createTag.click();

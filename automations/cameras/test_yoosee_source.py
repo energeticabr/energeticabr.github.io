@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
-from yoosee_source import Hub, load_credentials, parse_request, remember_video, sdk_input
+from yoosee_source import Hub, load_credentials, load_yoosee_catalog, parse_request, remember_video, sdk_input
 
 
 def make_hub(device):
@@ -21,6 +21,25 @@ def make_hub(device):
 
 
 class YooseeReconnectTest(unittest.IsolatedAsyncioTestCase):
+
+    async def test_catalog_reuses_existing_session_and_does_not_open_video_or_log_in(self):
+        hub = Hub(Path("."), [123], allow_on_demand=True)
+        hub.access = AsyncMock(side_effect=AssertionError("catalog must not log in"))
+        reader = SimpleNamespace(readline=AsyncMock(return_value=b"CATALOG\n"), read=AsyncMock())
+        writer = Mock(drain=AsyncMock(), wait_closed=AsyncMock())
+        await hub.connect(reader, writer)
+        self.assertFalse(writer.write.called)
+        hub.session = object()
+        hub.session_account = "camera@example.test"
+        devices = [{"deviceId": "123", "label": "Entrada", "addedAt": None}]
+        with patch("yoosee_source.fetch_yoosee_catalog", new=AsyncMock(return_value=devices)) as fetch:
+            await hub.connect(reader, writer)
+            await hub.connect(reader, writer)
+            fetch.assert_awaited_once_with(hub.session, hub.session_account)
+        self.assertEqual(json.loads(writer.write.call_args.args[0]), devices)
+        self.assertFalse(hub.workers)
+        hub.access.assert_not_awaited()
+
     async def test_on_demand_device_shares_one_worker_and_releases_it_after_viewers_leave(self):
         device, added = 7312456789, 7312456788
         hub = Hub(Path("."), [device], allow_on_demand=True)
@@ -77,6 +96,38 @@ class YooseeReconnectTest(unittest.IsolatedAsyncioTestCase):
 
 
 class YooseeSourceTest(unittest.TestCase):
+
+    def test_catalog_reads_all_pages_and_returns_only_import_metadata(self):
+        pages = [
+            {"data": {"hasMore": True, "lastDeviceId": 123,
+                      "deviceList": [{"devId": 123, "remarkName": " Entrada ",
+                                      "bindTime": 1795683600000, "gwell": {"secretKey": object.__name__}}]}},
+            {"data": {"deviceList": [{"devId": "9007199254740999", "devName": "Fundos"}]}},
+        ]
+        replies = []
+        for page in pages:
+            reply = Mock()
+            reply.__enter__ = Mock(return_value=reply)
+            reply.__exit__ = Mock(return_value=False)
+            reply.read.return_value = json.dumps(page).encode()
+            replies.append(reply)
+        build_request = Mock(return_value=({}, b"{}"))
+        modules = {
+            "yoosee_cloud.gwell.account": SimpleNamespace(
+                DEVICE_LIST_URL="https://camera.example.test/list", build_device_list_request=build_request,
+                phone_uuid=lambda seed: seed,
+            ),
+            "yoosee_cloud.login": SimpleNamespace(load_app_keys=lambda: object(), unique_seed=lambda account: account),
+        }
+        with (patch.dict("sys.modules", modules),
+              patch("yoosee_source.urllib.request.urlopen", side_effect=replies)):
+            cameras = load_yoosee_catalog(object(), "camera@example.test")
+        self.assertEqual([call.kwargs["last_device_id"] for call in build_request.call_args_list], [0, 123])
+        self.assertEqual(cameras, [
+            {"deviceId": "123", "label": "Entrada", "addedAt": "2026-11-26T09:00:00Z"},
+            {"deviceId": "9007199254740999", "label": "Fundos", "addedAt": None},
+        ])
+
     def test_status_snapshot_uses_existing_video_activity_and_preserves_last_online_time(self):
         device = 7312456789
         hub = make_hub(device)

@@ -11,6 +11,7 @@ import socket
 import sys
 import tempfile
 import time
+import urllib.request
 from ctypes import c_int64
 from pathlib import Path
 
@@ -48,6 +49,78 @@ def sdk_input(session, device_id):
     if not isinstance(token, str) or not re.fullmatch(r"[0-9a-fA-F]{128}", token):
         raise ValueError("Unexpected Yoosee SDK token format")
     return f"{c_int64(int(session.access_id)).value}\n{device_id}\n{token}\n".encode("ascii")
+
+
+def yoosee_added_at(value):
+    try:
+        if type(value) is int or (isinstance(value, str) and value.isascii() and value.isdigit()):
+            epoch = int(value)
+            date = datetime.fromtimestamp(epoch / 1000 if epoch >= 10**12 else epoch, timezone.utc)
+            if date.year < 2000:
+                return None
+        elif isinstance(value, str):
+            date = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if date.tzinfo is None:
+                return None
+        else:
+            return None
+        return date.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    except (ValueError, OSError, OverflowError):
+        return None
+
+
+def load_yoosee_catalog(session, account):
+    from yoosee_cloud.gwell.account import DEVICE_LIST_URL, build_device_list_request, phone_uuid
+    from yoosee_cloud.login import load_app_keys, unique_seed
+
+    keys = load_app_keys()
+    unique_id = phone_uuid(unique_seed(account))
+    last_id = 0
+    seen_cursors = {last_id}
+    devices = {}
+    deadline = time.monotonic() + 18
+    while True:
+        headers, body = build_device_list_request(keys, session, unique_id=unique_id, region="BR",
+                                                  language="en", last_device_id=last_id)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("Yoosee catalog timed out")
+        request = urllib.request.Request(DEVICE_LIST_URL, data=body, headers=headers, method="POST")
+        with urllib.request.urlopen(request, timeout=remaining) as response:
+            payload = response.read(2 * 1024 * 1024 + 1)
+        if len(payload) > 2 * 1024 * 1024:
+            raise ValueError("Yoosee device response is too large")
+        envelope = json.loads(payload)
+        data = envelope.get("data") if isinstance(envelope, dict) else None
+        items = data.get("deviceList") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            raise ValueError("Yoosee device list unavailable")
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            value = str(item.get("devId", ""))
+            if not re.fullmatch(r"[0-9]{1,20}", value) or not 0 < int(value) < 2**64:
+                continue
+            device_id = str(int(value))
+            label = next((item[key] for key in ("remarkName", "devName", "deviceName", "name")
+                          if isinstance(item.get(key), str) and item[key].strip()), f"Câmera {device_id}")
+            label = " ".join(label.split())
+            label = "".join(char for char in label if ord(char) >= 32)
+            label = label.encode("utf-16-le", errors="ignore")[:200].decode("utf-16-le", errors="ignore").strip()
+            timestamp = next((date for key in ("bindTime", "addTime", "createTime")
+                              if (date := yoosee_added_at(item.get(key)))), None)
+            devices[device_id] = {"deviceId": device_id, "label": label or f"Câmera {device_id}", "addedAt": timestamp}
+        if not data.get("hasMore"):
+            return list(devices.values())
+        cursor = data.get("lastDeviceId") or (items[-1].get("devId") if items and isinstance(items[-1], dict) else None)
+        if not re.fullmatch(r"[0-9]{1,20}", str(cursor)) or int(cursor) in seen_cursors or len(seen_cursors) >= 32:
+            raise ValueError("Invalid Yoosee catalog cursor")
+        last_id = int(cursor)
+        seen_cursors.add(last_id)
+
+
+async def fetch_yoosee_catalog(session, account):
+    return await asyncio.to_thread(load_yoosee_catalog, session, account)
 
 
 def remember_video(buffer, packet):
@@ -114,6 +187,10 @@ class Hub:
         self.recent_on_demand = {}
         self.session = None
         self.session_at = 0.0
+        self.session_account = None
+        self.catalog_lock = asyncio.Lock()
+        self.catalog = None
+        self.catalog_at = 0.0
         self.login_lock = asyncio.Lock()
         self.start_lock = asyncio.Lock()
 
@@ -125,12 +202,27 @@ class Hub:
                 account, password = load_credentials(Path(os.environ["CREDENTIALS_DIRECTORY"]))
                 self.session = await account_login(load_app_keys(), account, password, "BR")
                 self.session_at = time.monotonic()
+                self.session_account = account
             return self.session
+
+    async def camera_catalog(self):
+        if not self.allow_on_demand or self.session is None:
+            raise ValueError("Yoosee integration session unavailable")
+        async with self.catalog_lock:
+            if self.catalog is None or time.monotonic() - self.catalog_at > 30:
+                self.catalog = await fetch_yoosee_catalog(self.session, self.session_account)
+                self.catalog_at = time.monotonic()
+            return self.catalog
 
     async def connect(self, reader, writer):
         watchers = None
         try:
             line = await asyncio.wait_for(reader.readline(), 4)
+            if line == b"CATALOG\n":
+                catalog = await self.camera_catalog()
+                writer.write(json.dumps(catalog, separators=(",", ":")).encode("utf-8") + b"\n")
+                await writer.drain()
+                return
             if line == b"STATUS\n":
                 payload = json.dumps(self.status_snapshot(), separators=(",", ":")).encode("utf-8") + b"\n"
                 writer.write(payload)

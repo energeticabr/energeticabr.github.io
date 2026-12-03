@@ -4,9 +4,35 @@ import contextlib
 import json
 import os
 import re
+import socket
 import subprocess
 import tempfile
 import unicodedata
+
+
+def yoosee_device_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,20}", value) or not 0 < int(value) < 2**64:
+        raise ValueError("Invalid Yoosee ID")
+    return str(int(value))
+
+
+def read_yoosee_catalog(socket_path):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(22)
+        connection.connect(socket_path)
+        connection.sendall(b"CATALOG\n")
+        with connection.makefile("rb") as stream:
+            payload = stream.readline(1024 * 1024 + 1)
+    if len(payload) > 1024 * 1024 or not payload.endswith(b"\n"):
+        raise ValueError("Invalid Yoosee catalog response")
+    cameras = json.loads(payload)
+    if not isinstance(cameras, list):
+        raise ValueError("Invalid Yoosee catalog response")
+    result = []
+    for camera in cameras:
+        details = enrollment_details({"app": "yoosee", "label": camera["label"], "deviceId": camera["deviceId"]})
+        result.append({"deviceId": details["deviceId"], "label": details["label"], "addedAt": camera["addedAt"]})
+    return result
 
 
 def enrollment_details(data):

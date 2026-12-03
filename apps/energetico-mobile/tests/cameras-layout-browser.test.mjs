@@ -80,12 +80,17 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.ok(layout.tiles.every(tile => tile.width >= 100 && tile.height >= 44
         && tile.left >= 0 && tile.right <= width && tile.top >= 0 && tile.bottom <= height));
     } else if (mode === 'list') {
-      const { add, grid, tag, heading, editor, button, focused, focusRestored } = layout.enrollmentLayout;
+      const { add, grid, tag, heading, editor, button, focused, focusRestored, yoosee } = layout.enrollmentLayout;
       assert.ok(heading.right <= add.left && add.right <= grid.left && grid.right <= tag.left && tag.right <= width,
         `Cabeçalho em ${width}x${height}: ${JSON.stringify({ heading, add, grid, tag, viewport: layout.viewport })}`);
       assert.ok(add.width >= 44 && add.height >= 44 && focused && focusRestored);
       assert.ok(editor.left >= 0 && editor.right <= width && editor.top >= 0 && editor.bottom <= height);
       assert.ok(button.width >= 44 && button.left >= editor.left && button.right <= editor.right);
+      assert.ok(yoosee.fits && yoosee.selected && yoosee.checkbox.width >= 18,
+        JSON.stringify({ width, height, yoosee }));
+      assert.ok(yoosee.editor.left >= 0 && yoosee.editor.right <= width && yoosee.editor.bottom <= height);
+      assert.ok(yoosee.button.top >= yoosee.choices.bottom && yoosee.button.bottom <= yoosee.editor.bottom,
+        JSON.stringify({ width, height, yoosee }));
       assert.equal(layout.cards.length,9);
       assert.ok(layout.cards.every(card => card.left >= 0 && card.right <= width));
       const inactive = layout.inactiveLayout;

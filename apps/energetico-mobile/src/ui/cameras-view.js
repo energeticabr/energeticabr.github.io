@@ -4,6 +4,7 @@ import { CAMERA_APPS } from '../chat/camera-apps.js';
 import { bindStackedCameraPreview } from './cameras-stacked-preview.js';
 import { createCameraTags } from './cameras-tags.js';
 import { openCameraEnrollment } from './camera-enrollment.js';
+import { compareCameraAddedAt, formatCameraAddedAt } from './camera-dates.js';
 
 const THUMBNAIL_PREFIX = 'energetico:camera-preview:v1:';
 const CAMERA_NAME_PREFIX = 'energetico:camera-name:v2:';
@@ -128,7 +129,8 @@ export function createCamerasView(documentRef) {
   }
 
   function open({ accountKey, list, listVisuals, createVisual, importVisual, renameVisual, editVisualCameras, deleteVisual,
-    listTags, createTag, assignTag, addCamera, start, prepareGrid, renewLive, playbackIsGone, move, listRecordings, playRecording }) {
+    listTags, createTag, assignTag, addCamera, listYooseeCameras, importYooseeCamera,
+    start, prepareGrid, renewLive, playbackIsGone, move, listRecordings, playRecording }) {
     if (dialog) return true;
     const previousFocus = documentRef.activeElement;
     const page = new AbortController();
@@ -137,6 +139,7 @@ export function createCamerasView(documentRef) {
     let refreshAfterEnrollment = false;
     let enrollmentApps = [];
     let yooseeShareAccount = '';
+
     let leaseRenewal = null, nextLeaseRenewal = 0;
     let cameraGroups = [];
     const cameraHues = new Map();
@@ -444,11 +447,11 @@ export function createCamerasView(documentRef) {
       if (addButton.hidden) return;
       enrollmentNotice.textContent = '';
       openCameraEnrollment({
-        trigger: addButton, apps: enrollmentApps, yooseeShareAccount, addCamera, signal: page.signal,
-        onAdded: app => {
+        trigger: addButton, apps: enrollmentApps, yooseeShareAccount, addCamera, listYooseeCameras, importYooseeCamera, signal: page.signal,
+        onAdded: (app, count) => {
           if (appFilter.value && appFilter.value !== app) appFilter.value = '';
           if (cameraTags?.filtering) dialog.querySelector('[data-camera-tag-clear]').click();
-          enrollmentNotice.textContent = 'Câmera adicionada.';
+          enrollmentNotice.textContent = count === 1 ? 'Câmera adicionada.' : count + ' câmeras adicionadas.';
           void refreshChannels({ afterEnrollment: true });
         },
       });
@@ -812,7 +815,8 @@ export function createCamerasView(documentRef) {
       const tagFilter = showFilters && cameraTags?.filtering;
       const selectedApp = showFilters ? appFilter.value : '';
       const tabGroups = choosing ? cameraGroups
-        : cameraGroups.filter(group => inactiveGroups.has(group) === (activeTab === 'inactive'));
+        : cameraGroups.filter(group => inactiveGroups.has(group) === (activeTab === 'inactive'))
+          .sort((first, second) => compareCameraAddedAt(first[0], second[0]));
       const taggedGroups = tagFilter ? tabGroups.filter(group => cameraTags.matches(group[0])) : tabGroups;
       const visibleGroups = selectedApp ? taggedGroups.filter(group => group[0].cameraApp === selectedApp) : taggedGroups;
       if (tagFilter && choosing) {
@@ -930,7 +934,7 @@ export function createCamerasView(documentRef) {
           identity.append(badge);
         }
         actions.append(rename);
-        heading.append(identity, actions);
+        heading.append(identity, actions, make('small', 'camera-group__added', formatCameraAddedAt(camera.addedAt)));
         cluster.setAttribute('aria-labelledby', title.id);
         cluster.append(heading);
         if (showFilters) cameraTags?.appendControls(actions, cluster, camera);
@@ -1049,6 +1053,7 @@ export function createCamerasView(documentRef) {
         const current = next[index];
         return channel.id === current.id && channel.label === current.label
           && channel.status === current.status && channel.lastOnlineAt === current.lastOnlineAt
+          && channel.addedAt === current.addedAt
           && channel.supportsPtz === current.supportsPtz && channel.cameraGroup === current.cameraGroup
           && channel.cameraApp === current.cameraApp
           && channel.cameraName === current.cameraName && channel.channelLabel === current.channelLabel
@@ -1096,6 +1101,7 @@ export function createCamerasView(documentRef) {
         const result = await list({ signal: page.signal, onEnrollmentApps: (apps, shareAccount = '') => {
           advertisedApps = apps;
           yooseeShareAccount = shareAccount;
+
         } });
         if (page.signal.aborted) return;
         const nextGroups = loadCameraGroups(result);

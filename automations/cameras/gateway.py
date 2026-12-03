@@ -1,7 +1,7 @@
 """Private camera catalog and on-demand HLS gateway behind the Energético proxy."""
 
 import contextlib
-from datetime import date
+from datetime import date, datetime, timezone
 import hashlib
 import json
 import math
@@ -19,7 +19,9 @@ from urllib.error import HTTPError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from camera_enrollment import enrollment_details, registered_channels, save_registrations, verify_video
+from camera_enrollment import (
+    enrollment_details, read_yoosee_catalog, registered_channels, save_registrations, verify_video, yoosee_device_id,
+)
 from camera_status import (
     MAX_CAMERA_REVISION, CameraStatusMonitor, CameraStatusStore, VisualRevisionConflict, is_icsee_entry, utc_text,
 )
@@ -366,6 +368,9 @@ class Gateway:
         enrollment = config.get("enrollment", {})
         self.enrollment_managers = {uid.casefold() for uid in enrollment.get("managers", [])}
         self.yoosee_share_account = enrollment.get("yooseeShareAccount")
+        self.yoosee_catalog_socket = enrollment.get("yooseeCatalogSocket") or os.environ.get(
+            "YOOSEE_SOCKET", "/run/energetico-yoosee/live.sock"
+        )
         self.enrollment_templates = {}
         for app in ("icsee", "yoosee"):
             if template := self.static_entries.get(enrollment.get(app)):
@@ -388,6 +393,8 @@ class Gateway:
             for entry in registered_channels(registration, template):
                 if entry["id"] in entries:
                     raise ValueError("Duplicate registered camera channel")
+                if registration.get("addedAt"):
+                    entry["addedAt"] = registration["addedAt"]
                 entries[entry["id"]] = old_entries.get(entry["id"], entry)
         camera_groups = self._camera_channel_groups(entries)
         with self.lock:
@@ -416,7 +423,42 @@ class Gateway:
     def verify_enrollment_video(self, entry):
         return verify_video(entry, self.ffmpeg)
 
-    def add_camera(self, viewer, data):
+    def _yoosee_catalog(self, viewer):
+        if "yoosee" not in self.enrollment_apps(viewer):
+            raise PlaybackError(403)
+        try:
+            return read_yoosee_catalog(self.yoosee_catalog_socket)
+        except (OSError, ValueError, TypeError, KeyError):
+            raise PlaybackError(503) from None
+
+    def _registered_yoosee_cameras(self):
+        with self.lock:
+            entries = self.entries
+        cameras = {}
+        for channel_id, entry in entries.items():
+            field, identifier = camera_device_key(channel_id, entry)
+            if (field == "deviceId" and camera_app(entry) == "yoosee"
+                    and identifier.isascii() and identifier.isdigit()):
+                cameras.setdefault(identifier.lstrip("0"), channel_id)
+        return cameras
+
+    def list_yoosee_cameras(self, viewer):
+        cameras = self._yoosee_catalog(viewer)
+        registered = self._registered_yoosee_cameras()
+        return {"cameras": [camera for camera in cameras if camera["deviceId"] not in registered]}
+
+    def import_yoosee_camera(self, viewer, value):
+        if "yoosee" not in self.enrollment_apps(viewer):
+            raise PlaybackError(403)
+        device_id = yoosee_device_id(value)
+        if camera_id := self._registered_yoosee_cameras().get(device_id):
+            return {"cameraId": camera_id}
+        for camera in self._yoosee_catalog(viewer):
+            if camera["deviceId"] == device_id:
+                return self.add_camera(viewer, {**camera, "app": "yoosee"}, from_catalog=True)
+        raise PlaybackError(404)
+
+    def add_camera(self, viewer, data, *, from_catalog=False):
         apps = self.enrollment_apps(viewer)
         if not apps:
             raise PlaybackError(403)
@@ -432,14 +474,21 @@ class Gateway:
             for registration in self.registrations:
                 existing = registration["details"]
                 if existing.get(field, "").casefold() == identifier:
-                    if {**existing, field: identifier} != {**details, field: identifier}:
+                    if not from_catalog and {**existing, field: identifier} != {**details, field: identifier}:
                         raise PlaybackError(409)
                     if registration["id"] not in self.entries:
                         self.update_channel_catalog()
                     return {"cameraId": registration["id"]}
             for channel_id, entry in self.static_entries.items():
                 kind, device = camera_device_key(channel_id, entry)
+                if kind == field == "deviceId":
+                    if camera_app(entry) != "yoosee":
+                        continue
+                    if device.isascii() and device.isdigit():
+                        device = device.lstrip("0")
                 if kind == field and device.casefold() == identifier:
+                    if from_catalog:
+                        return {"cameraId": channel_id}
                     raise PlaybackError(409)
             template = self.enrollment_templates[app]
             source = {"command": template["command"]}
@@ -447,13 +496,15 @@ class Gateway:
                 source["input"] = {"tlsPins": template["input"]["tlsPins"]}
             registration = {"id": "cam-" + secrets.token_hex(12), "details": details, "source": source}
             first = registered_channels(registration, template)[0]
-            if not self.verify_enrollment_video(first):
+            if not from_catalog and not self.verify_enrollment_video(first):
                 raise PlaybackError(422)
+            registration["addedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
             registrations = [*self.registrations, registration]
             save_registrations(self.enrollment_path, registrations)
             self.registrations = registrations
             self.update_channel_catalog()
-            self.status_store.update(first["id"], "online", checked_at=utc_text())
+            if not from_catalog:
+                self.status_store.update(first["id"], "online", checked_at=utc_text())
             return {"cameraId": registration["id"]}
         finally:
             self.enrollment_lock.release()
@@ -489,6 +540,8 @@ class Gateway:
             channel = {"id": entry["id"], "label": entry["label"],
                        "status": status["status"], "lastOnlineAt": status["lastOnlineAt"],
                        "supportsPtz": entry.get("supportsPtz") is True}
+            if added_at := entry.get("addedAt"):
+                channel["addedAt"] = added_at
             if app := camera_app(entry):
                 channel["cameraApp"] = app
             channels.append(channel)
@@ -1086,6 +1139,10 @@ def handler_for(gateway):
                         result["enrollmentApps"] = apps
                         if "yoosee" in apps and gateway.yoosee_share_account:
                             result["yooseeShareAccount"] = gateway.yoosee_share_account
+                elif action == "list-yoosee-cameras":
+                    result = gateway.list_yoosee_cameras(viewer)
+                elif action == "import-yoosee-camera":
+                    result = gateway.import_yoosee_camera(viewer, data.get("deviceId"))
                 elif action == "add-camera":
                     result = gateway.add_camera(viewer, data)
                 elif action in VISUAL_ACTIONS:

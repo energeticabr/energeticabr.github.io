@@ -982,11 +982,26 @@ export function createChatClient({
       if (!response.ok) throw Object.assign(new Error("O serviço de câmeras está indisponível. Tente novamente em instantes."),
         { status: response.status });
       return readJson(response);
-    }, !["move", "add-camera"].includes(payload.action));
+    }, !["move", "add-camera", "import-yoosee-camera"].includes(payload.action));
   }
 
   async function addCamera(camera, { signal } = {}) {
     const result = await cameraRequest({ ...camera, action: "add-camera" }, signal);
+    if (typeof result?.cameraId !== "string" || !/^[a-z0-9-]{1,48}$/.test(result.cameraId)) {
+      throw new Error("Não foi possível confirmar o cadastro da câmera.");
+    }
+    return result.cameraId;
+  }
+
+  async function listYooseeCameras({ signal } = {}) {
+    const result = await cameraRequest({ action: "list-yoosee-cameras" }, signal);
+    if (!Array.isArray(result?.cameras)) throw new Error("Não foi possível carregar as câmeras do Yoosee.");
+    return result.cameras.filter(camera => typeof camera?.deviceId === "string"
+      && /^[1-9][0-9]{0,19}$/.test(camera.deviceId) && typeof camera.label === "string" && camera.label.trim());
+  }
+
+  async function importYooseeCamera(deviceId, { signal } = {}) {
+    const result = await cameraRequest({ action: "import-yoosee-camera", deviceId }, signal);
     if (typeof result?.cameraId !== "string" || !/^[a-z0-9-]{1,48}$/.test(result.cameraId)) {
       throw new Error("Não foi possível confirmar o cadastro da câmera.");
     }
@@ -1012,6 +1027,9 @@ export function createChatClient({
         lastOnlineAt,
           supportsPtz: channel.supportsPtz === true,
       };
+      if (typeof channel.addedAt === "string" && Number.isFinite(Date.parse(channel.addedAt))) {
+        camera.addedAt = channel.addedAt;
+      }
       if (typeof channel.cameraApp === "string" && Object.hasOwn(CAMERA_APPS, channel.cameraApp)) {
         camera.cameraApp = channel.cameraApp;
       }
@@ -1236,6 +1254,8 @@ export function createChatClient({
 
   return Object.freeze({
     addCamera,
+    listYooseeCameras,
+    importYooseeCamera,
     listCameraVisuals,
     createCameraVisual: writeCameraVisual.bind(null, "create-visual"),
     importCameraVisual: writeCameraVisual.bind(null, "import-visual"),
