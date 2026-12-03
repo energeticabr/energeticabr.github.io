@@ -125,6 +125,14 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
           && selectGroup.width === 44 && selectGroup.height === 44,
         `Group checkbox must fit to the right of the plus button at ${width}x${height}`);
       }
+      for (const { heading, selectGroup, deleteCamera } of layout.listCameraHeadings) {
+        assert.ok(deleteCamera && deleteCamera.left >= selectGroup.right && deleteCamera.top === selectGroup.top
+          && deleteCamera.right <= heading.right && deleteCamera.width === 44 && deleteCamera.height === 44,
+        `X ao lado da seleção em ${width}x${height}`);
+      }
+      const { modal, cancelFocused, focusRestored: deletionFocusRestored } = layout.cameraDeletionLayout;
+      assert.ok(cancelFocused && deletionFocusRestored && modal.left >= 0 && modal.top >= 0
+        && modal.right <= width && modal.bottom <= height);
       assert.ok(layout.noSignalStatus, `Channel status ribbon missing at ${width}x${height}`);
       const { ribbon, label, lastOnline, preview } = layout.noSignalStatus;
       assert.equal(label, 'Canal sem sinal');

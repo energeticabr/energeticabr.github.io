@@ -186,7 +186,7 @@ class CameraStatusStore:
             )
         """)
         self._connection.execute("""
-            CREATE TABLE IF NOT EXISTS deleted_static_cameras (camera_key TEXT PRIMARY KEY)
+            CREATE TABLE IF NOT EXISTS deleted_cameras (camera_key TEXT PRIMARY KEY)
         """)
         visual_columns = {row[1] for row in self._connection.execute("PRAGMA table_info(camera_visuals)")}
         if "camera_revision" not in visual_columns:
@@ -211,13 +211,13 @@ class CameraStatusStore:
         """)
         self._connection.commit()
 
-    def deleted_static_camera_keys(self):
+    def deleted_camera_keys(self):
         with self._lock:
-            return {row[0] for row in self._connection.execute("SELECT camera_key FROM deleted_static_cameras")}
+            return {row[0] for row in self._connection.execute("SELECT camera_key FROM deleted_cameras")}
 
-    def delete_static_camera(self, camera_key):
+    def delete_camera_keys(self, camera_keys):
         with self._lock, self._connection:
-            self._connection.execute("INSERT OR IGNORE INTO deleted_static_cameras VALUES (?)", (camera_key,))
+            self._connection.executemany("INSERT OR IGNORE INTO deleted_cameras VALUES (?)", ((key,) for key in camera_keys))
 
     def list_tags(self, viewer):
         with self._lock:

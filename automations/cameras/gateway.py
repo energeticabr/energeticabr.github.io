@@ -86,8 +86,8 @@ def camera_device_key(channel_id, entry):
 
 
 def static_camera_key(channel_id, entry):
-    kind, identifier = camera_device_key(channel_id, entry)
-    return hashlib.sha256(json.dumps([kind, identifier.casefold()]).encode()).hexdigest()
+    digest = hashlib.sha256(json.dumps(camera_device_key(channel_id, entry)).encode()).hexdigest()
+    return f"static:{digest}"
 
 
 def camera_app(entry):
@@ -369,7 +369,7 @@ class Gateway:
         self.query_active = False
         self.recording_tokens = {}
         self.status_store = status_store or CameraStatusStore(":memory:")
-        self.deleted_static_cameras = self.status_store.deleted_static_camera_keys()
+        self.deleted_cameras = self.status_store.deleted_camera_keys()
         self.status_monitor = None
         enrollment = config.get("enrollment", {})
         self.enrollment_managers = {uid.casefold() for uid in enrollment.get("managers", [])}
@@ -387,12 +387,13 @@ class Gateway:
         self.enrollment_lock = threading.Lock()
         self.registrations = []
         if enrollment_path and enrollment_path.is_file():
-            self.registrations = json.loads(enrollment_path.read_text(encoding="utf-8"))
+            persisted = json.loads(enrollment_path.read_text(encoding="utf-8"))
+            self.registrations = [item for item in persisted if f"registered:{item['id']}" not in self.deleted_cameras]
         self.update_channel_catalog()
 
     def update_channel_catalog(self):
         entries = {channel_id: entry for channel_id, entry in self.static_entries.items()
-                   if static_camera_key(channel_id, entry) not in self.deleted_static_cameras}
+                   if static_camera_key(channel_id, entry) not in self.deleted_cameras}
         old_entries = getattr(self, "entries", {})
         for registration in self.registrations:
             app = registration["details"]["app"]
@@ -534,21 +535,25 @@ class Gateway:
                 if camera_id is None:
                     return {"deletedId": channel_id}
                 channels = self.camera_groups[camera_id]
-                if camera_id in self.static_entries:
-                    key = static_camera_key(camera_id, self.static_entries[camera_id])
-                    self.status_store.delete_static_camera(key)
-                    self.deleted_static_cameras.add(key)
-                else:
-                    registrations = [item for item in self.registrations if item["id"] not in channels]
-                    save_registrations(self.enrollment_path, registrations)
-                    self.registrations = registrations
+                removed_ids = {item["id"] for item in self.registrations if item["id"] in channels}
+                keys = {static_camera_key(member, self.static_entries[member])
+                        for member in channels if member in self.static_entries}
+                keys.update(f"registered:{registration_id}" for registration_id in removed_ids)
+                # The same physical device may have both configured and enrolled channels.
+                self.status_store.delete_camera_keys(keys)
+                self.deleted_cameras.update(keys)
+                self.registrations = [item for item in self.registrations if item["id"] not in removed_ids]
                 self.update_channel_catalog()
-                for key, stream in list(self.streams.items()):
-                    if stream.channel in channels:
-                        del self.streams[key]
+                removed_streams = [key for key, stream in self.streams.items() if stream.channel in channels]
+                for stream in [self.streams.pop(key) for key in removed_streams]:
+                    with contextlib.suppress(OSError):
                         stream.close()
                 self.recording_tokens = {key: value for key, value in self.recording_tokens.items()
                                          if key[1] not in channels}
+                if removed_ids:
+                    # A failed credential-file cleanup cannot resurrect a deleted registration.
+                    with contextlib.suppress(OSError):
+                        save_registrations(self.enrollment_path, self.registrations)
                 return {"deletedId": channel_id}
         finally:
             self.enrollment_lock.release()
@@ -611,14 +616,17 @@ class Gateway:
                     or not isinstance(channel_id, str) or not CHANNEL_ID.fullmatch(channel_id)
                     or type(assigned) is not bool):
                 raise ValueError("invalid tag assignment")
-            camera_id = self.camera_id_by_channel.get(channel_id)
-            if camera_id is None or not self.status_store.assign_tag(
-                viewer, tag_id, self.tag_key_by_camera[camera_id], assigned,
-            ):
-                raise PlaybackError(404)
+            with self.lock:
+                camera_id = self.camera_id_by_channel.get(channel_id)
+                if camera_id is None or not self.status_store.assign_tag(
+                    viewer, tag_id, self.tag_key_by_camera[camera_id], assigned,
+                ):
+                    raise PlaybackError(404)
+        with self.lock:
+            cameras_by_key = self.camera_by_tag_key
         return {"tags": [
             {"id": tag["id"], "name": tag["name"], "cameraIds": [
-                self.camera_by_tag_key[key] for key in tag["cameraKeys"] if key in self.camera_by_tag_key
+                cameras_by_key[key] for key in tag["cameraKeys"] if key in cameras_by_key
             ]}
             for tag in self.status_store.list_tags(viewer)
         ]}
@@ -750,18 +758,18 @@ class Gateway:
 
     def icsee_live_channel_status(self, entry):
         channel = entry.get("id") if isinstance(entry, dict) else None
-        if not isinstance(channel, str) or channel not in self.entries or self.entries[channel] is not entry:
-            return "unknown"
         with self.lock:
+            if not isinstance(channel, str) or self.entries.get(channel) is not entry:
+                return "unknown"
             self.expire()
             return self._icsee_live_channel_status_locked(channel)
 
     def probe_icsee_channel(self, entry):
         channel = entry.get("id") if isinstance(entry, dict) else None
-        if not isinstance(channel, str) or channel not in self.entries or self.entries[channel] is not entry:
-            return "unknown"
         probe_key = (STATUS_PROBE_VIEWER, channel, True)
         with self.lock:
+            if not isinstance(channel, str) or self.entries.get(channel) is not entry:
+                return "unknown"
             self.expire()
             live_state = self._icsee_live_channel_status_locked(channel)
             if live_state is not None:
