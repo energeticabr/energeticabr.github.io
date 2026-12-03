@@ -32,7 +32,7 @@ import { orderEffectivePaymentDateOptions } from "../chat/launch-payment-date-op
 import { LAUNCH_ATTACHMENT_CONTINUE_ID, attachmentFinishOption, isDiaryAttachmentPrompt, isDocumentAttachmentPrompt, withDocumentAttachmentPrompt, withLaunchAttachmentPrompt } from "../chat/attachment-finish.js";
 import { isRhidAttendanceDayFinalized, isRhidAttendanceRowDiscrepant, isRhidAttendanceRowWithoutPunches, isValidRhidReportDate, suggestedRhidAdjustmentTime, summarizeRhidAttendance } from "../chat/rhid-attendance-table.js";
 import { PRESENCE_OTHER_DATES_REPLY_ID } from "../chat/presence-date-scope.js";
-import { attendanceEditablePunchContext, attendanceValidationDate, pendingAttendanceDeletionContext } from "../chat/attendance-rhid-badges.js";
+import { attendanceDeletablePunchContext, attendanceEditablePunchContext, attendanceValidationDate, pendingAttendanceDeletionContext } from "../chat/attendance-rhid-badges.js";
 import { attendanceIrregularity, isAttendanceHolidayReason } from "../chat/attendance-irregularity.js";
 import { attendanceBulkEligible, attendanceClockExempt } from "../chat/attendance-bulk-selection.js";
 import { createPowerBiDashboardView } from "./powerbi-dashboard-view.js";
@@ -1726,7 +1726,7 @@ function attendanceDayQuestionMarkup(message) {
   return `QUAL PRESENÇA DESEJA VALIDAR DO DIA <strong class="chat-question-field">${date.split("-").reverse().join("/")}</strong> (${weekday})?`;
 }
 
-function attendanceRhidBadgeMarkup(badge, { message, option, editable = false, selectionAttributes = "" } = {}) {
+function attendanceRhidBadgeMarkup(badge, { message, option, editable = false, account, selectionAttributes = "" } = {}) {
   const tones = {
     present: "present",
     absent: "absent",
@@ -1745,16 +1745,19 @@ function attendanceRhidBadgeMarkup(badge, { message, option, editable = false, s
     const time = typeof raw === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(raw) ? raw : "";
     const source = badge.correction?.slots?.[slot]?.source;
     const adjustmentTone = source === "corrected" ? " chat-attendance-rhid-punch--corrected" : source === "added" ? " chat-attendance-rhid-punch--added" : "";
-    const target = editable && attendanceEditablePunchContext(option, message, slot);
+    const deletion = editable && attendanceDeletablePunchContext(option, message, slot, account);
+    const target = deletion || (editable && attendanceEditablePunchContext(option, message, slot));
     if (target) {
-      return `<button type="button" class="chat-attendance-rhid-punch chat-attendance-rhid-punch--${tone} chat-attendance-rhid-punch--editable${target.originalTime ? " chat-attendance-rhid-punch--suspect" : ""}" data-action="attendance-rhid-adjust-open" data-message-id="${escapeHtml(message.id)}" data-reply-id="${escapeHtml(attendanceSelectionId(option))}" data-slot="${slot}" data-rhid-slot="${slot}" aria-label="${target.originalTime ? "Editar" : "Preencher"} ${label} de ${escapeHtml(badge.correction.name)}${target.originalTime ? `: ${target.originalTime}, fora da faixa esperada` : ""}">${short}- ${time || "—"}</button>`;
+      const actionLabel = deletion ? "Deletar" : target.originalTime ? "Editar" : "Preencher";
+      const timeLabel = deletion ? `: ${time}` : target.originalTime ? `: ${target.originalTime}, fora da faixa esperada` : "";
+      return `<button type="button" class="chat-attendance-rhid-punch chat-attendance-rhid-punch--${tone} chat-attendance-rhid-punch--editable${adjustmentTone}${target.originalTime ? " chat-attendance-rhid-punch--suspect" : ""}" data-action="attendance-rhid-adjust-open" data-message-id="${escapeHtml(message.id)}" data-reply-id="${escapeHtml(attendanceSelectionId(option))}" data-slot="${slot}" data-rhid-slot="${slot}" aria-label="${actionLabel} ${label} de ${escapeHtml(target.personName)}${timeLabel}">${short}- ${time || "—"}</button>`;
     }
     return `<span class="chat-attendance-rhid-punch chat-attendance-rhid-punch--${tone}${adjustmentTone}" data-rhid-slot="${slot}" aria-label="${label}: ${time || "sem batida"}">${short}- ${time || "—"}</span>`;
   }).join("");
   return `<span class="chat-attendance-rhid-summary"${selectionAttributes}>${punches}<span class="chat-attendance-rhid-badge chat-attendance-rhid-badge--${tones[badge.status]}" data-rhid-date="${escapeHtml(badge.date || "")}" title="${description}" role="img" aria-label="${description}">${escapeHtml(badge.label)}</span></span>`;
 }
 
-function renderPoll(message, busy, draft = "", databaseFilterMessage = null, activeFlow = null, attendanceSelectedIds = [], currentPoll = false, rhidRefresh = null, launchPayrollSelectedIds = [], launchPayrollCurrent = false, attendanceExpandedIds = [], attendanceIrregularityChecking = false, swileReminder = false, canDeleteAttendance = false) {
+function renderPoll(message, busy, draft = "", databaseFilterMessage = null, activeFlow = null, attendanceSelectedIds = [], currentPoll = false, rhidRefresh = null, launchPayrollSelectedIds = [], launchPayrollCurrent = false, attendanceExpandedIds = [], attendanceIrregularityChecking = false, swileReminder = false, canDeleteAttendance = false, account = null) {
   const rawChangeTable = message.change_table || message.changeTable;
   const documentChanges = rawChangeTable?.kind === "document_default_changes" && Array.isArray(rawChangeTable.rows)
     ? rawChangeTable.rows : [];
@@ -2033,9 +2036,10 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
       const label = String(option.label || option.title || `${id} - FORNECEDOR`);
       const nameMarkup = formatChatText(label);
       const correctable = !supplierSync && !busy && currentPoll && !optionUnavailable && !attendanceIrregularityChecking
-        && ["entry1", "exit1", "entry2", "exit2"].some(slot => attendanceEditablePunchContext(option, message, slot));
+        && ["entry1", "exit1", "entry2", "exit2"].some(slot => attendanceEditablePunchContext(option, message, slot)
+          || attendanceDeletablePunchContext(option, message, slot, account));
       const selectionAttributes = ` data-action="select-reply" data-reply-id="${escapeHtml(replyId)}" data-label="${escapeHtml(label)}"`;
-      const rhidBadge = attendanceRhidBadgeMarkup(option.rhidBadge, { message, option, editable: correctable,
+      const rhidBadge = attendanceRhidBadgeMarkup(option.rhidBadge, { message, option, editable: correctable, account,
         selectionAttributes: correctable ? selectionAttributes : "" });
       const recordMarkup = rhidBadge
         ? `<span class="chat-attendance-select__content"><span class="chat-attendance-select__name">${nameMarkup}</span>${rhidBadge}</span>`
@@ -2291,7 +2295,7 @@ function renderMessage(message, account, busy, { finalSignedDocument = false, dr
     const commercialShortcut = cargosShortcut ? `<nav class="chat-main-commercial-shortcuts" aria-label="Relatórios comerciais"><button class="chat-main-commercial-receipts-shortcut" type="button" data-action="open-commercial-receipts" aria-label="Abrir relatório comercial de contratos e pagamentos" title="Contratos e pagamentos"${busy ? ' disabled' : ''}><img src="${COMMERCIAL_RECEIPTS_MASCOT_URL}" alt="Mascote do relatório comercial"></button><button class="chat-main-commercial-milestones-shortcut" type="button" data-action="open-commercial-milestones" aria-label="Abrir andamento comercial dos imóveis" title="Andamento comercial dos imóveis"${busy ? ' disabled' : ''}><img src="${COMMERCIAL_MILESTONES_MASCOT_URL}" alt="Mascote do andamento comercial"></button><button class="chat-main-commercial-documents-shortcut" type="button" data-action="open-commercial-documents" aria-label="Abrir pendências documentais dos imóveis" title="Pendências documentais dos imóveis"${busy ? ' disabled' : ''}><img src="${COMMERCIAL_DOCUMENTS_MASCOT_URL}" alt="Mascote das pendências documentais"></button><button class="chat-main-sac-pathologies-shortcut" type="button" data-action="open-sac-pathologies" aria-label="Abrir acompanhamento de patologias" title="Acompanhamento de patologias"${busy ? ' disabled' : ''}><img src="${SAC_PATHOLOGIES_MASCOT_URL}" alt="Mascote do acompanhamento de patologias"></button></nav>` : '';
     const sicoobShortcut = `<button class="chat-main-payment-ledger-shortcut chat-main-sicoob-shortcut" type="button" data-action="open-sicoob-transaction-report"${sicoobMenuAlert ? ' data-sicoob-alert aria-label="Abrir relatório Sicoob (há transações sem vinculação)" title="Transações Sicoob sem vinculação"' : ' aria-label="Abrir relatório de transações Sicoob" title="Relatório de transações Sicoob"'}${busy ? " disabled" : ""}><img src="${PENDING_PROVISIONS_MASCOT_URL}" alt=""><span class="chat-main-dda-label" aria-hidden="true">SICOOB</span></button>`;
     const provisionShortcut = provisionOption ? `${sicoobShortcut}<button class="chat-main-payment-ledger-shortcut chat-main-nfe-shortcut" type="button" data-action="open-nfe-report" aria-label="Abrir relatório de notas fiscais" title="Relatório de notas fiscais"${busy ? " disabled" : ""}><img src="${PENDING_PROVISIONS_MASCOT_URL}" alt=""><span class="chat-main-dda-label" aria-hidden="true">NFE</span></button><button class="chat-main-payment-ledger-shortcut chat-main-dda-shortcut" type="button" data-action="open-dda-report"${ddaMenuAlert ? ' data-dda-alert aria-label="Abrir relatório DDA (há boletos em aberto que precisam de atenção)" title="DDAs em aberto que precisam de atenção"' : ' aria-label="Abrir relatório DDA" title="Relatório DDA"'}${busy ? " disabled" : ""}><img src="${PENDING_PROVISIONS_MASCOT_URL}" alt="Mascote do relatório DDA"><span class="chat-main-dda-label" aria-hidden="true">DDA</span></button><button class="chat-main-payment-ledger-shortcut chat-main-provision-report-shortcut" type="button" data-action="open-provision-report" aria-label="Abrir relatório de provisões e despesas recorrentes" title="Relatório de provisões e despesas recorrentes"${busy ? " disabled" : ""}><img src="${PROVISION_REPORT_MASCOT_URL}" alt="Mascote do relatório de provisões"></button><button class="chat-main-payment-ledger-shortcut" type="button" data-action="open-payment-ledger" aria-label="Abrir relatório de pagamentos" title="Relatório de pagamentos"${busy ? " disabled" : ""}><img src="${PAYMENT_LEDGER_MASCOT_URL}" alt="Mascote do relatório de pagamentos"></button><button class="chat-main-payment-ledger-shortcut chat-main-management-shortcut" type="button" data-action="open-management-report" aria-label="Abrir resumo gerencial de gastos" title="Resumo gerencial de gastos"${busy ? " disabled" : ""}><img src="${MANAGEMENT_REPORT_MASCOT_URL}" alt="Mascote do resumo gerencial de gastos"></button><button class="chat-main-payment-ledger-shortcut chat-main-order-validation-shortcut" type="button" data-action="open-order-validation-report" aria-label="Abrir validação de notas pendentes e pedidos para baixa" title="Validação de notas pendentes e pedidos para baixa"${busy ? " disabled" : ""}><img src="${ORDER_VALIDATION_MASCOT_URL}" alt="Mascote da validação de notas"></button><button class="chat-main-payment-ledger-shortcut chat-main-depreciation-shortcut" type="button" data-action="open-depreciation-report" aria-label="Abrir controle de depreciação do imobilizado" title="Controle de depreciação do imobilizado"${busy ? " disabled" : ""}><img src="${DEPRECIATION_REPORT_MASCOT_URL}" alt="Mascote do controle de depreciação"></button><button class="chat-main-payment-ledger-shortcut chat-main-document-control-shortcut" type="button" data-action="open-document-control-report" aria-label="Abrir controle de documentos" title="Controle de documentos"${busy ? " disabled" : ""}><img src="${DOCUMENT_CONTROL_REPORT_MASCOT_URL}" alt="Mascote do controle de documentos"></button><button class="chat-main-payment-ledger-shortcut chat-main-task-association-shortcut" type="button" data-action="open-task-association-report" aria-label="Abrir atividades por associação" title="Atividades por associação"${busy ? " disabled" : ""}><img src="${TASK_ASSOCIATION_REPORT_MASCOT_URL}" alt="Mascote das atividades por associação"></button>` : "";
-    return `<article class="chat-message chat-message--assistant${initialAreaMenu ? " chat-message--initial-area-menu" : ""}${provisionShortcut ? " chat-message--external-provisions" : ""}${cargosShortcut ? " chat-message--external-cargos" : ""}${pendingPayrollShortcut ? " chat-message--pending-payroll-links" : ""}${commercialShortcut ? " chat-message--commercial-top" : ""}${launchMenu ? " chat-message--launch-menu" : ""}${pairedMenu ? ` chat-message--${pairedMenu.kind}-menu` : ""}${registrationMenu ? " chat-message--registration-menu" : ""}${auditMenu ? " chat-message--audit-menu" : ""}${taskMenu ? " chat-message--demand-menu" : ""}${hrGalleryMenu ? " chat-message--hr-gallery-menu" : ""}${rhidReport ? " chat-message--rhid-report" : ""}${supplierComparison ? " chat-message--supplier-comparison" : ""}${launchPayment ? " chat-message--launch-payment" : ""}">${initialAreaMenu || launchMenu || pairedMenu || registrationMenu || auditMenu || taskMenu || hrGalleryMenu || rhidReport || launchPayment || supplierComparison ? "" : assistantAvatar()}${topProvisionShortcut}${commercialShortcut}${provisionShortcut}<div class="chat-bubble">${rhidReport || initialAreaMenu || launchMenu || hrGalleryMenu ? "" : attendanceHeader}${renderPoll(message, busy, draft, databaseFilterMessage, activeFlow, attendanceSelectedIds, currentPoll, rhidRefresh, launchPayrollSelectedIds, launchPayrollCurrent, attendanceExpandedIds, attendanceIrregularityChecking, swileReminder, currentPoll && attendanceHoursCurrent && !demo)}</div>${rhidShortcut}${pendingPayrollShortcut}${cargosShortcut}${attendanceShortcut}${payslipShortcut}${ganttShortcut}</article>`;
+    return `<article class="chat-message chat-message--assistant${initialAreaMenu ? " chat-message--initial-area-menu" : ""}${provisionShortcut ? " chat-message--external-provisions" : ""}${cargosShortcut ? " chat-message--external-cargos" : ""}${pendingPayrollShortcut ? " chat-message--pending-payroll-links" : ""}${commercialShortcut ? " chat-message--commercial-top" : ""}${launchMenu ? " chat-message--launch-menu" : ""}${pairedMenu ? ` chat-message--${pairedMenu.kind}-menu` : ""}${registrationMenu ? " chat-message--registration-menu" : ""}${auditMenu ? " chat-message--audit-menu" : ""}${taskMenu ? " chat-message--demand-menu" : ""}${hrGalleryMenu ? " chat-message--hr-gallery-menu" : ""}${rhidReport ? " chat-message--rhid-report" : ""}${supplierComparison ? " chat-message--supplier-comparison" : ""}${launchPayment ? " chat-message--launch-payment" : ""}">${initialAreaMenu || launchMenu || pairedMenu || registrationMenu || auditMenu || taskMenu || hrGalleryMenu || rhidReport || launchPayment || supplierComparison ? "" : assistantAvatar()}${topProvisionShortcut}${commercialShortcut}${provisionShortcut}<div class="chat-bubble">${rhidReport || initialAreaMenu || launchMenu || hrGalleryMenu ? "" : attendanceHeader}${renderPoll(message, busy, draft, databaseFilterMessage, activeFlow, attendanceSelectedIds, currentPoll, rhidRefresh, launchPayrollSelectedIds, launchPayrollCurrent, attendanceExpandedIds, attendanceIrregularityChecking, swileReminder, currentPoll && attendanceHoursCurrent && !demo, attendanceHoursCurrent && !demo ? account : null)}</div>${rhidShortcut}${pendingPayrollShortcut}${cargosShortcut}${attendanceShortcut}${payslipShortcut}${ganttShortcut}</article>`;
   }
   if (message.type === "image" || message.type === "document") {
     const label = message.caption || message.fileName || "Arquivo gerado";
@@ -2830,18 +2834,20 @@ function rhidAttendanceReportLoadingMarkup(date = "", progress) {
 
 function rhidAttendanceAdjustmentMarkup(adjustment) {
   if (!adjustment) return "";
-  const { personName, label, rhid, effective, currentEffective, previous, reason, busy, deleting, canDelete, error } = adjustment;
+  const { personName, label, rhid, effective, currentEffective, previous, reason, busy, deleting, canDelete, error, deleteDate } = adjustment;
+  const deleteButton = canDelete ? `<button class="chat-rhid-adjustment__delete" type="button" data-action="rhid-attendance-adjust-delete"${busy ? ' disabled' : ''}>${busy && deleting ? 'Deletando…' : 'Deletar registro'}</button>` : '';
   const mascotPunch = adjustment.reportDate ? ` data-message-id="${escapeHtml(adjustment.messageId)}" data-person-key="${escapeHtml(adjustment.personKey)}" data-slot="${escapeHtml(adjustment.slot)}"` : '';
   return `<div class="chat-confirmation-backdrop" data-popup-backdrop="true" data-popup-close-action="rhid-attendance-adjust-cancel" data-rhid-adjustment-dialog${mascotPunch}>
     <div class="chat-confirmation chat-rhid-adjustment" role="dialog" aria-modal="true" aria-labelledby="rhid-adjustment-title" tabindex="-1">
-      <h2 id="rhid-adjustment-title">${adjustment.reportDate ? 'Preencher' : 'Corrigir'} ${escapeHtml(label)} — ${escapeHtml(personName)}</h2>
+      <h2 id="rhid-adjustment-title">${deleteDate ? 'Deletar' : adjustment.reportDate ? 'Preencher' : 'Corrigir'} ${escapeHtml(label)} — ${escapeHtml(personName)}</h2>
+      ${deleteDate ? `<p>Batida de <strong>${escapeHtml(previous.time)}</strong> em <time datetime="${escapeHtml(deleteDate)}">${escapeHtml(deleteDate.split('-').reverse().join('/'))}</time></p>` : `
       ${adjustment.reportDate ? `<p>Data <time datetime="${escapeHtml(adjustment.reportDate)}">${escapeHtml(adjustment.reportDate.split('-').reverse().join('/'))}</time></p>` : ''}
       <div class="chat-rhid-adjustment__history"><p>RHID: <strong>${escapeHtml(rhid || "não registrado")}</strong></p><p>Ajustado: <strong>${escapeHtml(currentEffective || "não informado")}</strong></p>
       ${previous ? `<p>Último ajuste: ${escapeHtml(previous.reason || "—")} · ${escapeHtml(previous.actorName || "administrador")}</p>` : ""}</div>
       <label for="rhid-adjustment-time">Horário corrigido</label><input id="rhid-adjustment-time" type="time" data-role="rhid-adjustment-time" value="${escapeHtml(effective || "")}"${busy ? " disabled" : ""}>
-      <label for="rhid-adjustment-reason">Justificativa obrigatória</label><textarea id="rhid-adjustment-reason" data-role="rhid-adjustment-reason" rows="3" maxlength="500" placeholder="Explique por que este horário foi incluído ou alterado"${busy ? " disabled" : ""}>${escapeHtml(reason || "")}</textarea>
+      <label for="rhid-adjustment-reason">Justificativa obrigatória</label><textarea id="rhid-adjustment-reason" data-role="rhid-adjustment-reason" rows="3" maxlength="500" placeholder="Explique por que este horário foi incluído ou alterado"${busy ? " disabled" : ""}>${escapeHtml(reason || "")}</textarea>`}
       ${error ? `<p class="error-banner" role="alert">${escapeHtml(error)}</p>` : ""}
-      <div class="chat-confirmation__actions${canDelete ? ' chat-rhid-adjustment__actions--editing' : ''}"><button class="chat-confirmation__cancel" type="button" data-action="rhid-attendance-adjust-cancel"${busy ? " disabled" : ""}>Cancelar</button>${canDelete ? `<button class="chat-rhid-adjustment__delete" type="button" data-action="rhid-attendance-adjust-delete"${busy ? ' disabled' : ''}>${busy && deleting ? 'Deletando…' : 'Deletar registro'}</button>` : ''}<button class="chat-confirmation__confirm" type="button" data-action="rhid-attendance-adjust-save"${busy ? " disabled" : ""}>${busy && !deleting ? "Salvando…" : previous?.time ? "Salvar edição" : "Salvar horário"}</button></div>
+      <div class="chat-confirmation__actions${canDelete && !deleteDate ? ' chat-rhid-adjustment__actions--editing' : ''}"><button class="chat-confirmation__cancel" type="button" data-action="rhid-attendance-adjust-cancel"${busy ? " disabled" : ""}>Cancelar</button>${deleteButton}${deleteDate ? "" : `<button class="chat-confirmation__confirm" type="button" data-action="rhid-attendance-adjust-save"${busy ? " disabled" : ""}>${busy && !deleting ? "Salvando…" : previous?.time ? "Salvar edição" : "Salvar horário"}</button>`}</div>
     </div>
   </div>`;
 }
@@ -3306,7 +3312,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       // A saved justification skips this dialog; the verified persisted value here is empty.
       baseline = { 'attendance-irregularity-reason': '' };
       busy = attendanceIrregularityDialog.busy;
-    } else if (rhidAttendanceAdjustment?.previous
+    } else if (rhidAttendanceAdjustment?.previous && !rhidAttendanceAdjustment.deleteDate
       && (form = root.querySelector('.chat-rhid-adjustment'))) {
       const adjustment = rhidAttendanceAdjustment;
       key = `rhid:${adjustment.messageId}:${adjustment.personKey}:${adjustment.slot}:${adjustment.previous.id}`;
@@ -5164,19 +5170,24 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       return;
     }
     if (command.type === "attendance-rhid-adjust-open") {
-      const message = [...(lastState?.messages || [])].reverse().find(item => item?.role !== "user" && item?.type === "poll");
+      const messages = lastState?.messages || [];
+      const message = messages.findLast(item => item?.role !== "user" && item?.type === "poll");
       const option = message?.options?.find(item => attendanceSelectionId(item) === command.replyId);
-      const target = attendanceEditablePunchContext(option, message, command.slot);
+      const deletion = !demo && message === messages.findLast(item => item?.role !== "user")
+        && attendanceDeletablePunchContext(option, message, command.slot, lastState?.account);
+      const target = deletion || attendanceEditablePunchContext(option, message, command.slot);
       if (composerBusy || attendanceIrregularityDialog || attendanceIrregularityPending || rhidAttendanceAdjustment
         || String(message?.id || "") !== String(command.messageId || "") || !target) return;
       const label = { entry1: "Entrada 1", exit1: "Saída 1", entry2: "Entrada 2", exit2: "Saída 2" }[command.slot];
       rhidAttendanceAdjustment = {
         adjustmentId: ++rhidAttendanceAdjustmentSequence,
         messageId: message.id, presenceId: target.presenceId, personKey: target.personKey, slot: command.slot,
-        personName: target.personName, label, rhid: target.originalTime, currentEffective: target.originalTime, previous: null,
-        originalTime: target.originalTime,
-        effective: target.originalTime || suggestedRhidAdjustmentTime(command.slot, target.date, target.slots),
-        reason: target.originalTime ? "" : "NÃO BATEU PONTO, APESAR DE ESTAR PRESENTE", busy: false, error: "",
+        personName: target.personName, label, busy: false, error: "",
+        ...(deletion ? { deleteDate: target.date, previous: target.adjustment, canDelete: true } : {
+          rhid: target.originalTime, currentEffective: target.originalTime, originalTime: target.originalTime,
+          effective: target.originalTime || suggestedRhidAdjustmentTime(command.slot, target.date, target.slots),
+          reason: target.originalTime ? "" : "NÃO BATEU PONTO, APESAR DE ESTAR PRESENTE",
+        }),
       };
       if (lastState) { const state = lastState; lastState = null; render(state); }
       return;
@@ -5216,13 +5227,14 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       const time = root.querySelector('[data-role="rhid-adjustment-time"]')?.value || '';
       const reason = root.querySelector('[data-role="rhid-adjustment-reason"]')?.value || '';
       rhidAttendanceAdjustment = { ...rhidAttendanceAdjustment, effective: time, reason, busy: true, deleting: true, error: '' };
-      const { messageId, personKey, slot, previous } = rhidAttendanceAdjustment;
+      const { messageId, presenceId, personKey, slot, previous, adjustmentId } = rhidAttendanceAdjustment;
       if (lastState) { const state = lastState; lastState = null; render(state); }
-      emit({ type: 'rhid-attendance-adjust-delete', messageId, personKey, slot, revisionId: String(previous.id) });
+      emit({ type: 'rhid-attendance-adjust-delete', messageId, personKey, slot, revisionId: String(previous.id),
+        ...(presenceId !== undefined ? { presenceId, adjustmentId } : {}) });
       return;
     }
     if (command.type === "rhid-attendance-adjust-save") {
-      if (!rhidAttendanceAdjustment || rhidAttendanceAdjustment.busy) return;
+      if (!rhidAttendanceAdjustment || rhidAttendanceAdjustment.busy || rhidAttendanceAdjustment.deleteDate) return;
       const time = String(root.querySelector('[data-role="rhid-adjustment-time"]')?.value || "").trim();
       const reason = String(root.querySelector('[data-role="rhid-adjustment-reason"]')?.value || "").trim();
       const error = !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) ? "Informe um horário válido."

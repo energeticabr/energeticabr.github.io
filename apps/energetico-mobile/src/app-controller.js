@@ -28,7 +28,7 @@ import { isDiaryAttachmentFinalization, paintDiaryCompletion } from "./chat/diar
 import { audioTranscriptionText, isAudioFile, isConstructionDiaryFlow } from "./chat/audio-transcription.js";
 import { buildDailyRhidAttendanceTable, isRhidAttendanceDayFinalized, isValidRhidReportDate, rhidIrregularCountsByDate, rhidOutOfRangeCountsByDate, rhidUpdateLabel, shiftRhidReportDate } from "./chat/rhid-attendance-table.js";
 import { rhidMascotAmbiguousNames, rhidMascotDay, rhidMascotFilters, rhidMascotMonths, rhidMascotPageSize } from './chat/rhid-mascot-report.js';
-import { attendanceEditablePunchContext, attendanceRhidOptionContext, attendanceRhidPollEligible, attendanceValidationDate, buildAttendanceRhidBadge, isPendingAttendancePoll, pendingAttendanceDeletionContext } from "./chat/attendance-rhid-badges.js";
+import { attendanceDeletablePunchContext, attendanceEditablePunchContext, attendanceRhidOptionContext, attendanceRhidPollEligible, attendanceValidationDate, buildAttendanceRhidBadge, isPendingAttendancePoll, pendingAttendanceDeletionContext } from "./chat/attendance-rhid-badges.js";
 import { createAttendanceIrregularityData } from './chat/attendance-irregularity-data.js';
 import {
   PRESENCE_OTHER_DATES_REPLY_ID,
@@ -1269,6 +1269,7 @@ export function createAppController({
   // recovered conversation or to the presence values submitted to SharePoint.
   const attendanceRhidBadgeReports = new Map();
   const attendanceRhidConfirmedAdjustments = new Map();
+  const attendanceRhidDeletedRevisions = new Map();
   let attendanceRhidBadgeOwner = null;
   let attendanceRhidBadgeRevision = -1;
   let attendanceRhidBadgeTimer = null;
@@ -3620,46 +3621,64 @@ export function createAppController({
   }
 
   const rhidAttendanceAdjustmentRequests = new Set();
-  async function saveAttendanceMissingPunch({ messageId, presenceId, personKey, slot, time, reason, adjustmentId, originalTime = "" }) {
+  async function changeAttendanceValidationPunch({ messageId, presenceId, personKey, slot, time, reason, adjustmentId, originalTime = "", revisionId, remove }) {
     const state = store.getState();
     const message = latestAssistantPoll(state.messages);
     const option = message?.options?.find(item => attendanceRhidOptionContext(item, message)?.presenceId === String(presenceId));
     const context = attendanceRhidOptionContext(option, message);
     const entry = attendanceRhidBadgeReports.get(context?.date);
-    const target = entry?.status === "ready"
-      ? attendanceEditablePunchContext({ ...option, rhidBadge: buildAttendanceRhidBadge(context, entry.report) }, message, slot) : null;
+    const decorated = entry?.status === "ready"
+      ? { ...option, rhidBadge: buildAttendanceRhidBadge(context, entry.report) } : null;
+    const target = remove ? attendanceDeletablePunchContext(decorated, message, slot, account)
+      : attendanceEditablePunchContext(decorated, message, slot);
     const key = `${target?.date}:${personKey}:${slot}`;
+    const validOperation = remove
+      ? target && String(target.adjustment.id) === String(revisionId)
+        && typeof client.deleteRhidAttendanceAdjustment === "function"
+      : target?.originalTime === originalTime && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(time || ""))
+        && Boolean(String(reason || "").trim()) && typeof client.saveRhidAttendanceAdjustment === "function";
     if (!account || stopped || sessionStatus !== "authenticated" || flowBusy()
       || attendanceRhidBadgeOwner !== account || attendanceRhidBadgeRevision !== sessionRevision
       || String(message?.id || "") !== String(messageId || "") || !target || target.personKey !== personKey
-      || target.originalTime !== originalTime
-      || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(time || "")) || !String(reason || "").trim()
-      || typeof client.saveRhidAttendanceAdjustment !== "function" || rhidAttendanceAdjustmentRequests.has(key)) {
+      || !validOperation || rhidAttendanceAdjustmentRequests.has(key)) {
       view.setRhidAttendanceAdjustmentStatus?.({ busy: false, adjustmentId, error: "Não foi possível validar o ajuste. Atualize as presenças e tente novamente." });
       return false;
     }
     const owner = account, revision = sessionRevision;
+    const { date } = target;
     rhidAttendanceAdjustmentRequests.add(key);
     try {
-      const saved = await client.saveRhidAttendanceAdjustment({ date: target.date, personKey, slot, time, reason: String(reason).trim() });
+      const result = remove
+        ? await client.deleteRhidAttendanceAdjustment({ date, personKey, slot, revisionId: String(revisionId) })
+        : await client.saveRhidAttendanceAdjustment({ date, personKey, slot, time, reason: String(reason).trim() });
       if (stopped || account !== owner || sessionRevision !== revision) return false;
-      if (saved?.time !== time) throw new Error("A VM não confirmou o ajuste de ponto RHID.");
-      // Display the server-confirmed adjustment immediately, retaining raw RHID
-      // punches. A cached/lagging collection must not erase the just-saved time.
-      const latest = attendanceRhidBadgeReports.get(target.date);
+      const adjustmentKey = JSON.stringify([date, personKey, slot]);
+      if (remove) {
+        if (result?.deleted !== true || String(result.revisionId) !== String(revisionId)) {
+          throw new Error("A VM não confirmou a exclusão do registro.");
+        }
+        const deleted = attendanceRhidDeletedRevisions.get(date) || new Set();
+        deleted.add(JSON.stringify([personKey, slot, String(revisionId)]));
+        attendanceRhidDeletedRevisions.set(date, deleted);
+        attendanceRhidConfirmedAdjustments.delete(adjustmentKey);
+      } else {
+        if (result?.time !== time) throw new Error("A VM não confirmou o ajuste de ponto RHID.");
+        attendanceRhidConfirmedAdjustments.set(adjustmentKey, {
+          date, personKey, slot, adjustment: { ...result, time, reason: String(reason).trim() },
+        });
+      }
+      const latest = attendanceRhidBadgeReports.get(date);
       const report = latest?.status === "ready" ? latest.report : entry.report;
-      attendanceRhidConfirmedAdjustments.set(JSON.stringify([target.date, personKey, slot]), {
-        date: target.date, personKey, slot, adjustment: { ...saved, time, reason: String(reason).trim() },
-      });
-      const confirmedReport = withConfirmedAttendanceAdjustments(report, target.date);
-      clearAttendanceRhidBadges(target.date);
-      attendanceRhidBadgeReports.set(target.date, { status: "ready", report: confirmedReport, expiresAt: Date.now() + 60_000 });
+      const confirmedReport = withConfirmedAttendanceAdjustments(report, date);
+      clearAttendanceRhidBadges(date);
+      attendanceRhidBadgeReports.set(date, { status: "ready", report: confirmedReport, expiresAt: Date.now() + 60_000 });
       view.closeRhidAttendanceAdjustment?.({ adjustmentId });
       render();
       return true;
     } catch (error) {
       if (!stopped && account === owner && sessionRevision === revision)
-        view.setRhidAttendanceAdjustmentStatus?.({ busy: false, adjustmentId, error: error?.message || "Não foi possível salvar o horário." });
+        view.setRhidAttendanceAdjustmentStatus?.({ busy: false, adjustmentId,
+          error: error?.message || (remove ? "Não foi possível deletar o registro." : "Não foi possível salvar o horário.") });
       return false;
     } finally {
       rhidAttendanceAdjustmentRequests.delete(key);
@@ -3670,8 +3689,9 @@ export function createAppController({
     if (!remove && String(messageId || '').startsWith('rhid-mascot:')) {
       return fillRhidMascotPunch({ messageId, personKey, slot, time, reason });
     }
-    if (remove && presenceId !== undefined) return false;
-    if (presenceId !== undefined) return saveAttendanceMissingPunch({ messageId, presenceId, personKey, slot, time, reason, adjustmentId, originalTime });
+    if (presenceId !== undefined) {
+      return changeAttendanceValidationPunch({ messageId, presenceId, personKey, slot, time, reason, adjustmentId, originalTime, revisionId, remove });
+    }
     const id = String(messageId || "").trim();
     const message = store.getState().messages.find(item => String(item?.id || "") === id);
     const table = message?.detail_table || message?.detailTable;
@@ -5447,6 +5467,17 @@ export function createAppController({
     let rows = report.rows;
     const keyFor = row => String(row?.ID_PESSOA_RHID || "").trim()
       ? `rhid:${String(row.ID_PESSOA_RHID).trim()}` : `id:${String(row?.Id || "").trim()}`;
+    const deleted = attendanceRhidDeletedRevisions.get(day);
+    if (deleted?.size) {
+      // A delayed read can still include the deleted revision. Keep every
+      // other slot and any newer revision of the same slot.
+      rows = rows.map(row => {
+        const adjustments = Object.entries(row?.ADMIN_AJUSTES || {});
+        const personKey = keyFor(row);
+        const active = adjustments.filter(([slot, value]) => !deleted.has(JSON.stringify([personKey, slot, String(value?.id)])));
+        return active.length === adjustments.length ? row : { ...row, ADMIN_AJUSTES: Object.fromEntries(active) };
+      });
+    }
     for (const [key, saved] of attendanceRhidConfirmedAdjustments) {
       if (saved.date !== day) continue;
       // A real administrative value acknowledges or supersedes our temporary
@@ -5471,6 +5502,7 @@ export function createAppController({
       attendanceRhidBadgeReports.clear();
       if (!preserveConfirmed) {
         attendanceRhidConfirmedAdjustments.clear();
+        attendanceRhidDeletedRevisions.clear();
         attendanceRhidBadgeOwner = null;
         attendanceRhidBadgeRevision = -1;
       }
