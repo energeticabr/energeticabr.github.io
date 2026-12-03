@@ -38,9 +38,18 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
     }
     if (layout.closeButtons) {
       assert.equal(layout.closeButtons.length, layout.tiles.length);
-      for (const { tile, button, overlays, clickable } of layout.closeButtons) {
+      for (const { tile, button, overlays, clickable, name, camera, status } of layout.closeButtons) {
         const context = `${mode} at ${width}x${height}`;
         assert.deepEqual(overlays, [], `Unexpected text or tile controls in ${context}`);
+        assert.equal(name.text, camera);
+        assert.ok(name.visible, `Camera name visible in ${context} (${status.text || 'playing'})`);
+        assert.ok(name.bounds.left >= tile.left && name.bounds.left <= tile.left + 8
+          && name.bounds.right <= tile.right && name.bounds.bottom <= tile.bottom
+          && name.bounds.bottom >= tile.bottom - 10, `Camera name in bottom-left corner in ${context}`);
+        if (status.bounds) {
+          assert.ok(name.bounds.top >= status.bounds.bottom || name.bounds.right <= status.bounds.left,
+            `Camera name and connection status have separate space in ${context} (${status.text})`);
+        }
         assert.ok(clickable, `Close button is covered in ${context}`);
         assert.equal(button.width, 44);
         assert.equal(button.height, 44);

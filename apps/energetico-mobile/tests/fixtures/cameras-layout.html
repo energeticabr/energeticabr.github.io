@@ -348,10 +348,15 @@ if ((wallMode && !liveGridMode && !stackedGridMode) || location.search === '?pai
     const dismiss = tile.querySelector('[data-camera-dismiss]');
     const button = rect(dismiss);
     const overlays = [...tile.querySelectorAll(
-      '.cameras-player__label, .cameras-player__tile-live, .cameras-player__saved-label, .cameras-player__focus',
+      '.cameras-player__tile-live, .cameras-player__saved-label, .cameras-player__focus',
     )].filter(visible).map(node => node.textContent);
+    const name = tile.querySelector('.cameras-player__label');
+    const status = tile.querySelector('.cameras-player__status');
     return {
       tile: rect(tile), button, overlays,
+      name: { bounds: rect(name), text: name.textContent, visible: visible(name) },
+      camera: tile.querySelector('video').getAttribute('aria-label'),
+      status: { text: status.textContent, bounds: visible(status) ? rect(status) : null },
       clickable: dismiss.contains(document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2)),
     };
   });

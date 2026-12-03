@@ -2095,7 +2095,7 @@ export function createCamerasView(documentRef) {
         savedFrameImage.alt = '';
         savedFrame.append(savedFrameImage);
         const footer = make('div', 'cameras-player__tile-footer');
-        footer.append(make('span', 'cameras-player__saved-label', 'Última imagem'));
+        footer.append(label, make('span', 'cameras-player__saved-label', 'Última imagem'));
         const liveBadge = make('span', 'cameras-player__tile-live', '● AO VIVO');
         liveBadge.hidden = true;
         const notice = make('span', 'cameras-player__status', 'Conectando…'); notice.setAttribute('role', 'status'); notice.dataset.loading = 'true';
@@ -2186,7 +2186,7 @@ export function createCamerasView(documentRef) {
         playback.splice(index, 0, item);
         tileItems.splice(index, 0, entry);
         playerChannels.splice(index, 0, channel);
-        tile.append(video, savedFrame, dismiss, label, liveBadge, notice, retry, footer);
+        tile.append(video, savedFrame, dismiss, liveBadge, notice, retry, footer);
         if (preview) setTilePreview(entry);
         if (focusedCameraId) {
           tile.setAttribute('inert', '');
