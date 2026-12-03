@@ -6,7 +6,7 @@ import { createCamerasView } from '../src/ui/cameras-view.js';
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, android = false,
-  cameraList, timerControl, catalog, startError, waitForStart, visualService, tagService, addCamera, renewLive, playbackIsGone } = {}) {
+  cameraList, timerControl, catalog, startError, waitForStart, visualService, tagService, addCamera, renewLive, playbackIsGone, moveCamera } = {}) {
   const dom = new JSDOM('<button>Menu</button>', { url: 'https://example.com' });
   t.after(() => dom.window.close());
   const { document, HTMLMediaElement, HTMLDialogElement } = dom.window;
@@ -40,7 +40,7 @@ function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, 
       grids.push({ ids, signal, previousUrl, codecs });
       return start;
     } : undefined,
-    move: async (id, direction) => { moves.push({ id, direction }); },
+    move: moveCamera ?? (async (id, direction) => { moves.push({ id, direction }); }),
     listRecordings: async (id, day, options) => { searches.push({ id, day, hour:options.hour }); return [{id:'record-1',start:'2026-11-23 10:00:00',end:'2026-11-23 10:05:00'}]; },
     playRecording: async (id, record, {signal}) => { archives.push({id,record,signal}); return 'https://video.example/archive.m3u8'; } });
   return { document, starts, grids, moves, searches, archives, view };
@@ -1816,6 +1816,66 @@ test('atualiza o PTZ com o novo catálogo sem reabrir a transmissão', async t =
   assert.equal(starts.length, 1);
 });
 
+test('ao abrir o PTZ aproxima o vídeo nativo da borda ao vivo dentro do trecho já carregado', async t => {
+  const { document, starts, moves } = setup(t, {
+    catalog: [{ id: 'site-1', label: 'Obra 1', supportsPtz: true }],
+  });
+  await flush();
+  document.querySelector('[data-camera-open]').click(); await flush();
+  const { Event } = document.defaultView;
+  const video = document.querySelector('video');
+  let rangeEnd = 20;
+  Object.defineProperties(video, {
+    seekable: { value: { length: 1, start: () => 10, end: () => 20 } },
+    buffered: { value: { length: 1, start: () => 10, end: () => rangeEnd } },
+  });
+  video.currentTime = 12;
+  video.dispatchEvent(new Event('playing'));
+  document.querySelector('[data-camera-ptz]').click();
+  assert.equal(video.currentTime, 18.75);
+  assert.deepEqual(moves, []);
+  assert.equal(starts.length, 1);
+
+  video.currentTime = 12;
+  rangeEnd = 13;
+  video.dispatchEvent(new Event('timeupdate'));
+  assert.equal(video.currentTime, 12, 'deve continuar reproduzindo quando há pouco trecho carregado');
+
+  rangeEnd = 17;
+  video.dispatchEvent(new Event('timeupdate'));
+  assert.equal(video.currentTime, 16.25, 'limita o avanço ao trecho já carregado');
+
+  document.querySelector('[data-camera-ptz]').click();
+  video.currentTime = 12;
+  video.dispatchEvent(new Event('timeupdate'));
+  assert.equal(video.currentTime, 12, 'só aproxima da borda durante o controle PTZ');
+});
+
+test('encerra o aviso do PTZ pendente quando sai do vídeo ao vivo', async t => {
+  const command = Promise.withResolvers();
+  const { document } = setup(t, {
+    catalog: [{ id: 'site-1', label: 'Obra 1', supportsPtz: true }],
+    moveCamera: () => command.promise,
+  });
+  await flush();
+  document.querySelector('[data-camera-open]').click(); await flush();
+  const video = document.querySelector('video');
+  video.dispatchEvent(new document.defaultView.Event('playing'));
+  document.querySelector('[data-camera-ptz]').click();
+  document.querySelector('[data-camera-move="up"]').click();
+  const feedback = document.querySelector('.cameras-player__control-status');
+  assert.equal(feedback.textContent, 'Enviando comando…');
+
+  document.querySelector('[data-camera-recordings]').click();
+  document.querySelector('[data-camera-day]').value = '2026-11-23';
+  document.querySelector('[data-camera-search]').click(); await flush();
+  document.querySelector('[data-camera-recording]').click(); await flush();
+  assert.equal(feedback.textContent, '');
+  command.resolve();
+  await flush();
+  assert.equal(feedback.textContent, '');
+});
+
 test('movimenta a câmera ao vivo e abre gravação da data escolhida', async t => {
   const { document, moves, searches, archives } = setup(t, {
     accountKey: 'camera-viewer-a',
@@ -1830,7 +1890,10 @@ test('movimenta a câmera ao vivo e abre gravação da data escolhida', async t 
   video.dispatchEvent(new Event('playing'));
   document.querySelector('[data-camera-ptz]').click();
   assert.equal(document.querySelector('.cameras-player__ptz').hidden, false);
-  document.querySelector('[data-camera-move="up"]').click(); await flush();
+  document.querySelector('[data-camera-move="up"]').click();
+  assert.equal(document.querySelector('.cameras-player__control-status').textContent, 'Enviando comando…');
+  assert.deepEqual(moves, [{ id: 'site-1', direction: 'up' }], 'envia sem esperar pela reprodução');
+  await flush();
   assert.deepEqual(moves, [{id:'site-1', direction:'up'}]);
   document.querySelector('[data-camera-recordings]').click();
   const day = document.querySelector('[data-camera-day]'); day.value='2026-11-23';

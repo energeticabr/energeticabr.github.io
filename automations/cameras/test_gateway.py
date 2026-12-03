@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 from http.server import ThreadingHTTPServer
 
 from camera_status import CameraStatusStore
-from gateway import CATALOG, MEDIA, Gateway, Stream, handler_for
+from gateway import CATALOG, MEDIA, Gateway, PlaybackError, Stream, handler_for
 
 
 class PhysicalCameraStatusTest(unittest.TestCase):
@@ -664,6 +664,26 @@ class CameraGatewayTest(unittest.TestCase):
             self.assertFalse(pool)
             self.assertFalse(Path(capture.directory.name).exists())
 
+    def test_fixed_lens_opened_first_keeps_low_delay_for_the_ptz_sibling(self):
+        entry = {**self.gateway.entries["ch-1"], "format": "h264", "input": {"cloudId": "stacked", "channel": 0}}
+        self.gateway.static_entries = {
+            "top": {**entry, "id": "top", "stackedLens": "top", "supportsPtz": False},
+            "bottom": {**entry, "id": "bottom", "stackedLens": "bottom", "supportsPtz": True},
+        }
+        self.gateway.update_channel_catalog()
+        with patch("gateway.subprocess.Popen") as spawn:
+            spawn.return_value.poll.return_value = None
+            for channel in ("top", "bottom"):
+                stream = self.gateway._open_stream(("owner", channel, False))
+                self.addCleanup(stream.close)
+            self.assertEqual(spawn.call_count, 2, "as lentes compartilham a captura")
+            command = spawn.call_args.args[0]
+            durations = [command[i + 1] for i, part in enumerate(command) if part == "-hls_time"]
+            self.assertEqual(durations, ["0.6", "0.6"])
+            with self.assertRaises(PlaybackError) as blocked:
+                self.gateway.move("top", "owner", "left")
+            self.assertEqual(blocked.exception.status, 404)
+
     def test_fragmented_mp4_media_uses_scoped_paths_and_correct_mime(self):
         capability = secrets.token_urlsafe(32)
         stream = MagicMock(capability=capability, playlist="hevc.m3u8", startup_deadline=1)
@@ -705,6 +725,25 @@ class CameraGatewayTest(unittest.TestCase):
                             self.assertEqual(command[command.index("-vf") + 1], "fps=6,scale=384:-2")
                     interval = command[command.index("-g") + 1] if "-g" in command else None
                     self.assertEqual(interval, keyframe_interval)
+
+    def test_ptz_encodes_short_segments_without_frame_lookahead(self):
+        entry = {**self.gateway.entries["ch-1"], "supportsPtz": True}
+        for preview, lens, operation, segment_seconds, low_delay in (
+            (True, "bottom", "live", 0.6, True),
+            (False, None, "live", 0.6, True),
+            (True, None, "live", 0.6, True),
+            (False, "bottom", "playback", 2.0, False),
+        ):
+            with self.subTest(preview=preview, lens=lens, operation=operation):
+                stream = Stream({**entry, "input": {"operation": operation}},
+                                "/unused", "owner", preview=True)
+                stream.preview = preview
+                output = stream._hls_output(lens, "")
+                self.assertEqual(float(output[output.index("-hls_time") + 1]), segment_seconds)
+                self.assertEqual("-tune" in output, low_delay)
+                if low_delay:
+                    self.assertEqual(output[output.index("-tune") + 1], "zerolatency")
+                    self.assertGreater(int(output[output.index("-hls_list_size") + 1]) * segment_seconds, 7)
 
     def test_raw_live_input_uses_a_shorter_probe_than_recordings_or_transport_streams(self):
         entry = self.gateway.entries["ch-1"]
