@@ -33,7 +33,7 @@
   max-width: 1120px;
   margin: auto;
 }
-.cameras-header h1 { flex: 1; margin: 0; font-size: 20px; font-weight: 650; }
+.cameras-header h1 { flex: 1; min-inline-size: 0; margin: 0; font-size: 20px; font-weight: 650; overflow-wrap: anywhere; }
 .cameras-header button {
   min-width: 42px;
   min-height: 42px;
@@ -60,9 +60,9 @@
 .cameras-header__create-tag:disabled { opacity: .55; cursor: default; }
 @media (max-width: 360px) {
   .cameras-header { padding-inline: 8px; }
-  .cameras-header__bar { gap: 3px; }
-  .cameras-header h1 { font-size: 18px; }
-  .cameras-header .cameras-header__create-tag { padding-inline: 6px; }
+  .cameras-header__bar { gap: 2px; }
+  .cameras-header h1 { font-size: 16px; }
+  .cameras-header .cameras-header__create-tag { padding-inline: 6px; font-size: 13px; }
 }
 .cameras-header__tabs {
   display: flex;
