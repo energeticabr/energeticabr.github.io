@@ -11951,6 +11951,7 @@ export function createAppController({
         addCamera: client.addCamera,
         listYooseeCameras: client.listYooseeCameras,
         importYooseeCamera: client.importYooseeCamera,
+        deleteCamera: client.deleteCamera,
         listVisuals: client.listCameraVisuals,
         createVisual: client.createCameraVisual,
         importVisual: client.importCameraVisual,

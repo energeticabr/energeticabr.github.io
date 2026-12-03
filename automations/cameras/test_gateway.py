@@ -290,6 +290,78 @@ class CameraGatewayTest(unittest.TestCase):
             self.assertEqual(catalog["channels"][1]["label"], "Portão")
             self.assertRegex(catalog["channels"][1]["addedAt"], r"\d{4}-\d{2}-\d{2}T.*Z")
 
+    def test_camera_deletion_is_global_persistent_and_allows_verified_reenrollment(self):
+        first = {"id": "patio-1", "label": "Pátio · Canal 1", "format": "hevc",
+                 "command": ["/unused"], "input": {"cloudId": "PAT123", "tlsPins": {}}}
+        channels = [first, {**first, "id": "patio-2"},
+                    {**first, "id": "entrada", "input": {"cloudId": "ENT123", "tlsPins": {}}}]
+        settings = {"enrollment": {"managers": ["owner"], "icsee": "patio-1"}, "viewers": ["owner", "viewer"]}
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        directory = Path(temporary.name)
+        db = directory / "status.sqlite3"
+        path = directory / "private.json"
+
+        def restart():
+            self.start_gateway(channels, settings=settings, status_store=CameraStatusStore(db), enrollment_path=path)
+
+        def post(action, user="owner", **payload):
+            status, _, result = self.request("POST", CATALOG, user, {"action": action, **payload})
+            return status, json.loads(result) if result else None
+
+        restart()
+        self.assertTrue(post("list")[1]["canDeleteCamera"])
+        self.assertNotIn("canDeleteCamera", post("list", "viewer")[1])
+        self.assertEqual(post("delete-camera", "viewer", cameraId="patio-1")[0], 403)
+        self.assertEqual(post("delete-camera", cameraId="patio-2"), (200, {"deletedId": "patio-2"}))
+        self.assertEqual(post("play", channelId="patio-1")[0], 404)
+        self.assertEqual(post("delete-camera", cameraId="patio-2")[0], 200)
+        restart()
+        self.assertEqual([row["id"] for row in post("list", "viewer")[1]["channels"]], ["entrada"])
+        with patch.object(self.gateway, "verify_enrollment_video", return_value=True):
+            status, added = post("add-camera", app="icsee", label="Pátio", cloudId="PAT123",
+                                 username="admin", password="", channelCount=2)
+        self.assertEqual(status, 200)
+        new_id = added["cameraId"]
+        self.assertNotEqual(new_id, "patio-1")
+        self.assertEqual(post("delete-camera", cameraId="patio-1")[0], 200)
+        self.assertEqual([row["id"] for row in post("list")[1]["channels"]], ["entrada", new_id, new_id + "-2"])
+        self.assertEqual(post("delete-camera", cameraId=new_id), (200, {"deletedId": new_id}))
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), [])
+        restart()
+        self.assertEqual([row["id"] for row in post("list")[1]["channels"]], ["entrada"])
+
+    def test_deletion_removes_a_mixed_camera_even_when_registration_file_cleanup_fails(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        directory = Path(temporary.name)
+        path = directory / "registrations.json"
+        template = {"id": "template", "label": "Entrada", "format": "hevc", "command": ["/unused"],
+                    "input": {"cloudId": "template", "tlsPins": {}}}
+        static = {**template, "id": "legacy", "input": {"cloudId": "mixed", "tlsPins": {}}}
+        independent = {**template, "id": "independent", "input": {"cloudId": "MIXED", "tlsPins": {}}}
+        settings = {"enrollment": {"managers": ["owner"], "icsee": "template"}}
+
+        def restart(channels):
+            self.start_gateway(channels, settings=settings, enrollment_path=path,
+                               status_store=CameraStatusStore(directory / "status.sqlite3"))
+
+        restart([template])
+        with patch.object(self.gateway, "verify_enrollment_video", return_value=True):
+            registered = self.gateway.add_camera("owner", {"app": "icsee", "label": "Mista", "cloudId": "mixed",
+                                                          "username": "admin", "password": "", "channelCount": 2})
+        restart([template, static, independent])
+        paths = self.gateway.start_grid(["legacy", registered["cameraId"], "template"], "owner")["paths"]
+        affected = self.gateway.streams[("owner", "legacy", False)]
+        with patch("gateway.save_registrations", side_effect=OSError), patch.object(affected, "close", side_effect=OSError):
+            removed = self.gateway.delete_camera("owner", "legacy")
+        self.assertEqual(removed, {"deletedId": "legacy"})
+        self.assertEqual([row["id"] for row in self.gateway.catalog()], ["template", "independent"])
+        self.assertEqual(self.request("GET", paths[registered["cameraId"]] + "?ready=1")[0], 404)
+        self.assertEqual([stream.channel for stream in self.gateway.streams.values()], ["template"])
+        restart([template, static, independent])
+        self.assertEqual([row["id"] for row in self.gateway.catalog()], ["template", "independent"])
+
     def test_yoosee_enrollment_uses_the_trusted_socket_source_and_preserves_large_ids(self):
         template = {
             "id": "template", "label": "Existente", "format": "hevc", "command": ["/yoosee-adapter"],
