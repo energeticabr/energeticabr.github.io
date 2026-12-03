@@ -2800,23 +2800,24 @@ test('mantém o visual aberto sem transmissões quando todas as câmeras estão 
   assert.equal(document.activeElement, document.querySelector('[data-camera-visual-open]'));
 });
 
-test('informa quando membros do visual estão indisponíveis e abre os demais', async t => {
+test('abre as câmeras disponíveis do visual sem exibir contagem de indisponíveis', async t => {
   const storageWindow = new JSDOM('', { url: 'https://storage.example.com' });
   t.after(() => storageWindow.window.close());
   const storage = storageWindow.window.localStorage;
   storage.setItem('energetico:camera-visual:v1:conta', JSON.stringify([{
-    name: 'Entrada', cameraIds: ['missing-camera', 'site-2', 'site-4'],
+    name: 'Entrada',
+    cameraIds: ['missing-1', 'site-2', 'missing-2', 'missing-3', 'site-4', 'missing-4', 'missing-5'],
   }]));
   const { document, grids, starts } = setup(t, { accountKey: 'conta', storage, useGrid: true });
   await flush();
   document.querySelector('[data-camera-tab="visuals"]').click();
   document.querySelector('[data-camera-visual-open="0"]').click();
   await flush();
-  assert.match(document.querySelector('[role="status"]').textContent, /1 câmera.*não está disponível/i);
+  assert.doesNotMatch(document.querySelector('[role="status"]').textContent, /5 câmeras.*não estão disponíveis/i);
   assert.deepEqual(grids.map(grid => grid.ids), [['site-2', 'site-4']]);
   assert.deepEqual(starts.map(item => item.id), ['site-2', 'site-4']);
   assert.equal(document.querySelector('.cameras-player__title').textContent, 'Entrada');
-  assert.match(document.querySelector('.cameras-player__visual-notice').textContent, /1 câmera.*não está disponível/i);
+  assert.equal(document.querySelector('.cameras-player__visual-notice').hidden, true);
   document.querySelector('[data-camera-player-back]').click();
   await flush();
 
