@@ -68,11 +68,30 @@ test("reconhece apenas pagamentos do empreiteiro na mesma filial sem vínculos o
   assert.equal(await data.hasPendingPayments(), true);
 });
 
+test("reúne todos os fornecedores ativos sem duplicar lançamentos e mantém a filial na vinculação", async () => {
+  const {repository,table}=fixture();
+  table.EMPREITEIRO.push(
+    sample("238",{...table.EMPREITEIRO[0].fields}),
+    sample("239",{...table.EMPREITEIRO[0].fields,FORNECEDOR:"SEGUNDO"}),
+    sample("240",{...table.EMPREITEIRO[0].fields,FORNECEDOR:"INATIVO",STATUS:"INATIVO"}),
+  );
+  table.LANCAMENTOS.push(payment("17",{field_5:"SEGUNDO"}),payment("18",{field_5:"INATIVO"}));
+  const data=createContractorReportData({repository});
+  const rows=await data.loadPendingPayments();
+  assert.deepEqual(rows.map(row=>[row.id,row.contractIds,row.discardContractId]),[
+    ["17",["239"],"239"],["11",[],"237"],["9",["237","238"],"237"],
+  ]);
+  assert.deepEqual((await data.loadDetails("237",{contract})).pendingPayments.map(row=>row.id),["9"]);
+  await assert.rejects(data.discardPayment("237","11"));
+  await data.discardPayment("237","11",{supplierScope:true});
+  assert.deepEqual((await data.loadPendingPayments()).map(row=>row.id),["17","9"]);
+});
+
 test("descarta da fila compartilhada preservando o lançamento e os valores financeiros", async () => {
   const { repository, table } = fixture();
   await createContractorReportData({ repository }).discardPayment("237", "9");
   const reopened = createContractorReportData({ repository });
-  assert.equal(await reopened.hasPendingPayments(), false);
+  assert.deepEqual((await reopened.loadPendingPayments()).map(row=>row.id), ["11"]);
   assert.equal(table.LANCAMENTOS[0].fields.field_9, 100.25);
 });
 
@@ -98,7 +117,7 @@ test("cria linhas pagas que conservam o total e retoma sem duplicar quando uma l
   assert.deepEqual(lines.map(row => [row.fields.ATIVIDADEEXECUTADA, row.fields.VALORUNITARIO, row.fields.STATUS]), [
     ["Fôrmas", "40,00", "PAGO"], ["Escoramento", "60,25", "PAGO"],
   ]);
-  assert.equal(await data.hasPendingPayments(), false);
+  assert.deepEqual((await data.loadPendingPayments()).map(row=>row.id), ["11"]);
   const details = await data.loadDetails("237", { contract });
   assert.deepEqual(details.launches.map(row => row.id), ["9"]);
 });
@@ -109,7 +128,7 @@ test("cria a medição com a coluna Título oculta", async () => {
   const data = createContractorReportData({ repository });
   await data.createPaymentLines("237", "9", [{ activity: "Fôrmas", amount: "100,25" }]);
   assert.equal(table.LINHASMEDICAO.at(-1).fields.ATIVIDADEEXECUTADA, "Fôrmas");
-  assert.equal(await data.hasPendingPayments(), false);
+  assert.deepEqual((await data.loadPendingPayments()).map(row=>row.id), ["11"]);
 });
 
 test("preserva a pendência intacta quando falta uma coluna obrigatória da medição", async () => {

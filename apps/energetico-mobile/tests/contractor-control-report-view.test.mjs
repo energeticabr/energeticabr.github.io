@@ -34,6 +34,49 @@ const cell=(root,id,name)=>root.querySelector(`.ccr-main-table [data-row-id="${i
 const metric=(root,name)=>root.querySelector(`[data-metric="${name}"]`).textContent;
 
 const unlinked = {id:'72',supplier:'Ana',product:'Fôrmas',total:55.25,paidDate:'2026-10-03'};
+test('mostra toda a fila ativa em Todos e restringe apenas pelo número do contrato',async t=>{
+  const payment={...unlinked,branch:'BH',contractIds:['1','2'],discardContractId:'1'};
+  const other={...unlinked,id:'73',supplier:'Cris',branch:'SP',contractIds:['3'],discardContractId:'3'};
+  const calls=[];
+  const {root,view,dom}=setup(t,{
+    loadPendingPayments:async()=>[payment,other],
+    loadDetails:async(id,options)=>({...details(id),pendingPayments:options.includePending===false?[]:[payment]}),
+    createPaymentLines:async(id,launch)=>calls.push([id,launch]),
+  });
+  const queueIds=()=>[...root.querySelectorAll('.ccr-pending-table td[data-column=id]')].map(cell=>cell.textContent);
+  await view.open();await tick();
+  assert.deepEqual(queueIds(),['72','73']);
+  assert.match(root.querySelector('.ccr-pending-table').textContent,/Cris.*SP/);
+  change(root,'supplier','Cris');await tick();
+  assert.deepEqual(queueIds(),['72','73']);
+  root.querySelector('[data-action=create-contractor-measurement]').click();
+  const form=root.querySelector('.ccr-payment-editor');
+  const target=form.querySelector('[name=contractId]');
+  assert.equal(target.value,'');
+  assert.equal(target.required,true);
+  target.value='2';
+  form.dispatchEvent(new dom.window.Event('submit',{cancelable:true,bubbles:true}));
+  await tick();assert.deepEqual(calls,[['2','72']]);
+  assert.equal(root.querySelector('[name=id]').value,'');
+  change(root,'supplier','');change(root,'id','1');await tick();
+  assert.deepEqual(queueIds(),['72']);
+  change(root,'id','');await tick();
+  assert.deepEqual(queueIds(),['72','73']);
+});
+
+test('uma consulta geral atrasada não substitui as pendências do contrato escolhido',async t=>{
+  const pending=deferred();let signal;
+  const {root,view}=setup(t,{
+    loadPendingPayments:options=>{signal=options.signal;return pending.promise;},
+    loadDetails:async id=>({...details(id),pendingPayments:[unlinked]}),
+  });
+  await view.open();await tick();
+  change(root,'id','1');await tick();
+  assert.equal(signal.aborted,true);
+  pending.resolve([{...unlinked,id:'73',contractIds:['2'],discardContractId:'2'}]);await tick();
+  assert.deepEqual([...root.querySelectorAll('.ccr-pending-table td[data-column=id]')].map(cell=>cell.textContent),['72']);
+});
+
 test('abre o único contrato visível e oferece o atalho para os pagamentos pendentes no resumo', async t=>{
   const requests=[];
   const israel=row(237,{branch:'004 - EDIFÍCIO XAVANTE',supplier:'ISRAEL ESCORAMENTO E ARMAÇÕES'});

@@ -9894,7 +9894,10 @@ export function createAppController({
       if (options.signal?.aborted) throw cancelled();
       session.queries.get(method)?.abort();
       // A refreshed overview invalidates linked details as well.
-      if (method === 'loadOverview') session.queries.get('loadDetails')?.abort();
+      if (method === 'loadOverview') {
+        session.queries.get('loadDetails')?.abort();
+        session.queries.get('loadPendingPayments')?.abort();
+      }
       const controller = new AbortController(), signal = controller.signal;
       session.queries.set(method, controller);
       const assertQuery = () => {
@@ -9945,7 +9948,7 @@ export function createAppController({
           const source = cachedReportSource('open-contractor-control-report', rawSource, assertQuery);
           const result = method === 'loadDetails'
             ? await source.loadDetails(id, { ...options, signal })
-            : await source.loadOverview({ ...options, signal });
+            : await source[method]({ ...options, signal });
           assertQuery(); return result;
         } catch (error) { assertQuery(); throw error; }
       };
@@ -9960,7 +9963,8 @@ export function createAppController({
     const data = {
       loadOverview: options => query('loadOverview', null, options),
       loadDetails: (id, options) => query('loadDetails', id, options),
-      discardPayment: (id, paymentId) => query('discardPayment', id, {}, [paymentId]),
+      loadPendingPayments: options => query('loadPendingPayments', null, options),
+      discardPayment: (id, paymentId, options) => query('discardPayment', id, options, [paymentId]),
       createPaymentLines: (id, paymentId, lines, options) => query('createPaymentLines', id, options, [paymentId, lines]),
     };
     let cancelOpening;

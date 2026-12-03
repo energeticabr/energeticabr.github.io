@@ -79,6 +79,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   addReportCloseControl({root, toolbar:filters, onClose:close, button:dismiss});
   const selected=()=>Object.fromEntries([...controls].map(([name,node])=>[name,node.value]));
   const result=()=>contractorReport(snapshot?.rows || [],selected());
+  const showAllPending=()=>!controls.get('id').value && typeof data.loadPendingPayments==='function';
   function eligibleId() {
     if (!snapshot) return '';
     const visible = result().rows;
@@ -191,19 +192,35 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       for (const control of controls) control.disabled = false;
     }
   }
-  function openPaymentEditor(section, editor, row) {
+  function openPaymentEditor(section, editor, row, contractIds) {
     editor.replaceChildren();
     const form = make('form', 'ccr-payment-editor');
     const lines = make('div', 'ccr-payment-editor-lines');
     const actions = make('div', 'ccr-payment-actions');
     const measurements = make('select');
     measurements.name = 'measurementId';
-    measurements.append(new win.Option('Vincular diretamente ao contrato', ''));
-    for (const measurement of detailSnapshot.measurements) {
-      if (measurement.contract === detailId && measurement.status === 'ATIVO') {
-        measurements.append(new win.Option(`Medição ${measurement.id}`, measurement.id));
+    const contractSelect = contractIds.length > 1 ? make('select') : null;
+    const targetId = () => contractSelect ? contractSelect.value : contractIds[0];
+    function updateMeasurements() {
+      measurements.replaceChildren(new win.Option('Vincular diretamente ao contrato', ''));
+      for (const measurement of detailSnapshot.measurements) {
+        if (measurement.contract === targetId() && measurement.status === 'ATIVO') {
+          measurements.append(new win.Option(`Medição ${measurement.id}`, measurement.id));
+        }
       }
     }
+    form.append(make('h3', '', `Lançamento ${row.id} · ${formatReportMoney(row.total)}`));
+    if (contractSelect) {
+      contractSelect.name='contractId';contractSelect.required=true;
+      contractSelect.append(new win.Option('Selecione o contrato',''));
+      for (const id of contractIds) {
+        const activity = snapshot.rows.find(contract=>String(contract.id)===id)?.activity;
+        contractSelect.append(new win.Option(activity ? `${id} · ${activity}` : id,id));
+      }
+      contractSelect.addEventListener('change',updateMeasurements);
+      const target=make('label','','Contrato da medição');target.append(contractSelect);form.append(target);
+    }
+    updateMeasurements();
     const target = make('label', '', 'Medição existente');
     target.append(measurements);
     const add = button('ccr-action', 'Adicionar linha');
@@ -230,50 +247,59 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     }
     add.addEventListener('click', () => appendLine()?.focus());
     actions.append(add, save, cancel);
-    form.append(make('h3', '', `Lançamento ${row.id} · ${formatReportMoney(row.total)}`), target, lines, actions);
+    form.append(target, lines, actions);
     form.addEventListener('submit', event => {
       event.preventDefault();
+      const contractId = targetId();
+      if (!contractIds.includes(contractId)) {contractSelect?.reportValidity();return;}
       const entries = [...lines.children].map(node => ({
         activity: node.querySelector('[name=activity]').value,
         amount: node.querySelector('[name=amount]').value,
       }));
       const measurementId = measurements.value;
-      void applyPaymentAction(section, () => data.createPaymentLines(detailId, row.id, entries, { measurementId }));
+      void applyPaymentAction(section, () => data.createPaymentLines(contractId, row.id, entries, { measurementId }));
     });
     editor.append(form);
-    appendLine(row.product || '', Number(row.total).toFixed(2).replace('.', ',')).focus();
+    const activity = appendLine(row.product || '', Number(row.total).toFixed(2).replace('.', ','));
+    (contractSelect || activity).focus();
   }
-  function renderPendingPayments(rows) {
+  function renderPendingPayments(rows, overview) {
     const section = make('section', 'ccr-detail-section ccr-pending-payments');
     const title = 'PAGAMENTOS PENDENTES DE VINCULAÇÃO';
     const table = tableShell('ccr-pending-table', title, [
-      ['id', 'ID LANÇAMENTO'], ['date', 'DATA PGTO'], ['product', 'PRODUTO'],
+      ['id', 'ID LANÇAMENTO'], ['date', 'DATA PGTO'],
+      ...(overview ? [['supplier','FORNECEDOR'],['branch','FILIAL']] : []),
+      ['product', 'PRODUTO'],
       ['total', 'VALOR'], ['actions', 'AÇÕES'],
     ]);
     const editor = make('div');
     const status = make('p', 'ccr-payment-status');
     status.setAttribute('role', 'status');
     for (const row of rows) {
+      const contractIds=overview ? row.contractIds : [detailId];
+      const discardId=overview ? row.discardContractId : detailId;
       const tr = make('tr');
       appendCell(tr, 'id', row.id);
       appendCell(tr, 'date', formatReportDate(row.paidDate));
+      if (overview) {appendCell(tr,'supplier',row.supplier);appendCell(tr,'branch',row.branch);}
       appendCell(tr, 'product', row.product);
       appendCell(tr, 'total', formatReportMoney(row.total));
       const cell = appendCell(tr, 'actions', '—');
       const actions = make('div', 'ccr-payment-actions');
       const create = button('ccr-action ccr-action--primary', row.inProgress ? 'Retomar vinculação' : 'Criar linhas de medição');
       create.dataset.action = 'create-contractor-measurement';
-      create.disabled = typeof data.createPaymentLines !== 'function';
+      create.disabled = !contractIds.length || typeof data.createPaymentLines !== 'function';
       create.addEventListener('click', () => {
-        if (row.inProgress) void applyPaymentAction(section, () => data.createPaymentLines(detailId, row.id));
-        else openPaymentEditor(section, editor, row);
+        if (row.inProgress) void applyPaymentAction(section, () => data.createPaymentLines(contractIds[0], row.id));
+        else openPaymentEditor(section, editor, row, contractIds);
       });
       const discard = button('ccr-action', 'Descartar lançamento');
       discard.dataset.action = 'discard-contractor-payment';
-      discard.disabled = row.inProgress || typeof data.discardPayment !== 'function';
-      discard.addEventListener('click', () => void applyPaymentAction(section, () => data.discardPayment(detailId, row.id)));
+      discard.disabled = !discardId || row.inProgress || typeof data.discardPayment !== 'function';
+      discard.addEventListener('click', () => void applyPaymentAction(section, () => data.discardPayment(discardId, row.id, { supplierScope:overview })));
       actions.append(create, discard);
       cell.replaceChildren(actions);
+      if (overview && !contractIds.length) cell.append(make('p','ccr-payment-status','Sem contrato ativo nesta filial.'));
       table.body.append(tr);
     }
     const heading=make('h2','ccr-detail-title',title);heading.tabIndex=-1;
@@ -282,40 +308,68 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   }
   function renderDetails() {
     focusBeforeClear(detail);detail.replaceChildren();detail.hidden=false;
-    detail.append(make('h2','ccr-selected-title',`CONTRATO ID ${detailId}`));
-    if (detailState==='loading') {const node=make('p','ccr-detail-notice','Carregando lançamentos e medições…');node.setAttribute('role','status');detail.append(node);return;}
+    if (detailId) detail.append(make('h2','ccr-selected-title',`CONTRATO ID ${detailId}`));
+    if (detailState==='loading') {
+      const node=make('p','ccr-detail-notice',detailId?'Carregando lançamentos e medições…':'Carregando pagamentos dos contratos ativos…');
+      node.setAttribute('role','status');detail.append(node);return;
+    }
     if (detailState==='error') {
       const error=make('p','ccr-detail-error','Não foi possível carregar os lançamentos e medições completos. Tente novamente.');error.setAttribute('role','alert');
       const retry=button('ccr-detail-retry','Tentar novamente');retry.addEventListener('click',()=>{invalidatePrint();void loadDetails(eligibleId());});detail.append(error,retry);return;
     }
     if (!detailSnapshot) return;
+    const overview=detailSnapshot.overview;
     const linked=rows=>rows.filter(row=>String(row.contract??'').trim()===detailId);
-    detail.append(renderDetailTable('ccr-launches',`LANÇAMENTOS VINCULADOS AO CONTRATO ID ${detailId}`,
+    if (detailId && !detailSnapshot.linksUnavailable) detail.append(renderDetailTable('ccr-launches',`LANÇAMENTOS VINCULADOS AO CONTRATO ID ${detailId}`,
       [['id','ID LANÇAMENTO'],['date','DATA'],['supplier','FORNECEDOR'],['contract','CONTRATO'],['total','VALOR TOTAL'],['paymentStatus','STATUS']],
       linked(detailSnapshot.launches),row=>[[row.id],[formatReportDate(row.date)],[row.supplier],[row.contract],[formatReportMoney(row.total)],[row.paymentStatus,row.paymentTone??statusTone(row.paymentStatus,true)]],
       'Nenhum lançamento vinculado ao contrato.'));
     const pending = detailSnapshot.pendingPayments;
     if (pending?.length) {
-      detail.append(renderPendingPayments(pending));
+      detail.append(renderPendingPayments(pending,overview));
       const label=pending.length===1?'pagamento pendente':'pagamentos pendentes';
       showPending.textContent=`Ver ${pending.length} ${label} de vinculação`;
       pendingSummary.hidden=false;
     }
-    detail.append(renderDetailTable('ccr-measurements',`MEDIÇÕES VINCULADAS AO CONTRATO ID ${detailId}`,
+    if (detailSnapshot.linksUnavailable || detailSnapshot.pendingUnavailable) {
+      const message = detailSnapshot.pendingUnavailable
+        ? 'Não foi possível carregar os pagamentos pendentes dos contratos ativos.'
+        : 'Não foi possível carregar os lançamentos e medições vinculados ao contrato.';
+      const error=make('p','ccr-detail-error',message);error.setAttribute('role','alert');
+      const retry=button('ccr-detail-retry','Tentar novamente');retry.addEventListener('click',()=>{invalidatePrint();void loadDetails(eligibleId());});detail.append(error,retry);
+    }
+    if (detailId && !detailSnapshot.linksUnavailable) detail.append(renderDetailTable('ccr-measurements',`MEDIÇÕES VINCULADAS AO CONTRATO ID ${detailId}`,
       [['id','ID MEDIÇÃO'],['supplier','FORNECEDOR'],['contract','Nº CONTRATO'],['status','STATUS']],
       linked(detailSnapshot.measurements),row=>[[row.id],[row.supplier],[row.contract],[row.status,row.statusTone??statusTone(row.status)]],'Nenhuma medição vinculada ao contrato.'));
+    detail.hidden=!detail.childElementCount;
   }
   function loadDetails(id) {
-    clearDetails();if (!id || root.hidden || destroyed || id!==eligibleId()) return Promise.resolve();
+    clearDetails();const overview=showAllPending();
+    if ((!id && !overview) || root.hidden || destroyed || id!==eligibleId()) return Promise.resolve();
     const active=new AbortController(),current=detailRevision;detailController=active;detailId=id;detailState='loading';renderDetails();updateBusy();
     const stale=()=>active.signal.aborted||current!==detailRevision||root.hidden||destroyed||id!==eligibleId();
     const pending=(async()=>{
       try {
         const contract = snapshot.rows.find(row => String(row.id) === id);
-        const loaded=await abortable(Promise.resolve().then(()=>{if (active.signal.aborted) throw cancelled();return data.loadDetails(id,{signal:active.signal,contract});}),active.signal);
+        const queries=Promise.resolve().then(()=>{
+          if (active.signal.aborted) throw cancelled();
+          const linked=id ? Promise.resolve().then(()=>data.loadDetails(id,{signal:active.signal,contract,includePending:!overview})) : null;
+          const queue=overview ? Promise.resolve().then(()=>data.loadPendingPayments({signal:active.signal})) : null;
+          return Promise.allSettled([linked,queue]);
+        });
+        const [linked,queue]=await abortable(queries,active.signal);
         if (stale()) return;
-        if (!Array.isArray(loaded?.launches) || !Array.isArray(loaded?.measurements)) throw new Error('Detalhamento incompleto.');
-        detailSnapshot=loaded;detailState='ready';renderDetails();
+        const loaded=linked.value;
+        const linksUnavailable=Boolean(id && (!Array.isArray(loaded?.launches) || !Array.isArray(loaded?.measurements)));
+        if (!overview && linksUnavailable) throw new Error('Detalhamento incompleto.');
+        const pendingUnavailable=overview && (!Array.isArray(queue.value) || !queue.value.every(row=>Array.isArray(row?.contractIds)));
+        detailSnapshot={
+          launches:id && !linksUnavailable ? loaded.launches : [],
+          measurements:id && !linksUnavailable ? loaded.measurements : [],
+          pendingPayments:overview ? (pendingUnavailable ? [] : queue.value) : loaded?.pendingPayments,
+          overview,linksUnavailable,pendingUnavailable,
+        };
+        detailState='ready';renderDetails();
       } catch {if (!stale()) {detailSnapshot=null;detailState='error';renderDetails();}}
       finally {if (!stale()) {detailController=null;updateBusy();}}
     })();detailPromise=pending;return pending;
@@ -361,8 +415,10 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const current=stateRevision,id=eligibleId();
     const ready=()=>!root.hidden&&!destroyed&&snapshot&&!overviewController&&current===stateRevision;
     if (!ready()) throw new Error('O relatório ainda não está pronto para impressão.');
-    if (id && detailState==='loading') await detailPromise;
-    if (!ready() || (id && (id!==eligibleId() || detailId!==id || detailState!=='ready'))) throw new Error('O detalhamento ainda não está pronto para impressão.');
+    const needsDetail=id || showAllPending();
+    if (needsDetail && detailState==='loading') await detailPromise;
+    if (!ready() || (needsDetail && (id!==eligibleId() || detailId!==id || detailState!=='ready'
+        || detailSnapshot?.linksUnavailable || detailSnapshot?.pendingUnavailable))) throw new Error('O detalhamento ainda não está pronto para impressão.');
     const savedPage=page,positions=scrollPositions(),focus=doc.activeElement;let restored=false;
     pickers?.close();renderMain(true);
     const restore=()=>{

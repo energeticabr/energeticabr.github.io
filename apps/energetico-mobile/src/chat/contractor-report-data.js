@@ -206,18 +206,18 @@ export function createContractorReportData({
       .sort((a, b) => Number(b.id) - Number(a.id));
   }
 
-  async function loadDetails(id, { signal, contract } = {}) {
+  async function loadDetails(id, { signal, contract, includePending = true } = {}) {
     const safeId = String(id ?? "").trim();
     if (!/^[1-9]\d{0,14}$/.test(safeId)) throw new RangeError("O ID do empreiteiro é inválido.");
     abortIfNeeded(signal);
     const [launches, measurements, pendingPayments] = await Promise.all([
       linkedItems("launches", safeId, signal), linkedItems("measurements", safeId, signal),
-      contract?.id === safeId ? paymentLinks.listPending([contract], signal) : [],
+      includePending && contract?.id === safeId ? paymentLinks.listPending([contract], signal) : [],
     ]);
     abortIfNeeded(signal);
     return Object.freeze({ launches: Object.freeze(launches), measurements: Object.freeze(measurements), pendingPayments: Object.freeze(pendingPayments) });
   }
 
-  const { hasPendingPayments, discardPayment, createPaymentLines } = paymentLinks;
-  return Object.freeze({ loadOverview, loadDetails, hasPendingPayments, discardPayment, createPaymentLines });
+  const { loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines } = paymentLinks;
+  return Object.freeze({ loadOverview, loadDetails, loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines });
 }
