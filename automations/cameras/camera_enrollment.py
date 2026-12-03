@@ -1,0 +1,97 @@
+"""Private registrations and source validation for the shared camera catalog."""
+
+import contextlib
+import json
+import os
+import re
+import subprocess
+import tempfile
+import unicodedata
+
+
+def enrollment_details(data):
+    def text(field, limit, *, trim=True):
+        value = data.get(field)
+        if not isinstance(value, str):
+            raise ValueError("Invalid camera field")
+        value = unicodedata.normalize("NFC", value.strip()) if trim else value
+        if len(value.encode("utf-16-le")) > 2 * limit or any(ord(char) < 32 for char in value):
+            raise ValueError("Invalid camera field")
+        return value
+
+    app, label = data.get("app"), text("label", 100)
+    if not label:
+        raise ValueError("Missing camera name")
+    if app == "icsee":
+        cloud_id = text("cloudId", 64)
+        username = text("username", 64, trim=False)
+        password = text("password", 128, trim=False)
+        count = data.get("channelCount")
+        if (not re.fullmatch(r"[a-zA-Z0-9-]{4,64}", cloud_id) or not username.strip()
+                or type(count) is not int or not 1 <= count <= 16):
+            raise ValueError("Invalid iCSee registration")
+        return {"app": app, "label": label, "cloudId": cloud_id, "username": username,
+                "password": password, "channelCount": count}
+    if app == "yoosee":
+        device = text("deviceId", 20)
+        if not re.fullmatch(r"[0-9]{1,20}", device) or not 0 < int(device) < 2**64:
+            raise ValueError("Invalid Yoosee ID")
+        return {"app": app, "label": label, "deviceId": str(int(device))}
+    raise ValueError("Unsupported camera application")
+
+
+def registered_channels(registration, template):
+    camera = registration["details"]
+    camera_id, label = registration["id"], camera["label"]
+    command = template["command"]
+    if camera["app"] == "yoosee":
+        return [{"id": camera_id, "label": label, "cameraApp": "yoosee", "format": "hevc",
+                 "command": command, "input": {"deviceId": int(camera["deviceId"])}}]
+    settings = {key: camera[key] for key in ("cloudId", "username", "password")}
+    settings["tlsPins"] = template["input"]["tlsPins"]
+    count = camera["channelCount"]
+    return [
+        {"id": camera_id if index == 0 else f"{camera_id}-{index + 1}",
+         "label": label if count == 1 else f"{label} · Canal {index + 1}",
+         "cameraApp": "icsee", "format": "auto", "command": command, "input": {**settings, "channel": index}}
+        for index in range(count)
+    ]
+
+
+def save_registrations(path, registrations):
+    # tempfile creates a private file in the state directory before the atomic rename.
+    output = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=".camera-enrollment-", delete=False)
+    temporary = path.with_name(os.path.basename(output.name))
+    try:
+        with output:
+            json.dump(registrations, output, ensure_ascii=False)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def verify_video(entry, ffmpeg):
+    """Decode a video frame before accepting a new device."""
+    with subprocess.Popen(entry["command"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, close_fds=True) as source:
+        try:
+            source.stdin.write(json.dumps(entry["input"]).encode("utf-8") + b"\n")
+            source.stdin.flush()
+            input_format = [] if entry["format"] == "auto" else ["-f", entry["format"]]
+            result = subprocess.run(
+                [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "1",
+                 "-analyzeduration", "2000000", "-probesize", "262144", *input_format, "-i", "pipe:0",
+                 "-map", "0:v:0", "-frames:v", "1", "-f", "framecrc", "pipe:1"],
+                stdin=source.stdout, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=75,
+                check=False,
+            )
+            return result.returncode == 0 and any(line.startswith(b"0,") for line in result.stdout.splitlines())
+        except (BrokenPipeError, subprocess.TimeoutExpired):
+            return False
+        finally:
+            if source.poll() is None:
+                with contextlib.suppress(ProcessLookupError):
+                    source.kill()
