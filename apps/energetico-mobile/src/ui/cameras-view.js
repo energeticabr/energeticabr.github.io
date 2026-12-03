@@ -1805,11 +1805,7 @@ export function createCamerasView(documentRef) {
       }
       function updateVisualNotice() {
         if (!visualNotice) return;
-        const missing = pending.size;
-        let message = '';
-        if (!playerChannels.length) message = 'Nenhuma câmera deste visual está disponível agora.';
-        else if (missing === 1) message = '1 câmera deste visual não está disponível agora.';
-        else if (missing > 1) message = `${missing} câmeras deste visual não estão disponíveis agora.`;
+        const message = playerChannels.length ? '' : 'Nenhuma câmera deste visual está disponível agora.';
         visualNotice.textContent = status.textContent = visualOrderMessage || message;
         visualNotice.hidden = !visualNotice.textContent;
       }
