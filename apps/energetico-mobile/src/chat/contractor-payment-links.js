@@ -173,39 +173,45 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
       const measurement = await getItem(await resolve("measurements", signal), recipe.measurementId, signal);
       if (!measurement || String(measurement.fields.NUMEROCONTRATO) !== contractId) throw new Error("A medição não pertence ao contrato.");
     }
-    const serialized = JSON.stringify(recipe);
-    let reservation = current.item;
-    if (!payment.inProgress) {
-      reservation = await update(current.launches, reservation, serialized, signal);
-      if (reservation?.fields?.[REVIEW] !== serialized) throw new Error("O SharePoint não confirmou o início da vinculação.");
-    }
     const targetColumns = await columns(target, signal);
     const field = name => targetColumns.find(column => NORMAL(column.name) === NORMAL(name));
+    const writableField = name => {
+      const column = field(name);
+      if (!column || column.readOnly) throw new Error(`Coluna ${name} indisponível em LINHASMEDICAO.`);
+      return column;
+    };
+    const titleColumn = field("Title");
+    const activityColumn = writableField("ATIVIDADEEXECUTADA");
+    const valueColumn = writableField("VALORUNITARIO");
+    const totalColumn = field("VALORTOTAL");
+    const valueFor = (column, value) => column.number || column.currency ? Number(value.replace(",", ".")) : value;
     const lineFields = Object.fromEntries([
-      ["Title", `Pagamento ${paymentId}`], ["NUMEROCONTRATO", contractId], ["FORNECEDOR", payment.supplier],
+      ...(titleColumn && !titleColumn.readOnly ? [["Title", `Pagamento ${paymentId}`]] : []),
+      ["NUMEROCONTRATO", contractId], ["FORNECEDOR", payment.supplier],
       ["FILIAL", payment.branch], ["IMOVEL", "TODOS"], ["ETAPA", payment.stage || contract.stage],
       ["TIPOMEDICAO", "MEDIÇÃO VALOR GLOBAL"], ["TIPO", "ACRÉSCIMO"], ["QTD", "1"],
       ["STATUS", "PAGO"], ["DATAMEDICAO", day(payment.paidDate) + "T03:00:00Z"],
       ["DATAPGTO", formatReportDate(day(payment.paidDate)) + " 00:00"], ["IDPGTO", paymentId],
       ...(recipe.measurementId ? [["IDMEDICAO", recipe.measurementId]] : []),
     ].filter(([, value]) => value).map(([name, value]) => {
-      const column = field(name);
-      if (!column || column.readOnly) throw new Error(`Coluna ${name} indisponível em LINHASMEDICAO.`);
-      return [column.name, column.number || column.currency ? Number(value) : value];
+      const column = writableField(name);
+      return [column.name, valueFor(column, value)];
     }));
+    const serialized = JSON.stringify(recipe);
+    let reservation = current.item;
+    if (!payment.inProgress) {
+      reservation = await update(current.launches, reservation, serialized, signal);
+      if (reservation?.fields?.[REVIEW] !== serialized) throw new Error("O SharePoint não confirmou o início da vinculação.");
+    }
     for (const [index, line] of recipe.lines.entries()) {
       const origin = `${paymentId}:${index + 1}`;
       const find = async () => (await rowsMatching(target, `fields/${ORIGIN} eq '${origin}'`, signal))
         .find(row => row.fields[ORIGIN] === origin);
       let saved = await find();
       if (!saved) {
-        const valueColumn = field("VALORUNITARIO");
-        const totalColumn = field("VALORTOTAL");
-        const valueFor = column => column.number || column.currency ? Number(line.value.replace(",", ".")) : line.value;
-        if (!valueColumn || valueColumn.readOnly) throw new Error("Coluna VALORUNITARIO indisponível em LINHASMEDICAO.");
-        const payload = { ...lineFields, ATIVIDADEEXECUTADA: line.activity, [ORIGIN]: origin,
-          [valueColumn.name]: valueFor(valueColumn),
-          ...(totalColumn && !totalColumn.readOnly && !totalColumn.calculated ? { [totalColumn.name]: valueFor(totalColumn) } : {}) };
+        const payload = { ...lineFields, [activityColumn.name]: line.activity, [ORIGIN]: origin,
+          [valueColumn.name]: valueFor(valueColumn, line.value),
+          ...(totalColumn && !totalColumn.readOnly && !totalColumn.calculated ? { [totalColumn.name]: valueFor(totalColumn, line.value) } : {}) };
         try { saved = await repository.createItem(SITE, target, payload, { signal }); }
         catch (error) { saved = await find(); if (!saved) throw error; }
         if (!saved?.fields?.[ORIGIN]) saved = await find();

@@ -57,7 +57,7 @@ function fixture() {
       return row;
     },
   };
-  return { repository, table };
+  return { repository, table, columns };
 }
 
 test("reconhece apenas pagamentos do empreiteiro na mesma filial sem vínculos ou descarte prévios", async () => {
@@ -101,4 +101,24 @@ test("cria linhas pagas que conservam o total e retoma sem duplicar quando uma l
   assert.equal(await data.hasPendingPayments(), false);
   const details = await data.loadDetails("237", { contract });
   assert.deepEqual(details.launches.map(row => row.id), ["9"]);
+});
+
+test("cria a medição com a coluna Título oculta", async () => {
+  const { repository, table, columns } = fixture();
+  columns.LINHASMEDICAO = columns.LINHASMEDICAO.filter(column => column.name !== "TITLE");
+  const data = createContractorReportData({ repository });
+  await data.createPaymentLines("237", "9", [{ activity: "Fôrmas", amount: "100,25" }]);
+  assert.equal(table.LINHASMEDICAO.at(-1).fields.ATIVIDADEEXECUTADA, "Fôrmas");
+  assert.equal(await data.hasPendingPayments(), false);
+});
+
+test("preserva a pendência intacta quando falta uma coluna obrigatória da medição", async () => {
+  const { repository, table, columns } = fixture();
+  columns.LINHASMEDICAO = columns.LINHASMEDICAO.filter(column => column.name !== "VALORUNITARIO");
+  const data = createContractorReportData({ repository });
+  await assert.rejects(data.createPaymentLines("237", "9", [
+    { activity: "Fôrmas", amount: "100,25" },
+  ]), /VALORUNITARIO/);
+  assert.equal(table.LANCAMENTOS[0].fields.VINCULOEMPREITEIROS, undefined);
+  assert.equal(table.LINHASMEDICAO.length, 1);
 });
