@@ -2,12 +2,17 @@ import asyncio
 import json
 import secrets
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 from yoosee_source import Hub, load_credentials, load_yoosee_catalog, parse_request, remember_video, sdk_input
+
+
+class LoginUnavailable(Exception):
+    pass
 
 
 def make_hub(device):
@@ -24,21 +29,95 @@ class YooseeReconnectTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_catalog_reuses_existing_session_and_does_not_open_video_or_log_in(self):
         hub = Hub(Path("."), [123], allow_on_demand=True)
-        hub.access = AsyncMock(side_effect=AssertionError("catalog must not log in"))
         reader = SimpleNamespace(readline=AsyncMock(return_value=b"CATALOG\n"), read=AsyncMock())
         writer = Mock(drain=AsyncMock(), wait_closed=AsyncMock())
-        await hub.connect(reader, writer)
-        self.assertFalse(writer.write.called)
         hub.session = object()
+        hub.session_at = time.monotonic()
         hub.session_account = "camera@example.test"
         devices = [{"deviceId": "123", "label": "Entrada", "addedAt": None}]
-        with patch("yoosee_source.fetch_yoosee_catalog", new=AsyncMock(return_value=devices)) as fetch:
+        login = AsyncMock(side_effect=AssertionError("a usable session must be reused"))
+        modules = {"yoosee_cloud.login": SimpleNamespace(
+            LoginUnavailable=LoginUnavailable, account_login=login, load_app_keys=Mock(),
+        )}
+        with (patch.dict("sys.modules", modules),
+              patch("yoosee_source.fetch_yoosee_catalog", new=AsyncMock(return_value=devices)) as fetch):
             await hub.connect(reader, writer)
             await hub.connect(reader, writer)
             fetch.assert_awaited_once_with(hub.session, hub.session_account)
         self.assertEqual(json.loads(writer.write.call_args.args[0]), devices)
         self.assertFalse(hub.workers)
-        hub.access.assert_not_awaited()
+        login.assert_not_awaited()
+
+    async def test_catalog_renews_an_expired_integration_session_once_for_concurrent_requests(self):
+        hub = Hub(Path("."), [123], allow_on_demand=True)
+        hub.session = object()
+        hub.session_at = time.monotonic() - 300
+        hub.session_account = "camera@example.test"
+        renewed_session = object()
+        login = AsyncMock(return_value=renewed_session)
+        modules = {"yoosee_cloud.login": SimpleNamespace(
+            LoginUnavailable=LoginUnavailable, account_login=login, load_app_keys=Mock(),
+        )}
+        devices = [{"deviceId": "123", "label": "Entrada", "addedAt": None}]
+        with (patch.dict("sys.modules", modules),
+              patch.dict("os.environ", {"CREDENTIALS_DIRECTORY": "/credentials"}),
+              patch("yoosee_source.load_credentials", return_value=("camera@example.test", "test")),
+              patch("yoosee_source.fetch_yoosee_catalog", new=AsyncMock(return_value=devices)) as fetch):
+            self.assertEqual(await asyncio.gather(hub.camera_catalog(), hub.camera_catalog()), [devices, devices])
+            fetch.assert_awaited_once_with(renewed_session, "camera@example.test")
+        login.assert_awaited_once()
+        self.assertIs(hub.session, renewed_session)
+        self.assertFalse(hub.workers)
+
+    async def test_catalog_login_failure_closes_the_socket_and_allows_retry(self):
+        hub = Hub(Path("."), [], allow_on_demand=True)
+        session = object()
+        login = AsyncMock(side_effect=[LoginUnavailable("login failed"), session])
+        modules = {"yoosee_cloud.login": SimpleNamespace(
+            LoginUnavailable=LoginUnavailable, account_login=login, load_app_keys=Mock(),
+        )}
+        reader = SimpleNamespace(readline=AsyncMock(return_value=b"CATALOG\n"))
+        writer = Mock(drain=AsyncMock(), wait_closed=AsyncMock())
+        concurrent_writer = Mock(drain=AsyncMock(), wait_closed=AsyncMock())
+        with (patch.dict("sys.modules", modules),
+              patch.dict("os.environ", {"CREDENTIALS_DIRECTORY": "/credentials"}),
+              patch("yoosee_source.load_credentials", return_value=("camera@example.test", "test")),
+              patch("yoosee_source.fetch_yoosee_catalog", new=AsyncMock(return_value=[])) as fetch):
+            await asyncio.gather(hub.connect(reader, writer), hub.connect(reader, concurrent_writer))
+            writer.close.assert_called_once()
+            writer.write.assert_not_called()
+            concurrent_writer.close.assert_called_once()
+            concurrent_writer.write.assert_not_called()
+            login.assert_awaited_once()
+            await hub.connect(reader, writer)
+            fetch.assert_awaited_once_with(session, "camera@example.test")
+        writer.write.assert_called_once_with(b"[]\n")
+
+    async def test_catalog_request_cancellation_keeps_the_shared_refresh_running(self):
+        hub = Hub(Path("."), [], allow_on_demand=True)
+        hub.session_account = "camera@example.test"
+        session = object()
+        started = asyncio.Event()
+        finish = asyncio.Event()
+
+        async def access():
+            started.set()
+            await finish.wait()
+            return session
+
+        hub.access = AsyncMock(side_effect=access)
+        modules = {"yoosee_cloud.login": SimpleNamespace(LoginUnavailable=LoginUnavailable)}
+        with (patch.dict("sys.modules", modules),
+              patch("yoosee_source.fetch_yoosee_catalog", new=AsyncMock(return_value=[])) as fetch):
+            first = asyncio.create_task(hub.camera_catalog())
+            await started.wait()
+            first.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await first
+            finish.set()
+            self.assertEqual(await hub.camera_catalog(), [])
+            hub.access.assert_awaited_once()
+            fetch.assert_awaited_once_with(session, "camera@example.test")
 
     async def test_on_demand_device_shares_one_worker_and_releases_it_after_viewers_leave(self):
         device, added = 7312456789, 7312456788
