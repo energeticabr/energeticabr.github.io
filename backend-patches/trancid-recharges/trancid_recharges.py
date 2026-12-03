@@ -2,7 +2,7 @@
 
 from base64 import b64encode
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import hashlib
 import hmac
 import json
@@ -22,6 +22,7 @@ PAYMENT_METHOD = 'BOLETO'
 HISTORY_PAGE_SIZE = 7
 HISTORY_TTL = 86400
 LOAD_REPORT_TTL = 300
+LOAD_REPORT_START = date(2000, 1, 1)
 PAYMENT_STATUSES = {
     'enviado': 'Pendente pgto', 'aguardando pagamento': 'Pendente pgto',
     'pago': 'Pago', 'finalizado': 'Pago', 'em andamento': 'Rascunho', 'cancelado': 'Cancelado',
@@ -61,6 +62,10 @@ class Service:
             db.execute("""CREATE TABLE IF NOT EXISTS load_reports (
                 month TEXT PRIMARY KEY, checked REAL NOT NULL,
                 stale INTEGER NOT NULL DEFAULT 0, rows_json TEXT NOT NULL
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS load_history (
+                id INTEGER PRIMARY KEY CHECK (id=1), checked REAL NOT NULL,
+                stale INTEGER NOT NULL DEFAULT 0, report_json TEXT NOT NULL
             )""")
             yield db
 
@@ -246,40 +251,80 @@ class Service:
         return {'orders': entries, 'hasMore': start + HISTORY_PAGE_SIZE < len(orders),
                 'page': page, 'stale': stale, 'checkedAt': datetime.fromtimestamp(collected, timezone.utc).isoformat()}
 
+    def collect_load_history(self, end):
+        with self.portal() as portal:
+            orders = portal.confirmed_loads(LOAD_REPORT_START, end)
+            cards_stale = False
+            try:
+                directory = [self.public_card(card, self.public_id(card['id'])) for card in portal.directory()]
+            except PortalError:
+                cards_stale = True
+                with self.connect() as db:
+                    previous = db.execute('SELECT report_json FROM load_history WHERE id=1').fetchone()
+                directory = json.loads(previous['report_json'])['cards'] if previous else []
+
+            cards = {card['id']: {**card, 'rows': []} for card in directory}
+            rows = []
+            for order in orders:
+                day = order['date']
+                rows.append({'date': day, 'amountCents': order['amountCents']})
+                for card_id, amount in order['cards'].items():
+                    card = cards.get(self.public_id(card_id))
+                    if card and amount:
+                        card['rows'].append({'date': day, 'amountCents': amount})
+
+            report_json = json.dumps({'rows': rows, 'cards': list(cards.values()), 'cardsStale': cards_stale})
+            checked = self.clock()
+            with self.connect() as db:
+                db.execute("""INSERT INTO load_history (id, checked, report_json) VALUES (1, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET checked=excluded.checked, report_json=excluded.report_json, stale=0""",
+                           (checked, report_json))
+            return {'checked': checked, 'report_json': report_json, 'stale': 0}
+
     def confirmed_loads(self, month, *, refresh=False):
         if not isinstance(month, str) or not re.fullmatch(r"20\d{2}-(0[1-9]|1[0-2])", month):
             raise GatewayError("Mês inválido para o extrato de carga Trancid.")
-        month_start = datetime.strptime(month, "%Y-%m").date()
         now = self.clock()
+        today = datetime.fromtimestamp(now, BRT).date()
         with self.connect() as db:
-            snapshot = db.execute('SELECT * FROM load_reports WHERE month=?', (month,)).fetchone()
+            snapshot = db.execute('SELECT * FROM load_history WHERE id=1').fetchone()
             history = db.execute('SELECT orders_json FROM history_snapshot WHERE id=1').fetchone()
 
         if refresh or not snapshot or snapshot['checked'] + LOAD_REPORT_TTL <= now:
             try:
-                with self.portal() as portal:
-                    rows_json = json.dumps(portal.confirmed_loads(month_start))
-                    checked = self.clock()
-                    with self.connect() as db:
-                        db.execute("""INSERT INTO load_reports (month, checked, rows_json) VALUES (?, ?, ?)
-                            ON CONFLICT(month) DO UPDATE SET checked=excluded.checked, rows_json=excluded.rows_json, stale=0""",
-                                   (month, checked, rows_json))
-            except PortalError:
+                snapshot = self.collect_load_history(today)
+            except PortalError as error:
                 with self.connect() as db:
-                    db.execute('UPDATE load_reports SET stale=1 WHERE month=? AND checked<=?', (month, now))
-                    snapshot = db.execute('SELECT * FROM load_reports WHERE month=?', (month,)).fetchone()
+                    db.execute('UPDATE load_history SET stale=1 WHERE id=1 AND checked<=?', (now,))
+                    snapshot = db.execute('SELECT * FROM load_history WHERE id=1').fetchone()
+                    legacy = None if snapshot or isinstance(error, PortalBusy) else db.execute(
+                        'SELECT checked, rows_json FROM load_reports WHERE month=?', (month,),
+                    ).fetchone()
                 if not snapshot:
-                    raise
-            else:
-                snapshot = {'checked': checked, 'rows_json': rows_json, 'stale': 0}
+                    if not legacy:
+                        raise
+                    snapshot = {'checked': legacy['checked'], 'stale': 1,
+                                'report_json': json.dumps({'rows': json.loads(legacy['rows_json'])})}
 
-        years = {month_start.year, datetime.fromtimestamp(now, BRT).year}
+        report = json.loads(snapshot['report_json'])
+        years = {int(month[:4]), today.year, *(int(row['date'][:4]) for row in report['rows'])}
         if history:
             years.update(int(order['requestDate'][:4]) for order in json.loads(history['orders_json']))
-        return {
-            'month': month, 'years': sorted(years, reverse=True), 'rows': json.loads(snapshot['rows_json']),
+
+        def in_period(rows):
+            return [row for row in rows if row['date'][:7] == month]
+
+        response = {
+            'month': month, 'years': sorted(years, reverse=True), 'rows': in_period(report['rows']),
             'stale': bool(snapshot['stale']), 'checkedAt': datetime.fromtimestamp(snapshot['checked'], timezone.utc).isoformat(),
         }
+        if 'cards' in report:
+            response['cardsStale'] = report['cardsStale']
+            response['cards'] = [
+                {**card, 'latest': next(iter(card['rows']), None), 'rows': in_period(card['rows'])}
+                for card in report['cards']
+            ]
+        return response
 
     def reconcile_history(self, db, orders):
         confirmed = {order['orderCode']: order for order in orders
