@@ -330,22 +330,26 @@ test('Trancid opens only the selected boleto in the PDF viewer without expanding
 
 test('Trancid client uses authenticated portal actions without retrying uncertain confirmation', async () => {
   const calls = [];
+  const loads = { month: '2026-11', years: [2026], rows: [{ date: '2026-11-05', amountCents: 22000 }], stale: false, checkedAt: '2026-11-06T18:00:00Z' };
   const options = {
     apiBaseUrl: 'https://energetico.example',
     tokenProvider: async () => 'fake-token',
     fetchImpl: async (url, { body, headers }) => {
       const payload = JSON.parse(body);
       calls.push([url, headers.Authorization, payload]);
+      if (payload.action === 'trancid_recharge_loads') return Response.json({ status: 'processed', messages: [], trancid: loads });
       if (payload.action === 'trancid_recharge_confirm') throw new TypeError('Network lost');
       return Response.json({ status: 'processed', messages: [], trancid: cards });
     },
   };
   const client = createChatClient(options);
+  assert.deepEqual(await client.trancidRechargeRequest('loads', { month: '2026-11', refresh: true }), loads);
   assert.deepEqual(await client.trancidRechargeRequest('directory'), cards);
   assert.deepEqual(await client.trancidRechargeRequest('details', { orderCode: '790001' }), cards);
   assert.deepEqual(await client.trancidRechargeRequest('boleto', { orderCode: '790001' }), cards);
   await assert.rejects(client.trancidRechargeRequest('confirm', { id: 'preview-1' }), /Galeria Trancid/);
   assert.deepEqual(calls, [
+    ['https://energetico.example/api/portal-chat', 'Bearer fake-token', { action: 'trancid_recharge_loads', month: '2026-11', refresh: true }],
     ['https://energetico.example/api/portal-chat', 'Bearer fake-token', { action: 'trancid_recharge_directory' }],
     ['https://energetico.example/api/portal-chat', 'Bearer fake-token', { action: 'trancid_recharge_details', orderCode: '790001' }],
     ['https://energetico.example/api/portal-chat', 'Bearer fake-token', { action: 'trancid_recharge_boleto', orderCode: '790001' }],
@@ -353,7 +357,7 @@ test('Trancid client uses authenticated portal actions without retrying uncertai
   ]);
   const demo = createChatClient({ ...options, apiPrefix: '/api/demo' });
   await assert.rejects(demo.trancidRechargeRequest('confirm', { id: 'preview-1' }), /ambiente da empresa/);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
 });
 
 test('Trancid client preserves a response that confirms no order was submitted', async () => {
@@ -367,4 +371,68 @@ test('Trancid client preserves a response that confirms no order was submitted',
   await assert.rejects(client.trancidRechargeRequest('confirm', { id: 'preview-1' }), {
     status: 409, message: 'O portal recusou o valor da recarga.',
   });
+});
+
+test('Trancid loads retry a busy portal with the same month and refresh flag', async () => {
+  const retryDelays = [], payloads = [];
+  const loads = { month: '2026-11', years: [2026], rows: [], stale: false, checkedAt: '2026-11-06T18:00:00Z' };
+  const client = createChatClient({
+    apiBaseUrl: 'https://energetico.example',
+    tokenProvider: async () => 'fake-token',
+    retryDelay: async delay => { retryDelays.push(delay); },
+    fetchImpl: async (_url, { body }) => {
+      payloads.push(JSON.parse(body));
+      if (payloads.length < 3) return Response.json({ code: 'TRANCID_PORTAL_BUSY', error: 'Portal ocupado.' }, { status: 409 });
+      return Response.json({ status: 'processed', messages: [], trancid: loads });
+    },
+  });
+  assert.deepEqual(await client.trancidRechargeRequest('loads', { month: '2026-11', refresh: true }), loads);
+  assert.deepEqual(payloads, Array(3).fill({ action: 'trancid_recharge_loads', month: '2026-11', refresh: true }));
+  assert.equal(retryDelays.length, 2);
+});
+
+test('Trancid loads stop retrying when the period is abandoned during the wait', { timeout: 2_000 }, async () => {
+  let delayStarted, releaseDelay, calls = 0;
+  const started = new Promise(resolve => { delayStarted = resolve; });
+  const controller = new AbortController();
+  const client = createChatClient({
+    apiBaseUrl: 'https://energetico.example',
+    tokenProvider: async () => 'fake-token',
+    retryDelay: () => new Promise(resolve => { releaseDelay = resolve; delayStarted(); }),
+    fetchImpl: async () => {
+      calls++;
+      return Response.json({ code: 'TRANCID_PORTAL_BUSY', error: 'Portal ocupado.' }, { status: 409 });
+    },
+  });
+  const query = client.trancidRechargeRequest('loads', { month: '2026-11' }, { signal: controller.signal });
+  const rejected = assert.rejects(query, { name: 'AbortError' });
+  await Promise.race([started, rejected]);
+  controller.abort();
+  await rejected;
+  releaseDelay();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 1);
+});
+
+test('Trancid bounds the busy wait and retries only monthly loads with the busy response', async () => {
+  let code = 'TRANCID_PORTAL_BUSY', calls = 0;
+  const retryDelays = [];
+  const client = createChatClient({
+    apiBaseUrl: 'https://energetico.example',
+    tokenProvider: async () => 'fake-token',
+    retryDelay: async delay => { retryDelays.push(delay); },
+    fetchImpl: async () => {
+      calls++;
+      return Response.json({ code, error: 'Portal ocupado.' }, { status: 409 });
+    },
+  });
+  await assert.rejects(client.trancidRechargeRequest('loads', { month: '2026-11' }), { status: 409, code });
+  const waited = retryDelays.reduce((sum, delay) => sum + delay, 0);
+  assert.ok(waited >= 8000 && waited <= 12000);
+  assert.equal(calls, retryDelays.length + 1);
+  const expiredCalls = calls;
+  await assert.rejects(client.trancidRechargeRequest('history'), { status: 409 });
+  code = 'TRANCID_OTHER_ERROR';
+  await assert.rejects(client.trancidRechargeRequest('loads', { month: '2026-11' }), { status: 409 });
+  assert.equal(calls, expiredCalls + 2);
 });

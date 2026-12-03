@@ -1,4 +1,4 @@
-"""Install the Trancid recharge route in the OCI bridge and its build mirror."""
+"""Install the Trancid recharge route in the live bridge and its build mirror."""
 
 import argparse
 import fcntl
@@ -39,10 +39,14 @@ BOLETO_ROUTE = DETAILS_ROUTE.replace(
     '                    "trancid_recharge_confirm", "trancid_recharge_history", "trancid_recharge_details",\n'
     '                    "trancid_recharge_boleto",',
 )
-ROUTE = BOLETO_ROUTE.replace(
+PROVISION_ROUTE = BOLETO_ROUTE.replace(
     '                    "trancid_recharge_boleto",\n',
     '                    "trancid_recharge_boleto",\n'
     '                    "trancid_recharge_provision_preview", "trancid_recharge_provision",\n',
+)
+ROUTE = PROVISION_ROUTE.replace(
+    '                    "trancid_recharge_boleto",\n',
+    '                    "trancid_recharge_boleto", "trancid_recharge_loads",\n',
 )
 MODULES = ('trancid_recharges.py', 'trancid_portal_adapter.py', 'trancid_provisions.py')
 
@@ -51,7 +55,7 @@ def patch_bridge(data):
     source = data.decode('utf-8')
     if source.count(ROUTE) == 1:
         return data
-    previous = [route for route in (BOLETO_ROUTE, DETAILS_ROUTE, LEGACY_ROUTE) if source.count(route) == 1]
+    previous = [route for route in (PROVISION_ROUTE, BOLETO_ROUTE, DETAILS_ROUTE, LEGACY_ROUTE) if source.count(route) == 1]
     if len(previous) == 1:
         source = source.replace(previous[0], ROUTE, 1)
     elif 'handle_trancid_recharges' not in source and source.count(ANCHOR) == 1:
@@ -97,8 +101,9 @@ def restart():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--expected-bridge', required=True)
+    parser.add_argument('--expected-mirror-bridge')
     parser.add_argument('--expected-module', action='append', default=[], metavar='NAME=SHA256')
-    parser.add_argument('--allow-email', required=True)
+    parser.add_argument('--allow-email')
     parser.add_argument('--apply', action='store_true')
     args = parser.parse_args()
     expected_modules = dict(entry.split('=', 1) for entry in args.expected_module)
@@ -110,10 +115,11 @@ def main():
     with Path('/tmp/energetica-whatsapp-deploy.lock').open('a+b') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         originals, updates = {}, {}
-        for root in ROOTS:
+        bridge_hashes = (args.expected_bridge, args.expected_mirror_bridge or args.expected_bridge)
+        for root, expected_bridge in zip(ROOTS, bridge_hashes):
             bridge = root / 'channel_bridge.py'
             originals[bridge] = snapshot(bridge)
-            if hashlib.sha256(originals[bridge][0]).hexdigest() != args.expected_bridge:
+            if hashlib.sha256(originals[bridge][0]).hexdigest() != expected_bridge:
                 raise RuntimeError(f'Bridge changed at {bridge}.')
             patched = patch_bridge(originals[bridge][0])
             if patched != originals[bridge][0]:
@@ -127,6 +133,8 @@ def main():
                 if not original or original[0] != data:
                     updates[target] = (data, 0, group, 0o640)
         if not CONFIG.exists():
+            if not args.allow_email or not args.allow_email.strip():
+                raise RuntimeError('Provide --allow-email to initialize the Trancid configuration.')
             originals[CONFIG] = None
             data = json.dumps({'allowedEmails': [args.allow_email.strip().casefold()], 'cardIdKey': secrets.token_hex(32)})
             updates[CONFIG] = (data.encode(), 0, group, 0o640)

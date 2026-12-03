@@ -12,47 +12,41 @@ try {
   const {decorateReportNavigation} = await import('../../src/ui/report-navigation.js');
   const {decorateReportPrint,captureFilteredReport} = await import('../../src/ui/report-print.js');
   const report = {
-    month:'2026-11', months:['2026-10','2026-11'], lastCheckedAt:'2026-11-06T18:00:00Z', lastError:null, totalCents:143999, lowCount:1,
-    cards:Array.from({length:8},(_,index)=>({
-      card:`1234567890123${index}`, supplier:index===0?'ANA FORNECEDORA DE TESTE COM NOME MUITO EXTENSO PARA CONFERIR A QUEBRA COMPLETA':index===1?'FORNECEDORSEMESPAÇOSCOMNOMEMUITOEXTENSOPARATESTARAQUEBRADALINHA':`FORNECEDOR FICTÍCIO ${index+1}`,
-      balanceCents:index===0?3999:20000, low:index===0, observedAt:'2026-11-06T18:00:00Z',
-      history:[{date:'2026-11-01',balanceCents:5000,variationCents:0,status:'observed',checkedAt:'2026-11-01T18:00:00Z'},
-        {date:'2026-11-02',balanceCents:null,variationCents:null,status:'unavailable',checkedAt:null},
-        {date:'2026-11-03',balanceCents:4375,variationCents:null,status:'observed',checkedAt:'2026-11-03T18:00:00Z'},
-        {date:'2026-11-04',balanceCents:3999,variationCents:-376,status:'observed',checkedAt:'2026-11-04T18:00:00Z'}],
+    month:'2026-11', years:[2026,2025], checkedAt:'2026-11-06T18:00:00Z', stale:false,
+    rows:Array.from({length:32},(_,index)=>({
+      date:'2026-11-'+String(28-Math.floor(index/2)).padStart(2,'0'),
+      amountCents:index<2?22000:7500,
     })),
   };
   let loads=0;
   const destinations=[];
   const view=decorateReportPrint(decorateReportNavigation(createTrancidReportView({loadReport:async ({month})=>{loads++;return {...report,month};}}),{action:'open-trancid-report',onNavigate:async destination=>{destinations.push(destination);}}),{action:'open-trancid-report'});
   document.getElementById('trigger').focus(); await view.open({initialSnapshot:report});
-  const root=view.element; root.querySelector('details').open=true;
+  const root=view.element;
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const rotated=root.dataset.reportPortrait==='true';
   const rect=node=>{const {left,right,top,bottom,width,height}=node.getBoundingClientRect();return rotated?{left:top,right:bottom,top:innerWidth-right,bottom:innerWidth-left,width:height,height:width}:{left,right,top,bottom,width,height};};
   const dialog=root.querySelector('[role=dialog]'), body=root.querySelector('.trancid-body'), toolbar=root.querySelector('.trancid-toolbar');
   const controls=[...root.querySelectorAll('button:not(.report-navigation-arrow),select')].map(node=>({...rect(node),label:node.getAttribute('aria-label')}));
   const arrows=[...root.querySelectorAll('.report-navigation-arrow')];
-  const first=root.querySelector('details'), table=first.querySelector('table');
+  const table=root.querySelector('table');
   const printed=captureFilteredReport(root);
   const layout={
     loads, dialog:rect(dialog), rotated, transform:getComputedStyle(root).transform,
     documentOverflow:document.documentElement.scrollWidth-innerWidth,
     bodyOverflow:body.scrollWidth-body.clientWidth, toolbarOverflow:toolbar.scrollWidth-toolbar.clientWidth,
     scrollable:body.scrollHeight>body.clientHeight, controls,
-    cards:[...root.querySelectorAll('[data-trancid-card]')].map(node=>({...rect(node),summary:rect(node.querySelector('summary'))})),
+    rows:[...table.tBodies[0].rows].map(node=>({...rect(node),cells:[...node.cells].map(cell=>cell.textContent.replace(/\s+/g,' '))})),
     table:rect(table), tableOverflow:table.scrollWidth-table.clientWidth,
     headerCells:[...table.tHead.rows[0].cells].map(node=>({...rect(node),text:node.textContent})),
-    name:rect(first.querySelector('.trancid-supplier')),cardNumber:rect(first.querySelector('.trancid-card-number')),
-    balanceColors:[...root.querySelectorAll('.trancid-balance')].map(node=>getComputedStyle(node).color),
     arrows:arrows.map(rect),
     actions:[...root.querySelectorAll('.report-print-actions > button')].map(rect),
     body:rect(body),
-    pdfFilters:printed.filters,pdfTables:printed.pages[0].blocks.filter(block=>block.type==='table').map(block=>block.rows.length),
+    pdfFilters:printed.filters,pdfTables:printed.pages[0].blocks.filter(block=>block.type==='table').map(block=>block.rows.map(row=>row.cells.length)),
     busy:root.getAttribute('aria-busy'),month:root.querySelector('[name=month]').value,year:root.querySelector('[name=year]').value,
   };
   body.scrollTop=body.scrollHeight;
-  layout.lastCardBottom=rect(root.querySelector('.trancid-card:last-child')).bottom;
+  layout.lastRowBottom=rect(table.tBodies[0].rows[31]).bottom;
   layout.arrowsAfterScroll=arrows.map(rect);
   for (const arrow of arrows) {
     const bounds=arrow.getBoundingClientRect();

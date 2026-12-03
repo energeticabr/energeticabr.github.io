@@ -37,19 +37,23 @@ function checkRequestCancellation(signal) {
   if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
 }
 
-async function cancellableToken(tokenProvider, signal, options = {}) {
+async function withRequestCancellation(operation, signal) {
   checkRequestCancellation(signal);
-  if (!signal) return acquireToken(scopes => tokenProvider(scopes, options));
+  if (!signal) return operation();
   let cancel;
   const cancellation = new Promise((_, reject) => {
     cancel = () => reject(new DOMException('Consulta cancelada.', 'AbortError'));
     signal.addEventListener('abort', cancel, { once: true });
   });
   try {
-    const token = await Promise.race([acquireToken(scopes => tokenProvider(scopes, { ...options, signal })), cancellation]);
+    const result = await Promise.race([operation(), cancellation]);
     checkRequestCancellation(signal);
-    return token;
+    return result;
   } finally { signal.removeEventListener('abort', cancel); }
+}
+
+function cancellableToken(tokenProvider, signal, options = {}) {
+  return withRequestCancellation(() => acquireToken(scopes => tokenProvider(scopes, signal ? { ...options, signal } : options)), signal);
 }
 
 function validIsoDate(value) {
@@ -84,6 +88,7 @@ function confirmedResult(result, { allowRecovery = false } = {}) {
   );
 }
 
+const TRANCID_PORTAL_BUSY = 'TRANCID_PORTAL_BUSY';
 const MICROSOFT_TOKEN_REJECTED = 'microsoft_token_rejected';
 
 function microsoftTokenRejection(response, result, { allowLegacy = false } = {}) {
@@ -103,7 +108,8 @@ async function parsePortalResponse(response, failurePrefix, options = {}) {
     const message = result?.error || `${failurePrefix} respondeu com erro ${response.status}.`;
     const error = new Error(message);
     error.status = response.status;
-    if (options.allowFailureCode && typeof result?.code === "string" && /^[a-z_]+$/.test(result.code)) {
+    if ((options.failureCode && result?.code === options.failureCode)
+      || (options.allowFailureCode && typeof result?.code === "string" && /^[a-z_]+$/.test(result.code))) {
       error.code = result.code;
     }
     if (response.status === 422 && result?.code === "ATTACHMENT_UNAVAILABLE"
@@ -192,7 +198,7 @@ export function createChatClient({
   const verifySignatureEvidence = options => signatureEvidence("verify", options);
   const captureSignatureEvidence = options => signatureEvidence("capture", options);
 
-  async function request(url, options, read, readOnly = false, { retryTransient = false, transport = fetchImpl } = {}) {
+  async function request(url, options, read, readOnly = false, { retryTransient = false, retryConflictCode, transport = fetchImpl } = {}) {
     for (let attempt = 0; ; attempt++) {
       checkRequestCancellation(options.signal);
       try {
@@ -214,6 +220,11 @@ export function createChatClient({
         return result;
       } catch (error) {
         checkRequestCancellation(options.signal);
+        // A previous monthly Trancid query may still hold the portal lock after cancellation.
+        if (retryConflictCode && error?.status === 409 && error.code === retryConflictCode && attempt < 8) {
+          await withRequestCancellation(() => retryDelay(1_000), options.signal);
+          continue;
+        }
         const networkFailure = error instanceof TypeError || ["NetworkError", "AbortError"].includes(error?.name);
         const transientHttpFailure = retryTransient && (
           error?.transient === true
@@ -771,18 +782,20 @@ export function createChatClient({
   }
   async function trancidRechargeRequest(operation, payload = {}, { signal } = {}) {
     if (apiPrefix === '/api/demo') throw new Error('A integração Trancid está disponível no ambiente da empresa.');
-    if (!['directory', 'preview', 'confirm', 'history', 'details', 'boleto', 'provision_preview', 'provision'].includes(operation)) {
+    if (!['directory', 'preview', 'confirm', 'history', 'details', 'boleto', 'provision_preview', 'provision', 'loads'].includes(operation)) {
       throw new TypeError('Operação Trancid inválida.');
     }
     const token = await cancellableToken(tokenProvider, signal);
     const readOnly = !['confirm', 'provision'].includes(operation);
+    const retryConflictCode = operation === 'loads' ? TRANCID_PORTAL_BUSY : undefined;
     try {
       const result = await request(chatUrl.href, {
         method: 'POST', signal, redirect: 'error',
         headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...payload, action: `trancid_recharge_${operation}` }),
         cache: 'no-store', credentials: 'omit',
-      }, response => parsePortalResponse(response, 'A consulta Trancid'), readOnly);
+      }, response => parsePortalResponse(response, 'A consulta Trancid', { failureCode: retryConflictCode }),
+      readOnly, { retryConflictCode });
       if (!result?.trancid || typeof result.trancid !== 'object') throw new Error('A integração Trancid ainda não está disponível.');
       return result.trancid;
     } catch (error) {

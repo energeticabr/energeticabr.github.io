@@ -13,7 +13,7 @@ import secrets
 import sqlite3
 import time
 
-from trancid_portal_adapter import ORDER_CODE, Portal, PortalError, PortalUncertain
+from trancid_portal_adapter import BRT, ORDER_CODE, Portal, PortalBusy, PortalError, PortalUncertain
 
 CONFIG = Path('/etc/energetica-trancid-recharges.json')
 DATABASE = Path('/var/lib/energetica-whatsapp/trancid-recharges/orders.sqlite')
@@ -21,6 +21,7 @@ PREVIEW_SECONDS = 30 * 60
 PAYMENT_METHOD = 'BOLETO'
 HISTORY_PAGE_SIZE = 7
 HISTORY_TTL = 86400
+LOAD_REPORT_TTL = 300
 PAYMENT_STATUSES = {
     'enviado': 'Pendente pgto', 'aguardando pagamento': 'Pendente pgto',
     'pago': 'Pago', 'finalizado': 'Pago', 'em andamento': 'Rascunho', 'cancelado': 'Cancelado',
@@ -57,6 +58,10 @@ class Service:
             db.execute('''CREATE TABLE IF NOT EXISTS trancid_provisions (
                 order_code TEXT PRIMARY KEY, source TEXT NOT NULL, plan TEXT, parent_id INTEGER
             )''')
+            db.execute("""CREATE TABLE IF NOT EXISTS load_reports (
+                month TEXT PRIMARY KEY, checked REAL NOT NULL,
+                stale INTEGER NOT NULL DEFAULT 0, rows_json TEXT NOT NULL
+            )""")
             yield db
 
     def public_id(self, provider_id):
@@ -241,6 +246,41 @@ class Service:
         return {'orders': entries, 'hasMore': start + HISTORY_PAGE_SIZE < len(orders),
                 'page': page, 'stale': stale, 'checkedAt': datetime.fromtimestamp(collected, timezone.utc).isoformat()}
 
+    def confirmed_loads(self, month, *, refresh=False):
+        if not isinstance(month, str) or not re.fullmatch(r"20\d{2}-(0[1-9]|1[0-2])", month):
+            raise GatewayError("Mês inválido para o extrato de carga Trancid.")
+        month_start = datetime.strptime(month, "%Y-%m").date()
+        now = self.clock()
+        with self.connect() as db:
+            snapshot = db.execute('SELECT * FROM load_reports WHERE month=?', (month,)).fetchone()
+            history = db.execute('SELECT orders_json FROM history_snapshot WHERE id=1').fetchone()
+
+        if refresh or not snapshot or snapshot['checked'] + LOAD_REPORT_TTL <= now:
+            try:
+                with self.portal() as portal:
+                    rows_json = json.dumps(portal.confirmed_loads(month_start))
+                    checked = self.clock()
+                    with self.connect() as db:
+                        db.execute("""INSERT INTO load_reports (month, checked, rows_json) VALUES (?, ?, ?)
+                            ON CONFLICT(month) DO UPDATE SET checked=excluded.checked, rows_json=excluded.rows_json, stale=0""",
+                                   (month, checked, rows_json))
+            except PortalError:
+                with self.connect() as db:
+                    db.execute('UPDATE load_reports SET stale=1 WHERE month=? AND checked<=?', (month, now))
+                    snapshot = db.execute('SELECT * FROM load_reports WHERE month=?', (month,)).fetchone()
+                if not snapshot:
+                    raise
+            else:
+                snapshot = {'checked': checked, 'rows_json': rows_json, 'stale': 0}
+
+        years = {month_start.year, datetime.fromtimestamp(now, BRT).year}
+        if history:
+            years.update(int(order['requestDate'][:4]) for order in json.loads(history['orders_json']))
+        return {
+            'month': month, 'years': sorted(years, reverse=True), 'rows': json.loads(snapshot['rows_json']),
+            'stale': bool(snapshot['stale']), 'checkedAt': datetime.fromtimestamp(snapshot['checked'], timezone.utc).isoformat(),
+        }
+
     def reconcile_history(self, db, orders):
         confirmed = {order['orderCode']: order for order in orders
                      if order.get('orderCode') and order.get('paymentMethod') == PAYMENT_METHOD
@@ -302,6 +342,8 @@ def handle_portal(identity, body):
             value = service.confirm(owner, body.get('id'))
         elif action == 'trancid_recharge_history':
             value = service.history(body.get('page', 1), refresh=body.get('refresh') is True, owner=owner)
+        elif action == 'trancid_recharge_loads':
+            value = service.confirmed_loads(body.get('month'), refresh=body.get('refresh') is True)
         elif action == 'trancid_recharge_details':
             value = service.order_details(body.get('orderCode'))
         elif action == 'trancid_recharge_boleto':
@@ -318,6 +360,8 @@ def handle_portal(identity, body):
     except GatewayError as error:
         return error.status, {'error': str(error)}
     except PortalError as error:
+        if body.get('action') == 'trancid_recharge_loads' and isinstance(error, PortalBusy):
+            return 409, {'code': 'TRANCID_PORTAL_BUSY', 'error': str(error)}
         if body.get('action') == 'trancid_recharge_confirm':
             return 409, {'code': 'TRANCID_NOT_SUBMITTED', 'error': str(error)}
         return 502, {'error': str(error)}
