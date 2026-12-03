@@ -60,13 +60,17 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     card.append(make('dt','',label),value);metrics.append(card);metricValues.set(name,value);
   }
   const note=make('p','ccr-note','Ao selecionar o ID da linha de EMPREITEIRO (NÚMERO CONTRATO), será apresentado o detalhamento. IDCONTRATO é o ID do documento.');
+  const pendingSummary=make('div','ccr-pending-summary');pendingSummary.hidden=true;
+  pendingSummary.setAttribute('aria-live','polite');pendingSummary.setAttribute('data-report-screen-only','');
+  const showPending=make('button','ccr-pending-jump');showPending.type='button';showPending.dataset.action='show-contractor-pending';
+  pendingSummary.append(showPending);
   const warnings=make('div','ccr-warnings');warnings.hidden=true;warnings.setAttribute('role','status');
   const main=tableShell('ccr-main-table','Controle de empreiteiros',COLUMNS,WIDTHS),mainScroll=make('div','ccr-table-scroll');
   mainScroll.tabIndex=0;mainScroll.setAttribute('role','region');mainScroll.setAttribute('aria-label','13 colunas do controle de empreiteiros');mainScroll.append(main.table);
   const pager=make('nav','ccr-pager');pager.setAttribute('aria-label','Páginas do relatório');
   const previous=button('ccr-previous','Página anterior','Anterior'),next=button('ccr-next','Próxima página','Próxima'),pageLabel=make('span','ccr-page-label');pager.append(previous,pageLabel,next);
   const detail=make('section','ccr-detail');detail.hidden=true;detail.setAttribute('aria-label','Detalhamento do contrato selecionado');
-  content.append(brand,title,metrics,note,warnings,mainScroll,pager,detail);report.append(filters,notice,content);panel.append(orientation,report,dismiss);root.append(panel);doc.body.append(root);
+  content.append(brand,title,metrics,pendingSummary,note,warnings,mainScroll,pager,detail);report.append(filters,notice,content);panel.append(orientation,report,dismiss);root.append(panel);doc.body.append(root);
   let snapshot=null,page=1,pickers=null,destroyed=false,overviewController=null,detailController=null,reloadPositions=null;
   let overviewRevision=0,detailRevision=0,stateRevision=0,detailState='idle',detailId='',detailSnapshot=null,detailPromise=null,printRestore=null;
   let returnFocus=null,oldOverflow='',app=null,oldInert=false;
@@ -75,7 +79,19 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   addReportCloseControl({root, toolbar:filters, onClose:close, button:dismiss});
   const selected=()=>Object.fromEntries([...controls].map(([name,node])=>[name,node.value]));
   const result=()=>contractorReport(snapshot?.rows || [],selected());
-  const eligibleId=()=>{const id=controls.get('id').value;return snapshot && id && result().rows.some(row=>String(row.id)===id) ? id : '';};
+  function eligibleId() {
+    if (!snapshot) return '';
+    const visible = result().rows;
+    const chosen = controls.get('id').value;
+    if (chosen) return visible.some(row => String(row.id) === chosen) ? chosen : '';
+    return visible.length === 1 ? String(visible[0].id) : '';
+  }
+  showPending.addEventListener('click',()=>{
+    const section=detail.querySelector('.ccr-pending-payments');
+    if (!section) return;
+    section.scrollIntoView?.({block:'start'});
+    section.querySelector('h2').focus({preventScroll:true});
+  });
   function tableShell(className,label,columns,widths) {
     const table=make('table',`ccr-table ${className}`),cols=make('colgroup'),head=make('thead'),labels=make('tr'),body=make('tbody');table.setAttribute('aria-label',label);
     for (const [index,[,label]] of columns.entries()) {
@@ -102,7 +118,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function cancelOverview() {overviewController?.abort();overviewController=null;overviewRevision++;}
   function cancelDetails() {detailController?.abort();detailController=null;detailRevision++;detailPromise=null;}
   function clearDetails() {
-    cancelDetails();detailState='idle';detailId='';detailSnapshot=null;focusBeforeClear(detail);detail.replaceChildren();detail.hidden=true;updateBusy();
+    cancelDetails();detailState='idle';detailId='';detailSnapshot=null;focusBeforeClear(detail);detail.replaceChildren();detail.hidden=true;
+    focusBeforeClear(pendingSummary);pendingSummary.hidden=true;showPending.textContent='';updateBusy();
   }
   function renderMain(all=false) {
     replaceBody(main.body);const view=snapshot?result():null;
@@ -259,7 +276,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       cell.replaceChildren(actions);
       table.body.append(tr);
     }
-    section.append(make('h2', 'ccr-detail-title', title), table.table, editor, status);
+    const heading=make('h2','ccr-detail-title',title);heading.tabIndex=-1;
+    section.append(heading, table.table, editor, status);
     return section;
   }
   function renderDetails() {
@@ -276,7 +294,13 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       [['id','ID LANÇAMENTO'],['date','DATA'],['supplier','FORNECEDOR'],['contract','CONTRATO'],['total','VALOR TOTAL'],['paymentStatus','STATUS']],
       linked(detailSnapshot.launches),row=>[[row.id],[formatReportDate(row.date)],[row.supplier],[row.contract],[formatReportMoney(row.total)],[row.paymentStatus,row.paymentTone??statusTone(row.paymentStatus,true)]],
       'Nenhum lançamento vinculado ao contrato.'));
-    if (detailSnapshot.pendingPayments?.length) detail.append(renderPendingPayments(detailSnapshot.pendingPayments));
+    const pending = detailSnapshot.pendingPayments;
+    if (pending?.length) {
+      detail.append(renderPendingPayments(pending));
+      const label=pending.length===1?'pagamento pendente':'pagamentos pendentes';
+      showPending.textContent=`Ver ${pending.length} ${label} de vinculação`;
+      pendingSummary.hidden=false;
+    }
     detail.append(renderDetailTable('ccr-measurements',`MEDIÇÕES VINCULADAS AO CONTRATO ID ${detailId}`,
       [['id','ID MEDIÇÃO'],['supplier','FORNECEDOR'],['contract','Nº CONTRATO'],['status','STATUS']],
       linked(detailSnapshot.measurements),row=>[[row.id],[row.supplier],[row.contract],[row.status,row.statusTone??statusTone(row.status)]],'Nenhuma medição vinculada ao contrato.'));

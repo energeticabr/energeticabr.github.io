@@ -27,6 +27,8 @@
 .ccr-metric--activeGlobalValue { border-color:#548235; }
 .ccr-metric--activeGlobalValue dd { font-size:clamp(14px,calc(1.8 * var(--report-vw, 1vw)),22px); }
 .ccr-note { box-sizing:border-box; width:100%; margin:10px 0; padding:8px; background:#fdf2f8; color:#831843; border:1px solid #f9a8d4; border-left:4px solid #be185d; text-align:center; font-weight:600; overflow-wrap:anywhere; }
+.ccr-pending-summary { margin:10px 0; text-align:center; }
+.ccr-pending-jump { min-height:44px; max-width:100%; padding:6px 12px; border:1px solid #a5142a; border-radius:6px; background:#a5142a; color:white; font:inherit; font-weight:700; cursor:pointer; }
 .ccr-warnings { margin:8px 0; padding:5px 8px; color:#9c0006; background:#fff2cc; border:1px solid #d6b656; overflow-wrap:anywhere; }
 .ccr-warnings p { margin:3px 0; }
 .ccr-table-scroll { width:100%; overflow:auto; overscroll-behavior:contain; }

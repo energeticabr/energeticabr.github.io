@@ -34,6 +34,35 @@ const cell=(root,id,name)=>root.querySelector(`.ccr-main-table [data-row-id="${i
 const metric=(root,name)=>root.querySelector(`[data-metric="${name}"]`).textContent;
 
 const unlinked = {id:'72',supplier:'Ana',product:'Fôrmas',total:55.25,paidDate:'2026-10-03'};
+test('abre o único contrato visível e oferece o atalho para os pagamentos pendentes no resumo', async t=>{
+  const requests=[];
+  const israel=row(237,{branch:'004 - EDIFÍCIO XAVANTE',supplier:'ISRAEL ESCORAMENTO E ARMAÇÕES'});
+  const payments=Array.from({length:23},(_,index)=>({...unlinked,id:String(3286+index),supplier:israel.supplier}));
+  const {view,root,doc,dom}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[israel,row(60,{status:'INATIVO'})]}),
+    loadDetails:async(id,{contract})=>{
+      requests.push([id,contract.supplier]);
+      return {...details(id),pendingPayments:payments};
+    },
+  });
+  let destination;
+  dom.window.HTMLElement.prototype.scrollIntoView=function(){destination=this;};
+  await view.open();await tick();
+  assert.deepEqual(requests,[['237',israel.supplier]]);
+  assert.equal(root.querySelector('[name=id]').value,'');
+  const pending=root.querySelector('.ccr-pending-payments');
+  const jump=root.querySelector('[data-action=show-contractor-pending]');
+  assert.match(jump.textContent,/23 pagamentos pendentes/);
+  assert.ok(jump.compareDocumentPosition(root.querySelector('.ccr-main-table'))&4);
+  assert.equal(pending.querySelectorAll('tbody tr').length,23);
+  jump.click();
+  assert.equal(destination,pending);
+  assert.equal(doc.activeElement,pending.querySelector('h2'));
+  change(root,'status','');await tick();
+  assert.equal(root.querySelector('.ccr-detail').hidden,true);
+  assert.ok(jump.parentElement.hidden);
+});
+
 test('mostra pagamentos pendentes antes das medições e remove só após descartar',async t=>{
   let discarded=false;const calls=[];
   const {view,root}=setup(t,{
@@ -48,6 +77,7 @@ test('mostra pagamentos pendentes antes das medições e remove só após descar
   pending.querySelector('[data-action=discard-contractor-payment]').click();await tick();
   assert.deepEqual(calls,[['1','72']]);
   assert.equal(root.querySelector('.ccr-pending-payments'),null);
+  assert.ok(root.querySelector('[data-action=show-contractor-pending]').parentElement.hidden);
 });
 
 test('abre a criação com os dados do pagamento e envia as linhas confirmadas', async t=>{
