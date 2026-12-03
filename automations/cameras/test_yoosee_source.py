@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
-from yoosee_source import Hub, load_credentials, parse_request, remember_video, sdk_input
+from yoosee_source import Hub, load_credentials, load_yoosee_catalog, parse_request, remember_video, sdk_input
 
 
 def make_hub(device):
@@ -96,6 +96,38 @@ class YooseeReconnectTest(unittest.IsolatedAsyncioTestCase):
 
 
 class YooseeSourceTest(unittest.TestCase):
+
+    def test_catalog_reads_all_pages_and_returns_only_import_metadata(self):
+        pages = [
+            {"data": {"hasMore": True, "lastDeviceId": 123,
+                      "deviceList": [{"devId": 123, "remarkName": " Entrada ",
+                                      "bindTime": 1795683600000, "gwell": {"secretKey": object.__name__}}]}},
+            {"data": {"deviceList": [{"devId": "9007199254740999", "devName": "Fundos"}]}},
+        ]
+        replies = []
+        for page in pages:
+            reply = Mock()
+            reply.__enter__ = Mock(return_value=reply)
+            reply.__exit__ = Mock(return_value=False)
+            reply.read.return_value = json.dumps(page).encode()
+            replies.append(reply)
+        build_request = Mock(return_value=({}, b"{}"))
+        modules = {
+            "yoosee_cloud.gwell.account": SimpleNamespace(
+                DEVICE_LIST_URL="https://camera.example.test/list", build_device_list_request=build_request,
+                phone_uuid=lambda seed: seed,
+            ),
+            "yoosee_cloud.login": SimpleNamespace(load_app_keys=lambda: object(), unique_seed=lambda account: account),
+        }
+        with (patch.dict("sys.modules", modules),
+              patch("yoosee_source.urllib.request.urlopen", side_effect=replies)):
+            cameras = load_yoosee_catalog(object(), "camera@example.test")
+        self.assertEqual([call.kwargs["last_device_id"] for call in build_request.call_args_list], [0, 123])
+        self.assertEqual(cameras, [
+            {"deviceId": "123", "label": "Entrada", "addedAt": "2026-11-26T09:00:00Z"},
+            {"deviceId": "9007199254740999", "label": "Fundos", "addedAt": None},
+        ])
+
     def test_status_snapshot_uses_existing_video_activity_and_preserves_last_online_time(self):
         device = 7312456789
         hub = make_hub(device)

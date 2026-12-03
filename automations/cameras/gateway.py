@@ -437,7 +437,8 @@ class Gateway:
         cameras = {}
         for channel_id, entry in entries.items():
             field, identifier = camera_device_key(channel_id, entry)
-            if field == "deviceId" and identifier.isascii() and identifier.isdigit():
+            if (field == "deviceId" and camera_app(entry) == "yoosee"
+                    and identifier.isascii() and identifier.isdigit()):
                 cameras.setdefault(identifier.lstrip("0"), channel_id)
         return cameras
 
@@ -480,8 +481,11 @@ class Gateway:
                     return {"cameraId": registration["id"]}
             for channel_id, entry in self.static_entries.items():
                 kind, device = camera_device_key(channel_id, entry)
-                if kind == "deviceId" and device.isascii() and device.isdigit():
-                    device = device.lstrip("0")
+                if kind == field == "deviceId":
+                    if camera_app(entry) != "yoosee":
+                        continue
+                    if device.isascii() and device.isdigit():
+                        device = device.lstrip("0")
                 if kind == field and device.casefold() == identifier:
                     if from_catalog:
                         return {"cameraId": channel_id}

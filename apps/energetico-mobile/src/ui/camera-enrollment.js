@@ -97,7 +97,7 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
     catalogRequest?.abort();
     const request = new AbortController();
     catalogRequest = request;
-    const listSignal = AbortSignal.any([signal, request.signal]);
+    const listSignal = request.signal;
     retry.hidden = true;
     listStatus.textContent = 'Carregando câmeras do Yoosee…';
     try {
