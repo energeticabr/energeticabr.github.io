@@ -1,3 +1,7 @@
+export function taxGuideStatus(row) {
+  return String(row?.fields?.STATUS ?? '').trim().toUpperCase();
+}
+
 export const TAX_GUIDES_GALLERY_MODEL = Object.freeze({
   title: 'GALERIA INSS E FGTS', listName: 'GUIASINSSFGTS', aliases: ['GUIASINSSFGTS'],
   nativeCard: true, showAttachments: true, allowCreate: false, recordActions: ['edit'],

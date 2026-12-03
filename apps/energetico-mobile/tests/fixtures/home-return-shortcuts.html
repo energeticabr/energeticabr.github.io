@@ -33,10 +33,15 @@ const report = createPaymentLedgerView({ document, data: { async loadPaymentsSna
     description: 'Dado fictício', order: '1', disbursement: 'SIM', account: 'Conta de teste', unit: 45, quantity: 1, freight: 0, total: 45 }] };
 } } });
 view.on('open-payment-ledger', () => { opened.push('payments'); opening = report.open(); });
-const baseTaxReport=createTaxGuidesReportView({document,data:{async loadSnapshot(){reads.push('taxGuides');return {rows:[
-  {id:'7',hasAttachments:false,fields:{TIPO:'INSS',STATUS:'PENDENTE',FILIAL:'004 - EDIFÍCIO XAVANTE',COMPETENCIA:'2026-10-20',VENCIMENTO:'2026-11-20',VALOR:null}},
-  {id:'8',hasAttachments:false,fields:{TIPO:'FGTS',STATUS:'PENDENTE',FILIAL:'004 - EDIFÍCIO XAVANTE',COMPETENCIA:'2026-10-20',VENCIMENTO:'2026-11-20',VALOR:1407.4}},
-]};}}});
+const baseTaxReport=createTaxGuidesReportView({document,data:{async loadSnapshot(){
+  reads.push('taxGuides');
+  const rows=[
+    {id:'7',hasAttachments:false,fields:{TIPO:'INSS',STATUS:'PENDENTE',FILIAL:'004 - EDIFÍCIO XAVANTE',COMPETENCIA:'2026-10-20',VENCIMENTO:'2026-11-20',VALOR:null}},
+    {id:'8',hasAttachments:false,fields:{TIPO:'FGTS',STATUS:'PENDENTE',FILIAL:'004 - EDIFÍCIO XAVANTE',COMPETENCIA:'2026-10-20',VENCIMENTO:'2026-11-20',VALOR:1407.4}},
+  ];
+  view.render({ ...state, taxGuidesMenuAlert: rows.some(row => row.fields.STATUS === 'PENDENTE') });
+  return { rows };
+}}});
 const taxReport=decorateReportPrint(baseTaxReport,{action:'open-tax-guides-report'});
 view.on('open-tax-guides-report',()=>{opened.push('taxGuides');opening=taxReport.open();});
 view.on('select-reply', event => selected.push(event.replyId));
@@ -48,7 +53,7 @@ view.render(state);
 await Promise.all([...document.images].map(image => image.decode().catch(() => {})));
 
 let reportReady = false;
-let taxReportReady=false,taxClosedBack=false,taxReportFits=false;
+let taxReportReady=false,taxClosedBack=false,taxReportFits=false,taxMascotAlert;
 if (new URLSearchParams(location.search).has('probe')) {
   root.querySelector('[data-action="open-payment-ledger"] img')?.click();
   await opening;
@@ -59,8 +64,15 @@ if (new URLSearchParams(location.search).has('probe')) {
   taxReportReady=!taxReport.element.hidden&&taxReport.element.querySelectorAll('tbody tr').length===2&&taxReport.element.textContent.includes('20/10/2026')&&taxReport.element.textContent.includes('20/11/2026')&&[...taxReport.element.querySelectorAll('tbody tr')].every(node=>node.textContent.includes('PENDENTE'));
   taxReportFits=document.documentElement.scrollWidth<=innerWidth+1&&taxReport.element.querySelector('.tgr-panel').scrollWidth<=taxReport.element.querySelector('.tgr-panel').clientWidth+1&&taxReport.element.querySelector('.tgr-scroll').scrollWidth<=taxReport.element.querySelector('.tgr-scroll').clientWidth+1;
   taxReport.element.querySelector('.report-close-control').click();
-  taxClosedBack=taxReport.element.hidden&&!root.hasAttribute('inert')&&document.activeElement===taxTrigger;
+  const updatedTaxTrigger=root.querySelector('[data-action="open-tax-guides-report"]');
+  taxClosedBack=taxReport.element.hidden&&!root.hasAttribute('inert')&&document.activeElement===updatedTaxTrigger;
+  taxMascotAlert={
+    label:updatedTaxTrigger.getAttribute('aria-label'),
+    filter:getComputedStyle(updatedTaxTrigger.querySelector('img')).filter,
+    payslipFilter:getComputedStyle(root.querySelector('.chat-main-holerite-shortcut img')).filter,
+  };
   view.render(state);
+  taxMascotAlert.clearFilter=getComputedStyle(root.querySelector('.chat-main-tax-guides-shortcut img')).filter;
   await Promise.all([...document.images].map(image => image.decode().catch(() => {})));
 }
 const buttons = [...root.querySelectorAll('.chat-message--assistant button[data-action^="open-"]')];
@@ -83,7 +95,7 @@ const reportLabels = ['open-tax-guides-report', 'open-rhid-mascot-report', 'open
   };
 });
 document.documentElement.dataset.layout = JSON.stringify({
-  submenuIcons, reportReady, taxReportReady, taxClosedBack, taxReportFits, opened, reads, selected,
+  submenuIcons, reportReady, taxReportReady, taxClosedBack, taxReportFits, taxMascotAlert, opened, reads, selected,
   taxRhid:[...root.querySelectorAll('[data-action="open-tax-guides-report"],[data-action="open-rhid-mascot-report"]')].map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom};}),
   taxCommercialOverlap:[...root.querySelectorAll('.chat-main-commercial-shortcuts > button,.chat-main-provisions-shortcut')].some(node=>{const a=node.getBoundingClientRect(),b=root.querySelector('[data-action="open-tax-guides-report"]').getBoundingClientRect();return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;}),
   count: buttons.length, actions: buttons.map(button => button.dataset.action),

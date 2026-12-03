@@ -151,7 +151,7 @@ function makeView() {
 // The native preview accepts local blobs, legacy promises and cancellable loaders.
 const previewSource = async source => typeof source === 'function' ? source({}) : source;
 
-function makeHarness({ account = { homeAccountId: "a1", name: "Bernardo" }, historyMode, mediaLoadTimeoutMs, rhidReportTimeoutMs, authTimeoutMs, authSignInTimeoutMs, signPdfAttachment, launchGalleryFactory, ordersGalleryFactory, ordersGalleryDataFactory, tasksGalleryFactory, tasksGalleryDataFactory, contractorReportsFactory, paymentLedgerFactory, paymentLedgerDataFactory, cargosFactory, cargosDataFactory, paymentProgrammingGalleryFactory, paymentProgrammingGalleryDataFactory, recurringExpensesGalleryFactory, recurringExpensesGalleryDataFactory, registrationGalleryFactory, registrationGalleryDataFactory, pendingProvisionAttachmentsDataFactory, pendingConstructionDiaryDataFactory, recentDiaryActivitiesDataFactory, hrPayrollGalleryFactory, hrPayrollGalleryDataFactory, payrollSheetCreateFactory, supplierPayrollFactory, supplierPayrollDataFactory, mealVoucherFactory, mealVoucherDataFactory, databaseFilterDebounceMs, view: suppliedView } = {}) {
+function makeHarness({ account = { homeAccountId: "a1", name: "Bernardo" }, historyMode, mediaLoadTimeoutMs, rhidReportTimeoutMs, authTimeoutMs, authSignInTimeoutMs, signPdfAttachment, launchGalleryFactory, ordersGalleryFactory, ordersGalleryDataFactory, tasksGalleryFactory, tasksGalleryDataFactory, contractorReportsFactory, paymentLedgerFactory, paymentLedgerDataFactory, cargosFactory, cargosDataFactory, paymentProgrammingGalleryFactory, paymentProgrammingGalleryDataFactory, recurringExpensesGalleryFactory, recurringExpensesGalleryDataFactory, registrationGalleryFactory, registrationGalleryDataFactory, pendingProvisionAttachmentsDataFactory, pendingConstructionDiaryDataFactory, recentDiaryActivitiesDataFactory, hrPayrollGalleryFactory, hrPayrollGalleryDataFactory, payrollSheetCreateFactory, supplierPayrollFactory, supplierPayrollDataFactory, mealVoucherFactory, mealVoucherDataFactory, databaseFilterDebounceMs, enableTaxGuidesMenuAlert, view: suppliedView } = {}) {
   let next = 0;
   const store = createConversationStore({ randomUUID: () => `id-${++next}`, historyMode });
   const view = suppliedView || makeView();
@@ -198,7 +198,7 @@ function makeHarness({ account = { homeAccountId: "a1", name: "Bernardo" }, hist
   const provisionDataFactory = pendingProvisionAttachmentsDataFactory || (async () => ({
     loadUpcomingPayments: async () => [], listAttachments: async () => [], downloadAttachment: async () => new Blob(),
   }));
-  const controller = createAppController({ store, view, client, auth, native, diaryFieldVisitDataFactory: async () => ({ load: async () => [] }), mediaLoadTimeoutMs, rhidReportTimeoutMs, authTimeoutMs, authSignInTimeoutMs, signPdfAttachment, launchGalleryFactory, ordersGalleryFactory, ordersGalleryDataFactory, tasksGalleryFactory, tasksGalleryDataFactory, contractorReportsFactory, paymentLedgerFactory, paymentLedgerDataFactory, cargosFactory, cargosDataFactory, paymentProgrammingGalleryFactory, paymentProgrammingGalleryDataFactory, recurringExpensesGalleryFactory, recurringExpensesGalleryDataFactory, registrationGalleryFactory, registrationGalleryDataFactory, pendingProvisionAttachmentsDataFactory: provisionDataFactory, pendingConstructionDiaryDataFactory, recentDiaryActivitiesDataFactory, hrPayrollGalleryFactory, hrPayrollGalleryDataFactory, payrollSheetCreateFactory, supplierPayrollFactory, supplierPayrollDataFactory, mealVoucherFactory, mealVoucherDataFactory, databaseFilterDebounceMs });
+  const controller = createAppController({ store, view, client, auth, native, enableTaxGuidesMenuAlert, diaryFieldVisitDataFactory: async () => ({ load: async () => [] }), mediaLoadTimeoutMs, rhidReportTimeoutMs, authTimeoutMs, authSignInTimeoutMs, signPdfAttachment, launchGalleryFactory, ordersGalleryFactory, ordersGalleryDataFactory, tasksGalleryFactory, tasksGalleryDataFactory, contractorReportsFactory, paymentLedgerFactory, paymentLedgerDataFactory, cargosFactory, cargosDataFactory, paymentProgrammingGalleryFactory, paymentProgrammingGalleryDataFactory, recurringExpensesGalleryFactory, recurringExpensesGalleryDataFactory, registrationGalleryFactory, registrationGalleryDataFactory, pendingProvisionAttachmentsDataFactory: provisionDataFactory, pendingConstructionDiaryDataFactory, recentDiaryActivitiesDataFactory, hrPayrollGalleryFactory, hrPayrollGalleryDataFactory, payrollSheetCreateFactory, supplierPayrollFactory, supplierPayrollDataFactory, mealVoucherFactory, mealVoucherDataFactory, databaseFilterDebounceMs });
   return { store, view, client, auth, native, controller, chatCalls, discarded, exported };
 }
 
@@ -1091,6 +1091,106 @@ test('INSS home report uses the tax guides source and keeps the conversation int
   }
   const cancelled=new AbortController();cancelled.abort();
   await assert.rejects(()=>created[0].pickAttachments('camera',{signal:cancelled.signal}),{name:'AbortError'});
+});
+
+test('INSS mascot follows all guide statuses and rejects stale background results', async t => {
+  const pending = { fields: { TIPO: 'FGTS', STATUS: ' pendente ' } };
+  const submitted = { fields: { TIPO: 'INSS', STATUS: 'SUBMETIDO' } };
+  let resume, heldRead, fail = false, hold = false, reportSource, failAfterSave = false;
+  let rows = [submitted, pending];
+  const h = makeHarness({
+    enableTaxGuidesMenuAlert: true,
+    registrationGalleryDataFactory: async ({ kind }) => {
+      assert.equal(kind, 'taxGuides');
+      return {
+        async loadSnapshot({ signal } = {}) {
+          if (fail) throw new Error('Offline');
+          if (hold) {
+            hold = false;
+            return new Promise(resolve => { heldRead = { signal, resolve }; });
+          }
+          return { rows };
+        },
+        async saveEditor() {
+          rows = [submitted];
+          if (failAfterSave) throw new Error('Falha no anexo');
+        },
+      };
+    },
+    registrationGalleryFactory: async ({ data, presentation }) => ({
+      async open() {
+        if (presentation === 'report') reportSource = data;
+        await data.loadSnapshot({ signal: new AbortController().signal });
+      },
+      close() {},
+      destroy() {},
+    }),
+  });
+  h.native.onResume = async handler => { resume = handler; return () => {}; };
+  t.after(() => h.controller.stop());
+  const alert = () => h.view.renders.at(-1).taxGuidesMenuAlert;
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  await h.controller.start();
+  await tick();
+  assert.equal(alert(), true);
+
+  fail = true;
+  await resume();
+  await tick();
+  assert.equal(alert(), true, 'consulta com erro preserva o estado confirmado');
+
+  fail = false;
+  hold = true;
+  await resume();
+  await tick();
+  rows = [submitted];
+  assert.equal(await h.view.emit('open-tax-guides-report'), true);
+  assert.equal(heldRead.signal.aborted, true);
+  assert.equal(alert(), false, 'a última pendência deixou de existir');
+  heldRead.resolve({ rows: [pending] });
+  await tick();
+  assert.equal(alert(), false, 'a consulta anterior não repõe a cor de alerta');
+
+  const pendingInss = { fields: { TIPO: 'INSS', STATUS: 'PENDENTE' } };
+  rows = [pendingInss];
+  await resume();
+  await tick();
+  assert.equal(alert(), true);
+
+  hold = true;
+  const reportRead = reportSource.loadSnapshot();
+  rows = [submitted];
+  await resume();
+  await tick();
+  assert.equal(alert(), false);
+  heldRead.resolve({ rows: [pendingInss] });
+  await reportRead;
+  assert.equal(alert(), false, 'relatório antigo não sobrepõe a nova consulta do menu');
+
+  rows = [pendingInss];
+  await h.view.emit('select-reply', { replyId: 'action_hr_tax_guides_gallery' });
+  assert.equal(alert(), true, 'a galeria de RH também atualiza o mascote');
+
+  await reportSource.saveEditor({}, { STATUS: 'SUBMETIDO' });
+  await tick();
+  assert.equal(alert(), false, 'o salvamento atualiza o mascote mesmo sem reler o relatório');
+
+  rows = [pendingInss];
+  await resume();
+  await tick();
+  assert.equal(alert(), true);
+  rows = [submitted];
+  await h.view.emit('select-reply', { replyId: 'action_hr_tax_guides_gallery' });
+  assert.equal(alert(), false, 'a galeria de RH também atualiza o mascote');
+
+  rows = [pendingInss];
+  await resume();
+  await tick();
+  assert.equal(alert(), true);
+  failAfterSave = true;
+  await assert.rejects(reportSource.saveEditor({}, { STATUS: 'SUBMETIDO' }), /Falha no anexo/);
+  await tick();
+  assert.equal(alert(), false, 'a releitura confirma a situação mesmo se o anexo falhar após a gravação');
 });
 
 test("descritivo provisão abre localmente e reutiliza a galeria sem enviar comandos para a VM", async t => {

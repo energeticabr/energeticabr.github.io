@@ -44,6 +44,7 @@ import { reportOrientation } from './native/report-orientation.js';
 import { createReportSessionCache } from "./report-session-cache.js";
 import { observeReportMutations, observeReportMutationFactory } from "./report-mutations.js";
 import { subscribeDataMutations } from "../../../portal/data/data-mutations.js";
+import { taxGuideStatus } from "./chat/tax-guides-gallery-model.js";
 import { SHAREPOINT_SITES } from "../../../portal/config.js";
 import { createNfeProposalAttachmentStore } from './chat/nfe-proposal-attachment-store.js';
 import { decorateReportPrint, openFilteredReportPdf, preserveReportPdfReturn } from "./ui/report-print.js";
@@ -1110,6 +1111,7 @@ export function createAppController({
   enableDdaReminders = false,
   enableDdaMenuAlert = false,
   enableSicoobMenuAlert = false,
+  enableTaxGuidesMenuAlert = false,
   trancidReportFactory = defaultTrancidReportFactory,
   trancidReportDataFactory = defaultTrancidReportDataFactory,
   trancidReportBuilder = defaultTrancidReportBuilder,
@@ -1726,6 +1728,67 @@ export function createAppController({
         if (sicoobMenuRequest === request) sicoobMenuRequest = null;
       }
     })();
+  }
+  let taxGuidesMenuAlert = false;
+  let taxGuidesMenuRequest = null;
+  let taxGuidesReadVersion = 0;
+  let taxGuidesSnapshotVersion = 0;
+  function cancelTaxGuidesMenuRead() {
+    taxGuidesMenuRequest?.controller.abort();
+    taxGuidesMenuRequest = null;
+  }
+  function resetTaxGuidesMenuAlert() {
+    cancelTaxGuidesMenuRead();
+    taxGuidesMenuAlert = false;
+  }
+  function updateTaxGuidesMenuAlert(snapshot, version) {
+    if (version < taxGuidesSnapshotVersion || !Array.isArray(snapshot?.rows)
+      || snapshot.complete === false || snapshot.hasMore === true) return;
+    taxGuidesSnapshotVersion = version;
+    if (taxGuidesMenuRequest?.version < version) cancelTaxGuidesMenuRead();
+    const pending = snapshot.rows.some(row => taxGuideStatus(row) === 'PENDENTE');
+    if (taxGuidesMenuAlert === pending) return;
+    taxGuidesMenuAlert = pending;
+    render();
+  }
+  async function refreshTaxGuidesMenuAlert() {
+    if (!enableTaxGuidesMenuAlert || !account || stopped || sessionStatus !== 'authenticated' || taxGuidesMenuRequest) return;
+    const owner = account, revision = sessionRevision;
+    const controller = new AbortController();
+    const request = taxGuidesMenuRequest = { controller, version: ++taxGuidesReadVersion };
+    const { signal } = controller;
+    function assertSession() {
+      signal.throwIfAborted();
+      if (stopped || account !== owner || sessionRevision !== revision) {
+        throw new DOMException('Consulta de guias cancelada.', 'AbortError');
+      }
+    }
+    const timeout = setTimeout(() => {
+      if (taxGuidesMenuRequest === request) cancelTaxGuidesMenuRead();
+    }, 25_000);
+    timeout.unref?.();
+    try {
+      const data = await registrationGalleryDataFactory({
+        kind: 'taxGuides',
+        assertSession,
+        accountKey: owner.homeAccountId || owner.localAccountId || owner.idTokenClaims?.oid || '',
+        userEmail: owner.username || owner.email || '',
+        async tokenProvider(scopes, { forceRefresh = false } = {}) {
+          assertSession();
+          const token = await auth.getToken(scopes, forceRefresh ? { forceRefresh: true } : undefined);
+          assertSession();
+          return token;
+        },
+      });
+      assertSession();
+      const snapshot = await data.loadSnapshot({ refresh: true, signal });
+      assertSession();
+      updateTaxGuidesMenuAlert(snapshot, request.version);
+    } catch { /* A failed read keeps the last confirmed alert. */ }
+    finally {
+      clearTimeout(timeout);
+      if (taxGuidesMenuRequest === request) taxGuidesMenuRequest = null;
+    }
   }
   const ddaPaymentLaunches = new Map();
   let ddaPaymentLaunchAbort = null;
@@ -2582,6 +2645,7 @@ export function createAppController({
     if (attachmentReminderDetails()) scheduleAttachmentReminder();
     else cancelAttachmentReminder();
     if (initialConversationRevision === sessionRevision) return true;
+    void refreshTaxGuidesMenuAlert();
     if (!cameraStatusNotifications.resume()) startCameraStatusNotificationsIfEnabled();
     void refreshSwileReminder();
     resumeDdaSync();
@@ -5617,6 +5681,7 @@ export function createAppController({
       ...state,
       ddaMenuAlert: renderedDdaMenuAlert,
       sicoobMenuAlert,
+      taxGuidesMenuAlert,
       swileReminder: swileReminder?.visible === true,
       rhidMascot: rhidMascot ? { ...rhidMascot } : null,
       diaryAttachmentProgress,
@@ -5761,10 +5826,11 @@ export function createAppController({
       autoDiscardExit: true, requireMenuResult: true, preserveHomeAttachments: true,
       ...(hasUnsubmittedAttachments ? { homeAttachmentIds: pendingHomeExit.attachmentIds, expectedContextId: pendingHomeExit.contextId } : {}),
     });
-    if (enableDdaMenuAlert || enableSicoobMenuAlert) void returning.then(sent => {
+    if (enableDdaMenuAlert || enableSicoobMenuAlert || enableTaxGuidesMenuAlert) void returning.then(sent => {
       if (sent && revision === sessionRevision) {
         refreshDdaMenuAlert();
         refreshSicoobMenuAlert();
+        void refreshTaxGuidesMenuAlert();
       }
     }).catch(() => {});
     return returning;
@@ -10464,7 +10530,31 @@ export function createAppController({
             assertSession();
           }
           const panel = await factory({
-            kind: sourceKind, data,
+            kind: sourceKind,
+            data: sourceKind === 'taxGuides' ? {
+              ...data,
+              async loadSnapshot(options) {
+                const version = ++taxGuidesReadVersion;
+                const snapshot = await data.loadSnapshot(options);
+                options?.signal?.throwIfAborted();
+                assertSession();
+                updateTaxGuidesMenuAlert(snapshot, version);
+                return snapshot;
+              },
+              ...(typeof data.saveEditor === 'function' ? {
+                async saveEditor(context, fields, options) {
+                  try {
+                    return await data.saveEditor(context, fields, options);
+                  } finally {
+                    // A status write may succeed before an attachment or the response fails.
+                    if (Object.hasOwn(fields ?? {}, 'STATUS') && account === galleryAccount && sessionRevision === galleryRevision) {
+                      cancelTaxGuidesMenuRead();
+                      void refreshTaxGuidesMenuAlert();
+                    }
+                  }
+                },
+              } : {}),
+            } : data,
             ...(isTaxGuidesReport ? { presentation: 'report',
               async pickAttachments(source, { signal } = {}) {
                 assertSession();signal?.throwIfAborted();
@@ -11711,6 +11801,7 @@ export function createAppController({
     disposeHrBenefitPanel();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
+    resetTaxGuidesMenuAlert();
     disposeDdaSyncSession();
     disposeSefazSyncSession();
     ddaAutoReminder.reset();
@@ -11840,6 +11931,7 @@ export function createAppController({
     if (appInForeground && !globalThis.document?.hidden) {
       startCameraStatusNotificationsIfEnabled();
       refreshDdaMenuAlert();
+      void refreshTaxGuidesMenuAlert();
       resumeDdaSync();
       resumeSefazSync();
     }
@@ -11899,6 +11991,7 @@ export function createAppController({
     disposeHrBenefitPanel();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
+    resetTaxGuidesMenuAlert();
     provisionSettlementParent.destroy();
     galleryCreationReturn = null;
     disposeDdaSyncSession();
@@ -13498,6 +13591,7 @@ export function createAppController({
     stopSwileReminder();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
+    resetTaxGuidesMenuAlert();
     provisionSettlementParent.destroy();
     galleryCreationReturn = null;
     disposeDdaSyncSession();
