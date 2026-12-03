@@ -14,13 +14,13 @@ const poll = (extra = {}) => ({ id: 'pending-day', role: 'assistant', type: 'pol
   question: 'QUAL PRESENÇA DESEJA VALIDAR?', options: [{ id: 'pending_attendance_record:2266',
     label: '2266 - HELISON ROSA LUIS', source_values: { DATA: day, FORNECEDOR: 'HELISON ROSA LUIS' } }], ...extra });
 
-async function harness(t, { rows = [row()], message = poll(), save } = {}) {
+async function harness(t, { rows = [row()], message = poll(), save, remove } = {}) {
   const dom = new JSDOM('<main id="app"></main>', { url: 'https://app.example.test/energetico/' });
   const root = dom.window.document.querySelector('#app');
   const view = createChatView(root);
   let sequence = 0;
   const store = createConversationStore({ randomUUID: () => `correction-${++sequence}` });
-  const saves = [], writes = [];
+  const saves = [], writes = [], deletions = [];
   const client = {
     sendText: async value => { writes.push(value); return { status: 'processed', messages: [] }; },
     getRhidAttendanceReport: async date => ({ date, rows }),
@@ -28,8 +28,12 @@ async function harness(t, { rows = [row()], message = poll(), save } = {}) {
       saves.push(payload);
       return save ? save(payload) : { time: payload.time, reason: payload.reason, actorName: 'Teste' };
     },
+    deleteRhidAttendanceAdjustment: async payload => {
+      deletions.push(payload);
+      return remove?.(payload);
+    },
   };
-  const account = { homeAccountId: 'correction-owner', name: 'Teste' };
+  const account = { homeAccountId: 'correction-owner', name: 'Teste', username: 'teste@example.test' };
   const controller = createAppController({ store, view, client,
     auth: { initialize: async () => account, getToken: async () => 'test-token', signOut: async () => {} },
     native: { importSharedItems: async () => [] },
@@ -40,12 +44,94 @@ async function harness(t, { rows = [row()], message = poll(), save } = {}) {
   store.ingestRemoteMessages([message], { activeFlow: { id: 'attendance_validation', title: 'VALIDAR PRESENÇAS' }, resetConversation: true });
   await tick(); await tick();
   writes.length = 0;
-  return { dom, root, view, store, client, saves, writes };
+  return { dom, root, view, store, client, saves, writes, deletions };
 }
 
 function correctionButton(h, slot) {
   return h.root.querySelector(`[data-action="attendance-rhid-adjust-open"][data-slot="${slot}"]`);
 }
+
+const ownBluePunch = { id: 47, time: '13:00', reason, actorEmail: 'TESTE@example.test' };
+const otherBluePunch = { id: 48, time: '17:00', reason, actorEmail: 'other@example.test' };
+const afternoonAdjustments = (adjustments = {}) => row({ BATIDAS_RHID: '06:55;11:58',
+  ADMIN_AJUSTES: { entry2: ownBluePunch, exit2: otherBluePunch, ...adjustments } });
+const deleteControl = h => h.root.querySelector('[data-action="rhid-attendance-adjust-delete"]');
+
+test('validation deletes only the selected own blue punch and preserves the pending presence', async t => {
+  let clock = Date.now();
+  t.mock.method(Date, 'now', () => clock);
+  const h = await harness(t, { rows: [afternoonAdjustments()],
+    remove: async ({ revisionId }) => ({ deleted: true, revisionId }) });
+  const checkbox = () => h.root.querySelector('[data-action="attendance-select-toggle"]');
+  checkbox().click();
+  assert.equal(correctionButton(h, 'entry1'), null);
+  assert.equal(correctionButton(h, 'exit2'), null, 'another author cannot open a deletion dialog');
+  const button = correctionButton(h, 'entry2');
+  assert.ok(button?.classList.contains('chat-attendance-rhid-punch--added'));
+  assert.equal(button.parentElement.closest('button'), null);
+  button.click();
+  const dialog = h.root.querySelector('[data-rhid-adjustment-dialog]');
+  assert.match(dialog.textContent, /Entrada 2.*HELISON ROSA LUIS/s);
+  assert.match(dialog.textContent, /13:00/);
+  assert.equal(dialog.querySelector('[data-action="rhid-attendance-adjust-save"]'), null);
+  dialog.querySelector('[data-action="rhid-attendance-adjust-cancel"]').click();
+  assert.deepEqual(h.deletions, []);
+  correctionButton(h, 'entry2').click();
+  deleteControl(h).click();
+  await tick(); await tick();
+  assert.deepEqual(h.deletions, [{ date: day, personKey: 'rhid:23', slot: 'entry2', revisionId: '47' }]);
+  assert.equal(h.root.querySelector('[data-rhid-adjustment-dialog]'), null);
+  assert.equal(correctionButton(h, 'entry2').textContent, 'E2- —');
+  assert.match(h.root.querySelector('[data-rhid-slot="exit2"]').textContent, /17:00/);
+  assert.equal(checkbox().checked, true);
+  assert.deepEqual(h.store.getState().messages.at(-1).options, poll().options);
+  assert.deepEqual([...h.writes, ...h.saves], []);
+
+  clock += 61_000;
+  h.store.setDraft('HELISON');
+  await tick(); await tick();
+  assert.equal(correctionButton(h, 'entry2').textContent, 'E2- —', 'a lagging read cannot restore the deleted revision');
+  h.client.getRhidAttendanceReport = async date => ({ date, rows: [afternoonAdjustments({
+    entry2: { ...ownBluePunch, id: 46, time: '12:55' },
+  })] });
+  clock += 61_000;
+  h.store.setDraft('');
+  await tick(); await tick();
+  assert.equal(correctionButton(h, 'entry2').textContent, 'E2- —', 'an older adjustment cannot reappear either');
+  h.client.getRhidAttendanceReport = async date => ({ date, rows: [afternoonAdjustments({
+    entry2: { ...ownBluePunch, id: 49, time: '13:05' },
+  })] });
+  clock += 61_000;
+  h.store.setDraft('HELISON');
+  await tick(); await tick();
+  assert.equal(correctionButton(h, 'entry2').textContent, 'E2- 13:05', 'a later revision must remain visible');
+});
+
+test('a changed revision cannot be deleted from an older validation dialog', async t => {
+  let clock = Date.now();
+  t.mock.method(Date, 'now', () => clock);
+  const h = await harness(t, { rows: [afternoonAdjustments()] });
+  correctionButton(h, 'entry2').click();
+  h.client.getRhidAttendanceReport = async date => ({ date, rows: [afternoonAdjustments({
+    entry2: { ...ownBluePunch, id: 49 },
+  })] });
+  clock += 61_000;
+  h.store.setDraft('HELISON');
+  await tick(); await tick();
+  deleteControl(h).click();
+  await tick();
+  assert.deepEqual(h.deletions, []);
+  assert.match(h.root.querySelector('[data-rhid-adjustment-dialog] [role="alert"]').textContent, /validar o ajuste/);
+});
+
+test('validation does not select orange corrections or blue punches with an unknown author', async t => {
+  const h = await harness(t, { rows: [row({ BATIDAS_RHID: '06:55;11:58;12:59',
+    ADMIN_AJUSTES: { entry2: ownBluePunch, exit2: { ...otherBluePunch, actorEmail: '' } } })] });
+  assert.ok(h.root.querySelector('[data-rhid-slot="entry2"].chat-attendance-rhid-punch--corrected'));
+  assert.ok(h.root.querySelector('[data-rhid-slot="exit2"].chat-attendance-rhid-punch--added'));
+  assert.equal(correctionButton(h, 'entry2'), null);
+  assert.equal(correctionButton(h, 'exit2'), null);
+});
 
 for (const original of ['13:34', '13:43']) {
   test(`anomalous existing S2 ${original} requires a typed reason and saves an orange audited correction`, async t => {

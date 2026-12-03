@@ -1,4 +1,5 @@
 import { buildRhidAttendanceTable, isRhidAttendanceDayFinalized, isValidRhidReportDate } from "./rhid-attendance-table.js";
+import { canDeleteRhidAdjustment } from "./rhid-adjustment-ownership.js";
 
 const RECORD_ID = /^(?:choice:registro_presenca_pendente:|pending_attendance_record:|(?:choice:sincronizar_atividade_fornecedor_presenca:)?supplier_sync_target:)(\d+)$/;
 const DATE_IN_LABEL = /\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{4})\b/g;
@@ -106,6 +107,18 @@ export function attendanceEditablePunchContext(option, poll, slot) {
     || !field.rhid || field.effective !== field.rhid) return null;
   return { ...context, personKey: correction.personKey, personName: correction.name,
     slots: correction.slots, originalTime: field.rhid };
+}
+
+export function attendanceDeletablePunchContext(option, poll, slot, account) {
+  if (!isPendingAttendancePoll(poll) || !SLOTS.includes(slot) || option?.disabled) return null;
+  const context = attendanceRhidOptionContext(option, poll);
+  const badge = option?.rhidBadge;
+  const { personKey, name: personName, slots } = badge?.correction || {};
+  const field = slots?.[slot];
+  if (!context || context.date !== badge?.date || !isRhidAttendanceDayFinalized(context.date)
+    || !/^(?:rhid|id):[^\s:]+$/.test(personKey || "") || field?.source !== "added"
+    || !canDeleteRhidAdjustment(field.adjustment, account)) return null;
+  return { ...context, personKey, personName, adjustment: field.adjustment };
 }
 
 function badge(status, date, minutes) {
