@@ -6,10 +6,11 @@
 import {createDdaReportView} from '/src/ui/dda-report-view.js';
 const dates=['2026-11-04','2026-11-05','2026-11-03','2026-11-09',null];
 const report=createDdaReportView({document,now:()=>new Date('2026-11-04T22:00:00-03:00'),
+ syncMonitor:{subscribe(callback){callback({refreshStatus:'success'});}},
  loadBalance:async()=>({balanceCents:20433,asOf:'2026-11-05T00:00:00Z'}),
  data:{loadSnapshot:async()=>({rows:dates.map((due,i)=>({id:String(i+1),fields:{
   Title:'FORNECEDOR FICTÍCIO DE MATERIAIS E EQUIPAMENTOS PARA CONSTRUÇÃO LTDA',
-  VENCIMENTO:due,EMISSAO:i===4?null:'2026-10-23',VALOR:2500,SITUACAO:'Em aberto',BANCO:'BANCO EXEMPLO',DOCUMENTO:'EX-001',
+  VENCIMENTO:due,EMISSAO:i===4?null:'2026-10-23',VALOR:2500000,SITUACAO:'Em aberto',BANCO:'BANCO EXEMPLO',DOCUMENTO:'EX-001',
   STATUS_DDA:i<2||i===3?'Agendado':i===4?'Não confirmado':'Em aberto',
   ULTIMA_CONSULTA:'2026-11-04T18:15:00Z',
   DESCRITIVOPROVIS_x00c3_O:i===0?'8':'',
@@ -61,10 +62,17 @@ state.clusters=[...document.querySelectorAll('[data-dda-id]')].map(row=>{
   stacked:check.offsetTop+check.offsetHeight<=arrow.offsetTop,
   centered:Math.abs(check.offsetLeft+check.offsetWidth/2-arrow.offsetLeft-arrow.offsetWidth/2)<=1};
 });
-state.metrics=[...document.querySelectorAll('.ddr-metric')].filter(card=>card.getClientRects().length).map(card=>({
- label:card.querySelector('span').textContent,value:card.querySelector('strong').textContent.replace(/\s/g,' '),
- fits:card.scrollWidth<=card.clientWidth+1,top:card.offsetTop,left:card.offsetLeft
-}));
+state.metrics=[...document.querySelectorAll('.ddr-metric')].filter(card=>card.getClientRects().length).map(card=>{
+ const value=card.querySelector('strong');
+ const currency=[...value?.childNodes??[]].find(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.includes('R$'));
+ const range=document.createRange();
+ if(currency)range.selectNodeContents(currency);
+ return {label:(card.querySelector('[data-refresh-status-label]')??card.querySelector(':scope > span'))?.textContent,
+  value:value?.textContent.replace(/\s/g,' '),background:getComputedStyle(card).backgroundColor,
+  valueColor:value&&getComputedStyle(value).color,amountUnbroken:!currency||range.getClientRects().length===1,
+  visibleIcon:Boolean(card.querySelector('svg[aria-hidden=true]')?.getClientRects().length),
+  fits:card.scrollWidth<=card.clientWidth+1,top:card.offsetTop,left:card.offsetLeft};
+});
 for(const due of document.querySelectorAll('.ddr-due')){
  const badge=due.querySelector('.ddr-due-days'),date=due.querySelector('.ddr-due-date');
  if(!badge){state.missing=date.textContent;continue;}
