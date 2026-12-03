@@ -6,7 +6,7 @@ import { createCamerasView } from '../src/ui/cameras-view.js';
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, android = false,
-  cameraList, timerControl, catalog, startError, waitForStart, visualService, tagService, addCamera, listYooseeCameras, importYooseeCamera, renewLive, playbackIsGone, moveCamera } = {}) {
+  cameraList, timerControl, catalog, startError, waitForStart, visualService, tagService, addCamera, deleteCamera, listYooseeCameras, importYooseeCamera, renewLive, playbackIsGone, moveCamera } = {}) {
   const dom = new JSDOM('<button>Menu</button>', { url: 'https://example.com' });
   t.after(() => dom.window.close());
   const { document, HTMLMediaElement, HTMLDialogElement } = dom.window;
@@ -34,7 +34,7 @@ function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, 
   view.open({ accountKey, list: cameraList ?? (async () => catalog ?? Array.from({ length: 10 }, (_, index) => ({
     id: `site-${index + 1}`, label: `Obra ${index + 1}`,
   }))),
-    ...visualService, ...tagService, addCamera, listYooseeCameras, importYooseeCamera,
+    ...visualService, ...tagService, addCamera, deleteCamera, listYooseeCameras, importYooseeCamera,
     start, renewLive, playbackIsGone,
     prepareGrid: useGrid ? (ids, { signal, previousUrl, codecs }) => {
       grids.push({ ids, signal, previousUrl, codecs });
@@ -137,6 +137,47 @@ test('seleciona câmeras Yoosee por data e repete somente os cadastros pendentes
   const headings = [...document.querySelectorAll('.camera-group__title')];
   assert.deepEqual(headings.map(item => item.textContent), ['Entrada', 'Fundos', 'Existente']);
   assert.match(headings[0].closest('.camera-group__heading').textContent, /Adicionada em 03\/12\/2026/);
+});
+
+test('confirma a exclusão da câmera pelo nome cadastrado e retira todos os seus canais', async t => {
+  let catalog = [
+    { id: 'obra-1', label: 'Obra · Canal 1', cameraGroup: 'obra-1' },
+    { id: 'obra-2', label: 'Obra · Canal 2', cameraGroup: 'obra-1' },
+    { id: 'entrada', label: 'Entrada' },
+  ];
+  const requests = [];
+  const client = createChatClient({
+    apiBaseUrl: 'https://example.com', tokenProvider: async () => 'test-session',
+    fetchImpl: async (_, request) => {
+      const payload = JSON.parse(request.body);
+      if (payload.action === 'list') return Response.json({ channels: catalog, canDeleteCamera: true });
+      requests.push(payload);
+      catalog = catalog.filter(camera => camera.cameraGroup !== payload.cameraId);
+      return Response.json({ deletedId: payload.cameraId });
+    },
+  });
+  const { document } = setup(t, { accountKey: 'operador', cameraList: client.listCameraChannels, deleteCamera: client.deleteCamera });
+  await flush();
+  document.querySelector('[data-camera-rename="obra-1"]').click();
+  document.querySelector('[data-camera-name-input]').value = 'Portão principal';
+  document.querySelector('[data-camera-name-form]').requestSubmit();
+  const open = () => document.querySelector('[data-camera-delete="obra-1"]').click();
+  assert.equal(document.querySelector('[data-camera-select-group="obra-1"]').parentElement.nextElementSibling.dataset.cameraDelete, 'obra-1');
+  open();
+  const editor = () => document.querySelector('[data-camera-delete-form]');
+  assert.equal(editor().querySelector('h2').textContent, 'Tem certeza que deseja deletar a câmera Portão principal do sistema?');
+  editor().querySelector('button[type="button"]').click();
+  assert.equal(editor(), null);
+  assert.deepEqual(requests, []);
+  assert.ok(document.querySelector('[data-camera-open="obra-2"]'));
+  open();
+  editor().requestSubmit();
+  await flush();
+  assert.deepEqual(requests, [{ action: 'delete-camera', cameraId: 'obra-1' }]);
+  assert.equal(editor(), null);
+  assert.equal(document.querySelector('[data-camera-open="obra-1"]'), null);
+  assert.equal(document.querySelector('[data-camera-open="obra-2"]'), null);
+  assert.ok(document.querySelector('[data-camera-open="entrada"]'));
 });
 
 test('cria, aplica, filtra e retira a tarja de uma câmera física com vários canais', async t => {

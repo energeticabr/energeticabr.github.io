@@ -85,6 +85,11 @@ def camera_device_key(channel_id, entry):
     return ("channel", channel_id)
 
 
+def static_camera_key(channel_id, entry):
+    kind, identifier = camera_device_key(channel_id, entry)
+    return hashlib.sha256(json.dumps([kind, identifier.casefold()]).encode()).hexdigest()
+
+
 def camera_app(entry):
     configured = entry.get("cameraApp")
     if configured in ("yoosee", "icsee", "v380"):
@@ -356,7 +361,7 @@ class Gateway:
             self.static_entries[channel_id] = entry
         self.ffmpeg = config["ffmpeg"]
         self.identity = identity
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.streams = {}
         self.lens_captures = {}
         self.graph_slots = threading.BoundedSemaphore(2)
@@ -364,6 +369,7 @@ class Gateway:
         self.query_active = False
         self.recording_tokens = {}
         self.status_store = status_store or CameraStatusStore(":memory:")
+        self.deleted_static_cameras = self.status_store.deleted_static_camera_keys()
         self.status_monitor = None
         enrollment = config.get("enrollment", {})
         self.enrollment_managers = {uid.casefold() for uid in enrollment.get("managers", [])}
@@ -385,7 +391,8 @@ class Gateway:
         self.update_channel_catalog()
 
     def update_channel_catalog(self):
-        entries = dict(self.static_entries)
+        entries = {channel_id: entry for channel_id, entry in self.static_entries.items()
+                   if static_camera_key(channel_id, entry) not in self.deleted_static_cameras}
         old_entries = getattr(self, "entries", {})
         for registration in self.registrations:
             app = registration["details"]["app"]
@@ -415,8 +422,11 @@ class Gateway:
             if self.status_monitor is not None:
                 self.status_monitor.entries = list(entries.values())
 
+    def can_manage_cameras(self, viewer):
+        return self.enrollment_path is not None and viewer in self.enrollment_managers
+
     def enrollment_apps(self, viewer):
-        if self.enrollment_path is None or viewer not in self.enrollment_managers:
+        if not self.can_manage_cameras(viewer):
             return []
         return list(self.enrollment_templates)
 
@@ -481,6 +491,8 @@ class Gateway:
                     return {"cameraId": registration["id"]}
             for channel_id, entry in self.static_entries.items():
                 kind, device = camera_device_key(channel_id, entry)
+                if channel_id not in self.entries:
+                    continue
                 if kind == field == "deviceId":
                     if camera_app(entry) != "yoosee":
                         continue
@@ -506,6 +518,38 @@ class Gateway:
             if not from_catalog:
                 self.status_store.update(first["id"], "online", checked_at=utc_text())
             return {"cameraId": registration["id"]}
+        finally:
+            self.enrollment_lock.release()
+
+    def delete_camera(self, viewer, channel_id):
+        if not self.can_manage_cameras(viewer):
+            raise PlaybackError(403)
+        if not isinstance(channel_id, str) or not CHANNEL_ID.fullmatch(channel_id):
+            raise ValueError("invalid camera id")
+        if not self.enrollment_lock.acquire(blocking=False):
+            raise PlaybackError(429)
+        try:
+            with self.lock:
+                camera_id = self.camera_id_by_channel.get(channel_id)
+                if camera_id is None:
+                    return {"deletedId": channel_id}
+                channels = self.camera_groups[camera_id]
+                if camera_id in self.static_entries:
+                    key = static_camera_key(camera_id, self.static_entries[camera_id])
+                    self.status_store.delete_static_camera(key)
+                    self.deleted_static_cameras.add(key)
+                else:
+                    registrations = [item for item in self.registrations if item["id"] not in channels]
+                    save_registrations(self.enrollment_path, registrations)
+                    self.registrations = registrations
+                self.update_channel_catalog()
+                for key, stream in list(self.streams.items()):
+                    if stream.channel in channels:
+                        del self.streams[key]
+                        stream.close()
+                self.recording_tokens = {key: value for key, value in self.recording_tokens.items()
+                                         if key[1] not in channels}
+                return {"deletedId": channel_id}
         finally:
             self.enrollment_lock.release()
 
@@ -652,11 +696,13 @@ class Gateway:
         if after is None:
             return self.status_store.event_baseline()
         result = self.status_store.events_after(after, limit=100)
+        with self.lock:
+            camera_ids, labels = self.camera_id_by_channel, self.camera_labels
         events = []
         for event in result["events"]:
-            camera_id = self.camera_id_by_channel.get(event["channelId"])
+            camera_id = camera_ids.get(event["channelId"])
             if camera_id is not None:
-                events.append({**event, "channelId": camera_id, "label": self.camera_labels[camera_id]})
+                events.append({**event, "channelId": camera_id, "label": labels[camera_id]})
         return {"events": events, "cursor": result["cursor"], "generation": result["generation"]}
 
     @staticmethod
@@ -759,7 +805,7 @@ class Gateway:
             stream.close()
 
     def recordings(self, channel, viewer, day, hour=None):
-        if not isinstance(channel, str) or channel not in self.entries:
+        if not isinstance(channel, str) or not (entry := self.entries.get(channel)):
             raise PlaybackError(404)
         try:
             if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day:
@@ -770,9 +816,10 @@ class Gateway:
             raise PlaybackError(400)
         if not self.query_slots.acquire(blocking=False):
             raise PlaybackError(429)
-        entry = self.entries[channel]
         try:
             with self.lock:
+                if self.entries.get(channel) is not entry:
+                    raise PlaybackError(404)
                 self.expire()
                 if len(self.streams) == 2:
                     self._release_idle_single()
@@ -791,6 +838,8 @@ class Gateway:
                 raise PlaybackError(503)
             safe = []
             with self.lock:
+                if self.entries.get(channel) is not entry:
+                    raise PlaybackError(404)
                 now = time.monotonic()
                 self.recording_tokens = {k: v for k, v in self.recording_tokens.items() if v[0] > now}
                 if len(self.recording_tokens) > 1536:
@@ -923,10 +972,12 @@ class Gateway:
 
     def start_grid(self, channels, viewer, *, codecs=(), replace_path=None):
         if (not isinstance(channels, list) or not 1 <= len(channels) <= MAX_STREAMS
-                or not all(isinstance(channel, str) and channel in self.entries for channel in channels)
+                or not all(isinstance(channel, str) for channel in channels)
                 or len(set(channels)) != len(channels)):
             raise PlaybackError(400)
         with self.lock:
+            if any(channel not in self.entries for channel in channels):
+                raise PlaybackError(400)
             self.expire()
             if self.query_active:
                 raise PlaybackError(429)
@@ -966,9 +1017,9 @@ class Gateway:
             return result
 
     def start(self, channel, viewer, recording=None, *, codecs=(), replace_path=None):
-        if not isinstance(channel, str) or channel not in self.entries:
-            raise PlaybackError(404)
         with self.lock:
+            if not isinstance(channel, str) or channel not in self.entries:
+                raise PlaybackError(404)
             self.expire()
             key = self._stream_key(channel, viewer, codecs if recording is None else ())
             stream = self.streams.get(key)
@@ -1135,6 +1186,8 @@ def handler_for(gateway):
                                if isinstance(offered, list) and codec in offered)
                 if data.get("action") == "list":
                     result = {"channels": gateway.catalog()}
+                    if gateway.can_manage_cameras(viewer):
+                        result["canDeleteCamera"] = True
                     if apps := gateway.enrollment_apps(viewer):
                         result["enrollmentApps"] = apps
                         if "yoosee" in apps and gateway.yoosee_share_account:
@@ -1145,6 +1198,8 @@ def handler_for(gateway):
                     result = gateway.import_yoosee_camera(viewer, data.get("deviceId"))
                 elif action == "add-camera":
                     result = gateway.add_camera(viewer, data)
+                elif action == "delete-camera":
+                    result = gateway.delete_camera(viewer, data.get("cameraId"))
                 elif action in VISUAL_ACTIONS:
                     result = gateway.camera_visuals(viewer, action, data)
                 elif action in TAG_ACTIONS:

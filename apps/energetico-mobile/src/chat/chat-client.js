@@ -1008,13 +1008,19 @@ export function createChatClient({
     return result.cameraId;
   }
 
-  async function listCameraChannels({ signal, onEnrollmentApps } = {}) {
+  async function deleteCamera(cameraId, { signal } = {}) {
+    const result = await cameraRequest({ action: "delete-camera", cameraId }, signal);
+    if (result?.deletedId !== cameraId) throw new Error("O serviço não confirmou a exclusão da câmera.");
+  }
+
+  async function listCameraChannels({ signal, onEnrollmentApps, onCanDeleteCamera } = {}) {
     const result = await cameraRequest({ action: "list" }, signal);
     if (!Array.isArray(result?.channels)) throw new Error("Não foi possível carregar as câmeras.");
     const advertisedApps = Array.isArray(result.enrollmentApps) ? result.enrollmentApps : [];
     const enrollmentApps = ["icsee", "yoosee"].filter(app => advertisedApps.includes(app));
     const yooseeShareAccount = typeof result.yooseeShareAccount === "string" ? result.yooseeShareAccount : "";
     onEnrollmentApps?.(enrollmentApps, yooseeShareAccount);
+    onCanDeleteCamera?.(result.canDeleteCamera === true);
     return result.channels.filter(channel => /^[a-z0-9-]{1,48}$/.test(channel?.id)
       && typeof channel.label === "string" && channel.label.length <= 120).map(channel => {
       const lastOnlineAt = typeof channel.lastOnlineAt === "string"
@@ -1256,6 +1262,7 @@ export function createChatClient({
     addCamera,
     listYooseeCameras,
     importYooseeCamera,
+    deleteCamera,
     listCameraVisuals,
     createCameraVisual: writeCameraVisual.bind(null, "create-visual"),
     importCameraVisual: writeCameraVisual.bind(null, "import-visual"),
