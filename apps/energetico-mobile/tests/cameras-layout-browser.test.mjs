@@ -81,7 +81,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         && tile.left >= 0 && tile.right <= width && tile.top >= 0 && tile.bottom <= height));
     } else if (mode === 'list') {
       const { add, grid, tag, heading, editor, button, focused, focusRestored } = layout.enrollmentLayout;
-      assert.ok(heading.right <= add.left && add.right <= grid.left && grid.right <= tag.left && tag.right <= width);
+      assert.ok(heading.right <= add.left && add.right <= grid.left && grid.right <= tag.left && tag.right <= width,
+        `Cabeçalho em ${width}x${height}: ${JSON.stringify({ heading, add, grid, tag, viewport: layout.viewport })}`);
       assert.ok(add.width >= 44 && add.height >= 44 && focused && focusRestored);
       assert.ok(editor.left >= 0 && editor.right <= width && editor.top >= 0 && editor.bottom <= height);
       assert.ok(button.width >= 44 && button.left >= editor.left && button.right <= editor.right);
