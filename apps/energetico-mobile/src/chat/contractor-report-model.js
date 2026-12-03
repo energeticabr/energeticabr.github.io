@@ -7,6 +7,19 @@ function key(value) {
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
+export function contractorPaymentContext(item, columns) {
+  const get = (...aliases) => scalar(valueFor(item, columns, aliases));
+  return {
+    ...normalizeLaunchRow(item, columns),
+    branch: get("FILIAL", "Title"),
+    paidDate: get("DATA PGTO EFETUADO", "DATA PAGAMENTO EFETUADO", "field_4"),
+    product: get("PRODUTO", "field_7"),
+    stage: get("ETAPA", "field_6"),
+    transaction: key(get("TIPO TRANSAÇÃO", "field_1")),
+    disbursement: key(get("GERADESEMBOLSO")),
+  };
+}
+
 function scalar(value) {
   if (value == null || value === UNRESOLVED) return "";
   if (Array.isArray(value)) return value.map(scalar).filter(Boolean).join(", ");

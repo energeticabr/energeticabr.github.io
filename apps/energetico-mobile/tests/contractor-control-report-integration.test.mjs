@@ -27,6 +27,9 @@ test('new pink wheelbarrow mascot sits immediately below Trancid and launches lo
  let opens=0;view.on(action,()=>opens++);view.render(home);const mascot=dom.window.document.querySelector(`[data-action="${action}"]`);
  assert.ok(mascot,'new report shortcut missing');assert.equal(mascot.previousElementSibling.dataset.action,'open-trancid-report');assert.equal(mascot.nextElementSibling.dataset.action,'open-pending-supplier-payments-report');
  assert.match(mascot.querySelector('img').src,/contractor-control\.png$/);mascot.querySelector('img').click();assert.equal(opens,1);
+ assert.equal(mascot.textContent,'CONTRATO');assert.equal(mascot.hasAttribute('data-contractor-alert'),false);
+ view.render({...home,contractorMenuAlert:true});
+ assert.equal(dom.window.document.querySelector(`[data-action="${action}"]`).hasAttribute('data-contractor-alert'),true);
  view.render({...home,activeText:{id:'busy'}});const busy=dom.window.document.querySelector(`[data-action="${action}"]`);assert.equal(busy.disabled,true);busy.click();assert.equal(opens,1);
  assert.doesNotMatch(renderChatMarkup({...home,activeFlow:'flow'}),/data-action="open-contractor-control-report"/);
 });

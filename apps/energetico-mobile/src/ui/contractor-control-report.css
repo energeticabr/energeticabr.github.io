@@ -52,6 +52,18 @@
 .ccr-detail-section:has(.ccr-launches) .ccr-detail-title { background:#163a5f; }
 .ccr-launches thead th { background:#4472c4; }
 .ccr-detail-section:has(.ccr-measurements) .ccr-detail-title { background:#548235; }
+.ccr-pending-payments .ccr-detail-title { background:#a5142a; }
+.ccr-payment-actions { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+.ccr-action { min-height:36px; padding:5px 9px; border:1px solid #8e2544; border-radius:5px; background:#fff; color:#731d36; font:inherit; cursor:pointer; }
+.ccr-action--primary { background:#831843; color:#fff; }
+.ccr-action:disabled { opacity:.55; cursor:default; }
+.ccr-payment-editor { display:grid; gap:8px; padding:12px; border:1px solid #d6a3b0; background:#fff8fa; }
+.ccr-payment-editor h3 { margin:0; }
+.ccr-payment-editor label { display:grid; gap:4px; }
+.ccr-payment-editor input,.ccr-payment-editor select { min-width:0; min-height:34px; box-sizing:border-box; font:inherit; }
+.ccr-payment-editor-line { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto; gap:8px; align-items:end; margin-bottom:8px; }
+.ccr-payment-status { margin:8px 0; color:#791933; }
+.ccr-payment-status:empty { display:none; }
 .ccr-measurements thead th { background:#70ad47; }
 .ccr-detail-error,.ccr-detail-notice { padding:8px; border:1px solid #d6b656; background:#fff2cc; color:#7f6000; }
 .ccr-overlay :focus-visible { outline:2px solid #2188c1; outline-offset:2px; }
