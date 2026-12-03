@@ -82,6 +82,56 @@ test('o mais antes da grade cadastra pelo formulário da marca e atualiza a gale
   assert.ok(document.querySelector('[data-camera-open="portao-1"]'));
 });
 
+test('pede confirmação pelo número de série antes de substituir uma câmera', async t => {
+  let catalog = [{ id: 'portao', label: 'Câmera antiga' }];
+  const requests = [];
+  const replacementToken = 'b'.repeat(64);
+  const client = createChatClient({
+    apiBaseUrl: 'https://example.com', tokenProvider: async () => 'test-session',
+    fetchImpl: async (_, request) => {
+      const data = JSON.parse(request.body);
+      if (data.action === 'list') return Response.json({ channels: catalog, enrollmentApps: ['icsee'] });
+      assert.equal(data.action, 'add-camera');
+      requests.push(data);
+      if (!data.replacementToken) return Response.json({ replacementToken }, { status: 409 });
+      catalog = [{ id: 'portao', label: data.label }];
+      return Response.json({ cameraId: 'portao' });
+    },
+  });
+  const { document } = setup(t, { accountKey: 'gestor', cameraList: client.listCameraChannels, addCamera: client.addCamera });
+  await flush();
+  document.querySelector('[data-camera-rename="portao"]').click();
+  document.querySelector('[data-camera-name-input]').value = 'Apelido antigo';
+  document.querySelector('[data-camera-name-form]').requestSubmit();
+  document.querySelector('[aria-label="Adicionar câmera"]').click();
+  const editor = document.querySelector('[data-camera-enrollment]');
+  const field = name => editor.querySelector(`[name="${name}"]`);
+  field('app').value = 'icsee';
+  field('app').dispatchEvent(new document.defaultView.Event('change'));
+  field('cloudId').value = 'ABC123';
+  field('label').value = 'Câmera nova';
+  const form = editor.querySelector('form');
+  const popup = () => document.querySelector('[data-camera-replacement]');
+  form.requestSubmit();
+  await flush();
+  assert.equal(popup().querySelector('h2').textContent,
+    'Quer cadastrar essa câmera com número de série ABC123 e deletar a existente?');
+  popup().querySelector('button').click();
+  await flush();
+  assert.equal(popup(), null);
+  assert.equal(requests.length, 1);
+  assert.equal(field('label').value, 'Câmera nova');
+  assert.equal(document.querySelector('.camera-group__title').textContent, 'Apelido antigo');
+  form.requestSubmit();
+  await flush();
+  popup().querySelector('[type="submit"]').click();
+  await flush();
+  assert.equal(requests.length, 3);
+  assert.deepEqual(requests[2], { ...requests[1], replacementToken });
+  assert.equal(editor.isConnected, false);
+  assert.equal(document.querySelector('.camera-group__title').textContent, 'Câmera nova');
+});
+
 test('seleciona câmeras Yoosee por data e repete somente os cadastros pendentes', async t => {
   const devices = [
     { deviceId: '9007199254740999', label: 'Fundos', addedAt: '2026-11-20T11:00:00Z' },

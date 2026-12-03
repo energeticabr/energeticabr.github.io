@@ -3,6 +3,7 @@
 import contextlib
 from datetime import date, datetime, timezone
 import hashlib
+import hmac
 import json
 import math
 import os
@@ -57,8 +58,9 @@ STATUS_PROBE_VIEWER = "__camera-status-probe__"
 
 
 class PlaybackError(Exception):
-    def __init__(self, status):
+    def __init__(self, status, payload=None):
         self.status = status
+        self.payload = payload
 
 
 def visual_name(value):
@@ -385,17 +387,26 @@ class Gateway:
                 self.enrollment_templates[app] = template
         self.enrollment_path = enrollment_path
         self.enrollment_lock = threading.Lock()
+        self.replacement_secret = secrets.token_bytes(32)
         self.registrations = []
         if enrollment_path and enrollment_path.is_file():
             persisted = json.loads(enrollment_path.read_text(encoding="utf-8"))
             self.registrations = [item for item in persisted if f"registered:{item['id']}" not in self.deleted_cameras]
         self.update_channel_catalog()
 
-    def update_channel_catalog(self):
+    def update_channel_catalog(self, registrations=None):
+        commit_catalog = None
+        if registrations is None:
+            registrations = self.registrations
+        else:
+            def commit_catalog():
+                save_registrations(self.enrollment_path, registrations)
+
+        excluded_static = self.deleted_cameras | {key for item in registrations for key in item.get("replacesStatic", ())}
         entries = {channel_id: entry for channel_id, entry in self.static_entries.items()
-                   if static_camera_key(channel_id, entry) not in self.deleted_cameras}
+                   if static_camera_key(channel_id, entry) not in excluded_static}
         old_entries = getattr(self, "entries", {})
-        for registration in self.registrations:
+        for registration in registrations:
             app = registration["details"]["app"]
             template = self.enrollment_templates.get(app, registration["source"])
             for entry in registered_channels(registration, template):
@@ -403,12 +414,14 @@ class Gateway:
                     raise ValueError("Duplicate registered camera channel")
                 if registration.get("addedAt"):
                     entry["addedAt"] = registration["addedAt"]
-                entries[entry["id"]] = old_entries.get(entry["id"], entry)
+                previous = old_entries.get(entry["id"])
+                entries[entry["id"]] = previous if previous == entry else entry
         camera_groups = self._camera_channel_groups(entries)
         with self.lock:
             self.status_store.configure_camera_groups({
                 camera_id: channels for camera_id, channels in camera_groups.items() if len(channels) > 1
-            })
+            }, commit_catalog=commit_catalog)
+            self.registrations = registrations
             self.camera_groups = camera_groups
             self.camera_id_by_channel = {channel_id: camera_id for camera_id, channels in camera_groups.items()
                                          for channel_id in channels}
@@ -469,6 +482,53 @@ class Gateway:
                 return self.add_camera(viewer, {**camera, "app": "yoosee"}, from_catalog=True)
         raise PlaybackError(404)
 
+    def _enrollment_matches(self, app, field, identifier):
+        for channel_id, entry in self.entries.items():
+            kind, device = camera_device_key(channel_id, entry)
+            if kind != field or camera_app(entry) != app:
+                continue
+            if app == "yoosee" and device.isascii() and device.isdigit():
+                device = device.lstrip("0")
+            if device.casefold() == identifier:
+                yield self.camera_id_by_channel[channel_id]
+
+    def _replacement_registration(self, viewer, candidate, token, previous_channels, keep_layout):
+        details = candidate["details"]
+        previous_registrations = [item for item in self.registrations if item["id"] in previous_channels]
+        confirmed = json.dumps([viewer, details, keep_layout], sort_keys=True).encode()
+        receipt = hashlib.sha256(confirmed + b"\n" + token.encode()).hexdigest() if token else None
+        if receipt and any(item.get("replacementReceipt") == receipt for item in previous_registrations):
+            return None
+        revision = json.dumps([previous_channels, [item.get("replacementReceipt") for item in previous_registrations]])
+        offer = hmac.new(self.replacement_secret, confirmed + b"\n" + revision.encode(), hashlib.sha256).hexdigest()
+        if not token or not hmac.compare_digest(token, offer):
+            raise PlaybackError(409, {"replacementToken": offer})
+        candidate["id"] = previous_channels[0]
+        candidate["replacementReceipt"] = receipt
+        static_keys = {static_camera_key(channel, self.static_entries[channel])
+                       for channel in previous_channels if channel in self.static_entries}
+        static_keys.update(key for item in previous_registrations for key in item.get("replacesStatic", ()))
+        if static_keys:
+            candidate["replacesStatic"] = sorted(static_keys)
+        if details["app"] == "icsee":
+            layout = []
+            for index, channel_id in enumerate(previous_channels):
+                entry = self.entries[channel_id]
+                layout.append({"id": channel_id, "channel": entry["input"].get("channel", index),
+                               "stackedLens": entry.get("stackedLens"), "supportsPtz": entry.get("supportsPtz") is True})
+            sources = list(dict.fromkeys(item["channel"] for item in layout))
+            count = len(sources) if keep_layout else details["channelCount"]
+            retained_sources = set(sources[:count])
+            layout = [item for item in layout if item["channel"] in retained_sources]
+            available = (index for index in range(16) if index not in retained_sources)
+            for _ in range(count - len(retained_sources)):
+                layout.append({"id": "cam-" + secrets.token_hex(12), "channel": next(available)})
+            # The catalog's device identity is shared with existing tag assignments.
+            cloud_id = self.entries[previous_channels[0]]["input"]["cloudId"]
+            candidate["details"] = {**details, "cloudId": cloud_id, "channelCount": count}
+            candidate["channelLayout"] = layout
+        return candidate
+
     def add_camera(self, viewer, data, *, from_catalog=False):
         apps = self.enrollment_apps(viewer)
         if not apps:
@@ -479,45 +539,43 @@ class Gateway:
             raise PlaybackError(403)
         field = "cloudId" if app == "icsee" else "deviceId"
         identifier = details[field].casefold()
+        token = data.get("replacementToken")
+        if token is not None and (not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{64}", token)):
+            raise ValueError("invalid camera replacement confirmation")
+        keep_layout = data.get("preserveChannelLayout", True)
+        if type(keep_layout) is not bool:
+            raise ValueError("invalid camera layout choice")
         if not self.enrollment_lock.acquire(blocking=False):
             raise PlaybackError(429)
         try:
-            for registration in self.registrations:
-                existing = registration["details"]
-                if existing.get(field, "").casefold() == identifier:
-                    if not from_catalog and {**existing, field: identifier} != {**details, field: identifier}:
-                        raise PlaybackError(409)
-                    if registration["id"] not in self.entries:
-                        self.update_channel_catalog()
-                    return {"cameraId": registration["id"]}
-            for channel_id, entry in self.static_entries.items():
-                kind, device = camera_device_key(channel_id, entry)
-                if channel_id not in self.entries:
-                    continue
-                if kind == field == "deviceId":
-                    if camera_app(entry) != "yoosee":
-                        continue
-                    if device.isascii() and device.isdigit():
-                        device = device.lstrip("0")
-                if kind == field and device.casefold() == identifier:
-                    if from_catalog:
-                        return {"cameraId": channel_id}
-                    raise PlaybackError(409)
+            duplicates = tuple(dict.fromkeys(self._enrollment_matches(app, field, identifier)))
+            if duplicates and from_catalog:
+                return {"cameraId": duplicates[0]}
+            if len(duplicates) > 1 or (token and not duplicates):
+                raise PlaybackError(409)
             template = self.enrollment_templates[app]
             source = {"command": template["command"]}
             if app == "icsee":
                 source["input"] = {"tlsPins": template["input"]["tlsPins"]}
             registration = {"id": "cam-" + secrets.token_hex(12), "details": details, "source": source}
+            previous_channels = self.camera_groups[duplicates[0]] if duplicates else ()
+            if previous_channels:
+                registration = self._replacement_registration(viewer, registration, token, previous_channels, keep_layout)
+                if registration is None:
+                    return {"cameraId": duplicates[0]}
             first = registered_channels(registration, template)[0]
             if not from_catalog and not self.verify_enrollment_video(first):
                 raise PlaybackError(422)
             registration["addedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-            registrations = [*self.registrations, registration]
-            save_registrations(self.enrollment_path, registrations)
-            self.registrations = registrations
-            self.update_channel_catalog()
-            if not from_catalog:
-                self.status_store.update(first["id"], "online", checked_at=utc_text())
+            registrations = [item for item in self.registrations if item["id"] not in previous_channels]
+            registrations.append(registration)
+            with self.lock:
+                self.update_channel_catalog(registrations)
+                if previous_channels:
+                    self._stop_camera_streams(previous_channels)
+                if not from_catalog:
+                    with contextlib.suppress(sqlite3.Error):
+                        self.status_store.update(first["id"], "online", checked_at=utc_text())
             return {"cameraId": registration["id"]}
         finally:
             self.enrollment_lock.release()
@@ -539,17 +597,14 @@ class Gateway:
                 keys = {static_camera_key(member, self.static_entries[member])
                         for member in channels if member in self.static_entries}
                 keys.update(f"registered:{registration_id}" for registration_id in removed_ids)
+                keys.update(key for item in self.registrations if item["id"] in removed_ids
+                            for key in item.get("replacesStatic", ()))
                 # The same physical device may have both configured and enrolled channels.
                 self.status_store.delete_camera_keys(keys)
                 self.deleted_cameras.update(keys)
                 self.registrations = [item for item in self.registrations if item["id"] not in removed_ids]
                 self.update_channel_catalog()
-                removed_streams = [key for key, stream in self.streams.items() if stream.channel in channels]
-                for stream in [self.streams.pop(key) for key in removed_streams]:
-                    with contextlib.suppress(OSError):
-                        stream.close()
-                self.recording_tokens = {key: value for key, value in self.recording_tokens.items()
-                                         if key[1] not in channels}
+                self._stop_camera_streams(channels)
                 if removed_ids:
                     # A failed credential-file cleanup cannot resurrect a deleted registration.
                     with contextlib.suppress(OSError):
@@ -557,6 +612,13 @@ class Gateway:
                 return {"deletedId": channel_id}
         finally:
             self.enrollment_lock.release()
+
+    def _stop_camera_streams(self, channels):
+        removed_streams = [key for key, stream in self.streams.items() if stream.channel in channels]
+        self.recording_tokens = {key: value for key, value in self.recording_tokens.items() if key[1] not in channels}
+        for stream in [self.streams.pop(key) for key in removed_streams]:
+            with contextlib.suppress(OSError):
+                stream.close()
 
     def authorize(self, authorization):
         scheme, _, token = authorization.partition(" ")
@@ -1239,7 +1301,7 @@ def handler_for(gateway):
                     raise ValueError("invalid action")
                 self.send(200, json.dumps(result).encode())
             except PlaybackError as error:
-                self.send(error.status)
+                self.send(error.status, json.dumps(error.payload).encode() if error.payload else b"")
             except (sqlite3.Error, OSError):
                 self.send(503)
             except (ValueError, UnicodeError):

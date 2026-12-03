@@ -10,6 +10,47 @@ const ERRORS = {
   429: 'Há outro cadastro em andamento. Tente novamente em instantes.',
 };
 
+function confirmCameraReplacement(document, serial, signal) {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'camera-name-editor';
+    dialog.dataset.cameraReplacement = '';
+    dialog.setAttribute('aria-labelledby', 'camera-replacement-title');
+    dialog.innerHTML = `
+      <form class="camera-name-editor__form">
+        <h2 id="camera-replacement-title"></h2>
+        <div class="camera-name-editor__actions">
+          <button type="button" data-enrollment-cancel>Não</button>
+          <button type="submit">Sim, substituir</button>
+        </div>
+      </form>`;
+    dialog.querySelector('h2').textContent = `Quer cadastrar essa câmera com número de série ${serial} e deletar a existente?`;
+    const cancel = dialog.querySelector('[type="button"]');
+    const abort = () => finish(false);
+    function finish(confirmed) {
+      signal.removeEventListener('abort', abort);
+      if (dialog.open) dialog.close?.();
+      dialog.remove();
+      resolve(confirmed);
+    }
+    cancel.addEventListener('click', abort);
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      abort();
+    });
+    dialog.querySelector('form').addEventListener('submit', event => {
+      event.preventDefault();
+      finish(true);
+    });
+    signal.addEventListener('abort', abort, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+    cancel.focus({ preventScroll: true });
+  });
+}
+
 export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCamera, listYooseeCameras, importYooseeCamera, signal, onAdded }) {
   const document = trigger.ownerDocument;
   const editor = document.createElement('dialog');
@@ -65,6 +106,7 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
   const listStatus = editor.querySelector('[data-yoosee-list-status]');
   const retry = editor.querySelector('[data-yoosee-retry]');
   let busy = false;
+  let channelCountChanged = false;
   let catalogRequest;
   let cameras = [];
   const selected = new Set();
@@ -118,6 +160,7 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
   }
 
   retry.addEventListener('click', () => void loadYooseeCameras());
+  form.elements.namedItem('channelCount').addEventListener('input', () => { channelCountChanged = true; });
 
   for (const id of apps) {
     if (id !== 'yoosee' || (listYooseeCameras && importYooseeCamera)) {
@@ -206,25 +249,44 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
     }
     const fields = Object.fromEntries(new document.defaultView.FormData(form));
     const camera = { ...fields, label: fields.label.trim(), channelCount: Number(fields.channelCount) };
+    if (channelCountChanged) camera.preserveChannelLayout = false;
     busy = true;
     error.textContent = '';
     status.textContent = 'Verificando a conexão com a câmera…';
     render();
+    let replacing = false;
+    let focusSubmit = false;
     try {
-      await addCamera(camera, { signal });
+      let cameraId;
+      try {
+        cameraId = await addCamera(camera, { signal });
+      } catch (failure) {
+        if (signal.aborted || !failure?.replacementToken) throw failure;
+        status.textContent = '';
+        if (!await confirmCameraReplacement(document, camera.cloudId.trim(), signal) || signal.aborted) {
+          focusSubmit = true;
+          return;
+        }
+        replacing = true;
+        status.textContent = 'Verificando o vídeo para substituir a câmera…';
+        cameraId = await addCamera(camera, { signal, replacementToken: failure.replacementToken });
+      }
       if (!signal.aborted) {
         close();
-        onAdded('icsee', 1);
+        onAdded('icsee', 1, replacing ? cameraId : undefined);
       }
     } catch (failure) {
       if (!signal.aborted) {
-        error.textContent = ERRORS[failure?.status]
-          ?? 'Não foi possível concluir o cadastro. Tente novamente.';
+        error.textContent = replacing && failure?.status === 409
+          ? 'O cadastro da câmera mudou. Tente novamente para confirmar a substituição.'
+          : ERRORS[failure?.status] ?? 'Não foi possível concluir o cadastro. Tente novamente.';
+        focusSubmit = true;
       }
     } finally {
       busy = false;
       status.textContent = '';
       render();
+      if (focusSubmit && !signal.aborted) submit.focus({ preventScroll: true });
     }
   });
   document.body.append(editor);

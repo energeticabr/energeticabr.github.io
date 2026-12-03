@@ -453,10 +453,19 @@ export function createCamerasView(documentRef) {
       enrollmentNotice.textContent = '';
       openCameraEnrollment({
         trigger: addButton, apps: enrollmentApps, yooseeShareAccount, addCamera, listYooseeCameras, importYooseeCamera, signal: page.signal,
-        onAdded: (app, count) => {
+        onAdded: (app, count, replacementId) => {
           if (appFilter.value && appFilter.value !== app) appFilter.value = '';
           if (cameraTags?.filtering) dialog.querySelector('[data-camera-tag-clear]').click();
-          enrollmentNotice.textContent = count === 1 ? 'Câmera adicionada.' : count + ' câmeras adicionadas.';
+          if (replacementId) {
+            // The name supplied during replacement supersedes this device's prior nickname.
+            try {
+              for (const prefix of [nameStoragePrefix, legacyNameStoragePrefix]) {
+                if (prefix) windowRef?.localStorage.removeItem(prefix + replacementId);
+              }
+            } catch { /* Local nicknames are optional. */ }
+          }
+          enrollmentNotice.textContent = replacementId ? 'Câmera substituída.'
+            : count === 1 ? 'Câmera adicionada.' : count + ' câmeras adicionadas.';
           void refreshChannels({ afterEnrollment: true });
         },
       });

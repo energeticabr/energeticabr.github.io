@@ -992,14 +992,20 @@ export function createChatClient({
       if (response.status === 429) throw Object.assign(new Error(payload.action === "move"
         ? "Aguarde um instante antes de mover novamente."
         : "O serviço de câmeras está ocupado. Tente novamente em instantes."), { status: 429 });
+      if (response.status === 409 && payload.action === "add-camera") {
+        const result = await readJson(response);
+        const token = result?.replacementToken;
+        throw Object.assign(new Error("Esta câmera já está cadastrada."), { status: 409,
+          replacementToken: typeof token === "string" && /^[a-f0-9]{64}$/.test(token) ? token : undefined });
+      }
       if (!response.ok) throw Object.assign(new Error("O serviço de câmeras está indisponível. Tente novamente em instantes."),
         { status: response.status });
       return readJson(response);
     }, !["move", "add-camera", "import-yoosee-camera"].includes(payload.action));
   }
 
-  async function addCamera(camera, { signal } = {}) {
-    const result = await cameraRequest({ ...camera, action: "add-camera" }, signal);
+  async function addCamera(camera, { signal, replacementToken } = {}) {
+    const result = await cameraRequest({ ...camera, action: "add-camera", replacementToken }, signal);
     if (typeof result?.cameraId !== "string" || !/^[a-z0-9-]{1,48}$/.test(result.cameraId)) {
       throw new Error("Não foi possível confirmar o cadastro da câmera.");
     }

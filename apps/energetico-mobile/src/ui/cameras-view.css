@@ -489,6 +489,8 @@ dialog.camera-visual-editor::backdrop { background: #101113a8; }
 [data-camera-delete-form] h2 { overflow-wrap: anywhere; }
 [data-camera-delete-form] button[type="button"] { background: #eef0f3; color: #343a40; }
 [data-camera-delete-form] button[type="submit"] { background: #a1261d; }
+[data-camera-replacement] h2 { overflow-wrap: anywhere; }
+[data-camera-replacement] button[type="submit"] { background: #a1261d; }
 .camera-tag-editor h2 { overflow-wrap: anywhere; }
 .camera-tag-editor__choices { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .camera-tag-editor__choices label {
