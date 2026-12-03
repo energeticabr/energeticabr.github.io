@@ -188,9 +188,9 @@ class Hub:
         self.session = None
         self.session_at = 0.0
         self.session_account = None
-        self.catalog_lock = asyncio.Lock()
         self.catalog = None
         self.catalog_at = 0.0
+        self.catalog_refresh = None
         self.login_lock = asyncio.Lock()
         self.start_lock = asyncio.Lock()
 
@@ -206,20 +206,36 @@ class Hub:
             return self.session
 
     async def camera_catalog(self):
-        if not self.allow_on_demand or self.session is None:
-            raise ValueError("Yoosee integration session unavailable")
-        async with self.catalog_lock:
-            if self.catalog is None or time.monotonic() - self.catalog_at > 30:
-                self.catalog = await fetch_yoosee_catalog(self.session, self.session_account)
-                self.catalog_at = time.monotonic()
+        if not self.allow_on_demand:
+            raise ValueError("Yoosee catalog unavailable")
+        if self.catalog is not None and time.monotonic() - self.catalog_at <= 30:
             return self.catalog
+        if self.catalog_refresh is None or self.catalog_refresh.done():
+            self.catalog_refresh = asyncio.create_task(self.refresh_camera_catalog())
+        catalog = await asyncio.shield(self.catalog_refresh)
+        if catalog is None:
+            raise OSError("Yoosee catalog unavailable")
+        return catalog
+
+    async def refresh_camera_catalog(self):
+        from yoosee_cloud.login import LoginUnavailable
+
+        try:
+            session = await self.access()
+            catalog = await fetch_yoosee_catalog(session, self.session_account)
+        except (LoginUnavailable, OSError, ValueError):
+            return None
+        self.catalog = catalog
+        self.catalog_at = time.monotonic()
+        return catalog
 
     async def connect(self, reader, writer):
         watchers = None
         try:
             line = await asyncio.wait_for(reader.readline(), 4)
             if line == b"CATALOG\n":
-                catalog = await self.camera_catalog()
+                # Leave time to send the reply before the gateway's 22-second socket timeout.
+                catalog = await asyncio.wait_for(self.camera_catalog(), 21)
                 writer.write(json.dumps(catalog, separators=(",", ":")).encode("utf-8") + b"\n")
                 await writer.drain()
                 return
