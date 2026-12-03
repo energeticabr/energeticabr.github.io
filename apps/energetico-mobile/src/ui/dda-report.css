@@ -260,11 +260,7 @@ button.ddr-link-cluster:focus-visible { outline:2px solid #105367; outline-offse
     grid-column: 2;
   }
   .sicoob-transaction-overlay[data-report-compact-height="true"] .sicoob-transaction-summary .ddr-metric {
-    padding-block: 3px;
-  }
-  .sicoob-transaction-overlay[data-report-compact-height="true"] .sicoob-transaction-summary .ddr-metric strong {
-    font-size: 16px;
-    line-height: 1.15;
+    padding-block: 2px;
   }
 }
 @media print {
