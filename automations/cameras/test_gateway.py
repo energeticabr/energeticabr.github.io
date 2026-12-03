@@ -245,7 +245,7 @@ class CameraGatewayTest(unittest.TestCase):
             status, _, result = self.request("POST", CATALOG, "owner", request)
             self.assertEqual(status, 200)
             camera_id = json.loads(result)["cameraId"]
-            self.assertEqual(self.request("POST", CATALOG, "owner", request)[0], 200)
+            self.assertEqual(self.request("POST", CATALOG, "owner", request)[0], 409)
             self.assertEqual(self.request("POST", CATALOG, "owner", {**request, "label": "Outra"})[0], 409)
             self.assertEqual(probe.call_count, 2)
         self.start_gateway([template], settings=settings, enrollment_path=path)
@@ -257,6 +257,51 @@ class CameraGatewayTest(unittest.TestCase):
             self.assertEqual([item["label"] for item in catalog["channels"][1:]], ["Pátio · Canal 1", "Pátio · Canal 2"])
             for private in (password, request["cloudId"], "/unused"):
                 self.assertNotIn(private.encode(), result)
+
+    def test_replacement_confirms_current_camera_and_keeps_it_until_new_video_is_verified(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        directory = Path(temporary.name)
+        path = directory / "private.json"
+        db = directory / "state.sqlite3"
+        template = {"id": "patio", "label": "Pátio antigo", "format": "hevc", "command": ["/unused"],
+                    "input": {"cloudId": "ABC123", "channel": 0, "tlsPins": {}}, "stackedLens": "top"}
+        channels = [template, {**template, "id": "patio-2", "stackedLens": "bottom"}]
+        settings = {"enrollment": {"managers": ["owner"], "icsee": "patio"}, "viewers": ["owner", "viewer"]}
+        payload = {"action": "add-camera", "app": "icsee", "label": "Pátio novo", "cloudId": "abc123",
+                   "username": "novo", "password": secrets.token_urlsafe(16), "channelCount": 2}
+
+        def restart():
+            self.start_gateway(channels, settings=settings, status_store=CameraStatusStore(db), enrollment_path=path)
+
+        def post(body, user="owner"):
+            status, _, result = self.request("POST", CATALOG, user, body)
+            return status, json.loads(result) if result else None
+
+        restart()
+        with patch.object(self.gateway, "verify_enrollment_video", return_value=False) as probe:
+            status, conflict = post(payload)
+            self.assertEqual(status, 409)
+            token = conflict["replacementToken"]
+            self.assertEqual(post({**payload, "replacementToken": token}, "viewer")[0], 403)
+            self.assertEqual(post({**payload, "label": "Outra", "replacementToken": token})[0], 409)
+            probe.assert_not_called()
+            self.assertEqual(post({**payload, "replacementToken": token})[0], 422)
+            self.assertFalse(path.exists())
+            self.assertEqual(self.gateway.catalog()[0]["label"], "Pátio antigo")
+            probe.return_value = True
+            self.assertEqual(post({**payload, "replacementToken": token}), (200, {"cameraId": "patio"}))
+            self.assertEqual(post({**payload, "replacementToken": token}), (200, {"cameraId": "patio"}))
+            self.assertEqual(probe.call_count, 2)
+        self.assertEqual(self.gateway.entries["patio"]["input"]["password"], payload["password"])
+        restart()
+        self.assertEqual([(entry["id"], entry["label"]) for entry in self.gateway.catalog()],
+                         [("patio", "Pátio novo · Canal 1"), ("patio-2", "Pátio novo · Canal 2")])
+        self.assertEqual([self.gateway.entries[channel]["stackedLens"] for channel in ("patio", "patio-2")],
+                         ["top", "bottom"])
+        self.assertEqual(post({"action": "delete-camera", "cameraId": "patio"})[0], 200)
+        restart()
+        self.assertEqual(self.gateway.catalog(), [])
 
 
     def test_yoosee_account_catalog_only_exposes_missing_devices_to_enrollment_managers(self):
