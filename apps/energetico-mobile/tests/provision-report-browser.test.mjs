@@ -9,6 +9,31 @@ import {createServer} from 'vite';
 import {JSDOM} from 'jsdom';
 import {runBrowserLayout} from './helpers/browser-layout-runner.mjs';
 
+test('performance charts fit the provision report and keep the right-hand icon reachable',{timeout:90000},async t=>{
+  const browser=[process.env.CHROME_BIN,'C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/google-chrome'].find(path=>path&&existsSync(path));
+  if(!browser)return t.skip('Chrome unavailable');
+  const cacheRoot=await mkdtemp(join(tmpdir(),'provision-performance-vite-'));
+  const server=await createServer({root:resolve(fileURLToPath(new URL('..',import.meta.url))),cacheDir:join(cacheRoot,'cache'),optimizeDeps:{noDiscovery:true,include:['decimal.js']},server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'silent'});
+  const capture=process.env.PROVISION_CHART_CAPTURE_DIR;
+  try{
+    await server.listen();
+    for(const [width,height,safeAreaInsets] of [[1280,589],[568,320],[320,568],[390,844,{top:59,bottom:34}]]){
+      const {stdout,screenshot}=await runBrowserLayout(browser,{width,height,safeAreaInsets,captureScreenshot:Boolean(capture),
+        url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/provision-report-browser.html?grouped&performance${capture?'&capture':''}`});
+      const {window}=new JSDOM(stdout);
+      let result;
+      try{result=JSON.parse(window.document.documentElement.dataset.layout);}finally{window.close();}
+      if(capture)await writeFile(join(capture,`provision-charts-${width}x${height}.png`),screenshot);
+      const detail=`${width}×${height}: ${JSON.stringify(result)}`;
+      assert.equal(result.error,undefined,detail);
+      assert.ok(result.rightAligned&&result.iconReachable&&result.inside&&result.horizontal&&result.returns,detail);
+      assert.equal(result.portrait,height>width,detail);
+      assert.ok(result.measurements.every(mode=>mode.overflow<=1&&mode.height>=150&&mode.selected==='true'),detail);
+      assert.deepEqual(result.measurements.map(mode=>mode.charts.length),[4,2,2],detail);
+    }
+  }finally{await server.close();await rm(cacheRoot,{recursive:true,force:true,maxRetries:5,retryDelay:250});}
+});
+
 test('provision PDFs with long mirrored names give most of the screen to the document',{timeout:120000},async t=>{
   const browser=[process.env.CHROME_BIN,'C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/google-chrome'].find(path=>path&&existsSync(path));
   if(!browser)return t.skip('Chrome unavailable');

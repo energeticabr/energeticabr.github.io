@@ -5,6 +5,7 @@ import { formatReportDate, formatReportMoney } from '../chat/contractor-report-m
 import { provisionDateKey, provisionDueState } from '../chat/pending-provision-dates.js';
 import { bindSearchableFilterSelects } from './searchable-filter-selects.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
+import { createProvisionPerformanceView } from './provision-performance-view.js';
 
 const LOGO = new URL('../../../../assets/logo-energetica-oficial.png', import.meta.url).href;
 const FIELDS = [['branch','FILIAL'],['supplier','FORNECEDOR'],['product','PRODUTO'],['paymentStatus','STATUS PAGAMENTOS'],['recurrenceStatus','STATUS']];
@@ -43,6 +44,10 @@ export function createProvisionReportView({document:doc=globalThis.document,data
   const attachmentLoads=new WeakMap();
   const landscape = bindReportLandscape(root);
   addReportCloseControl({root, toolbar:filters, onClose:close});
+  const performance = typeof data.loadProvisionReportDdas === 'function'
+    ? createProvisionPerformanceView({root, reportPanel:panel, id:`pr-performance-${instance}`,
+      loadDdas: options => data.loadProvisionReportDdas(options)})
+    : null;
   const showNotice=text=>{notice.textContent=text;notice.hidden=!text;};
   const showAttachmentNotice=text=>{attachmentNotice.textContent=text;attachmentNotice.hidden=!text;};
   const selected=()=>Object.fromEntries([...controls].map(([name,node])=>[name,node.value]));
@@ -70,7 +75,7 @@ export function createProvisionReportView({document:doc=globalThis.document,data
       if(width>available&&available>0)node.style.fontSize=`${parseFloat(style.fontSize)*available/width}px`;
     }
   }
-  function table(section,title,labels,widths){
+  function table(section,title,labels,widths,action){
     const scroll=make('div','pr-section-scroll');scroll.dataset.section=section;scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label',title.replace(/^[^\p{L}]+/u,''));
     if(section==='annual'){
       const toolbar=make('div','pr-annual-zoom-toolbar');toolbar.dataset.reportScreenOnly='';
@@ -94,6 +99,10 @@ export function createProvisionReportView({document:doc=globalThis.document,data
     table.setAttribute('role','table');
     const columns=make('colgroup');for(const width of widths){const col=make('col');col.style.width=`${width}%`;columns.append(col);}table.append(columns);
     const head=make('thead'),titleRow=make('tr'),heading=make('th','pr-section-title',title);heading.colSpan=labels.length;titleRow.append(heading);head.append(titleRow);
+    if(action){
+      const label=make('div','pr-section-title-content');
+      label.append(make('span','',title),action);heading.replaceChildren(label);
+    }
     const headings=make('tr');for(const label of labels){const th=make('th','',label);th.scope='col';headings.append(th);}head.append(headings);
     for(const row of head.rows){row.setAttribute('role','row');for(const th of row.cells)th.setAttribute('role','columnheader');}
     const body=make('tbody');table.append(head,body);scroll.append(table);content.append(scroll);return body;
@@ -221,10 +230,25 @@ export function createProvisionReportView({document:doc=globalThis.document,data
     statusLine(status,due.label,dueTone,`pr-${dueTone}`);return tr;
   }
   function render(){
+    if(performance?.isOpen){performance.close({restoreFocus:false});panel.focus({preventScroll:true});}
     resetAttachmentReads();content.replaceChildren();showNotice('');showAttachmentNotice('');if(!snapshot)return;
-    const today=provisionDateKey(now()),result=buildProvisionReport(snapshot,selected(),today);
+    const today=provisionDateKey(now()),filters=selected(),result=buildProvisionReport(snapshot,filters,today);
     const logoFrame=make('div','pr-logo'),logo=make('img');logo.src=LOGO;logo.alt='Logo Energética';logoFrame.append(logo);content.append(logoFrame);
-    const body=table('provisions','⚠ DESPESAS RECORRENTES – PROVISÃO DE PAGAMENTOS',['ANEXOS','FILIAL','FORNECEDOR','PRODUTO','DATA VENCIMENTO','AGENDAMENTO','VALOR','STATUS'],[8,12,14,20,10,12,13,11]);
+    let chartButton;
+    if(performance){
+      chartButton=button('pr-performance-trigger','','Abrir gráficos de desempenho das provisões');
+      chartButton.title=chartButton.getAttribute('aria-label');
+      chartButton.dataset.reportScreenOnly='';
+      chartButton.setAttribute('aria-haspopup','dialog');
+      chartButton.setAttribute('aria-controls',performance.dialog.id);
+      const icon=make('span','pr-performance-icon');icon.setAttribute('aria-hidden','true');
+      icon.append(make('i'),make('i'),make('i'));chartButton.append(icon);
+      chartButton.addEventListener('click',()=>{
+        pickers?.close();
+        performance.open(chartButton,{rows:result.rows,filters,today:provisionDateKey(now())});
+      });
+    }
+    const body=table('provisions','⚠ DESPESAS RECORRENTES – PROVISÃO DE PAGAMENTOS',['ANEXOS','FILIAL','FORNECEDOR','PRODUTO','DATA VENCIMENTO','AGENDAMENTO','VALOR','STATUS'],[8,12,14,20,10,12,13,11],chartButton);
     const descriptions=new Map(snapshot.descriptions?.map(row=>[row.id,row.hasAttachments]));
     for(const row of groupProvisionReportRows(result.rows,snapshot.descriptions)){
       const descriptionId=row.children?row.id:row.descriptionId;
@@ -318,13 +342,21 @@ export function createProvisionReportView({document:doc=globalThis.document,data
     }finally{if(current===revision){report.setAttribute('aria-busy','false');refresh.disabled=false;}}
   }
   function orientationChanged() { landscape.update();if(win?.requestAnimationFrame)win.requestAnimationFrame(fitAnnualTokens);else fitAnnualTokens(); }
-  function close(){if(root.hidden)return;controller?.abort();resetAttachmentReads();revision++;snapshot=null;pickers?.close();content.replaceChildren();root.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;returnFocus?.focus?.();returnFocus=null;}
+  function close(){if(root.hidden)return;performance?.close({restoreFocus:false});controller?.abort();resetAttachmentReads();revision++;snapshot=null;pickers?.close();content.replaceChildren();root.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;returnFocus?.focus?.();returnFocus=null;}
   root.addEventListener('click',event=>{if(event.target===root)close();});
   root.addEventListener('keydown',event=>{
-    if(root.hidden)return;if(event.key==='Escape'){event.preventDefault();close();return;}if(event.key!=='Tab')return;
-    const nodes=[...panel.querySelectorAll('button,input,select,[tabindex="0"]')].filter(node=>!node.disabled&&!node.closest('[hidden]')&&node.tabIndex>=0),first=nodes[0],last=nodes.at(-1);
-    if(event.shiftKey&&(doc.activeElement===first||doc.activeElement===panel)){event.preventDefault();last?.focus();}
-    else if(!event.shiftKey&&(doc.activeElement===last||doc.activeElement===panel)){event.preventDefault();first?.focus();}
+    if(root.hidden)return;
+    if(event.key==='Escape'){
+      event.preventDefault();
+      if(performance?.isOpen){event.stopPropagation();performance.close();}
+      else close();
+      return;
+    }
+    if(event.key!=='Tab')return;
+    const scope=performance?.isOpen?performance.dialog:panel;
+    const nodes=[...scope.querySelectorAll('button,input,select,[tabindex="0"]')].filter(node=>!node.disabled&&!node.closest('[hidden]')&&node.tabIndex>=0),first=nodes[0],last=nodes.at(-1);
+    if(event.shiftKey&&(doc.activeElement===first||doc.activeElement===scope)){event.preventDefault();last?.focus();}
+    else if(!event.shiftKey&&(doc.activeElement===last||doc.activeElement===scope)){event.preventDefault();first?.focus();}
   });
   for(const control of controls.values())control.addEventListener('change',()=>{render();content.scrollTop=0;});
   refresh.addEventListener('click',()=>{void load({sync:true});});

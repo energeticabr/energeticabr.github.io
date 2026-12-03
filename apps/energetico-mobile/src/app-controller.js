@@ -8070,6 +8070,23 @@ export function createAppController({
           } : {}), ...(provision ? {
             listProvisionReportAttachments: source.listProvisionReportAttachments,
             downloadProvisionReportAttachment: source.downloadProvisionReportAttachment,
+            async loadProvisionReportDdas({ signal } = {}) {
+              const assertDdaQuery = () => {
+                assertSession();
+                signal?.throwIfAborted();
+              };
+              assertDdaQuery();
+              const dda = await registrationGalleryDataFactory({
+                kind: 'dda', assertSession: assertDdaQuery,
+                accountKey: reportsAccount.homeAccountId || reportsAccount.localAccountId || reportsAccount.idTokenClaims?.oid || '',
+                userEmail: reportsAccount.username || reportsAccount.email || '',
+                tokenProvider: (scopes, options) => tokenProvider(scopes, { ...options, signal }),
+              });
+              assertDdaQuery();
+              const result = await dda.loadSnapshot({ signal, refresh: true });
+              assertDdaQuery();
+              return normalizeDdaReportRows(result);
+            },
             async syncRecurringProvisions({ signal } = {}) {
             assertSession();
             if (typeof client.refreshRecurringProvisions !== 'function' || typeof client.getRecurringProvisionRefreshStatus !== 'function') {
