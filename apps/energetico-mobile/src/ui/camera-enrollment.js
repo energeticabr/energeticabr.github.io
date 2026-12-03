@@ -71,7 +71,7 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
           <input name="cloudId" type="text" minlength="4" maxlength="64" pattern="[A-Za-z0-9\\-]{4,64}" autocapitalize="none" autocomplete="off" required>
         </label>
         <label>Usuário da câmera
-          <input name="username" type="text" value="admin" maxlength="64" autocapitalize="none" autocomplete="off" required>
+          <input name="username" type="text" placeholder="admin" maxlength="64" autocapitalize="none" autocomplete="off">
         </label>
         <label>Senha da câmera
           <input name="password" type="password" maxlength="128" autocomplete="new-password" aria-describedby="camera-enrollment-password-help">
@@ -248,7 +248,12 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
       return;
     }
     const fields = Object.fromEntries(new document.defaultView.FormData(form));
-    const camera = { ...fields, label: fields.label.trim(), channelCount: Number(fields.channelCount) };
+    const camera = {
+      ...fields,
+      label: fields.label.trim(),
+      username: fields.username.trim() ? fields.username : 'admin',
+      channelCount: Number(fields.channelCount),
+    };
     if (channelCountChanged) camera.preserveChannelLayout = false;
     busy = true;
     error.textContent = '';

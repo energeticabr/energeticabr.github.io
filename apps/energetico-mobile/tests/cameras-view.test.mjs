@@ -71,6 +71,8 @@ test('o mais antes da grade cadastra pelo formulário da marca e atualiza a gale
   const field = name => editor.querySelector(`[name="${name}"]`);
   field('app').value = 'icsee';
   field('app').dispatchEvent(new document.defaultView.Event('change'));
+  assert.equal(field('username').value, '');
+  assert.equal(field('username').placeholder, 'admin');
   assert.equal(field('password').type, 'password');
   field('label').value = 'Portão';
   field('cloudId').value = '987654';
@@ -110,6 +112,7 @@ test('pede confirmação pelo número de série antes de substituir uma câmera'
   field('app').dispatchEvent(new document.defaultView.Event('change'));
   field('cloudId').value = 'ABC123';
   field('label').value = 'Câmera nova';
+  field('username').value = 'operador';
   const form = editor.querySelector('form');
   const popup = () => document.querySelector('[data-camera-replacement]');
   form.requestSubmit();
@@ -127,6 +130,7 @@ test('pede confirmação pelo número de série antes de substituir uma câmera'
   popup().querySelector('[type="submit"]').click();
   await flush();
   assert.equal(requests.length, 3);
+  assert.equal(requests[2].username, 'operador');
   assert.deepEqual(requests[2], { ...requests[1], replacementToken });
   assert.equal(editor.isConnected, false);
   assert.equal(document.querySelector('.camera-group__title').textContent, 'Câmera nova');
@@ -165,6 +169,7 @@ test('seleciona câmeras Yoosee por data e repete somente os cadastros pendentes
   const app = editor.querySelector('[name="app"]');
   app.value = 'yoosee';
   app.dispatchEvent(new document.defaultView.Event('change'));
+  assert.equal(editor.querySelector('[name="channelCount"]').disabled, true);
   await flush();
   const choices = () => [...editor.querySelectorAll('[type="checkbox"]')];
   assert.deepEqual(choices().map(input => input.value), ['20', devices[0].deviceId, '30']);

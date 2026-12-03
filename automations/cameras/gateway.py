@@ -5,6 +5,7 @@ from datetime import date, datetime, timezone
 import hashlib
 import hmac
 import json
+import logging
 import math
 import os
 import re
@@ -21,7 +22,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from camera_enrollment import (
-    enrollment_details, read_yoosee_catalog, registered_channels, save_registrations, verify_video, yoosee_device_id,
+    enrollment_details, read_yoosee_catalog, registered_channels, save_registrations, stacked_channel_layout,
+    verify_video, yoosee_device_id,
 )
 from camera_status import (
     MAX_CAMERA_REVISION, CameraStatusMonitor, CameraStatusStore, VisualRevisionConflict, is_icsee_entry, utc_text,
@@ -54,6 +56,8 @@ IDLE_SECONDS = 12
 SINGLE_REOPEN_SECONDS = 45
 PREVIEW_IDLE_SECONDS = 24
 STATUS_CHANNEL_PROBE_TIMEOUT_SECONDS = 45
+YOOSEE_ENROLLMENT_PROBE_TIMEOUT_SECONDS = 20
+YOOSEE_LAYOUT_RETRY_SECONDS = 300
 STATUS_PROBE_VIEWER = "__camera-status-probe__"
 
 
@@ -444,8 +448,38 @@ class Gateway:
             return []
         return list(self.enrollment_templates)
 
-    def verify_enrollment_video(self, entry):
-        return verify_video(entry, self.ffmpeg)
+    def verify_enrollment_video(self, entry, *, timeout=75):
+        if camera_app(entry) == "yoosee":
+            with contextlib.suppress(OSError):
+                return verify_video(entry, self.ffmpeg, timeout=timeout)
+            return None
+        return verify_video(entry, self.ffmpeg, timeout=timeout)
+
+    def retry_yoosee_layouts(self):
+        with self.lock:
+            pending = [(item, self.entries[item["id"]]) for item in self.registrations
+                       if item["details"]["app"] == "yoosee" and not item.get("channelLayout")]
+        for registration, entry in pending:
+            frame = self.verify_enrollment_video(entry)
+            if not frame:
+                continue
+            layout = stacked_channel_layout(entry, frame) or [{"id": entry["id"]}]
+            with self.enrollment_lock, self.lock:
+                if not any(item is registration for item in self.registrations):
+                    continue
+                updated = [{**item, "channelLayout": layout} if item is registration else item
+                           for item in self.registrations]
+                self.update_channel_catalog(updated)
+                if len(layout) > 1:
+                    self._stop_camera_streams((entry["id"],))
+
+    def watch_yoosee_layouts(self):
+        while True:
+            try:
+                self.retry_yoosee_layouts()
+            except (OSError, sqlite3.Error, ValueError):
+                logging.warning("Não foi possível atualizar o layout das câmeras Yoosee.")
+            time.sleep(YOOSEE_LAYOUT_RETRY_SECONDS)
 
     def _yoosee_catalog(self, viewer):
         if "yoosee" not in self.enrollment_apps(viewer):
@@ -563,9 +597,18 @@ class Gateway:
                 registration = self._replacement_registration(viewer, registration, token, previous_channels, keep_layout)
                 if registration is None:
                     return {"cameraId": duplicates[0]}
-            first = registered_channels(registration, template)[0]
-            if not from_catalog and not self.verify_enrollment_video(first):
+            channels = registered_channels(registration, template)
+            first = channels[0]
+            frame = (self.verify_enrollment_video(first, timeout=YOOSEE_ENROLLMENT_PROBE_TIMEOUT_SECONDS)
+                     if from_catalog else self.verify_enrollment_video(first))
+            if not from_catalog and not frame:
                 raise PlaybackError(422)
+            if from_catalog and frame:
+                registration["channelLayout"] = stacked_channel_layout(first, frame) or [{"id": first["id"]}]
+            elif app == "icsee" and keep_layout and len(channels) == 1 and not first.get("stackedLens"):
+                second_id = "cam-" + secrets.token_hex(12) if previous_channels else None
+                if layout := stacked_channel_layout(first, frame, second_id=second_id):
+                    registration["channelLayout"] = layout
             registration["addedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
             registrations = [item for item in self.registrations if item["id"] not in previous_channels]
             registrations.append(registration)
@@ -1334,5 +1377,6 @@ if __name__ == "__main__":
                       enrollment_path=Path(status_path).with_name("camera-enrollment.json"))
     gateway.start_status_monitor()
     threading.Thread(target=gateway.reap, daemon=True).start()
+    threading.Thread(target=gateway.watch_yoosee_layouts, daemon=True).start()
     with ThreadingHTTPServer(("127.0.0.1", int(config.get("port", 8872))), handler_for(gateway)) as server:
         server.serve_forever()
