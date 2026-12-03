@@ -288,11 +288,12 @@ def parse_load_report(report, start, end):
                     raise PortalError("O extrato de carga retornou valores divergentes para um cartão.")
         if sum(cards.values()) != amount:
             raise PortalError("Os valores por cartão não conferem com o total carregado da Trancid.")
-        if amount:
-            rows.append((date, int(order), amount, cards))
+        if amount > 0:
+            rows.append((date, order, amount, cards))
 
-    rows.sort(key=lambda row: row[:2], reverse=True)
-    return [{"date": date, "amountCents": amount, "cards": cards} for date, _, amount, cards in rows]
+    rows.sort(key=lambda row: (row[0], int(row[1])), reverse=True)
+    return [{"orderCode": order, "date": date, "amountCents": amount, "cards": cards}
+            for date, order, amount, cards in rows]
 
 
 def parse_boleto_terms(report):

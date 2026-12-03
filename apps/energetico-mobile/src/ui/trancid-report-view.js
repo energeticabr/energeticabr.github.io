@@ -1,5 +1,6 @@
 import { addReportCloseControl } from './report-close-control.js';
 import { bindReportLandscape } from './report-landscape.js';
+import { captureFilteredReport } from './report-print.js';
 
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -11,7 +12,7 @@ function currentMonth() {
 }
 const validLoad = load => typeof load?.date === 'string'
   && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(load.date)
-  && Number.isSafeInteger(load.amountCents);
+  && Number.isSafeInteger(load.amountCents) && load.amountCents > 0;
 const validRow = (row, month) => validLoad(row) && row.date.slice(0, 7) === month;
 const validCard = card => typeof card?.id === 'string' && card.id.length > 0
   && typeof card.name === 'string' && typeof card.cardLast4 === 'string' && /^\d{4}$/.test(card.cardLast4);
@@ -47,9 +48,9 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
   addReportCloseControl({ root: panel, toolbar: header, onClose: close, button: dismiss, inline: true });
 
   const toolbar = make('div', 'trancid-toolbar'), dateFilter = make('fieldset', 'trancid-date-filter');
-  dateFilter.append(make('legend', '', 'DATA'));
+  dateFilter.append(make('legend', '', 'MÊS DO PEDIDO'));
   const month = make('select'), year = make('select'); month.name = 'month'; year.name = 'year';
-  month.setAttribute('aria-label', 'Mês do histórico'); year.setAttribute('aria-label', 'Ano do histórico');
+  month.setAttribute('aria-label', 'Mês do pedido'); year.setAttribute('aria-label', 'Ano do pedido');
   MONTHS.forEach((label, index) => { const option = make('option', '', label); option.value = String(index + 1).padStart(2, '0'); month.append(option); });
   dateFilter.append(month, year);
   const refresh = button('trancid-refresh', 'Atualizar recargas Trancid', '↻');
@@ -61,11 +62,8 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
   notice.setAttribute('data-report-screen-only', '');
   const cards = make('section', 'trancid-card-list'); cards.hidden = true;
   cards.setAttribute('aria-label', 'Recargas por cartão');
-  cards.setAttribute('data-report-screen-only', '');
-  const consolidated = createLoadTable('Todas as recargas no período'); consolidated.table.hidden = true;
-  const empty = make('p', 'trancid-empty', 'Nenhuma recarga confirmada neste período.'); empty.hidden = true;
-  empty.setAttribute('data-report-screen-only', '');
-  body.append(notice, cards, consolidated.table, empty); panel.append(header, toolbar, body); root.append(panel); doc.body.append(root);
+  const empty = make('p', 'trancid-empty', 'Nenhuma recarga paga e confirmada neste período.'); empty.hidden = true;
+  body.append(notice, cards, empty); panel.append(header, toolbar, body); root.append(panel); doc.body.append(root);
 
   let loadedMonth = null, controller = null, revision = 0, destroyed = false, returnFocus = null;
   let oldOverflow = '', app = null, oldInert = false;
@@ -114,37 +112,31 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
     const identity = make('span', 'trancid-card-identity');
     const name = make('strong'), last4 = make('span', 'trancid-card-last4');
     identity.append(name, last4);
-    const latest = make('span', 'trancid-card-latest'), latestValue = make('span', 'trancid-card-latest-value');
-    latest.append(make('span', 'trancid-card-latest-label', 'Última recarga'), latestValue);
-    summary.append(identity, latest);
+    const total = make('span', 'trancid-card-total');
+    const amount = make('strong', 'trancid-card-total-amount'), count = make('span', 'trancid-card-count');
+    total.append(make('span', 'trancid-card-total-label', 'Total do mês'), amount, count);
+    summary.append(identity, total);
     const history = make('div', 'trancid-card-history');
     const loads = createLoadTable('Recargas do cartão no período');
-    const noLoads = make('p', 'trancid-empty', 'Nenhuma recarga neste período.');
+    const noLoads = make('p', 'trancid-empty', 'Nenhuma recarga paga e confirmada para este cartão no mês.');
     history.append(loads.table, noLoads);
     element.append(summary, history);
-    return { element, name, last4, latestValue, loads, noLoads };
+    return { element, name, last4, amount, count, loads, noLoads };
   }
 
-  function renderCards(records, period) {
-    const available = Array.isArray(records) ? records.filter(validCard) : [];
+  function renderCards(records) {
     const active = doc.activeElement;
     const restoreFocus = cards.contains(active);
     const nextViews = new Map();
     // Keep each disclosure attached to its card so filter changes preserve expansion.
     let position = cards.firstElementChild;
-    for (const record of available) {
-      if (nextViews.has(record.id)) continue;
+    for (const record of records) {
       const view = cardViews.get(record.id) || createCard();
       view.name.textContent = record.name.trim() || 'Titular não informado';
       view.last4.textContent = 'Cartão final ' + record.cardLast4;
-      if (validLoad(record.latest)) {
-        const orderDate = make('span', '', 'Pedido em ');
-        orderDate.append(dateElement(record.latest.date));
-        view.latestValue.replaceChildren(orderDate, make('strong', '', money.format(record.latest.amountCents / 100)));
-      } else {
-        view.latestValue.textContent = 'Sem recarga confirmada';
-      }
-      const loads = Array.isArray(record.rows) ? record.rows.filter(row => validRow(row, period)) : [];
+      const loads = record.rows;
+      view.amount.textContent = money.format(record.totalCents / 100);
+      view.count.textContent = loads.length + (loads.length === 1 ? ' recarga' : ' recargas');
       renderRows(view.loads, loads);
       view.loads.table.hidden = !loads.length;
       view.noLoads.hidden = Boolean(loads.length);
@@ -165,7 +157,7 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
 
   function clearPeriod() {
     loadedMonth = null;
-    consolidated.table.hidden = true; empty.hidden = true; consolidated.tbody.replaceChildren();
+    cards.hidden = true; empty.hidden = true;
     for (const view of cardViews.values()) {
       view.loads.table.hidden = true;
       view.loads.tbody.replaceChildren();
@@ -174,22 +166,27 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
   }
 
   function acceptReport(result, requestedMonth) {
-    if (!validMonth(result?.month) || (requestedMonth && result.month !== requestedMonth)
-      || !Array.isArray(result.years) || !Array.isArray(result.rows) || !result.rows.every(row => validRow(row, result.month))) {
+    if (result?.basis !== 'paid-credit-v1' || !validMonth(result.month) || (requestedMonth && result.month !== requestedMonth)
+      || !Array.isArray(result.years) || !Array.isArray(result.cards)) {
       throw new Error('Resposta inválida para o período.');
     }
+    const seen = new Set();
+    const records = result.cards.map(card => {
+      if (!validCard(card) || seen.has(card.id) || !Array.isArray(card.rows) || !card.rows.every(row => validRow(row, result.month))) {
+        throw new Error('As recargas por cartão estão incompletas.');
+      }
+      seen.add(card.id);
+      const totalCents = card.rows.reduce((total, row) => total + row.amountCents, 0);
+      if (!Number.isSafeInteger(totalCents)) throw new Error('Total do cartão inválido.');
+      return { ...card, totalCents };
+    });
     selectPeriod(result.month, result.years);
-    renderCards(result.cards, result.month);
-    renderRows(consolidated, result.rows);
+    renderCards(records);
     loadedMonth = result.month;
-    consolidated.table.hidden = false; empty.hidden = result.rows.length > 0;
+    empty.hidden = records.length > 0;
     const messages = [];
     if (result.stale) messages.push('Exibindo as recargas da última consulta disponível.');
-    if (result.cardsStale) {
-      messages.push(cardViews.size
-        ? 'Exibindo as últimas informações disponíveis por cartão.'
-        : 'Informações por cartão temporariamente indisponíveis.');
-    }
+    if (result.cardsStale) messages.push('O cadastro dos titulares está temporariamente indisponível.');
     showNotice(messages.join(' '));
   }
 
@@ -233,6 +230,17 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
     if (event.shiftKey && (doc.activeElement === first || doc.activeElement === panel)) { event.preventDefault(); last?.focus(); }
     else if (!event.shiftKey && (doc.activeElement === last || doc.activeElement === panel)) { event.preventDefault(); first?.focus(); }
   });
+  function capturePrint(options) {
+    const closed = [...cardViews.values()].map(view => view.element).filter(card => !card.open);
+    const scrollTop = body.scrollTop;
+    try {
+      for (const card of closed) card.open = true;
+      return captureFilteredReport(root, options);
+    } finally {
+      for (const card of closed) card.open = false;
+      body.scrollTop = scrollTop;
+    }
+  }
   return Object.freeze({ element: root, async open({ initialSnapshot } = {}) {
     if (destroyed) throw new Error('O relatório Trancid foi encerrado.');
     if (!root.hidden) return false;
@@ -245,7 +253,7 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
       try { acceptReport(initialSnapshot); } catch { await load(); }
     } else await load();
     return true;
-  }, close, destroy() {
+  }, close, capturePrint, destroy() {
     if (destroyed) return;
     close(); destroyed = true; cancel(); landscape.destroy(); root.remove();
   } });

@@ -10,9 +10,9 @@ import '../../src/ui/report-print.css';
 try {
   const {createTrancidReportView} = await import('../../src/ui/trancid-report-view.js');
   const {decorateReportNavigation} = await import('../../src/ui/report-navigation.js');
-  const {decorateReportPrint,captureFilteredReport} = await import('../../src/ui/report-print.js');
+  const {decorateReportPrint} = await import('../../src/ui/report-print.js');
   const report = {
-    month:'2026-11', years:[2026,2025], checkedAt:'2026-11-06T18:00:00Z', stale:false,
+    basis:'paid-credit-v1', month:'2026-11', years:[2026,2025], stale:false,
     rows:Array.from({length:32},(_,index)=>({
       date:'2026-11-'+String(28-Math.floor(index/2)).padStart(2,'0'),
       amountCents:index<2?22000:7500,
@@ -21,9 +21,9 @@ try {
   report.cards = [
     {
       id:'example-1', name:'Ana de Alcântara Silva Carvalho Martins de Andrade', cardLast4:'4216',
-      latest:{date:'2026-12-03',amountCents:12550}, rows:[report.rows[0]],
+      rows:report.rows,
     },
-    {id:'example-2', name:'Bia Exemplo', cardLast4:'4217', latest:null, rows:[]},
+    {id:'example-2', name:'Bia Exemplo', cardLast4:'4217', rows:[{date:'2026-11-10',amountCents:3200}]},
   ];
   let loads=0;
   const destinations=[];
@@ -36,13 +36,13 @@ try {
   const dialog=root.querySelector('[role=dialog]'), body=root.querySelector('.trancid-body'), toolbar=root.querySelector('.trancid-toolbar');
   const controls=[...root.querySelectorAll('button:not(.report-navigation-arrow),select')].map(node=>({...rect(node),label:node.getAttribute('aria-label')}));
   const arrows=[...root.querySelectorAll('.report-navigation-arrow')];
-  const table=root.querySelector('table[aria-label="Todas as recargas no período"]');
   const cards=[...root.querySelectorAll('details')];
+  const table=cards[0].querySelector('table');
   const cardSummaries=cards.map(card=>{
     const summary=card.querySelector('summary');
-    const latest=summary.querySelector('.trancid-card-latest-value');
+    const total=summary.querySelector('.trancid-card-total');
     return {rect:rect(summary), open:card.open, text:summary.innerText.replace(/\s+/g,' '),
-      latest:latest.innerText.replace(/\s+/g,' '), latestRect:rect(latest),
+      total:total.innerText.replace(/\s+/g,' '), totalRect:rect(total),
       historyVisible:card.querySelector('.trancid-card-history').getBoundingClientRect().width>0};
   });
   const firstSummary=cards[0].querySelector('summary');
@@ -50,7 +50,7 @@ try {
   document.elementFromPoint(bounds.left+bounds.width/2,bounds.top+bounds.height/2)?.closest('summary')?.click();
   const openCard=cards[0].open;
   const cardHistory=[...cards[0].querySelector('table').rows].map(row=>[...row.cells].map(cell=>cell.textContent.replace(/\s+/g,' ')));
-  const printed=captureFilteredReport(root);
+  const printed=view.capturePrint();
   const layout={
     cardSummaries, openCard, cardHistory, loads, dialog:rect(dialog), rotated, transform:getComputedStyle(root).transform,
     documentOverflow:document.documentElement.scrollWidth-innerWidth,

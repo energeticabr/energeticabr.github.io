@@ -13,7 +13,7 @@ import secrets
 import sqlite3
 import time
 
-from trancid_portal_adapter import BRT, ORDER_CODE, Portal, PortalBusy, PortalError, PortalUncertain
+from trancid_portal_adapter import BRT, ORDER_CODE, Portal, PortalBusy, PortalError, PortalUncertain, normalize
 
 CONFIG = Path('/etc/energetica-trancid-recharges.json')
 DATABASE = Path('/var/lib/energetica-whatsapp/trancid-recharges/orders.sqlite')
@@ -23,6 +23,8 @@ HISTORY_PAGE_SIZE = 7
 HISTORY_TTL = 86400
 LOAD_REPORT_TTL = 300
 LOAD_REPORT_START = date(2000, 1, 1)
+LOAD_REPORT_BASIS = 'paid-credit-v1'
+PAID_ORDER_STATUSES = {'PAGO', 'FINALIZADO'}
 PAYMENT_STATUSES = {
     'enviado': 'Pendente pgto', 'aguardando pagamento': 'Pendente pgto',
     'pago': 'Pago', 'finalizado': 'Pago', 'em andamento': 'Rascunho', 'cancelado': 'Cancelado',
@@ -254,6 +256,11 @@ class Service:
     def collect_load_history(self, end):
         with self.portal() as portal:
             orders = portal.confirmed_loads(LOAD_REPORT_START, end)
+            payment_statuses = {}
+            for order in portal.all_history():
+                code = order['orderCode']
+                paid = normalize(order['status']) in PAID_ORDER_STATUSES
+                payment_statuses[code] = payment_statuses.get(code, True) and paid
             cards_stale = False
             try:
                 directory = [self.public_card(card, self.public_id(card['id'])) for card in portal.directory()]
@@ -261,19 +268,24 @@ class Service:
                 cards_stale = True
                 with self.connect() as db:
                     previous = db.execute('SELECT report_json FROM load_history WHERE id=1').fetchone()
-                directory = json.loads(previous['report_json'])['cards'] if previous else []
+                directory = json.loads(previous['report_json']).get('cards', []) if previous else []
 
             cards = {card['id']: {**card, 'rows': []} for card in directory}
             rows = []
             for order in orders:
+                if not payment_statuses.get(order['orderCode']):
+                    continue
                 day = order['date']
                 rows.append({'date': day, 'amountCents': order['amountCents']})
                 for card_id, amount in order['cards'].items():
-                    card = cards.get(self.public_id(card_id))
-                    if card and amount:
-                        card['rows'].append({'date': day, 'amountCents': amount})
+                    if amount <= 0:
+                        continue
+                    identifier = self.public_id(card_id)
+                    card = cards.setdefault(identifier, {'id': identifier, 'name': '', 'cardLast4': card_id[-4:], 'rows': []})
+                    card['rows'].append({'date': day, 'amountCents': amount})
 
-            report_json = json.dumps({'rows': rows, 'cards': list(cards.values()), 'cardsStale': cards_stale})
+            report_json = json.dumps({'basis': LOAD_REPORT_BASIS, 'rows': rows,
+                                      'cards': list(cards.values()), 'cardsStale': cards_stale})
             checked = self.clock()
             with self.connect() as db:
                 db.execute("""INSERT INTO load_history (id, checked, report_json) VALUES (1, ?, ?)
@@ -281,41 +293,38 @@ class Service:
                            (checked, report_json))
             return {'checked': checked, 'report_json': report_json, 'stale': 0}
 
+    @staticmethod
+    def verified_load_snapshot(db):
+        snapshot = db.execute('SELECT * FROM load_history WHERE id=1').fetchone()
+        if snapshot and json.loads(snapshot['report_json']).get('basis') == LOAD_REPORT_BASIS:
+            return snapshot
+        return None
+
     def confirmed_loads(self, month, *, refresh=False):
         if not isinstance(month, str) or not re.fullmatch(r"20\d{2}-(0[1-9]|1[0-2])", month):
             raise GatewayError("Mês inválido para o extrato de carga Trancid.")
         now = self.clock()
         today = datetime.fromtimestamp(now, BRT).date()
         with self.connect() as db:
-            snapshot = db.execute('SELECT * FROM load_history WHERE id=1').fetchone()
-            history = db.execute('SELECT orders_json FROM history_snapshot WHERE id=1').fetchone()
+            snapshot = self.verified_load_snapshot(db)
 
         if refresh or not snapshot or snapshot['checked'] + LOAD_REPORT_TTL <= now:
             try:
                 snapshot = self.collect_load_history(today)
-            except PortalError as error:
+            except PortalError:
                 with self.connect() as db:
                     db.execute('UPDATE load_history SET stale=1 WHERE id=1 AND checked<=?', (now,))
-                    snapshot = db.execute('SELECT * FROM load_history WHERE id=1').fetchone()
-                    legacy = None if snapshot or isinstance(error, PortalBusy) else db.execute(
-                        'SELECT checked, rows_json FROM load_reports WHERE month=?', (month,),
-                    ).fetchone()
+                    snapshot = self.verified_load_snapshot(db)
                 if not snapshot:
-                    if not legacy:
-                        raise
-                    snapshot = {'checked': legacy['checked'], 'stale': 1,
-                                'report_json': json.dumps({'rows': json.loads(legacy['rows_json'])})}
+                    raise
 
         report = json.loads(snapshot['report_json'])
         years = {int(month[:4]), today.year, *(int(row['date'][:4]) for row in report['rows'])}
-        if history:
-            years.update(int(order['requestDate'][:4]) for order in json.loads(history['orders_json']))
-
         def in_period(rows):
             return [row for row in rows if row['date'][:7] == month]
 
         response = {
-            'month': month, 'years': sorted(years, reverse=True), 'rows': in_period(report['rows']),
+            'basis': LOAD_REPORT_BASIS, 'month': month, 'years': sorted(years, reverse=True), 'rows': in_period(report['rows']),
             'stale': bool(snapshot['stale']), 'checkedAt': datetime.fromtimestamp(snapshot['checked'], timezone.utc).isoformat(),
         }
         if 'cards' in report:
