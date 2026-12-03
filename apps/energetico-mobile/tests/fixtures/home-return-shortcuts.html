@@ -68,11 +68,17 @@ if (new URLSearchParams(location.search).has('probe')) {
   taxClosedBack=taxReport.element.hidden&&!root.hasAttribute('inert')&&document.activeElement===updatedTaxTrigger;
   taxMascotAlert={
     label:updatedTaxTrigger.getAttribute('aria-label'),
+    background:getComputedStyle(updatedTaxTrigger).backgroundColor,
+    labelBackground:getComputedStyle(updatedTaxTrigger.lastElementChild).backgroundColor,
     filter:getComputedStyle(updatedTaxTrigger.querySelector('img')).filter,
+    image:updatedTaxTrigger.querySelector('img').src,
     payslipFilter:getComputedStyle(root.querySelector('.chat-main-holerite-shortcut img')).filter,
   };
   view.render(state);
-  taxMascotAlert.clearFilter=getComputedStyle(root.querySelector('.chat-main-tax-guides-shortcut img')).filter;
+  const clearedTaxTrigger=root.querySelector('[data-action="open-tax-guides-report"]');
+  taxMascotAlert.clearBackground=getComputedStyle(clearedTaxTrigger).backgroundColor;
+  taxMascotAlert.clearFilter=getComputedStyle(clearedTaxTrigger.querySelector('img')).filter;
+  taxMascotAlert.clearImage=clearedTaxTrigger.querySelector('img').src;
   await Promise.all([...document.images].map(image => image.decode().catch(() => {})));
 }
 const buttons = [...root.querySelectorAll('.chat-message--assistant button[data-action^="open-"]')];
