@@ -2501,6 +2501,48 @@ test('arrastar na grade temporária troca as posições mantendo o duplo toque p
   assert.deepEqual(playerOrder(document), ['site-3', 'site-2', 'site-1']);
 });
 
+test('reordena os canais salvos sem incluir uma câmera adicionada temporariamente no visual', async t => {
+  let saved = { id: 'a'.repeat(32), name: 'Entrada', cameraRevision: 0, cameraIds: ['site-1', 'site-2'] };
+  const { document } = setup(t, { accountKey: 'conta', visualService: {
+    listVisuals: async () => [saved],
+    editVisualCameras: async edit => {
+      saved = { ...saved, cameraIds: edit.cameraIds, cameraRevision: 1 };
+      return saved;
+    },
+  } });
+  await flush();
+  document.querySelector('[data-camera-tab="visuals"]').click();
+  await flush();
+  document.querySelector('[data-camera-visual-open]').click();
+  document.querySelector('[data-camera-player-add]').click();
+  const picker = document.querySelector('[data-camera-player-picker]');
+  picker.querySelector('input[value="site-3"]').click();
+  picker.querySelector('form').requestSubmit();
+  dragChannel(document, 'site-1', 'site-2');
+  await flush();
+  assert.deepEqual(playerOrder(document), ['site-2', 'site-1', 'site-3']);
+  assert.deepEqual(saved.cameraIds, ['site-2', 'site-1']);
+});
+
+test('restaura a ordem dos canais restantes se a gravação falhar após ocultar um deles', async t => {
+  const saved = { id: 'a'.repeat(32), name: 'Entrada', cameraRevision: 0, cameraIds: ['site-1', 'site-2', 'site-3'] };
+  let rejectSave;
+  const { document } = setup(t, { accountKey: 'conta', visualService: {
+    listVisuals: async () => [saved],
+    editVisualCameras: () => new Promise((_, reject) => { rejectSave = reject; }),
+  } });
+  await flush();
+  document.querySelector('[data-camera-tab="visuals"]').click();
+  await flush();
+  document.querySelector('[data-camera-visual-open]').click();
+  dragChannel(document, 'site-1', 'site-3');
+  document.querySelector('[data-camera-video="site-1"]').closest('.cameras-player__tile')
+    .querySelector('[data-camera-dismiss]').click();
+  rejectSave(new Error('Sem conexão'));
+  await flush();
+  assert.deepEqual(playerOrder(document), ['site-2', 'site-3']);
+});
+
 test('não salva nome vazio nem confirma quando o servidor rejeita o visual', async t => {
   const attempts = [];
   const visualService = {

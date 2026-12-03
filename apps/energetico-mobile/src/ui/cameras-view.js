@@ -147,7 +147,7 @@ export function createCamerasView(documentRef) {
     let activeTab = 'cameras', creatingVisual = false, camerasLoaded = false, visuals = [];
     let editingVisual = null;
     let visualRefresh, visualSyncError = false, visualsLoaded = !listVisuals, savingVisual = false;
-    let staleVisualOrder = null;
+    const staleVisualOrders = new Set();
     let pendingLegacyVisuals = false;
     let cameraLoadError = '';
     let cameraOrientationBinding = null;
@@ -266,7 +266,8 @@ export function createCamerasView(documentRef) {
       }
       const legacy = parseVisuals(snapshot);
       const occurrences = new Map();
-      for (const visual of legacy) {
+      for (const { name, cameraIds } of legacy) {
+        const visual = { name, cameraIds };
         const key = JSON.stringify(visual);
         const occurrence = occurrences.get(key) ?? 0;
         occurrences.set(key, occurrence + 1);
@@ -796,10 +797,10 @@ export function createCamerasView(documentRef) {
 
     async function openVisual(visual, trigger) {
       if (savingVisual || player) return;
-      if (visual.id && staleVisualOrder === visual.id) {
+      if (staleVisualOrders.has(visual.id)) {
         await refreshVisuals();
         if (visualSyncError || page.signal.aborted || activeTab !== 'visuals' || player) return;
-        staleVisualOrder = null;
+        staleVisualOrders.delete(visual.id);
       }
       visual = visuals.find(entry => visual.id ? entry.id === visual.id : entry === visual);
       if (!visual) return;
@@ -896,7 +897,7 @@ export function createCamerasView(documentRef) {
           openButton.type = 'button'; openButton.dataset.cameraVisualOpen = String(index);
           openButton.disabled = !camerasLoaded;
           openButton.setAttribute('aria-label', `Abrir visual ${visual.name}`);
-          openButton.addEventListener('click', () => openVisual(visual, openButton));
+          openButton.addEventListener('click', () => openVisual(visuals[index], openButton));
           const actions = make('div', 'camera-visual-card__actions');
           actions.append(openButton);
           if (editVisualCameras) {
@@ -904,7 +905,7 @@ export function createCamerasView(documentRef) {
             edit.type = 'button'; edit.dataset.cameraVisualEdit = String(index);
             edit.disabled = !camerasLoaded || !visual.id;
             edit.setAttribute('aria-label', `Editar câmeras do visual ${visual.name}`);
-            edit.addEventListener('click', () => selectVisualCameras(visual));
+            edit.addEventListener('click', () => selectVisualCameras(visuals[index]));
             actions.append(edit);
           }
           if (deleteVisual) {
@@ -912,7 +913,7 @@ export function createCamerasView(documentRef) {
             remove.type = 'button'; remove.dataset.cameraVisualDelete = String(index);
             remove.disabled = !visual.id;
             remove.setAttribute('aria-label', `Excluir visual ${visual.name}`);
-            remove.addEventListener('click', () => confirmVisualDeletion(visual, remove));
+            remove.addEventListener('click', () => confirmVisualDeletion(visuals[index], remove));
             actions.append(remove);
           }
           card.append(details, actions);
@@ -1729,40 +1730,41 @@ export function createCamerasView(documentRef) {
         });
         placeAddButton();
       }
-      function swapTiles(first, second) {
-        const from = tileItems.indexOf(first);
-        const to = tileItems.indexOf(second);
-        if (from < 0 || to < 0) return;
-        for (const entries of [tileItems, playerChannels, playback]) {
-          [entries[from], entries[to]] = [entries[to], entries[from]];
-        }
+      function applyTileOrder(order) {
+        tileItems.splice(0, tileItems.length, ...order);
+        playerChannels = order.map(({ channel }) => channel);
+        playback = order.map(({ item }) => item);
         pendingCameraTap = null;
         layoutTiles();
       }
       async function reorderTiles(source, destination) {
-        const first = tileItems.find(({ tile }) => tile === source);
-        const second = tileItems.find(({ tile }) => tile === destination);
-        if (!first || !second) return;
-        if (!visual) { swapTiles(first, second); return; }
+        const from = tileItems.findIndex(({ tile }) => tile === source);
+        const to = tileItems.findIndex(({ tile }) => tile === destination);
+        if (from < 0 || to < 0) return;
+        const previousOrder = [...tileItems];
+        const nextOrder = [...previousOrder];
+        [nextOrder[from], nextOrder[to]] = [nextOrder[to], nextOrder[from]];
+        if (!visual) { applyTileOrder(nextOrder); return; }
         const original = visual;
-        const visibleIds = new Set(tileItems.map(({ channel }) => String(channel.id)));
-        const available = new Map(channels.map(channel => [String(channel.id), channel]));
-        const baseOrder = [...visualCameraOrder(original, available), ...[...visibleIds].filter(id => !original.cameraIds.includes(id))];
-        if (baseOrder.length > GRID_LIMIT) {
-          visualOrderMessage = `O visual já atingiu o limite de ${GRID_LIMIT} câmeras. Edite a seleção para salvar a nova ordem.`;
-          updateVisualNotice();
+        const savedIds = new Set(original.cameraIds);
+        const visibleSavedIds = order => order.map(({ channel }) => String(channel.id)).filter(id => savedIds.has(id));
+        const previousIds = visibleSavedIds(previousOrder);
+        const reordered = visibleSavedIds(nextOrder);
+        if (reordered.every((id, index) => id === previousIds[index])) {
+          applyTileOrder(nextOrder);
           return;
         }
-        if (original.id === staleVisualOrder || (listVisuals && (!original.id || !editVisualCameras))) {
+        if (staleVisualOrders.has(original.id) || (listVisuals && (!original.id || !editVisualCameras))) {
           visualOrderMessage = 'Reabra o visual após a sincronização para alterar a ordem das câmeras.';
           updateVisualNotice();
           return;
         }
-        swapTiles(first, second);
-        const reordered = tileItems.map(({ channel }) => String(channel.id));
-        let index = 0;
         // Keep the positions of saved cameras that are missing, offline or hidden.
-        const cameraIds = baseOrder.map(id => visibleIds.has(id) ? reordered[index++] : id);
+        const available = new Map(channels.map(channel => [String(channel.id), channel]));
+        const visibleIds = new Set(reordered);
+        let index = 0;
+        const cameraIds = visualCameraOrder(original, available).map(id => visibleIds.has(id) ? reordered[index++] : id);
+        applyTileOrder(nextOrder);
         savingVisual = true;
         visualOrderMessage = 'Salvando ordem das câmeras…';
         updateVisualNotice();
@@ -1779,16 +1781,23 @@ export function createCamerasView(documentRef) {
             const saved = { ...original, cameraIds, manualOrder: true };
             const next = visuals.map(entry => entry === original ? saved : entry);
             windowRef.localStorage.setItem(visualStorageKey, JSON.stringify(next));
-            Object.assign(original, saved);
+            visuals = next;
+            visual = saved;
           }
           visualOrderMessage = '';
         } catch (failure) {
           if (page.signal.aborted) return;
-          swapTiles(first, second);
-          if (failure?.status === 409) staleVisualOrder = original.id;
+          if (stage.isConnected) {
+            applyTileOrder([
+              ...previousOrder.filter(entry => tileItems.includes(entry)),
+              ...tileItems.filter(entry => !previousOrder.includes(entry)),
+            ]);
+          }
+          if ([404, 409].includes(failure?.status)) staleVisualOrders.add(original.id);
           visualOrderMessage = failure?.status === 409
             ? 'Este visual foi alterado em outro aparelho. Reabra o visual para atualizar a ordem.'
-            : 'Não foi possível salvar a ordem das câmeras. Tente arrastar novamente.';
+            : failure?.status === 404 ? 'Este visual não está mais disponível na conta.'
+              : 'Não foi possível salvar a ordem das câmeras. Tente arrastar novamente.';
         } finally {
           savingVisual = false;
           if (!page.signal.aborted) {
@@ -1797,7 +1806,6 @@ export function createCamerasView(documentRef) {
               if (pending.size) restoreVisualCameras();
             } else if (activeTab === 'visuals' && !player) {
               status.textContent = visualOrderMessage || savedVisualStatus();
-              render();
             }
           }
         }
