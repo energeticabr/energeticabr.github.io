@@ -1,6 +1,6 @@
 const SNAPSHOT_READS = new Set([
   'loadSnapshot', 'loadPaymentsSnapshot', 'loadProvisionReportSnapshot', 'loadOrderValidationSnapshot',
-  'loadPaymentsForPayrollIds', 'loadOverview', 'loadDetails', 'loadReport',
+  'loadPaymentsForPayrollIds', 'loadOverview', 'loadDetails', 'loadPendingPayments', 'loadReport',
 ]);
 
 function keyValue(value) {
