@@ -173,13 +173,14 @@
   gap: 4px 8px;
   margin-bottom: 8px;
 }
-.camera-group__identity, .camera-group__actions {
+.camera-group__identity, .camera-group__actions, .camera-group__selection-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
   max-width: 100%;
 }
+.camera-group__actions { flex-wrap: wrap; }
 .camera-group__title {
   min-width: 0;
   margin: 0;
@@ -325,7 +326,7 @@
 .camera-card__wifi--online { color: #31b8a5; }
 .camera-card__wifi--offline { color: #c33232; }
 .camera-card__wifi--unknown { color: #9299a1; }
-:is(.camera-group__rename, .camera-visual-card__rename, .camera-group__tags) {
+:is(.camera-group__rename, .camera-visual-card__rename, .camera-group__tags, .camera-group__delete) {
   display: grid;
   flex: none;
   place-items: center;
@@ -341,6 +342,9 @@
 }
 :is(.camera-group__rename, .camera-visual-card__rename) svg { width: 18px; height: 18px; fill: currentColor; }
 .camera-group__tags { font: 600 23px/1 system-ui, sans-serif; }
+.camera-group__delete { background: #fff1ef; color: #a1261d; font: 600 24px/1 system-ui, sans-serif; }
+.camera-group__delete:hover { background: #fbdeda; }
+.camera-group__delete:focus-visible { outline: 2px solid #a1261d; outline-offset: 2px; }
 .camera-group__tags:disabled { opacity: .55; cursor: default; }
 :is(.camera-group__rename, .camera-visual-card__rename, .camera-group__tags):hover { background: #dceafe; }
 :is(.camera-group__rename, .camera-visual-card__rename, .camera-group__tags):focus-visible {
@@ -482,6 +486,9 @@ dialog.camera-visual-editor::backdrop { background: #101113a8; }
 .camera-name-editor__actions button[type="submit"] { background: #2674e8; color: #fff; }
 .camera-name-editor__actions button:disabled { opacity: .5; cursor: default; }
 [data-camera-visual-delete-form] button[type="submit"] { background: #a1261d; }
+[data-camera-delete-form] h2 { overflow-wrap: anywhere; }
+[data-camera-delete-form] button[type="button"] { background: #eef0f3; color: #343a40; }
+[data-camera-delete-form] button[type="submit"] { background: #a1261d; }
 .camera-tag-editor h2 { overflow-wrap: anywhere; }
 .camera-tag-editor__choices { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .camera-tag-editor__choices label {

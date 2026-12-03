@@ -64,6 +64,7 @@ createCamerasView(document).open({
     createTag: async () => {},
     assignTag: async () => {},
     addCamera: async () => {},
+    deleteCamera: async () => { throw new Error('A exclusão cancelada não envia uma solicitação'); },
     importYooseeCamera: async () => {},
     listYooseeCameras: async () => Array.from({ length: 12 }, (_, index) => ({
       deviceId: String(index + 1),
@@ -71,8 +72,9 @@ createCamerasView(document).open({
       addedAt: index === 0 ? "2026-12-03T12:00:00Z" : null,
     })),
   } : {}),
-  list: async ({ onEnrollmentApps }) => {
+  list: async ({ onEnrollmentApps, onCanDeleteCamera }) => {
     onEnrollmentApps(['icsee', 'yoosee']);
+    onCanDeleteCamera(listMode);
     return Array.from({ length: Math.max(wallCount, listMode ? 10 : 9) }, (_, index) => ({
     id: 'camera-' + (index + 1),
     label: groupedChannels.includes(index) ? 'Obra Xavante • canal ' + (groupedChannels.indexOf(index) + 1)
@@ -157,6 +159,7 @@ const cameraHeadings = () => [...document.querySelectorAll('.camera-group__headi
     pencilCount: heading.parentElement.querySelectorAll('[data-camera-rename]').length,
     plus: heading.querySelector('[data-camera-tags]') && rect(heading.querySelector('[data-camera-tags]')),
     selectGroup: selectGroup && rect(selectGroup.parentElement),
+    deleteCamera: heading.querySelector('[data-camera-delete]') && rect(heading.querySelector('[data-camera-delete]')),
   };
 });
 const filter = dialog.querySelector('[data-camera-tag-filter]');
@@ -178,7 +181,15 @@ let selectionCameraHeadings = [];
 let tagsLayout = null;
 let inactiveLayout = null;
 let enrollmentLayout = null;
+let cameraDeletionLayout = null;
 if (listHeadings.length) {
+  const deletionTrigger = document.querySelector('[data-camera-delete]');
+  deletionTrigger.click();
+  const deletionForm = document.querySelector('[data-camera-delete-form]');
+  const cancelDeletion = deletionForm.querySelector('[type=button]');
+  cameraDeletionLayout = { modal: rect(deletionForm.closest('dialog')), cancelFocused: document.activeElement === cancelDeletion };
+  cancelDeletion.click();
+  cameraDeletionLayout.focusRestored = document.activeElement === deletionTrigger;
   const inactiveTab = document.querySelector('[data-camera-tab="inactive"]');
   inactiveTab.click();
   inactiveLayout = {
@@ -271,7 +282,7 @@ if (visualsMode) {
 }
 const layout = {viewport:rect(dialog),
   tabs:document.querySelector('.cameras-header__tabs') && rect(document.querySelector('.cameras-header__tabs')),
-  listHeadings, selectionHeadings, listCameraHeadings, selectionCameraHeadings, tagsLayout, inactiveLayout, enrollmentLayout,
+  listHeadings, selectionHeadings, listCameraHeadings, selectionCameraHeadings, tagsLayout, inactiveLayout, enrollmentLayout, cameraDeletionLayout,
   cards:[...document.querySelectorAll('.camera-card')].map(rect),
   noSignalStatus:document.querySelector('[data-camera-status]') && {
     ribbon:rect(document.querySelector('[data-camera-status]')),

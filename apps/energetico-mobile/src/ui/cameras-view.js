@@ -130,7 +130,7 @@ export function createCamerasView(documentRef) {
   }
 
   function open({ accountKey, list, listVisuals, createVisual, importVisual, renameVisual, editVisualCameras, deleteVisual,
-    listTags, createTag, assignTag, addCamera, listYooseeCameras, importYooseeCamera,
+    listTags, createTag, assignTag, addCamera, deleteCamera, listYooseeCameras, importYooseeCamera,
     start, prepareGrid, renewLive, playbackIsGone, move, listRecordings, playRecording }) {
     if (dialog) return true;
     const previousFocus = documentRef.activeElement;
@@ -139,6 +139,7 @@ export function createCamerasView(documentRef) {
     let refreshTimer = null, refreshing = false;
     let refreshAfterEnrollment = false;
     let enrollmentApps = [];
+    let canDeleteCamera = false, catalogRevision = 0;
     let yooseeShareAccount = '';
 
     let leaseRenewal = null, nextLeaseRenewal = 0;
@@ -152,6 +153,7 @@ export function createCamerasView(documentRef) {
     let cameraLoadError = '';
     let cameraOrientationBinding = null;
     let nameEditor = null, nameEditorReturnFocus = null, nameEditorCameraId = null;
+    let cameraDeletion = null;
     let visualEditor = null, visualEditorReturnFocus = null;
     let playerReturnFocus = null, playerReturnChannelId = null;
     let refreshOpenVisual = null;
@@ -537,6 +539,70 @@ export function createCamerasView(documentRef) {
       editor.showModal();
       input.focus({ preventScroll: true });
       input.select();
+    }
+
+    function confirmCameraDeletion(group, trigger) {
+      if (cameraDeletion) return;
+      const { cameraName, cameraNameId } = group[0];
+      const editor = make('dialog', 'camera-name-editor');
+      editor.setAttribute('aria-labelledby', 'camera-delete-title');
+      editor.innerHTML = `
+        <form class="camera-name-editor__form" data-camera-delete-form>
+          <h2 id="camera-delete-title"></h2>
+          <p class="camera-name-editor__error" role="alert"></p>
+          <div class="camera-name-editor__actions">
+            <button type="button">Não</button>
+            <button type="submit">Sim, deletar</button>
+          </div>
+        </form>`;
+      const cancel = editor.querySelector('[type="button"]');
+      const submit = editor.querySelector('[type="submit"]');
+      const error = editor.querySelector('[role="alert"]');
+      editor.querySelector('h2').textContent = `Tem certeza que deseja deletar a câmera ${cameraName} do sistema?`;
+      cameraDeletion = (restoreFocus = true) => {
+        cameraDeletion = null;
+        editor.close?.();
+        editor.remove();
+        if (!restoreFocus) return;
+        const target = trigger.isConnected ? trigger : dialog.querySelector(`[data-camera-delete="${cameraNameId}"]`);
+        (target ?? selectedTab())?.focus({ preventScroll: true });
+      };
+      editor.addEventListener('cancel', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!submit.disabled) cameraDeletion();
+      });
+      cancel.addEventListener('click', () => cameraDeletion());
+      editor.querySelector('form').addEventListener('submit', async event => {
+        event.preventDefault();
+        if (submit.disabled) return;
+        cancel.disabled = submit.disabled = true;
+        error.textContent = '';
+        try {
+          await deleteCamera(cameraNameId, { signal: page.signal });
+        } catch {
+          if (!page.signal.aborted) {
+            error.textContent = 'Não foi possível deletar a câmera. Tente novamente.';
+            cancel.disabled = submit.disabled = false;
+            submit.focus({ preventScroll: true });
+          }
+          return;
+        }
+        if (page.signal.aborted) return;
+        catalogRevision++;
+        const deleted = cameraGroups.find(item => item[0].cameraNameId === cameraNameId) ?? group;
+        for (const { id } of deleted) selected.delete(id);
+        cameraGroups = cameraGroups.filter(item => item[0].cameraNameId !== cameraNameId);
+        channels = cameraGroups.flat();
+        cameraDeletion(false);
+        render();
+        status.textContent = 'Câmera deletada.';
+        selectedTab()?.focus({ preventScroll: true });
+        void refreshChannels({ afterEnrollment: true });
+      });
+      documentRef.body.append(editor);
+      editor.showModal();
+      cancel.focus({ preventScroll: true });
     }
 
     function closeVisualEditor({ restoreFocus = true } = {}) {
@@ -962,7 +1028,18 @@ export function createCamerasView(documentRef) {
         cluster.setAttribute('aria-labelledby', title.id);
         cluster.append(heading);
         if (showFilters) cameraTags?.appendControls(actions, cluster, camera);
-        actions.append(cameraGroupCheckbox(group));
+        const select = cameraGroupCheckbox(group);
+        if (canDeleteCamera && deleteCamera && !creatingVisual && !editingVisual) {
+          const remove = make('button', 'camera-group__delete', '×');
+          remove.type = 'button';
+          remove.dataset.cameraDelete = camera.cameraNameId;
+          remove.setAttribute('aria-label', `Deletar câmera ${camera.cameraName}`);
+          remove.title = 'Deletar câmera';
+          remove.addEventListener('click', () => confirmCameraDeletion(group, remove));
+          const controls = make('div', 'camera-group__selection-actions');
+          controls.append(select, remove);
+          actions.append(controls);
+        } else actions.append(select);
         const groupCards = make('div', 'camera-group__cards');
         groupCards.append(...group.map(channel => createCameraCard(channel, inactiveGroups.has(group))));
         cluster.append(groupCards);
@@ -1091,6 +1168,7 @@ export function createCamerasView(documentRef) {
       const focusedSelectId = focused?.dataset?.cameraSelect;
       const focusedSelectGroupId = focused?.dataset?.cameraSelectGroup;
       const focusedCameraId = focused?.dataset?.cameraRename;
+      const focusedDeleteId = focused?.dataset?.cameraDelete;
       const focusedTagCameraId = focused?.dataset?.cameraTags;
       render();
       if (focused === gridButton && !gridButton.hidden) gridButton.focus({ preventScroll: true });
@@ -1107,8 +1185,9 @@ export function createCamerasView(documentRef) {
           : checkbox?.closest('.camera-group__heading')?.querySelector('[data-camera-rename]:enabled')
             ?? [gridCancel, gridButton, selectedTab()].find(control => control && !control.hidden && !control.disabled);
         target?.focus({ preventScroll: true });
-      } else if (focusedCameraId || focusedTagCameraId) {
-        const selector = focusedCameraId ? `[data-camera-rename="${focusedCameraId}"]` : `[data-camera-tags="${focusedTagCameraId}"]`;
+      } else if (focusedCameraId || focusedTagCameraId || focusedDeleteId) {
+        const selector = focusedCameraId ? `[data-camera-rename="${focusedCameraId}"]`
+          : focusedTagCameraId ? `[data-camera-tags="${focusedTagCameraId}"]` : `[data-camera-delete="${focusedDeleteId}"]`;
         (dialog.querySelector(selector) ?? selectedTab())?.focus({ preventScroll: true });
       }
     }
@@ -1120,19 +1199,22 @@ export function createCamerasView(documentRef) {
         return;
       }
       refreshing = true;
+      const requestedRevision = catalogRevision;
       try {
         let advertisedApps = [];
+        let advertisedDeletion = false;
         const result = await list({ signal: page.signal, onEnrollmentApps: (apps, shareAccount = '') => {
           advertisedApps = apps;
           yooseeShareAccount = shareAccount;
-
-        } });
-        if (page.signal.aborted) return;
+        }, onCanDeleteCamera: allowed => { advertisedDeletion = allowed; } });
+        if (page.signal.aborted || requestedRevision !== catalogRevision) return;
         const nextGroups = loadCameraGroups(result);
         const flatNextChannels = nextGroups.flat();
         const initial = !camerasLoaded;
-        const changed = initial || !sameChannels(flatNextChannels) || enrollmentApps.join() !== advertisedApps.join();
+        const changed = initial || !sameChannels(flatNextChannels) || enrollmentApps.join() !== advertisedApps.join()
+          || canDeleteCamera !== advertisedDeletion;
         enrollmentApps = advertisedApps;
+        canDeleteCamera = advertisedDeletion;
         cameraLoadError = '';
         camerasLoaded = true;
         if (changed) {
@@ -1334,6 +1416,7 @@ export function createCamerasView(documentRef) {
       if (refreshTimer !== null) windowRef?.clearInterval(refreshTimer);
       refreshTimer = null;
       closeNameEditor({ restoreFocus: false });
+      cameraDeletion?.(false);
       closeVisualEditor({ restoreFocus: false });
       cameraTags?.close();
       stopPlayer({ restoreFocus: false });
