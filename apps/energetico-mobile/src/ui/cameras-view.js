@@ -1648,12 +1648,11 @@ export function createCamerasView(documentRef) {
         return GRID_LIMIT - playerChannels.length - pending.size;
       }
       function placeAddButton() {
-        if (!playerChannels.length || availableSlots() <= 0) {
+        if (playerChannels.length < 2 || focusedCameraId || availableSlots() <= 0) {
           add.remove();
           return;
         }
-        const focused = tileItems.find(({ item }) => String(item.channelId) === focusedCameraId);
-        const target = focused?.tile.parentElement ?? grid.lastElementChild;
+        const target = grid.lastElementChild;
         if (add.parentElement !== target) {
           const hadFocus = documentRef.activeElement === add;
           target.append(add);

@@ -702,17 +702,6 @@ dialog.camera-name-editor[data-camera-player-picker] { width: min(760px, calc(10
 .cameras-player[data-camera-grid-view] :is(.cameras-player__label, .cameras-player__tile-live, .cameras-player__tile-footer) { display: none; }
 .cameras-player[data-camera-grid-view] :is([data-camera-snapshot], [data-camera-recordings], .cameras-player__drawer) { display: none; }
 .cameras-player__tile[data-focused="true"] { position: absolute; inset: 0; z-index: 1; }
-.cameras-player__tile[data-focused="true"]:has(+ .cameras-player__add) {
-  box-sizing: border-box;
-  padding-inline-end: calc(var(--camera-add-size) + 8px);
-}
-.cameras-player__tile[data-focused="true"] + .cameras-player__add {
-  position: absolute;
-  z-index: 2;
-  inset-inline-end: 4px;
-  inset-block-start: 50%;
-  transform: translateY(-50%);
-}
 .cameras-player__video--focusable { touch-action: manipulation; cursor: zoom-in; }
 .cameras-player__stage[data-focused="true"] .cameras-player__video--focusable { cursor: zoom-out; }
 .cameras-player__label, .cameras-player__tile-live {
