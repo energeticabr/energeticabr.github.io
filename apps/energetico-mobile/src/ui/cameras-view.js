@@ -136,6 +136,7 @@ export function createCamerasView(documentRef) {
     let nameEditor = null, nameEditorReturnFocus = null, nameEditorCameraId = null;
     let visualEditor = null, visualEditorReturnFocus = null;
     let playerReturnFocus = null, playerReturnChannelId = null;
+    let refreshOpenVisual = null;
     let playerSuspended = false;
     let backgroundTimer = null, backgroundSince = null;
     let thumbnailsChanged = false;
@@ -750,22 +751,26 @@ export function createCamerasView(documentRef) {
       closeVisualCameraSelection('Câmeras do visual atualizadas.');
     }
 
-    function openVisual(visual, trigger) {
+    function visualChannels(visual, { requireOnline = false } = {}) {
       const available = new Map(channels.map(channel => [String(channel.id), channel]));
-      const chosen = visual.cameraIds.map(id => available.get(String(id))).filter(Boolean);
-      const missing = visual.cameraIds.length - chosen.length;
-      if (!chosen.length) {
+      const unavailable = new Set();
+      for (const group of cameraGroups) {
+        const canOpen = requireOnline
+          ? group.some(channel => channel.status === 'online' || hasRecentLiveVideo(channel.id))
+          : !isInactiveCamera(group);
+        if (!canOpen) for (const channel of group) unavailable.add(channel.id);
+      }
+      const ordered = groupCameraChannels(visual.cameraIds.map(id => available.get(String(id))).filter(Boolean)).flat();
+      return { ordered, active: ordered.filter(channel => !unavailable.has(channel.id)) };
+    }
+
+    function openVisual(visual, trigger) {
+      const { ordered, active } = visualChannels(visual);
+      if (!ordered.length) {
         status.textContent = 'Nenhuma câmera deste visual está disponível agora.';
         return;
       }
-      let notice = '';
-      if (missing) {
-        const noun = missing === 1 ? 'câmera' : 'câmeras';
-        const verb = missing === 1 ? 'não está' : 'não estão';
-        notice = `${missing} ${noun} deste visual ${verb} disponível${missing === 1 ? '' : 'is'} agora.`;
-        status.textContent = notice;
-      } else status.textContent = '';
-      openPlayer(groupCameraChannels(chosen).flat(), trigger, { visualName: visual.name, notice });
+      openPlayer(active, trigger, { visual });
     }
 
     function isInactiveCamera(group) {
@@ -1090,6 +1095,9 @@ export function createCamerasView(documentRef) {
         if (changed) {
           cameraGroups = nextGroups;
           channels = flatNextChannels;
+        }
+        if (!playerSuspended && !documentRef.hidden) refreshOpenVisual?.();
+        if (changed) {
           playback[0]?.updatePtz?.();
           playback[0]?.updateHeader?.();
           loadThumbnails();
@@ -1169,6 +1177,7 @@ export function createCamerasView(documentRef) {
       }
       playback = [];
       playerChannels = [];
+      refreshOpenVisual = null;
       playerSuspended = false;
       player?.remove(); player = null;
       for (const node of background) node.inert = false;
@@ -1220,8 +1229,8 @@ export function createCamerasView(documentRef) {
         updateSavedFrame(item);
       }
     }
-    function connectPlayer({ from = 0, preserveViewState = false } = {}) {
-      const itemsToConnect = playback.slice(from);
+    function connectPlayer({ chosen = playerChannels, preserveViewState = false } = {}) {
+      const itemsToConnect = chosen.map(channel => playback[playerChannels.indexOf(channel)]);
       const starters = new Map();
       if (playerChannels.length > 1 && prepareGrid) {
         gridRequest ??= new AbortController();
@@ -1239,7 +1248,7 @@ export function createCamerasView(documentRef) {
         }
       }
       itemsToConnect.forEach((item, index) => {
-        void connect(item, playerChannels[from + index], item.recordingId ?? null,
+        void connect(item, chosen[index], item.recordingId ?? null,
           starters.get(item.channelId) ?? start, { preserveViewState });
       });
     }
@@ -1301,6 +1310,7 @@ export function createCamerasView(documentRef) {
     function resumeCameraView() {
       expireLiveVideoEvidence();
       resumePlayer();
+      if (refreshOpenVisual) void refreshChannels();
       if ((activeTab === 'visuals' || pendingLegacyVisuals) && !documentRef.hidden) void refreshVisuals();
       if (activeTab !== 'visuals' && !player && !documentRef.hidden) void cameraTags?.refresh();
     }
@@ -1570,8 +1580,11 @@ export function createCamerasView(documentRef) {
         if (!recordingId) offerLiveRetry();
       }
     }
-    function openPlayer(chosen, trigger = documentRef.activeElement, { visualName = '', notice = '' } = {}) {
+    function openPlayer(chosen, trigger = documentRef.activeElement, { visual = null } = {}) {
       let preview = chosen.length > 1;
+      const visualName = visual?.name ?? '';
+      const chosenIds = new Set(chosen.map(channel => String(channel.id)));
+      const pending = new Set(visual?.cameraIds.map(String).filter(id => !chosenIds.has(id)));
       const replacingPlayer = Boolean(player);
       if (!replacingPlayer) {
         playerReturnFocus = trigger;
@@ -1601,8 +1614,8 @@ export function createCamerasView(documentRef) {
         expand.setAttribute('aria-label', expanded ? 'Restaurar controles' : 'Expandir vídeo');
       });
       header.append(back, title, liveState, expand);
-      const visualNotice = notice ? make('p', 'cameras-player__visual-notice', notice) : null;
-      visualNotice?.setAttribute('role', 'status');
+      const visualNotice = visual ? make('p', 'cameras-player__visual-notice') : null;
+      if (visualNotice) visualNotice.setAttribute('role', 'status');
       const stage = make('main', 'cameras-player__stage');
       const grid = make('div', 'cameras-player__grid');
       grid.dataset.count = String(chosen.length);
@@ -1630,13 +1643,32 @@ export function createCamerasView(documentRef) {
         });
         header.insertBefore(channelControls, expand);
       }
+      function availableSlots() {
+        // Reserve space for the saved cameras waiting to return.
+        return GRID_LIMIT - playerChannels.length - pending.size;
+      }
       function placeAddButton() {
-        if (playerChannels.length >= GRID_LIMIT) {
+        if (!playerChannels.length || availableSlots() <= 0) {
           add.remove();
           return;
         }
         const focused = tileItems.find(({ item }) => String(item.channelId) === focusedCameraId);
-        (focused?.tile.parentElement ?? grid.lastElementChild).append(add);
+        const target = focused?.tile.parentElement ?? grid.lastElementChild;
+        if (add.parentElement !== target) {
+          const hadFocus = documentRef.activeElement === add;
+          target.append(add);
+          if (hadFocus) add.focus({ preventScroll: true });
+        }
+      }
+      function updateVisualNotice() {
+        if (!visualNotice) return;
+        const missing = pending.size;
+        let message = '';
+        if (!playerChannels.length) message = 'Nenhuma câmera deste visual está disponível agora.';
+        else if (missing === 1) message = '1 câmera deste visual não está disponível agora.';
+        else if (missing > 1) message = `${missing} câmeras deste visual não estão disponíveis agora.`;
+        visualNotice.textContent = status.textContent = message;
+        visualNotice.hidden = !message;
       }
       function updateGrid() {
         const count = playerChannels.length;
@@ -1646,12 +1678,45 @@ export function createCamerasView(documentRef) {
         placeAddButton();
         updateAudioButton();
         updateHeader();
+        updateVisualNotice();
+      }
+      function enterGridMode() {
+        if (!preview) {
+          preview = true;
+          player.setAttribute('data-camera-grid-view', '');
+          controlStatus.textContent = '';
+          const first = playback[0];
+          first.audioButton = null;
+          first.searchController?.abort();
+          first.collapseDrawer?.();
+          first.updatePtz?.();
+        }
+        if (tileItems.length === 1) setTilePreview(tileItems[0]);
+      }
+      function restoreVisualCameras() {
+        const { ordered, active } = visualChannels(visual, { requireOnline: true });
+        const recovered = active.filter(channel => pending.has(String(channel.id)));
+        if (!recovered.length) return;
+        if (!playback.length) {
+          openPlayer(recovered, trigger, { visual });
+          return;
+        }
+        enterGridMode();
+        const order = new Map(ordered.map((channel, index) => [channel.id, index]));
+        for (const channel of recovered) {
+          pending.delete(String(channel.id));
+          const index = playerChannels.findIndex(current => (order.get(current.id) ?? Infinity) > order.get(channel.id));
+          addCameraTile(channel, index < 0 ? tileItems.length : index);
+        }
+        if (!pending.size) refreshOpenVisual = null;
+        updateGrid();
+        connectPlayer({ chosen: recovered });
       }
       function openCameraPicker() {
-        if (player.querySelector('[data-camera-player-picker]') || playerChannels.length >= GRID_LIMIT) return;
+        const capacity = availableSlots();
+        if (player.querySelector('[data-camera-player-picker]') || capacity <= 0) return;
         const currentIds = new Set(playerChannels.map(channel => channel.id));
-        const capacity = GRID_LIMIT - currentIds.size;
-        const available = channels.filter(channel => !currentIds.has(channel.id));
+        const available = channels.filter(channel => !currentIds.has(channel.id) && !pending.has(String(channel.id)));
         saveCurrentThumbnails();
         const picker = make('dialog', 'camera-name-editor');
         picker.dataset.cameraPlayerPicker = '';
@@ -1716,22 +1781,12 @@ export function createCamerasView(documentRef) {
           event.preventDefault();
           const next = choices.filter(({ input }) => input.checked).slice(0, capacity);
           if (!next.length) return;
-          const from = playback.length;
-          if (!preview) {
-            preview = true;
-            player.setAttribute('data-camera-grid-view', '');
-            controlStatus.textContent = '';
-            const first = playback[0];
-            first.audioButton = null;
-            first.searchController?.abort();
-            first.updatePtz?.();
-          }
-          if (from === 1) setTilePreview(tileItems[0]);
+          enterGridMode();
           for (const { channel } of next) addCameraTile(channel);
           if (focusedCameraId) setCameraFocus(null);
           updateGrid();
           closePicker();
-          if (!playerSuspended) connectPlayer({ from });
+          if (!playerSuspended) connectPlayer({ chosen: next.map(({ channel }) => channel) });
         });
         updatePicker();
         player.append(picker);
@@ -1791,7 +1846,7 @@ export function createCamerasView(documentRef) {
         if (!item.stackedPreview) item.stackedPreview = bindStackedCameraPreview(tile, video, item.savedFrame, item.savedFrameImage);
         else item.stackedPreview.setEnabled(true);
       }
-      function addCameraTile(channel) {
+      function addCameraTile(channel, index = tileItems.length) {
         const displayName = channelDisplayName(channel);
         const tile = make('div', 'cameras-player__tile');
         const video = documentRef.createElement('video');
@@ -1894,11 +1949,17 @@ export function createCamerasView(documentRef) {
           }
         });
         const entry = { tile, video, item, channel };
-        playback.push(item); tileItems.push(entry); playerChannels.push(channel);
+        grid.insertBefore(slot, tileItems[index]?.tile.parentElement ?? null);
+        playback.splice(index, 0, item);
+        tileItems.splice(index, 0, entry);
+        playerChannels.splice(index, 0, channel);
         tile.append(video, savedFrame, dismiss, label, liveBadge, notice, retry, footer);
         if (preview) setTilePreview(entry);
+        if (focusedCameraId) {
+          tile.setAttribute('inert', '');
+          item.stackedPreview?.setEnabled(false);
+        }
         slot.append(tile);
-        grid.append(slot);
       }
       function updateHeader() {
         const count = playback.length;
@@ -1937,7 +1998,7 @@ export function createCamerasView(documentRef) {
         liveState.dataset.connected = String(playback.every(item => item.connectionState === 'playing'));
         liveState.dataset.state = allOffline ? 'error' : count === 1 && !first.streamUnavailable ? first.connectionState : 'group';
       }
-      chosen.forEach(addCameraTile);
+      for (const channel of chosen) addCameraTile(channel);
       placeAddButton();
 
       const actions = make('nav', 'cameras-player__actions'); actions.setAttribute('aria-label', 'Controles da câmera');
@@ -2098,7 +2159,14 @@ export function createCamerasView(documentRef) {
       panel.append(actions, controlStatus);
       if (drawer) panel.append(drawer);
       player.append(panel); dialog.append(player);
-      playback[0].updatePtz?.();
+      if (pending.size) refreshOpenVisual = restoreVisualCameras;
+      updateVisualNotice();
+      if (!playback.length) {
+        liveState.textContent = '';
+        expand.disabled = true;
+        audioButton.disabled = true;
+      }
+      playback[0]?.updatePtz?.();
       back.focus({ preventScroll: true });
       connectPlayer();
     }
