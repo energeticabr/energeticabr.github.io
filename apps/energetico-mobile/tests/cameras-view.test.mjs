@@ -98,8 +98,11 @@ test('pede confirmação pelo número de série antes de substituir uma câmera'
       return Response.json({ cameraId: 'portao' });
     },
   });
-  const { document } = setup(t, { cameraList: client.listCameraChannels, addCamera: client.addCamera });
+  const { document } = setup(t, { accountKey: 'gestor', cameraList: client.listCameraChannels, addCamera: client.addCamera });
   await flush();
+  document.querySelector('[data-camera-rename="portao"]').click();
+  document.querySelector('[data-camera-name-input]').value = 'Apelido antigo';
+  document.querySelector('[data-camera-name-form]').requestSubmit();
   document.querySelector('[aria-label="Adicionar câmera"]').click();
   const editor = document.querySelector('[data-camera-enrollment]');
   const field = name => editor.querySelector(`[name="${name}"]`);
@@ -118,7 +121,7 @@ test('pede confirmação pelo número de série antes de substituir uma câmera'
   assert.equal(popup(), null);
   assert.equal(requests.length, 1);
   assert.equal(field('label').value, 'Câmera nova');
-  assert.equal(document.querySelector('.camera-group__title').textContent, 'Câmera antiga');
+  assert.equal(document.querySelector('.camera-group__title').textContent, 'Apelido antigo');
   form.requestSubmit();
   await flush();
   popup().querySelector('[type="submit"]').click();

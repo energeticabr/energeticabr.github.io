@@ -349,7 +349,7 @@ class CameraStatusStore:
             return {"status": "unknown", "lastOnlineAt": None, "checkedAt": None}
         return {"status": row[0], "lastOnlineAt": row[1], "checkedAt": row[2]}
 
-    def configure_camera_groups(self, groups):
+    def configure_camera_groups(self, groups, *, commit_catalog=None):
         """Register multi-channel cameras using their representative public channel IDs."""
         configured = [(camera_id, channels, json.dumps(sorted(channels))) for camera_id, channels in groups.items()]
         with self._lock:
@@ -371,6 +371,9 @@ class CameraStatusStore:
                         ON CONFLICT(channels) DO UPDATE SET last_confirmed_state = excluded.last_confirmed_state
                         WHERE camera_group_status.last_confirmed_state IS NOT excluded.last_confirmed_state
                     """, (members, state))
+            # Leave the current group mapping active if the authoritative catalog write fails.
+            if commit_catalog:
+                commit_catalog()
             self._channel_groups = {
                 channel: (camera_id, channels, members)
                 for camera_id, channels, members in configured for channel in channels

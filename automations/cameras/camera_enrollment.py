@@ -77,7 +77,7 @@ def registered_channels(registration, template):
     settings["tlsPins"] = template["input"]["tlsPins"]
     count = camera["channelCount"]
     if layout := registration.get("channelLayout"):
-        return [{"id": lens["id"], "label": label if count == 1 else f"{label} · Canal {index + 1}",
+        return [{"id": lens["id"], "label": label if len(layout) == 1 else f"{label} · Canal {index + 1}",
                  "cameraApp": "icsee", "format": "auto", "command": command,
                  "input": {**settings, "channel": lens["channel"]},
                  "stackedLens": lens.get("stackedLens"), "supportsPtz": lens.get("supportsPtz", False)}

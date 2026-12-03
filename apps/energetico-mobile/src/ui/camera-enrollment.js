@@ -106,6 +106,7 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
   const listStatus = editor.querySelector('[data-yoosee-list-status]');
   const retry = editor.querySelector('[data-yoosee-retry]');
   let busy = false;
+  let channelCountChanged = false;
   let catalogRequest;
   let cameras = [];
   const selected = new Set();
@@ -159,6 +160,7 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
   }
 
   retry.addEventListener('click', () => void loadYooseeCameras());
+  form.elements.namedItem('channelCount').addEventListener('input', () => { channelCountChanged = true; });
 
   for (const id of apps) {
     if (id !== 'yoosee' || (listYooseeCameras && importYooseeCamera)) {
@@ -247,6 +249,7 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
     }
     const fields = Object.fromEntries(new document.defaultView.FormData(form));
     const camera = { ...fields, label: fields.label.trim(), channelCount: Number(fields.channelCount) };
+    if (channelCountChanged) camera.preserveChannelLayout = false;
     busy = true;
     error.textContent = '';
     status.textContent = 'Verificando a conexão com a câmera…';

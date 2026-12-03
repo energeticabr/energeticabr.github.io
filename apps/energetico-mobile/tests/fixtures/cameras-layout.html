@@ -63,7 +63,7 @@ createCamerasView(document).open({
     },
     createTag: async () => {},
     assignTag: async () => {},
-    addCamera: async () => {},
+    addCamera: async () => { throw Object.assign(new Error('Número de série já cadastrado'), { status: 409, replacementToken: 'a'.repeat(64) }); },
     deleteCamera: async () => { throw new Error('A exclusão cancelada não envia uma solicitação'); },
     importYooseeCamera: async () => {},
     listYooseeCameras: async () => Array.from({ length: 12 }, (_, index) => ({
@@ -216,6 +216,17 @@ if (listHeadings.length) {
   app.dispatchEvent(new Event('change', { bubbles: true }));
   enrollmentLayout.editor = rect(enrollment);
   enrollmentLayout.button = rect(enrollment.querySelector('[type=submit]'));
+  enrollment.querySelector('[name=label]').value = 'Entrada';
+  enrollment.querySelector('[name=cloudId]').value = '9'.repeat(64);
+  enrollment.querySelector('form').requestSubmit();
+  await new Promise(requestAnimationFrame);
+  const confirmation = document.querySelector('[data-camera-replacement]');
+  const decline = confirmation.querySelector('[type=button]');
+  enrollmentLayout.replacement = { bounds: rect(confirmation), focused: document.activeElement === decline,
+    fits: confirmation.scrollWidth <= confirmation.clientWidth };
+  decline.click();
+  await new Promise(requestAnimationFrame);
+  enrollmentLayout.replacement.restored = document.activeElement === enrollment.querySelector('[type=submit]');
   app.value = 'yoosee';
   app.dispatchEvent(new Event('change', { bubbles: true }));
   await new Promise(requestAnimationFrame);

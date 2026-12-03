@@ -394,12 +394,19 @@ class Gateway:
             self.registrations = [item for item in persisted if f"registered:{item['id']}" not in self.deleted_cameras]
         self.update_channel_catalog()
 
-    def update_channel_catalog(self):
-        replaced_static_keys = {key for item in self.registrations for key in item.get("replacesStatic", ())}
+    def update_channel_catalog(self, registrations=None):
+        commit_catalog = None
+        if registrations is None:
+            registrations = self.registrations
+        else:
+            def commit_catalog():
+                save_registrations(self.enrollment_path, registrations)
+
+        excluded_static = self.deleted_cameras | {key for item in registrations for key in item.get("replacesStatic", ())}
         entries = {channel_id: entry for channel_id, entry in self.static_entries.items()
-                   if static_camera_key(channel_id, entry) not in self.deleted_cameras | replaced_static_keys}
+                   if static_camera_key(channel_id, entry) not in excluded_static}
         old_entries = getattr(self, "entries", {})
-        for registration in self.registrations:
+        for registration in registrations:
             app = registration["details"]["app"]
             template = self.enrollment_templates.get(app, registration["source"])
             for entry in registered_channels(registration, template):
@@ -413,7 +420,8 @@ class Gateway:
         with self.lock:
             self.status_store.configure_camera_groups({
                 camera_id: channels for camera_id, channels in camera_groups.items() if len(channels) > 1
-            })
+            }, commit_catalog=commit_catalog)
+            self.registrations = registrations
             self.camera_groups = camera_groups
             self.camera_id_by_channel = {channel_id: camera_id for camera_id, channels in camera_groups.items()
                                          for channel_id in channels}
@@ -484,8 +492,10 @@ class Gateway:
             if device.casefold() == identifier:
                 yield self.camera_id_by_channel[channel_id]
 
-    def _replacement_registration(self, viewer, details, candidate, token, previous_channels, previous_registrations):
-        confirmed = json.dumps([viewer, details], sort_keys=True).encode()
+    def _replacement_registration(self, viewer, candidate, token, previous_channels, keep_layout):
+        details = candidate["details"]
+        previous_registrations = [item for item in self.registrations if item["id"] in previous_channels]
+        confirmed = json.dumps([viewer, details, keep_layout], sort_keys=True).encode()
         receipt = hashlib.sha256(confirmed + b"\n" + token.encode()).hexdigest() if token else None
         if receipt and any(item.get("replacementReceipt") == receipt for item in previous_registrations):
             return None
@@ -501,15 +511,21 @@ class Gateway:
         if static_keys:
             candidate["replacesStatic"] = sorted(static_keys)
         if details["app"] == "icsee":
-            count = details["channelCount"]
             layout = []
-            for index, channel in enumerate(previous_channels[:count]):
-                entry = self.entries[channel]
-                layout.append({"id": channel, "channel": entry["input"].get("channel", index),
+            for index, channel_id in enumerate(previous_channels):
+                entry = self.entries[channel_id]
+                layout.append({"id": channel_id, "channel": entry["input"].get("channel", index),
                                "stackedLens": entry.get("stackedLens"), "supportsPtz": entry.get("supportsPtz") is True})
-            available = (index for index in range(16) if index not in {item["channel"] for item in layout})
-            for _ in range(count - len(layout)):
+            sources = list(dict.fromkeys(item["channel"] for item in layout))
+            count = len(sources) if keep_layout else details["channelCount"]
+            retained_sources = set(sources[:count])
+            layout = [item for item in layout if item["channel"] in retained_sources]
+            available = (index for index in range(16) if index not in retained_sources)
+            for _ in range(count - len(retained_sources)):
                 layout.append({"id": "cam-" + secrets.token_hex(12), "channel": next(available)})
+            # The catalog's device identity is shared with existing tag assignments.
+            cloud_id = self.entries[previous_channels[0]]["input"]["cloudId"]
+            candidate["details"] = {**details, "cloudId": cloud_id, "channelCount": count}
             candidate["channelLayout"] = layout
         return candidate
 
@@ -526,6 +542,9 @@ class Gateway:
         token = data.get("replacementToken")
         if token is not None and (not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{64}", token)):
             raise ValueError("invalid camera replacement confirmation")
+        keep_layout = data.get("preserveChannelLayout", True)
+        if type(keep_layout) is not bool:
+            raise ValueError("invalid camera layout choice")
         if not self.enrollment_lock.acquire(blocking=False):
             raise PlaybackError(429)
         try:
@@ -541,10 +560,7 @@ class Gateway:
             registration = {"id": "cam-" + secrets.token_hex(12), "details": details, "source": source}
             previous_channels = self.camera_groups[duplicates[0]] if duplicates else ()
             if previous_channels:
-                previous_registrations = [item for item in self.registrations if item["id"] in previous_channels]
-                registration = self._replacement_registration(
-                    viewer, details, registration, token, previous_channels, previous_registrations,
-                )
+                registration = self._replacement_registration(viewer, registration, token, previous_channels, keep_layout)
                 if registration is None:
                     return {"cameraId": duplicates[0]}
             first = registered_channels(registration, template)[0]
@@ -554,13 +570,12 @@ class Gateway:
             registrations = [item for item in self.registrations if item["id"] not in previous_channels]
             registrations.append(registration)
             with self.lock:
-                save_registrations(self.enrollment_path, registrations)
-                self.registrations = registrations
-                self.update_channel_catalog()
+                self.update_channel_catalog(registrations)
                 if previous_channels:
                     self._stop_camera_streams(previous_channels)
                 if not from_catalog:
-                    self.status_store.update(first["id"], "online", checked_at=utc_text())
+                    with contextlib.suppress(sqlite3.Error):
+                        self.status_store.update(first["id"], "online", checked_at=utc_text())
             return {"cameraId": registration["id"]}
         finally:
             self.enrollment_lock.release()
