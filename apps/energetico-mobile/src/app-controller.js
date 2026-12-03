@@ -10543,12 +10543,15 @@ export function createAppController({
               },
               ...(typeof data.saveEditor === 'function' ? {
                 async saveEditor(context, fields, options) {
-                  const result = await data.saveEditor(context, fields, options);
-                  if (Object.hasOwn(fields ?? {}, 'STATUS') && account === galleryAccount && sessionRevision === galleryRevision) {
-                    cancelTaxGuidesMenuRead();
-                    void refreshTaxGuidesMenuAlert();
+                  try {
+                    return await data.saveEditor(context, fields, options);
+                  } finally {
+                    // A status write may succeed before an attachment or the response fails.
+                    if (Object.hasOwn(fields ?? {}, 'STATUS') && account === galleryAccount && sessionRevision === galleryRevision) {
+                      cancelTaxGuidesMenuRead();
+                      void refreshTaxGuidesMenuAlert();
+                    }
                   }
-                  return result;
                 },
               } : {}),
             } : data,

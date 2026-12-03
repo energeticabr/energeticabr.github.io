@@ -1096,7 +1096,7 @@ test('INSS home report uses the tax guides source and keeps the conversation int
 test('INSS mascot follows all guide statuses and rejects stale background results', async t => {
   const pending = { fields: { TIPO: 'FGTS', STATUS: ' pendente ' } };
   const submitted = { fields: { TIPO: 'INSS', STATUS: 'SUBMETIDO' } };
-  let resume, heldRead, fail = false, hold = false, reportSource;
+  let resume, heldRead, fail = false, hold = false, reportSource, failAfterSave = false;
   let rows = [submitted, pending];
   const h = makeHarness({
     enableTaxGuidesMenuAlert: true,
@@ -1111,7 +1111,10 @@ test('INSS mascot follows all guide statuses and rejects stale background result
           }
           return { rows };
         },
-        async saveEditor() { rows = [submitted]; },
+        async saveEditor() {
+          rows = [submitted];
+          if (failAfterSave) throw new Error('Falha no anexo');
+        },
       };
     },
     registrationGalleryFactory: async ({ data, presentation }) => ({
@@ -1179,6 +1182,15 @@ test('INSS mascot follows all guide statuses and rejects stale background result
   rows = [submitted];
   await h.view.emit('select-reply', { replyId: 'action_hr_tax_guides_gallery' });
   assert.equal(alert(), false, 'a galeria de RH também atualiza o mascote');
+
+  rows = [pendingInss];
+  await resume();
+  await tick();
+  assert.equal(alert(), true);
+  failAfterSave = true;
+  await assert.rejects(reportSource.saveEditor({}, { STATUS: 'SUBMETIDO' }), /Falha no anexo/);
+  await tick();
+  assert.equal(alert(), false, 'a releitura confirma a situação mesmo se o anexo falhar após a gravação');
 });
 
 test("descritivo provisão abre localmente e reutiliza a galeria sem enviar comandos para a VM", async t => {
