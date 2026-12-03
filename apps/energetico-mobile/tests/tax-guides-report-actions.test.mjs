@@ -22,7 +22,7 @@ function setup(t,options={}){
   const data={...source,loadSnapshot:async()=>({rows:[{...structuredClone(item),hasAttachments:files.length>0}]})};
   if(options.loadEditor)data.loadEditor=options.loadEditor;
   const picks=[];
-  const report=createTaxGuidesReportView({document:doc,data,pickAttachments:async(source,{signal})=>{
+  const report=createTaxGuidesReportView({document:doc,data,onSnapshot:options.onSnapshot,pickAttachments:async(source,{signal})=>{
     picks.push(source);if(options.pick)return options.pick(source,{signal});return [new dom.window.File(['original'],`${source}.pdf`,{type:'application/pdf'})];}});
   t.after(()=>{report.destroy();dom.window.close();});
   return {doc,dom,report,item,files,writes,picks,data};
@@ -100,7 +100,9 @@ test('printed pending cells retain their status after becoming clickable',async 
 });
 
 test('the pending status asks before submitting the same row without requiring an attachment',async t=>{
-  const h=setup(t);await h.report.open();
+  const statuses=[];
+  const h=setup(t,{onSnapshot:({rows})=>statuses.push(rows[0].fields.STATUS)});await h.report.open();
+  assert.deepEqual(statuses,['PENDENTE']);
   const fieldsBefore={...h.item.fields};
   const confirmStatus=()=>{
     action(h.report,'status');
@@ -119,6 +121,7 @@ test('the pending status asks before submitting the same row without requiring a
   await until(()=>h.report.element.querySelector('[data-guide-status="SUBMETIDO"]'));
   assert.deepEqual(h.item.fields,{...fieldsBefore,STATUS:'SUBMETIDO'});
   assert.deepEqual(h.writes,[{STATUS:'SUBMETIDO'}]);
+  assert.deepEqual(statuses,['PENDENTE','SUBMETIDO']);
   assert.deepEqual(h.files,[]);
   assert.deepEqual(h.picks,[]);
   assert.equal(h.report.element.querySelector('[data-guide-action="status"]'),null);

@@ -3,6 +3,7 @@ import { addReportCloseControl } from './report-close-control.js';
 import { bindSearchableFilterSelects } from './searchable-filter-selects.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 import { openTaxGuideReportEditor } from './tax-guides-report-editor.js';
+import { taxGuideStatus } from '../chat/tax-guides-gallery-model.js';
 
 const FIELDS = [['VENCIMENTO','Data vencimento'],['COMPETENCIA','Data competência'],['FILIAL','Filial'],['VALOR','Valor'],['TIPO','Tipo'],['STATUS','Situação']];
 const FILTERS = [['COMPETENCIA','Competência'],['FILIAL','Filial'],['TIPO','Tipo'],['STATUS','Situação']];
@@ -14,7 +15,7 @@ const amountLabel = value => {
   return Number.isFinite(number) ? number.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}) : 'A informar';
 };
 
-export function createTaxGuidesReportView({document:doc=globalThis.document,data,openMediaCollection,pickAttachments}={}) {
+export function createTaxGuidesReportView({document:doc=globalThis.document,data,openMediaCollection,pickAttachments,onSnapshot}={}) {
   if (!doc?.body || typeof data?.loadSnapshot!=='function') throw new TypeError('O relatório requer documento e dados das guias.');
   const make=(tag,cls='',text)=>{const node=doc.createElement(tag);node.className=cls;if(text!==undefined)node.textContent=text;return node;};
   const root=make('div','tgr-backdrop');root.hidden=true;root.dataset.taxGuidesReport='';
@@ -64,7 +65,7 @@ export function createTaxGuidesReportView({document:doc=globalThis.document,data
     const visible=rows.filter(row=>[...controls].every(([field,select])=>!select.value||String(row.fields?.[field]??'')===select.value));
     for(const row of visible){
       const tr=make('tr');tr.dataset.guideId=String(row.id);
-      tr.dataset.guideStatus=String(row.fields?.STATUS??'').trim().toUpperCase();
+      tr.dataset.guideStatus=taxGuideStatus(row);
       for(const [field] of FIELDS){const value=row.fields?.[field],cell=make('td','',field==='VALOR'?amountLabel(value):field==='COMPETENCIA'||field==='VENCIMENTO'?dateLabel(value):String(value??'A informar'));
         if(field==='VALOR'&&amountLabel(value)==='A informar'&&typeof data.saveEditor==='function'){cell.setAttribute('aria-label','A informar');cell.replaceChildren(action(row,'amount','A informar'));}
         if(field==='TIPO'){
@@ -126,6 +127,7 @@ export function createTaxGuidesReportView({document:doc=globalThis.document,data
       if(destroyed||root.hidden||active.signal.aborted||current!==revision)return;
       rows=[...(snapshot.rows||[])].sort((a,b)=>dateKey(b.fields?.COMPETENCIA).localeCompare(dateKey(a.fields?.COMPETENCIA))||String(a.fields?.TIPO||'').localeCompare(String(b.fields?.TIPO||'')));
       loaded=true;syncFilters();render();
+      onSnapshot?.(snapshot);
     }catch(error){if(!active.signal.aborted&&current===revision&&!root.hidden)feedback.textContent='Não foi possível consultar as guias. Toque em atualizar para tentar novamente.';}
     finally{if(current===revision){root.setAttribute('aria-busy','false');refresh.disabled=false;}}
   }

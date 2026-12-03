@@ -2255,7 +2255,7 @@ function compactAttendanceBatchCompletionText(value) {
     ? firstLine : text;
 }
 
-function renderMessage(message, account, busy, { finalSignedDocument = false, draft = "", databaseFilterMessage = null, activeFlow = null, attendanceSelectedIds = [], attendanceExpandedIds = [], attendanceIrregularityChecking = false, currentPoll = false, attendanceHoursCurrent = false, rhidRefresh = null, launchPayrollSelectedIds = [], launchPayrollCurrent = false, ddaMenuAlert = false, sicoobMenuAlert = false, swileReminder = false, demo = false } = {}) {
+function renderMessage(message, account, busy, { finalSignedDocument = false, draft = "", databaseFilterMessage = null, activeFlow = null, attendanceSelectedIds = [], attendanceExpandedIds = [], attendanceIrregularityChecking = false, currentPoll = false, attendanceHoursCurrent = false, rhidRefresh = null, launchPayrollSelectedIds = [], launchPayrollCurrent = false, ddaMenuAlert = false, sicoobMenuAlert = false, taxGuidesMenuAlert = false, swileReminder = false, demo = false } = {}) {
   if (message.type === "poll") {
     // Saved conversations can still contain the retired inline gallery.
     // Keep the history intact, but never restore its completion controls.
@@ -2277,7 +2277,9 @@ function renderMessage(message, account, busy, { finalSignedDocument = false, dr
     const provisionOption = initialAreaMenu && currentPoll && !activeFlow
       ? (message.options || []).find(option => draftReplyId(option).trim().toLowerCase() === "group_pending") : null;
     const cargosShortcut = initialAreaMenu && currentPoll && !activeFlow ? `<button class="chat-main-cargos-shortcut" type="button" data-action="open-cargos-table" aria-label="Abrir tabela de cargos" title="Tabela de cargos"${busy ? ' disabled' : ''}><img src="${CARGOS_MASCOT_URL}" alt="Mascote da tabela de cargos"></button>` : '';
-    const taxGuidesShortcut = cargosShortcut ? `<button class="chat-main-tax-guides-shortcut" type="button" data-action="open-tax-guides-report" aria-label="Abrir relatório INSS e FGTS" aria-haspopup="dialog" title="Relatório INSS e FGTS"${busy ? ' disabled' : ''}><img src="${HOLERITE_MASCOT_URL}" alt=""><span>INSS</span></button>` : '';
+    const taxGuidesShortcut = cargosShortcut ? `<button class="chat-main-tax-guides-shortcut" type="button" data-action="open-tax-guides-report" aria-haspopup="dialog"${taxGuidesMenuAlert
+      ? ' data-tax-guides-alert aria-label="Abrir relatório INSS e FGTS (há guias pendentes)" title="Guias INSS e FGTS pendentes"'
+      : ' aria-label="Abrir relatório INSS e FGTS" title="Relatório INSS e FGTS"'}${busy ? ' disabled' : ''}><img src="${HOLERITE_MASCOT_URL}" alt=""><span>INSS</span></button>` : '';
     const rhidShortcut = cargosShortcut ? `${taxGuidesShortcut}<button class="chat-main-rhid-shortcut" type="button" data-action="open-rhid-mascot-report" aria-label="Abrir relatório de presenças RHID" title="Relatório de presenças RHID"${busy ? ' disabled' : ''}><span class="chat-main-rhid-shortcut__art"><img src="${ATTENDANCE_SUMMARY_MASCOT_URL}" alt=""><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 5v5l3 2"/></svg></span><span>RHID</span></button>` : '';
     const pendingPayrollShortcut = cargosShortcut && !demo
       ? `<button class="chat-main-pending-payroll-links-shortcut" type="button" data-action="open-pending-payroll-links" aria-label="Abrir pagamentos sem vínculo em folha" aria-haspopup="dialog" title="Pagamentos sem vínculo em folha"${busy ? ' disabled' : ''}><span aria-hidden="true">🧾</span><strong>IDFOLHA</strong></button>`
@@ -3193,7 +3195,7 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
         ? rhidAttendanceReport.busy
           ? rhidAttendanceReportLoadingMarkup(rhidAttendanceReport.date, rhidAttendanceReport.progress)
           : rhidAttendanceReportMarkup(rhidAttendanceReport)
-        : transcriptMessages.length ? transcriptMessages.map((message, index) => renderMessage(message, state.account, busy, { finalSignedDocument: index === finalSignedIndex && isSignedDocumentMessage(message), draft: state.draft, databaseFilterMessage: databaseFilter?.message, activeFlow: state.activeFlow, attendanceSelectedIds, attendanceExpandedIds: message === latestPoll ? attendanceExpandedIds : [], attendanceIrregularityChecking: message === latestPoll && attendanceIrregularityChecking, currentPoll: message === latestPoll, attendanceHoursCurrent: message === latestAttendanceMessage, rhidRefresh, launchPayrollSelectedIds, launchPayrollCurrent: message === latestPoll, ddaMenuAlert: state.ddaMenuAlert, sicoobMenuAlert: state.sicoobMenuAlert, swileReminder: state.swileReminder, demo })).join("") : state.recoveryPreview ? "" : `<article class="chat-message chat-message--assistant">${assistantAvatar()}<div class="chat-bubble"><strong>Energético</strong><p>Olá, ${escapeHtml(firstName)}. O que vamos fazer?</p></div></article>`}
+        : transcriptMessages.length ? transcriptMessages.map((message, index) => renderMessage(message, state.account, busy, { finalSignedDocument: index === finalSignedIndex && isSignedDocumentMessage(message), draft: state.draft, databaseFilterMessage: databaseFilter?.message, activeFlow: state.activeFlow, attendanceSelectedIds, attendanceExpandedIds: message === latestPoll ? attendanceExpandedIds : [], attendanceIrregularityChecking: message === latestPoll && attendanceIrregularityChecking, currentPoll: message === latestPoll, attendanceHoursCurrent: message === latestAttendanceMessage, rhidRefresh, launchPayrollSelectedIds, launchPayrollCurrent: message === latestPoll, ddaMenuAlert: state.ddaMenuAlert, sicoobMenuAlert: state.sicoobMenuAlert, taxGuidesMenuAlert: state.taxGuidesMenuAlert, swileReminder: state.swileReminder, demo })).join("") : state.recoveryPreview ? "" : `<article class="chat-message chat-message--assistant">${assistantAvatar()}<div class="chat-bubble"><strong>Energético</strong><p>Olá, ${escapeHtml(firstName)}. O que vamos fazer?</p></div></article>`}
     </div>
     ${needsRecovery && !loading ? `<div class="error-banner chat-resume-banner">
       <span role="alert">${escapeHtml(state.error || "Aguardando sincronização com a VM.")}</span>
@@ -4505,6 +4507,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
        && [
          "messages", "attachments", "pendingFiles", "activeText", "activeFlow", "resuming", "diaryAttachmentProgress", "attachmentUploadProgress", "operationProgress", "rhidMascot",
          "responseTransitionPending", "error", "recoveryPreview", "recoveryReference",
+         "taxGuidesMenuAlert",
          "recoveryReferenceCount", "recoveryWarning", "recoveryBlocked", "recoveryUncertain", "signaturePlacement",
          "pendingProvisions", "pendingProvisionOpening", "pendingConstructionDiaries", "pendingConstructionDiaryFillingId", "pendingConstructionDiaryError", "pendingNotes", "pendingNoteLaunchOrderId", "pendingProvisionReminderOpen",
          "pendingProvisionReminderError", "pendingProvisionAttachmentRevision",
