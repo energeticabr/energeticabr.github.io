@@ -10,8 +10,24 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 from http.server import ThreadingHTTPServer
 
+from camera_enrollment import VideoSample, shows_stacked_views
 from camera_status import CameraStatusStore
 from gateway import CATALOG, MEDIA, Gateway, PlaybackError, Stream, handler_for
+
+
+def camera_sample(*, two_views=True):
+    width, height = 96, 108
+    top = bytes(55 + (x * 4 + y) % 90 for y in range(height // 2) for x in range(width))
+    bottom = (bytes(155 + (x + y * 4) % 90 for y in range(height // 2) for x in range(width))
+              if two_views else bytes(width * height // 2))
+    return VideoSample(width, height, top + bottom)
+
+
+class StackedViewsTest(unittest.TestCase):
+    def test_same_aspect_portrait_frame_without_a_seam_is_one_view(self):
+        width, height = 96, 108
+        portrait = bytes(20 + x + y for y in range(height) for x in range(width))
+        self.assertFalse(shows_stacked_views(VideoSample(width, height, portrait)))
 
 
 class PhysicalCameraStatusTest(unittest.TestCase):
@@ -337,9 +353,9 @@ class CameraGatewayTest(unittest.TestCase):
                 status, _, catalog = self.request("POST", CATALOG, "owner", action)
                 self.assertEqual((status, json.loads(catalog)), (200, {"cameras": devices[1:]}))
                 request = {"action": "import-yoosee-camera", "deviceId": devices[1]["deviceId"], "label": "Ignorar"}
-                with patch.object(self.gateway, "verify_enrollment_video") as probe:
+                with patch.object(self.gateway, "verify_enrollment_video", return_value=None) as probe:
                     status, _, added = self.request("POST", CATALOG, "owner", request)
-                    probe.assert_not_called()
+                    probe.assert_called_once()
                 self.assertEqual(status, 200)
                 repeat_status, _, repeat = self.request("POST", CATALOG, "owner", request)
                 self.assertEqual((repeat_status, repeat), (200, added))
@@ -351,6 +367,47 @@ class CameraGatewayTest(unittest.TestCase):
             catalog = json.loads(body)
             self.assertEqual(catalog["channels"][1]["label"], "Portão")
             self.assertRegex(catalog["channels"][1]["addedAt"], r"\d{4}-\d{2}-\d{2}T.*Z")
+
+    def test_yoosee_detects_lenses_from_video_and_retries_offline_cameras(self):
+        template = {"id": "template", "label": "Modelo", "cameraApp": "yoosee", "format": "hevc",
+                    "command": ["/unused"], "input": {"deviceId": 123}}
+        settings = {"enrollment": {"managers": ["owner"], "yoosee": "template"}, "viewers": ["owner"]}
+        devices = [{"deviceId": str(value), "label": f"Portão {value}", "addedAt": None}
+                   for value in (201, 202, 203)]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "registrations.json"
+            self.start_gateway([template], settings=settings, enrollment_path=path)
+            with patch("gateway.read_yoosee_catalog", return_value=devices):
+                with patch.object(self.gateway, "verify_enrollment_video",
+                                  side_effect=[camera_sample(), camera_sample(two_views=False), None]):
+                    double, single, offline = [
+                        self.gateway.import_yoosee_camera("owner", row["deviceId"])["cameraId"] for row in devices
+                    ]
+            def views(camera_id):
+                return [(i, self.gateway.entries[i].get("stackedLens"), self.gateway.entries[i]["input"]["deviceId"])
+                        for i in self.gateway.camera_groups[camera_id]]
+            self.assertEqual(views(double), [(double, "top", 201), (double + "-2", "bottom", 201)])
+            self.assertEqual(views(single), [(single, None, 202)])
+            self.assertEqual(views(offline), [(offline, None, 203)])
+            with patch.object(self.gateway, "verify_enrollment_video", return_value=camera_sample()) as retry:
+                self.gateway.retry_yoosee_layouts()
+                retry.assert_called_once()
+            self.start_gateway([template], settings=settings, enrollment_path=path)
+            self.assertEqual(views(offline), [(offline, "top", 203), (offline + "-2", "bottom", 203)])
+
+    def test_enroll_icsee_with_a_single_native_input_containing_two_lenses(self):
+        template = {"id": "template", "label": "Modelo", "cameraApp": "icsee", "format": "hevc",
+                    "command": ["/unused"], "input": {"cloudId": "MOD123", "tlsPins": {}}}
+        settings = {"enrollment": {"managers": ["owner"], "icsee": "template"}, "viewers": ["owner"]}
+        with tempfile.TemporaryDirectory() as folder:
+            self.start_gateway([template], settings=settings, enrollment_path=Path(folder) / "registrations.json")
+            with patch.object(self.gateway, "verify_enrollment_video", return_value=camera_sample()):
+                result = self.gateway.add_camera("owner", {"app": "icsee", "label": "Portão", "cloudId": "NEW123",
+                    "username": "operador", "password": "", "channelCount": 1})
+            camera_id = result["cameraId"]
+            channels = [self.gateway.entries[i] for i in self.gateway.camera_groups[camera_id]]
+            self.assertEqual([(entry["input"]["channel"], entry["stackedLens"]) for entry in channels],
+                             [(0, "top"), (0, "bottom")])
 
     def test_camera_deletion_is_global_persistent_and_allows_verified_reenrollment(self):
         first = {"id": "patio-1", "label": "Pátio · Canal 1", "format": "hevc",
