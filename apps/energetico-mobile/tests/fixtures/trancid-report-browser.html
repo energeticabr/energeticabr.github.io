@@ -18,6 +18,13 @@ try {
       amountCents:index<2?22000:7500,
     })),
   };
+  report.cards = [
+    {
+      id:'example-1', name:'Ana de Alcântara Silva Carvalho Martins de Andrade', cardLast4:'4216',
+      latest:{date:'2026-12-03',amountCents:12550}, rows:[report.rows[0]],
+    },
+    {id:'example-2', name:'Bia Exemplo', cardLast4:'4217', latest:null, rows:[]},
+  ];
   let loads=0;
   const destinations=[];
   const view=decorateReportPrint(decorateReportNavigation(createTrancidReportView({loadReport:async ({month})=>{loads++;return {...report,month};}}),{action:'open-trancid-report',onNavigate:async destination=>{destinations.push(destination);}}),{action:'open-trancid-report'});
@@ -29,10 +36,23 @@ try {
   const dialog=root.querySelector('[role=dialog]'), body=root.querySelector('.trancid-body'), toolbar=root.querySelector('.trancid-toolbar');
   const controls=[...root.querySelectorAll('button:not(.report-navigation-arrow),select')].map(node=>({...rect(node),label:node.getAttribute('aria-label')}));
   const arrows=[...root.querySelectorAll('.report-navigation-arrow')];
-  const table=root.querySelector('table');
+  const table=root.querySelector('table[aria-label="Todas as recargas no período"]');
+  const cards=[...root.querySelectorAll('details')];
+  const cardSummaries=cards.map(card=>{
+    const summary=card.querySelector('summary');
+    const latest=summary.querySelector('.trancid-card-latest-value');
+    return {rect:rect(summary), open:card.open, text:summary.innerText.replace(/\s+/g,' '),
+      latest:latest.innerText.replace(/\s+/g,' '), latestRect:rect(latest),
+      historyVisible:card.querySelector('.trancid-card-history').getBoundingClientRect().width>0};
+  });
+  const firstSummary=cards[0].querySelector('summary');
+  const bounds=firstSummary.getBoundingClientRect();
+  document.elementFromPoint(bounds.left+bounds.width/2,bounds.top+bounds.height/2)?.closest('summary')?.click();
+  const openCard=cards[0].open;
+  const cardHistory=[...cards[0].querySelector('table').rows].map(row=>[...row.cells].map(cell=>cell.textContent.replace(/\s+/g,' ')));
   const printed=captureFilteredReport(root);
   const layout={
-    loads, dialog:rect(dialog), rotated, transform:getComputedStyle(root).transform,
+    cardSummaries, openCard, cardHistory, loads, dialog:rect(dialog), rotated, transform:getComputedStyle(root).transform,
     documentOverflow:document.documentElement.scrollWidth-innerWidth,
     bodyOverflow:body.scrollWidth-body.clientWidth, toolbarOverflow:toolbar.scrollWidth-toolbar.clientWidth,
     scrollable:body.scrollHeight>body.clientHeight, controls,
@@ -55,6 +75,7 @@ try {
     await Promise.resolve();
   }
   layout.destinations=destinations;
+  if (cards[0].open) firstSummary.click();
   body.scrollTop=0;
   document.documentElement.dataset.layout=JSON.stringify(layout);
 } catch(error) {document.documentElement.dataset.layout=JSON.stringify({error:String(error.stack||error)});}

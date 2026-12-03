@@ -44,6 +44,19 @@ test('Trancid report opens in landscape on phones and Windows with both load col
       assert.ok(result.tableOverflow<=1); assert.ok(result.table.left>=result.dialog.left&&result.table.right<=result.dialog.right);
       assert.deepEqual(result.headerCells.map(cell=>cell.text),['Data do pedido','Valor carregado']);
       assert.deepEqual(result.rows.slice(0,2).map(row=>row.cells),[['28/11/2026','R$ 220,00'],['28/11/2026','R$ 220,00']]);
+      assert.equal(result.cardSummaries.length,2);
+      assert.deepEqual(result.cardSummaries.map(card=>card.open),[false,false]);
+      assert.deepEqual(result.cardSummaries.map(card=>card.historyVisible),[false,false]);
+      assert.match(result.cardSummaries[0].text,/Ana de Alcântara Silva Carvalho Martins de Andrade.*Cartão final 4216.*Última recarga/);
+      assert.match(result.cardSummaries[0].latest,/Pedido em 03\/12\/2026.*R\$\s*125,50/);
+      assert.match(result.cardSummaries[1].latest,/Sem recarga confirmada/);
+      for (const card of result.cardSummaries) {
+        assert.ok(card.rect.height>=44);
+        assert.ok(card.latestRect.left>=card.rect.left&&card.latestRect.right<=card.rect.right);
+        assert.ok(card.latestRect.top>=card.rect.top&&card.latestRect.bottom<=card.rect.bottom);
+      }
+      assert.equal(result.openCard,true);
+      assert.deepEqual(result.cardHistory,[['Data do pedido','Valor carregado'],['28/11/2026','R$ 220,00']]);
       assert.equal(result.arrows.length,2); assert.equal(result.actions.length,2,'PDF and refresh must both be available');
       const [previous,next]=result.arrows;
       assert.ok(previous.right<=result.dialog.left&&next.left>=result.dialog.right,`${width}px navigation must sit beside the panel`);

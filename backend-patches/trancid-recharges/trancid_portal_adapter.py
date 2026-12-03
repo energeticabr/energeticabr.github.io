@@ -1,6 +1,5 @@
 """Authenticated Trancid corporate portal operations using its normal WebForms controls."""
 
-from calendar import monthrange
 import io
 import json
 import logging
@@ -234,8 +233,8 @@ def parse_order_report(report, order_code, *, include_card_ids=False):
     ]
 
 
-def parse_load_report(report, month):
-    """Read only the amount in each order's confirmed-load section."""
+def parse_load_report(report, start, end):
+    """Reconcile each confirmed order total against the individual loaded cards."""
     text = normalize(report).strip()
     no_rows = "NAO EXISTEM DADOS PARA SEREM IMPRESSOS"
     if text == "*NAO EXISTEM DADOS PARA SEREM EXIBIDOS.":
@@ -259,10 +258,10 @@ def parse_load_report(report, month):
             raise PortalError("O extrato de carga retornou uma identificação de pedido inválida.")
         order, order_date = fields.groups()
         date = portal_date(order_date)
-        if date[:7] != month or (order in sections and sections[order][0] != date):
+        if not start <= date <= end or (order in sections and sections[order][0] != date):
             raise PortalError("O extrato de carga retornou um pedido de outro período.")
-        end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
-        sections.setdefault(order, (date, []))[1].append(text[heading.end():end])
+        section_end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
+        sections.setdefault(order, (date, []))[1].append(text[heading.end():section_end])
 
     rows = []
     for order, (date, pages) in sections.items():
@@ -279,11 +278,21 @@ def parse_load_report(report, month):
         if len(totals) > 1 or (not totals and not empty) or (empty and any(totals)):
             raise PortalError("O extrato de carga não confirmou o valor carregado de um pedido.")
         amount = next(iter(totals), 0)
+        cards = {}
+        for section in loaded:
+            for card, value in re.findall(
+                rf"(?m)^[ \t]*({CARD})\b[^\n]*?[ \t]+(?:R\$[ \t]*)?({MONEY})[ \t]*$", section,
+            ):
+                value_cents = cents(value)
+                if cards.setdefault(card, value_cents) != value_cents:
+                    raise PortalError("O extrato de carga retornou valores divergentes para um cartão.")
+        if sum(cards.values()) != amount:
+            raise PortalError("Os valores por cartão não conferem com o total carregado da Trancid.")
         if amount:
-            rows.append((date, int(order), amount))
+            rows.append((date, int(order), amount, cards))
 
-    rows.sort(reverse=True)
-    return [{"date": date, "amountCents": amount} for date, _, amount in rows]
+    rows.sort(key=lambda row: row[:2], reverse=True)
+    return [{"date": date, "amountCents": amount, "cards": cards} for date, _, amount, cards in rows]
 
 
 def parse_boleto_terms(report):
@@ -703,17 +712,16 @@ class Portal:
             raise PortalError("A exportação do pedido Trancid retornou um endereço inválido.") from error
         return parse_order_report(self._pdf_text(download), order_code, include_card_ids=include_card_ids)
 
-    def confirmed_loads(self, month_start):
+    def confirmed_loads(self, start, end):
         url, html = self._read(self.origin + LOAD_FILTER)
         form = Form(html)
         require_tenant(form)
         required = {"txtPedidoCI", "txtPeriodoDe", "txtPeriodoAte"}
         if urlsplit(url).path != LOAD_FILTER or not required.issubset(form.fields) or "btnGerarRel" not in form.buttons:
             raise PortalError("O filtro do extrato de carga mudou.")
-        end = month_start.replace(day=monthrange(month_start.year, month_start.month)[1])
         filters = {
             **event_fields(form, "btnGerarRel"), "txtPedidoCI": "",
-            "txtPeriodoDe": month_start.strftime("%d/%m/%Y"), "txtPeriodoAte": end.strftime("%d/%m/%Y"),
+            "txtPeriodoDe": start.strftime("%d/%m/%Y"), "txtPeriodoAte": end.strftime("%d/%m/%Y"),
         }
         url, html = self._read(url, filters)
         links = re.findall(r"""window\.open\(['"](frmRelExtratoCargaBordo\.aspx\?[^'"]+)['"]""", html)
@@ -733,7 +741,7 @@ class Portal:
             download = urljoin(url, json.loads(export[1]) + "PDF")
         except ValueError as error:
             raise PortalError("A exportação do extrato retornou um endereço inválido.") from error
-        return parse_load_report(self._pdf_text(download), month_start.isoformat()[:7])
+        return parse_load_report(self._pdf_text(download), start.isoformat(), end.isoformat())
 
     def _reopen_draft(self, order_code, today):
         url, form, order, row = self._order_row(order_code)
