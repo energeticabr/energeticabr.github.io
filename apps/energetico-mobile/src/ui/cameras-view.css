@@ -679,7 +679,7 @@ dialog.camera-name-editor[data-camera-player-picker] { width: min(760px, calc(10
   }
   .cameras-player__grid:is([data-count="5"], [data-count="6"]) { --camera-rows: 3; }
   .cameras-player__grid:is([data-count="7"], [data-count="8"]) { --camera-rows: 4; }
-  .cameras-player__grid:is([data-count="3"], [data-count="5"], [data-count="7"]) > :last-child {
+  .cameras-player__grid:is([data-count="3"], [data-count="5"], [data-count="7"]) > [data-last] {
     grid-column: 1 / -1;
   }
 }
@@ -738,6 +738,20 @@ dialog.camera-name-editor[data-camera-player-picker] { width: min(760px, calc(10
 .cameras-player[data-camera-grid-view] :is([data-camera-snapshot], [data-camera-recordings], .cameras-player__drawer) { display: none; }
 .cameras-player__tile[data-focused="true"] { position: absolute; inset: 0; z-index: 1; }
 .cameras-player__video--focusable { touch-action: manipulation; cursor: zoom-in; }
+.cameras-player__stage:not([data-focused="true"]) .cameras-player__grid:not([data-count="1"]) .cameras-player__tile {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.cameras-player__stage:not([data-focused="true"]) .cameras-player__video--focusable { cursor: inherit; }
+.cameras-player__tile[data-drag-source] { opacity: .65; }
+.cameras-player__tile[data-drop-target]::after {
+  position: absolute;
+  inset: 0;
+  border: 3px solid #8cc4ff;
+  pointer-events: none;
+  content: "";
+}
 .cameras-player__stage[data-focused="true"] .cameras-player__video--focusable { cursor: zoom-out; }
 .cameras-player__label, .cameras-player__tile-live {
   position: absolute;
@@ -1041,13 +1055,13 @@ dialog.camera-name-editor[data-camera-player-picker] { width: min(760px, calc(10
     grid-template-rows: repeat(2, minmax(0, 1fr));
   }
   .cameras-player__grid[data-count="5"] > * { grid-column: span 2; }
-  .cameras-player__grid[data-count="5"] > :nth-child(n+4) { grid-column: span 3; }
+  .cameras-player__grid[data-count="5"] > [data-wide] { grid-column: span 3; }
   .cameras-player__grid[data-count="7"] {
     grid-template-columns: repeat(12, minmax(0, 1fr));
     grid-template-rows: repeat(2, minmax(0, 1fr));
   }
   .cameras-player__grid[data-count="7"] > * { grid-column: span 3; }
-  .cameras-player__grid[data-count="7"] > :nth-child(n+5) { grid-column: span 4; }
+  .cameras-player__grid[data-count="7"] > [data-wide] { grid-column: span 4; }
   .cameras-player__actions { justify-content: center; min-height: 62px; background: #050505; color: #fff; }
   .cameras-player__action { color: #fff; }
   .cameras-player__action[aria-pressed="true"] { color: #fff; background: #ffffff20; }

@@ -2435,6 +2435,155 @@ test('abre as câmeras de um visual pela grade na ordem salva', async t => {
   assert.equal(document.querySelectorAll('.cameras-player__stage video').length, 2);
 });
 
+function dragChannel(document, from, to, pointerType = 'mouse', { cancel = false } = {}) {
+  const video = id => document.querySelector(`[data-camera-video="${id}"]`);
+  const source = video(from);
+  const grid = source.closest('.cameras-player__grid');
+  document.elementFromPoint = x => x > 100 ? video(to) : source;
+  const send = (target, type, x) => target.dispatchEvent(new document.defaultView.PointerEvent(type, {
+    bubbles: true, cancelable: true, pointerId: 1, pointerType, isPrimary: true,
+    button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: 30,
+  }));
+  send(source, 'pointerdown', 20);
+  send(grid, 'pointermove', 130);
+  send(grid, cancel ? 'pointercancel' : 'pointerup', 130);
+}
+
+function playerOrder(document) {
+  return [...document.querySelectorAll('.cameras-player__grid video')]
+    .sort((first, second) => Number(first.closest('.cameras-player__slot').style.order)
+      - Number(second.closest('.cameras-player__slot').style.order))
+    .map(video => video.dataset.cameraVideo);
+}
+
+test('arrasta um canal de um visual salvo, preserva os canais ausentes e reabre na nova ordem', async t => {
+  const initial = { id: 'a'.repeat(32), name: 'Entrada', cameraRevision: 0,
+    cameraIds: ['patio-2', 'missing-camera', 'other', 'patio-1'] };
+  let saved = initial;
+  const writes = [];
+  const visualService = {
+    listVisuals: async () => [saved],
+    editVisualCameras: async edit => {
+      writes.push(edit);
+      saved = { ...saved, cameraIds: edit.cameraIds, cameraRevision: edit.cameraRevision + 1 };
+      return saved;
+    },
+  };
+  const open = async () => {
+    const view = setup(t, { catalog: mixedCatalog, accountKey: 'conta', visualService, useGrid: true });
+    await flush();
+    view.document.querySelector('[data-camera-tab="visuals"]').click();
+    await flush();
+    view.document.querySelector('[data-camera-visual-open]').click();
+    return view;
+  };
+  const { document, starts, grids } = await open();
+  assert.deepEqual(playerOrder(document), ['patio-2', 'other', 'patio-1']);
+  const patio = document.querySelector('[data-camera-video="patio-1"]');
+  dragChannel(document, 'patio-1', 'other');
+  assert.deepEqual(playerOrder(document), ['patio-2', 'patio-1', 'other']);
+  assert.equal(document.querySelector('[data-camera-video="patio-1"]'), patio);
+  await flush();
+  assert.equal(starts.length, 3);
+  assert.ok(starts.every(({ signal }) => !signal.aborted));
+  assert.deepEqual(writes, [{
+    id: initial.id, cameraRevision: 0, previousCameraIds: initial.cameraIds,
+    cameraIds: ['patio-2', 'missing-camera', 'patio-1', 'other'],
+  }]);
+  document.querySelector('[data-camera-player-back]').click();
+  document.querySelector('[data-camera-visual-open]').click();
+  assert.deepEqual(grids.at(-1).ids, ['patio-2', 'patio-1', 'other']);
+  assert.deepEqual((await open()).grids[0].ids, ['patio-2', 'patio-1', 'other']);
+});
+
+test('permite arrastar com toque e desfaz a troca se a gravação falhar', async t => {
+  let saved = { id: 'a'.repeat(32), name: 'Entrada', cameraRevision: 0, cameraIds: ['site-1', 'site-2'] };
+  let writes = 0;
+  const { document } = setup(t, { accountKey: 'conta', visualService: {
+    listVisuals: async () => [saved],
+    editVisualCameras: async edit => {
+      if (++writes === 1) throw new Error('Sem conexão');
+      saved = { ...saved, cameraIds: edit.cameraIds, cameraRevision: 1 };
+      return saved;
+    },
+  } });
+  await flush();
+  document.querySelector('[data-camera-tab="visuals"]').click();
+  await flush();
+  document.querySelector('[data-camera-visual-open]').click();
+  dragChannel(document, 'site-1', 'site-2', 'touch', { cancel: true });
+  assert.deepEqual(playerOrder(document), ['site-1', 'site-2']);
+  assert.equal(writes, 0);
+
+  dragChannel(document, 'site-1', 'site-2', 'touch');
+  assert.deepEqual(playerOrder(document), ['site-2', 'site-1']);
+  await flush();
+  assert.deepEqual(playerOrder(document), ['site-1', 'site-2']);
+  assert.match(document.querySelector('.cameras-player__visual-notice').textContent, /não foi possível salvar/i);
+
+  dragChannel(document, 'site-1', 'site-2', 'touch');
+  await flush();
+  assert.deepEqual(saved.cameraIds, ['site-2', 'site-1']);
+});
+
+test('arrastar na grade temporária troca as posições mantendo o duplo toque para ampliar', async t => {
+  const { document } = setup(t, { useGrid: true });
+  await flush();
+  document.querySelector('[data-camera-grid]').click();
+  for (const id of ['site-1', 'site-2', 'site-3']) document.querySelector(`[data-camera-select="${id}"]`).click();
+  document.querySelector('[data-camera-open-grid]').click();
+  dragChannel(document, 'site-1', 'site-3', 'touch');
+  assert.deepEqual(playerOrder(document), ['site-3', 'site-2', 'site-1']);
+  const video = document.querySelector('[data-camera-video="site-1"]');
+  video.click();
+  video.click();
+  assert.equal(video.closest('.cameras-player__tile').dataset.focused, 'true');
+  dragChannel(document, 'site-1', 'site-2', 'touch');
+  assert.deepEqual(playerOrder(document), ['site-3', 'site-2', 'site-1']);
+});
+
+test('reordena os canais salvos sem incluir uma câmera adicionada temporariamente no visual', async t => {
+  let saved = { id: 'a'.repeat(32), name: 'Entrada', cameraRevision: 0, cameraIds: ['site-1', 'site-2'] };
+  const { document } = setup(t, { accountKey: 'conta', visualService: {
+    listVisuals: async () => [saved],
+    editVisualCameras: async edit => {
+      saved = { ...saved, cameraIds: edit.cameraIds, cameraRevision: 1 };
+      return saved;
+    },
+  } });
+  await flush();
+  document.querySelector('[data-camera-tab="visuals"]').click();
+  await flush();
+  document.querySelector('[data-camera-visual-open]').click();
+  document.querySelector('[data-camera-player-add]').click();
+  const picker = document.querySelector('[data-camera-player-picker]');
+  picker.querySelector('input[value="site-3"]').click();
+  picker.querySelector('form').requestSubmit();
+  dragChannel(document, 'site-1', 'site-2');
+  await flush();
+  assert.deepEqual(playerOrder(document), ['site-2', 'site-1', 'site-3']);
+  assert.deepEqual(saved.cameraIds, ['site-2', 'site-1']);
+});
+
+test('restaura a ordem dos canais restantes se a gravação falhar após ocultar um deles', async t => {
+  const saved = { id: 'a'.repeat(32), name: 'Entrada', cameraRevision: 0, cameraIds: ['site-1', 'site-2', 'site-3'] };
+  let rejectSave;
+  const { document } = setup(t, { accountKey: 'conta', visualService: {
+    listVisuals: async () => [saved],
+    editVisualCameras: () => new Promise((_, reject) => { rejectSave = reject; }),
+  } });
+  await flush();
+  document.querySelector('[data-camera-tab="visuals"]').click();
+  await flush();
+  document.querySelector('[data-camera-visual-open]').click();
+  dragChannel(document, 'site-1', 'site-3');
+  document.querySelector('[data-camera-video="site-1"]').closest('.cameras-player__tile')
+    .querySelector('[data-camera-dismiss]').click();
+  rejectSave(new Error('Sem conexão'));
+  await flush();
+  assert.deepEqual(playerOrder(document), ['site-2', 'site-3']);
+});
+
 test('não salva nome vazio nem confirma quando o servidor rejeita o visual', async t => {
   const attempts = [];
   const visualService = {
