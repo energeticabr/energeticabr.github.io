@@ -95,7 +95,7 @@ async function start() {
     enableDdaReminders: true,
     enableDdaMenuAlert: true,
     enableSicoobMenuAlert: true,
-    enableTaxGuidesMenuAlert: true,
+    enableTaxGuidesMenuAlert: true, enableContractorMenuAlert: true,
     auth,
     recovery: createRecoveryStorage(),
     store: createConversationStore({ historyMode: "current-step" }),

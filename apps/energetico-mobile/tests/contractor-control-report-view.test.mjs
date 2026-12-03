@@ -20,11 +20,11 @@ const details = id => ({launches:[{id:'71',date:'2026-10-02',supplier:'Ana',cont
   {id:'70',date:'',supplier:'',contract:id,total:null,paymentStatus:'PENDENTE',paymentTone:'pending'}],
   measurements:[{id:'51',supplier:'Ana',contract:id,status:'ATIVO',statusTone:'success'},
     {id:'50',supplier:'Ana',contract:id,status:'INATIVO',statusTone:'danger'}]});
-function setup(t,{loadOverview=async()=>snapshot(),loadDetails=async id=>details(id),onClose=()=>{},onHome=()=>{}}={}) {
+function setup(t,{loadOverview=async()=>snapshot(),loadDetails=async id=>details(id),onClose=()=>{},onHome=()=>{},...actions}={}) {
   assert.equal(typeof createContractorControlReportView,'function','standalone contractor control export must be a function');
   const dom=new JSDOM('<main id="app"><button id="trigger" data-action="open-contractor-control-report">Abrir</button></main><button id="outside">Fora</button>');
   dom.window.matchMedia=()=>({matches:false});const doc=dom.window.document;
-  const view=createContractorControlReportView({document:doc,data:{loadOverview,loadDetails},onClose,onHome});
+  const view=createContractorControlReportView({document:doc,data:{loadOverview,loadDetails,...actions},onClose,onHome});
   t.after(()=>{view.destroy();dom.window.close();});return {view,root:view.element,doc,dom};
 }
 function change(root,name,value) {const select=root.querySelector(`[name="${name}"]`);select.value=value;select.dispatchEvent(new root.ownerDocument.defaultView.Event('change',{bubbles:true}));}
@@ -32,6 +32,41 @@ const rows=root=>[...root.querySelectorAll('.ccr-main-table tbody tr[data-row-id
 const ids=root=>rows(root).map(node=>node.dataset.rowId);
 const cell=(root,id,name)=>root.querySelector(`.ccr-main-table [data-row-id="${id}"] [data-column="${name}"]`);
 const metric=(root,name)=>root.querySelector(`[data-metric="${name}"]`).textContent;
+
+const unlinked = {id:'72',supplier:'Ana',product:'Fôrmas',total:55.25,paidDate:'2026-10-03'};
+test('mostra pagamentos pendentes antes das medições e remove só após descartar',async t=>{
+  let discarded=false;const calls=[];
+  const {view,root}=setup(t,{
+    loadDetails:async id=>({...details(id),pendingPayments:discarded?[]:[unlinked]}),
+    discardPayment:async (contract,payment)=>{calls.push([contract,payment]);discarded=true;},
+  });
+  await view.open();change(root,'id','1');await tick();
+  const pending=root.querySelector('.ccr-pending-payments');
+  assert.ok(root.querySelector('.ccr-launches').compareDocumentPosition(pending)&4);
+  assert.ok(pending.compareDocumentPosition(root.querySelector('.ccr-measurements'))&4);
+  assert.match(pending.textContent,/Fôrmas.*55,25/s);
+  pending.querySelector('[data-action=discard-contractor-payment]').click();await tick();
+  assert.deepEqual(calls,[['1','72']]);
+  assert.equal(root.querySelector('.ccr-pending-payments'),null);
+});
+
+test('abre a criação com os dados do pagamento e envia as linhas confirmadas', async t=>{
+  const calls=[];const {view,root,dom}=setup(t,{
+    loadDetails:async id=>({...details(id),pendingPayments:calls.length?[]:[unlinked]}),
+    createPaymentLines:async (contract,payment,lines,options)=>calls.push([contract,payment,lines,options.measurementId]),
+  });
+  await view.open();change(root,'id','1');await tick();
+  root.querySelector('[data-action=create-contractor-measurement]').click();
+  const form=root.querySelector('.ccr-payment-editor');
+  assert.equal(form.querySelector('[name=activity]').value,'Fôrmas');
+  assert.equal(form.querySelector('[name=amount]').value,'55,25');
+  form.querySelector('[name=amount]').value='20,00';
+  form.querySelector('[data-action=add-contractor-measurement-line]').click();
+  form.querySelectorAll('[name=activity]')[1].value='Escoramento';
+  form.querySelectorAll('[name=amount]')[1].value='35,25';
+  form.dispatchEvent(new dom.window.Event('submit',{cancelable:true,bubbles:true}));await tick();
+  assert.deepEqual(calls,[['1','72',[{activity:'Fôrmas',amount:'20,00'},{activity:'Escoramento',amount:'35,25'}],'']]);
+});
 
 // Break: default ATIVO, complete column order, distinct document count, or literal zero disappears.
 test('standalone renders all source columns and filtered source metrics without unselected detail lists',async t=>{

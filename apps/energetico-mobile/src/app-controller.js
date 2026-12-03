@@ -1104,6 +1104,7 @@ export function createAppController({
   enableDdaMenuAlert = false,
   enableSicoobMenuAlert = false,
   enableTaxGuidesMenuAlert = false,
+  enableContractorMenuAlert = false,
   trancidReportFactory = defaultTrancidReportFactory,
   registrationGalleryDataFactory = defaultRegistrationGalleryDataFactory,
   provisionSettlementParentEditorFactory = defaultProvisionSettlementParentEditorFactory,
@@ -1720,6 +1721,41 @@ export function createAppController({
     })();
   }
   let taxGuidesMenuAlert = false;
+  let contractorMenuAlert = false, contractorMenuRequest = null;
+  function resetContractorMenuAlert() {
+    contractorMenuRequest?.abort();
+    contractorMenuRequest = null;
+    contractorMenuAlert = false;
+  }
+  async function refreshContractorMenuAlert({ replace = false } = {}) {
+    if (!enableContractorMenuAlert || !account || stopped || sessionStatus !== "authenticated") return;
+    if (contractorMenuRequest && !replace) return;
+    contractorMenuRequest?.abort();
+    const controller = contractorMenuRequest = new AbortController();
+    const { signal } = controller;
+    const owner = account, revision = sessionRevision;
+    const current = () => !signal.aborted && !stopped && account === owner && sessionRevision === revision;
+    const timeout = setTimeout(() => controller.abort(), 30_000);
+    timeout.unref?.();
+    try {
+      const source = await contractorControlReportDataFactory({
+        tokenProvider: async () => {
+          if (!current()) throw new DOMException("Consulta cancelada.", "AbortError");
+          return auth.getToken(["Sites.Read.All"]);
+        },
+      });
+      const pending = await source.hasPendingPayments?.({ signal });
+      if (current() && typeof pending === "boolean" && pending !== contractorMenuAlert) {
+        contractorMenuAlert = pending;
+        render();
+      }
+    } catch {
+      // Preserve the last known state when a background read is unavailable.
+    } finally {
+      clearTimeout(timeout);
+      if (contractorMenuRequest === controller) contractorMenuRequest = null;
+    }
+  }
   let taxGuidesMenuRequest = null;
   let taxGuidesReadVersion = 0;
   let taxGuidesSnapshotVersion = 0;
@@ -2620,6 +2656,7 @@ export function createAppController({
     else cancelAttachmentReminder();
     if (initialConversationRevision === sessionRevision) return true;
     void refreshTaxGuidesMenuAlert();
+    void refreshContractorMenuAlert();
     if (!cameraStatusNotifications.resume()) startCameraStatusNotificationsIfEnabled();
     void refreshSwileReminder();
     resumeDdaSync();
@@ -5656,6 +5693,7 @@ export function createAppController({
       ddaMenuAlert: renderedDdaMenuAlert,
       sicoobMenuAlert,
       taxGuidesMenuAlert,
+      contractorMenuAlert,
       swileReminder: swileReminder?.visible === true,
       rhidMascot: rhidMascot ? { ...rhidMascot } : null,
       diaryAttachmentProgress,
@@ -5800,11 +5838,12 @@ export function createAppController({
       autoDiscardExit: true, requireMenuResult: true, preserveHomeAttachments: true,
       ...(hasUnsubmittedAttachments ? { homeAttachmentIds: pendingHomeExit.attachmentIds, expectedContextId: pendingHomeExit.contextId } : {}),
     });
-    if (enableDdaMenuAlert || enableSicoobMenuAlert || enableTaxGuidesMenuAlert) void returning.then(sent => {
+    if (enableDdaMenuAlert || enableSicoobMenuAlert || enableTaxGuidesMenuAlert || enableContractorMenuAlert) void returning.then(sent => {
       if (sent && revision === sessionRevision) {
         refreshDdaMenuAlert();
         refreshSicoobMenuAlert();
         void refreshTaxGuidesMenuAlert();
+        void refreshContractorMenuAlert();
       }
     }).catch(() => {});
     return returning;
@@ -9850,7 +9889,7 @@ export function createAppController({
         || (typeof auth.getAccount === 'function' && auth.getAccount()?.homeAccountId !== ownerAccount.homeAccountId)
         || globalThis.location?.origin !== ownerOrigin || flowBusy() || store.getState().activeFlow) throw cancelled();
     };
-    async function query(method, id, options = {}) {
+    async function query(method, id, options = {}, payment) {
       assertSession();
       if (options.signal?.aborted) throw cancelled();
       session.queries.get(method)?.abort();
@@ -9868,8 +9907,9 @@ export function createAppController({
       let rejectCancelled;
       const cancellation = new Promise((_, reject) => { rejectCancelled = () => reject(cancelled()); });
       signal.addEventListener('abort', rejectCancelled, { once: true });
-      const tokenProvider = async () => {
-        const scopes = ['Sites.Read.All'];
+      const tokenProvider = async (requested = []) => {
+        const scopes = payment && requested.some(scope => scope === 'Sites.Manage.All' || scope === 'Sites.ReadWrite.All')
+          ? requested : ['Sites.Read.All'];
         assertQuery();
         try { const token = await auth.getToken(scopes); assertQuery(); return token; }
         catch (error) {
@@ -9893,8 +9933,16 @@ export function createAppController({
       const load = async () => {
         try {
           assertQuery();
-          const source = cachedReportSource('open-contractor-control-report', await contractorControlReportDataFactory({ tokenProvider }), assertQuery);
+          const rawSource = await contractorControlReportDataFactory({ tokenProvider });
           assertQuery();
+          if (payment) {
+            await rawSource[method](id, ...payment, { ...options, signal });
+            assertQuery();
+            invalidateGalleryReportSources();
+            void refreshContractorMenuAlert({ replace: true });
+            return;
+          }
+          const source = cachedReportSource('open-contractor-control-report', rawSource, assertQuery);
           const result = method === 'loadDetails'
             ? await source.loadDetails(id, { ...options, signal })
             : await source.loadOverview({ ...options, signal });
@@ -9912,6 +9960,8 @@ export function createAppController({
     const data = {
       loadOverview: options => query('loadOverview', null, options),
       loadDetails: (id, options) => query('loadDetails', id, options),
+      discardPayment: (id, paymentId) => query('discardPayment', id, {}, [paymentId]),
+      createPaymentLines: (id, paymentId, lines, options) => query('createPaymentLines', id, options, [paymentId, lines]),
     };
     let cancelOpening;
     const cancellation = new Promise(resolve => { cancelOpening = () => resolve(false); });
@@ -11776,6 +11826,7 @@ export function createAppController({
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
     resetTaxGuidesMenuAlert();
+    resetContractorMenuAlert();
     disposeDdaSyncSession();
     disposeSefazSyncSession();
     ddaAutoReminder.reset();
@@ -11906,6 +11957,7 @@ export function createAppController({
       startCameraStatusNotificationsIfEnabled();
       refreshDdaMenuAlert();
       void refreshTaxGuidesMenuAlert();
+      void refreshContractorMenuAlert();
       resumeDdaSync();
       resumeSefazSync();
     }
@@ -11970,6 +12022,7 @@ export function createAppController({
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
     resetTaxGuidesMenuAlert();
+    resetContractorMenuAlert();
     provisionSettlementParent.destroy();
     galleryCreationReturn = null;
     disposeDdaSyncSession();
@@ -13570,6 +13623,7 @@ export function createAppController({
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
     resetTaxGuidesMenuAlert();
+    resetContractorMenuAlert();
     provisionSettlementParent.destroy();
     galleryCreationReturn = null;
     disposeDdaSyncSession();

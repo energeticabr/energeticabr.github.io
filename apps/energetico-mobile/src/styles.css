@@ -1592,6 +1592,9 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 .chat-main-pending-supplier-payments-shortcut { grid-column:3; grid-row:1; align-self:start; margin-top:348px; width:44px; height:44px; padding:0; border:0; border-radius:10px; background:#cf757a; overflow:hidden; cursor:pointer; }
 .chat-main-contractor-control-shortcut { grid-column:3; grid-row:1; align-self:start; margin-top:292px; width:44px; height:44px; padding:0; border:0; border-radius:10px; background:#cf757a; overflow:hidden; cursor:pointer; }
 .chat-main-contractor-control-shortcut:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+.chat-main-contractor-control-shortcut { display:grid; grid-template:30px 14px / minmax(0,1fr); }
+.chat-main-contractor-control-shortcut img { display:block; width:100%; height:100%; object-fit:contain; }
+.chat-main-contractor-control-shortcut span { color:#fff; background:#a02536; font:800 8px/14px system-ui,sans-serif; text-align:center; }
 .chat-main-pending-supplier-payments-shortcut:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
 :is(.chat-main-holerite-shortcut, .chat-main-gantt-shortcut) { grid-column:3; grid-row:1; align-self:start; display:grid; grid-template:30px 14px / minmax(0, 1fr); width:44px; height:44px; padding:0; border:0; border-radius:10px; background:#cf757a; font:800 10px/14px system-ui,sans-serif; text-align:center; overflow:hidden; cursor:pointer; }
 :is(.chat-main-holerite-shortcut, .chat-main-gantt-shortcut) img { display:block; width:100%; height:100%; object-fit:contain; }
@@ -1663,7 +1666,8 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 
 .chat-main-dda-shortcut, .chat-main-nfe-shortcut, .chat-main-sicoob-shortcut { position:relative; background:#103b6b; }
 .chat-main-dda-shortcut { margin-top:124px; }
-.chat-main-dda-shortcut[data-dda-alert], .chat-main-sicoob-shortcut[data-sicoob-alert] { background:#a5142a; }
+.chat-main-dda-shortcut[data-dda-alert], .chat-main-sicoob-shortcut[data-sicoob-alert],
+.chat-main-contractor-control-shortcut[data-contractor-alert] { background:#a5142a; }
 .chat-main-dda-shortcut[data-dda-alert] .chat-main-dda-label,
 .chat-main-sicoob-shortcut[data-sicoob-alert] .chat-main-dda-label { background:inherit; }
 .chat-main-nfe-shortcut { margin-top:68px; }

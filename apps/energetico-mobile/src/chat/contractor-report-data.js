@@ -2,6 +2,7 @@ import { SHAREPOINT_SITES } from "../../../../portal/config.js";
 import { createGraphClient } from "../../../../portal/data/graph-client.js";
 import { createSharePointRepository } from "../../../../portal/data/sharepoint-repository.js";
 import { normalizeContractorRow, normalizeLaunchRow, normalizeMeasurementRow } from "./contractor-report-model.js";
+import { createContractorPaymentLinks } from "./contractor-payment-links.js";
 
 const SITE = "personal";
 const MAX_PAGES = 100;
@@ -12,6 +13,7 @@ const ALIASES = Object.freeze({
   documents: ["DOCUMENTOS_1"],
   launches: ["LANCAMENTOS"],
   measurements: ["DESCRICAOMEDICOES", "DESCRIÇÃO MEDIÇÕES"],
+  lines: ["LINHASMEDICAO"],
 });
 
 function key(value) {
@@ -77,7 +79,11 @@ export function createContractorReportData({
   tokenProvider, repository: suppliedRepository, fetchImpl = globalThis.fetch, siteConfig = SHAREPOINT_SITES,
 } = {}) {
   if (!suppliedRepository && typeof tokenProvider !== "function") throw new TypeError("O relatório requer a sessão Microsoft ativa.");
-  const repository = suppliedRepository || createSharePointRepository(createGraphClient(tokenProvider, { fetch: fetchImpl }), siteConfig);
+  const graph = suppliedRepository ? null : createGraphClient(tokenProvider, { fetch: fetchImpl });
+  const repository = suppliedRepository || createSharePointRepository(graph, siteConfig);
+  const paymentLinks = createContractorPaymentLinks({
+    repository, graph, resolve, allItems, queryFor, fieldValue, columnNamed, isBadFilter,
+  });
 
   async function resolve(kind, signal, required = true) {
     abortIfNeeded(signal);
@@ -200,16 +206,18 @@ export function createContractorReportData({
       .sort((a, b) => Number(b.id) - Number(a.id));
   }
 
-  async function loadDetails(id, { signal } = {}) {
+  async function loadDetails(id, { signal, contract } = {}) {
     const safeId = String(id ?? "").trim();
     if (!/^[1-9]\d{0,14}$/.test(safeId)) throw new RangeError("O ID do empreiteiro é inválido.");
     abortIfNeeded(signal);
-    const [launches, measurements] = await Promise.all([
+    const [launches, measurements, pendingPayments] = await Promise.all([
       linkedItems("launches", safeId, signal), linkedItems("measurements", safeId, signal),
+      contract?.id === safeId ? paymentLinks.listPending([contract], signal) : [],
     ]);
     abortIfNeeded(signal);
-    return Object.freeze({ launches: Object.freeze(launches), measurements: Object.freeze(measurements) });
+    return Object.freeze({ launches: Object.freeze(launches), measurements: Object.freeze(measurements), pendingPayments: Object.freeze(pendingPayments) });
   }
 
-  return Object.freeze({ loadOverview, loadDetails });
+  const { hasPendingPayments, discardPayment, createPaymentLines } = paymentLinks;
+  return Object.freeze({ loadOverview, loadDetails, hasPendingPayments, discardPayment, createPaymentLines });
 }

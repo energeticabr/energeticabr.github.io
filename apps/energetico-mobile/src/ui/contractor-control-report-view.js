@@ -70,6 +70,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   let snapshot=null,page=1,pickers=null,destroyed=false,overviewController=null,detailController=null,reloadPositions=null;
   let overviewRevision=0,detailRevision=0,stateRevision=0,detailState='idle',detailId='',detailSnapshot=null,detailPromise=null,printRestore=null;
   let returnFocus=null,oldOverflow='',app=null,oldInert=false;
+  let paymentAction = false;
   const landscape = bindReportLandscape(root);
   addReportCloseControl({root, toolbar:filters, onClose:close, button:dismiss});
   const selected=()=>Object.fromEntries([...controls].map(([name,node])=>[name,node.value]));
@@ -151,6 +152,116 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (!rows.length) {const tr=make('tr'),td=make('td','ccr-empty',empty);td.colSpan=columns.length;tr.append(td);table.body.append(tr);}
     section.append(table.table);return section;
   }
+  async function applyPaymentAction(section, action) {
+    if (paymentAction) return;
+    const revision = detailRevision, id = detailId;
+    const status = section.querySelector('.ccr-payment-status');
+    const controls = [...section.querySelectorAll('button,input,select')].filter(control => !control.disabled);
+    paymentAction = true;
+    for (const control of controls) control.disabled = true;
+    status.textContent = 'Salvando…';
+    try {
+      await action();
+      if (detailRevision === revision) { invalidatePrint(); await loadDetails(id); }
+    } catch (error) {
+      if (detailRevision === revision) {
+        const message = String(error?.message ?? '');
+        status.textContent = /^(A soma|Preencha|Informe|Este pagamento|O valor do pagamento|A medição)/.test(message)
+          ? message : 'Não foi possível concluir. Tente novamente ou atualize o relatório.';
+      }
+    } finally {
+      paymentAction = false;
+      for (const control of controls) control.disabled = false;
+    }
+  }
+  function openPaymentEditor(section, editor, row) {
+    editor.replaceChildren();
+    const form = make('form', 'ccr-payment-editor');
+    const lines = make('div', 'ccr-payment-editor-lines');
+    const actions = make('div', 'ccr-payment-actions');
+    const measurements = make('select');
+    measurements.name = 'measurementId';
+    measurements.append(new win.Option('Vincular diretamente ao contrato', ''));
+    for (const measurement of detailSnapshot.measurements) {
+      if (measurement.contract === detailId && measurement.status === 'ATIVO') {
+        measurements.append(new win.Option(`Medição ${measurement.id}`, measurement.id));
+      }
+    }
+    const target = make('label', '', 'Medição existente');
+    target.append(measurements);
+    const add = button('ccr-action', 'Adicionar linha');
+    add.dataset.action = 'add-contractor-measurement-line';
+    const save = button('ccr-action ccr-action--primary', 'Salvar linhas de medição');
+    save.type = 'submit';
+    const cancel = button('ccr-action', 'Cancelar');
+    cancel.addEventListener('click', () => editor.replaceChildren());
+    function appendLine(activity = '', value = '') {
+      if (lines.children.length >= 20) return;
+      const group = make('div', 'ccr-payment-editor-line');
+      const activityLabel = make('label', '', 'Atividade');
+      const amountLabel = make('label', '', 'Valor (R$)');
+      const activityInput = Object.assign(make('input'), { name: 'activity', required: true, maxLength: 255, value: activity });
+      const amountInput = Object.assign(make('input'), { name: 'amount', inputMode: 'decimal', required: true, value });
+      const remove = button('ccr-action', 'Remover linha');
+      remove.addEventListener('click', () => { if (lines.children.length > 1) { group.remove(); add.disabled = false; } });
+      activityLabel.append(activityInput);
+      amountLabel.append(amountInput);
+      group.append(activityLabel, amountLabel, remove);
+      lines.append(group);
+      add.disabled = lines.children.length >= 20;
+      return activityInput;
+    }
+    add.addEventListener('click', () => appendLine()?.focus());
+    actions.append(add, save, cancel);
+    form.append(make('h3', '', `Lançamento ${row.id} · ${formatReportMoney(row.total)}`), target, lines, actions);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const entries = [...lines.children].map(node => ({
+        activity: node.querySelector('[name=activity]').value,
+        amount: node.querySelector('[name=amount]').value,
+      }));
+      const measurementId = measurements.value;
+      void applyPaymentAction(section, () => data.createPaymentLines(detailId, row.id, entries, { measurementId }));
+    });
+    editor.append(form);
+    appendLine(row.product || '', Number(row.total).toFixed(2).replace('.', ',')).focus();
+  }
+  function renderPendingPayments(rows) {
+    const section = make('section', 'ccr-detail-section ccr-pending-payments');
+    const title = 'PAGAMENTOS PENDENTES DE VINCULAÇÃO';
+    const table = tableShell('ccr-pending-table', title, [
+      ['id', 'ID LANÇAMENTO'], ['date', 'DATA PGTO'], ['product', 'PRODUTO'],
+      ['total', 'VALOR'], ['actions', 'AÇÕES'],
+    ]);
+    const editor = make('div');
+    const status = make('p', 'ccr-payment-status');
+    status.setAttribute('role', 'status');
+    for (const row of rows) {
+      const tr = make('tr');
+      appendCell(tr, 'id', row.id);
+      appendCell(tr, 'date', formatReportDate(row.paidDate));
+      appendCell(tr, 'product', row.product);
+      appendCell(tr, 'total', formatReportMoney(row.total));
+      const cell = appendCell(tr, 'actions', '—');
+      const actions = make('div', 'ccr-payment-actions');
+      const create = button('ccr-action ccr-action--primary', row.inProgress ? 'Retomar vinculação' : 'Criar linhas de medição');
+      create.dataset.action = 'create-contractor-measurement';
+      create.disabled = typeof data.createPaymentLines !== 'function';
+      create.addEventListener('click', () => {
+        if (row.inProgress) void applyPaymentAction(section, () => data.createPaymentLines(detailId, row.id));
+        else openPaymentEditor(section, editor, row);
+      });
+      const discard = button('ccr-action', 'Descartar lançamento');
+      discard.dataset.action = 'discard-contractor-payment';
+      discard.disabled = row.inProgress || typeof data.discardPayment !== 'function';
+      discard.addEventListener('click', () => void applyPaymentAction(section, () => data.discardPayment(detailId, row.id)));
+      actions.append(create, discard);
+      cell.replaceChildren(actions);
+      table.body.append(tr);
+    }
+    section.append(make('h2', 'ccr-detail-title', title), table.table, editor, status);
+    return section;
+  }
   function renderDetails() {
     focusBeforeClear(detail);detail.replaceChildren();detail.hidden=false;
     detail.append(make('h2','ccr-selected-title',`CONTRATO ID ${detailId}`));
@@ -164,7 +275,9 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     detail.append(renderDetailTable('ccr-launches',`LANÇAMENTOS VINCULADOS AO CONTRATO ID ${detailId}`,
       [['id','ID LANÇAMENTO'],['date','DATA'],['supplier','FORNECEDOR'],['contract','CONTRATO'],['total','VALOR TOTAL'],['paymentStatus','STATUS']],
       linked(detailSnapshot.launches),row=>[[row.id],[formatReportDate(row.date)],[row.supplier],[row.contract],[formatReportMoney(row.total)],[row.paymentStatus,row.paymentTone??statusTone(row.paymentStatus,true)]],
-      'Nenhum lançamento vinculado ao contrato.'),renderDetailTable('ccr-measurements',`MEDIÇÕES VINCULADAS AO CONTRATO ID ${detailId}`,
+      'Nenhum lançamento vinculado ao contrato.'));
+    if (detailSnapshot.pendingPayments?.length) detail.append(renderPendingPayments(detailSnapshot.pendingPayments));
+    detail.append(renderDetailTable('ccr-measurements',`MEDIÇÕES VINCULADAS AO CONTRATO ID ${detailId}`,
       [['id','ID MEDIÇÃO'],['supplier','FORNECEDOR'],['contract','Nº CONTRATO'],['status','STATUS']],
       linked(detailSnapshot.measurements),row=>[[row.id],[row.supplier],[row.contract],[row.status,row.statusTone??statusTone(row.status)]],'Nenhuma medição vinculada ao contrato.'));
   }
@@ -174,7 +287,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const stale=()=>active.signal.aborted||current!==detailRevision||root.hidden||destroyed||id!==eligibleId();
     const pending=(async()=>{
       try {
-        const loaded=await abortable(Promise.resolve().then(()=>{if (active.signal.aborted) throw cancelled();return data.loadDetails(id,{signal:active.signal});}),active.signal);
+        const contract = snapshot.rows.find(row => String(row.id) === id);
+        const loaded=await abortable(Promise.resolve().then(()=>{if (active.signal.aborted) throw cancelled();return data.loadDetails(id,{signal:active.signal,contract});}),active.signal);
         if (stale()) return;
         if (!Array.isArray(loaded?.launches) || !Array.isArray(loaded?.measurements)) throw new Error('Detalhamento incompleto.');
         detailSnapshot=loaded;detailState='ready';renderDetails();
