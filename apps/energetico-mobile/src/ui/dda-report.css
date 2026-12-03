@@ -234,9 +234,20 @@ button.ddr-link-cluster:focus-visible { outline:2px solid #105367; outline-offse
 .ddr-overlay .ddr-summary .ddr-metric strong { font-size: 19px; }
 [data-sicoob-balance] strong { overflow-wrap: anywhere; }
 [data-sicoob-balance] time { font-size: 11px; }
+.sicoob-transaction-unlinked-count[data-has-unlinked] {
+  background: #a5142a;
+  border-color: #a5142a;
+  color: #fff;
+}
+.sicoob-transaction-unlinked-count[data-has-unlinked] strong { color: inherit; }
 @media screen {
-  .sicoob-transaction-summary:where(:has([data-report-refresh-status]:not([hidden]))) {
+  .sicoob-transaction-overlay:not([data-report-width-mode="narrow"])
+    .sicoob-transaction-summary:has(.sicoob-transaction-unlinked-count) {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .sicoob-transaction-overlay:not([data-report-width-mode="narrow"])
+    .sicoob-transaction-summary:has(.sicoob-transaction-unlinked-count):has([data-report-refresh-status]:not([hidden])) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .ddr-overlay[data-report-width-mode="wide"] [data-dda-summary]:has([data-sicoob-balance]) {
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -245,10 +256,14 @@ button.ddr-link-cluster:focus-visible { outline:2px solid #105367; outline-offse
   .sicoob-transaction-overlay[data-report-width-mode="narrow"] .sicoob-transaction-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .sicoob-transaction-overlay[data-report-width-mode="narrow"] .sicoob-transaction-unlinked-count {
+    grid-column: 2;
+  }
 }
 @media print {
   .sicoob-transaction-overlay .sicoob-transaction-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  [data-sicoob-balance], [data-dda-scheduled-total], [data-dda-balance-forecast] { display: none; }
+  [data-sicoob-balance], [data-dda-scheduled-total], [data-dda-balance-forecast],
+  .sicoob-transaction-unlinked-count { display: none; }
   [data-report-refresh-status]:not([hidden]) { display: none; }
 }
 .sicoob-transaction-table tbody tr.sicoob-transaction-linked {
