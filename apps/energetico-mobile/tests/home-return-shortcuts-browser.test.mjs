@@ -52,7 +52,11 @@ test('retorno com anexo mostra só a pergunta e abre relatórios reais no celula
         assert.equal(layout.taxClosedBack,true,'fechar INSS volta ao menu e ao mascote');
         assert.equal(layout.taxReportFits,true,`relatório INSS cabe na área disponível em ${width}x${height}`);
         assert.match(layout.taxMascotAlert.label, /guias pendentes/);
-        assert.match(layout.taxMascotAlert.filter, /hue-rotate/);
+        assert.equal(layout.taxMascotAlert.background, 'rgb(94, 234, 212)');
+        assert.equal(layout.taxMascotAlert.clearBackground, 'rgb(207, 117, 122)');
+        assert.equal(layout.taxMascotAlert.labelBackground, 'rgb(160, 37, 54)');
+        assert.equal(layout.taxMascotAlert.filter, 'none');
+        assert.equal(layout.taxMascotAlert.image, layout.taxMascotAlert.clearImage);
         assert.equal(layout.taxMascotAlert.payslipFilter, 'none');
         assert.equal(layout.taxMascotAlert.clearFilter, 'none');
         assert.deepEqual(layout.opened, ['payments','taxGuides']);
