@@ -8,8 +8,8 @@ import {createServer} from 'vite';
 import {JSDOM} from 'jsdom';
 import {runBrowserLayout} from './helpers/browser-layout-runner.mjs';
 
-// Break caught: missing landscape rotation, clipped cards, footer navigation, or a dialog that stops short of the viewport.
-test('Trancid report opens in landscape on phones and Windows with full card names, tappable DATA and expandable history', {timeout:120000}, async t=>{
+// Break caught: missing landscape rotation, clipped loads, footer navigation, or a dialog that stops short of the viewport.
+test('Trancid report opens in landscape on phones and Windows with both load columns and tappable DATA', {timeout:120000}, async t=>{
   const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome'].find(path=>path&&existsSync(path));
   if (!browser) return t.skip('Chrome unavailable');
   const server=await createServer({root:resolve(fileURLToPath(new URL('..',import.meta.url))),server:{host:'127.0.0.1',port:0},logLevel:'silent'});
@@ -33,16 +33,17 @@ test('Trancid report opens in landscape on phones and Windows with full card nam
       assert.ok(Math.abs(result.dialog.top)<=1&&Math.abs(result.dialog.bottom-logicalHeight)<=1,`${width}px dialog must reach both vertical edges`);
       const safeBottom=(result.rotated?safeAreaInsets?.left:safeAreaInsets?.bottom)||0;
       assert.ok(result.dialog.bottom-result.body.bottom<=Math.max(3,safeBottom)+1,`${width}px only the safe area may sit below the scrolling body`);
-      assert.ok(result.body.height>=80,`${width}px must leave room to scroll balances and history`);
+      assert.ok(result.body.height>=80,`${width}px must leave room to scroll confirmed loads`);
       assert.equal(result.documentOverflow,0); assert.ok(result.bodyOverflow<=1); assert.ok(result.toolbarOverflow<=1);
-      assert.equal(result.scrollable,true); assert.equal(result.cards.length,8);
-      for (const card of result.cards) assert.ok(card.left>=result.dialog.left&&card.right<=result.dialog.right,`${width}px card clipping`);
-      for (const control of result.controls) { assert.ok(control.width>=44&&control.height>=44,`${width}px touch target ${control.label}`); assert.ok(control.left>=result.dialog.left&&control.right<=result.dialog.right); }
-      assert.ok(result.name.height>20,'the long name must wrap and remain readable');
-      assert.ok(result.cardNumber.right<=result.cards[0].right&&result.cardNumber.left>=result.cards[0].left);
-      assert.ok(result.tableOverflow<=1); assert.ok(result.table.left>=result.cards[0].left&&result.table.right<=result.cards[0].right);
-      assert.deepEqual(result.headerCells.map(cell=>cell.text),['DATA','SALDO','VARIAÇÃO']);
-      assert.equal(result.balanceColors[0],'rgb(191, 32, 27)'); assert.notEqual(result.balanceColors[1],result.balanceColors[0]);
+      assert.equal(result.scrollable,true); assert.equal(result.rows.length,32);
+      for (const row of result.rows) assert.ok(row.left>=result.dialog.left&&row.right<=result.dialog.right, width+'px row clipping');
+      for (const control of result.controls) {
+        assert.ok(control.width>=44&&control.height>=44, width+'px touch target '+control.label);
+        assert.ok(control.left>=result.dialog.left&&control.right<=result.dialog.right);
+      }
+      assert.ok(result.tableOverflow<=1); assert.ok(result.table.left>=result.dialog.left&&result.table.right<=result.dialog.right);
+      assert.deepEqual(result.headerCells.map(cell=>cell.text),['Data do pedido','Valor carregado']);
+      assert.deepEqual(result.rows.slice(0,2).map(row=>row.cells),[['28/11/2026','R$ 220,00'],['28/11/2026','R$ 220,00']]);
       assert.equal(result.arrows.length,2); assert.equal(result.actions.length,2,'PDF and refresh must both be available');
       const [previous,next]=result.arrows;
       assert.ok(previous.right<=result.dialog.left&&next.left>=result.dialog.right,`${width}px navigation must sit beside the panel`);
@@ -55,11 +56,11 @@ test('Trancid report opens in landscape on phones and Windows with full card nam
         assert.ok(Math.abs((arrow.top+arrow.bottom)/2-logicalHeight/2)<=1,`${width}px navigation must sit at mid-height`);
       }
       assert.deepEqual(result.arrowsAfterScroll,result.arrows);
-      assert.ok(result.lastCardBottom<=result.body.bottom,`${width}px last card must be fully scrollable`);
+      assert.ok(result.lastRowBottom<=result.body.bottom,`${width}px last load must be fully scrollable`);
       assert.deepEqual(result.destinations,['open-supplier-payroll-report','open-contractor-control-report']);
       assert.deepEqual(result.pdfFilters.map(filter=>filter.value),['Novembro','2026']);
-      assert.deepEqual(result.pdfTables,[5,5,5,5,5,5,5,5],'PDF must include the selected month for every card, including collapsed cards');
-      t.diagnostic(`${width}x${height}: landscape, no overflow, 14 card digits, history and touch targets visible`);
+      assert.deepEqual(result.pdfTables,[Array(33).fill(2)],'PDF must include exactly two columns and every load for the selected month');
+      t.diagnostic(`${width}x${height}: landscape, no overflow, two columns, all loads and touch targets visible`);
     }
   } finally { await server.close(); }
 });

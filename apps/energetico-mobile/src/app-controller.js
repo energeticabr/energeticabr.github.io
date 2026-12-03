@@ -107,14 +107,6 @@ async function defaultTrancidReportFactory(options) {
   return (await import('./ui/trancid-report-view.js')).createTrancidReportView(options);
 }
 
-async function defaultTrancidReportDataFactory(options) {
-  return (await import('./chat/trancid-report-data.js')).createTrancidReportData(options);
-}
-
-async function defaultTrancidReportBuilder(snapshot, options) {
-  return (await import('./chat/trancid-report-model.js')).buildTrancidReport(snapshot, options);
-}
-
 async function defaultOrderValidationReportFactory(options) {
   const { createOrderValidationReportView } = await import('./ui/order-validation-report-view.js');
   return createOrderValidationReportView(options);
@@ -1113,8 +1105,6 @@ export function createAppController({
   enableSicoobMenuAlert = false,
   enableTaxGuidesMenuAlert = false,
   trancidReportFactory = defaultTrancidReportFactory,
-  trancidReportDataFactory = defaultTrancidReportDataFactory,
-  trancidReportBuilder = defaultTrancidReportBuilder,
   registrationGalleryDataFactory = defaultRegistrationGalleryDataFactory,
   provisionSettlementParentEditorFactory = defaultProvisionSettlementParentEditorFactory,
   pendingProvisionAttachmentsDataFactory = defaultPendingProvisionAttachmentsDataFactory,
@@ -1170,7 +1160,7 @@ export function createAppController({
   let galleryCreationReturn = null;
   let mascotNavigationOpening = null;
   let trancidReport = null, trancidReportOpening = null, trancidReportSession = null;
-  let trancidReportGeneration = 0, trancidSourceCache = null;
+  let trancidReportGeneration = 0;
   let launchGallery = null;
   let launchGalleryOpening = null;
   let ordersGallery = null;
@@ -1880,24 +1870,9 @@ export function createAppController({
     for (const source of sources) { if (source.aborted) controller.abort(); else source.addEventListener('abort', abort, { once: true }); }
     try {
       assertCurrent();
-      let snapshot = !refresh && trancidSourceCache?.owner === owner && trancidSourceCache.revision === revision ? trancidSourceCache.snapshot : null;
-      if (!snapshot) {
-        const tokenProvider = async scopes => {
-          assertCurrent();
-          try { const token = await auth.getToken(scopes); assertCurrent(); return token; }
-          catch (error) {
-            assertCurrent();
-            if (typeof auth.authorize !== 'function'
-              || !/AUTH_REQUIRED|interaction_required|consent_required|login_required/i.test(String(error?.code || error?.errorCode || ''))) throw error;
-            await auth.authorize(scopes); assertCurrent();
-            const token = await auth.getToken(scopes); assertCurrent(); return token;
-          }
-        };
-        const data = await trancidReportDataFactory({ tokenProvider }); assertCurrent();
-        snapshot = await data.loadSnapshot({ refresh, signal: controller.signal }); assertCurrent();
-        trancidSourceCache = { owner, revision, snapshot };
-      }
-      const report = await trancidReportBuilder(snapshot, { month }); assertCurrent(); return report;
+      const report = await client.trancidRechargeRequest('loads', { month, refresh }, { signal: controller.signal });
+      assertCurrent();
+      return report;
     } finally { for (const source of sources) source.removeEventListener('abort', abort); }
   }
 
@@ -1911,7 +1886,6 @@ export function createAppController({
   async function openTrancidReport() {
     if (!account || stopped || sessionStatus !== 'authenticated' || flowBusy() || store.getState().activeFlow) return false;
     if (trancidReportOpening) return trancidReportOpening;
-    trancidSourceCache = null;
     closeGalleryOverlays();
     disposeTrancidReport();
     const generation = trancidReportGeneration;
@@ -11805,7 +11779,7 @@ export function createAppController({
     disposeDdaSyncSession();
     disposeSefazSyncSession();
     ddaAutoReminder.reset();
-    disposeTrancidReport(); trancidSourceCache = null;
+    disposeTrancidReport();
     clearAttachmentUploadProgress();
     attachmentActionBusy = false;
     attachmentCompressionReturnPoint = null;
@@ -12001,7 +11975,7 @@ export function createAppController({
     disposeDdaSyncSession();
     disposeSefazSyncSession();
     ddaAutoReminder.reset();
-    disposeTrancidReport(); trancidSourceCache = null;
+    disposeTrancidReport();
     clearOperationProgress();
     clearAttachmentUploadProgress();
     attachmentActionBusy = false;
@@ -13601,7 +13575,7 @@ export function createAppController({
     disposeDdaSyncSession();
     disposeSefazSyncSession();
     ddaAutoReminder.reset();
-    disposeTrancidReport(); trancidSourceCache = null;
+    disposeTrancidReport();
     disposeHrBenefitPanel();
     clearOperationProgress();
     clearAttachmentUploadProgress();
