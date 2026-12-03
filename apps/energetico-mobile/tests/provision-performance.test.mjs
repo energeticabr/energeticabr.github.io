@@ -70,6 +70,9 @@ test('reserves pending provisions with only refused or withdrawn DDAs without tr
   assert.equal(result.withoutDda.total.count, 0);
   assert.deepEqual(result.overview.uncoveredProvisions, { count: 2, amount: 90, missingAmounts: 0 });
   assert.equal(result.overview.cards[0].amount, 155);
+  for (const status of ['Cancelado', 'Cancelada', 'Retirado']) {
+    assert.equal(run([rows[0]], [dda({ provisionId: '42', status })]).overview.cards[0].amount, 40);
+  }
 });
 
 test('uses the entire description to identify covered installments before applying product filters', () => {

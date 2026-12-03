@@ -4,6 +4,7 @@ import { provisionDayOffset } from './pending-provision-dates.js';
 
 const byDate = (a, b) => a.key && b.key ? a.key.localeCompare(b.key) : Number(Boolean(b.key)) - Number(Boolean(a.key));
 const byAmount = (a, b) => (b.amount ?? -Infinity) - (a.amount ?? -Infinity) || a.key.localeCompare(b.key, 'pt-BR');
+const withdrawnStatuses = new Set(['recusado', 'baixado', 'cancelado', 'cancelada', 'retirado']);
 
 function summarize(rows) {
   let amount = new Decimal(0), missingAmounts = 0;
@@ -64,7 +65,7 @@ function sameAmount(lines, bills) {
 }
 
 function reconcileProvisionLinks(lines, ddas) {
-  const bills = ddas.filter(row => row.paidManually || !['recusado', 'baixado'].includes(ddaSearchKey(row.status)));
+  const bills = ddas.filter(row => row.paidManually || !withdrawnStatuses.has(ddaSearchKey(row.status)));
   const matches = new Map();
   if (bills.some(row => !row.paidManually && row.status !== 'Pago' && !isPayableDda(row))) {
     return { matches, uncertain: true };
