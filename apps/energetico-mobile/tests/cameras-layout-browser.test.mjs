@@ -241,13 +241,13 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         }
         const first = layout.six.videos[0];
         assert.ok(height > width ? first.height > layout.tiles[0].height : first.width > layout.tiles[0].width);
-        assert.equal(layout.individual.add, null);
         for (const view of ['focused', 'individual']) {
           const { stage, videos, add } = layout[view];
+          assert.equal(add, null);
           assert.equal(videos.length, 1);
           const [video] = videos;
           assert.ok(Math.abs(video.left - stage.left) < 2 && Math.abs(video.top - stage.top) < 2
-            && Math.abs(video.width + (add ? add.width + 8 : 0) - stage.width) < 2 && Math.abs(video.height - stage.height) < 2,
+            && Math.abs(video.width - stage.width) < 2 && Math.abs(video.height - stage.height) < 2,
           `The camera must fill the stage in ${view} mode at ${width}x${height}: ${JSON.stringify(layout[view])}`);
         }
         assert.equal(layout.restored.videos.length, 8);

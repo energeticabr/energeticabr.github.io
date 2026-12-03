@@ -1937,6 +1937,32 @@ test('abre uma câmera individual com seus controles e sem o botão de adicionar
   assert.equal(document.querySelector('[data-camera-player-add]'), null);
 });
 
+test('mostra o botão de adicionar apenas com várias câmeras visíveis na grade', async t => {
+  const { document } = setup(t);
+  await flush();
+  document.querySelector('[data-camera-grid]').click();
+  document.querySelector('[data-camera-select="site-1"]').click();
+  document.querySelector('[data-camera-select="site-2"]').click();
+  document.querySelector('[data-camera-open-grid]').click();
+  await flush();
+
+  const addButton = () => document.querySelector('[data-camera-player-add]');
+  const video = document.querySelector('[data-camera-video="site-1"]');
+  assert.ok(addButton());
+  video.click();
+  video.click();
+  assert.equal(video.parentElement.dataset.focused, 'true');
+  assert.equal(addButton(), null);
+  video.click();
+  video.click();
+  assert.equal(video.parentElement.dataset.focused, 'false');
+  assert.ok(addButton());
+
+  document.querySelector('[data-camera-video="site-2"]').parentElement.querySelector('[data-camera-dismiss]').click();
+  assert.equal(document.querySelectorAll('[data-camera-video]').length, 1);
+  assert.equal(addButton(), null);
+});
+
 test('grade seleciona até dezesseis câmeras e abre todas simultaneamente', async t => {
   const lastImage = 'data:image/jpeg;base64,AAAA';
   const storage = new Map([['energetico:camera-preview:v1:owner:site-2', lastImage]]);
