@@ -5,14 +5,15 @@ import { createTrancidReportView } from '../src/ui/trancid-report-view.js';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const normalized = node => node.textContent.replace(/\s+/g, ' ');
-const report = (month = '2026-11') => ({
-  month, years: [2026, 2025], stale: false, checkedAt: '2026-11-06T18:00:00Z',
-  rows: [
+const report = (month = '2026-11') => {
+  const loads = [
     { date: month + '-06', amountCents: 22000 },
     { date: month + '-06', amountCents: 22000 },
     { date: month + '-01', amountCents: 7500 },
-  ],
-});
+  ];
+  return { basis: 'paid-credit-v1', month, years: [2026, 2025], stale: false,
+    rows: loads, cards: [{ id: 'opaque-1', name: 'Ana Exemplo', cardLast4: '4216', rows: loads }] };
+};
 
 const reportWithCards = (month = '2026-11') => ({
   ...report(month),
@@ -39,6 +40,28 @@ function change(ctx, name, value) {
 }
 const refresh = root => root.querySelector('[data-action="refresh-trancid-report"]');
 const rows = root => [...root.querySelectorAll('tbody tr')].map(row => [...row.cells].map(normalized));
+
+test('mostra o total do mês por cartão e exclui o total do pedido e valores de outros meses', async t => {
+  const ctx = setup(t);
+  const report = { ...reportWithCards(), basis: 'paid-credit-v1' };
+  report.cards[0].rows.push({ date: '2026-11-20', amountCents: 4500 });
+  await ctx.view.open({ initialSnapshot: report });
+  const summary = ctx.root.querySelector('summary');
+  assert.match(normalized(summary), /Total do mês.*R\$\s*265,00.*2 recargas/);
+  assert.doesNotMatch(normalized(summary), /03\/12\/2026|R\$\s*125,50/);
+  assert.equal(ctx.root.querySelector('table[aria-label="Todas as recargas no período"]'), null);
+});
+
+test('recusa o relatório legado que não confirma pagamento e crédito', async t => {
+  const ctx = setup(t, async ({ month }) => {
+    const legacy = reportWithCards(month);
+    delete legacy.basis;
+    return legacy;
+  });
+  await ctx.view.open();
+  assert.equal(ctx.root.querySelector('details'), null);
+  assert.equal(ctx.root.querySelector('.trancid-notice').getAttribute('role'), 'alert');
+});
 
 test('shows just the order date and loaded amount, keeping identical loads as separate rows', async t => {
   const ctx = setup(t);
@@ -132,17 +155,17 @@ test('first-open failures remain retryable and closing settles a pending open', 
 });
 
 test('an empty response distinguishes a period without confirmed loads from a failed query', async t => {
-  const ctx = setup(t, async ({ month }) => ({ ...report(month), rows: [] }));
+  const ctx = setup(t, async ({ month }) => ({ ...report(month), cards: [], rows: [] }));
   await ctx.view.open();
   assert.deepEqual(rows(ctx.root), []);
-  assert.match(ctx.root.textContent, /Nenhuma recarga confirmada neste período/);
+  assert.match(ctx.root.textContent, /Nenhuma recarga paga e confirmada neste período/);
   assert.equal(ctx.root.getAttribute('aria-busy'), 'false');
   assert.equal(ctx.root.querySelector('[role="alert"]'), null);
 });
 
-test('exported PDF includes the two columns and both identical loads', async t => {
+test('exported PDF includes card totals and credit rows even for closed cards', async t => {
   const ctx = setup(t);
-  const { decorateReportPrint, captureFilteredReport } = await import('../src/ui/report-print.js');
+  const { decorateReportPrint } = await import('../src/ui/report-print.js');
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   let preview;
   const shown = new Promise(resolve => { preview = resolve; });
@@ -152,15 +175,18 @@ test('exported PDF includes the two columns and both identical loads', async t =
     loadLogo: async () => undefined,
   });
   t.after(() => printable.destroy());
-  await printable.open({ initialSnapshot: reportWithCards() });
+  const data = reportWithCards();
+  data.cards[0].rows.push({ date: '2026-11-06', amountCents: 22000 });
+  data.cards[1].rows.push({ date: '2026-11-02', amountCents: 7500 });
+  await printable.open({ initialSnapshot: data });
   const [openedCard, closedCard] = ctx.root.querySelectorAll('details');
   openedCard.open = true;
   assert.equal(closedCard.open, false);
-  const snapshot = captureFilteredReport(ctx.root);
+  const snapshot = ctx.view.capturePrint();
   const tables = snapshot.pages[0].blocks.filter(block => block.type === 'table');
-  assert.equal(tables.length, 1);
-  const [table] = tables;
-  assert.deepEqual(table.rows.map(row => row.cells.length), [2, 2, 2, 2]);
+  assert.deepEqual(tables.map(table => table.rows.map(row => row.cells.length)), [[2, 2, 2], [2, 2]]);
+  assert.equal(openedCard.open, true);
+  assert.equal(closedCard.open, false);
   ctx.root.querySelector('[data-action="print-report-pdf"]').click();
   const { pending, filename } = await shown;
   assert.equal(filename, 'Cartoes-Trancid.pdf');
@@ -173,12 +199,14 @@ test('exported PDF includes the two columns and both identical loads', async t =
   assert.match(plain, /Cartões Trancid/);
   assert.match(plain, /Data do pedido\s+Valor carregado/);
   assert.equal(plain.match(/06\/11\/2026\s+R\$\s*220,00/g)?.length, 2);
-  assert.match(plain, /01\/11\/2026\s+R\$\s*75,00/);
-  assert.doesNotMatch(plain, /saldo|variação|Última recarga|Ana|Bia|4216|4217|125,50/i);
+  assert.match(plain, /02\/11\/2026\s+R\$\s*75,00/);
+  assert.match(plain, /Ana.*Cartão final 4216.*R\$\s*440,00/);
+  assert.match(plain, /Bia.*Cartão final 4217/);
+  assert.doesNotMatch(plain, /saldo|variação|125,50/i);
 });
 
 
-test('closed card summaries show the latest load even outside the selected month', async t => {
+test('closed cards show the total and number of recargas in the selected month', async t => {
   const ctx = setup(t);
   await ctx.view.open({ initialSnapshot: reportWithCards() });
   const [ana, bia] = ctx.root.querySelectorAll('details');
@@ -189,11 +217,9 @@ test('closed card summaries show the latest load even outside the selected month
   assert.match(normalized(summary), /Ana <b>Exemplo<\/b>/);
   assert.equal(summary.querySelector('b'), null);
   assert.match(normalized(summary), /Cartão final 4216/);
-  assert.match(normalized(summary), /Última recarga/);
-  assert.match(normalized(summary), /Pedido em 03\/12\/2026/);
-  assert.equal(summary.querySelector('time').textContent, '03/12/2026');
-  assert.match(normalized(summary), /R\$\s*125,50/);
-  assert.match(normalized(bia.querySelector('summary')), /Sem recarga confirmada/);
+  assert.match(normalized(summary), /Total do mês.*R\$\s*220,00.*1 recarga/);
+  assert.doesNotMatch(normalized(summary), /03\/12\/2026/);
+  assert.match(normalized(bia.querySelector('summary')), /R\$\s*0,00.*0 recargas/);
   assert.doesNotMatch(ctx.root.textContent, /Saldo|Variação|opaque-1|opaque-2/i);
   ana.open = true;
   assert.deepEqual([...ana.querySelectorAll('thead th')].map(normalized), ['Data do pedido', 'Valor carregado']);
@@ -211,7 +237,7 @@ test('expanded cards and summary focus survive a filter change and a refresh', a
   change(ctx, 'month', '10'); await tick();
   assert.equal(ana.open, true);
   assert.deepEqual(rows(ana), []);
-  assert.match(normalized(ana.querySelector('summary')), /03\/12\/2026/);
+  assert.equal(ana.closest('.trancid-card-list').hidden, true);
   const filtered = reportWithCards('2026-10'); filtered.cards.reverse();
   finish(filtered); await tick();
   ana = ctx.root.querySelectorAll('details')[1];
@@ -220,11 +246,11 @@ test('expanded cards and summary focus survive a filter change and a refresh', a
   assert.deepEqual(rows(ana), [['06/10/2026', 'R$ 220,00']]);
   refresh(ctx.root).click(); await tick();
   const updated = reportWithCards('2026-10');
-  updated.cards[0].latest = { date: '2026-12-04', amountCents: 32000 };
+  updated.cards[0].rows.push({ date: '2026-10-04', amountCents: 10000 });
   finish(updated); await tick();
   ana = ctx.root.querySelector('details');
   assert.equal(ana.open, true);
-  assert.match(normalized(ana.querySelector('summary')), /04\/12\/2026.*R\$\s*320,00/);
+  assert.match(normalized(ana.querySelector('summary')), /R\$\s*320,00.*2 recargas/);
   ctx.view.close();
   assert.equal(ctx.root.querySelector('details'), null);
 });
@@ -243,15 +269,13 @@ test('Tab from the final card and Shift+Tab from the first control stay inside t
   assert.equal(ctx.doc.activeElement, first);
 });
 
-test('an unavailable card lookup leaves the consolidated loads visible with a specific notice', async t => {
-  for (const cards of [undefined, []]) {
-    const ctx = setup(t);
-    await ctx.view.open({ initialSnapshot: { ...report(), cardsStale: true, cards } });
-    assert.match(ctx.root.querySelector('.trancid-notice').textContent, /Informações por cartão temporariamente indisponíveis/);
-    assert.equal(ctx.root.querySelector('details'), null);
-    assert.equal(rows(ctx.root).length, 3);
-    assert.equal(ctx.root.querySelector('.trancid-empty').hidden, true);
-  }
+test('sem o cadastro de titulares, exibe o cartão identificado pelo final', async t => {
+  const ctx = setup(t), data = report();
+  data.cards[0].name = '';
+  await ctx.view.open({ initialSnapshot: { ...data, cardsStale: true } });
+  assert.match(ctx.root.querySelector('.trancid-notice').textContent, /cadastro dos titulares.*indisponível/);
+  assert.match(normalized(ctx.root.querySelector('summary')), /Titular não informado.*Cartão final 4216/);
+  assert.equal(rows(ctx.root).length, 3);
 });
 
 test('the consolidated and per-card freshness notices can appear together', async t => {
@@ -259,6 +283,6 @@ test('the consolidated and per-card freshness notices can appear together', asyn
   await ctx.view.open({ initialSnapshot: { ...reportWithCards(), stale: true, cardsStale: true } });
   const notice = ctx.root.querySelector('.trancid-notice').textContent;
   assert.match(notice, /recargas da última consulta disponível/);
-  assert.match(notice, /últimas informações disponíveis por cartão/);
+  assert.match(notice, /cadastro dos titulares.*indisponível/);
   assert.equal(ctx.root.querySelectorAll('details').length, 2);
 });

@@ -47,16 +47,16 @@ test('Trancid report opens in landscape on phones and Windows with both load col
       assert.equal(result.cardSummaries.length,2);
       assert.deepEqual(result.cardSummaries.map(card=>card.open),[false,false]);
       assert.deepEqual(result.cardSummaries.map(card=>card.historyVisible),[false,false]);
-      assert.match(result.cardSummaries[0].text,/Ana de Alcântara Silva Carvalho Martins de Andrade.*Cartão final 4216.*Última recarga/);
-      assert.match(result.cardSummaries[0].latest,/Pedido em 03\/12\/2026.*R\$\s*125,50/);
-      assert.match(result.cardSummaries[1].latest,/Sem recarga confirmada/);
+      assert.match(result.cardSummaries[0].text,/Ana de Alcântara Silva Carvalho Martins de Andrade.*Cartão final 4216.*Total do mês/);
+      assert.match(result.cardSummaries[0].total,/R\$\s*2\.690,00.*32 recargas/);
+      assert.match(result.cardSummaries[1].total,/R\$\s*32,00.*1 recarga/);
       for (const card of result.cardSummaries) {
         assert.ok(card.rect.height>=44);
-        assert.ok(card.latestRect.left>=card.rect.left&&card.latestRect.right<=card.rect.right);
-        assert.ok(card.latestRect.top>=card.rect.top&&card.latestRect.bottom<=card.rect.bottom);
+        assert.ok(card.totalRect.left>=card.rect.left&&card.totalRect.right<=card.rect.right);
+        assert.ok(card.totalRect.top>=card.rect.top&&card.totalRect.bottom<=card.rect.bottom);
       }
       assert.equal(result.openCard,true);
-      assert.deepEqual(result.cardHistory,[['Data do pedido','Valor carregado'],['28/11/2026','R$ 220,00']]);
+      assert.deepEqual(result.cardHistory.slice(0,2),[['Data do pedido','Valor carregado'],['28/11/2026','R$ 220,00']]);
       assert.equal(result.arrows.length,2); assert.equal(result.actions.length,2,'PDF and refresh must both be available');
       const [previous,next]=result.arrows;
       assert.ok(previous.right<=result.dialog.left&&next.left>=result.dialog.right,`${width}px navigation must sit beside the panel`);
@@ -72,7 +72,7 @@ test('Trancid report opens in landscape on phones and Windows with both load col
       assert.ok(result.lastRowBottom<=result.body.bottom,`${width}px last load must be fully scrollable`);
       assert.deepEqual(result.destinations,['open-supplier-payroll-report','open-contractor-control-report']);
       assert.deepEqual(result.pdfFilters.map(filter=>filter.value),['Novembro','2026']);
-      assert.deepEqual(result.pdfTables,[Array(33).fill(2)],'PDF must include exactly two columns and every load for the selected month');
+      assert.deepEqual(result.pdfTables,[Array(33).fill(2),[2,2]],'PDF deve incluir as recargas dos dois cartões');
       t.diagnostic(`${width}x${height}: landscape, no overflow, two columns, all loads and touch targets visible`);
     }
   } finally { await server.close(); }

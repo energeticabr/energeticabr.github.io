@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -47,8 +48,8 @@ CARTÕES NÃO CARREGADOS
 VALOR TOTAL NÃO CARREGADO: R$110,00
 '''
         self.assertEqual(adapter.parse_load_report(report, *NOVEMBER), [
-            {'date': '2026-11-06', 'amountCents': 5000, 'cards': {CARD_A: 5000}},
-            {'date': '2026-11-06', 'amountCents': 122050, 'cards': {CARD_A: 100000, CARD_B: 22050}},
+            {'orderCode': '787202', 'date': '2026-11-06', 'amountCents': 5000, 'cards': {CARD_A: 5000}},
+            {'orderCode': '787201', 'date': '2026-11-06', 'amountCents': 122050, 'cards': {CARD_A: 100000, CARD_B: 22050}},
         ])
         with self.assertRaises(adapter.PortalError):
             adapter.parse_load_report(report.replace('R$220,50', 'R$220,51'), *NOVEMBER)
@@ -129,8 +130,12 @@ VALOR TOTAL NÃO CARREGADO: R$110,00
                 connection = portal.return_value.__enter__.return_value
                 reader = connection.confirmed_loads
                 reader.return_value = [
-                    {**summary, 'cards': {CARD_A: 7700, CARD_B: 14300}},
-                    {'date': '2026-10-01', 'amountCents': 9000, 'cards': {CARD_A: 9000}},
+                    {**summary, 'orderCode': '787201', 'cards': {CARD_A: 7700, CARD_B: 14300}},
+                    {'orderCode': '787200', 'date': '2026-10-01', 'amountCents': 9000, 'cards': {CARD_A: 9000}},
+                ]
+                connection.all_history.return_value = [
+                    {'orderCode': '787201', 'status': 'Finalizado'},
+                    {'orderCode': '787200', 'status': 'Pago'},
                 ]
                 connection.directory.return_value = [
                     {'id': card, 'name': name, 'cardLast4': card[-4:]}
@@ -153,6 +158,7 @@ VALOR TOTAL NÃO CARREGADO: R$110,00
                     status, response = handle_portal(identity, request)
                     self.assertEqual(status, 200)
                     report = response['trancid']
+                    self.assertEqual(report['basis'], 'paid-credit-v1')
                     self.assertEqual(report['rows'], [summary])
                     self.assertEqual(report['years'], [2026])
                     self.assertFalse(report['stale'])
@@ -188,5 +194,48 @@ VALOR TOTAL NÃO CARREGADO: R$110,00
                     new_service = Service(portal, Path(directory) / 'empty.sqlite', b'key', clock=lambda: now)
                     first_report = new_service.confirmed_loads(request['month'])
                     self.assertEqual(first_report['rows'], [summary])
-                    self.assertEqual(first_report['cards'], [])
+                    self.assertEqual({c['cardLast4'] for c in first_report['cards']}, {'4216', '4217'})
                     self.assertTrue(first_report['cardsStale'])
+
+    def test_only_paid_credited_orders_contribute_and_historical_cards_remain(self):
+        with TemporaryDirectory() as directory, patch('trancid_recharges.Portal') as portal:
+            now = datetime(2026, 12, 3, 15, tzinfo=timezone.utc).timestamp()
+            connection = portal.return_value.__enter__.return_value
+            connection.confirmed_loads.return_value = [
+                {'orderCode': code, 'date': '2026-11-06', 'amountCents': total, 'cards': cards}
+                for code, total, cards in [
+                    ('787207', 99, {CARD_A: 99}),
+                    ('787206', 99, {CARD_A: 99}),
+                    ('787205', 99, {CARD_A: 99}),
+                    ('787204', 5000, {CARD_B: 5000}),
+                    ('787203', 22000, {CARD_A: 9000, CARD_B: 13000}),
+                ]
+            ]
+            connection.all_history.return_value = [
+                {'orderCode': code, 'status': status} for code, status in [
+                    ('787208', 'Pago'), ('787206', 'Em Andamento'), ('787205', 'Cancelado'),
+                    ('787204', 'Pago'), ('787203', 'Finalizado'),
+                ]
+            ]
+            connection.directory.return_value = [{'id': CARD_A, 'name': 'Titular A', 'cardLast4': '4216'}]
+            service = Service(portal, Path(directory) / 'orders.sqlite', b'key', clock=lambda: now)
+            result = service.confirmed_loads('2026-11')
+            self.assertEqual([row['amountCents'] for row in result['rows']], [5000, 22000])
+            cards = {card['cardLast4']: card for card in result['cards']}
+            self.assertEqual([row['amountCents'] for row in cards['4216']['rows']], [9000])
+            self.assertEqual([row['amountCents'] for row in cards['4217']['rows']], [5000, 13000])
+            self.assertNotIn(CARD_B, str(result))
+            self.assertNotIn('787203', str(result))
+
+    def test_legacy_cache_without_payment_verification_is_never_reused(self):
+        with TemporaryDirectory() as directory, patch('trancid_recharges.Portal') as portal:
+            now = datetime(2026, 12, 3, 15, tzinfo=timezone.utc).timestamp()
+            service = Service(portal, Path(directory) / 'orders.sqlite', b'key', clock=lambda: now)
+            old = {'rows': [{'date': '2026-11-06', 'amountCents': 8000}], 'cards': [], 'cardsStale': False}
+            with service.connect() as db:
+                db.execute('INSERT INTO load_history (id, checked, report_json) VALUES (1, ?, ?)', (now, json.dumps(old)))
+                db.execute('INSERT INTO load_reports (month, checked, rows_json) VALUES (?, ?, ?)',
+                           ('2026-11', now, json.dumps(old['rows'])))
+            portal.return_value.__enter__.return_value.all_history.side_effect = adapter.PortalError('histórico fora')
+            with self.assertRaisesRegex(adapter.PortalError, 'histórico fora'):
+                service.confirmed_loads('2026-11')
