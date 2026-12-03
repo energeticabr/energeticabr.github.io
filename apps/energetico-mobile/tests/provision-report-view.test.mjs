@@ -56,6 +56,72 @@ function setup(t, loadProvisionReportSnapshot = async () => ({provisions:[row],r
   return {view,root:view.element,dom,rotate(v){vertical=v;dom.window.dispatchEvent(new dom.window.Event('resize'));}};
 }
 
+test('performance dialog reads on demand, honors the table filter and restores focus without altering the report PDF', async t => {
+  let reads = 0;
+  const { view, root, dom } = setup(t, async () => ({
+    provisions: [{ ...row, descriptionId: '42' }, { ...row, id: '315', supplier: 'Outro', total: 50 }],
+    recurrences: [recurrence],
+  }), false, undefined, {
+    async loadProvisionReportDdas({ signal }) {
+      assert.equal(signal.aborted, false);
+      reads++;
+      return [
+        { id: '1', provisionId: '42', amount: '100.00', due: row.dueDate, status: 'Agendado', supplier: 'Razão' },
+        { id: '2', provisionId: '', amount: '80.00', due: row.dueDate, status: 'Em aberto', supplier: 'Outra razão' },
+      ];
+    },
+  });
+  await view.open();
+  const supplier = root.querySelector('select[name=supplier]');
+  supplier.value = row.supplier;
+  supplier.dispatchEvent(new dom.window.Event('change'));
+  const trigger = root.querySelector('.pr-table--provisions thead .pr-performance-trigger');
+  const dialog = root.querySelector('.pr-performance-dialog');
+  assert.equal(reads, 0);
+  const { captureFilteredReport } = await import('../src/ui/report-print.js');
+  const before = captureFilteredReport(root, { title: 'Provisões' });
+  trigger.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 1);
+  assert.equal(root.querySelector('.pr-dialog').inert, true);
+  assert.equal(dialog.querySelector('[aria-pressed=true]').textContent, 'Visão geral');
+  assert.match(dialog.textContent, /Valor provisionado por mês/);
+  [...dialog.querySelectorAll('button')].find(button => button.textContent === 'DDAs a pagar').click();
+  assert.match(dialog.textContent, /DDAs por razão social.*Razão/s);
+  assert.doesNotMatch(dialog.textContent, /Outra razão/);
+  dom.window.document.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(dialog.parentElement.hidden, true);
+  assert.equal(root.hidden, false);
+  assert.equal(dom.window.document.activeElement, trigger);
+  assert.equal(root.querySelector('.pr-dialog').inert, false);
+  assert.deepEqual(captureFilteredReport(root, { title: 'Provisões' }), before);
+});
+
+test('performance dialog retries failed linkage reads and cancels in-flight work on close', async t => {
+  let reads = 0, resolve, activeSignal;
+  const { view, root } = setup(t, undefined, false, undefined, {
+    async loadProvisionReportDdas({ signal }) {
+      if (++reads === 1) throw new Error('Falha');
+      activeSignal = signal;
+      return new Promise(done => { resolve = done; });
+    },
+  });
+  await view.open();
+  root.querySelector('.pr-performance-trigger').click();
+  await new Promise(resolve => setImmediate(resolve));
+  const dialog = root.querySelector('.pr-performance-dialog');
+  assert.match(dialog.textContent, /Não foi possível consultar os DDAs/);
+  assert.equal(dialog.querySelector('.pr-performance-metric'), null);
+  [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Tentar novamente').click();
+  assert.equal(reads, 2);
+  dialog.querySelector('[aria-label="Fechar gráficos de provisões"]').click();
+  assert.equal(activeSignal.aborted, true);
+  resolve([]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(dialog.parentElement.hidden, true);
+  assert.equal(dialog.querySelector('.pr-performance-metric'), null);
+});
+
 test('description attachment icon and expanded provision PDFs open files from their own records',async t=>{
   const files=new Map([['description:42',['descritivo.pdf']],['provision:301',['primeira.pdf']],['provision:302',['segunda.pdf','extra.pdf']]]);
   const reads=[],downloads=[],collections=[];

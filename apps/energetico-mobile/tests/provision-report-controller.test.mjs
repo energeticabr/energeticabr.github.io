@@ -88,6 +88,55 @@ test('provision report sync invalidates cached SharePoint rows only after VM con
   assert.equal(reads,2);assert.equal(result.provisions[0].id,'2');
 });
 
+test('provision charts read and normalize the DDA gallery with the report session and abort signal', async t => {
+  let data, ddaReads = 0, authorized = false;
+  const scopes = ['https://energeticabr.sharepoint.com/AllSites.Read'];
+  const authorizations = [];
+  const h = harness({
+    auth: {
+      async getToken(requested) {
+        assert.deepEqual(requested, scopes);
+        if (!authorized) throw authRequired();
+        return 'sharepoint-token';
+      },
+      async authorize(requested, options) {
+        authorizations.push([requested, options]);
+        authorized = true;
+      },
+    },
+    registrationGalleryDataFactory: async ({ kind, assertSession, accountKey, tokenProvider }) => {
+      assert.equal(kind, 'dda');
+      assert.equal(accountKey, 'provision-user');
+      return { async loadSnapshot({ signal, refresh }) {
+        assertSession();
+        assert.equal(signal.aborted, false);
+        assert.equal(refresh, true);
+        assert.equal(await tokenProvider(scopes), 'sharepoint-token');
+        ddaReads++;
+        return { rows: [
+          { id: '9', fields: { Title: 'Credor', SITUACAO: 'Agendado', VALOR: '0,30', DESCRITIVOPROVIS_x00c3_O: '42' } },
+          { id: '10', fields: { SITUACAO: 'Em aberto', PGTO_CONFIRMADO: true } },
+          { id: '11', fields: { SITUACAO: 'Em aberto', DDA_RECUSADO: true } },
+        ] };
+      } };
+    },
+    paymentLedgerDataFactory: async () => ({ loadProvisionReportSnapshot: async () => ({ provisions: [], recurrences: [] }) }),
+    provisionReportFactory: async options => { data = options.data; return { open: () => data.loadProvisionReportSnapshot(), destroy() {} }; },
+  });
+  t.after(() => h.controller.stop());
+  await h.controller.start();
+  await h.view.emit('open-provision-report');
+  assert.equal(ddaReads, 0);
+  const controller = new AbortController();
+  const ddas = await data.loadProvisionReportDdas({ signal: controller.signal });
+  assert.deepEqual(ddas.map(row => [row.id, row.status, row.provisionId, row.amount]),
+    [['9', 'Agendado', '42', '0.30'], ['10', 'Pago', '', null], ['11', 'Recusado', '', null]]);
+  assert.deepEqual(authorizations, [[scopes, { resumeAction: 'provision-report', interaction: 'popup' }]]);
+  controller.abort();
+  await assert.rejects(data.loadProvisionReportDdas({ signal: controller.signal }), { name: 'AbortError' });
+  assert.equal(ddaReads, 1);
+});
+
 test('provision report uses its own authorization resume ID and reacquires the requested scopes', async t => {
   let tokens = 0;
   const grants = [], scopesRequested = [];

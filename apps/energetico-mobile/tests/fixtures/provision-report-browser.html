@@ -29,6 +29,10 @@ try {
     {...base,id:'9',status:'INATIVO',supplier:'FORNECEDOR INATIVO COM NOME EXTENSO LTDA.',product:'EQUIPAMENTO COM UMA DESCRIÇÃO LONGA PARA QUEBRAR SEM PERDER INFORMAÇÕES',modified:'2026-10-10T12:30:00Z'}];let loads=0;
   const params=new URLSearchParams(location.search),grouped=params.has('grouped');
   const verifyAttachment=params.has('attachment');
+  if(params.has('performance')){
+    provisions[0].total=6200;
+    provisions[3].dueDate='2026-11-02';
+  }
   const boletoName='Boleto_Bancario_Sicoob.pdf';
   const mirroredName=`PROV-302-${'a'.repeat(64)}-${boletoName}`;
   const exported=[];
@@ -37,6 +41,11 @@ try {
   if(grouped){provisions[0].descriptionId='42';provisions[0].branch='FILIAL DO PAI';provisions[0].supplier='FORNECEDOR DE REFERÊNCIA';provisions[1].descriptionId='42';provisions[2].descriptionId='43';provisions[0].hasAttachments=provisions[1].hasAttachments=true;}
   const preview=createAttachmentPreview({canEmbedPdf:()=>false,exportMedia:async(_blob,name)=>{exported.push(name);}});
   const data={async loadProvisionReportSnapshot(){loads++;return {provisions,recurrences,descriptions};},
+    async loadProvisionReportDdas(){return [
+      {id:'1', provisionId:'42', due:'2026-10-11', amount:'5172.27', status:'Agendado', supplier:'CONCRETOS ESTRUTURAIS LTDA.'},
+      {id:'2', due:'2026-10-14', amount:'1250.53', status:'Em aberto', supplier:'TRANSPORTES URBANOS S.A.'},
+      {id:'3', due:'2026-10-24', amount:'90.12', status:'Em aberto', supplier:'REDE DE COMUNICAÇÃO LTDA.'},
+    ];},
     async listProvisionReportAttachments(_kind,id){return [{fileName:verifyAttachment&&id==='302'?mirroredName:`Recibo-${id}.pdf`},...(id==='302'?[{fileName:`Extra-${id}.pdf`}]:[])];},
     async downloadProvisionReportAttachment(_kind,_id,fileName){
       const {PDFDocument}=await import('pdf-lib');
@@ -50,7 +59,36 @@ try {
   await view.open();const root=view.element;
   const portrait=root.dataset.reportPortrait==='true';
   const reportPanel=root.querySelector('[role="dialog"]'),panelBounds=reportPanel.getBoundingClientRect();
-  if(verifyAttachment){
+  if(params.has('performance')){
+    const bar=root.querySelector('.pr-section-title-content');
+    const trigger=bar.querySelector('button');
+    const headerRect=bar.getBoundingClientRect(),iconRect=trigger.getBoundingClientRect();
+    const rightAligned=portrait?Math.abs(headerRect.bottom-iconRect.bottom)<1:Math.abs(headerRect.right-iconRect.right)<1;
+    const iconReachable=trigger.contains(document.elementFromPoint(iconRect.x+iconRect.width/2,iconRect.y+iconRect.height/2));
+    const content=root.querySelector('.pr-content');
+    content.scrollTop=12;
+    const before=content.scrollTop;
+    trigger.click();
+    const dashboard=root.querySelector('.pr-performance-dialog');
+    const scroll=dashboard.querySelector('.pr-performance-scroll');
+    const modes=[...dashboard.querySelectorAll('.pr-performance-switcher button')];
+    await new Promise(requestAnimationFrame);
+    const {left,right,top,bottom}=dashboard.getBoundingClientRect();
+    const horizontal=dashboard.offsetWidth>dashboard.offsetHeight;
+    const measurements=[];
+    for(const mode of modes){
+      mode.click();
+      await new Promise(requestAnimationFrame);
+      measurements.push({title:mode.textContent, selected:mode.getAttribute('aria-pressed'),
+        overflow:scroll.scrollWidth-scroll.clientWidth,height:scroll.clientHeight,
+        charts:[...dashboard.querySelectorAll('h3')].map(heading=>heading.textContent)});
+    }
+    dashboard.querySelector('header button').click();
+    const returns=dashboard.parentElement.hidden&&!root.hidden&&document.activeElement===trigger&&content.scrollTop===before;
+    if(params.has('capture')){trigger.click();await new Promise(requestAnimationFrame);}
+    document.documentElement.dataset.layout=JSON.stringify({portrait,rightAligned,horizontal,iconReachable,
+      inside:left>=0&&right<=innerWidth&&top>=0&&bottom<=innerHeight,returns,measurements});
+  }else if(verifyAttachment){
     const get=selector=>document.querySelector(selector);
     const dialog=get('.attachment-preview-dialog'),title=get('.attachment-preview-title'),footer=get('.attachment-preview-footer');
     const getAction=action=>get(`[data-preview-action="${action}"]`);
