@@ -245,7 +245,7 @@ export function createProvisionReportView({document:doc=globalThis.document,data
       icon.append(make('i'),make('i'),make('i'));chartButton.append(icon);
       chartButton.addEventListener('click',()=>{
         pickers?.close();
-        performance.open(chartButton,{rows:result.rows,filters,today:provisionDateKey(now())});
+        performance.open(chartButton,{rows:result.rows,allRows:snapshot.provisions,filters,today:provisionDateKey(now())});
       });
     }
     const body=table('provisions','⚠ DESPESAS RECORRENTES – PROVISÃO DE PAGAMENTOS',['ANEXOS','FILIAL','FORNECEDOR','PRODUTO','DATA VENCIMENTO','AGENDAMENTO','VALOR','STATUS'],[8,12,14,20,10,12,13,11],chartButton);

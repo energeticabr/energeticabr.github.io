@@ -123,6 +123,7 @@ button.pr-attachment-icon { cursor:pointer; }
 .pr-performance-metric strong { font-size:clamp(15px,3.3cqw,21px); font-variant-numeric:tabular-nums; }
 .pr-performance-metric small,.pr-performance-note { color:#455e71; font-size:12px; }
 .pr-performance-note { margin:6px 0 9px; }
+.pr-performance-note--attention { padding:6px 9px; border-radius:6px; background:#fff0d5; color:#694513; }
 .pr-performance-charts { display:grid; gap:8px; }
 .pr-performance-chart {
  padding:9px 12px; min-width:0; border:1px solid #d7e1e9; border-radius:8px; background:white;

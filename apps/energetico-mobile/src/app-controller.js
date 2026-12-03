@@ -8080,7 +8080,7 @@ export function createAppController({
                 kind: 'dda', assertSession: assertDdaQuery,
                 accountKey: reportsAccount.homeAccountId || reportsAccount.localAccountId || reportsAccount.idTokenClaims?.oid || '',
                 userEmail: reportsAccount.username || reportsAccount.email || '',
-                tokenProvider: (scopes, options) => tokenProvider(scopes, { ...options, signal }),
+                tokenProvider: ordersGalleryTokenProvider(assertDdaQuery, reportId, () => ({ interaction: 'popup' })),
               });
               assertDdaQuery();
               const result = await dda.loadSnapshot({ signal, refresh: true });

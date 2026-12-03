@@ -125,6 +125,10 @@ export function createProvisionPerformanceView({ root, reportPanel, id, loadDdas
     if (mode === 'overview') {
       metrics.append(card('DDAs a pagar', result.dda.total.amount, amountDetail(result.dda.total.count), 'linked'),
         card('Provisões sem DDA', result.withoutDda.total.amount, amountDetail(result.withoutDda.total.count), 'unlinked'));
+      if (current.uncoveredProvisions.count) {
+        metrics.append(card('Parcelas sem cobertura do DDA', current.uncoveredProvisions.amount,
+          amountDetail(current.uncoveredProvisions.count)));
+      }
       const forecast = make('div', 'pr-performance-metrics pr-performance-horizons');
       forecast.append(...current.cards.map((group, index) => card(HORIZONS[index], group.amount, amountDetail(group.count))));
       const weekly = chart('Pagamentos previstos por semana · próximos 90 dias', current.weekly, { label: showWeek });
@@ -140,8 +144,12 @@ export function createProvisionPerformanceView({ root, reportPanel, id, loadDdas
         chart('Valor provisionado por mês', result.monthly, monthlyOptions),
         chart('Quantidade de provisões por mês', result.monthly, { ...monthlyOptions, metric: 'count' }),
         chart('Provisões por filial', result.byBranch, { series: PROVISION_SERIES }));
-      const note = make('p', 'pr-performance-note', 'A previsão soma o valor nominal dos DDAs em aberto ou agendados e o valor das provisões sem DDA. As semanas vão de sábado a sexta e a previsão começa hoje.');
+      const note = make('p', 'pr-performance-note', 'A previsão soma DDAs em aberto ou agendados pelo valor nominal e provisões pendentes sem cobertura de boleto. As semanas vão de sábado a sexta e a previsão começa hoje.');
       scroll.replaceChildren(metrics, forecast, note, charts);
+      if (current.unverifiedProvisions) {
+        forecast.before(make('p', 'pr-performance-note pr-performance-note--attention',
+          `Previsão parcial. ${amountDetail(current.unverifiedProvisions)} com cobertura do DDA a conferir.`));
+      }
     } else {
       const isDda = mode === 'dda';
       const tone = isDda ? 'linked' : 'unlinked';

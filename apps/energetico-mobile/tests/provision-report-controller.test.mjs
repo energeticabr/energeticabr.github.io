@@ -89,8 +89,21 @@ test('provision report sync invalidates cached SharePoint rows only after VM con
 });
 
 test('provision charts read and normalize the DDA gallery with the report session and abort signal', async t => {
-  let data, ddaReads = 0;
+  let data, ddaReads = 0, authorized = false;
+  const scopes = ['https://energeticabr.sharepoint.com/AllSites.Read'];
+  const authorizations = [];
   const h = harness({
+    auth: {
+      async getToken(requested) {
+        assert.deepEqual(requested, scopes);
+        if (!authorized) throw authRequired();
+        return 'sharepoint-token';
+      },
+      async authorize(requested, options) {
+        authorizations.push([requested, options]);
+        authorized = true;
+      },
+    },
     registrationGalleryDataFactory: async ({ kind, assertSession, accountKey, tokenProvider }) => {
       assert.equal(kind, 'dda');
       assert.equal(accountKey, 'provision-user');
@@ -98,7 +111,7 @@ test('provision charts read and normalize the DDA gallery with the report sessio
         assertSession();
         assert.equal(signal.aborted, false);
         assert.equal(refresh, true);
-        assert.equal(await tokenProvider(['Sites.Read.All']), 'sharepoint-token');
+        assert.equal(await tokenProvider(scopes), 'sharepoint-token');
         ddaReads++;
         return { rows: [
           { id: '9', fields: { Title: 'Credor', SITUACAO: 'Agendado', VALOR: '0,30', DESCRITIVOPROVIS_x00c3_O: '42' } },
@@ -118,6 +131,7 @@ test('provision charts read and normalize the DDA gallery with the report sessio
   const ddas = await data.loadProvisionReportDdas({ signal: controller.signal });
   assert.deepEqual(ddas.map(row => [row.id, row.status, row.provisionId, row.amount]),
     [['9', 'Agendado', '42', '0.30'], ['10', 'Pago', '', null], ['11', 'Recusado', '', null]]);
+  assert.deepEqual(authorizations, [[scopes, { resumeAction: 'provision-report', interaction: 'popup' }]]);
   controller.abort();
   await assert.rejects(data.loadProvisionReportDdas({ signal: controller.signal }), { name: 'AbortError' });
   assert.equal(ddaReads, 1);

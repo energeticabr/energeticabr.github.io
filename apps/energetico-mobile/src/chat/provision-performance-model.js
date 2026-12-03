@@ -15,13 +15,17 @@ function summarize(rows) {
 }
 
 function groupBy(rows, keyFor, summarizeGroup = summarize) {
+  return [...indexBy(rows, keyFor)].map(([key, items]) => ({ key, ...summarizeGroup(items) }));
+}
+
+function indexBy(rows, keyFor) {
   const groups = new Map();
   for (const row of rows) {
     const key = keyFor(row);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
   }
-  return [...groups].map(([key, items]) => ({ key, ...summarizeGroup(items) }));
+  return groups;
 }
 
 function byLink(rows) {
@@ -50,27 +54,93 @@ function weekStart(day) {
   return provisionDayOffset(day, -((weekday + 1) % 7));
 }
 
+function isPayableDda(row) {
+  return !row.paidManually && isDdaOpenStatus(row.status);
+}
+
+function sameAmount(lines, bills) {
+  const sum = items => items.reduce((total, item) => total.plus(item.amount), new Decimal(0)).toDecimalPlaces(2);
+  return [...lines, ...bills].every(item => item.amount != null) && sum(lines).eq(sum(bills));
+}
+
+function reconcileProvisionLinks(lines, ddas) {
+  const bills = ddas.filter(row => row.paidManually || !['recusado', 'baixado'].includes(ddaSearchKey(row.status)));
+  const matches = new Map();
+  if (bills.some(row => !row.paidManually && row.status !== 'Pago' && !isPayableDda(row))) {
+    return { matches, uncertain: true };
+  }
+  if (lines.length === 1 || (bills.length === 1 && sameAmount(lines, bills))) {
+    for (const bill of bills) matches.set(bill, lines);
+    return { matches, uncertain: false };
+  }
+  // One boleto can cover multiple products on the same date, or a single
+  // installment in a description that also contains other payment dates.
+  const byDue = indexBy(lines, line => line.due);
+  for (const [due, billsForDay] of indexBy(bills, row => row.due)) {
+    const candidates = due ? byDue.get(due) || [] : [];
+    const remaining = new Set(candidates);
+    for (const bill of billsForDay) {
+      const exact = [...remaining].filter(line => sameAmount([line], [bill]));
+      if (exact.length !== 1) continue;
+      matches.set(bill, exact);
+      remaining.delete(exact[0]);
+    }
+    const unmatchedBills = billsForDay.filter(bill => !matches.has(bill));
+    const unmatchedLines = [...remaining];
+    if (unmatchedLines.length && unmatchedBills.length && sameAmount(unmatchedLines, unmatchedBills)) {
+      for (const bill of unmatchedBills) matches.set(bill, unmatchedLines);
+    }
+  }
+  return { matches, uncertain: matches.size !== bills.length };
+}
+
 // rows are the table's filtered detail lines. DDA links point to their
 // description (parent), whose ID belongs to a separate SharePoint list.
-export function buildProvisionPerformance({ rows, ddas, filters, today }) {
-  const knownLinks = new Set(ddas.map(row => row.provisionId).filter(Boolean));
-  const provisions = rows.filter(isPendingProvision).map(row => ({
+export function buildProvisionPerformance({ rows, allRows = rows, ddas, filters, today }) {
+  const ddaByParent = indexBy(ddas.filter(row => row.provisionId), row => row.provisionId);
+  const toLine = row => ({
+    source: row,
     due: row.dueDate,
     supplier: row.supplier,
     branch: row.branch,
     parent: row.descriptionId,
-    linked: knownLinks.has(row.descriptionId),
+    linked: ddaByParent.has(row.descriptionId),
     amount: Number.isFinite(row.total) ? row.total : null,
-  }));
-  const selectedParents = new Set(provisions.map(row => row.parent).filter(Boolean));
+  });
+  const provisions = rows.filter(isPendingProvision).map(toLine);
+  const selectedRows = new Set(provisions.map(line => line.source));
+  const selectedParents = new Set(provisions.filter(line => line.linked).map(line => line.parent));
+  const covered = new Set(), uncertainParents = new Set(), matches = new Map();
+  const byParent = indexBy(allRows.filter(row => selectedParents.has(row.descriptionId)).map(toLine), line => line.parent);
+  for (const [parent, lines] of byParent) {
+    const reconciliation = reconcileProvisionLinks(lines, ddaByParent.get(parent));
+    if (reconciliation.uncertain) uncertainParents.add(parent);
+    for (const [bill, coveredLines] of reconciliation.matches) {
+      matches.set(bill, coveredLines);
+      for (const line of coveredLines) covered.add(line.source);
+    }
+  }
+  const uncertainRows = new Set();
+  const needsProvisionMatch = Boolean(filters.branch || filters.product);
+  const scoped = needsProvisionMatch || Boolean(filters.supplier);
   const bills = ddas.filter(row => {
-    if (row.paidManually || !isDdaOpenStatus(row.status)) return false;
-    if (selectedParents.has(row.provisionId)) return true;
-    if (filters.branch || filters.product) return false;
-    return !filters.supplier || ddaSearchKey(filters.supplier) === ddaSearchKey(row.supplier);
+    if (!isPayableDda(row)) return false;
+    if (!scoped) return true;
+    if (selectedParents.has(row.provisionId)) {
+      const lines = matches.get(row);
+      if (!lines) return false;
+      const visible = lines.filter(line => selectedRows.has(line.source));
+      if (visible.length === lines.length) return true;
+      for (const line of visible) uncertainRows.add(line.source);
+      return false;
+    }
+    return !needsProvisionMatch && ddaSearchKey(filters.supplier) === ddaSearchKey(row.supplier);
   });
   const withoutDda = provisions.filter(row => !row.linked);
-  const cash = [...bills, ...withoutDda];
+  const uncovered = provisions.filter(line => line.linked && !covered.has(line.source) && !uncertainParents.has(line.parent));
+  const unverified = provisions.filter(line => uncertainRows.has(line.source)
+    || (!covered.has(line.source) && uncertainParents.has(line.parent)));
+  const cash = [...bills, ...withoutDda, ...uncovered];
   const lastForecastDay = provisionDayOffset(today, 89);
   const upcoming = cash.filter(row => row.due && row.due >= today && row.due <= lastForecastDay);
   const dueBy = end => summarize(upcoming.filter(row => row.due <= end));
@@ -80,6 +150,8 @@ export function buildProvisionPerformance({ rows, ddas, filters, today }) {
     overview: {
       total: summarize(cash),
       missingDates: cash.filter(row => !row.due).length,
+      uncoveredProvisions: summarize(uncovered),
+      unverifiedProvisions: unverified.length,
       cards: [dueBy(endOfWeek), ...[29, 59, 89].map(days => dueBy(provisionDayOffset(today, days)))],
       weekly: groupBy(upcoming, row => weekStart(row.due)).sort(byDate),
     },

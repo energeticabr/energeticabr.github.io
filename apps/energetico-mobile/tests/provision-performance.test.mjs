@@ -51,6 +51,54 @@ test('applies branch and product context through selected pending provisions, re
   assert.equal(run([], ddas, { supplier: 'fornecedor a' }).dda.total.count, 1);
 });
 
+test('reserves pending provisions with only refused or withdrawn DDAs without treating those links as absent', () => {
+  const rows = [
+    provision({ id: '1', descriptionId: '42', total: 40 }),
+    provision({ id: '2', descriptionId: '43', total: 50 }),
+    provision({ id: '3', descriptionId: '44', total: 60 }),
+    provision({ id: '4', descriptionId: '45', total: 70 }),
+  ];
+  const ddas = [
+    dda({ id: '1', provisionId: '42', status: 'Recusado' }),
+    dda({ id: '2', provisionId: '43', status: 'Baixado' }),
+    dda({ id: '3', provisionId: '44', status: 'Recusado' }),
+    dda({ id: '4', provisionId: '44', status: 'Agendado', amount: '65.00' }),
+    dda({ id: '5', provisionId: '45', status: 'Baixado' }),
+    dda({ id: '6', provisionId: '45', status: 'Pago' }),
+  ];
+  const result = run(rows, ddas);
+  assert.equal(result.withoutDda.total.count, 0);
+  assert.deepEqual(result.overview.uncoveredProvisions, { count: 2, amount: 90, missingAmounts: 0 });
+  assert.equal(result.overview.cards[0].amount, 155);
+});
+
+test('uses the entire description to identify covered installments before applying product filters', () => {
+  const covered = provision({ id: '1', descriptionId: '42', product: 'A', total: 30 });
+  const later = provision({ id: '2', descriptionId: '42', dueDate: '2026-12-10', product: 'B', total: 70 });
+  const ddas = [dda({ provisionId: '42', amount: '30.00' })];
+  const result = run([covered, later], ddas);
+  assert.deepEqual(result.overview.cards.map(card => card.amount), [30, 100, 100, 100]);
+  assert.equal(result.withoutDda.total.count, 0);
+  assert.equal(result.overview.uncoveredProvisions.amount, 70);
+  assert.equal(run([covered, later], [{ ...ddas[0], status: 'Pago' }]).overview.cards[1].amount, 70);
+  const scoped = buildProvisionPerformance({ rows: [later], allRows: [covered, later], ddas, filters: { product: 'B' }, today });
+  assert.deepEqual(scoped.overview.cards.map(card => card.amount), [0, 70, 70, 70]);
+  assert.equal(scoped.dda.total.count, 0);
+});
+
+test('marks ambiguous coverage and recognizes a bill for the whole linked description', () => {
+  const rows = [
+    provision({ descriptionId: '42', total: 30 }),
+    provision({ id: '2', descriptionId: '42', dueDate: '2026-12-10', total: 70 }),
+  ];
+  const ambiguous = run(rows, [dda({ provisionId: '42', amount: '45.00' })]);
+  assert.equal(ambiguous.overview.cards[1].amount, 45);
+  assert.equal(ambiguous.overview.unverifiedProvisions, 2);
+  const total = run(rows, [dda({ provisionId: '42', amount: '100.00' })]);
+  assert.equal(total.overview.cards[1].amount, 100);
+  assert.equal(total.overview.unverifiedProvisions, 0);
+});
+
 test('uses Saturday–Friday weeks and inclusive horizons, while reporting missing values and dates', () => {
   const result = run([
     provision({ id: '1', dueDate: '2026-12-01', total: 25 }),
