@@ -160,11 +160,14 @@ function Invoke-ManualFiscalSource {
  $company=$config.companyCnpj+'-'+$config.environment;$slot='manual:'+$RequestId
  $entry=$Record.sources[$Source];$notificationRoot=Join-Path $FiscalBase 'SefazLive/notifications';$sourceRoot=$PSScriptRoot
  $invokeDelivery=Get-Command Invoke-ManualFiscalDelivery
- $sender={param($Documents,$FlowId,$EnvironmentId)
-  & $Renew
+ $flowId=[string]$worker.flowId
+ $environmentId=[string]$worker.environmentId
+ $deliver={param($Batch)
   Import-Module (Join-Path $sourceRoot 'FlowTransport.psm1') -DisableNameChecking
-  $sendCommand=Get-Command Send-SefazBatch
-  $deliver={param($Batch) & $sendCommand -Documents $Batch -FlowId $worker.flowId -EnvironmentId $worker.environmentId -NotificationRoot $notificationRoot}.GetNewClosure()
+  Send-SefazBatch -Documents $Batch -FlowId $flowId -EnvironmentId $environmentId -NotificationRoot $notificationRoot
+ }.GetNewClosure()
+ $sender={param($Documents)
+  & $Renew
   $receipt=& $invokeDelivery $entry $Documents $deliver $Save
   & $Renew
   return $receipt

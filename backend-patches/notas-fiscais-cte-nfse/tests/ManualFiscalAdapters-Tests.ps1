@@ -54,7 +54,44 @@ try{
  if($r.status -cne 'waiting' -or $r.code -cne 'SYNC_FAILED' -or $r.nextAllowedAt -cne $savedNfse.nextAllowedAt -or $script:nfseCalls -ne 1){throw 'NFSE_TRANSPORT_FAILURE_LOST_RETRY_DEADLINE'}
  $r=Invoke-ManualFiscalSource -Source NFSE @options -AuxiliaryRequest $failedNfse
  if($r.status -cne 'waiting' -or $r.code -cne 'SYNC_FAILED' -or $r.nextAllowedAt -cne $savedNfse.nextAllowedAt -or $script:nfseCalls -ne 1){throw 'NFSE_COOLDOWN_HID_PRIOR_TRANSPORT_FAILURE'}
- Write-Output 'PASS ManualFiscalAdapters 10 assertions; government requests 0'
+
+ $mockSource=Join-Path $root 'mock-transport'
+ Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../src') -Destination $mockSource -Recurse
+ @'
+function Send-SefazBatch {
+ [CmdletBinding()]
+ param([object[]]$Documents,[Parameter(Mandatory)][string]$FlowId,
+  [Parameter(Mandatory)][string]$EnvironmentId,[Parameter(Mandatory)][string]$NotificationRoot)
+ $expectedRoot=Join-Path (Split-Path $PSScriptRoot -Parent) 'SefazLive/notifications'
+ if($FlowId -cne '12345678-1234-1234-1234-123456789012' -or
+    $EnvironmentId -cne 'Default-12345678-1234-1234-1234-123456789012' -or
+    $NotificationRoot -cne $expectedRoot){throw 'MANUAL_DELIVERY_CONFIG_NOT_PRESERVED'}
+ return [pscustomobject]@{source='SEFAZ';acknowledgedIds=@($Documents.id);createdItemIds=@(123)}
+}
+'@ | Set-Content -LiteralPath (Join-Path $mockSource 'FlowTransport.psm1')
+ $isolated=Import-Module (Join-Path $mockSource 'ManualFiscalSync.psm1') -PassThru -DisableNameChecking
+ Import-Module (Join-Path $mockSource 'FiscalDocuments.psm1') -DisableNameChecking
+ $xml=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/nfse-ficticia.xml') -Raw
+ $doc=ConvertFrom-UnifiedFiscalXml $xml '000000000000002' '12345678000195'
+ $nfseState.lastNsu=$doc.nsu
+ $nfseState.pendingSlot=$slot
+ $nfseState.awaitingCompletion=$true
+ $nfseState.nextAllowedAt=[DateTimeOffset]::UtcNow.AddMinutes(65).ToString('o')
+ $nfseState|ConvertTo-Json|Set-Content $nfseStatePath
+ $outbox=Join-Path $nfsePath 'outbox'
+ [IO.Directory]::CreateDirectory($outbox)|Out-Null
+ $name=$doc.id+'.json'
+ $doc|ConvertTo-Json -Depth 20|Set-Content (Join-Path $outbox $name)
+ $invokeSource=$isolated.ExportedCommands['Invoke-ManualFiscalSource']
+ $r=& $invokeSource -Source NFSE @options -AuxiliaryRequest {throw 'UNEXPECTED_NFSE_QUERY'}
+ if($r.status -cne 'succeeded' -or $r.documents -ne 1 -or
+    $record.sources.NFSE.createdItemIds.Count -ne 1 -or $record.sources.NFSE.createdItemIds[0] -ne 123 -or
+    $record.sources.NFSE.deliveredIds.Count -ne 1 -or $record.sources.NFSE.deliveredIds[0] -cne $doc.id -or
+    (Test-Path -LiteralPath (Join-Path $outbox $name)) -or
+    -not (Test-Path -LiteralPath (Join-Path $nfsePath ('archive/'+$name)))){
+  throw 'PENDING_NFSE_NOT_ACKNOWLEDGED_AND_ARCHIVED'
+ }
+ Write-Output 'PASS ManualFiscalAdapters 11 scenarios; government requests 0'
 }finally{
  $resolved=[IO.Path]::GetFullPath($root)
  if((Split-Path $resolved -Parent) -cne $base -or (Split-Path $resolved -Leaf) -notlike 'manual-adapter-test-*'){throw 'UNSAFE_TEST_CLEANUP'}
