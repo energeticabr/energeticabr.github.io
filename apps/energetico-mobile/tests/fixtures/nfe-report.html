@@ -388,7 +388,8 @@ if (!report.element.hidden) {
   const waitingVisible = !feedback.hidden && feedback.textContent.includes('23:17') && box(feedback).height > 0;
   syncListener({ running:false, latest:{ status:'succeeded' } });
   await new Promise(resolve => setTimeout(resolve, 0));
-  document.documentElement.dataset.refreshAnimation = JSON.stringify({ motionEnabled, active, waiting, waitingVisible, retryError, complete:animation() });
+  const complete = { animation:animation(), state:status.dataset.reportRefreshStatus, text:errorLabel.textContent };
+  document.documentElement.dataset.refreshAnimation = JSON.stringify({ motionEnabled, active, waiting, waitingVisible, retryError, complete });
 }
 document.documentElement.dataset.layout = JSON.stringify(layout);
 document.documentElement.dataset.ready = 'true';
