@@ -670,7 +670,12 @@ export function createNfeReportView({ document:doc = globalThis.document, data, 
     fiscalRunning = state.running;
     if (completed) fiscalReloadPending = true;
     lastUpdate.update(state.lastSuccessfulAt);
-    refreshStatus.observe(state);
+    const failedSources = Object.entries(SEFAZ_SOURCES).flatMap(([key, label]) => {
+      const source = state.latest?.sources?.[key];
+      return source?.status === 'failed' || (source?.status === 'waiting' && source.code === 'SYNC_FAILED')
+        ? [label] : [];
+    });
+    refreshStatus.observe(state, failedSources.join(', '));
     if (active || completed) {
       const waiting = state.latest?.status === 'waiting'
         ? Object.entries(SEFAZ_SOURCES).flatMap(([key, label]) => {
