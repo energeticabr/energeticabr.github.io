@@ -1,0 +1,236 @@
+--- a/worker/workflow.py
++++ b/worker/workflow.py
+@@ -1259,2 +1259,5 @@
+             if navigation_back:
++                if (state.get("stage") == LAUNCH_PAYROLL_SHEET_STAGE
++                        and (state.get("pending_launch_payroll") or {}).get("measurement_link")):
++                    return self._handle_launch_measurement_link(event, state, etag)
+                 self._mark_processed(state, message_id)
+@@ -33113,2 +33116,193 @@
+ 
++    @staticmethod
++    def _launch_measurement_action(state, launch_id):
++        if state.get("flow") != "launch":
++            return []
++        reply = f"launch_measurement:{launch_id}"
++        return [{"id": reply, "reply": reply, "title": "🏗️ ADICIONAR A UMA MEDIÇÃO"}]
++
++    @staticmethod
++    def _launch_measurement_contract_matches(contract, source):
++        return (normalize_text(contract.get("STATUS") or "") == "ativo"
++                and all(source.get(key) and normalize_text(contract.get(key) or "") ==
++                        normalize_text(source[key]) for key in ("FORNECEDOR", "FILIAL")))
++
++    @staticmethod
++    def _launch_measurement_target_matches(measurement, contract_id):
++        return (str(measurement.get("NUMEROCONTRATO") or "").strip() == str(contract_id)
++                and normalize_text(measurement.get("STATUS") or "") == "ativo")
++
++    def _prompt_launch_measurement_link(self, state, etag, *, query=None):
++        pending = state["pending_launch_payroll"]
++        link = pending["measurement_link"]
++        entry = pending["selected_entries"][link["index"]]
++        launch_id = entry["item_id"]
++        contract_id = link.get("contract_id")
++        measurement_id = link.get("measurement_id")
++        state.pop("option_pagination", None)
++        state["options"] = []
++        if measurement_id:
++            confirm = f"launch_measurement_confirm:{launch_id}:{contract_id}:{measurement_id}"
++            retry = link.get("checking_write")
++            prompt = (f"VINCULAR O PAGAMENTO {launch_id} AO CONTRATO {contract_id}, MEDIÇÃO {measurement_id}?")
++            if retry:
++                prompt = f"VERIFIQUE O VÍNCULO DO PAGAMENTO {launch_id} À MEDIÇÃO {measurement_id}."
++            self._send_actions(state, self._launch_payroll_assignment_prompt(state, prompt, [entry]), [
++                {"id": confirm, "reply": confirm,
++                 "title": "🔄 TENTAR NOVAMENTE" if retry else "✅ CONFIRMAR VINCULAÇÃO"},
++            ], allow_back=not retry)
++        else:
++            fields = entry.get("fields") or {}
++            filters = [{"field": "STATUS", "equals": "ATIVO"}]
++            if contract_id:
++                key = f"launch_measurement_target_{launch_id}_{contract_id}"
++                target_list, prompt, activity = "DESCRICAOMEDICOES", "MEDIÇÃO", "ATIVIDADE"
++                filters.append({"field": "NUMEROCONTRATO", "equals": str(contract_id)})
++                columns = ["NUMEROCONTRATO", "STATUS", activity, "DATA FIM"]
++            else:
++                key = f"launch_measurement_contract_{launch_id}"
++                target_list, prompt, activity = "EMPREITEIRO", "CONTRATO", "ATIVIDADE"
++                filters.extend({"field": field, "equals": fields.get(field) or ""}
++                               for field in ("FORNECEDOR", "FILIAL"))
++                columns = ["FORNECEDOR", "FILIAL", "STATUS", activity]
++            step = {
++                "key": key,
++                "prompt": f"ESCOLHA A MEDIÇÃO EXISTENTE DO CONTRATO {contract_id}." if contract_id
++                          else f"ESCOLHA O CONTRATO DO PAGAMENTO {launch_id}.",
++                "button_label": f"ESCOLHER {prompt}",
++                "source": {"type": "sharepoint_list", "list": target_list, "id_field": "Id",
++                           "label_field": "Id", "fields": columns, "filters": filters,
++                           "sort_field": "Id", "sort_direction": "desc", "top": 5000},
++            }
++            try:
++                options = self.sharepoint.get_options(step, {})
++            except Exception:
++                self._send_actions(state, f"NÃO FOI POSSÍVEL CONSULTAR {'AS MEDIÇÕES' if contract_id else 'OS CONTRATOS'}.", [
++                    {"id": "refresh_options", "reply": "refresh_options", "title": "🔄 TENTAR NOVAMENTE"},
++                ], allow_back=True)
++            else:
++                for option in options:
++                    values = option.get("source_values") or {}
++                    related = (self._launch_measurement_target_matches(values, contract_id) if contract_id
++                               else self._launch_measurement_contract_matches(values, fields))
++                    if related and str(option["id"]).isdecimal() and int(option["id"]) > 0:
++                        details = [str(values.get(activity) or "").strip()]
++                        if contract_id and values.get("DATA FIM"):
++                            date = str(values["DATA FIM"])[:10].split("-")
++                            if len(date) == 3:
++                                details.append("/".join(reversed(date)))
++                        title = " — ".join([str(option["id"]), *filter(None, details)])
++                        state["options"].append({"id": option["id"], "value": option["id"], "title": title})
++                visible = state["options"]
++                if query is not None:
++                    query = query.strip()
++                    if query.isdecimal():
++                        visible = [option for option in visible if query in str(option["id"])]
++                    elif query:
++                        visible = filter_options(query, visible)
++                if not visible:
++                    step["prompt"] = (("NENHUMA MEDIÇÃO ENCONTRADA." if contract_id else "NENHUM CONTRATO ENCONTRADO.")
++                                      if query is not None else
++                                      ("NÃO HÁ MEDIÇÕES ATIVAS PARA ESTE CONTRATO." if contract_id else
++                                       "NÃO HÁ CONTRATOS ATIVOS DO FORNECEDOR NESTA FILIAL."))
++                step["prompt"] = self._launch_payroll_assignment_prompt(state, step["prompt"], [entry])
++                if query is None:
++                    self._send_options(state, step, visible)
++                else:
++                    self._send_filtered_options(state, step, visible)
++        etag = self._save(state, etag)
++        return {"status": "awaiting_launch_measurement_link", "batch_id": state["batch_id"], "etag": etag}
++
++    def _save_launch_measurement_link(self, entry, link):
++        if __package__:
++            from .launch_gallery import LaunchGalleryService
++            from .payroll_pending import has_unresolved_application, load_payroll, origin_write_lock, populated
++        else:
++            from launch_gallery import LaunchGalleryService
++            from payroll_pending import has_unresolved_application, load_payroll, origin_write_lock, populated
++
++        launch_id = str(entry["item_id"])
++        contract_id, measurement_id = link["contract_id"], link["measurement_id"]
++        expected = {"CONTRATO": str(contract_id), "MEDICAOPARCIAL": str(measurement_id)}
++        source_fields = ["FORNECEDOR", "FILIAL", "DATA PGTO EFETUADO", "IDFOLHA",
++                         "VINCULOEMPREITEIROS", "CONTRATO", "MEDICAOPARCIAL"]
++        gallery = LaunchGalleryService(self)
++
++        def matches(record):
++            return all(str(record.get(key) or "").strip() == value for key, value in expected.items())
++
++        with origin_write_lock(gallery, launch_id):
++            current = gallery._get("LANCAMENTOS", launch_id, source_fields)
++            if matches(current):
++                return None
++            if (any(populated(current.get(key)) for key in ("IDFOLHA", "VINCULOEMPREITEIROS", *expected))
++                    or has_unresolved_application(gallery, launch_id) or load_payroll(gallery, launch_id)):
++                return "O PAGAMENTO JÁ TEM UM VÍNCULO OU ESTÁ EM PROCESSAMENTO."
++            fields = entry.get("fields") or {}
++            if not current.get("DATA PGTO EFETUADO") or any(
++                normalize_text(current.get(key) or "") != normalize_text(fields.get(key) or "")
++                for key in ("FORNECEDOR", "FILIAL")
++            ):
++                return "O PAGAMENTO MUDOU OU A DATA DE PAGAMENTO NÃO FOI CONFIRMADA."
++            contract = self.sharepoint.get_item_fields(contract_id, ["FORNECEDOR", "FILIAL", "STATUS"], "EMPREITEIRO")
++            measurement = self.sharepoint.get_item_fields(measurement_id, ["NUMEROCONTRATO", "STATUS"], "DESCRICAOMEDICOES")
++            if (not self._launch_measurement_contract_matches(contract, current)
++                    or not self._launch_measurement_target_matches(measurement, contract_id)):
++                return "O CONTRATO OU A MEDIÇÃO MUDOU. ATUALIZE A SELEÇÃO."
++            try:
++                self.sharepoint.update_item_with_etag(int(launch_id), expected, gallery._etag(current), "LANCAMENTOS")
++            except Exception:
++                # An interrupted response can follow a successful conditional MERGE.
++                if not matches(gallery._get("LANCAMENTOS", launch_id, source_fields)):
++                    raise
++                return None
++            if not matches(gallery._get("LANCAMENTOS", launch_id, source_fields)):
++                raise RuntimeError("O SharePoint ainda não confirmou o vínculo do lançamento.")
++        return None
++
++    def _handle_launch_measurement_link(self, event, state, etag):
++        pending = state["pending_launch_payroll"]
++        link = pending["measurement_link"]
++        entry = pending["selected_entries"][link["index"]]
++        launch_id = entry["item_id"]
++        contract_id, measurement_id = link.get("contract_id"), link.get("measurement_id")
++        raw = str(event.get("reply_id") or event.get("text") or "").strip()
++        self._mark_processed(state, event.get("message_id"))
++        if self._is_navigation_back(raw) and not link.get("checking_write"):
++            if measurement_id:
++                link.pop("measurement_id")
++            elif contract_id:
++                link.pop("contract_id")
++            else:
++                pending.pop("measurement_link")
++                return self._prompt_launch_payroll_sheet_for_current_supplier(state, etag)
++        elif measurement_id and raw == f"launch_measurement_confirm:{launch_id}:{contract_id}:{measurement_id}":
++            link["checking_write"] = True
++            etag = self._save(state, etag)
++            try:
++                conflict = self._save_launch_measurement_link(entry, link)
++            except Exception:
++                self._send_text(state, "NÃO FOI POSSÍVEL CONFIRMAR O VÍNCULO. TENTE NOVAMENTE.")
++            else:
++                if conflict:
++                    self._send_text(state, conflict)
++                    link.pop("checking_write")
++                    link.pop("measurement_id")
++                else:
++                    self._send_text(state, f"✅ PAGAMENTO {launch_id} VINCULADO AO CONTRATO {contract_id}, MEDIÇÃO {measurement_id}.")
++                    pending.pop("measurement_link")
++                    if pending.pop("awaiting_shared_month", None):
++                        pending["sheet_assignment_mode"] = "individual"
++                    pending["sheet_entry_index"] = link["index"] + 1
++                    return self._prompt_launch_payroll_sheet_for_current_supplier(state, etag)
++        elif not measurement_id:
++            step = (state.get("option_pagination") or {}).get("step") or {}
++            explicit_filter = raw == "filter_query"
++            selected = None if explicit_filter else resolve_option(raw, state.get("options", []), step.get("key"))
++            if selected:
++                link["measurement_id" if contract_id else "contract_id"] = int(selected["id"])
++            elif explicit_filter or not event.get("reply_id"):
++                return self._prompt_launch_measurement_link(state, etag, query=str(event.get("text") or raw))
++        return self._prompt_launch_measurement_link(state, etag)
++
+     def _launch_payroll_assignment_prompt(self, state, prompt, entries):
+@@ -33181,2 +33375,3 @@
+               'reply': f"choice:launch_payroll_shared_month:{option['id']}"} for option in state['options']] +
++            self._launch_measurement_action(state, 'shared') +
+             [{'id': LAUNCH_PAYROLL_NO_ID, 'reply': LAUNCH_PAYROLL_NO_ID,
+@@ -33228,2 +33423,4 @@
+         pending = state.get("pending_launch_payroll") or {}
++        if pending.get("measurement_link"):
++            return self._prompt_launch_measurement_link(state, etag)
+         try:
+@@ -33308,3 +33505,4 @@
+                     "button_label": "ESCOLHER FOLHA",
+-                    "terminal_options": [{"id": LAUNCH_PAYROLL_NO_ID,
++                    "terminal_options": self._launch_measurement_action(state, launch_id) +
++                        [{"id": LAUNCH_PAYROLL_NO_ID,
+                         "title": "❌ NÃO ADICIONAR A FOLHA DE PAGAMENTO"}],
+@@ -33353,2 +33551,18 @@
+         pending = state.get("pending_launch_payroll") or {}
++        if pending.get("measurement_link"):
++            return self._handle_launch_measurement_link(event, state, etag)
++        raw = str(event.get("reply_id") or event.get("text") or "").strip()
++        if state.get("flow") == "launch" and raw.startswith("launch_measurement:"):
++            entries = pending.get("selected_entries") or []
++            index = int(pending.get("sheet_entry_index", 0))
++            if pending.get("awaiting_shared_month") and raw == "launch_measurement:shared":
++                index = next((i for i, entry in enumerate(entries)
++                              if not entry.get("IDFOLHA") and not entry.get("FOLHAPGTO_ID")), len(entries))
++            elif raw != f"launch_measurement:{pending.get('current_sheet_launch_id')}":
++                index = len(entries)
++            self._mark_processed(state, message_id)
++            if (index < len(entries) and not pending.get("awaiting_sheet_mode")
++                    and not entries[index].get("FOLHAPGTO_ID") and not entries[index].get("IDFOLHA")):
++                pending["measurement_link"] = {"index": index}
++            return self._prompt_launch_payroll_sheet_for_current_supplier(state, etag)
+         if _control_command(event.get("reply_id") or event.get("text") or "") in {
