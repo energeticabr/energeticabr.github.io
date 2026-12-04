@@ -153,7 +153,10 @@ test('NFE opens the horizontal fiscal table from the blue mascot in portrait and
         assert.equal(motion.active, motion.motionEnabled ? 'loading-spinner-turn' : 'none');
         assert.equal(motion.waiting, 'none');
         assert.equal(motion.waitingVisible, true);
-        assert.equal(motion.complete, 'none');
+        assert.deepEqual(motion.retryError, {
+          state:'error', text:'ERRO AO ATUALIZAR · NFS-e nacional', color:'rgb(255, 240, 239)', fits:true,
+        });
+        assert.deepEqual(motion.complete, { animation:'none', state:'success', text:'SUCESSO EM ATUALIZAR' });
         if (capture) {
           mkdirSync(capture, {recursive:true});
           writeFileSync(join(capture, `nfe-${width}.png`), result.screenshot);

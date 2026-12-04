@@ -377,11 +377,19 @@ if (!report.element.hidden) {
     NFSE:{ status:'waiting', code:'SYNC_FAILED', nextAllowedAt:'2026-11-14T02:22:44Z' },
   } } });
   const waiting = animation();
+  const errorLabel = status.querySelector('[data-refresh-status-label]');
+  const retryError = {
+    state:status.dataset.reportRefreshStatus,
+    text:errorLabel.textContent,
+    color:getComputedStyle(status).backgroundColor,
+    fits:!status.hidden && box(status).height > 0 && errorLabel.scrollWidth <= errorLabel.clientWidth,
+  };
   const feedback = panel.querySelector('.nfe-sync-feedback');
   const waitingVisible = !feedback.hidden && feedback.textContent.includes('23:17') && box(feedback).height > 0;
   syncListener({ running:false, latest:{ status:'succeeded' } });
   await new Promise(resolve => setTimeout(resolve, 0));
-  document.documentElement.dataset.refreshAnimation = JSON.stringify({ motionEnabled, active, waiting, waitingVisible, complete:animation() });
+  const complete = { animation:animation(), state:status.dataset.reportRefreshStatus, text:errorLabel.textContent };
+  document.documentElement.dataset.refreshAnimation = JSON.stringify({ motionEnabled, active, waiting, waitingVisible, retryError, complete });
 }
 document.documentElement.dataset.layout = JSON.stringify(layout);
 document.documentElement.dataset.ready = 'true';

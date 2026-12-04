@@ -189,6 +189,31 @@ test('the report sync button queues SEFAZ once and refreshes the same view after
   assert.match(progress.textContent, /A consulta será retomada automaticamente/);
   assert.match(report.element.querySelector('tbody').textContent, /140/);
 
+  receipt = { ...receipt, sources:{ ...receipt.sources,
+    NFSE:{ status:'waiting', code:'SYNC_FAILED', nextAllowedAt:'2026-11-10T21:04:00Z' },
+  } };
+  await monitor.resume();
+  assert.equal(status.dataset.reportRefreshStatus, 'error');
+  assert.match(status.textContent, /ERRO AO ATUALIZAR.*NFS-e nacional/);
+  assert.doesNotMatch(status.textContent, /· NF-e/);
+  assert.match(progress.textContent, /NFS-e nacional: consulta ou entrega não concluída.*18:04/);
+  assert.match(progress.textContent, /A consulta será retomada automaticamente/);
+  assert.equal(refresh.disabled, true);
+
+  receipt = { ...receipt, sources:{ ...receipt.sources,
+    CTE:{ status:'failed', code:'INCOMPLETE' },
+  } };
+  await monitor.resume();
+  assert.equal(status.dataset.reportRefreshStatus, 'error');
+  assert.match(status.textContent, /CT-e, NFS-e nacional/);
+
+  receipt = { ...receipt, sources:{ ...receipt.sources, CTE:succeeded,
+    NFSE:{ status:'waiting', code:'DELIVERY_PENDING', nextAllowedAt:'2026-11-10T21:05:00Z' },
+  } };
+  await monitor.resume();
+  assert.equal(status.dataset.reportRefreshStatus, 'waiting');
+  assert.doesNotMatch(status.textContent, /ERRO|NFS-e nacional/);
+
   receipt = { ...receipt, status:'running', sources:{ ...receipt.sources, NFE:{ status:'running' } } };
   await monitor.resume();
   assert.equal(status.dataset.reportRefreshStatus, 'pending');
@@ -201,6 +226,7 @@ test('the report sync button queues SEFAZ once and refreshes the same view after
   assert.equal(search.value, 'elétrica');
   assert.equal(refresh.disabled, false);
   assert.equal(status.dataset.reportRefreshStatus, 'error');
+  assert.match(status.textContent, /ERRO AO ATUALIZAR.*NFS-e nacional/);
   assert.match(report.element.querySelector('tbody').textContent, /141/);
 });
 

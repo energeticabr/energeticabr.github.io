@@ -33,17 +33,18 @@ export function createFinancialReportRefreshStatus(doc, {
   value.append(icon, label);
   element.append(value);
   let sourceStatus, currentStatus, statusAt, latestAttemptFailed = false, awaitingRead = false;
+  let sourceError = '';
 
   function render() {
     const inProgress = currentStatus === 'pending' || currentStatus === 'waiting';
-    const status = latestAttemptFailed && !inProgress ? 'error' : currentStatus;
-    if (element.dataset.reportRefreshStatus === (status || '')) return;
+    const status = sourceError || (latestAttemptFailed && !inProgress) ? 'error' : currentStatus;
+    const text = status === 'error' ? [errorText, sourceError].filter(Boolean).join(' · ')
+      : status === 'success' ? successText : states[status]?.text ?? '';
+    if (element.dataset.reportRefreshStatus === (status || '') && label.textContent === text) return;
     element.dataset.reportRefreshStatus = status || '';
     element.hidden = !status;
-    if (!status) return;
-    const { text, path:d } = states[status];
-    path.setAttribute('d', d);
-    label.textContent = status === 'error' ? errorText : status === 'success' ? successText : text;
+    if (status) path.setAttribute('d', states[status].path);
+    label.textContent = text;
   }
 
   function set(status, at = Date.now()) {
@@ -60,7 +61,8 @@ export function createFinancialReportRefreshStatus(doc, {
       render();
     },
     beginRead() { awaitingRead = true; set('pending'); },
-    observe(state) {
+    observe(state, failedSources = '') {
+      sourceError = failedSources;
       let next = state.refreshStatus;
       if (!('refreshStatus' in state)) {
         if (state.sourceRunning ?? state.running) next = 'pending';
@@ -70,7 +72,10 @@ export function createFinancialReportRefreshStatus(doc, {
         }
       }
       if (fiscal && next === 'pending' && state.latest?.status === 'waiting') next = 'waiting';
-      if (!next || next === sourceStatus) return;
+      if (!next || next === sourceStatus) {
+        render();
+        return;
+      }
       const wasPending = sourceStatus === 'pending' || sourceStatus === 'waiting';
       sourceStatus = next;
       awaitingRead = next === 'success' && wasPending;
