@@ -1572,9 +1572,6 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 .chat-main-rhid-shortcut:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .chat-message--commercial-top > .chat-main-tax-guides-shortcut { grid-column: 2; grid-row: 1; align-self: start; justify-self: end; display: grid; grid-template: 30px 14px / minmax(0, 1fr); width: 44px; height: 44px; border-radius: 10px; background: #cf757a; font: 800 10px/14px system-ui, sans-serif; cursor: pointer; overflow: hidden; }
 .chat-main-tax-guides-shortcut img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.chat-message--commercial-top > .chat-main-tax-guides-shortcut[data-tax-guides-alert] {
-  background-color: #5eead4;
-}
 .chat-main-tax-guides-shortcut:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .chat-main-rhid-shortcut__art { position: relative; display: block; }
 .chat-main-rhid-shortcut__art img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -1668,6 +1665,7 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 .chat-main-dda-shortcut, .chat-main-nfe-shortcut, .chat-main-sicoob-shortcut { position:relative; background:#103b6b; }
 .chat-main-dda-shortcut { margin-top:124px; }
 .chat-main-dda-shortcut[data-dda-alert], .chat-main-sicoob-shortcut[data-sicoob-alert],
+.chat-message--commercial-top > .chat-main-tax-guides-shortcut[data-tax-guides-alert],
 .chat-main-contractor-control-shortcut[data-contractor-alert] { background:#a5142a; }
 .chat-main-dda-shortcut[data-dda-alert] .chat-main-dda-label,
 .chat-main-sicoob-shortcut[data-sicoob-alert] .chat-main-dda-label { background:inherit; }
