@@ -77,10 +77,6 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
           <input name="password" type="password" maxlength="128" autocomplete="new-password" aria-describedby="camera-enrollment-password-help">
         </label>
         <small id="camera-enrollment-password-help">Deixe em branco se a câmera não tiver senha.</small>
-        <label>Quantidade de canais
-          <input name="channelCount" type="number" min="1" max="16" value="1" aria-describedby="camera-enrollment-channels-help" required>
-        </label>
-        <small id="camera-enrollment-channels-help">O cadastro verifica o primeiro canal.</small>
       </fieldset>
       <fieldset data-enrollment-yoosee hidden disabled>
         <legend>Câmeras disponíveis no Yoosee</legend>
@@ -106,7 +102,6 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
   const listStatus = editor.querySelector('[data-yoosee-list-status]');
   const retry = editor.querySelector('[data-yoosee-retry]');
   let busy = false;
-  let channelCountChanged = false;
   let catalogRequest;
   let cameras = [];
   const selected = new Set();
@@ -160,7 +155,6 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
   }
 
   retry.addEventListener('click', () => void loadYooseeCameras());
-  form.elements.namedItem('channelCount').addEventListener('input', () => { channelCountChanged = true; });
 
   for (const id of apps) {
     if (id !== 'yoosee' || (listYooseeCameras && importYooseeCamera)) {
@@ -252,12 +246,10 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
       ...fields,
       label: fields.label.trim(),
       username: fields.username.trim() ? fields.username : 'admin',
-      channelCount: Number(fields.channelCount),
     };
-    if (channelCountChanged) camera.preserveChannelLayout = false;
     busy = true;
     error.textContent = '';
-    status.textContent = 'Verificando a conexão com a câmera…';
+    status.textContent = 'Buscando os canais da câmera…';
     render();
     let replacing = false;
     let focusSubmit = false;
@@ -273,7 +265,7 @@ export function openCameraEnrollment({ trigger, apps, yooseeShareAccount, addCam
           return;
         }
         replacing = true;
-        status.textContent = 'Verificando o vídeo para substituir a câmera…';
+        status.textContent = 'Buscando os canais para substituir a câmera…';
         cameraId = await addCamera(camera, { signal, replacementToken: failure.replacementToken });
       }
       if (!signal.aborted) {

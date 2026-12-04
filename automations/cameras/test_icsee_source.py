@@ -7,7 +7,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from icsee_source import discover_device_status, read_motion_command, run_guarded_live_attempt, run_live_source
+from icsee_source import (
+    discover_device_status, read_motion_command, report_enrollment_channels, run_guarded_live_attempt, run_live_source,
+)
 
 
 class CaptureError(Exception):
@@ -15,6 +17,23 @@ class CaptureError(Exception):
 
 
 class CameraSourceTest(unittest.TestCase):
+    def test_channel_discovery_uses_only_successful_device_login(self):
+        def summarize(frame, **kwargs):
+            return frame.payload
+
+        api = SimpleNamespace(_summarize_tcp_frame=summarize, _frame_json_payload=lambda summary: summary)
+        report = Mock()
+        report_enrollment_channels(api, report)
+        for cmd, payload in [
+            (0x03FD, {"Ret": 100, "ChannelNum": 5}),
+            (0x03E9, {"Ret": 203, "ChannelNum": 8}),
+            (0x03E9, {"Ret": 100, "ChannelNum": True}),
+            (0x03E9, {"Ret": 100}),
+            (0x03E9, {"Ret": "100", "ChannelNum": "3"}),
+        ]:
+            self.assertIs(api._summarize_tcp_frame(SimpleNamespace(cmd=cmd, payload=payload)), payload)
+        report.assert_called_once_with(3)
+
     def test_adapter_exits_after_the_source_ends_while_its_control_pipe_is_still_open(self):
         fixture = """
 import sys

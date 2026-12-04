@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from camera_enrollment import (
-    enrollment_details, read_yoosee_catalog, registered_channels, save_registrations, stacked_channel_layout,
+    VideoSample, enrollment_details, read_yoosee_catalog, registered_channels, save_registrations, stacked_channel_layout,
     verify_video, yoosee_device_id,
 )
 from camera_status import (
@@ -57,7 +57,7 @@ SINGLE_REOPEN_SECONDS = 45
 PREVIEW_IDLE_SECONDS = 24
 STATUS_CHANNEL_PROBE_TIMEOUT_SECONDS = 45
 YOOSEE_ENROLLMENT_PROBE_TIMEOUT_SECONDS = 20
-YOOSEE_LAYOUT_RETRY_SECONDS = 300
+CAMERA_LAYOUT_RETRY_SECONDS = 300
 STATUS_PROBE_VIEWER = "__camera-status-probe__"
 
 
@@ -453,7 +453,73 @@ class Gateway:
             with contextlib.suppress(OSError):
                 return verify_video(entry, self.ffmpeg, timeout=timeout)
             return None
-        return verify_video(entry, self.ffmpeg, timeout=timeout)
+        return verify_video(entry, self.ffmpeg, timeout=timeout, discover_channels=True)
+
+    def _icsee_channel_layout(self, registration, channels, frame, other_sources=()):
+        layout = [self._icsee_layout_entry(channel, index) for index, channel in enumerate(channels)]
+        count = frame.channel_count if isinstance(frame, VideoSample) else None
+        if len(layout) == 1 and not layout[0]["stackedLens"] and count in (1, None):
+            first = channels[0]
+            second_id = self._icsee_channel_id(registration["id"], 2, layout)
+            layout = stacked_channel_layout(first, frame, second_id=second_id) or layout
+        existing_sources = {lens["channel"] for lens in layout}.union(other_sources)
+        for index in range(count or 0):
+            if index not in existing_sources:
+                layout.append({"id": self._icsee_channel_id(registration["id"], index + 1, layout),
+                               "channel": index})
+        for lens in layout:
+            if (0 < lens["channel"] < (count or 0) and lens["id"] not in self.static_entries
+                    and not lens.get("stackedLens")):
+                # Some multi-lens cameras only expose the secondary inputs on the main stream.
+                lens.setdefault("quality", "hd")
+        return {**registration, "channelLayout": layout, "channelDiscoveryComplete": count is not None,
+                "details": {**registration["details"], "channelCount": len({lens["channel"] for lens in layout})}}
+
+    def _icsee_channel_id(self, camera_id, number, layout):
+        candidate = f"{camera_id}-{number}"
+        if (CHANNEL_ID.fullmatch(candidate) and candidate not in self.entries
+                and all(item["id"] != candidate for item in layout)):
+            return candidate
+        return "cam-" + secrets.token_hex(12)
+
+    @staticmethod
+    def _icsee_layout_entry(entry, index):
+        settings = entry["input"]
+        return {"id": entry["id"], "channel": settings.get("channel", index),
+                "stackedLens": entry.get("stackedLens"), "supportsPtz": entry.get("supportsPtz") is True,
+                **({"quality": settings["quality"]} if "quality" in settings else {})}
+
+    def retry_icsee_layouts(self):
+        with self.lock:
+            pending = [(item, self.entries[item["id"]]) for item in self.registrations
+                       if item["details"]["app"] == "icsee" and not item.get("channelDiscoveryComplete")]
+        for registration, first in pending:
+            try:
+                frame = self.verify_enrollment_video(first)
+            except OSError:
+                logging.warning("Não foi possível consultar os canais de uma câmera iCSee.")
+                continue
+            if not isinstance(frame, VideoSample):
+                continue
+            with self.enrollment_lock, self.lock:
+                if not any(item is registration for item in self.registrations):
+                    continue
+                template = self.enrollment_templates.get("icsee", registration["source"])
+                channels = registered_channels(registration, template)
+                own_ids = {channel["id"] for channel in channels}
+                group = self.camera_groups[self.camera_id_by_channel[first["id"]]]
+                other_sources = {self.entries[channel]["input"].get("channel") for channel in group
+                                 if channel not in own_ids}
+                updated = self._icsee_channel_layout(registration, channels, frame, other_sources)
+                if not updated["channelDiscoveryComplete"] and len(updated["channelLayout"]) == len(channels):
+                    continue
+                try:
+                    self.update_channel_catalog([updated if item is registration else item for item in self.registrations])
+                except (OSError, sqlite3.Error, ValueError):
+                    logging.warning("Não foi possível salvar os canais de uma câmera iCSee.")
+                    continue
+                if self.entries[first["id"]].get("stackedLens") != first.get("stackedLens"):
+                    self._stop_camera_streams((first["id"],))
 
     def retry_yoosee_layouts(self):
         with self.lock:
@@ -473,13 +539,14 @@ class Gateway:
                 if len(layout) > 1:
                     self._stop_camera_streams((entry["id"],))
 
-    def watch_yoosee_layouts(self):
+    def watch_camera_layouts(self):
         while True:
-            try:
-                self.retry_yoosee_layouts()
-            except (OSError, sqlite3.Error, ValueError):
-                logging.warning("Não foi possível atualizar o layout das câmeras Yoosee.")
-            time.sleep(YOOSEE_LAYOUT_RETRY_SECONDS)
+            for retry in (self.retry_icsee_layouts, self.retry_yoosee_layouts):
+                try:
+                    retry()
+                except (OSError, sqlite3.Error, ValueError):
+                    logging.warning("Não foi possível atualizar os canais cadastrados.")
+            time.sleep(CAMERA_LAYOUT_RETRY_SECONDS)
 
     def _yoosee_catalog(self, viewer):
         if "yoosee" not in self.enrollment_apps(viewer):
@@ -526,10 +593,10 @@ class Gateway:
             if device.casefold() == identifier:
                 yield self.camera_id_by_channel[channel_id]
 
-    def _replacement_registration(self, viewer, candidate, token, previous_channels, keep_layout):
+    def _replacement_registration(self, viewer, candidate, token, previous_channels):
         details = candidate["details"]
         previous_registrations = [item for item in self.registrations if item["id"] in previous_channels]
-        confirmed = json.dumps([viewer, details, keep_layout], sort_keys=True).encode()
+        confirmed = json.dumps([viewer, details], sort_keys=True).encode()
         receipt = hashlib.sha256(confirmed + b"\n" + token.encode()).hexdigest() if token else None
         if receipt and any(item.get("replacementReceipt") == receipt for item in previous_registrations):
             return None
@@ -545,21 +612,11 @@ class Gateway:
         if static_keys:
             candidate["replacesStatic"] = sorted(static_keys)
         if details["app"] == "icsee":
-            layout = []
-            for index, channel_id in enumerate(previous_channels):
-                entry = self.entries[channel_id]
-                layout.append({"id": channel_id, "channel": entry["input"].get("channel", index),
-                               "stackedLens": entry.get("stackedLens"), "supportsPtz": entry.get("supportsPtz") is True})
-            sources = list(dict.fromkeys(item["channel"] for item in layout))
-            count = len(sources) if keep_layout else details["channelCount"]
-            retained_sources = set(sources[:count])
-            layout = [item for item in layout if item["channel"] in retained_sources]
-            available = (index for index in range(16) if index not in retained_sources)
-            for _ in range(count - len(retained_sources)):
-                layout.append({"id": "cam-" + secrets.token_hex(12), "channel": next(available)})
+            layout = [self._icsee_layout_entry(self.entries[channel_id], index)
+                      for index, channel_id in enumerate(previous_channels)]
             # The catalog's device identity is shared with existing tag assignments.
             cloud_id = self.entries[previous_channels[0]]["input"]["cloudId"]
-            candidate["details"] = {**details, "cloudId": cloud_id, "channelCount": count}
+            candidate["details"] = {**details, "cloudId": cloud_id}
             candidate["channelLayout"] = layout
         return candidate
 
@@ -576,9 +633,6 @@ class Gateway:
         token = data.get("replacementToken")
         if token is not None and (not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{64}", token)):
             raise ValueError("invalid camera replacement confirmation")
-        keep_layout = data.get("preserveChannelLayout", True)
-        if type(keep_layout) is not bool:
-            raise ValueError("invalid camera layout choice")
         if not self.enrollment_lock.acquire(blocking=False):
             raise PlaybackError(429)
         try:
@@ -594,7 +648,7 @@ class Gateway:
             registration = {"id": "cam-" + secrets.token_hex(12), "details": details, "source": source}
             previous_channels = self.camera_groups[duplicates[0]] if duplicates else ()
             if previous_channels:
-                registration = self._replacement_registration(viewer, registration, token, previous_channels, keep_layout)
+                registration = self._replacement_registration(viewer, registration, token, previous_channels)
                 if registration is None:
                     return {"cameraId": duplicates[0]}
             channels = registered_channels(registration, template)
@@ -605,10 +659,8 @@ class Gateway:
                 raise PlaybackError(422)
             if from_catalog and frame:
                 registration["channelLayout"] = stacked_channel_layout(first, frame) or [{"id": first["id"]}]
-            elif app == "icsee" and keep_layout and len(channels) == 1 and not first.get("stackedLens"):
-                second_id = "cam-" + secrets.token_hex(12) if previous_channels else None
-                if layout := stacked_channel_layout(first, frame, second_id=second_id):
-                    registration["channelLayout"] = layout
+            elif app == "icsee":
+                registration = self._icsee_channel_layout(registration, channels, frame)
             registration["addedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
             registrations = [item for item in self.registrations if item["id"] not in previous_channels]
             registrations.append(registration)
@@ -1377,6 +1429,6 @@ if __name__ == "__main__":
                       enrollment_path=Path(status_path).with_name("camera-enrollment.json"))
     gateway.start_status_monitor()
     threading.Thread(target=gateway.reap, daemon=True).start()
-    threading.Thread(target=gateway.watch_yoosee_layouts, daemon=True).start()
+    threading.Thread(target=gateway.watch_camera_layouts, daemon=True).start()
     with ThreadingHTTPServer(("127.0.0.1", int(config.get("port", 8872))), handler_for(gateway)) as server:
         server.serve_forever()

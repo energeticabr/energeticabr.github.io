@@ -250,15 +250,14 @@ class CameraGatewayTest(unittest.TestCase):
         self.start_gateway([template], settings=settings, enrollment_path=path)
         password = secrets.token_urlsafe(16)
         request = {"action": "add-camera", "app": "icsee", "label": "Pátio",
-                   "cloudId": "ABCDEF1234", "username": "admin", "password": password, "channelCount": 2}
+                   "cloudId": "ABCDEF1234", "username": "admin", "password": password}
         with patch.object(self.gateway, "verify_enrollment_video", return_value=False) as probe:
             self.assertEqual(self.request("POST", CATALOG, "viewer", request)[0], 403)
-            self.assertEqual(self.request("POST", CATALOG, "owner", {**request, "channelCount": True})[0], 400)
             probe.assert_not_called()
             self.assertEqual(self.request("POST", CATALOG, "owner", request)[0], 422)
             self.assertFalse(path.exists())
-            probe.return_value = True
-            status, _, result = self.request("POST", CATALOG, "owner", request)
+            probe.return_value = VideoSample(192, 108, b"", channel_count=3)
+            status, _, result = self.request("POST", CATALOG, "owner", {**request, "channelCount": 1})
             self.assertEqual(status, 200)
             camera_id = json.loads(result)["cameraId"]
             self.assertEqual(self.request("POST", CATALOG, "owner", request)[0], 409)
@@ -269,10 +268,38 @@ class CameraGatewayTest(unittest.TestCase):
             _, _, result = self.request("POST", CATALOG, user, {"action": "list"})
             catalog = json.loads(result)
             self.assertEqual(catalog.get("enrollmentApps", []), ["icsee"] if user == "owner" else [])
-            self.assertEqual([item["cameraGroup"] for item in catalog["channels"][1:]], [camera_id, camera_id])
-            self.assertEqual([item["label"] for item in catalog["channels"][1:]], ["Pátio · Canal 1", "Pátio · Canal 2"])
+            self.assertEqual([item["cameraGroup"] for item in catalog["channels"][1:]], [camera_id] * 3)
+            self.assertEqual([item["label"] for item in catalog["channels"][1:]],
+                             ["Pátio · Canal 1", "Pátio · Canal 2", "Pátio · Canal 3"])
             for private in (password, request["cloudId"], "/unused"):
                 self.assertNotIn(private.encode(), result)
+
+    def test_icsee_discovery_backfills_an_existing_registration_and_keeps_channel_ids(self):
+        template = {"id": "template", "label": "Modelo", "format": "hevc", "command": ["/unused"],
+                    "input": {"cloudId": "MOD123", "tlsPins": {}}}
+        settings = {"enrollment": {"managers": ["owner"], "icsee": "template"}, "viewers": ["owner"]}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "private.json"
+            registration = {"id": "existing-camera", "source": template,
+                            "addedAt": "2026-12-04T21:47:34.719Z",
+                            "details": {"app": "icsee", "label": "Pátio", "cloudId": "ABC123",
+                                        "username": "admin", "password": "", "channelCount": 2}}
+            path.write_text(json.dumps([registration]), encoding="utf-8")
+            self.start_gateway([template], settings=settings, enrollment_path=path)
+            with patch.object(self.gateway, "verify_enrollment_video", side_effect=[
+                None, VideoSample(192, 108, b"", channel_count=3),
+            ]) as probe:
+                self.gateway.retry_icsee_layouts()
+                self.assertEqual(self.gateway.camera_groups["existing-camera"], ("existing-camera", "existing-camera-2"))
+                self.gateway.retry_icsee_layouts()
+                self.gateway.retry_icsee_layouts()
+                self.assertEqual(probe.call_count, 2)
+            self.start_gateway([template], settings=settings, enrollment_path=path)
+            group = self.gateway.camera_groups["existing-camera"]
+            self.assertEqual(group[:2], ("existing-camera", "existing-camera-2"))
+            self.assertEqual([self.gateway.entries[item]["input"]["channel"] for item in group], [0, 1, 2])
+            self.assertEqual([self.gateway.entries[item]["input"].get("quality") for item in group], [None, "hd", "hd"])
+            self.assertEqual([self.gateway.entries[item]["addedAt"] for item in group], [registration["addedAt"]] * 3)
 
     def test_replacement_confirms_current_camera_and_keeps_it_until_new_video_is_verified(self):
         temporary = tempfile.TemporaryDirectory()
@@ -326,12 +353,13 @@ class CameraGatewayTest(unittest.TestCase):
         self.assertEqual([self.gateway.entries[channel]["stackedLens"] for channel in ("patio", "patio-2")],
                          ["top", "bottom"])
         self.assertEqual(self.gateway.camera_tags("viewer", "list-tags", {})["tags"][0]["cameraIds"], ["patio"])
-        explicit = {**payload, "channelCount": 2, "preserveChannelLayout": False}
-        with patch.object(self.gateway, "verify_enrollment_video", return_value=True):
-            status, challenge = post({**explicit, "replacementToken": token})
+        automatic = {**payload, "label": "Pátio ampliado", "channelCount": 1, "preserveChannelLayout": False}
+        with patch.object(self.gateway, "verify_enrollment_video", return_value=VideoSample(192, 108, b"", 2)):
+            status, challenge = post({**automatic, "replacementToken": token})
             self.assertEqual(status, 409)
-            self.assertEqual(post({**explicit, "replacementToken": challenge["replacementToken"]})[0], 200)
+            self.assertEqual(post({**automatic, "replacementToken": challenge["replacementToken"]})[0], 200)
         self.assertEqual([entry["input"]["channel"] for entry in self.gateway.entries.values()], [0, 0, 1])
+        self.assertEqual(list(self.gateway.entries.values())[-1]["input"]["quality"], "hd")
         self.assertEqual(post({"action": "delete-camera", "cameraId": "patio"})[0], 200)
         restart()
         self.assertEqual(self.gateway.catalog(), [])
@@ -437,9 +465,9 @@ class CameraGatewayTest(unittest.TestCase):
         self.assertEqual(post("delete-camera", cameraId="patio-2")[0], 200)
         restart()
         self.assertEqual([row["id"] for row in post("list", "viewer")[1]["channels"]], ["entrada"])
-        with patch.object(self.gateway, "verify_enrollment_video", return_value=True):
+        with patch.object(self.gateway, "verify_enrollment_video", return_value=VideoSample(192, 108, b"", 2)):
             status, added = post("add-camera", app="icsee", label="Pátio", cloudId="PAT123",
-                                 username="admin", password="", channelCount=2)
+                                 username="admin", password="")
         self.assertEqual(status, 200)
         new_id = added["cameraId"]
         self.assertNotEqual(new_id, "patio-1")
