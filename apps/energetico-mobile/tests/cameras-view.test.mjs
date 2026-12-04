@@ -57,7 +57,10 @@ test('o mais antes da grade cadastra pelo formulário da marca e atualiza a gale
       if (action === 'list') return Response.json({ channels: catalog, enrollmentApps: ['icsee', 'yoosee'] });
       assert.equal(action, 'add-camera');
       requests.push(camera);
-      catalog.push({ id: 'portao-1', label: camera.label, cameraApp: camera.app });
+      for (const index of [1, 2, 3]) {
+        catalog.push({ id: 'portao-' + index, label: camera.label + ' · Canal ' + index, cameraApp: camera.app,
+          cameraGroup: 'portao-1', cameraLabel: camera.label });
+      }
       return Response.json({ cameraId: 'portao-1' });
     },
   });
@@ -74,14 +77,17 @@ test('o mais antes da grade cadastra pelo formulário da marca e atualiza a gale
   assert.equal(field('username').value, '');
   assert.equal(field('username').placeholder, 'admin');
   assert.equal(field('password').type, 'password');
+  assert.equal(field('channelCount'), null);
   field('label').value = 'Portão';
   field('cloudId').value = '987654';
   editor.querySelector('form').requestSubmit();
   await flush();
   await flush();
-  assert.deepEqual(requests, [{ app: 'icsee', label: 'Portão', cloudId: '987654', username: 'admin', password: '', channelCount: 1 }]);
+  assert.deepEqual(requests, [{ app: 'icsee', label: 'Portão', cloudId: '987654', username: 'admin', password: '' }]);
   assert.equal(editor.isConnected, false);
   assert.ok(document.querySelector('[data-camera-open="portao-1"]'));
+  assert.ok(document.querySelector('[data-camera-open="portao-2"]'));
+  assert.ok(document.querySelector('[data-camera-open="portao-3"]'));
 });
 
 test('pede confirmação pelo número de série antes de substituir uma câmera', async t => {
@@ -169,7 +175,7 @@ test('seleciona câmeras Yoosee por data e repete somente os cadastros pendentes
   const app = editor.querySelector('[name="app"]');
   app.value = 'yoosee';
   app.dispatchEvent(new document.defaultView.Event('change'));
-  assert.equal(editor.querySelector('[name="channelCount"]').disabled, true);
+  assert.equal(editor.querySelector('[name="channelCount"]'), null);
   await flush();
   const choices = () => [...editor.querySelectorAll('[type="checkbox"]')];
   assert.deepEqual(choices().map(input => input.value), ['20', devices[0].deviceId, '30']);

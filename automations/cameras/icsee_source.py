@@ -166,6 +166,24 @@ def discover_device_status(cloud_id, status_client):
     return status.status
 
 
+def report_enrollment_channels(api, report):
+    """Read the native channel count from the authenticated device login."""
+    summarize = api._summarize_tcp_frame
+
+    def with_channel_count(frame, **kwargs):
+        summary = summarize(frame, **kwargs)
+        if frame.cmd == 0x03E9:
+            login = api._frame_json_payload(summary)
+            count = login.get("ChannelNum")
+            if isinstance(count, str) and len(count) <= 3 and count.isascii() and count.isdecimal():
+                count = int(count)
+            if login.get("Ret") in (100, "100") and type(count) is int and 1 <= count <= 256:
+                report(count)
+        return summary
+
+    api._summarize_tcp_frame = with_channel_count
+
+
 def read_motion_command(stream, ptz):
     """Read and dispatch one PTZ command from the settings pipe."""
     raw = stream.readline(16385)
@@ -198,6 +216,9 @@ def main():
         media.write(json.dumps({"status": status}).encode("utf-8"))
         media.close()
         return
+    if operation == "enroll":
+        report_enrollment_channels(legacy_api, lambda count: print(
+            f"ENERGETICO_ICSEE_CHANNEL_COUNT={count}", file=sys.stderr, flush=True))
 
     from xmplayer.config.loader import load_monitor_config
     from xmplayer.core import ptz as ptz_protocol, service
@@ -292,7 +313,8 @@ def main():
                                                            status_callback=status, stop_event=stop, attempts=1)
         else:
             def play(receive, stopped):
-                return service.run_monitor_live_stream(config, quality="sd", data_frame_callback=receive,
+                quality = "hd" if settings.get("quality") == "hd" else "sd"
+                return service.run_monitor_live_stream(config, quality=quality, data_frame_callback=receive,
                                                        status_callback=status, stop_event=stopped, attempts=1,
                                                        ptz_queue=ptz)
 

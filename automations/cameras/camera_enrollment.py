@@ -8,13 +8,14 @@ import socket
 import subprocess
 import tempfile
 import unicodedata
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 
 
 class VideoSample(NamedTuple):
     width: int
     height: int
     pixels: bytes
+    channel_count: Optional[int] = None
 
 
 def yoosee_device_id(value):
@@ -59,12 +60,10 @@ def enrollment_details(data):
         cloud_id = text("cloudId", 64)
         username = text("username", 64, trim=False)
         password = text("password", 128, trim=False)
-        count = data.get("channelCount")
-        if (not re.fullmatch(r"[a-zA-Z0-9-]{4,64}", cloud_id) or not username.strip()
-                or type(count) is not int or not 1 <= count <= 16):
+        if not re.fullmatch(r"[a-zA-Z0-9-]{4,64}", cloud_id) or not username.strip():
             raise ValueError("Invalid iCSee registration")
         return {"app": app, "label": label, "cloudId": cloud_id, "username": username,
-                "password": password, "channelCount": count}
+                "password": password}
     if app == "yoosee":
         device = text("deviceId", 20)
         if not re.fullmatch(r"[0-9]{1,20}", device) or not 0 < int(device) < 2**64:
@@ -86,13 +85,14 @@ def registered_channels(registration, template):
                 for index, lens in enumerate(layout)]
     settings = {key: camera[key] for key in ("cloudId", "username", "password")}
     settings["tlsPins"] = template["input"]["tlsPins"]
-    count = camera["channelCount"]
     if layout := registration.get("channelLayout"):
         return [{"id": lens["id"], "label": label if len(layout) == 1 else f"{label} · Canal {index + 1}",
                  "cameraApp": "icsee", "format": "auto", "command": command,
-                 "input": {**settings, "channel": lens["channel"]},
+                 "input": {**settings, "channel": lens["channel"],
+                           **({"quality": lens["quality"]} if "quality" in lens else {})},
                  "stackedLens": lens.get("stackedLens"), "supportsPtz": lens.get("supportsPtz", False)}
                 for index, lens in enumerate(layout)]
+    count = camera.get("channelCount", 1)
     return [
         {"id": camera_id if index == 0 else f"{camera_id}-{index + 1}",
          "label": label if count == 1 else f"{label} · Canal {index + 1}",
@@ -132,7 +132,7 @@ def stacked_channel_layout(entry, frame, *, second_id=None):
 
 
 def shows_stacked_views(frame):
-    width, height, pixels = frame
+    width, height, pixels = frame.width, frame.height, frame.pixels
     if min(width, height) < 48 or abs(width / height - 8 / 9) > 0.025:
         return False
     middle = height // 2
@@ -153,12 +153,19 @@ def shows_stacked_views(frame):
             and has_image(0, middle) and has_image(middle, height))
 
 
-def verify_video(entry, ffmpeg, *, timeout=75):
+def verify_video(entry, ffmpeg, *, timeout=75, discover_channels=False):
     """Decode a small grayscale sample of the first video frame, or return None."""
+    diagnostic = tempfile.TemporaryFile() if discover_channels else contextlib.nullcontext()
+    with diagnostic as metadata:
+        return _verify_video(entry, ffmpeg, timeout, metadata)
+
+
+def _verify_video(entry, ffmpeg, timeout, metadata):
+    settings = {**entry["input"], "operation": "enroll"} if metadata else entry["input"]
     with subprocess.Popen(entry["command"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, close_fds=True) as source:
+                          stderr=metadata if metadata else subprocess.DEVNULL, close_fds=True) as source:
         try:
-            source.stdin.write(json.dumps(entry["input"]).encode("utf-8") + b"\n")
+            source.stdin.write(json.dumps(settings).encode("utf-8") + b"\n")
             source.stdin.flush()
             input_format = [] if entry["format"] == "auto" else ["-f", entry["format"]]
             result = subprocess.run(
@@ -176,7 +183,17 @@ def verify_video(entry, ffmpeg, *, timeout=75):
                     width, height = (int(value) for value in match.groups())
                     pixels = result.stdout[match.end():]
                     if width > 0 and height > 0 and len(pixels) == width * height:
-                        return VideoSample(width, height, pixels)
+                        count = None
+                        if metadata:
+                            if source.poll() is None:
+                                source.kill()
+                                source.wait()
+                            metadata.seek(0)
+                            reported = re.findall(rb"^ENERGETICO_ICSEE_CHANNEL_COUNT=([1-9]\d{0,2})\r?$",
+                                                  metadata.read(65536), re.MULTILINE)
+                            if reported and int(reported[-1]) <= 256:
+                                count = int(reported[-1])
+                        return VideoSample(width, height, pixels, count)
         except (BrokenPipeError, subprocess.TimeoutExpired):
             return None
         finally:
