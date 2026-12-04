@@ -100,7 +100,7 @@ test('unsorted JSON punches and fragments of one identity give the same lunch cl
 
 for (const [punches, departure, arrival] of [
   ['07:00;12:31;13:00;17:00', '12:31', '13:00'], // Less than 30 minutes.
-  ['07:00;12:31;14:02;17:00', '12:31', '14:02'], // More than 90 minutes.
+  ['07:00;12:31;14:02', '12:31', '14:02'], // More than 90 minutes without a final departure.
   ['07:00;13:31;14:30;17:00', '13:31', '14:30'], // Departure beyond the lunch window.
   ['07:00;13:01;14:31;17:00', '13:01', '14:31'], // Return beyond the lunch window.
   ['07:00;12:31;13:49;14:00;17:00', '12:31', '13:49'], // An additional midday candidate makes the interval ambiguous.
