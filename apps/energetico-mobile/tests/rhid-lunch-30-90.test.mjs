@@ -38,7 +38,7 @@ for (const [start, end] of [['11:05', '11:35'], ['12:30', '13:00'], ['12:54', '1
   }
 }
 
-for (const punches of ['07:00;12:31;13:00;17:00', '07:00;12:31;14:02;17:00',
+for (const punches of ['07:00;12:31;13:00;17:00', '07:00;12:31;14:02',
   '07:00;12:31;13:10;13:49;17:00']) {
   test(`invalid interval or competing midday punch stays available for review: ${punches}`, () => {
     const table = buildRhidAttendanceTable([row(punches)]);
@@ -60,4 +60,51 @@ test('approved correction still overrides the inferred raw lunch on an unfinishe
   assert.deepEqual(table.rows[0].slice(1), ['06:39', '12:45', '13:36', '—', '06:06 (parcial)']);
   assert.equal(table.people[0].slots.exit1.rhid, '12:54');
   assert.equal(table.people[0].slots.exit1.source, 'corrected');
+});
+
+test('recognizes the lunch from 12:37 to 14:15 when a final departure follows', () => {
+  const date = '2026-11-18';
+  const source = { ...row('06:45;12:37;14:15;17:40'), DATA_REFERENCIA: date };
+  const table = buildRhidAttendanceTable([source]);
+  assert.deepEqual(table.rows[0].slice(1), ['06:45', '12:37', '14:15', '17:40', '09:17']);
+  assert.deepEqual(table.people[0].issues, []);
+  const actual = buildAttendanceRhidBadge({ name: source.NOME_COLABORADOR, date }, { date, rows: [source] });
+  assert.deepEqual(actual.punches, { entry1: '06:45', exit1: '12:37', entry2: '14:15', exit2: '17:40' });
+  assert.equal(actual.minutes, 557);
+});
+
+test('a long lunch with a final departure can be recognized while the morning entry is missing', () => {
+  const table = buildRhidAttendanceTable([row('12:37;14:15;17:40')]);
+  assert.deepEqual(table.rows[0].slice(1), ['—', '12:37', '14:15', '17:40', '03:25 (parcial)']);
+  assert.deepEqual(table.people[0].issues, []);
+});
+
+test('a single early-afternoon punch with a final departure does not create a lunch pair', () => {
+  const table = buildRhidAttendanceTable([row('06:45;12:37;17:40')]);
+  assert.deepEqual(table.rows[0].slice(1), ['06:45', '—', '12:37', '17:40', '05:03 (parcial)']);
+});
+
+test('a later punch before the final departure leaves a long lunch ambiguous', () => {
+  const table = buildRhidAttendanceTable([row('06:45;12:37;14:15;15:00;17:40')]);
+  assert.equal(table.people[0].slots.exit1.rhid, null);
+  assert.equal(table.people[0].slots.entry2.rhid, '12:37');
+  assert.ok(table.people[0].issues.includes('Batida fora das faixas: 14:15'));
+});
+
+test('a long lunch stays unresolved when an approved adjustment conflicts with its order', () => {
+  const source = { ...row('06:45;12:37;14:15;17:40'),
+    ADMIN_AJUSTES: { exit2: { time: '13:30', reason: 'Conferido' } } };
+  const table = buildRhidAttendanceTable([source]);
+  assert.deepEqual(table.rows[0].slice(1), ['06:45', '—', '12:37', '13:30', '00:53 (parcial)']);
+  assert.deepEqual(table.people[0].issues, ['Batida fora das faixas: 14:15']);
+  assert.equal(table.people[0].slots.exit2.rhid, '17:40');
+});
+
+test('a compatible lunch adjustment remains effective after recognizing a long raw lunch', () => {
+  const source = { ...row('06:45;12:37;14:15;17:40'),
+    ADMIN_AJUSTES: { exit1: { time: '12:30', reason: 'Conferido' } } };
+  const table = buildRhidAttendanceTable([source]);
+  assert.deepEqual(table.rows[0].slice(1), ['06:45', '12:30', '14:15', '17:40', '09:10']);
+  assert.equal(table.people[0].slots.exit1.rhid, '12:37');
+  assert.deepEqual(table.people[0].issues, []);
 });

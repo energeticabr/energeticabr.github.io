@@ -126,9 +126,9 @@ export function classifyRhidPunch(value) {
   return RHID_SLOTS.find(([, , start, end]) => minutes >= start && minutes <= end)?.[0] || null;
 }
 
-// Infer a shifted lunch from a unique 30–90 minute raw pair, even while
-// the day is incomplete. Never replace an already complete lunch.
-function assignShiftedRhidLunch(candidates, outside) {
+// A unique midday pair can stand on its own for 30–90 minutes.
+// A longer break needs a separate, unambiguous final departure.
+function assignShiftedRhidLunch(candidates, outside, person) {
   const recognized = new Set();
   if (candidates.exit1.length && candidates.entry2.length) return recognized;
   const midday = [...candidates.exit1, ...candidates.entry2,
@@ -136,7 +136,19 @@ function assignShiftedRhidLunch(candidates, outside) {
   if (midday.length !== 2) return recognized;
   const [departure, arrival] = midday;
   const interval = punchMinutes(arrival) - punchMinutes(departure);
-  if (departure > '13:30' || interval < 30 || interval > RHID_LUNCH_MAX_MINUTES) return recognized;
+  if (departure > '13:30' || interval < 30) return recognized;
+  if (interval > RHID_LUNCH_MAX_MINUTES) {
+    // With a regular lunch departure, the outside-range fallback already
+    // assigns the late return and retains its warning.
+    if (candidates.exit1.length) return recognized;
+    const hasFinalDeparture = candidates.exit2.length === 1 && person.punches.at(-2) === arrival
+      && !person.duplicates.length && !person.malformed.length;
+    if (!hasFinalDeparture) return recognized;
+
+    const proposed = [candidates.entry1.at(-1) || "", departure, arrival, candidates.exit2[0]];
+    const effective = RHID_SLOTS.map(([slot], index) => person.adjustments[slot]?.time || proposed[index]);
+    if (effective.some((time, index) => index > 0 && time <= effective[index - 1])) return recognized;
+  }
   candidates.exit1 = [departure];
   candidates.entry2 = [arrival];
   recognized.add(departure); recognized.add(arrival);
@@ -361,7 +373,7 @@ export function buildRhidAttendanceTable(rows = [], { includeNonRegular = false 
       if (slot) candidates[slot].push(time);
       else outside.push(time);
     }
-    const shiftedLunch = assignShiftedRhidLunch(candidates, outside);
+    const shiftedLunch = assignShiftedRhidLunch(candidates, outside, person);
     const unclassifiedOutside = outside.filter(time => !shiftedLunch.has(time));
     const earlyReturn = assignEarlyRhidReturn(candidates, person);
     const outsideSlots = assignOutsideRhidPunches(candidates, unclassifiedOutside, person.adjustments);
