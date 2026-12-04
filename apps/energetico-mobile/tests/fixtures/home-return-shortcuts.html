@@ -39,7 +39,7 @@ const baseTaxReport=createTaxGuidesReportView({document,data:{async loadSnapshot
     {id:'7',hasAttachments:false,fields:{TIPO:'INSS',STATUS:'PENDENTE',FILIAL:'004 - EDIFÍCIO XAVANTE',COMPETENCIA:'2026-10-20',VENCIMENTO:'2026-11-20',VALOR:null}},
     {id:'8',hasAttachments:false,fields:{TIPO:'FGTS',STATUS:'PENDENTE',FILIAL:'004 - EDIFÍCIO XAVANTE',COMPETENCIA:'2026-10-20',VENCIMENTO:'2026-11-20',VALOR:1407.4}},
   ];
-  view.render({ ...state, taxGuidesMenuAlert: rows.some(row => row.fields.STATUS === 'PENDENTE') });
+  view.render({ ...state, contractorMenuAlert: true, taxGuidesMenuAlert: rows.some(row => row.fields.STATUS === 'PENDENTE') });
   return { rows };
 }}});
 const taxReport=decorateReportPrint(baseTaxReport,{action:'open-tax-guides-report'});
@@ -69,6 +69,7 @@ if (new URLSearchParams(location.search).has('probe')) {
   taxMascotAlert={
     label:updatedTaxTrigger.getAttribute('aria-label'),
     background:getComputedStyle(updatedTaxTrigger).backgroundColor,
+    contractorBackground:getComputedStyle(root.querySelector('[data-action="open-contractor-control-report"]')).backgroundColor,
     labelBackground:getComputedStyle(updatedTaxTrigger.lastElementChild).backgroundColor,
     filter:getComputedStyle(updatedTaxTrigger.querySelector('img')).filter,
     image:updatedTaxTrigger.querySelector('img').src,
