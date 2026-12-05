@@ -368,7 +368,7 @@ test('expande contrato e pedido, exige detalhamento e atualiza o destaque do con
   const calls=[];
   let description='';
   const loadOverview=async()=>({
-    ...snapshot(),
+    ...snapshot(),rows:[row(1)],
     measurementsByContract:{'1':{pendingCount:description?0:1, totalMeasurements:100, unresolvedLaunchIds:[],
       orders:[{id:'627',date:'2026-10-02',description,total:100,status:'PENDENTE AUDITORIA',
         launches:[details('1').launches[0]]}]},
@@ -386,6 +386,7 @@ test('expande contrato e pedido, exige detalhamento e atualiza o destaque do con
   contract().querySelector('button').click();
   const order=()=>root.querySelector('[data-order-id="627"]');
   assert.equal(order().open,false);
+  assert.equal(contract().nextElementSibling.querySelector('[data-order-id="627"]'),order());
   order().open=true;
   assert.match(order().querySelector('.ccr-launches').textContent,/71/);
   const form=order().querySelector('form');
@@ -410,4 +411,49 @@ test('expande contrato e pedido, exige detalhamento e atualiza o destaque do con
   restore();
   contract().querySelector('button').click();
   assert.equal(root.querySelector('[data-order-id="627"]'),null);
+});
+
+test('consulta os pedidos ao expandir um contrato cujo resumo ainda não foi carregado',async t=>{
+  const calls=[];
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{}}),
+    loadDetails:async(id,options)=>{
+      calls.push([id,options.measurementOrders]);
+      if (calls.length===1) throw new Error('rede indisponível');
+      return {pendingCount:1, totalMeasurements:100, unresolvedLaunchIds:[],
+        orders:[{id:'625',description:'',date:'2026-10-02',status:'PENDENTE AUDITORIA',total:100,launches:[]}]};
+    },
+  });
+  await view.open();
+  assert.deepEqual(calls,[]);
+  root.querySelector('[data-action=select-contractor]').click();
+  await tick();
+  assert.match(root.querySelector('.ccr-contract-disclosure').textContent,/Não foi possível carregar os pedidos/);
+  root.querySelector('.ccr-contract-disclosure .ccr-detail-retry').click();
+  await tick();
+  assert.deepEqual(calls,[['1',true],['1',true]]);
+  assert.ok(root.querySelector('.ccr-contract-disclosure [data-order-id="625"]'));
+  assert.equal(rows(root)[0].dataset.measurementPending,'true');
+});
+
+test('sinaliza medições pendentes dos contratos visíveis ao consultar também os inativos',async t=>{
+  const batches=[];
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1),row(2,{status:'INATIVO'})],
+      measurementsByContract:{'1':{pendingCount:0,totalMeasurements:0,unresolvedLaunchIds:[],orders:[]}}}),
+    loadMeasurementSummaries:async({contractIds})=>{
+      batches.push(contractIds);
+      return {'2':{pendingCount:1,totalMeasurements:72,unresolvedLaunchIds:[],orders:[]}};
+    },
+  });
+  await view.open();
+  assert.deepEqual(batches,[]);
+  change(root,'status','');
+  await tick();
+  assert.deepEqual(batches,[['2']]);
+  assert.equal(root.querySelector('[data-row-id="2"]').dataset.measurementPending,'true');
+  assert.match(cell(root,'2','totalMeasurements').textContent,/72,00/);
+  const restore=await view.preparePrint();
+  assert.equal(root.querySelector('[data-row-id="2"]').dataset.measurementPending,'true');
+  restore();
 });

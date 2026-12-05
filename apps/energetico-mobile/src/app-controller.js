@@ -9963,6 +9963,7 @@ export function createAppController({
       if (method === 'loadOverview') {
         session.queries.get('loadDetails')?.abort();
         session.queries.get('loadPendingPayments')?.abort();
+        session.queries.get('loadMeasurementSummaries')?.abort();
       }
       const controller = new AbortController(), signal = controller.signal;
       session.queries.set(method, controller);
@@ -10032,6 +10033,7 @@ export function createAppController({
       loadPendingPayments: options => query('loadPendingPayments', null, options),
       discardPayment: (id, paymentId, options) => query('discardPayment', id, options, [paymentId]),
       createPaymentLines: (id, paymentId, lines, options) => query('createPaymentLines', id, options, [paymentId, lines]),
+      loadMeasurementSummaries: options => query('loadMeasurementSummaries', null, options),
       saveOrderMeasurement: (id, orderId, description, options) => query('saveOrderMeasurement', id, options, [orderId, description]),
       linkOrder: (id, orderId, options) => query('linkOrder', id, options, [orderId]),
     };

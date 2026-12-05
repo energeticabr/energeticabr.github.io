@@ -11,8 +11,8 @@ const comparable = value => clean(value).normalize('NFC').toLocaleUpperCase('pt-
 const numericId = value => idPattern.test(clean(value)) ? clean(value) : '';
 const newestFirst = (left,right) => Number(right.id)-Number(left.id);
 
-function queryFor(fields, filter) {
-  const query = new URLSearchParams({$select:'id', $expand:`fields($select=${fields.join(',')})`, $top:'100'});
+function queryFor(filter) {
+  const query = new URLSearchParams({$expand:'fields', $top:'100'});
   if (filter) query.set('$filter', filter);
   return query.toString();
 }
@@ -39,53 +39,65 @@ function validColumn(column) {
 }
 
 export function createContractorOrderMeasurements({ repository, graph, resolve, allItems }) {
-  async function readItems(list, fields, signal, filter) {
-    try {
-      return await allItems(list,queryFor(fields,filter),signal);
-    } catch (error) {
-      if (signal?.aborted || Number(error?.status ?? error?.statusCode) !== 400) throw error;
-      // Some list schemas reject a field projection or a filter against a non-indexed column.
-      return allItems(list,new URLSearchParams({$expand:'fields',$top:'100'}).toString(),signal);
-    }
-  }
-
-  async function readLaunches(signal, orderId) {
-    const list = await resolve('launches', signal);
-    const columns = await repository.getColumns(SITE, list, {signal});
+  async function launchSource(signal) {
+    const list = await resolve('launches',signal);
+    const columns = await repository.getColumns(SITE,list,{signal});
     const contract = launchColumns(columns,'CONTRATO');
     const group = launchColumns(columns,'AGRUPAR');
-    const fields = orderId ? [contract.name,group.name] : [...new Set([
-      contract.name, group.name,
-      ...columns.filter(column => /^(field_(2|5|8|9|10|19)|DATA|FORNECEDOR|QUANTIDADE|VALORUNITARIO|FRETE|CONCLUIDO)$/i.test(column.name))
-        .map(column => column.name),
-    ])];
-    const filter = orderId && `fields/${group.name} eq ${group.number ? orderId : `'${orderId}'`}`;
-    const items = await readItems(list,fields,signal,filter);
-    return items.map(item => ({
-      ...(orderId ? {id:String(item.id)} : normalizeLaunchRow(item,columns)),
-      contract: numericId(item.fields[contract.name]),
-      orderId: numericId(item.fields[group.name]),
-    })).filter(row => !orderId || row.orderId === orderId);
+    return async (kind,id) => {
+      const column = kind === 'contract' ? contract : group;
+      if (!idPattern.test(id)) throw new Error('O vínculo informado é inválido.');
+      const filter = `fields/${column.name} eq ${column.number ? id : `'${id}'`}`;
+      const items = await allItems(list,queryFor(filter),signal);
+      return items.filter(item=>numericId(item.fields[column.name])===id).map(item=>({
+        ...normalizeLaunchRow(item,columns),
+        contract:numericId(item.fields[contract.name]),
+        orderId:numericId(item.fields[group.name]),
+      }));
+    };
   }
 
   async function readOrders(signal) {
     const list = await resolve('orders',signal);
-    const columns = await repository.getColumns(SITE,list,{signal});
-    const fields = ['FORNECEDOR','FILIAL','VALORTOTAL','DATAPEDIDO','STATUS'];
-    for (const name of [CONTRACT,DESCRIPTION]) {
-      if (columns.some(column=>column.name===name)) fields.push(name);
-    }
-    return readItems(list,fields,signal);
+    return allItems(list,queryFor(),signal);
+  }
+
+  async function readLinked(ids,read) {
+    const rows = [];
+    const pending = ids.values();
+    let failed = false;
+    await Promise.all(Array.from({length:Math.min(3,ids.size)},async () => {
+      try {
+        while (!failed) {
+          const next = pending.next();
+          if (next.done) return;
+          rows.push(...await read(next.value));
+        }
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }));
+    return rows;
   }
 
   async function loadOrderMeasurements(contracts, {signal} = {}) {
     const result = Object.fromEntries(contracts.map(({id}) => [id,{orders:[],unresolvedLaunchIds:[]}]));
     if (!contracts.length) return result;
-    const [orders, launches] = await Promise.all([readOrders(signal),readLaunches(signal)]);
+    const source = launchSource(signal);
+    const contractIds = new Set(contracts.map(row=>row.id));
+    const [orders, contractLaunches] = await Promise.all([
+      readOrders(signal),source.then(read=>readLinked(contractIds,id=>read('contract',id))),
+    ]);
     const byOrder = new Map(orders.map(order => [String(order.id),{order, launches:[]}]));
-    for (const row of launches) {
-      if (byOrder.has(row.orderId)) byOrder.get(row.orderId).launches.push(row);
+    const orderIds = new Set(orders.filter(order=>contractIds.has(numericId(order.fields[CONTRACT]))).map(order=>String(order.id)));
+    for (const row of contractLaunches) {
+      if (byOrder.has(row.orderId)) orderIds.add(row.orderId);
       else result[row.contract]?.unresolvedLaunchIds.push(row.id);
+    }
+    const read = await source;
+    for (const row of await readLinked(orderIds,id=>read('order',id))) {
+      byOrder.get(row.orderId).launches.push(row);
     }
     for (const {order,launches} of byOrder.values()) {
       const association = orderAssociation(order,launches);
@@ -143,7 +155,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     const [order,contract,launches] = await Promise.all([
       repository.getItem(SITE,list,orderId,'$expand=fields',{signal}),
       repository.getItem(SITE,contracts,contractId,'$expand=fields',{signal}),
-      readLaunches(signal,orderId),
+      launchSource(signal).then(read=>read('order',orderId)),
     ]);
     if (!order?.fields || !contract?.fields) throw new Error('Pedido ou contrato não encontrado.');
     const association = orderAssociation(order,launches);

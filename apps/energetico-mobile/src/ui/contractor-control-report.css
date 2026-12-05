@@ -102,3 +102,15 @@
 .ccr-measurement-form label { display:grid; gap:4px; margin-bottom:6px; font-weight:600; }
 .ccr-measurement-form :is(textarea,input) { box-sizing:border-box; width:100%; padding:7px; border:1px solid #94a3b8; border-radius:4px; font:inherit; }
 .ccr-measurement-link input { max-width:16em; }
+
+.ccr-contract-chevron { display:inline-block; margin-inline-end:.2em; font-size:.9em; }
+.ccr-select-row[aria-expanded=true] .ccr-contract-chevron { transform:rotate(90deg); }
+.ccr-main-table .ccr-select-row[aria-expanded] { white-space:nowrap; }
+.ccr-main-table .ccr-contract-disclosure > td { text-align:start; padding:0 8px 8px; background:#f8fafc; }
+.ccr-contract-disclosure .ccr-detail { margin:0; }
+.ccr-contract-disclosure .ccr-detail {
+  position:sticky;
+  left:8px;
+  max-width:max(14rem,calc(var(--report-width,100vw) - 130px));
+  font-weight:400;
+}

@@ -20,7 +20,11 @@ function makeSource({orders, launches, rejectProjection = false}) {
     resolve:async kind => kind,
     allItems:async (list,query) => {
       if (rejectProjection && new URLSearchParams(query).has('$select')) throw Object.assign(new Error('Graph rejected projection'),{status:400});
-      return list === 'orders' ? orders : launches;
+      if (list === 'orders') return orders;
+      const filter = new URLSearchParams(query).get('$filter');
+      assert.ok(filter, 'launches must use a scoped query even when projection is rejected');
+      const [, field, id] = /^fields\/(CONTRATO|AGRUPAR) eq '(\d+)'$/.exec(filter);
+      return launches.filter(item=>item.fields[field]===id);
     },
     repository:{
       async getColumns(_site,list) { return schema[list]; },
