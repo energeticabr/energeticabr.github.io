@@ -252,7 +252,8 @@ def main():
     control_input = open(sys.stdin.fileno(), "rb", buffering=0, closefd=False)
     settings = json.loads(control_input.readline(16384))
     operation = settings.get("operation", "live")
-    install_transport(legacy_api, settings["tlsPins"], live=operation == "live")
+    recover_startup = operation == "live" and not settings.get("statusProbe")
+    install_transport(legacy_api, settings["tlsPins"], live=recover_startup)
     if operation == "status":
         from xmplayer.core.cloud_id import CloudIdClient
         status = discover_device_status(settings["cloudId"], CloudIdClient())
@@ -361,7 +362,7 @@ def main():
                                                        status_callback=status, stop_event=stopped, attempts=1,
                                                        ptz_queue=ptz)
 
-            first_attempt_timeout = LIVE_FIRST_VIDEO_SECONDS if operation == "live" else None
+            first_attempt_timeout = LIVE_FIRST_VIDEO_SECONDS if recover_startup else None
 
             def attempt_live():
                 nonlocal first_attempt_timeout
@@ -385,7 +386,7 @@ def main():
             result = run_live_source(attempt_live, stop,
                                      can_reconnect=lambda: sent_video,
                                      capture_error=service.MonitorCaptureError,
-                                     startup_failed=startup_failed if operation == "live" else None)
+                                     startup_failed=startup_failed if recover_startup else None)
         if result is not None and os.environ.get("ENERGETICO_CAMERA_DIAGNOSTIC") == "1":
             print("Source stage:", service._detect_failure_stage(result.result).get("stage"),
                   file=sys.stderr, flush=True)

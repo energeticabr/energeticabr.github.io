@@ -1552,7 +1552,8 @@ class CameraGatewayTest(unittest.TestCase):
     def test_camera_status_probe_copies_video_without_transcoding(self):
         import gateway
         config = {"origins": [], "viewers": ["owner"], "ffmpeg": "/unused", "channels": [
-            {"id": "ch-1", "label": "Camera", "format": "hevc", "command": ["/unused"]}]}
+            {"id": "ch-1", "label": "Camera", "format": "hevc", "command": ["/unused"],
+             "input": {"channel": 2}}]}
         instance = Gateway(config)
         entry = instance.entries["ch-1"]
         with patch.object(gateway, "Stream") as stream_type:
@@ -1560,9 +1561,12 @@ class CameraGatewayTest(unittest.TestCase):
             stream.alive.return_value = True
             stream.ready_to_play.return_value = True
             self.assertEqual(instance.probe_icsee_channel(entry), "online")
-            stream_type.assert_called_once_with(entry, "/unused", gateway.STATUS_PROBE_VIEWER,
-                                                preview=True, direct=True)
+            stream_type.assert_called_once_with(
+                {**entry, "input": {"channel": 2, "statusProbe": True}},
+                "/unused", gateway.STATUS_PROBE_VIEWER, preview=True, direct=True,
+            )
             stream.close.assert_called_once_with()
+        self.assertEqual(entry["input"], {"channel": 2})
         self.assertEqual(instance.streams, {})
 
     def test_recording_query_does_not_overload_several_live_streams(self):
