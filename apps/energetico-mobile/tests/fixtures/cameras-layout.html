@@ -80,6 +80,7 @@ createCamerasView(document).open({
     label: groupedChannels.includes(index) ? 'Obra Xavante • canal ' + (groupedChannels.indexOf(index) + 1)
       : listMode && index === 8 ? 'Pátio ' + 'NomeLongoSemEspaços'.repeat(5) : 'Obra ' + (index + 1),
     status: index === 0 || (listMode && index === 9) ? 'offline' : index === 1 ? secondCameraStatus : 'online',
+    addedAt: listMode && index === 9 ? '2026-12-03' : null,
     lastOnlineAt: index === 0 ? '2026-11-24T12:00:00Z' : null,
     supportsPtz: index === 0,
     cameraApp: groupedChannels.includes(index) ? 'icsee' : index % 2 ? 'yoosee' : 'v380',
@@ -99,7 +100,7 @@ createCamerasView(document).open({
 });
 await new Promise(resolve => setTimeout(resolve, 100));
 if (location.search.includes('single')) {
-  document.querySelector('[data-camera-open]').click();
+  document.querySelector('[data-camera-open="camera-1"]').click();
   document.querySelector('[data-camera-recordings]').click();
 } else if (location.search.includes('visuals')) {
   document.querySelector('[data-camera-tab="visuals"]').click();

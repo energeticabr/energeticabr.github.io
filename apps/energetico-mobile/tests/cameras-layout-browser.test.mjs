@@ -103,7 +103,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.ok(yoosee.editor.left >= 0 && yoosee.editor.right <= width && yoosee.editor.bottom <= height);
       assert.ok(yoosee.button.top >= yoosee.choices.bottom && yoosee.button.bottom <= yoosee.editor.bottom,
         JSON.stringify({ width, height, yoosee }));
-      assert.equal(layout.cards.length,9);
+      assert.equal(layout.cards.length, 10);
+      assert.equal(layout.listCameraHeadings.at(-1).cameraId, 'camera-group-camera-10');
       assert.ok(layout.cards.every(card => card.left >= 0 && card.right <= width));
       const inactive = layout.inactiveLayout;
       assert.deepEqual(inactive.cards, ['camera-10']);
@@ -162,7 +163,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.ok(lastOnline.left >= preview.left && lastOnline.right <= preview.right
         && lastOnline.top >= preview.top && lastOnline.bottom <= preview.bottom,
       `Last-online text is outside its preview at ${width}x${height}: ${JSON.stringify(layout.noSignalStatus)}`);
-      assert.equal(layout.listHeadings.length, 9);
+      assert.equal(layout.listHeadings.length, 10);
       assert.equal(layout.selectionHeadings.length, 10);
       assert.ok(layout.listHeadings.every(({ checkbox }) => !checkbox));
       assert.ok(layout.selectionHeadings.every(({ checkbox }) => checkbox));
@@ -175,7 +176,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         }
       }
       for (const headings of [layout.listCameraHeadings, layout.selectionCameraHeadings]) {
-        assert.equal(headings.length, headings === layout.listCameraHeadings ? 7 : 8);
+        assert.equal(headings.length, 8);
         assert.equal(new Set(headings.map(camera => camera.groupColor)).size, headings.length);
         for (const { heading, title, badge, app, badgeColor, pencil, pencilCount, cameraId } of headings) {
           assert.equal(pencilCount, 1);
