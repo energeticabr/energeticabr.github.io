@@ -12,7 +12,7 @@ const twelveGridMode = location.search === '?twelve-grid';
 const stackedGridMode = location.search === '?stacked-grid';
 const playerMode = location.search === '?player';
 const wallMode = playerMode || liveGridMode || fullGridMode || twelveGridMode || stackedGridMode;
-let secondCameraStatus = 'online';
+let secondCameraStatus = listMode ? 'unknown' : 'online';
 let refreshCameraStatus;
 let rejectSecondCamera;
 if (playerMode) {
@@ -178,11 +178,13 @@ if (failFirstTagLoad) {
 const listHeadings = listMode ? cardHeadings() : [];
 const listCameraHeadings = listMode ? cameraHeadings() : [];
 const summary = dialog.querySelector('[data-camera-summary]');
+const unconfirmed = summary?.querySelector('[data-camera-summary-unconfirmed]');
 const summaryLayout = listMode && summary ? {
   clusters: [...summary.children].map(cluster => ({
     bounds: rect(cluster), fits: cluster.scrollWidth <= cluster.clientWidth,
   })),
   colors: [...summary.querySelectorAll('[data-camera-summary-count]')].map(node => getComputedStyle(node).color),
+  unconfirmed: unconfirmed && { bounds: rect(unconfirmed), text: unconfirmed.textContent.trim() },
   filterBottom: rect(appFilter).bottom,
   firstCardTop: rect(dialog.querySelector('.camera-group')).top,
 } : null;
