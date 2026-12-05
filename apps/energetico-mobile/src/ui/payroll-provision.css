@@ -1,0 +1,30 @@
+.payroll-provision-period {
+  margin-top: .65rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+
+.payroll-provision-supplier summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 44px;
+}
+
+.payroll-provision-supplier summary small {
+  grid-column: 1;
+  color: #365b68;
+}
+
+.payroll-provision-supplier summary::after {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+.payroll-provision-rubrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 1rem;
+}
+
+.payroll-provision-page .payroll-breakdown-footer button {
+  max-width: 100%;
+}

@@ -89,3 +89,14 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(result["status"], "checked")
         self.assertFalse(self.log.exists())
         self.assertFalse(self.module.TARGETS["tax-live"].exists())
+
+    def test_helper_only_package_preserves_both_current_workflows(self):
+        manifest = json.loads(self.manifest.read_text())
+        self.manifest.write_text(json.dumps({key: manifest[key] for key in ("tax-live", "tax-mirror")}))
+        self.module.health = lambda runner: {"bridge": "ok", "worker": "ok"}
+        result = self.module.deploy(self.stage, sha(self.manifest), False)
+        self.assertEqual(result["status"], "deployed")
+        self.assertEqual(set(result["after"]), {"tax-live", "tax-mirror"})
+        for key in ("live", "mirror"):
+            self.assertEqual(self.module.TARGETS[key].read_text(), "old = True\n")
+            self.assertEqual(self.module.TARGETS["tax-" + key].read_text(), "helper = True\n")

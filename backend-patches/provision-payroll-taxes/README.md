@@ -1,4 +1,6 @@
-# Baixa automática de FGTS e INSS na folha individual
+# Baixa automática de provisões vinculadas à folha
+
+Em **Criar provisão folha**, cada valor preenchido gera uma provisão filha com a rubrica em `TIPOPGTO` e o ID da folha cadastrada para o fornecedor na competência escolhida. O serviço identifica essas provisões pelo título técnico com a competência original. Após confirmar a baixa, registra o pagamento na folha indicada com a rubrica gravada na provisão e a data efetiva do pagamento.
 
 A baixa confirmada dos encargos individuais completa automaticamente a linha FOLHAPGTO da provisão. A folha deve ser única para o funcionário e a competência anterior ao vencimento previsto: fevereiro corresponde a janeiro; janeiro corresponde a dezembro do ano anterior. A competência original é preservada quando o pagamento ocorre em atraso.
 
@@ -6,7 +8,7 @@ O serviço confere o funcionário, a rubrica, a folha e o vínculo reverso do la
 
 As atualizações usam ETag e leitura de confirmação. Falhas mantêm a recuperação da baixa já confirmada, sem repetir lançamentos financeiros. Conversas anteriores à publicação recebem uma conferência específica dos encargos, independente da marca antiga de consulta da folha. Provisões comuns continuam no fluxo opcional existente.
 
-O módulo e os dois diffs alteram o serviço compartilhado e seu espelho de build. Android, iOS e Windows usam a mesma regra sem novos binários. Não há alteração de cálculo de encargos nem reparo retroativo de pagamentos nesta publicação.
+O serviço compartilhado e o espelho de build já chamam o módulo de baixa. O manifesto atual instala somente esse módulo, com versões independentes para cada destino.
 
 ## Testes
 
@@ -17,4 +19,4 @@ python -m unittest discover -s backend-patches/provision-payroll-taxes/tests -v
 python -m unittest discover -s backend-patches/provision-existing-payroll/tests -v
 ```
 
-Os candidatos integrais permanecem privados. O manifesto fixa os hashes independentes de cada origem, candidato e diff. O instalador verifica os hashes, compila o código, usa o lock compartilhado, salva backups e reinicia os serviços com checagens de saúde e rollback. Execute primeiro `deploy.py --check STAGE MANIFEST_SHA256` e depois `--deploy` com o mesmo pacote validado.
+Coloque o manifesto e o módulo no diretório de preparação. Se o servidor não tiver o instalador compartilhado no caminho original, inclua uma cópia em LF de `../launch-payroll-per-payment/deploy.py` com o nome `shared-deploy.py`. O instalador confere os hashes, compila o módulo, usa o lock compartilhado, salva backups e reinicia os serviços com checagens de saúde e rollback. Execute primeiro `deploy.py --check STAGE MANIFEST_SHA256` e depois `--deploy` com o mesmo pacote.

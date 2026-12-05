@@ -11,7 +11,7 @@ import { loadDdaPaymentLaunchFiles, waitForDdaPaymentLaunch, reconcileDdaLaunchA
 import { createDdaSyncSession } from './ui/dda-sync-session.js';
 import { createSicoobSyncSession } from './ui/sicoob-sync-session.js';
 import { createFinancialSyncCoordinator } from './chat/financial-sync-coordinator.js';
-import { PAYROLL_LAUNCH_REPLY_ID, isSupplierPayrollMenu } from "./chat/supplier-payroll.js";
+import { PAYROLL_LAUNCH_REPLY_ID, PAYROLL_PROVISION_REPLY_ID, isSupplierPayrollMenu } from "./chat/supplier-payroll.js";
 import { MEAL_VOUCHER_REPLY_ID, TRANSPORT_VOUCHER_REPLY_ID, VOUCHER_TYPES } from './chat/meal-voucher.js';
 import { createMealVoucherTray } from './chat/meal-voucher-tray.js';
 import { canDeleteRhidAdjustment } from './chat/rhid-adjustment-ownership.js';
@@ -365,6 +365,10 @@ async function defaultSupplierPayrollFactory(options) {
 async function defaultSupplierPayrollDataFactory(options) {
   const { createSupplierPayrollData } = await import("./chat/supplier-payroll-data.js");
   return createSupplierPayrollData(options);
+}
+async function defaultPayrollProvisionFactory(options) {
+  const { createPayrollProvisionView } = await import('./ui/payroll-provision-view.js');
+  return createPayrollProvisionView(options);
 }
 
 async function defaultMealVoucherFactory(options) {
@@ -1117,6 +1121,7 @@ export function createAppController({
   payrollSheetCreateFactory = defaultPayrollSheetCreateFactory,
   supplierPayrollFactory = defaultSupplierPayrollFactory,
   supplierPayrollDataFactory = defaultSupplierPayrollDataFactory,
+  payrollProvisionFactory = defaultPayrollProvisionFactory,
   mealVoucherFactory = defaultMealVoucherFactory,
   mealVoucherDataFactory = defaultMealVoucherDataFactory,
   payrollBreakdownFactory = defaultPayrollBreakdownFactory,
@@ -1246,6 +1251,8 @@ export function createAppController({
   const registrationGalleryOpenOptions = new WeakMap();
   let supplierPayroll = null;
   let supplierPayrollOpening = null;
+  let payrollProvision = null;
+  let payrollProvisionOpening = null;
   const voucherPanels = new Map();
   let mealVoucherOpening = null;
   let payrollBreakdown = null;
@@ -7239,6 +7246,55 @@ export function createAppController({
     supplierPayroll?.destroy?.();
     supplierPayroll = null;
     supplierPayrollOpening = null;
+    payrollProvision?.destroy?.();
+    payrollProvision = null;
+    payrollProvisionOpening = null;
+  }
+
+  async function openPayrollProvision() {
+    if (!account || stopped || flowBusy()) return false;
+    const { messages, activeFlow } = store.getState();
+    if (!isSupplierPayrollMenu(latestAssistantPoll(messages), activeFlow)) return false;
+    if (payrollProvisionOpening) return payrollProvisionOpening;
+    const owner = account, revision = sessionRevision;
+    const current = () => !stopped && account === owner && sessionRevision === revision;
+    const assertSession = () => {
+      if (!current()) throw new Error('A sessão de provisão da folha foi encerrada.');
+    };
+    const opening = (async () => {
+      try {
+        if (!payrollProvision) {
+          const prepareToken = ordersGalleryTokenProvider(assertSession, PAYROLL_PROVISION_REPLY_ID);
+          let preparing = true;
+          const tokenProvider = async (scopes, options) => {
+            assertSession();
+            const token = await (preparing ? prepareToken(scopes, options) : auth.getToken(scopes, options));
+            assertSession();
+            return token;
+          };
+          const data = await supplierPayrollDataFactory({ tokenProvider, assertSession });
+          assertSession();
+          await data.prepare?.({ provisions: true });
+          assertSession();
+          preparing = false;
+          const panel = await payrollProvisionFactory({
+            data, assertSession, sessionKey: owner.homeAccountId,
+            onHome: () => { assertSession(); return returnToMainMenu(); },
+          });
+          if (!current()) { panel.destroy?.(); return false; }
+          payrollProvision = panel;
+        }
+        await payrollProvision.open();
+        assertSession();
+        return true;
+      } catch (error) {
+        if (current()) setSessionError(error, 'Não foi possível abrir a provisão da folha.');
+        return false;
+      }
+    })();
+    payrollProvisionOpening = opening;
+    try { return await opening; }
+    finally { if (payrollProvisionOpening === opening) payrollProvisionOpening = null; }
   }
 
   function disposeMealVoucher() {
@@ -13058,6 +13114,7 @@ export function createAppController({
       if (command.replyId === PAYROLL_LAUNCH_REPLY_ID) return openSupplierPayroll();
       if (command.replyId === MEAL_VOUCHER_REPLY_ID) return openMealVoucher();
       if (command.replyId === TRANSPORT_VOUCHER_REPLY_ID) return openMealVoucher('transport');
+      if (command.replyId === PAYROLL_PROVISION_REPLY_ID) return openPayrollProvision();
       if (command.replyId === PAYROLL_BREAKDOWN_REPLY_ID) return openPayrollBreakdown();
       if (/^pending_document_delete:\d+$/i.test(String(command.replyId || ""))) return false;
       if (command.replyId === NAVIGATION_BACK_ID) {
@@ -13657,6 +13714,7 @@ export function createAppController({
     if (pendingAction === PAYROLL_LAUNCH_REPLY_ID) await openSupplierPayroll();
     else if (pendingAction === MEAL_VOUCHER_REPLY_ID) await openMealVoucher();
     else if (pendingAction === TRANSPORT_VOUCHER_REPLY_ID) await openMealVoucher('transport');
+    else if (pendingAction === PAYROLL_PROVISION_REPLY_ID) await openPayrollProvision();
     else if (pendingAction === PAYROLL_BREAKDOWN_REPLY_ID) await openPayrollBreakdown();
     else if (pendingAction === LAUNCH_GALLERY_ID) await openLaunchGallery();
     else if (pendingAction === ORDERS_GALLERY_ID) await openOrdersGallery();

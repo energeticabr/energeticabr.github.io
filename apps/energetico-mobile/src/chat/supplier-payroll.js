@@ -2,6 +2,7 @@ import Decimal from "decimal.js";
 import { payrollTaxType, payrollTaxSheet } from './payroll-tax-competence.js';
 export { payrollTaxType, payrollTaxSheet, payrollCompetenceMonth, previousPayrollCompetence } from './payroll-tax-competence.js';
 export const PAYROLL_LAUNCH_REPLY_ID = "action_supplier_payroll_launch";
+export const PAYROLL_PROVISION_REPLY_ID = "action_payroll_provision_create";
 export const PAYROLL_RUBRICS = Object.freeze(
   [
     ["salary", "Salário", "SALÁRIO"],
