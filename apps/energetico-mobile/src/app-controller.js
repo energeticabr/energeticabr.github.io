@@ -10006,9 +10006,14 @@ export function createAppController({
           const rawSource = await contractorControlReportDataFactory({ tokenProvider });
           assertQuery();
           if (payment) {
-            await rawSource[method](id, ...payment, { ...options, signal });
+            const possiblyCommitted = method === 'linkLaunch' || method === 'createPaymentLines';
+            try {
+              await rawSource[method](id, ...payment, { ...options, signal });
+            } finally {
+              if (possiblyCommitted) invalidateGalleryReportSources();
+            }
             assertQuery();
-            invalidateGalleryReportSources();
+            if (!possiblyCommitted) invalidateGalleryReportSources();
             void refreshContractorMenuAlert({ replace: true });
             return;
           }
@@ -10031,6 +10036,7 @@ export function createAppController({
       loadOverview: options => query('loadOverview', null, options),
       loadDetails: (id, options) => query('loadDetails', id, options),
       loadPendingPayments: options => query('loadPendingPayments', null, options),
+      linkLaunch: (id, launchId, options) => query('linkLaunch', id, options, [launchId]),
       discardPayment: (id, paymentId, options) => query('discardPayment', id, options, [paymentId]),
       createPaymentLines: (id, paymentId, lines, options) => query('createPaymentLines', id, options, [paymentId, lines]),
       loadMeasurementSummaries: options => query('loadMeasurementSummaries', null, options),

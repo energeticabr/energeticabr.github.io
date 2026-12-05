@@ -242,7 +242,7 @@ export function createContractorReportData({
     return orderMeasurements.loadOrderMeasurements([...new Set(contractIds)].map(id=>({id})),{signal});
   }
 
-  const { loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines } = paymentLinks;
+  const { loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines, linkLaunch } = paymentLinks;
   async function hasPendingMeasurements({ signal } = {}) {
     const list = await resolve("contractors", signal);
     const [columns, items] = await Promise.all([repository.getColumns(SITE, list, {signal}), allItems(list, queryFor(), signal)]);
@@ -252,7 +252,7 @@ export function createContractorReportData({
     return Object.values(index).some(row => row.pendingCount || row.unresolvedLaunchIds.length);
   }
   return Object.freeze({
-    loadOverview, loadDetails, loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines,
+    loadOverview, loadDetails, loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines, linkLaunch,
     hasPendingMeasurements, loadMeasurementSummaries, saveOrderMeasurement: orderMeasurements.saveOrderMeasurement, linkOrder: orderMeasurements.linkOrder,
   });
 }

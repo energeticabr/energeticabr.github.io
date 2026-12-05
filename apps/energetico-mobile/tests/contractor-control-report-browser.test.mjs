@@ -26,8 +26,9 @@ test('contractor report fits tablet and Windows with phone scroll and complete c
       if(height>width){assert.equal(result.loads,1);assert.equal(result.warning,false);assert.equal(result.closeVisible,true);assert.equal(result.rows,25);continue;}
       assert.equal(result.loads,1);assert.equal(result.logoLoaded,true);assert.equal(result.documentOverflow,0);
       assert.ok(result.toolbarOverflow<=1,`${width}px toolbar overflow: ${result.toolbarOverflow}`);assert.ok(result.contentOverflow<=1,`${width}px content overflow: ${result.contentOverflow}`);
-      assert.ok(result.contentHeight>80);assert.equal(result.rows,25);assert.equal(result.columns,13);assert.ok(parseFloat(result.fontSize)>=10.5);
-      if(width>=1024)assert.ok(result.mainOverflow<=1,`${width}px tablet should fit all 13 columns`);
+      assert.ok(result.contentHeight>80);assert.equal(result.rows,25);assert.equal(result.columns,7);assert.ok(parseFloat(result.fontSize)>=10.5);
+      if(width>=1024)assert.ok(result.mainOverflow<=1,`${width}px tablet should fit all seven columns`);
+      assert.equal(result.headerBackground,'rgb(217, 234, 247)');
       assert.equal(result.arrows.length,2);assert.ok(result.main.left>=result.arrows[0].right+2);assert.ok(result.main.right<=result.arrows[1].left-2);
       assert.ok(result.content.left<=result.arrows[0].right+8,`${width}px: excessive left gutter (${result.content.left-result.arrows[0].right}px)`);
       assert.ok(result.content.right>=result.arrows[1].left-8,`${width}px: excessive right gutter (${result.arrows[1].left-result.content.right}px)`);
@@ -46,7 +47,7 @@ test('contractor report fits tablet and Windows with phone scroll and complete c
       assert.ok(result.popup.left>=0&&result.popup.right<=width);assert.ok(result.popup.height>150&&result.popup.height<=height);
       assert.equal(result.keyboard.focused,true);assert.equal(result.keyboard.height,result.popup.height);assert.equal(result.keyboard.width,result.popup.width);
       assert.equal(result.detailColumns.launches,6);assert.equal(result.detailColumns.measurements,4);assert.equal(result.unmatchedDetailHidden,true);assert.equal(result.unmatchedDetailTables,0);
-      t.diagnostic(`${width}x${height}: 13 columns, 61 printed contracts, ${result.pdfPages} PDF pages; detail tables 6/4 columns`);
+      t.diagnostic(`${width}x${height}: 7 screen columns, 61 printed contracts, ${result.pdfPages} PDF pages; detail tables 6/4 columns`);
     }
   }finally {
     await server?.close();
@@ -88,4 +89,31 @@ test('expanded measurement fits inside the landscape scroll viewport with safe a
     const {field,viewport}=JSON.parse(dom.window.document.documentElement.dataset.layout);
     assert.ok(field.left>=viewport.left && field.right<=viewport.right,JSON.stringify({field,viewport}));
   } finally {dom.window.close();}
+});
+
+test('the expanded contract and native link confirmation fit on phone and desktop', {timeout:60000}, async t=>{
+  const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome'].find(path=>path&&existsSync(path));
+  if(!browser)return t.skip('Chrome unavailable');
+  const temporaryRoot=resolve(tmpdir()),cacheRoot=await mkdtemp(join(temporaryRoot,'contractor-confirm-vite-'));let server;
+  try {
+    server=await createServer({root:resolve(fileURLToPath(new URL('..',import.meta.url))),cacheDir:join(cacheRoot,'cache'),
+      optimizeDeps:{noDiscovery:true,include:['decimal.js','pdf-lib']},
+      server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'silent'});
+    await server.listen();
+    const url=`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/contractor-control-report-browser.html?expanded`;
+    for (const [width,height] of [[320,640],[390,844],[844,390],[1280,589]]) {
+      const {stdout}=await runBrowserLayout(browser,{width,height,url});
+      const dom=new JSDOM(stdout);
+      try {
+        const result=JSON.parse(dom.window.document.documentElement.dataset.layout);
+        assert.equal(result.error,undefined,`${width}px: ${result.error}`);
+        assert.deepEqual(result,{dialogFits:true,focusInDialog:true,dialogRotated:height>width,cancelledWithoutWrite:true,linked:true,documentOverflow:0,
+          detailFits:true,fields:6,linkedVisible:true,pendingVisible:false},`${width}×${height}`);
+      } finally {dom.window.close();}
+    }
+  } finally {
+    await server?.close();
+    if(dirname(resolve(cacheRoot))!==temporaryRoot||!basename(cacheRoot).startsWith('contractor-confirm-vite-'))throw new Error('Cache fora do diretório temporário autorizado.');
+    await rm(cacheRoot,{recursive:true,force:true,maxRetries:5,retryDelay:250});
+  }
 });

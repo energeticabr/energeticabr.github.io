@@ -11,8 +11,12 @@ const COLUMNS = [['id','ID'], ['startDate','DATA INÍCIO'], ['endDate','DATA FIM
   ['contractDocumentId','ID CONTRATO'], ['estimateDocumentId','ID ESTIMATIVA'],
   ['globalEstimatedValue','VALOR GLOBAL ESTIMADO'], ['totalValue','VALOR TOTAL'], ['totalMeasurements','TOTAL MEDIÇÕES'], ['status','STATUS']];
 const WIDTHS = [4,7,7,6,12,8,12,6,6,9,8,8,7];
+const CONTRACT_FIELDS = COLUMNS.slice(5,11);
+const SCREEN_COLUMNS = [...COLUMNS.slice(0,5),...COLUMNS.slice(11)];
+const SCREEN_WIDTHS = [11,12,12,16,25,14,10];
 const PAGE_SIZE = 25;
 const text = value => String(value ?? '').trim() || 'PENDENTE';
+const supplierKey = value => String(value ?? '').trim().normalize('NFC').toLocaleUpperCase('pt-BR');
 const statusTone = (value, payment=false) => {
   const status = text(value).toUpperCase();
   return (payment?['PAGO','APROVADO']:['ATIVO']).includes(status) ? 'success'
@@ -43,7 +47,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   const panel=make('section','pl-dialog ccr-dialog');panel.tabIndex=-1;
   panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','Controle de empreiteiros');
   const orientation=make('p','pl-orientation ccr-orientation','PARA VER O RELATÓRIO FAVOR POSICIONAR O TELEFONE NA HORIZONTAL.');orientation.setAttribute('role','status');
-  const dismiss=button('ccr-close','Fechar relatório','❌');
+  const dismiss=button('ccr-close','Fechar relatório','×');
   const report=make('div','pl-report ccr-report'),filters=make('div','pl-filters ccr-filters'),controls=new Map();
   const refresh=button('pl-refresh ccr-refresh','Atualizar controle de empreiteiros','⟳');filters.append(refresh);
   for (const [name,label] of FILTERS) {
@@ -59,29 +63,106 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const card=make('div',`ccr-metric ccr-metric--${name}`),value=make('dd','','—');value.dataset.metric=name;
     card.append(make('dt','',label),value);metrics.append(card);metricValues.set(name,value);
   }
-  const note=make('p','ccr-note','Ao selecionar o ID da linha de EMPREITEIRO (NÚMERO CONTRATO), será apresentado o detalhamento. IDCONTRATO é o ID do documento.');
   const pendingSummary=make('div','ccr-pending-summary');pendingSummary.hidden=true;
   pendingSummary.setAttribute('aria-live','polite');pendingSummary.setAttribute('data-report-screen-only','');
   const showPending=make('button','ccr-pending-jump');showPending.type='button';showPending.dataset.action='show-contractor-pending';
   pendingSummary.append(showPending);
   const warnings=make('div','ccr-warnings');warnings.hidden=true;warnings.setAttribute('role','status');
-  const main=tableShell('ccr-main-table','Controle de empreiteiros',COLUMNS,WIDTHS),mainScroll=make('div','ccr-table-scroll');
-  mainScroll.tabIndex=0;mainScroll.setAttribute('role','region');mainScroll.setAttribute('aria-label','13 colunas do controle de empreiteiros');mainScroll.append(main.table);
+  const mainScroll=make('div','ccr-table-scroll');
+  let main=tableShell('ccr-main-table','Controle de empreiteiros',SCREEN_COLUMNS,SCREEN_WIDTHS);
+  mainScroll.tabIndex=0;mainScroll.setAttribute('role','region');mainScroll.setAttribute('aria-label','Tabela de contratos');mainScroll.append(main.table);
   const pager=make('nav','ccr-pager');pager.setAttribute('aria-label','Páginas do relatório');
   const previous=button('ccr-previous','Página anterior','Anterior'),next=button('ccr-next','Próxima página','Próxima'),pageLabel=make('span','ccr-page-label');pager.append(previous,pageLabel,next);
   const detail=make('section','ccr-detail');detail.hidden=true;detail.tabIndex=-1;detail.setAttribute('aria-label','Detalhamento do contrato selecionado');
-  content.append(brand,title,metrics,pendingSummary,note,warnings,mainScroll,pager,detail);report.append(filters,notice,content);panel.append(orientation,report,dismiss);root.append(panel);doc.body.append(root);
+  const queue=make('details','ccr-launch-queue');queue.hidden=true;queue.setAttribute('data-report-screen-only','');
+  const queueToggle=make('summary','ccr-order-summary');
+  queueToggle.append(make('span','ccr-plus ccr-disclosure-icon'),make('strong','','LANÇAMENTOS SEM VÍNCULO'));
+  const queueBody=make('div','ccr-order-body');
+  queue.append(queueToggle,queueBody);
+  content.append(brand,title,metrics,pendingSummary,warnings,mainScroll,pager,detail,queue);
+  report.append(filters,notice,content);panel.append(orientation,report,dismiss);root.append(panel);doc.body.append(root);
   let snapshot=null,page=1,pickers=null,destroyed=false,overviewController=null,detailController=null,reloadPositions=null;
   let overviewRevision=0,detailRevision=0,stateRevision=0,detailState='idle',detailId='',detailSnapshot=null,detailPromise=null,printRestore=null;
   let returnFocus=null,oldOverflow='',app=null,oldInert=false;
   let paymentAction = false, selectedContract = '', summaryRequest = null;
+  let launchQueue = null, launchRequest = null, launchQueueError = false;
+  let linkTarget = null;
   const expandedOrders = new Set();
   const hasOrderMeasurements = () => Boolean(snapshot && Object.hasOwn(snapshot,'measurementsByContract'));
   const landscape = bindReportLandscape(root);
   addReportCloseControl({root, toolbar:filters, onClose:close, button:dismiss});
+  dismiss.textContent='×';
   const selected=()=>Object.fromEntries([...controls].map(([name,node])=>[name,node.value]));
   const result=()=>contractorReport(snapshot?.rows || [],selected());
   const showAllPending=()=>!controls.get('id').value && typeof data.loadPendingPayments==='function';
+  const confirmation=make('dialog','ccr-link-confirmation');
+  confirmation.setAttribute('aria-label','Confirmar vinculação');
+  confirmation.setAttribute('data-report-screen-only','');
+  const confirmTitle=make('h2','','Confirmar vinculação');
+  const confirmMessage=make('p');
+  const confirmFeedback=make('p','ccr-payment-status');
+  confirmFeedback.setAttribute('role','alert');
+  const confirmContract=make('select');
+  const confirmLabel=make('label','','Contrato de destino');
+  confirmLabel.append(confirmContract);
+  const confirmActions=make('div','ccr-payment-actions');
+  const cancelLink=button('ccr-action','Cancelar');
+  cancelLink.dataset.action='cancel-contractor-link';
+  const confirmLink=button('ccr-action ccr-action--primary','Confirmar vinculação');
+  confirmLink.dataset.action='confirm-contractor-link';
+  confirmActions.append(cancelLink,confirmLink);
+  confirmation.append(confirmTitle,confirmMessage,confirmLabel,confirmFeedback,confirmActions);
+  panel.append(confirmation);
+  function closeLinkConfirmation(restoreFocus=true) {
+    const trigger=linkTarget?.trigger;
+    linkTarget=null;
+    if (typeof confirmation.close==='function') confirmation.close();
+    else confirmation.removeAttribute('open');
+    if (restoreFocus && trigger?.isConnected) trigger.focus({preventScroll:true});
+  }
+  cancelLink.addEventListener('click',()=>closeLinkConfirmation());
+  confirmation.addEventListener('cancel',event=>{
+    event.preventDefault();
+    if (!paymentAction) closeLinkConfirmation();
+  });
+  confirmation.addEventListener('keydown',event=>{
+    if (event.key==='Escape') {
+      event.preventDefault();
+      if (!paymentAction) closeLinkConfirmation();
+    }
+  });
+  confirmContract.addEventListener('change',()=>{confirmLink.disabled=!confirmContract.value;});
+  confirmLink.addEventListener('click',async()=>{
+    const contractId=confirmContract.value;
+    if (paymentAction || !linkTarget?.contractIds.includes(contractId)) return;
+    const {row}=linkTarget;
+    paymentAction=true;
+    confirmLink.disabled=cancelLink.disabled=confirmContract.disabled=true;
+    confirmFeedback.textContent='Vinculando…';
+    rememberExpandedOrders();
+    try {
+      if (row.inProgress) await data.createPaymentLines(contractId,row.id);
+      else {
+        const {supplier,branch,total,product,date,paidDate}=row;
+        await data.linkLaunch(contractId,row.id,{expected:{supplier,branch,total,product,date,paidDate}});
+      }
+      if (!root.hidden && !destroyed) {
+        closeLinkConfirmation(false);
+        await loadOverview();
+        const target=selectedContract ? main.body.querySelector('[aria-expanded="true"]') : queueToggle;
+        if (doc.activeElement===panel || doc.activeElement===doc.body) target?.focus({preventScroll:true});
+      }
+    } catch (error) {
+      if (linkTarget) {
+        const message=String(error?.message ?? '');
+        confirmFeedback.textContent=/^(O fornecedor|O lançamento mudou|Este lançamento|Este pagamento)/.test(message)
+          ? message : 'Não foi possível confirmar a vinculação. Atualize o relatório e confira o lançamento.';
+      }
+    } finally {
+      paymentAction=false;
+      confirmLink.disabled=cancelLink.disabled=confirmContract.disabled=false;
+    }
+  });
   function eligibleId() {
     if (!snapshot) return '';
     const visible = result().rows;
@@ -119,14 +200,43 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function restoreScroll(positions) {for (const {node,top,left} of positions) {node.scrollTop=top;node.scrollLeft=left;}}
   function invalidatePrint() {printRestore?.();stateRevision++;}
   function cancelSummary() {summaryRequest?.controller.abort();summaryRequest=null;}
-  function cancelOverview() {cancelSummary();overviewController?.abort();overviewController=null;overviewRevision++;}
+  function cancelOverview() {
+    cancelSummary();launchRequest?.controller.abort();launchRequest=null;launchQueue=null;launchQueueError=false;
+    overviewController?.abort();overviewController=null;overviewRevision++;
+  }
   function cancelDetails() {detailController?.abort();detailController=null;detailRevision++;detailPromise=null;}
   function clearDetails() {
     cancelDetails();detailState='idle';detailId='';detailSnapshot=null;focusBeforeClear(detail);detail.replaceChildren();detail.hidden=true;
     focusBeforeClear(pendingSummary);pendingSummary.hidden=true;showPending.textContent='';updateBusy();
   }
+  function contractField(row,name) {
+    const value=row[name];
+    if (name==='contractDocumentId' || name==='estimateDocumentId') {
+      return documentCell(value,snapshot.documentStatuses[value]);
+    }
+    if (['globalEstimatedValue','totalValue','totalMeasurements'].includes(name)) return {text:formatReportMoney(value)};
+    if (name==='startDate' || name==='endDate') return {text:formatReportDate(value)};
+    return {text:value};
+  }
+  function renderContractFields(row) {
+    const fields=make('dl','ccr-contract-fields');
+    fields.setAttribute('data-report-screen-only','');
+    for (const [name,label] of CONTRACT_FIELDS) {
+      const field=make('div'),value=contractField(row,name),display=make('dd','',text(value.text));
+      display.dataset.column=name;
+      display.dataset.tone=value.tone ?? (display.textContent==='PENDENTE'?'pending':'neutral');
+      field.append(make('dt','',label),display);fields.append(field);
+    }
+    return fields;
+  }
   function renderMain(all=false) {
+    const columns=all?COLUMNS:SCREEN_COLUMNS;
+    const widths=all?WIDTHS:SCREEN_WIDTHS;
     if (main.body.contains(detail)) content.append(detail);
+    if (main.table.tHead.rows[0].cells.length!==columns.length) {
+      main=tableShell('ccr-main-table','Controle de empreiteiros',columns,widths);
+      mainScroll.replaceChildren(main.table);
+    }
     replaceBody(main.body);const view=snapshot?result():null;
     for (const [name,node] of metricValues) node.textContent=view ? name==='activeGlobalValue'?formatReportMoney(view.metrics[name]):String(view.metrics[name]) : '—';
     const pages=Math.max(1,Math.ceil((view?.rows.length || 0)/PAGE_SIZE));if (view) page=Math.min(page,pages);
@@ -137,28 +247,26 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     for (const row of rows) {
       const tr=make('tr');tr.dataset.rowId=String(row.id);
       const measurement = snapshot.measurementsByContract?.[row.id];
-      const measurementPending = measurement?.pendingCount || measurement?.unresolvedLaunchIds.length;
+      const measurementPending = measurement?.pendingCount || measurement?.unresolvedLaunchIds?.length;
       if (measurementPending) tr.dataset.measurementPending = 'true';
-      for (const [name] of COLUMNS) {
-        let value=row[name],tone='neutral';
-        if (name==='totalMeasurements' && hasOrderMeasurements()) value=measurement?.totalMeasurements ?? null;
-        if (['contractDocumentId','estimateDocumentId'].includes(name)) {
-          const statuses=snapshot.documentStatuses,status=Object.hasOwn(statuses,value)?statuses[value]:undefined;
-          ({text:value,tone}=documentCell(value,status));
-        } else if (name==='totalMeasurements' && hasOrderMeasurements() && !measurement) value='A CONSULTAR';
-        else if (['globalEstimatedValue','totalValue','totalMeasurements'].includes(name)) value=formatReportMoney(value);
-        else if (['startDate','endDate'].includes(name)) value=formatReportDate(value);
-        else if (name==='status') tone=statusTone(value);
-        const td=appendCell(tr,name,value,tone);
-        if (name==='status' && measurementPending) {
-          td.append(make('span','ccr-measurement-pending',measurement.pendingCount ? 'Medição pendente' : 'Vínculo pendente'));
+      for (const [name] of columns) {
+        let {text:value,tone}=contractField(row,name);
+        if (name==='totalMeasurements' && hasOrderMeasurements()) {
+          value=measurement?formatReportMoney(measurement.totalMeasurements):'A CONSULTAR';
         }
+        if (name==='status') {
+          const status=supplierKey(value);
+          value=['ATIVO','INATIVO'].includes(status)?status:'';
+          tone=statusTone(value);
+        }
+        const td=appendCell(tr,name,value,tone);
+        if (name==='status' && !value) {td.textContent='';delete td.dataset.tone;}
         if (name==='id' && String(row.id??'').trim()) {
-          const select=button('ccr-select-row',`Detalhar contrato ID ${row.id}`,String(row.id));select.dataset.action='select-contractor';
+          const expanded=hasOrderMeasurements() && selectedContract===String(row.id);
+          const select=button('ccr-select-row ccr-plus',`${expanded?'Recolher':'Detalhar'} contrato ID ${row.id}`,expanded?'−':'+');
+          select.dataset.action='select-contractor';
           if (hasOrderMeasurements()) {
-            select.setAttribute('aria-expanded',String(selectedContract===String(row.id)));
-            const arrow=make('span','ccr-contract-chevron','▸');
-            arrow.setAttribute('aria-hidden','true');select.prepend(arrow);
+            select.setAttribute('aria-expanded',String(expanded));
             select.addEventListener('click',()=>{
               invalidatePrint();
               selectedContract = selectedContract===String(row.id) ? '' : String(row.id);
@@ -170,20 +278,19 @@ export function createContractorControlReportView({document:doc=globalThis.docum
               } else main.body.querySelector(`tr[data-row-id="${row.id}"] button`)?.focus({preventScroll:true});
             });
           } else select.addEventListener('click',()=>{controls.get('id').value=String(row.id);pickers?.sync();filtersChanged();});
-          td.replaceChildren(select);
-          // PDF capture omits buttons; retain the source ID as ordinary text.
-          td.append(make('span','ccr-print-id',String(row.id)));
+          const id=make('div','ccr-id');
+          id.append(select,make('span','',String(row.id)));td.replaceChildren(id);
         }
       }
       main.body.append(tr);
       if (!all && hasOrderMeasurements() && String(row.id)===selectedContract) {
         const disclosure=make('tr','ccr-contract-disclosure');
         const cell=make('td');
-        cell.colSpan=COLUMNS.length;
+        cell.colSpan=columns.length;
         cell.append(detail);disclosure.append(cell);main.body.append(disclosure);
       }
     }
-    if (!view.rows.length) {const tr=make('tr'),td=make('td','ccr-empty','Nenhum empreiteiro corresponde aos filtros selecionados.');td.colSpan=COLUMNS.length;tr.append(td);main.body.append(tr);}
+    if (!view.rows.length) {const tr=make('tr'),td=make('td','ccr-empty','Nenhum empreiteiro corresponde aos filtros selecionados.');td.colSpan=columns.length;tr.append(td);main.body.append(tr);}
     if (!all && hasOrderMeasurements() && snapshot.measurementsByContract!==null) void hydrateSummaries(rows);
   }
 
@@ -210,7 +317,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function populateFilters() {
     pickers?.destroy();pickers=null;const values=selected();
     for (const [name,node] of controls) {
-      const options=[...new Set([...snapshot.rows.map(row=>row[name]),values[name],...(name==='status'?['ATIVO']:[])]
+      const source=name==='status'?['ATIVO','INATIVO']:[...snapshot.rows.map(row=>row[name]),values[name]];
+      const options=[...new Set(source
         .filter(value=>String(value??'').trim()).map(String))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:name==='id'}));
       node.replaceChildren(Object.assign(make('option','','Todos'),{value:''}));
       for (const value of options) node.append(Object.assign(make('option','',value),{value}));node.value=values[name];
@@ -236,9 +344,17 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (!selectedContract) return;
     detail.hidden = false;
     detail.append(make('h2','ccr-selected-title',`CONTRATO GLOBAL ${selectedContract}`));
+    const row=snapshot.rows.find(row=>String(row.id)===selectedContract);
+    detail.append(renderContractFields(row));
+    const pending=typeof data.loadPendingPayments==='function'?make('section','ccr-contract-unlinked'):null;
     const contract = snapshot.measurementsByContract?.[selectedContract];
     if (!contract) {
       void loadSelectedContract(selectedContract);
+      if (pending) {
+        detail.append(pending);
+        renderLaunchLists();
+        void loadLaunchQueue();
+      }
       return;
     }
     const list = make('section','ccr-order-list');
@@ -253,7 +369,12 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       list.append(warning);
     }
     if (typeof data.linkOrder === 'function') list.append(renderLinkForm(selectedContract));
+    const linked=make('div','ccr-contract-linked');
+    detail.append(linked);
     detail.append(list);
+    if (pending) detail.append(pending);
+    renderLaunchLists();
+    if (pending) void loadLaunchQueue();
   }
 
   async function loadSelectedContract(contractId) {
@@ -313,7 +434,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     panel.dataset.orderId = order.id;
     panel.open = expandedOrders.has(order.id);
     const header = make('summary','ccr-order-summary');
-    header.append(make('strong','',`Pedido ${order.id}`),
+    header.append(make('span','ccr-plus ccr-disclosure-icon'),make('strong','',`Pedido ${order.id}`),
       make('span','',formatReportDate(order.date)),
       make('span','',formatReportMoney(order.total)),
       make('span',order.description ? '' : 'ccr-measurement-pending',order.description ? 'Medição detalhada' : 'Detalhamento pendente'));
@@ -322,13 +443,17 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     body.append(make('p','ccr-order-status',`Status do pedido: ${order.status}`));
     if (order.description) body.append(make('p','ccr-measurement-description',order.description));
     if (typeof data.saveOrderMeasurement === 'function') body.append(renderMeasurementForm(order,contractId));
-    body.append(renderDetailTable('ccr-launches',`LANÇAMENTOS DO PEDIDO ${order.id}`,
-      [['id','ID LANÇAMENTO'],['date','DATA'],['supplier','FORNECEDOR'],['total','VALOR TOTAL'],['paymentStatus','STATUS']],
-      order.launches,row=>[[row.id],[formatReportDate(row.date)],[row.supplier],[formatReportMoney(row.total)],
-        [row.paymentStatus,row.paymentTone ?? statusTone(row.paymentStatus,true)]],
-      'Nenhum lançamento vinculado a este pedido.'));
+    body.append(renderLinkedLaunches(order.launches,`LANÇAMENTOS DO PEDIDO ${order.id}`,false,'Nenhum lançamento vinculado a este pedido.'));
     panel.append(body);
     return panel;
+  }
+
+  function renderLinkedLaunches(rows,title,showContract,empty='Nenhum lançamento vinculado ao contrato.') {
+    return renderDetailTable('ccr-launches',title,
+      [['id','ID LANÇAMENTO'],['date','DATA'],['supplier','FORNECEDOR'],
+        ...(showContract?[['contract','CONTRATO']]:[]),['total','VALOR TOTAL'],['paymentStatus','STATUS PAGAMENTO']],
+      rows,row=>[[row.id],[formatReportDate(row.date)],[row.supplier],...(showContract?[[row.contract]]:[]),
+        [formatReportMoney(row.total)],[row.paymentStatus,row.paymentTone ?? statusTone(row.paymentStatus,true)]],empty);
   }
 
   function renderMeasurementForm(order, contractId) {
@@ -358,15 +483,19 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     return editor;
   }
 
+  function rememberExpandedOrders() {
+    for (const panel of detail.querySelectorAll('.ccr-order')) {
+      if (panel.open) expandedOrders.add(panel.dataset.orderId);
+      else expandedOrders.delete(panel.dataset.orderId);
+    }
+  }
+
   async function applyOrderAction(form, feedback, action) {
     if (paymentAction) {
       feedback.textContent = 'Aguarde a conclusão da gravação em andamento.';
       return;
     }
-    for (const panel of detail.querySelectorAll('.ccr-order')) {
-      if (panel.open) expandedOrders.add(panel.dataset.orderId);
-      else expandedOrders.delete(panel.dataset.orderId);
-    }
+    rememberExpandedOrders();
     paymentAction = true;
     const enabled = [...form.elements].filter(control=>!control.disabled);
     for (const control of enabled) control.disabled = true;
@@ -383,6 +512,121 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       for (const control of enabled) control.disabled = false;
     }
   }
+
+  function askToLink(trigger,row,contractIds) {
+    if (paymentAction || linkTarget) return;
+    linkTarget={trigger,row,contractIds};
+    confirmFeedback.textContent='';
+    confirmContract.replaceChildren();
+    const multiple=contractIds.length>1;
+    if (multiple) confirmContract.append(new win.Option('Selecione o contrato',''));
+    for (const id of contractIds) {
+      const contract=snapshot.rows.find(entry=>String(entry.id)===id);
+      confirmContract.append(new win.Option(contract?.activity?`${id} · ${contract.activity}`:id,id));
+    }
+    confirmContract.value=multiple?'':contractIds[0];
+    confirmLabel.hidden=!multiple;
+    confirmLink.disabled=multiple;
+    const destination=multiple?' ao contrato selecionado':` ao contrato ${contractIds[0]}`;
+    confirmMessage.textContent=`Confirma a vinculação do lançamento ${row.id}${destination}? ${row.supplier} · ${row.branch} · ${formatReportMoney(row.total)}`;
+    if (typeof confirmation.showModal==='function') confirmation.showModal();
+    else confirmation.setAttribute('open','');
+    (multiple?confirmContract:cancelLink).focus();
+  }
+
+  function renderUnlinkedLaunches(target, rows, contractId) {
+    focusBeforeClear(target);
+    target.replaceChildren();
+    const title='LANÇAMENTOS SEM VÍNCULO';
+    if (contractId) target.append(make('h2','ccr-detail-title',title));
+    if (launchQueueError) {
+      const error=make('p','ccr-detail-error','Não foi possível carregar os lançamentos sem vínculo.');
+      error.setAttribute('role','alert');
+      const retry=button('ccr-detail-retry','Tentar novamente');
+      retry.addEventListener('click',()=>void loadLaunchQueue());
+      target.append(error,retry);
+      return;
+    }
+    if (!launchQueue || !rows.length) {
+      const message=make('p','ccr-launch-message',launchQueue?'Nenhum lançamento sem vínculo.':'Carregando lançamentos…');
+      message.setAttribute('role','status');
+      target.append(message);
+      return;
+    }
+    const table=tableShell('ccr-unlinked-table',title,[
+      ['action','VINCULAR'],['id','ID'],['date','DATA'],...(!contractId?[['supplier','FORNECEDOR']]:[]),
+      ['branch','FILIAL'],['product','PRODUTO'],['total','VALOR'],
+    ],contractId?[17,9,14,19,26,15]:[15,8,12,19,14,18,14]);
+    table.table.tHead.rows[0].cells[0].setAttribute('data-report-screen-only','');
+    for (const row of rows) {
+      const tr=make('tr');tr.dataset.launchId=row.id;
+      const cell=appendCell(tr,'action','—');
+      cell.setAttribute('data-report-screen-only','');
+      const contractIds=contractId?row.contractIds.filter(id=>id===contractId):row.contractIds;
+      const label=row.inProgress?'Retomar vinculação do lançamento':'Vincular lançamento';
+      const add=button('ccr-plus',`${label} ${row.id}`,'+');
+      add.disabled=!contractIds.length || typeof (row.inProgress?data.createPaymentLines:data.linkLaunch)!=='function';
+      add.addEventListener('click',()=>askToLink(add,row,contractIds));
+      cell.replaceChildren(add);
+      if (!contractIds.length) {
+        cell.append(make('span','ccr-link-unavailable',contractId?'Filial ou contrato incompatível':'Sem contrato ativo nesta filial'));
+      }
+      appendCell(tr,'id',row.id);
+      appendCell(tr,'date',formatReportDate(row.date || row.paidDate));
+      if (!contractId) appendCell(tr,'supplier',row.supplier);
+      appendCell(tr,'branch',row.branch);
+      appendCell(tr,'product',row.product);
+      appendCell(tr,'total',formatReportMoney(row.total));
+      table.body.append(tr);
+    }
+    target.append(table.table);
+  }
+
+  function renderLaunchLists() {
+    queue.hidden=!snapshot || !hasOrderMeasurements() || !showAllPending();
+    if (!queue.hidden && queue.open) {
+      renderUnlinkedLaunches(queueBody,(launchQueue?.pending ?? []).filter(row=>row.activeSupplier));
+    }
+    const linked=detail.querySelector('.ccr-contract-linked');
+    const measurement=snapshot?.measurementsByContract?.[selectedContract];
+    if (linked && measurement) {
+      const rows=new Map([...(launchQueue?.linkedByContract[selectedContract] ?? []),
+        ...(measurement.launches ?? []),...measurement.orders.flatMap(order=>order.launches)].map(launch=>[launch.id,launch]));
+      linked.replaceChildren(renderLinkedLaunches([...rows.values()],`LANÇAMENTOS VINCULADOS AO CONTRATO ${selectedContract}`,false));
+    }
+    const target=detail.querySelector('.ccr-contract-unlinked');
+    const contract=snapshot?.rows.find(row=>String(row.id)===selectedContract);
+    if (target && contract) {
+      renderUnlinkedLaunches(target,(launchQueue?.pending ?? []).filter(row=>supplierKey(row.supplier)===supplierKey(contract.supplier)),selectedContract);
+    }
+  }
+
+  function loadLaunchQueue() {
+    if (launchRequest) return launchRequest.promise;
+    if (launchQueue || typeof data.loadPendingPayments!=='function') return;
+    const controller=new AbortController();
+    launchQueueError=false;
+    renderLaunchLists();
+    const promise=abortable(Promise.resolve().then(()=>data.loadPendingPayments({
+      signal:controller.signal,includeLaunches:true,
+    })),controller.signal).then(result=>{
+      if (!Array.isArray(result?.pending) || !result.pending.every(row=>Array.isArray(row.contractIds))
+        || !result.linkedByContract || typeof result.linkedByContract!=='object') throw new Error('Fila incompleta.');
+      if (launchRequest?.controller===controller) launchQueue=result;
+    }).catch(()=>{
+      if (launchRequest?.controller===controller) launchQueueError=true;
+    }).finally(()=>{
+      if (launchRequest?.controller===controller) {
+        launchRequest=null;
+        renderLaunchLists();
+      }
+    });
+    launchRequest={controller,promise};
+    return promise;
+  }
+  queue.addEventListener('toggle',()=>{
+    if (!queue.hidden && queue.open) {renderLaunchLists();void loadLaunchQueue();}
+  });
 
   async function applyPaymentAction(section, action) {
     if (paymentAction) return;
@@ -522,7 +766,11 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   }
   function renderDetails() {
     focusBeforeClear(detail);detail.replaceChildren();detail.hidden=false;
-    if (detailId) detail.append(make('h2','ccr-selected-title',`CONTRATO ID ${detailId}`));
+    if (detailId) {
+      detail.append(make('h2','ccr-selected-title',`CONTRATO ID ${detailId}`));
+      const row=snapshot?.rows.find(row=>String(row.id)===detailId);
+      if (row) detail.append(renderContractFields(row));
+    }
     if (detailState==='loading') {
       const node=make('p','ccr-detail-notice',detailId?'Carregando lançamentos e medições…':'Carregando pagamentos dos contratos ativos…');
       node.setAttribute('role','status');detail.append(node);return;
@@ -534,10 +782,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (!detailSnapshot) return;
     const overview=detailSnapshot.overview;
     const linked=rows=>rows.filter(row=>String(row.contract??'').trim()===detailId);
-    if (detailId && !detailSnapshot.linksUnavailable) detail.append(renderDetailTable('ccr-launches',`LANÇAMENTOS VINCULADOS AO CONTRATO ID ${detailId}`,
-      [['id','ID LANÇAMENTO'],['date','DATA'],['supplier','FORNECEDOR'],['contract','CONTRATO'],['total','VALOR TOTAL'],['paymentStatus','STATUS']],
-      linked(detailSnapshot.launches),row=>[[row.id],[formatReportDate(row.date)],[row.supplier],[row.contract],[formatReportMoney(row.total)],[row.paymentStatus,row.paymentTone??statusTone(row.paymentStatus,true)]],
-      'Nenhum lançamento vinculado ao contrato.'));
+    if (detailId && !detailSnapshot.linksUnavailable) detail.append(renderLinkedLaunches(linked(detailSnapshot.launches),
+      `LANÇAMENTOS VINCULADOS AO CONTRATO ID ${detailId}`,true,'Nenhum lançamento vinculado ao contrato.'));
     const pending = detailSnapshot.pendingPayments;
     if (pending?.length) {
       detail.append(renderPendingPayments(pending,overview));
@@ -592,7 +838,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (root.hidden || destroyed) return;
     invalidatePrint();pickers?.close();const positions=reloadPositions??scrollPositions(),savedPage=page;reloadPositions=positions;
     cancelOverview();clearDetails();const active=new AbortController(),current=overviewRevision;overviewController=active;
-    snapshot=null;warnings.replaceChildren();warnings.hidden=true;renderMain();showNotice('Carregando controle de empreiteiros…');updateBusy();
+    snapshot=null;warnings.replaceChildren();warnings.hidden=true;renderMain();renderLaunchLists();showNotice('Carregando controle de empreiteiros…');updateBusy();
     const stale=()=>active.signal.aborted||current!==overviewRevision||root.hidden||destroyed;
     try {
       const loaded=await abortable(Promise.resolve().then(()=>{if (active.signal.aborted) throw cancelled();return data.loadOverview({signal:active.signal});}),active.signal);
@@ -601,9 +847,14 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       snapshot=loaded;page=savedPage;populateFilters();showNotice();
       for (const warning of loaded.warnings) warnings.append(make('p','',warning));warnings.hidden=!loaded.warnings.length;
       if (hasOrderMeasurements()) {
-        note.textContent = 'Abra o contrato pelo ID e depois o pedido para detalhar a medição ou consultar os lançamentos.';
         renderSelectedContract();
       } else {renderMain();void loadDetails(eligibleId());}
+      renderLaunchLists();
+      if (!queue.hidden && queue.open) void loadLaunchQueue();
+      if (positions.some(position=>position.top>0 || position.left>0) && launchRequest) {
+        await launchRequest.promise;
+        if (stale()) return;
+      }
       restoreScroll(positions);reloadPositions=null;
     } catch {if (!stale()) {snapshot=null;renderMain();showNotice('Não foi possível carregar o controle de empreiteiros completo. Use Atualizar para tentar novamente.',true);}}
     finally {if (!stale()) {overviewController=null;updateBusy();}}
@@ -618,11 +869,15 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         expandedOrders.clear();
       }
       renderSelectedContract();
+      renderLaunchLists();
+      if (!queue.hidden && queue.open) void loadLaunchQueue();
     } else if (snapshot) {renderMain();void loadDetails(eligibleId());}
   }
   function orientationChanged() { landscape.update(); }
   function close() {
     if (root.hidden) return;
+    closeLinkConfirmation(false);
+    queue.open=false;queue.hidden=true;queueBody.replaceChildren();
     selectedContract='';expandedOrders.clear();
     invalidatePrint();cancelOverview();clearDetails();pickers?.close();root.hidden=true;snapshot=null;page=1;reloadPositions=null;
     renderMain();showNotice();warnings.replaceChildren();warnings.hidden=true;updateBusy();
@@ -647,6 +902,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (hasOrderMeasurements() && selectedContract && !snapshot.measurementsByContract?.[selectedContract]) {
       throw new Error('Aguarde o carregamento dos pedidos do contrato para imprimir.');
     }
+    if (hasOrderMeasurements() && selectedContract && launchRequest) await launchRequest.promise;
     const needsDetail=!hasOrderMeasurements() && (id || showAllPending());
     if (needsDetail && detailState==='loading') await detailPromise;
     if (!ready() || (needsDetail && (id!==eligibleId() || detailId!==id || detailState!=='ready'
@@ -677,6 +933,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   root.addEventListener('click',event=>{if (event.target===root) close();});
   root.addEventListener('keydown',event=>{
     if (root.hidden || event.defaultPrevented) return;
+    if (confirmation.hasAttribute('open')) return;
     if (event.key==='Escape') {event.preventDefault();close();return;}
     if (event.key!=='Tab') return;
     const nodes=[...panel.querySelectorAll('button,input,select,[tabindex="0"]')].filter(node=>!node.disabled&&!node.closest('[hidden]')&&node.tabIndex>=0),first=nodes[0],last=nodes.at(-1);

@@ -19,19 +19,54 @@ try {
     stage:'Estrutura',activity:'Atividade '+ 'x'.repeat(50),measurementType:'VALOR GLOBAL',contractDocumentId:'900',estimateDocumentId:'901',
     globalEstimatedValue:12500.75,totalValue:320.25,totalMeasurements:0,status:'ATIVO'}));let loads=0;
   const action='open-contractor-control-report';
+  const expanded=new URLSearchParams(location.search).has('expanded');
+  const launch={id:'81',date:'2026-10-02',supplier:rows[0].supplier,branch:'BH',product:'Fôrmas',total:212.5,
+    contractIds:['1'],activeSupplier:true,paymentStatus:'APROVADO'};
+  let linked=false;
   const view=decorateReportPrint(decorateReportNavigation(createContractorControlReportView({data:{
-    async loadOverview(){loads++;return {rows,documentStatuses:{900:'PENDENTE',901:'SUBMETIDO'},warnings:[]};},
+    async loadOverview(){
+      loads++;
+      return {rows:expanded?[rows[0]]:rows,documentStatuses:{900:'PENDENTE',901:'SUBMETIDO'},warnings:[],
+        ...(expanded?{measurementsByContract:{1:{orders:[],launches:linked?[launch]:[],unresolvedLaunchIds:[],totalMeasurements:0}}}:{})};
+    },
     async loadDetails(id){return {launches:[{id:'71',date:'2026-10-02',supplier:'Ana',contract:id,total:212.5,paymentStatus:'APROVADO',paymentTone:'success'}],
-      measurements:[{id:'51',supplier:'Ana',contract:id,status:'ATIVO',statusTone:'success'}]};}
+      measurements:[{id:'51',supplier:'Ana',contract:id,status:'ATIVO',statusTone:'success'}]};},
+    ...(expanded?{async loadPendingPayments(){return {pending:linked?[]:[launch],linkedByContract:{}};},async linkLaunch(){linked=true;}}:{})
   }}),{action}),{action});await view.open();const root=view.element;
   const rect=node=>{const {left,right,top,width,height}=node.getBoundingClientRect();return {left,right,top,width,height};};
-  if(matchMedia('(orientation:portrait)').matches) {
+  if(expanded) {
+    const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
+    const disclosure=root.querySelector('.ccr-select-row');
+    disclosure.click();await tick();
+    const detail=root.querySelector('.ccr-detail'),main=root.querySelector('.ccr-table-scroll');
+    const add=root.querySelector('[data-launch-id="81"] button');
+    add.click();
+    const dialog=root.querySelector('dialog[open]');
+    const dialogBounds=dialog.getBoundingClientRect();
+    const dialogFits=dialogBounds.left>=0 && dialogBounds.right<=innerWidth && dialogBounds.top>=0 && dialogBounds.bottom<=innerHeight;
+    const focusInDialog=dialog.contains(document.activeElement);
+    const dialogRotated=getComputedStyle(dialog).transform!=='none';
+    dialog.querySelector('[data-action=cancel-contractor-link]').click();
+    const cancelledWithoutWrite=!linked;
+    add.click();
+    if(!new URLSearchParams(location.search).has('confirmScreenshot')) {
+      dialog.querySelector('[data-action=confirm-contractor-link]').click();await tick();await tick();
+    }
+    document.documentElement.dataset.layout=JSON.stringify({dialogFits,focusInDialog,dialogRotated,cancelledWithoutWrite,linked,
+      documentOverflow:document.documentElement.scrollWidth-innerWidth,
+      detailFits:detail.offsetWidth<=main.clientWidth,fields:detail.querySelectorAll('.ccr-contract-fields dt').length,
+      linkedVisible:detail.querySelector('.ccr-launches td[data-column=id]')?.textContent==='81',
+      pendingVisible:Boolean(detail.querySelector('[data-launch-id="81"]'))});
+  } else if(matchMedia('(orientation:portrait)').matches) {
     document.documentElement.dataset.layout=JSON.stringify({loads,warning:!root.querySelector('.pl-orientation').hidden,closeVisible:root.querySelector('.ccr-close').getBoundingClientRect().height>0,rows:root.querySelectorAll('.ccr-main-table tbody tr').length});
   } else {
     const logo=root.querySelector('img');await logo.decode();await new Promise(requestAnimationFrame);
     const content=root.querySelector('.ccr-content'),toolbar=root.querySelector('.ccr-filters'),table=root.querySelector('.ccr-main-table'),main=root.querySelector('.ccr-table-scroll');
-    const screenRows=table.tBodies[0].rows.length,tones=Object.fromEntries(['pending','danger','success'].map(tone=>[tone,getComputedStyle(table.querySelector(`[data-tone=${tone}]`)).backgroundColor]));
-    content.scrollTop=55;const restore=await view.preparePrint(),capture=captureFilteredReport(root,{title:REPORT_PDF_TITLES[action]});restore();
+    const screenRows=table.tBodies[0].rows.length;
+    const headerBackground=getComputedStyle(table.tHead.rows[0].cells[0]).backgroundColor;
+    content.scrollTop=55;const restore=await view.preparePrint(),capture=captureFilteredReport(root,{title:REPORT_PDF_TITLES[action]});
+    const tones=Object.fromEntries(['pending','danger','success'].map(tone=>[tone,getComputedStyle(main.querySelector(`[data-tone=${tone}]`)).backgroundColor]));
+    restore();
     const capturedTables=capture.pages[0].blocks.filter(b=>b.type==='table'),pdfRow=capturedTables[0].rows[1];
     const blob=await buildFilteredReportPdf(capture,{logoBytes:new Uint8Array(await (await fetch(logo.src)).arrayBuffer())}),bytes=new Uint8Array(await blob.arrayBuffer()),pdf=await PDFDocument.load(bytes);
     root.querySelector('[aria-label="Abrir opções de FILIAL"]').click();const popup=root.querySelector('.sfs-popup:not([hidden])'),search=popup.querySelector('input[type=search]');
@@ -40,7 +75,7 @@ try {
     const keyboard={...rect(popup),focused:document.activeElement===search};root.querySelector('.sfs-dismiss').click();viewport.height=innerHeight;viewport.dispatchEvent(new Event('resize'));
     const layout={loads,logoLoaded:logo.naturalWidth>0,documentOverflow:document.documentElement.scrollWidth-innerWidth,toolbarOverflow:toolbar.scrollWidth-toolbar.clientWidth,
       contentOverflow:content.scrollWidth-content.clientWidth,contentHeight:content.clientHeight,content:rect(content),mainOverflow:main.scrollWidth-main.clientWidth,main:rect(main),rows:screenRows,columns:table.tHead.rows[0].cells.length,
-      fontSize:getComputedStyle(table.querySelector('tbody td')).fontSize,arrows:[...root.querySelectorAll('.report-navigation-arrow')].map(rect),
+      fontSize:getComputedStyle(main.querySelector('tbody td')).fontSize,headerBackground,arrows:[...root.querySelectorAll('.report-navigation-arrow')].map(rect),
       brandBackground:getComputedStyle(root.querySelector('.ccr-brand')).backgroundColor,reportBackground:getComputedStyle(root.querySelector('.ccr-dialog')).backgroundColor,tones,
       capturedTables:capturedTables.map(b=>({columns:b.widths.length,rows:b.rows.length})),firstCapturedId:pdfRow.cells[0].runs.map(r=>r.text).join(''),lastCapturedId:capturedTables[0].rows.at(-1).cells[0].runs.map(r=>r.text).join(''),
       pdfColors:{pending:pdfRow.cells[2].background,danger:pdfRow.cells[7].background,success:pdfRow.cells[8].background},pdfTitle:capture.title,reportAction:root.dataset.reportAction,

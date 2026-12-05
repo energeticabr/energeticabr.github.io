@@ -1,6 +1,7 @@
 import Decimal from "decimal.js";
 
 const UNRESOLVED = Symbol("unresolved SharePoint column");
+export const DIRECT_CONTRACT_LINK = "VINCULADO_DIRETO";
 
 function key(value) {
   return String(value ?? "").replace(/_x([0-9a-f]{4})_/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)))
