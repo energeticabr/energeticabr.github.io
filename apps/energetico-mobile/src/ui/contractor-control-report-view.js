@@ -47,7 +47,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   const panel=make('section','pl-dialog ccr-dialog');panel.tabIndex=-1;
   panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','Controle de empreiteiros');
   const orientation=make('p','pl-orientation ccr-orientation','PARA VER O RELATÓRIO FAVOR POSICIONAR O TELEFONE NA HORIZONTAL.');orientation.setAttribute('role','status');
-  const dismiss=button('ccr-close','Fechar relatório','×');
+  const dismiss=button('ccr-close','Fechar relatório','❌');
   const report=make('div','pl-report ccr-report'),filters=make('div','pl-filters ccr-filters'),controls=new Map();
   const refresh=button('pl-refresh ccr-refresh','Atualizar controle de empreiteiros','⟳');filters.append(refresh);
   for (const [name,label] of FILTERS) {
@@ -91,7 +91,6 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   const hasOrderMeasurements = () => Boolean(snapshot && Object.hasOwn(snapshot,'measurementsByContract'));
   const landscape = bindReportLandscape(root);
   addReportCloseControl({root, toolbar:filters, onClose:close, button:dismiss});
-  dismiss.textContent='×';
   const selected=()=>Object.fromEntries([...controls].map(([name,node])=>[name,node.value]));
   const result=()=>contractorReport(snapshot?.rows || [],selected());
   const showAllPending=()=>!controls.get('id').value && typeof data.loadPendingPayments==='function';
