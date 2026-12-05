@@ -70,6 +70,28 @@ test('lançamentos sem pedido, pedido ausente ou em conflito não viram mediçõ
   assert.deepEqual(index['238'].unresolvedLaunchIds,['5','2']);
 });
 
+test('preserva o pedido com vínculo próprio quando uma linha tem vínculo direto legado com outro contrato', async () => {
+  const legacy=(id,contract,group)=>{
+    const row=launch(id,contract,group);
+    row.fields.VINCULOEMPREITEIROS='VINCULADO_DIRETO';
+    return row;
+  };
+  const {service}=makeSource({
+    orders:[order('625',{CONTRATOGLOBALMEDICAO:'237'}),order('626'),order('627')],
+    launches:[launch('1','','625'),legacy('2','238','625'),legacy('3','237','626'),launch('4','','626'),
+      legacy('5','237','627'),legacy('6','238','627')],
+  });
+  const index=await service.loadOrderMeasurements(contracts);
+  assert.deepEqual(index['237'].orders.map(row=>[row.id,row.launches.map(line=>line.id)]),[
+    ['626',['4','3']],['625',['2','1']],
+  ]);
+  assert.equal(index['237'].totalMeasurements,200);
+  assert.deepEqual(index['238'].orders,[]);
+  assert.deepEqual(index['237'].unresolvedLaunchIds,['5']);
+  assert.deepEqual(index['238'].unresolvedLaunchIds,['6','2']);
+  assert.equal(await service.validateLinkedOrder('237','625'),'orders');
+});
+
 test('grava um detalhamento obrigatório no pedido correto com controle de versão', async () => {
   const {service,calls}=makeSource({orders:[order('625'),order('627')],launches:[launch('3959','237','625')],rejectProjection:true});
   await assert.rejects(service.saveOrderMeasurement('237','625','   '), /Informe o detalhamento/);
@@ -128,6 +150,7 @@ test('isola PDFs da medição no pedido, aceita múltiplos e recupera upload con
   const files=[file('Boletim.pdf','%PDF-1.7 A'),file('Memória.pdf','%PDF-1.7 B')];
   await assert.rejects(pdfs.uploadOrderMeasurementPdfs('237','626',files),/não pertence/);
   await assert.rejects(pdfs.uploadOrderMeasurementPdfs('237','625',[...files,file('Falso.pdf','inválido')]),/PDF válido/);
+  await assert.rejects(pdfs.uploadOrderMeasurementPdfs('237','625',[file('Inválido?.pdf','%PDF-1.7')]),/nomes válidos/);
   assert.equal(writes,0);
   assert.equal(await pdfs.uploadOrderMeasurementPdfs('237','625',files),2);
   assert.equal(await pdfs.uploadOrderMeasurementPdfs('237','625',files),2);

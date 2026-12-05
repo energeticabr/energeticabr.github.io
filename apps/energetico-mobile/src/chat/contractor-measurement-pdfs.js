@@ -4,9 +4,11 @@ const SITE = 'personal';
 const STORAGE_PREFIX = 'MEDICAO_';
 const storagePattern = /^MEDICAO_[0-9a-f]{64}_(.+\.pdf)$/i;
 
+export const isContractorMeasurementPdf = name => storagePattern.test(name);
+
 async function preparePdf(file) {
   const name = validateAttachment(file).normalize('NFC');
-  if (!/\.pdf$/i.test(name) || /[\\/\u0000-\u001f]/.test(name) || typeof file.arrayBuffer !== 'function') {
+  if (!/\.pdf$/i.test(name) || name.length>180 || /["*:<>?\\/|\u0000-\u001f]/.test(name) || typeof file.arrayBuffer !== 'function') {
     throw new Error('Selecione apenas arquivos PDF com nomes válidos.');
   }
   const bytes = await file.arrayBuffer();

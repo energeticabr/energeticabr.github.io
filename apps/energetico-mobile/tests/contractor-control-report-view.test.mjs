@@ -486,6 +486,7 @@ test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato'
   assert.match(detail().textContent,/ID CONTRATO.*900 \(PENDENTE\)/);
   assert.match(detail().textContent,/Fôrmas/);
   assert.equal(detail().querySelector('.ccr-launches'),null);
+  assert.match(detail().querySelector('.ccr-order-link-warning').textContent,/99/);
   assert.equal(detail().querySelector('[data-launch-id="73"] button').disabled,true);
   const add=()=>detail().querySelector('[data-launch-id="72"] button');
   add().click();

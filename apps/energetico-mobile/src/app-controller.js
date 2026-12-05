@@ -10089,11 +10089,13 @@ export function createAppController({
         if (session.queries.get(method) === controller) session.queries.delete(method);
       }
     }
-    async function attachmentSource(signal) {
+    async function attachmentSource(signal, attachmentPermission) {
       const assertCurrent = () => { assertSession(); signal?.throwIfAborted(); };
       assertCurrent();
       const tokenProvider = ordersGalleryTokenProvider(assertCurrent, CONTRACTOR_CONTROL_REPORT_ID, () => ({ interaction: 'popup' }));
-      const source = await contractorControlReportDataFactory({tokenProvider});
+      const permission = attachmentPermission === 'write' ? 'Write' : 'Read';
+      await tokenProvider([`https://${SHAREPOINT_SITES.personal.host}/AllSites.${permission}`]);
+      const source = await contractorControlReportDataFactory({tokenProvider,attachmentPermission});
       assertCurrent();
       return source;
     }
@@ -10103,7 +10105,7 @@ export function createAppController({
       loadPendingPayments: options => query('loadPendingPayments', null, options),
       async uploadOrderMeasurementPdfs(id, orderId, files) {
         const signal = session.lifetime.signal;
-        const source = await attachmentSource(signal);
+        const source = await attachmentSource(signal,'write');
         try {
           return await source.uploadOrderMeasurementPdfs(id, orderId, files, {signal});
         } finally {
@@ -10112,7 +10114,7 @@ export function createAppController({
       },
       previewOrderMeasurementPdfs: typeof native.previewMediaCollection === 'function'
         ? async (id, orderId, options) => {
-          const source = await attachmentSource(options.signal);
+          const source = await attachmentSource(options.signal,'read');
           const items = await source.loadOrderMeasurementPdfs(id, orderId, {signal:options.signal});
           assertSession();
           options.signal.throwIfAborted();

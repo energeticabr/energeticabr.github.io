@@ -62,7 +62,8 @@ test('payment ledger lists only PDFs and downloads from the corresponding order 
       assert.equal(options.namesOnly, true);
       assert.equal(options.interactive, false);
       reads.push(['list', list, id]);
-      return [{ name: 'Foto.jpg' }, { name: `${list}.PDF` }];
+      return [{ name: 'Foto.jpg' }, { name: `${list}.PDF` },
+        ...(list==='NOTASPENDENTES'?[{name:`MEDICAO_${'1'.repeat(64)}_memória.pdf`}]:[])];
     },
     async downloadAttachment(site, list, id, name) {
       assert.equal(site, 'personal');

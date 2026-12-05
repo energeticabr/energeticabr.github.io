@@ -365,12 +365,10 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const orders = contract?.orders || [];
     if (!orders.length) list.append(make('p','ccr-detail-notice','Nenhum pedido vinculado a este contrato.'));
     for (const order of orders) list.append(renderOrder(order, selectedContract));
-    const unresolved = contract?.unresolvedLaunchIds || [];
-    if (unresolved.length) {
-      const warning = make('p','ccr-detail-notice',`Confira os lançamentos com pedido ausente ou vínculo conflitante: ${unresolved.join(', ')}.`);
-      warning.setAttribute('role','status');
-      list.append(warning);
-    }
+    const warning = make('p','ccr-detail-notice ccr-order-link-warning');
+    warning.setAttribute('role','status');
+    warning.hidden=true;
+    list.append(warning);
     if (typeof data.linkOrder === 'function') list.append(renderLinkForm(selectedContract));
     detail.append(list);
     if (pending) detail.append(pending);
@@ -628,7 +626,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       cell.setAttribute('data-report-screen-only','');
       const contractIds=contractId?row.contractIds.filter(id=>id===contractId):row.contractIds;
       const label=row.inProgress?`Retomar processamento do lançamento ${row.id}`:`Vincular pedido ${row.orderId || ''}`.trim();
-      const add=button('ccr-plus',label,'+');
+      const add=row.inProgress?button('ccr-action',label,'Retomar'):button('ccr-plus',label,'+');
       const blocked=row.inProgress?'':row.linkBlocked || (!row.orderId?'Lançamento sem pedido':'');
       add.disabled=Boolean(blocked) || !contractIds.length || typeof (row.inProgress?data.createPaymentLines:data.linkLaunch)!=='function';
       add.addEventListener('click',()=>askToLink(add,row,contractIds));
@@ -652,6 +650,16 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     queue.hidden=!snapshot || !hasOrderMeasurements() || !showAllPending();
     if (!queue.hidden && queue.open) {
       renderUnlinkedLaunches(queueBody,(launchQueue?.pending ?? []).filter(row=>row.activeSupplier));
+    }
+    const warning=detail.querySelector('.ccr-order-link-warning');
+    const measurement=snapshot?.measurementsByContract?.[selectedContract];
+    if (warning && measurement) {
+      const included=new Set(measurement.orders.flatMap(order=>order.launches.map(row=>row.id)));
+      const legacy=launchQueue?.linkedByContract[selectedContract] ?? [];
+      const unresolved=[...new Set([...(measurement.unresolvedLaunchIds ?? []),...legacy.map(row=>row.id)])]
+        .filter(id=>!included.has(id)).sort((a,b)=>Number(b)-Number(a));
+      warning.hidden=!unresolved.length;
+      warning.textContent=unresolved.length?`Confira os vínculos antigos sem pedido associado a este contrato: ${unresolved.join(', ')}.`:'';
     }
     const target=detail.querySelector('.ccr-contract-unlinked');
     const contract=snapshot?.rows.find(row=>String(row.id)===selectedContract);

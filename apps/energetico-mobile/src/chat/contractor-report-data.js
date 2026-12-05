@@ -80,12 +80,17 @@ function isBadFilter(error) {
 }
 
 export function createContractorReportData({
-  tokenProvider, repository: suppliedRepository, fetchImpl = globalThis.fetch, siteConfig = SHAREPOINT_SITES,
+  tokenProvider, repository: suppliedRepository, fetchImpl = globalThis.fetch, siteConfig = SHAREPOINT_SITES, attachmentPermission,
 } = {}) {
   if (!suppliedRepository && typeof tokenProvider !== "function") throw new TypeError("O relatório requer a sessão Microsoft ativa.");
   const graph = suppliedRepository ? null : createGraphClient(tokenProvider, { fetch: fetchImpl });
+  const transport = !suppliedRepository && createSharePointAttachmentTransport({
+    tokenProvider, allowedSites:[siteConfig[SITE]], fetch:fetchImpl,
+  });
   const repository = suppliedRepository || createSharePointRepository(graph, siteConfig, {
-    attachmentTransport:createSharePointAttachmentTransport({tokenProvider, allowedSites:[siteConfig[SITE]], fetch:fetchImpl}),
+    attachmentTransport:{request:(site,path,options)=>transport.request(site,path,{
+      ...options, permission:attachmentPermission === 'write' ? 'write' : options.permission,
+    })},
   });
   const orderMeasurements = createContractorOrderMeasurements({ repository, graph, resolve, allItems });
   const measurementPdfs = createContractorMeasurementPdfs({ repository, validateLinkedOrder:orderMeasurements.validateLinkedOrder });

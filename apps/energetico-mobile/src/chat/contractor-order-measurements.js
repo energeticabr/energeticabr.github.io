@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { contractorPaymentContext, normalizeOrderMeasurement } from './contractor-report-model.js';
+import { contractorPaymentContext, DIRECT_CONTRACT_LINK, normalizeOrderMeasurement } from './contractor-report-model.js';
 
 const SITE = 'personal';
 const CONTRACT = 'CONTRATOGLOBALMEDICAO';
@@ -29,7 +29,9 @@ export function contractorLaunchColumn(columns, label) {
 
 function orderAssociation(order, launches) {
   const explicit = clean(order?.fields?.[CONTRACT]);
-  const ids = [...new Set(launches.map(row=>row.contract).filter(Boolean))];
+  const inherited = [...new Set(launches.filter(row=>!row.direct).map(row=>row.contract).filter(Boolean))];
+  // The old direct marker belonged to one launch. Prefer an existing order-level association.
+  const ids = explicit || inherited.length ? inherited : [...new Set(launches.map(row=>row.contract).filter(Boolean))];
   const conflict = ids.length > 1 || Boolean(explicit && ids.some(id=>id!==explicit));
   return { id:conflict ? '' : numericId(explicit || ids[0]), conflict };
 }
@@ -57,6 +59,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         ...contractorPaymentContext(item,columns),
         contract:numericId(item.fields[contract.name]),
         orderId:numericId(item.fields[group.name]),
+        direct:item.fields.VINCULOEMPREITEIROS===DIRECT_CONTRACT_LINK,
       }));
     };
   }
@@ -119,6 +122,9 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
           }
         }
         continue;
+      }
+      for (const row of launches) {
+        if (row.direct && row.contract && row.contract!==association.id) result[row.contract]?.unresolvedLaunchIds.push(row.id);
       }
       const summary = result[association.id];
       if (!summary) continue;

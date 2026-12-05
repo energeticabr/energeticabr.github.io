@@ -76,7 +76,7 @@ test('Form43 re-reads current linked rows and attachments at save instead of tru
   const context = await f.data.loadEditor('42');
   assert.equal(typeof context.evaluateFieldLocks, 'function');
   assert.equal((await context.evaluateFieldLocks({})).STATUS.editable, true);
-  f.setAttachments([]);
+  f.setAttachments([{name:`MEDICAO_${'1'.repeat(64)}_memória.pdf`}]);
   await assert.rejects(f.data.saveEditor(context, { STATUS: 'APROVADO' }), /anexo/i);
   assert.equal(f.writes.length, 0);
   f.setAttachments([{ name: 'nf.pdf' }]); f.setActive([]);

@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { isContractorMeasurementPdf } from './contractor-measurement-pdfs.js';
 import { linkedReportDecimal, linkedReportText } from './orders-linked-report-data.js';
 
 const ORDER_FIELDS = ['FILIAL', 'FORNECEDOR', 'VALORTOTAL', 'NOTA FISCAL', 'OBS FISCAL', 'CONSTACNO'];
@@ -106,7 +107,7 @@ export function createForm43StatusPolicy({ repository, siteKey, orderId, orderCo
         const request = Promise.resolve(repository.listAttachments(siteKey, orderListId, orderId, { refresh: true, ...(signal ? { signal } : {}) }))
           .then(files => {
             if (!Array.isArray(files)) throw new Error('A resposta de anexos é inválida; STATUS permanece bloqueado.');
-            return files.length;
+            return files.filter(file=>!isContractorMeasurementPdf(file?.name)).length;
           }).catch(error => { if (cachedAttachments === request) cachedAttachments = null; throw error; });
         cachedAttachments = refresh ? null : request;
         attachmentRequest = request;
