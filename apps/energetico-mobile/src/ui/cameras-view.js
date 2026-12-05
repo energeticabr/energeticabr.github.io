@@ -943,11 +943,14 @@ export function createCamerasView(documentRef) {
       const showFilters = activeTab !== 'visuals' && !selectingVisual;
       const tagFilter = showFilters && cameraTags?.filtering;
       const selectedApp = showFilters ? appFilter.value : '';
-      const isOnTab = group => choosing || inactiveGroups.has(group) === (activeTab === 'inactive');
+      const isOnTab = group => activeTab !== 'inactive' || inactiveGroups.has(group);
       const taggedGroups = tagFilter ? cameraGroups.filter(group => cameraTags.matches(group[0])) : cameraGroups;
       const filteredGroups = selectedApp ? taggedGroups.filter(group => group[0].cameraApp === selectedApp) : taggedGroups;
       const visibleGroups = filteredGroups.filter(isOnTab);
-      if (!choosing) visibleGroups.sort((first, second) => compareCameraAddedAt(first[0], second[0]));
+      if (!selectingVisual) {
+        visibleGroups.sort((first, second) => Number(inactiveGroups.has(first)) - Number(inactiveGroups.has(second))
+          || (choosing ? 0 : compareCameraAddedAt(first[0], second[0])));
+      }
       if (tagFilter && choosing) {
         const taggedIds = new Set(taggedGroups.flatMap(group => group.map(channel => channel.id)));
         for (const id of selected) if (!taggedIds.has(id)) selected.delete(id);
@@ -1031,8 +1034,7 @@ export function createCamerasView(documentRef) {
 
       if (!selectingVisual) {
         const message = !camerasLoaded ? cameraLoadError || 'Carregando câmeras…'
-          : !channels.length ? 'Nenhuma câmera está disponível para sua conta.'
-            : !cameraGroups.some(isOnTab) ? 'Nenhuma câmera ativa no momento.' : '';
+          : !channels.length ? 'Nenhuma câmera está disponível para sua conta.' : '';
         if (status.textContent !== message) status.textContent = message;
       }
       if ((tagFilter || selectedApp) && !visibleGroups.length && cameraGroups.some(isOnTab)) {

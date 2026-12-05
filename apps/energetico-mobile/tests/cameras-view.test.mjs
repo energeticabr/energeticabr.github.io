@@ -593,12 +593,12 @@ test('importa o visual do aparelho de origem e o exibe em outro sem armazenament
   assert.equal(imports, 2);
 });
 
-test('separa câmeras inativas, conta cada câmera física uma vez e oculta a aba quando todas voltam', async t => {
+test('ordena câmeras off-line por último, conta cada câmera física uma vez e oculta a aba quando todas voltam', async t => {
   const timerControl = { cleared: [] };
   let offlineCount = 0;
   const { document } = setup(t, { timerControl, cameraList: async () => [
-    { id: 'portao', label: 'Portão', status: offlineCount === 2 ? 'offline' : 'online' },
-    { id: 'obra-1', label: 'Obra · canal 1', cameraGroup: 'obra-1', status: offlineCount ? 'offline' : 'online' },
+    { id: 'portao', label: 'Portão', addedAt: '2026-12-03', status: offlineCount === 2 ? 'offline' : 'online' },
+    { id: 'obra-1', label: 'Obra · canal 1', cameraGroup: 'obra-1', addedAt: '2026-12-02', status: offlineCount ? 'offline' : 'online' },
     { id: 'obra-2', label: 'Obra · canal 2', cameraGroup: 'obra-1', status: offlineCount ? 'offline' : 'online' },
     { id: 'patio-1', label: 'Pátio · canal 1', cameraGroup: 'patio-1', status: 'offline' },
     { id: 'patio-2', label: 'Pátio · canal 2', cameraGroup: 'patio-1', status: 'online' },
@@ -625,8 +625,12 @@ test('separa câmeras inativas, conta cada câmera física uma vez e oculta a ab
   assert.deepEqual(visibleTabs(), ['Câmeras', 'Visuais', 'INATIVAS (2)']);
   assert.equal(tab('visuals').getAttribute('aria-selected'), 'true');
   tab('cameras').click();
-  assert.deepEqual(visibleChannels(), ['patio-1', 'patio-2', 'entrada']);
+  assert.deepEqual(visibleChannels(), ['patio-1', 'patio-2', 'entrada', 'portao', 'obra-1', 'obra-2']);
   assert.deepEqual(totals(), ['4', '6', '1', '2', '4']);
+  const grid = document.querySelector('[data-camera-grid]');
+  grid.click();
+  assert.deepEqual(visibleChannels(), ['patio-1', 'patio-2', 'entrada', 'portao', 'obra-1', 'obra-2']);
+  grid.click();
 
   tab('inactive').click();
   assert.equal(document.querySelector('[role="tabpanel"]').getAttribute('aria-labelledby'), tab('inactive').id);
@@ -641,6 +645,10 @@ test('separa câmeras inativas, conta cada câmera física uma vez e oculta a ab
   assert.deepEqual(visibleChannels(), ['obra-1', 'obra-2']);
   assert.deepEqual(totals(), ['4', '6', '2', '1', '4']);
   assert.equal(document.activeElement, tab('inactive'));
+  tab('cameras').click();
+  assert.deepEqual(visibleChannels(), ['portao', 'patio-1', 'patio-2', 'entrada', 'obra-1', 'obra-2']);
+  tab('inactive').click();
+  tab('inactive').focus();
 
   offlineCount = 0;
   timerControl.callback();
@@ -848,7 +856,8 @@ test('atualiza a lista e o visual quando vence a evidência de um canal fora da 
   timerControl.callback();
   await flush();
   assert.equal(inactiveTab.textContent, 'INATIVAS (1)');
-  assert.equal(document.activeElement, cameraTab);
+  assert.equal(document.activeElement.dataset.cameraOpen, 'cam-2');
+  assert.equal(cardStatus(), 'OFF-LINE');
   inactiveTab.click();
   assert.equal(cardStatus(), 'OFF-LINE');
   assert.deepEqual(statusTotals(), ['0', '1', '1']);
