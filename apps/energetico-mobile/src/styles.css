@@ -664,6 +664,19 @@ button { touch-action: manipulation; }
 .chat-presence-confirmation__status--absent { color: #991b1b; background: #fee2e2; }
 
 .chat-choice-card p { margin-bottom: 10px; }
+.chat-payroll-amount { display: grid; gap: 8px; margin-bottom: 10px; max-width: 22rem; }
+.chat-payroll-amount label { display: grid; gap: 4px; font-size: 14px; }
+.chat-payroll-amount input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid #8295a6;
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
 .chat-single-launch-confirmation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 2px 0 14px; overflow: hidden; border: 1px solid #c7d9df; border-radius: 12px; background: #f4faf9; }
 .chat-single-launch-confirmation > div { min-width: 0; padding: 9px 10px; }
 .chat-single-launch-confirmation > div:nth-child(even) { border-left: 1px solid #dce8e9; }
