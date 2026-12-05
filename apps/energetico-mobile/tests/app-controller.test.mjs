@@ -3883,48 +3883,76 @@ test('Swile opens from the live RH menu without leaving the conversation or send
   assert.equal(h.chatCalls.length, callsBefore);
 });
 
-test('Swile red weekly button opens the recharge popup and waits for the provider verification', async t => {
+test('main menu weekly recharge buttons open the matching form and disappear independently', async t => {
   const dom = new JSDOM('<main id="app"></main>', { url: 'https://example.test' });
   const previous = globalThis.document;
   globalThis.document = dom.window.document;
   const h = makeHarness();
   t.after(() => { h.controller.stop(); globalThis.document = previous; dom.window.close(); });
   await h.controller.start();
-  let approved = false;
+  let swileSubmitted = false;
+  let trancidSubmitted = false;
   const requests = [];
   h.client.swileRequest = async (operation, body) => {
     requests.push([operation, body]);
-    if (body.weeklyReminder) return { visible: !approved };
+    if (body.weeklySubmission) return { visible: !swileSubmitted };
     return [{ id: 1, name: 'Pessoa elegível', hasActiveCard: true }];
   };
+  h.client.trancidRechargeRequest = async (operation, body) => {
+    requests.push([operation, body]);
+    if (body.weeklySubmission) return { visible: !trancidSubmitted };
+    return [{ id: 'card-a', name: 'Pessoa do transporte', cardLast4: '0010' }];
+  };
   const tick = () => new Promise(resolve => setImmediate(resolve));
-  const poll = { type: 'poll', question: '👉 👥 RECURSOS HUMANOS',
-    options: [{ id: 'action_hr_registrations', label: 'CADASTROS' }] };
-  const menu = { id: 'menu:choosing_action', title: '👥 RECURSOS HUMANOS' };
-  const extract = () => {
+  const poll = { type: 'poll', question: 'QUAL ÁREA VOCÊ DESEJA ACESSAR?',
+    options: [{ id: 'group_hr', label: 'RECURSOS HUMANOS' }] };
+  const extract = provider => {
     const template = dom.window.document.createElement('template');
     template.innerHTML = renderChatMarkup(h.view.renders.at(-1));
-    return template.content.querySelector('[data-reply-id="action_hr_swile_reminder"]');
+    return template.content.querySelector(`[data-reply-id="action_hr_${provider}_reminder"]`);
   };
-  h.store.ingestRemoteMessages([poll], { activeFlow: menu });
+  h.store.ingestRemoteMessages([poll], { activeFlow: null });
   await tick();
-  const reminder = extract();
-  assert.equal(reminder?.textContent, 'Swile');
-  assert.match(reminder.className, /danger/);
-  assert.equal(reminder.parentElement.lastElementChild, reminder);
-  assert.equal(await h.view.emit('select-reply', { replyId: reminder.dataset.replyId }), true);
+  const swile = extract('swile'), trancid = extract('trancid');
+  assert.equal(swile?.textContent, 'Swile');
+  assert.equal(trancid?.textContent, 'Trancid');
+  assert.match(swile.className, /danger/);
+  assert.match(trancid.className, /danger/);
+  const close = selector => [...dom.window.document.querySelectorAll(`${selector} button`)]
+    .find(button => button.textContent === 'Fechar').click();
+  assert.equal(await h.view.emit('select-reply', { replyId: swile.dataset.replyId }), true);
   await tick();
   assert.match(dom.window.document.querySelector('.swile-dialog').textContent, /Pessoa elegível/);
-  const close = () => [...dom.window.document.querySelectorAll('.swile-dialog button')].find(b => b.textContent === 'Fechar').click();
-  close();
+  close('.swile-dialog');
   await tick();
-  assert.ok(extract());
-  assert.equal(await h.view.emit('select-reply', { replyId: 'action_hr_swile_reminder' }), true);
-  approved = true;
-  close();
+  assert.ok(extract('swile'));
+  assert.equal(await h.view.emit('select-reply', { replyId: trancid.dataset.replyId }), true);
   await tick();
-  assert.equal(extract(), null);
-  assert.deepEqual(requests.map(([action]) => action), ['orders', 'directory', 'orders', 'directory', 'orders']);
+  assert.match(dom.window.document.querySelector('.trancid-recharge-dialog').textContent, /Pessoa do transporte/);
+  swileSubmitted = true;
+  await h.controller.handleForeground();
+  await tick();
+  assert.equal(extract('swile'), null);
+  assert.ok(extract('trancid'));
+  assert.equal(await h.view.emit('select-reply', { replyId: swile.dataset.replyId }), false);
+  trancidSubmitted = true;
+  close('.trancid-recharge-dialog');
+  await tick();
+  assert.equal(extract('trancid'), null);
+  assert.ok(requests.every(([action]) => ['orders', 'history', 'directory'].includes(action)));
+  swileSubmitted = trancidSubmitted = false;
+  await h.controller.handleForeground();
+  await tick();
+  assert.ok(extract('swile'));
+  assert.ok(extract('trancid'));
+  const opening = h.view.emit('select-reply', { replyId: swile.dataset.replyId });
+  h.store.ingestRemoteMessages([{ type: 'poll', question: '👥 RECURSOS HUMANOS\nQUAL FLUXO VOCÊ DESEJA INICIAR?',
+    options: [{ id: 'new_flow', label: 'NOVO FLUXO' }] }],
+  { activeFlow: { id: 'menu:choosing_action', title: 'RECURSOS HUMANOS' } });
+  assert.equal(await opening, false);
+  assert.equal(dom.window.document.querySelector('.swile-dialog'), null);
+  assert.equal(extract('swile'), null);
+  assert.equal(extract('trancid'), null);
 });
 
 test('Trancid opens recharge and history as local RH screens', async t => {

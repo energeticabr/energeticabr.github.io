@@ -37,7 +37,7 @@ MONEY = r"(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}"
 CARD = r"\d{14}"
 ORDER_CODE = r"\d{4,12}"
 DATE = r"\d{2}/\d{2}/\d{4}"
-SENT_STATUSES = {"ENVIADO", "FINALIZADO"}
+SENT_STATUSES = {"ENVIADO", "AGUARDANDO PAGAMENTO", "PAGO", "FINALIZADO"}
 MAX_HISTORY_PAGES = 100
 
 
@@ -657,7 +657,7 @@ class Portal:
             raise PortalError("Código de pedido da Trancid inválido.")
         url, form, order, row = self._order_row(order_code, boleto=True)
         if (order["paymentMethod"] != "BOLETO"
-                or normalize(order["status"]) not in SENT_STATUSES | {"PAGO", "AGUARDANDO PAGAMENTO"}):
+                or normalize(order["status"]) not in SENT_STATUSES):
             raise PortalError("A Trancid não disponibilizou o boleto deste pedido.")
 
         url, html = self._read(url, event_fields(form, select_order_target(row)))

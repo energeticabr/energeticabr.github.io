@@ -2659,7 +2659,7 @@ export function createAppController({
     void refreshTaxGuidesMenuAlert();
     void refreshContractorMenuAlert();
     if (!cameraStatusNotifications.resume()) startCameraStatusNotificationsIfEnabled();
-    void refreshSwileReminder();
+    refreshWeeklyRechargeReminders();
     resumeDdaSync();
     resumeSefazSync();
     await refreshPendingProvisionSnapshot().then(refreshPendingConstructionDiaries);
@@ -5659,7 +5659,7 @@ export function createAppController({
       waiters.forEach(resolve => resolve());
     }
     const state = store.getState();
-    syncSwileReminder(state.activeFlow);
+    syncWeeklyRechargeReminders(state);
     const currentDiaryPoll = latestAssistantPoll(state.messages);
     const diaryActivityPrompt = /^construction_diary_(?:create|fill)$/.test(String(state.activeFlow?.id || ""))
       && /atividades\s+executadas/i.test(String(currentDiaryPoll?.question || currentDiaryPoll?.prompt || ""));
@@ -5730,7 +5730,10 @@ export function createAppController({
       sicoobMenuAlert,
       taxGuidesMenuAlert,
       contractorMenuAlert,
-      swileReminder: swileReminder?.visible === true,
+      weeklyRechargeReminders: {
+        Swile: weeklyRechargeReminders?.Swile?.visible === true,
+        Trancid: weeklyRechargeReminders?.Trancid?.visible === true,
+      },
       rhidMascot: rhidMascot ? { ...rhidMascot } : null,
       diaryAttachmentProgress,
       attachmentUploadProgress,
@@ -6706,43 +6709,69 @@ export function createAppController({
   let hrBenefitPanel = null;
   let hrBenefitOpening = null;
 
-  let swileReminder = null;
+  const weeklyRechargeProviders = {
+    Swile: 'orders',
+    Trancid: 'history',
+  };
+  let weeklyRechargeReminders = null;
 
   function isRhMenu(activeFlow) {
     return activeFlow?.id === 'menu:choosing_action'
       && /\brecursos\s+humanos\b/.test(normalizedChoiceText(activeFlow.title));
   }
 
-  function stopSwileReminder() {
-    if (!swileReminder) return;
-    clearTimeout(swileReminder.timer);
-    swileReminder.request?.abort();
-    swileReminder = null;
+  function isWeeklyRechargeMenu({ activeFlow, messages }) {
+    const poll = latestAssistantPoll(messages);
+    const heading = poll?.question || poll?.prompt || poll?.text;
+    return !activeFlow && /qual\s+area\s+voce\s+deseja\s+acessar/.test(normalizedChoiceText(heading));
   }
 
-  function syncSwileReminder(activeFlow) {
-    if (stopped || !account || sessionStatus !== 'authenticated' || !isRhMenu(activeFlow)
-        || typeof client.swileRequest !== 'function') {
-      stopSwileReminder();
+  function stopWeeklyRechargeReminders() {
+    for (const provider of Object.keys(weeklyRechargeProviders)) {
+      const reminder = weeklyRechargeReminders?.[provider];
+      clearTimeout(reminder?.timer);
+      reminder?.request?.abort();
+    }
+    weeklyRechargeReminders = null;
+  }
+
+  function syncWeeklyRechargeReminders(state) {
+    if (stopped || !account || sessionStatus !== 'authenticated' || !isWeeklyRechargeMenu(state)) {
+      stopWeeklyRechargeReminders();
       return;
     }
-    if (swileReminder?.revision === sessionRevision) return;
-    stopSwileReminder();
-    swileReminder = { revision: sessionRevision, visible: false, request: null, timer: null };
-    void refreshSwileReminder();
+    if (weeklyRechargeReminders?.revision === sessionRevision) return;
+    stopWeeklyRechargeReminders();
+    weeklyRechargeReminders = { revision: sessionRevision };
+    if (typeof client.swileRequest === 'function') weeklyRechargeReminders.Swile = { visible: false };
+    if (typeof client.trancidRechargeRequest === 'function') weeklyRechargeReminders.Trancid = { visible: false };
+    refreshWeeklyRechargeReminders();
   }
 
-  async function refreshSwileReminder() {
-    const reminder = swileReminder;
-    if (!reminder || reminder.request) return;
+  function requestHrBenefit(provider, operation, payload, options) {
+    return provider === 'Trancid'
+      ? client.trancidRechargeRequest(operation, payload, options)
+      : client.swileRequest(operation, payload, options);
+  }
+
+  function refreshWeeklyRechargeReminders() {
+    for (const provider of Object.keys(weeklyRechargeProviders)) void refreshWeeklyRechargeReminder(provider);
+  }
+
+  async function refreshWeeklyRechargeReminder(provider, restart = false) {
+    const reminder = weeklyRechargeReminders?.[provider];
+    if (!reminder || (reminder.request && !restart)) return;
+    reminder.request?.abort();
     clearTimeout(reminder.timer);
     const request = new AbortController();
     reminder.request = request;
+    const current = () => weeklyRechargeReminders?.[provider] === reminder && reminder.request === request;
     const timeout = setTimeout(() => request.abort(), 25_000);
     timeout.unref?.();
     try {
-      const result = await client.swileRequest('orders', { weeklyReminder: true }, { signal: request.signal });
-      if (swileReminder === reminder && !request.signal.aborted && typeof result?.visible === 'boolean'
+      const result = await requestHrBenefit(provider, weeklyRechargeProviders[provider],
+        { weeklySubmission: true }, { signal: request.signal });
+      if (current() && !request.signal.aborted && typeof result?.visible === 'boolean'
           && reminder.visible !== result.visible) {
         reminder.visible = result.visible;
         render();
@@ -6751,9 +6780,9 @@ export function createAppController({
       // Keep the last verified state while the provider is unavailable.
     } finally {
       clearTimeout(timeout);
-      if (swileReminder === reminder) {
+      if (current()) {
         reminder.request = null;
-        reminder.timer = setTimeout(() => { void refreshSwileReminder(); }, 60_000);
+        reminder.timer = setTimeout(() => { void refreshWeeklyRechargeReminder(provider); }, 60_000);
         reminder.timer.unref?.();
       }
     }
@@ -6765,12 +6794,14 @@ export function createAppController({
     hrBenefitPanel = null;
   }
 
-  async function openHrBenefitPanel(provider, gallery = false, mealRecharge) {
+  async function openHrBenefitPanel(provider, gallery = false, { mealRecharge, weekly = false } = {}) {
     const canOpen = () => {
-      const { activeFlow, messages } = store.getState();
-      const inRhMenu = isRhMenu(activeFlow);
-      return Boolean(account) && !stopped && sessionStatus === 'authenticated' && !flowBusy()
-        && (mealRecharge ? isSupplierPayrollMenu(latestAssistantPoll(messages), activeFlow) : (!activeFlow || inRhMenu));
+      if (!account || stopped || sessionStatus !== 'authenticated' || flowBusy()) return false;
+      const state = store.getState();
+      if (weekly) return weeklyRechargeReminders?.[provider]?.visible === true && isWeeklyRechargeMenu(state);
+      const { activeFlow, messages } = state;
+      if (mealRecharge) return isSupplierPayrollMenu(latestAssistantPoll(messages), activeFlow);
+      return !activeFlow || isRhMenu(activeFlow);
     };
     if (!canOpen()) return false;
     if (hrBenefitPanel || hrBenefitOpening) return !mealRecharge;
@@ -6789,9 +6820,8 @@ export function createAppController({
         mealItems: mealRecharge?.items,
         request: async (operation, payload, options) => {
           if (!current()) throw new Error('A sessão do Energético foi encerrada.');
-          if (provider === 'Trancid') return client.trancidRechargeRequest(operation, payload, options);
-          const result = await client.swileRequest(operation, payload, options);
-          if (current() && operation === 'confirm') void refreshSwileReminder();
+          const result = await requestHrBenefit(provider, operation, payload, options);
+          if (current() && operation === 'confirm') void refreshWeeklyRechargeReminder(provider, true);
           return result;
         },
         previewDocument: native.previewMedia && ((blob, fileName, resolveReturnFocus, onClose) =>
@@ -6802,7 +6832,7 @@ export function createAppController({
         onClose: handled => {
           hrBenefitPanel = null;
           if (current()) mealRecharge?.onClose(handled);
-          if (current() && provider === 'Swile') void refreshSwileReminder();
+          if (current()) void refreshWeeklyRechargeReminder(provider);
         },
         onHome: () => { if (current()) return returnToMainMenu(); },
       });
@@ -7301,7 +7331,7 @@ export function createAppController({
             load:loadAttachment, deleteAttachment:(id, options)=>client.deleteAttachment(id, options),
           });
           panel = await mealVoucherFactory({ data, assertSession, attachmentTray, sessionKey: owner.homeAccountId, voucherType,
-            onSwileRecharge: voucherType === 'meal' ? (items, onClose) => { assertSession(); return openHrBenefitPanel('Swile', false, { items, onClose }); } : undefined,
+            onSwileRecharge: voucherType === 'meal' ? (items, onClose) => { assertSession(); return openHrBenefitPanel('Swile', false, { mealRecharge: { items, onClose } }); } : undefined,
             onHome: () => { assertSession(); return returnToMainMenu(); },
           });
           if (stopped || account !== owner || sessionRevision !== revision) { panel.destroy?.(); return false; }
@@ -13067,8 +13097,9 @@ export function createAppController({
       if (command.replyId === "action_hr_gallery_folhapgto") return openHrPayrollGallery("FOLHAPGTO");
       if (command.replyId === "action_hr_gallery_holerite") return openHrPayrollGallery("HOLERITE");
       if (command.replyId === 'action_hr_swile') return openHrBenefitPanel('Swile');
-      if (command.replyId === 'action_hr_swile_reminder') {
-        return swileReminder?.visible === true && isRhMenu(store.getState().activeFlow) ? openHrBenefitPanel('Swile') : false;
+      if (command.replyId === 'action_hr_swile_reminder' || command.replyId === 'action_hr_trancid_reminder') {
+        const provider = command.replyId === 'action_hr_swile_reminder' ? 'Swile' : 'Trancid';
+        return openHrBenefitPanel(provider, false, { weekly: true });
       }
       if (command.replyId === 'action_hr_swile_gallery') return openHrBenefitPanel('Swile', true);
       if (command.replyId === 'action_hr_trancid') return openHrBenefitPanel('Trancid');
@@ -13665,7 +13696,7 @@ export function createAppController({
     cancelMascotOrientationTransition();
     disposePendingPayrollLinks();
     pendingPayrollRecovery.clear();
-    stopSwileReminder();
+    stopWeeklyRechargeReminders();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
     resetTaxGuidesMenuAlert();
