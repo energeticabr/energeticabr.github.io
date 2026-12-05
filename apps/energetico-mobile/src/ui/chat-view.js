@@ -2009,7 +2009,7 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
     const disabled = busy ? " disabled" : "";
     return `<form class="chat-payroll-amount" data-payroll-amount="${payrollAmount[1]}">
       <label>Valor em reais<input name="amount" aria-label="Valor em reais" inputmode="decimal" type="text" autocomplete="off" maxlength="24" value="${value}" required${disabled}></label>
-      <button type="submit" class="chat-choice-button"${disabled}>CONFIRMAR VALOR</button>
+      <div class="chat-choice-list"><button type="submit" class="chat-choice-button"${disabled}>CONFIRMAR VALOR</button></div>
     </form><div class="chat-choice-list">${choiceOptions.filter(option => draftReplyId(option) !== payrollAmount[0]).map(option => pollButton(option, busy)).join("")}</div>`;
   })() : "";
   const choicesMarkup = payrollAmountMarkup || (choices
