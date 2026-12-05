@@ -9,6 +9,41 @@ import { createSicoobTransactionReportView } from '../src/ui/sicoob-transaction-
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
+test('DDA opens with the last known bank outcome and keeps a newer failure visible', async t => {
+  const dom = new JSDOM('<main id="app"></main>', { pretendToBeVisual:true });
+  const failedAt = Date.parse('2026-11-14T17:00:00Z');
+  let emit;
+  const report = createDdaReportView({ document:dom.window.document,
+    data:{ loadSnapshot:async () => ({ rows:[] }) },
+    loadLatestUpdate:async () => Date.parse('2026-11-14T16:00:00Z'),
+    syncMonitor:{ subscribe(fn) { emit = fn; fn({ running:false, latest:null }); return () => {}; } },
+  });
+  t.after(() => { report.destroy(); dom.window.close(); });
+  const card = () => report.element.querySelector('.ddr-summary > [data-report-refresh-status]:not([hidden])');
+  await report.open();
+  assert.equal(card()?.textContent, 'SUCESSO EM ATUALIZAR');
+  assert.equal(card(), card().parentElement.lastElementChild);
+  emit({ running:false, latest:null, latestAttempt:{ status:'failed', completedAt:failedAt } });
+  assert.equal(card()?.textContent, 'ERRO AO ATUALIZAR');
+  assert.equal(report.element.querySelector('[data-report-last-update] time').dateTime, '2026-11-14T16:00:00.000Z');
+  report.close();
+  await report.open();
+  assert.equal(card()?.textContent, 'ERRO AO ATUALIZAR');
+});
+
+test('DDA opens with a failed automatic update received from the server', async t => {
+  const dom = new JSDOM('<main id="app"></main>', { pretendToBeVisual:true });
+  const lastSuccessfulAt = Date.parse('2026-11-14T16:00:00Z');
+  const report = createDdaReportView({ document:dom.window.document,
+    data:{loadSnapshot:async () => ({ rows:[] })},
+    loadLatestUpdate:async () => ({lastSuccessfulAt,latestAttempt:{status:'failed',completedAt:Date.parse('2026-11-14T17:00:00Z')}}),
+  });
+  t.after(() => { report.destroy(); dom.window.close(); });
+  await report.open();
+  assert.equal(report.element.querySelector('[data-report-refresh-status]').dataset.reportRefreshStatus,'error');
+  assert.equal(report.element.querySelector('[data-report-last-update] time').dateTime,'2026-11-14T16:00:00.000Z');
+});
+
 function source() {
   const listeners = new Set();
   let state = { running:false, latest:null };
@@ -44,7 +79,7 @@ for (const [key, create, grid, terminal] of [
   const status = () => report.element.querySelector(`${grid} > [data-report-refresh-status]:not([hidden]) [data-refresh-status-label]`);
   const refresh = () => report.element.querySelector('.pl-refresh').click();
   await report.open();
-  assert.equal(status(), null);
+  assert.equal(status()?.textContent, key === 'dda' ? 'RESULTADO INDISPONÍVEL' : undefined);
   refresh();
   assert.equal(status()?.textContent, 'ATUALIZAÇÃO EM ANDAMENTO');
   await flush();

@@ -84,4 +84,10 @@ test('bank keeps the last confirmed success after acknowledgement and a failed r
  restored.setState({status:'failed',requestId:second,completedUtc:'2026-11-11T18:40:00Z'});
  await restored.monitor.start();
  assert.equal(state.lastSuccessfulAt,Date.parse(completedUtc));
+ await restored.shown[0].ack();await restored.monitor.resume();
+ restored.monitor.destroy();
+ const reopened=setup(t,{storage:h.saved});
+ reopened.monitor.subscribe(value=>{state=value;});
+ assert.equal(state.latest,null);
+ assert.deepEqual(state.latestAttempt,{status:'failed',completedAt:Date.parse('2026-11-11T18:40:00Z')});
 });

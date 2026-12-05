@@ -71,14 +71,14 @@ test('DDA date, nominal amount and linkage clusters fit on phones, desktop and p
     const screen=mediaType==='screen';
     assert.equal(state.metrics.length,screen?10:5);
     if(screen){
-     const [balance,scheduled,unscheduled,forecast,counts,nominal,today,,,status]=state.metrics;
+     const [nominal,balance,scheduled,unscheduled,counts,forecast,today,,,status]=state.metrics;
      assert.equal(balance.value,'R$ 204,33');
      assert.equal(scheduled.label,'Boletos com pagamento agendado');
      assert.equal(scheduled.value,'R$ 7.500.000,00');
      assert.equal(scheduled.background,'rgb(24, 94, 150)');
      assert.equal(scheduled.valueColor,'rgb(255, 255, 255)');
      assert.equal(unscheduled.label,'Boletos não agendados');
-     assert.equal(unscheduled.value,'R$ 2.500.000,00');
+     assert.equal(unscheduled.value,'R$ 5.000.000,00');
      assert.equal(balance.background,'rgb(8, 72, 121)');
      assert.equal(nominal.label,'Valor nominal total');
      assert.equal(nominal.background,'rgb(173, 29, 49)');
@@ -88,10 +88,10 @@ test('DDA date, nominal amount and linkage clusters fit on phones, desktop and p
      assert.ok(state.metrics.every(metric=>metric.visibleIcon));
      assert.ok(state.metrics.every(metric=>metric.amountUnbroken),JSON.stringify({width,metrics:state.metrics}));
      if(width>=844){
-      assert.ok([scheduled,unscheduled,forecast,counts].every(metric=>metric.top===balance.top));
-      assert.ok(balance.left<scheduled.left&&scheduled.left<unscheduled.left);
-      assert.ok(state.metrics.slice(5).every(metric=>metric.top===nominal.top));
-      assert.ok(nominal.top>balance.top);
+      assert.ok([nominal,scheduled,unscheduled,counts].every(metric=>metric.top===balance.top));
+      assert.ok(nominal.left<balance.left&&balance.left<scheduled.left&&scheduled.left<unscheduled.left);
+      assert.ok(state.metrics.slice(5).every(metric=>metric.top===forecast.top));
+      assert.ok(forecast.top>balance.top);
      }
     }else{
      assert.ok(state.metrics.every(metric=>!metric.visibleIcon));

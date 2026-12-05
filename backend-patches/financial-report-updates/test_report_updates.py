@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from collect_updates import dda_completion, fiscal_completion, publish
+from collect_updates import dda_completions, fiscal_completion, publish
 from financial_report_updates import add_report_update
 
 
@@ -18,11 +18,33 @@ class UpdateTests(unittest.TestCase):
         receipt = {"status": "succeeded", "origin": "Scheduled", "failed": 0,
                    "created": 1, "updated": 0, "verified": 1}
         entry = {"__REALTIME_TIMESTAMP": usec, "MESSAGE": json.dumps(receipt)}
-        self.assertEqual(dda_completion([json.dumps(entry)], NOW).isoformat(), "2026-11-27T22:36:31+00:00")
+        success, attempt = dda_completions([json.dumps(entry)], NOW)
+        self.assertEqual(success.isoformat(), "2026-11-27T22:36:31+00:00")
+        self.assertEqual(attempt, (success, "succeeded"))
         for override in ({"status": "failed"}, {"origin": "Retry"}, {"verified": 0}, {"failed": 1}):
             bad = dict(entry, MESSAGE=json.dumps(receipt | override))
-            self.assertIsNone(dda_completion([json.dumps(bad)], NOW))
-        self.assertIsNone(dda_completion([json.dumps(dict(entry, __REALTIME_TIMESTAMP="9999999999999999"))], NOW))
+            self.assertEqual(dda_completions([json.dumps(bad)], NOW), (None, None))
+        self.assertEqual(dda_completions([json.dumps(dict(entry, __REALTIME_TIMESTAMP="9999999999999999"))], NOW), (None, None))
+
+    def test_dda_exposes_latest_failure_separately_from_last_success(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "latest.json"
+            success = datetime(2026, 11, 27, 21, tzinfo=timezone.utc)
+            failure = datetime(2026, 11, 27, 22, tzinfo=timezone.utc)
+            receipts = [
+                (failure, {"status": "failed", "origin": "Scheduled", "failed": 1}),
+                (success, {"status": "succeeded", "origin": "Manual", "failed": 0, "created": 0, "updated": 0, "verified": 0}),
+            ]
+            lines = [json.dumps({"__REALTIME_TIMESTAMP": int(stamp.timestamp() * 10**6), "MESSAGE": json.dumps(receipt)})
+                     for stamp, receipt in receipts]
+            last_success, last_attempt = dda_completions(lines, NOW)
+            self.assertEqual(last_attempt, (failure, "failed"))
+            publish(path, {"dda": last_success}, NOW, dda_attempt=last_attempt)
+            publish(path, {"dda": None}, NOW, dda_attempt=(success, "succeeded"))
+            result = {"ddaRefresh": {"status": "pending", "requests": []}}
+            add_report_update(result, "dda", path)
+            self.assertEqual(result["ddaRefresh"]["lastReportUpdateUtc"], success.isoformat())
+            self.assertEqual(result["ddaRefresh"]["lastReportAttempt"], {"status": "failed", "completedUtc": failure.isoformat()})
 
     def test_fiscal_counts_delivery_and_completion_but_ignores_retries(self):
         with tempfile.TemporaryDirectory() as work:

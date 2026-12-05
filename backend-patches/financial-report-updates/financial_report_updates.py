@@ -1,4 +1,4 @@
-"""Publish only the confirmed time to each already-authorized report."""
+"""Publish confirmed update metadata to already-authorized reports."""
 from datetime import datetime, timezone
 import json
 import re
@@ -39,7 +39,20 @@ def confirmed_time(value, now):
 def add_report_update(result, report, path=STATE):
     receipt = result.get(RECEIPTS[report])
     if isinstance(receipt, dict) and receipt.get("status") == "pending":
-        stamp = confirmed_time(read_state(path).get(report), datetime.now(timezone.utc))
+        now = datetime.now(timezone.utc)
+        state = read_state(path)
+        stamp = confirmed_time(state.get(report), now)
         if stamp is not None:
             receipt["lastReportUpdateUtc"] = stamp.isoformat()
+        if report == "dda" and (attempt := confirmed_dda_attempt(state.get("ddaAttempt"), now)):
+            at, status = attempt
+            receipt["lastReportAttempt"] = {"status": status, "completedUtc": at.isoformat()}
     return result
+
+
+def confirmed_dda_attempt(value, now):
+    if isinstance(value, dict) and value.get("status") in ("succeeded", "failed"):
+        stamp = confirmed_time(value.get("completedUtc"), now)
+        if stamp is not None:
+            return stamp, value["status"]
+    return None
