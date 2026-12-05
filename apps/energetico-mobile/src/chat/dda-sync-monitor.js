@@ -26,31 +26,35 @@ export function createDdaSyncMonitor({client,accountKey,storage,source='dda',pre
  if(typeof accountKey!=='string'||!accountKey)throw Error('DDA_ACCOUNT_REQUIRED');
  if(!['dda','sicoob'].includes(source))throw Error('INVALID_BANK_SYNC_SOURCE');
  const key=`energetico.${source}-sync.v1:${encodeURIComponent(accountKey)}`,records=new Map(),listeners=new Set();
- let destroyed=false,inFlight=null,timer=null,discover=false,showing=null,notice='',controller=null,lastSuccessfulAt=null;
- function rememberSuccess(row){
+ let destroyed=false,inFlight=null,timer=null,discover=false,showing=null,notice='',controller=null,lastSuccessfulAt=null,latestAttempt=null;
+ function rememberOutcome(row){
   const at=row.status==='succeeded'?confirmedFinancialTimestamp(row.completedUtc):null;
   if(at!==null&&at>(lastSuccessfulAt??-Infinity))lastSuccessfulAt=at;
+  if(terminal.has(row.status)&&Number.isFinite(row.completedAt)&&row.completedAt>(latestAttempt?.completedAt??-Infinity)){
+   latestAttempt={status:row.status,completedAt:row.completedAt};
+  }
  }
  try{
   const saved=JSON.parse(storage?.getItem(key)||'null');
   if(saved?.version===1&&Array.isArray(saved.records)){
    if(Number.isFinite(saved.lastSuccessfulAt))lastSuccessfulAt=saved.lastSuccessfulAt;
-   for(const row of saved.records){const r=clean(row,now());records.set(r.requestId,r);rememberSuccess(r);}
+   if(saved.latestAttempt)rememberOutcome(saved.latestAttempt);
+   for(const row of saved.records){const r=clean(row,now());records.set(r.requestId,r);rememberOutcome(r);}
   }
  }catch{/* Authenticated server recovery remains authoritative. */}
  const current=()=>!destroyed&&isCurrent();
  const running=()=>[...records.values()].some(r=>active.has(r.status));
  function persist(){
   if(!storage?.setItem)throw Error('Não foi possível registrar a atualização neste aparelho. Tente novamente.');
-  try{storage.setItem(key,JSON.stringify({version:1,records:[...records.values()],lastSuccessfulAt}));}
+  try{storage.setItem(key,JSON.stringify({version:1,records:[...records.values()],lastSuccessfulAt,latestAttempt}));}
   catch{throw Error('Não foi possível salvar o acompanhamento neste aparelho. Tente novamente.');}
  }
- function snapshot(){return {running:running(),notice,lastSuccessfulAt,latest:[...records.values()].sort((a,b)=>b.startedAt-a.startedAt).at(0)??null};}
+ function snapshot(){return {running:running(),notice,lastSuccessfulAt,latestAttempt,latest:[...records.values()].sort((a,b)=>b.startedAt-a.startedAt).at(0)??null};}
  function notify(){const state=snapshot();for(const listener of listeners)listener(state);}
  function remember(value,previous){
   const r=clean({...value,startedAt:previous?.startedAt??value.startedAt,completedAt:previous?.completedAt??value.completedAt,completedUtc:value.completedUtc??previous?.completedUtc,acknowledged:previous?.acknowledged},now());
   if(previous&&previous.requestId!==r.requestId)records.delete(previous.requestId);
-  records.set(r.requestId,r);rememberSuccess(r);persist();return r;
+  records.set(r.requestId,r);rememberOutcome(r);persist();return r;
  }
  async function request(fn){
   if(!current())throw new DOMException('Sessão encerrada.','AbortError');

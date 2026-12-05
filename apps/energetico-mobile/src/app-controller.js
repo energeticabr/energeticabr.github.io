@@ -10707,10 +10707,14 @@ export function createAppController({
                 assertSession();
                 const pending = await (isDdaReport ? client.getDdaRefreshPending(options) : client.getSefazRefreshPending(options));
                 assertSession();
-                return Math.max(
+                const lastSuccessfulAt = Math.max(
                   confirmedFinancialTimestamp(pending.lastReportUpdateUtc) ?? -Infinity,
                   confirmedFinancialTimestamp(pending.lastSuccessfulUtc) ?? -Infinity,
                 );
+                if (!isDdaReport) return lastSuccessfulAt;
+                const attempt = pending.lastReportAttempt;
+                const completedAt = confirmedFinancialTimestamp(attempt?.completedUtc);
+                return { lastSuccessfulAt, latestAttempt: completedAt === null ? null : { status:attempt.status, completedAt } };
               },
             } : {}),
             ...(isSicoobTransactionReport && typeof client.getSicoobLatestAttempt === 'function' ? {

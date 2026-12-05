@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 from tempfile import NamedTemporaryFile
 
-from financial_report_updates import RECEIPTS, STATE, confirmed_time, read_state
+from financial_report_updates import RECEIPTS, STATE, confirmed_dda_attempt, confirmed_time, read_state
 
 
 FISCAL_DATA = STATE.parent.parent / "fiscal-local" / "Energetica"
@@ -23,25 +23,34 @@ def read_object(line):
         return {}
 
 
-def dda_completion(lines, now):
-    latest = None
+def dda_completions(lines, now):
+    last_success = last_attempt = None
     for line in lines:
         entry = read_object(line)
         receipt = read_object(entry.get("MESSAGE"))
-        if receipt.get("origin") not in ("Scheduled", "Manual") or receipt.get("status") != "succeeded":
+        status = receipt.get("status")
+        failed = receipt.get("failed")
+        if receipt.get("origin") not in ("Scheduled", "Manual") or type(failed) is not int:
             continue
-        created, updated, verified = (receipt.get(key) for key in ("created", "updated", "verified"))
-        if any(type(count) is not int or count < 0 for count in (created, updated, verified)):
-            continue
-        if receipt.get("failed") != 0 or verified != created + updated:
+        if status == "succeeded":
+            created, updated, verified = (receipt.get(key) for key in ("created", "updated", "verified"))
+            if any(type(count) is not int or count < 0 for count in (created, updated, verified)):
+                continue
+            if failed != 0 or verified != created + updated:
+                continue
+        elif status != "failed" or failed <= 0:
             continue
         try:
             stamp = datetime.fromtimestamp(int(entry["__REALTIME_TIMESTAMP"]) / 10**6, timezone.utc)
         except (KeyError, ValueError, TypeError, OverflowError, OSError):
             continue
-        if stamp <= now and (latest is None or stamp > latest):
-            latest = stamp
-    return latest
+        if stamp > now:
+            continue
+        if status == "succeeded" and (last_success is None or stamp > last_success):
+            last_success = stamp
+        if last_attempt is None or stamp > last_attempt[0]:
+            last_attempt = stamp, status
+    return last_success, last_attempt
 
 
 def recent_events(path):
@@ -100,7 +109,7 @@ def fiscal_completion(root, now, config=FISCAL_CONFIG):
     return max(stamps, default=None)
 
 
-def publish(path, updates, now):
+def publish(path, updates, now, dda_attempt=None):
     previous = read_state(path)
     next_state = {}
     for report in RECEIPTS:
@@ -108,6 +117,12 @@ def publish(path, updates, now):
         latest = max((stamp for stamp in stamps if stamp is not None), default=None)
         if latest is not None:
             next_state[report] = latest.isoformat()
+    previous_attempt = confirmed_dda_attempt(previous.get("ddaAttempt"), now)
+    if previous_attempt and (dda_attempt is None or previous_attempt[0] >= dda_attempt[0]):
+        dda_attempt = previous_attempt
+    if dda_attempt is not None:
+        stamp, status = dda_attempt
+        next_state["ddaAttempt"] = {"status": status, "completedUtc": stamp.isoformat()}
     if next_state == previous:
         return
 
@@ -137,7 +152,8 @@ def main():
     except (OSError, subprocess.SubprocessError):
         publish(STATE, {"fiscal": fiscal}, now)
         raise
-    publish(STATE, {"dda": dda_completion(journal.stdout.splitlines(), now), "fiscal": fiscal}, now)
+    dda, attempt = dda_completions(journal.stdout.splitlines(), now)
+    publish(STATE, {"dda": dda, "fiscal": fiscal}, now, dda_attempt=attempt)
 
 
 if __name__ == "__main__":

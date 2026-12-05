@@ -80,8 +80,20 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
  const landscape=bindReportLandscape(root);addReportCloseControl({root,toolbar,onClose:close});
  let rows=null,controller=null,revision=0,filterRevision=0,page=1,printAll=false,destroyed=false,returnFocus=null,app=null,oldInert=false,oldOverflow='';
  let bankRunning=Boolean(syncMonitor?.running),sourceRunning=Boolean(syncMonitor?.sourceRunning??bankRunning),startingBank=false,reloadPending=false,pdfRequest=null;
- const lastUpdate=createFinancialReportLastUpdate(doc,{loadLatestUpdate,onAdvance:() => { if(rows) void reloadFromBank(); }});
- const refreshStatus=createFinancialReportRefreshStatus(doc);
+ const refreshStatus=createFinancialReportRefreshStatus(doc,{showLatestResult:true});
+ const noteSuccessfulUpdate=completedAt=>refreshStatus.setLatestAttempt({status:'succeeded',completedAt});
+ const lastUpdate=createFinancialReportLastUpdate(doc,{
+  loadLatestUpdate:loadLatestUpdate&& (async options=>{
+   const result=await loadLatestUpdate(options);
+   const at=result?.lastSuccessfulAt??result;
+   if(!options.signal.aborted){
+    noteSuccessfulUpdate(at);
+    if(result?.latestAttempt)refreshStatus.setLatestAttempt(result.latestAttempt);
+   }
+   return at;
+  }),
+  onAdvance:() => { if(rows) void reloadFromBank(); },
+ });
  const summary=make('div','ddr-summary');summary.dataset.ddaSummary='';
  let currentBalance=null;
  const balanceMetric=loadBalance?createSicoobBalanceMetric(doc,loadBalance,'Saldo em conta corrente (Sicoob)',balance=>{currentBalance=balance;updateForecast();}):null;
@@ -405,26 +417,36 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   const result=buildDdaReport(displayedRows,{...selected(),settledDdaIds},currentDate),pages=Math.max(1,Math.ceil(result.rows.length/50));page=Math.min(page,pages);
   summary.replaceChildren();
   summary.toggleAttribute('data-dda-print-layout',printAll);
+  const nominal=makeSummaryMetric('coins','Valor nominal total',money(result.total),{tone:'nominal',fitValue:true});
+  const scheduled=[],unscheduled=[];
+  for(const row of result.nominalRows){
+   const entry=scheduleFor(row);
+   const confirmed=row.paidBySchedule||(!['pending','approval'].includes(entry?.status)&&isScheduled(row,entry));
+   const group=confirmed?scheduled:unscheduled;
+   group.push(row);
+  }
+  const counts=make('div','ddr-metric');
+  counts.title='Quantidade com registro de agendamento confirmado / sem confirmação, conforme os filtros.';
+  const countsValue=make('strong','ddr-counts');
+  const scheduledValue=make('span','',scheduled.length);scheduledValue.dataset.ddaScheduledCount='';
+  const unscheduledValue=make('span','',unscheduled.length);unscheduledValue.dataset.ddaUnscheduledCount='';
+  countsValue.append(scheduledValue,doc.createTextNode(' / '),unscheduledValue);
+  counts.append(make('span','','DDAs agendados / não agendados'),countsValue);
+  addSummaryIcon(counts,'layers');
+
+  if(!printAll)summary.append(nominal);
   if(balanceMetric)summary.append(balanceMetric.element);
   // The PDF measures the grid before omitting screen-only content.
-  if(!printAll){
-   const scheduled=[],unscheduled=[];
-   for(const row of displayedRows){
-    if(!awaitingPayment(row))continue;
-    const entry=scheduleFor(row);
-    if(isScheduled(row,entry?.date>=today?entry:null))scheduled.push(row);
-    else if(row.schedule.state==='unscheduled'){
-     const status=recordedSchedule(row)?.status;
-     if(!['scheduled','pending','approval','effective'].includes(status))unscheduled.push(row);
-    }
-   }
+  if(printAll){
+   summary.append(counts,nominal);
+  }else{
    const scheduledMetric=makeSummaryMetric('barcode','Boletos com pagamento agendado',money(totalDdaAmount(scheduled)),{
-    hint:'Soma dos valores nominais dos boletos identificados como agendados em toda a lista DDA.',fitValue:true,
+    hint:'Soma dos valores nominais dos boletos com agendamento confirmado, conforme os filtros.',fitValue:true,
    });
    scheduledMetric.dataset.ddaScheduledTotal='';
    scheduledMetric.dataset.reportScreenOnly='';
    const unscheduledMetric=makeSummaryMetric('unscheduled','Boletos não agendados',money(totalDdaAmount(unscheduled)),{
-    hint:'Soma dos boletos a pagar confirmados como não agendados em toda a lista DDA.',fitValue:true,
+    hint:'Soma dos valores nominais dos boletos sem agendamento confirmado, conforme os filtros. Inclui agendamentos em processamento ou aguardando aprovação.',fitValue:true,
    });
    unscheduledMetric.dataset.reportScreenOnly='';
    const forecast=makeSummaryMetric('calendar','Saldo insuficiente em','Não disponível',{
@@ -432,18 +454,13 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    });
    forecast.dataset.ddaBalanceForecast='';
    forecast.dataset.reportScreenOnly='';
-   summary.append(scheduledMetric,unscheduledMetric,forecast);
+   summary.append(scheduledMetric,unscheduledMetric,counts,forecast);
    updateForecast();
   }
-  const scheduledCount=result.rows.filter(row=>isScheduled(row,scheduleFor(row))).length;
-  const counts=make('div','ddr-metric');counts.title='Quantidade com pagamento agendado / total encontrado, conforme os filtros.';
-  const countsValue=make('strong','ddr-counts');const scheduledValue=make('span','',String(scheduledCount));scheduledValue.dataset.ddaScheduledCount='';const totalValue=make('span','',String(result.rows.length));totalValue.dataset.ddaTotalCount='';countsValue.append(scheduledValue,doc.createTextNode(' / '),totalValue);counts.append(make('span','','DDAs agendados / totais'),countsValue);
-  addSummaryIcon(counts,'layers');summary.append(counts);
   const weekHint='De hoje até daqui a 7 dias, inclusive, conforme os filtros.';
   const weekAmount=money(result.totalDueWithin7Days);
   const todayLabel=printAll?'Qtd DDA vencendo hoje / valor':'DDA vencendo hoje / valor';
   summary.append(
-   makeSummaryMetric('coins','Valor nominal total',money(result.total),{tone:'nominal',fitValue:true}),
    makeSummaryMetric('calendar',todayLabel,`${result.today} / ${money(result.totalDueToday)}`,{
     tone:'today',hint:'Vencimento hoje, conforme os filtros.',fitValue:true,
    }),
@@ -671,11 +688,8 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   root.setAttribute('aria-busy','true');refresh.disabled=true;showNotice();
   const loading=make('p','','Carregando DDAs do SharePoint…');
   loading.setAttribute('role','status');
-  if(refreshStatus.element.hidden)content.replaceChildren(loading);
-  else {
-   if(!content.contains(summary))summary.replaceChildren(lastUpdate.element,refreshStatus.element);
-   content.replaceChildren(summary,loading);
-  }
+  summary.replaceChildren(lastUpdate.element,refreshStatus.element);
+  content.replaceChildren(summary,loading);
   try{
    const snapshot=initialSnapshot??await data.loadSnapshot({refresh:true,signal:active.signal});
    if(!isCurrent())return;
@@ -702,7 +716,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    rows=null;
    const error=make('p','','Não foi possível carregar os DDAs. Tente atualizar.');
    error.setAttribute('role','alert');
-   content.replaceChildren(...(refreshStatus.element.hidden?[error]:[summary,error]));
+   content.replaceChildren(summary,error);
    refreshStatus.finishRead(false);
   }
   finally{if(current===revision){root.setAttribute('aria-busy','false');syncRefreshButton();}}
@@ -715,6 +729,8 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   const active=Boolean(state.sourceRunning??state.running),finished=sourceRunning&&!active;
   sourceRunning=active;bankRunning=Boolean(state.running);
   lastUpdate.update(state.lastSuccessfulAt);
+  noteSuccessfulUpdate(state.lastSuccessfulAt);
+  if(state.latestAttempt)refreshStatus.setLatestAttempt(state.latestAttempt);
   refreshStatus.observe(state);
   if(finished)reloadFromBank();
   syncRefreshButton();

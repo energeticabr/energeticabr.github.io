@@ -376,6 +376,8 @@ test('left PDF is the only attachment button and late replies after close are ig
 test('closed loads and failed refresh cannot show stale rows or print stale totals',async()=>{
  let resolve;const data={loadSnapshot:async()=>({rows:[row(1)]})};const {dom,view,doc}=setup(data);await view.open();
  data.loadSnapshot=async()=>{throw new Error('private detail');};doc.querySelector('[aria-label="Atualizar DDAs"]').click();await settle();assert.equal(doc.querySelectorAll('tbody tr').length,0);assert.doesNotMatch(doc.body.textContent,/private detail/);await assert.rejects(view.preparePrint());
+ assert.equal(doc.querySelector('[data-dda-scheduled-total]'),null);
+ assert.equal(doc.querySelector('[data-report-refresh-status]').dataset.reportRefreshStatus,'error');
  view.close();data.loadSnapshot=()=>new Promise(r=>resolve=r);const pending=view.open();await settle();view.close();resolve({rows:[row(2)]});await pending;assert.equal(doc.querySelectorAll('tbody tr').length,0);
  view.destroy();dom.window.close();
 });

@@ -10,6 +10,27 @@ const row=(id,due,amount,status='Em aberto',bank='Banco A')=>({id:String(id),fie
 const source=[row(1,'2026-11-04',900),row(2,'2026-11-05',0.1),row(3,'2026-11-05',0.2),row(4,'2026-11-06',10),row(5,'2026-11-12',20),row(6,'2026-11-13',800),row(7,null,700),row(8,'2026-11-05',100,'Pago'),row(9,'2026-11-08',40,'Agendado','Banco B')];
 const report=(rows,filters)=>buildDdaReport(normalizeDdaReportRows({rows}),filters,now());
 
+test('summary partitions the nominal total and counts in the requested screen order', async t=>{
+ const dom=new JSDOM('<main id="app"></main>'),doc=dom.window.document;
+ const due='2026-11-08';
+ const rows=[row(1,due,29044.28,'Agendado'),row(2,due,2897.68),row(3,due,23674.07),row(4,due,50,'Pago')];
+ rows[2].fields.STATUS_DDA='Não confirmado';
+ const view=createDdaReportView({document:doc,now,data:{loadSnapshot:async()=>({rows})},loadBalance:async()=>null});
+ t.after(()=>{view.destroy();dom.window.close();});
+ await view.open();
+ const cards=()=>[...doc.querySelector('[data-dda-summary]').children];
+ assert.deepEqual(cards().map(card=>card.querySelector('span').textContent),[
+  'Valor nominal total','Saldo em conta corrente (Sicoob)','Boletos com pagamento agendado',
+  'Boletos não agendados','DDAs agendados / não agendados','Saldo insuficiente em',
+  'DDA vencendo hoje / valor','DDA vencendo em 7 dias / valor','Última atualização','RESULTADO INDISPONÍVEL',
+ ]);
+ const amounts=()=>[0,2,3,4].map(index=>cards()[index].querySelector('strong').textContent.replace(/\s/g,' '));
+ assert.deepEqual(amounts(),['R$ 55.616,03','R$ 29.044,28','R$ 26.571,75','1 / 2']);
+ const search=doc.querySelector('[name="search"]');
+ search.value='inexistente';search.dispatchEvent(new dom.window.Event('input'));
+ assert.deepEqual(amounts(),['R$ 0,00','R$ 0,00','R$ 0,00','0 / 0']);
+});
+
 test('the found DDAs card counts scheduled rows within the active filters',async t=>{
  const dom=new JSDOM('<main id="app"></main>'),doc=dom.window.document;
  const bankRows=[row(1,'2026-11-08',10,'Agendado','Banco A'),row(2,'2026-11-08',10,'Em aberto','Banco B'),row(3,'2026-11-08',10,'Em aberto','Banco A'),row(4,'2026-11-08',10,'Pago','Banco A')];
@@ -17,13 +38,13 @@ test('the found DDAs card counts scheduled rows within the active filters',async
  const view=createDdaReportView({document:doc,now,data:{loadSnapshot:async()=>({rows:bankRows})},schedulePayment:async()=>({status:'available',entries:[{itemId:2,key:bankRows[1].fields.CHAVE_DDA,status:'scheduled',date:'2026-11-08'}]})});
  t.after(()=>{view.destroy();dom.window.close();});
  await view.open();await new Promise(resolve=>setImmediate(resolve));
- const card=()=>[...doc.querySelectorAll('.ddr-metric')].find(n=>n.querySelector('span')?.textContent==='DDAs agendados / totais');
- assert.equal(card().querySelector('strong').textContent,'2 / 3');
+ const card=()=>doc.querySelector('.ddr-counts').closest('.ddr-metric');
+ assert.equal(card().querySelector('strong').textContent,'2 / 1');
  assert.equal(card().querySelector('[data-dda-scheduled-count]').textContent,'2');
- assert.equal(card().querySelector('[data-dda-total-count]').textContent,'3');
+ assert.equal(card().querySelector('[data-dda-unscheduled-count]').textContent,'1');
  assert.equal([...doc.querySelectorAll('.ddr-metric')].some(n=>/Vencidos no filtro|vencendo em 1d|^Vencem hoje$|^Valor DDA vencendo hoje$/.test(n.querySelector('span')?.textContent)),false);
  const bank=doc.querySelector('[name=bank]');bank.value='Banco A';bank.dispatchEvent(new dom.window.Event('change'));
- assert.equal(card().querySelector('strong').textContent,'1 / 2');
+ assert.equal(card().querySelector('strong').textContent,'1 / 1');
  const search=doc.querySelector('[name=search]');search.value='inexistente';search.dispatchEvent(new dom.window.Event('input'));
  assert.equal(card().querySelector('strong').textContent,'0 / 0');
 });
@@ -165,7 +186,7 @@ test('the DDA report displays the bank balance independently of the filters and 
  }
 });
 
-test('adjacent cards sum scheduled and confirmed unscheduled DDAs across filters and pages', async t => {
+test('adjacent cards sum DDAs across pages and recalculate the same partition after filtering', async t => {
  const dom = new JSDOM('<main id="app"></main>');
  const doc = dom.window.document;
  const due = '2026-11-08';
@@ -218,20 +239,25 @@ test('adjacent cards sum scheduled and confirmed unscheduled DDAs across filters
  await view.open();
  await tick();
  assert.equal(card().querySelector('span').textContent,'Boletos com pagamento agendado');
- assert.match(card().querySelector('strong').textContent,/^R\$\s5,70$/);
+ assert.match(card().querySelector('strong').textContent,/^R\$\s605,30$/);
  assert.equal(unscheduled().querySelector('span').textContent,'Boletos não agendados');
- assert.match(unscheduled().querySelector('strong').textContent,/^R\$\s800,00$/);
+ assert.match(unscheduled().querySelector('strong').textContent,/^R\$\s1\.280,40$/);
+ doc.querySelector('[data-page-next]').click();
+ assert.match(card().querySelector('strong').textContent,/^R\$\s605,30$/);
+ assert.match(unscheduled().querySelector('strong').textContent,/^R\$\s1\.280,40$/);
  const search=doc.querySelector('[name="search"]');
  search.value='inexistente';
  search.dispatchEvent(new dom.window.Event('input'));
  assert.equal(doc.querySelectorAll('[data-dda-id]').length,0);
- assert.match(card().querySelector('strong').textContent,/^R\$\s5,70$/);
- assert.match(unscheduled().querySelector('strong').textContent,/^R\$\s800,00$/);
+ assert.match(card().querySelector('strong').textContent,/^R\$\s0,00$/);
+ assert.match(unscheduled().querySelector('strong').textContent,/^R\$\s0,00$/);
  const restore=await view.preparePrint();
  assert.equal(doc.querySelector('[data-dda-scheduled-total]'),null);
  assert.doesNotMatch(JSON.stringify(captureFilteredReport(view.element)),/Boletos com pagamento agendado|Boletos não agendados/);
  restore();
- assert.match(card().querySelector('strong').textContent,/^R\$\s5,70$/);
+ search.value='';
+ search.dispatchEvent(new dom.window.Event('input'));
+ assert.match(card().querySelector('strong').textContent,/^R\$\s605,30$/);
  await refresh([row(1,due,10)]);
  assert.match(card().querySelector('strong').textContent,/^R\$\s0,00$/);
  assert.match(unscheduled().querySelector('strong').textContent,/^R\$\s10,00$/);

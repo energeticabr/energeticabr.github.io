@@ -3,11 +3,12 @@ const states = {
   waiting: { text:'AGUARDANDO NOVA TENTATIVA', path:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 7v5l3 2' },
   success: { text:'SUCESSO EM ATUALIZAR', path:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8 12l3 3 5-6' },
   error: { text:'ERRO AO ATUALIZAR', path:'M12 3 2 21h20L12 3Zm0 7v4m0 3h.01' },
+  unknown: { text:'RESULTADO INDISPONÍVEL', path:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 4 3c-.7.4-1 1-1 2m0 3h.01' },
 };
 const svgNamespace = 'http://www.w3.org/2000/svg';
 
 export function createFinancialReportRefreshStatus(doc, {
-  fiscal = false, errorText = states.error.text, successText = states.success.text,
+  fiscal = false, errorText = states.error.text, successText = states.success.text, showLatestResult = false,
 } = {}) {
   const element = doc.createElement('div');
   element.className = fiscal ? 'nfe-pair' : 'ddr-metric';
@@ -33,11 +34,15 @@ export function createFinancialReportRefreshStatus(doc, {
   value.append(icon, label);
   element.append(value);
   let sourceStatus, currentStatus, statusAt, latestAttemptFailed = false, awaitingRead = false;
-  let sourceError = '';
+  let sourceError = '', latestAttempt;
 
   function render() {
     const inProgress = currentStatus === 'pending' || currentStatus === 'waiting';
-    const status = sourceError || (latestAttemptFailed && !inProgress) ? 'error' : currentStatus;
+    let status = sourceError || (latestAttemptFailed && !inProgress) ? 'error' : currentStatus;
+    if(showLatestResult&&!inProgress){
+      if(latestAttempt&&latestAttempt.completedAt>(statusAt??-Infinity))status=latestAttempt.status==='succeeded'?'success':'error';
+      status ||= 'unknown';
+    }
     const text = status === 'error' ? [errorText, sourceError].filter(Boolean).join(' · ')
       : status === 'success' ? successText : states[status]?.text ?? '';
     if (element.dataset.reportRefreshStatus === (status || '') && label.textContent === text) return;
@@ -53,9 +58,17 @@ export function createFinancialReportRefreshStatus(doc, {
     render();
   }
 
+  render();
+
   return {
     element, set,
     setLatestAttempt({ status, completedAt }) {
+      if(showLatestResult){
+        if(!['succeeded','failed'].includes(status)||!Number.isFinite(completedAt)||completedAt<=(latestAttempt?.completedAt??-Infinity))return;
+        latestAttempt={status,completedAt};
+        render();
+        return;
+      }
       if (status === 'succeeded' && currentStatus === 'error' && completedAt > statusAt) currentStatus = null;
       latestAttemptFailed = status === 'failed';
       render();
@@ -85,7 +98,7 @@ export function createFinancialReportRefreshStatus(doc, {
     finishRead(ok) {
       if (!awaitingRead) return;
       awaitingRead = false;
-      set(ok ? 'success' : 'error');
+      set(ok ? 'success' : 'error', showLatestResult ? statusAt : undefined);
     },
   };
 }

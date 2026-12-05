@@ -119,7 +119,7 @@ export function buildDdaReport(rows,{status='Em aberto',bank='',search='',settle
  const missingAmounts=inStatus.filter(row=>row.amount==null).length;
  const dueToday=inStatus.filter(row=>row.due===today);
  const dueWithin7Days=inStatus.filter(row=>row.due&&row.due>=today&&row.due<=seventhDay);
- return {rows:filtered,total:totalDdaAmount(inStatus),missingAmounts,visibleOutsideStatus:filtered.length-inStatus.length,
+ return {rows:filtered,nominalRows:inStatus,total:totalDdaAmount(inStatus),missingAmounts,visibleOutsideStatus:filtered.length-inStatus.length,
   overdue:inStatus.filter(row=>row.due&&row.due<today).length,today:dueToday.length,
   dueWithin1Day:inStatus.filter(row=>row.due>=today&&row.due<=new Date(Date.parse(today+'T12:00:00Z')+86400000).toISOString().slice(0,10)).length,
   dueWithin4Days:inStatus.filter(row=>row.due>=today&&row.due<=new Date(Date.parse(today+'T12:00:00Z')+4*86400000).toISOString().slice(0,10)).length,
