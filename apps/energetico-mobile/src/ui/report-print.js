@@ -183,7 +183,7 @@ function readBlocks(root){
  visit(root);return blocks;
 }
 function readFilters(root){
- return [...root.querySelectorAll('select[name],input[name]')].filter(input=>!input.parentElement.closest('[hidden]')).map(input=>{
+ return [...root.querySelectorAll('select[name],input[name]')].filter(input=>!input.closest('[hidden],[data-report-screen-only]')).map(input=>{
   const display=input.name.endsWith('Date')?root.querySelector(`[data-date-display="${input.name}"]`):null;
   const label=input.getAttribute('aria-label')?.replace(/^Calendário: /,'')||input.parentElement.querySelector('.sfs-trigger')?.getAttribute('aria-label')||input.parentElement.querySelector('.sfs-search')?.getAttribute('aria-label')||input.closest('label')?.querySelector('span')?.textContent||input.closest('label')?.firstChild?.textContent||input.name;
   let value=input.tagName==='SELECT'?[...input.selectedOptions].map(option=>option.label).join(', '):input.value;
@@ -195,7 +195,7 @@ function readFilters(root){
 export function captureFilteredReport(root,{title}={}){
  if(!root?.isConnected||root.hidden||root.closest('[hidden]')||root.matches('[aria-busy="true"]')||root.querySelector('[aria-busy="true"]'))throw new Error('Aguarde o carregamento do relatório.');
  if(loadError(root))throw new Error('Não foi possível carregar o relatório. Use Atualizar e tente novamente.');
- if([...root.querySelectorAll('input')].some(input=>!input.checkValidity()))throw new Error('Confira as datas dos filtros antes de gerar o PDF.');
+ if([...root.querySelectorAll('input')].some(input=>!input.closest('[data-report-screen-only]')&&!input.checkValidity()))throw new Error('Confira as datas dos filtros antes de gerar o PDF.');
  const scrolls=[root,...root.querySelectorAll('*')].filter(node=>node.scrollTop||node.scrollLeft).map(node=>[node,node.scrollTop,node.scrollLeft]);
  const pager=root.querySelector('nav[class*="-pager"]'),previous=pager?.querySelector('button:first-child'),next=pager?.querySelector('button:last-child');
  const pages=[];let originalPage=0,currentPage=0;

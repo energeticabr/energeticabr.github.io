@@ -363,3 +363,51 @@ test('launch and measurement status colors keep each source vocabulary',async t=
   await view.open();change(root,'id','1');await tick();assert.equal(root.querySelector('.ccr-launches [data-column=paymentStatus]').dataset.tone,'neutral');
   assert.equal(root.querySelector('.ccr-measurements [data-column=status]').dataset.tone,'neutral');
 });
+
+test('expande contrato e pedido, exige detalhamento e atualiza o destaque do contrato',async t=>{
+  const calls=[];
+  let description='';
+  const loadOverview=async()=>({
+    ...snapshot(),
+    measurementsByContract:{'1':{pendingCount:description?0:1, totalMeasurements:100, unresolvedLaunchIds:[],
+      orders:[{id:'627',date:'2026-10-02',description,total:100,status:'PENDENTE AUDITORIA',
+        launches:[details('1').launches[0]]}]},
+    },
+  });
+  const {view,root,dom}=setup(t,{
+    loadOverview,
+    saveOrderMeasurement:async (...args)=>{calls.push(args.slice(0,3));description=args[2];},
+    linkOrder:async()=>{},
+  });
+  await view.open();
+  const contract=()=>root.querySelector('[data-row-id="1"]');
+  assert.equal(contract().dataset.measurementPending,'true');
+  assert.equal(root.querySelector('[data-order-id="627"]'),null);
+  contract().querySelector('button').click();
+  const order=()=>root.querySelector('[data-order-id="627"]');
+  assert.equal(order().open,false);
+  order().open=true;
+  assert.match(order().querySelector('.ccr-launches').textContent,/71/);
+  const form=order().querySelector('form');
+  const textarea=form.querySelector('textarea');
+  assert.equal(textarea.required,true);
+  textarea.value='   ';
+  form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+  await tick();
+  assert.deepEqual(calls,[]);
+  textarea.value='Ferragem do arrimo';
+  form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+  await tick();await tick();
+  assert.deepEqual(calls,[['1','627','Ferragem do arrimo']]);
+  assert.equal(contract().dataset.measurementPending,undefined);
+  assert.equal(order().open,true);
+  assert.match(order().textContent,/Ferragem do arrimo/);
+  const restore=await view.preparePrint();
+  assert.equal(order().open,true);
+  const printed=captureFilteredReport(root,{title:'Controle de empreiteiros'});
+  assert.doesNotMatch(JSON.stringify(printed.filters),/orderId|Número do pedido/);
+  assert.match(JSON.stringify(printed.pages),/LANÇAMENTOS DO PEDIDO 627/);
+  restore();
+  contract().querySelector('button').click();
+  assert.equal(root.querySelector('[data-order-id="627"]'),null);
+});

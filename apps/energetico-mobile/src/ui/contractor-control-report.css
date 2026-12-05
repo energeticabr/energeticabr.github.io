@@ -88,3 +88,17 @@
   .ccr-print-id { position:static; width:auto; height:auto; overflow:visible; clip-path:none; white-space:normal; }
   .ccr-table thead { display:table-header-group; }
 }
+
+.ccr-main-table tr[data-measurement-pending] > td { background:#fce2c5; color:#783806; }
+.ccr-main-table tr[data-measurement-pending] > td[data-column=id] { border-left:4px solid #d96811; }
+.ccr-measurement-pending { display:block; font-weight:700; color:#783806; }
+.ccr-order { margin:8px 0; border:1px solid #cbd5e1; border-radius:6px; background:#fff; }
+.ccr-order-summary { cursor:pointer; padding:10px; color:#163a5f; }
+.ccr-order-summary > * { display:inline-block; margin-inline-end:1em; }
+.ccr-order-body { padding:0 10px 10px; }
+.ccr-order-status { margin:6px 0; }
+.ccr-measurement-description { white-space:pre-wrap; overflow-wrap:anywhere; }
+.ccr-measurement-form { margin:8px 0 12px; }
+.ccr-measurement-form label { display:grid; gap:4px; margin-bottom:6px; font-weight:600; }
+.ccr-measurement-form :is(textarea,input) { box-sizing:border-box; width:100%; padding:7px; border:1px solid #94a3b8; border-radius:4px; font:inherit; }
+.ccr-measurement-link input { max-width:16em; }
