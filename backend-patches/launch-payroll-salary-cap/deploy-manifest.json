@@ -1,0 +1,27 @@
+{
+  "files": {
+    "/opt/energetica-whatsapp/worker/workflow.py": {
+      "before": "fc1042f5c2cc2b7b4eeee39dfe978d46de720c687d1936417bed03f77a7586fd",
+      "after": "4362aeefb610749c10b71b52b92ec1015e4f25c1a244076bc43a286b46ef1341"
+    },
+    "/home/opc/energetica-build/worker/workflow.py": {
+      "before": "d7f1d5e3efe558e7a11c177f72bf1741fb0e8c805a0fc3c901eb231dab7dc6c6",
+      "after": "fe07ac012ab3e66cda03ae385c2742d1237c02587d97085672802c2e1452505f"
+    },
+    "/opt/energetica-whatsapp/worker/payroll_pending.py": {
+      "before": "1ea6b73e360f5adbf9c7c23403ea7af73c070c74f580f1ef3bf3b98d889b1348",
+      "after": "93290778dea78d332a5c1e94eb2ea0f86eb50966a971484e80ec6f0e95c0907b"
+    },
+    "/home/opc/energetica-build/worker/payroll_pending.py": {
+      "before": "1ea6b73e360f5adbf9c7c23403ea7af73c070c74f580f1ef3bf3b98d889b1348",
+      "after": "93290778dea78d332a5c1e94eb2ea0f86eb50966a971484e80ec6f0e95c0907b"
+    }
+  },
+  "inputs": {
+    "deploy.py": "dec2e30f65608789372cca4c0abbdf2e67e96950ea683c288b26046ee69f20ed",
+    "patch_backend.py": "163bf9b752ac5dba534c196c855a255299aca909c48aa823243b28a49f183ad7",
+    "salary_cap.inc.py": "41eca72b243a1e19c00c87c5d9d166840a7451ef825c8e841fe88641099da1f5",
+    "deploy.sh": "5a676c55ab4807e764d24e0c104ea02ae2a70d703b34845ab7cd5e43540e44bd",
+    "deployment_gate.sh": "ae5ed44ab6d6ab1edfecbc14dd3bbd59505e9f991962d1410f488e4a029eefb6"
+  }
+}
