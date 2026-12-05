@@ -66,7 +66,7 @@ function verifyRecipe(recipe, contractId, payment) {
   return buildRecipe(recipe.lines.map(line => ({ activity: line.activity, amount: line.value })), contractId, payment, recipe.measurementId);
 }
 
-export function createContractorPaymentLinks({ repository, graph, resolve, allItems, queryFor, fieldValue, columnNamed, isBadFilter }) {
+export function createContractorPaymentLinks({ repository, graph, resolve, allItems, queryFor, fieldValue, columnNamed, isBadFilter, linkOrder }) {
   const columns = (list, signal) => repository.getColumns(SITE, list, { signal });
   const getItem = (list, id, signal) => repository.getItem(SITE, list, id, "$expand=fields", { signal });
   const update = (list, item, state, signal, fields = {}) =>
@@ -103,19 +103,18 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     return /^[1-9]\d{0,14}$/.test(value) ? value : "";
   };
 
-  async function linkedOrders(rows, schema, group, signal) {
-    const grouped = rows.filter(item => groupId(item, group) && item.fields[REVIEW] !== DIRECT_CONTRACT_LINK);
-    if (!grouped.length) return new Set();
-    const list = await resolve("orders", signal);
+  async function orderLinks(rows, schema, group, signal) {
+    const grouped = rows.filter(item => groupId(item, group));
+    if (!grouped.length) return new Map();
+    const list = await resolve('orders', signal);
     const orders = await allItems(list, queryFor(), signal);
-    const linked = new Set(orders.filter(item => ids(item.fields.CONTRATOGLOBALMEDICAO).length).map(item => String(item.id)));
-    const existing = new Set(orders.map(item => String(item.id)));
-    const contract = contractorLaunchColumn(schema, "CONTRATO");
+    const links = new Map(orders.map(item => [String(item.id),Boolean(ids(item.fields.CONTRATOGLOBALMEDICAO).length)]));
+    const contract = contractorLaunchColumn(schema, 'CONTRATO');
     for (const item of grouped) {
-      const orderId = groupId(item, group);
-      if (existing.has(orderId) && ids(fieldValue(item, contract)).length) linked.add(orderId);
+      const orderId = groupId(item,group);
+      if (links.has(orderId) && ids(fieldValue(item,contract)).length) links.set(orderId,true);
     }
-    return linked;
+    return links;
   }
 
   async function listPending(contracts, signal, { overview = false, includeLaunches = false } = {}) {
@@ -139,7 +138,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     }
     const [rows, linked] = await Promise.all([readLaunches(), linkedReferences(signal)]);
     const group = includeLaunches ? contractorLaunchColumn(schema,"AGRUPAR") : null;
-    const linkedGroups = await linkedOrders(rows, schema, group, signal);
+    const linkedGroups = await orderLinks(rows, schema, group, signal);
     const bySupplier = new Map(), byBranch = new Map(), activeSuppliers = new Set();
     for (const row of valid) {
       const supplier = NORMAL(row.supplier), key = paymentKey(row);
@@ -154,7 +153,11 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     const allowed = new Set(valid.map(row => row.id));
     const available = rows.map(item => {
       const row = pendingRow(item, schema, matches, linked, includeLaunches);
-      return row && (row.inProgress || !linkedGroups.has(groupId(item, group))) ? row : null;
+      if (!row || !includeLaunches || row.inProgress) return row;
+      const orderId = groupId(item,group);
+      if (linkedGroups.get(orderId)) return null;
+      const linkBlocked = linkedGroups.has(orderId) ? '' : orderId ? 'Pedido não localizado' : 'Lançamento sem pedido';
+      return {...row,orderId,linkBlocked};
     })
       .filter(row => row && (!row.contractId || allowed.has(row.contractId)))
       .sort((a, b) => (day(b.paidDate) || (includeLaunches ? day(b.date) : "")).localeCompare(
@@ -304,10 +307,9 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     }
   }
 
-  async function linkLaunch(contractId, launchId, {signal, expected} = {}) {
-    const {launches, launchColumns, item, contract, payment} = await descriptor(contractId, launchId, signal, false, true);
+  async function linkLaunch(contractId, launchId, {signal, expected, expectedOrderId} = {}) {
+    const {launchColumns, item, contract, payment} = await descriptor(contractId, launchId, signal, false, true);
     const source = contractorPaymentContext(item, launchColumns);
-    if (source.contract === contractId && item.fields[REVIEW] === DIRECT_CONTRACT_LINK) return;
     if (NORMAL(contract.status) !== "ATIVO" || !contract.branch || !contract.supplier ||
       paymentKey(source) !== paymentKey(contract)) {
       throw new Error("O fornecedor e a filial do lançamento devem corresponder a um contrato ativo.");
@@ -318,26 +320,12 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     }
     const group = contractorLaunchColumn(launchColumns,"AGRUPAR");
     const orderId = groupId(item, group);
-    if (orderId) {
-      const filter = `fields/${group.name} eq ${group.number ? orderId : `'${orderId}'`}`;
-      const siblings = (await rowsMatching(launches, filter, signal)).filter(row => groupId(row, group) === orderId);
-      if ((await linkedOrders(siblings, launchColumns, group, signal)).has(orderId)) {
-        throw new Error("Este lançamento já está vinculado por um pedido.");
-      }
+    if (expectedOrderId !== undefined && orderId !== expectedOrderId) {
+      throw new Error('O lançamento mudou de pedido. Atualize o relatório e confirme novamente.');
     }
-    const linkColumn = columnNamed(launchColumns, ["CONTRATO"]);
-    if (linkColumn.readOnly || !(linkColumn.text || linkColumn.number)) {
-      throw new Error("A coluna CONTRATO não permite vincular o lançamento.");
-    }
-    const version = etag(item);
-    if (!version || version === "*") throw new Error("Não foi possível verificar a versão do lançamento.");
-    await ensureColumn(launches, REVIEW, reviewField, {text:{allowMultipleLines:true}}, signal);
-    const saved = await update(launches, item, DIRECT_CONTRACT_LINK, signal, {
-      [linkColumn.name]: linkColumn.number ? Number(contractId) : contractId,
-    });
-    if (saved?.fields?.[REVIEW] !== DIRECT_CONTRACT_LINK || String(saved.fields[linkColumn.name]) !== contractId) {
-      throw new Error("O SharePoint não confirmou a vinculação do lançamento.");
-    }
+    if (!orderId) throw new Error('Este lançamento está sem pedido.');
+    await linkOrder(contractId,orderId,{signal,launchId});
+    return {orderId};
   }
 
   async function loadPendingPayments({ signal, includeLaunches = false } = {}) {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createContractorOrderMeasurements } from '../src/chat/contractor-order-measurements.js';
+import { createContractorMeasurementPdfs } from '../src/chat/contractor-measurement-pdfs.js';
 
 const contracts = [{id:'237',supplier:'Israel',branch:'Xavante'}, {id:'238',supplier:'Israel',branch:'Xavante'}];
 const order = (id, fields = {}) => ({id, eTag:`"${id},1"`, fields:{
@@ -52,7 +53,8 @@ test('cada pedido é uma única medição com todos os seus lançamentos e texto
     ['627','Armação e ferragem',['3962','3961']], ['625','',['3959']],
   ]);
   assert.equal(index['237'].pendingCount,1);
-  assert.equal(index['237'].totalMeasurements,200);
+  assert.equal(index['237'].totalMeasurements,150);
+  assert.equal(index['237'].orders[1].total,50);
   assert.deepEqual(index['238'].orders.map(row=>row.id),['628']);
 });
 
@@ -80,4 +82,58 @@ test('grava um detalhamento obrigatório no pedido correto com controle de vers�
   await assert.rejects(service.saveOrderMeasurement('237','625','Outra descrição',{previousDescription:''}), /alterado em outra sessão/);
   await service.linkOrder('237','627');
   assert.equal((await service.loadOrderMeasurements(contracts))['237'].pendingCount,1);
+});
+
+test('pedido de fornecedores diversos soma todos os lançamentos e recalcula após nova linha', async () => {
+  const orders=[order('577',{FORNECEDOR:'DIVERSOS',VALORTOTAL:'900,00',CONTRATOGLOBALMEDICAO:'237'})];
+  const line=(id,supplier)=>{
+    const row=launch(id,'','577');
+    Object.assign(row.fields,{field_5:supplier,Title:'Xavante'});
+    return row;
+  };
+  const launches=[line('21','Israel'),line('23','Outro')];
+  const {service}=makeSource({orders,launches});
+  const read=async ()=>(await service.loadOrderMeasurements(contracts))['237'];
+  const initial=await read();
+  assert.equal(initial.totalMeasurements,100);
+  assert.deepEqual(initial.orders[0].launches.map(row=>row.id),['23','21']);
+  launches.push(line('24','Israel'));
+  assert.equal((await read()).totalMeasurements,150);
+});
+
+test('isola PDFs da medição no pedido, aceita múltiplos e recupera upload confirmado após erro', async () => {
+  const existing = new Map([['NF.pdf', new Uint8Array([1]).buffer]]);
+  const stored = new Map([['625',existing]]);
+  let writes=0;
+  const repository = {
+    async listAttachments(_site,list,id) {
+      assert.equal(list,'orders');
+      return [...(stored.get(id) ?? new Map()).keys()].map(name=>({name}));
+    },
+    async uploadAttachment(_site,list,id,file,name) {
+      assert.equal(list,'orders');
+      assert.equal(id,'625');
+      assert.ok(!existing.has(name));
+      existing.set(name,await file.arrayBuffer());
+      if (++writes===1) throw new Error('Resposta perdida');
+    },
+    async downloadAttachment(_site,list,id,name) { return stored.get(id).get(name); },
+  };
+  const pdfs=createContractorMeasurementPdfs({repository,validateLinkedOrder:async (contractId,orderId)=>{
+    assert.equal(contractId,'237');
+    if(orderId!=='625') throw new Error('O pedido não pertence a este contrato.');
+    return 'orders';
+  }});
+  const file=(name,content)=>new File([content],name,{type:'application/pdf'});
+  const files=[file('Boletim.pdf','%PDF-1.7 A'),file('Memória.pdf','%PDF-1.7 B')];
+  await assert.rejects(pdfs.uploadOrderMeasurementPdfs('237','626',files),/não pertence/);
+  await assert.rejects(pdfs.uploadOrderMeasurementPdfs('237','625',[...files,file('Falso.pdf','inválido')]),/PDF válido/);
+  assert.equal(writes,0);
+  assert.equal(await pdfs.uploadOrderMeasurementPdfs('237','625',files),2);
+  assert.equal(await pdfs.uploadOrderMeasurementPdfs('237','625',files),2);
+  assert.equal(writes,2);
+  const collection=await pdfs.loadOrderMeasurementPdfs('237','625');
+  assert.deepEqual(collection.map(entry=>entry.fileName).sort(),['Boletim.pdf','Memória.pdf']);
+  assert.equal(await (await collection.find(entry=>entry.fileName==='Memória.pdf').source()).text(),'%PDF-1.7 B');
+  assert.ok(existing.has('NF.pdf'));
 });

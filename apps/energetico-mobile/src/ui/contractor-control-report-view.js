@@ -1,5 +1,6 @@
 import { bindReportLandscape } from './report-landscape.js';
 import { addReportCloseControl } from './report-close-control.js';
+import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 import {contractorReport, documentCell, formatReportDate, formatReportMoney} from '../chat/contractor-report-model.js';
 import {bindSearchableFilterSelects} from './searchable-filter-selects.js';
 
@@ -86,7 +87,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   let returnFocus=null,oldOverflow='',app=null,oldInert=false;
   let paymentAction = false, selectedContract = '', summaryRequest = null;
   let launchQueue = null, launchRequest = null, launchQueueError = false;
-  let linkTarget = null;
+  let linkTarget = null, orderPreview = null;
   const expandedOrders = new Set();
   const hasOrderMeasurements = () => Boolean(snapshot && Object.hasOwn(snapshot,'measurementsByContract'));
   const landscape = bindReportLandscape(root);
@@ -140,21 +141,23 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     confirmFeedback.textContent='Vinculando…';
     rememberExpandedOrders();
     try {
+      let orderId;
       if (row.inProgress) await data.createPaymentLines(contractId,row.id);
       else {
         const {supplier,branch,total,product,date,paidDate}=row;
-        await data.linkLaunch(contractId,row.id,{expected:{supplier,branch,total,product,date,paidDate}});
+        const linked=await data.linkLaunch(contractId,row.id,{expectedOrderId:row.orderId,expected:{supplier,branch,total,product,date,paidDate}});
+        orderId=linked?.orderId ?? row.orderId;
       }
       if (!root.hidden && !destroyed) {
         closeLinkConfirmation(false);
-        await loadOverview();
+        await loadOverview(orderId ? {contractId,orderId} : undefined);
         const target=selectedContract ? main.body.querySelector('[aria-expanded="true"]') : queueToggle;
         if (doc.activeElement===panel || doc.activeElement===doc.body) target?.focus({preventScroll:true});
       }
     } catch (error) {
       if (linkTarget) {
         const message=String(error?.message ?? '');
-        confirmFeedback.textContent=/^(O fornecedor|O lançamento mudou|Este lançamento|Este pagamento)/.test(message)
+        confirmFeedback.textContent=/^(O fornecedor|O lançamento mudou|Este lançamento|Este pagamento|O pedido|Pedido ou contrato)/.test(message)
           ? message : 'Não foi possível confirmar a vinculação. Atualize o relatório e confira o lançamento.';
       }
     } finally {
@@ -205,6 +208,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   }
   function cancelDetails() {detailController?.abort();detailController=null;detailRevision++;detailPromise=null;}
   function clearDetails() {
+    orderPreview?.abort();orderPreview=null;
     cancelDetails();detailState='idle';detailId='';detailSnapshot=null;focusBeforeClear(detail);detail.replaceChildren();detail.hidden=true;
     focusBeforeClear(pendingSummary);pendingSummary.hidden=true;showPending.textContent='';updateBusy();
   }
@@ -368,8 +372,6 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       list.append(warning);
     }
     if (typeof data.linkOrder === 'function') list.append(renderLinkForm(selectedContract));
-    const linked=make('div','ccr-contract-linked');
-    detail.append(linked);
     detail.append(list);
     if (pending) detail.append(pending);
     renderLaunchLists();
@@ -443,8 +445,69 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (order.description) body.append(make('p','ccr-measurement-description',order.description));
     if (typeof data.saveOrderMeasurement === 'function') body.append(renderMeasurementForm(order,contractId));
     body.append(renderLinkedLaunches(order.launches,`LANÇAMENTOS DO PEDIDO ${order.id}`,false,'Nenhum lançamento vinculado a este pedido.'));
+    if (data.uploadOrderMeasurementPdfs || data.previewOrderMeasurementPdfs) body.append(renderMeasurementPdfs(order.id,contractId));
     panel.append(body);
     return panel;
+  }
+
+  function renderMeasurementPdfs(orderId, contractId) {
+    const form=make('form','ccr-measurement-pdfs');
+    form.setAttribute('data-report-screen-only','');
+    const status=make('p','ccr-payment-status');
+    status.setAttribute('role','status');
+    if (data.previewOrderMeasurementPdfs) {
+      const preview=button('ccr-action ccr-pdf-preview','Abrir PDFs da medição');
+      preview.title='Abrir PDFs da medição';
+      preview.innerHTML=PDF_ATTACHMENT_ICON;
+      preview.addEventListener('click',async()=>{
+        orderPreview?.abort();
+        const controller=orderPreview=new AbortController();
+        const release=()=>{if (orderPreview===controller) orderPreview=null;};
+        preview.disabled=true;
+        status.textContent='Consultando PDFs…';
+        try {
+          const opened=await data.previewOrderMeasurementPdfs(contractId,orderId,{
+            signal:controller.signal,onClose:release,resolveReturnFocus:()=>preview.isConnected?preview:panel,
+          });
+          if (!opened) release();
+          if (!controller.signal.aborted) status.textContent=opened?'':'Nenhum PDF anexado à medição.';
+        } catch {
+          release();
+          if (!controller.signal.aborted) status.textContent='Não foi possível abrir os PDFs da medição.';
+        } finally {preview.disabled=false;}
+      });
+      form.append(preview);
+    }
+    if (data.uploadOrderMeasurementPdfs) {
+      const label=make('label','','Adicionar PDFs à medição');
+      const input=Object.assign(make('input'),{name:'measurementPdfs',type:'file',accept:'.pdf,application/pdf',multiple:true});
+      const upload=button('ccr-action ccr-action--primary','Anexar PDFs');
+      upload.type='submit';
+      upload.disabled=true;
+      input.addEventListener('change',()=>{upload.disabled=!input.files.length;status.textContent='';});
+      label.append(input);
+      form.append(label,upload);
+      form.addEventListener('submit',async event=>{
+        event.preventDefault();
+        if (upload.disabled || !input.files.length) return;
+        upload.disabled=input.disabled=true;
+        status.textContent='Anexando PDFs…';
+        try {
+          const count=await data.uploadOrderMeasurementPdfs(contractId,orderId,Array.from(input.files));
+          input.value='';
+          status.textContent=count===1?'PDF anexado à medição.':`${count} PDFs anexados à medição.`;
+        } catch (error) {
+          const message=String(error?.message ?? '');
+          status.textContent=/^(Selecione|O arquivo|O nome|O pedido|O SharePoint não confirmou)/.test(message)
+            ? message : 'Não foi possível confirmar os PDFs. Tente enviar os mesmos arquivos novamente.';
+        } finally {
+          input.disabled=false;
+          upload.disabled=!input.files.length;
+        }
+      });
+    }
+    form.append(status);
+    return form;
   }
 
   function renderLinkedLaunches(rows,title,showContract,empty='Nenhum lançamento vinculado ao contrato.') {
@@ -527,7 +590,9 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     confirmLabel.hidden=!multiple;
     confirmLink.disabled=multiple;
     const destination=multiple?' ao contrato selecionado':` ao contrato ${contractIds[0]}`;
-    confirmMessage.textContent=`Confirma a vinculação do lançamento ${row.id}${destination}? ${row.supplier} · ${row.branch} · ${formatReportMoney(row.total)}`;
+    confirmMessage.textContent=row.inProgress
+      ? `Retomar o processamento do lançamento ${row.id}${destination}?`
+      : `Vincular o pedido ${row.orderId} e todos os seus lançamentos${destination}?`;
     if (typeof confirmation.showModal==='function') confirmation.showModal();
     else confirmation.setAttribute('open','');
     (multiple?confirmContract:cancelLink).focus();
@@ -562,14 +627,16 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       const cell=appendCell(tr,'action','—');
       cell.setAttribute('data-report-screen-only','');
       const contractIds=contractId?row.contractIds.filter(id=>id===contractId):row.contractIds;
-      const label=row.inProgress?'Retomar vinculação do lançamento':'Vincular lançamento';
-      const add=button('ccr-plus',`${label} ${row.id}`,'+');
-      add.disabled=!contractIds.length || typeof (row.inProgress?data.createPaymentLines:data.linkLaunch)!=='function';
+      const label=row.inProgress?`Retomar processamento do lançamento ${row.id}`:`Vincular pedido ${row.orderId || ''}`.trim();
+      const add=button('ccr-plus',label,'+');
+      const blocked=row.inProgress?'':row.linkBlocked || (!row.orderId?'Lançamento sem pedido':'');
+      add.disabled=Boolean(blocked) || !contractIds.length || typeof (row.inProgress?data.createPaymentLines:data.linkLaunch)!=='function';
       add.addEventListener('click',()=>askToLink(add,row,contractIds));
       cell.replaceChildren(add);
-      if (!contractIds.length) {
-        cell.append(make('span','ccr-link-unavailable',contractId?'Filial ou contrato incompatível':'Sem contrato ativo nesta filial'));
-      }
+      const caption=blocked || (!contractIds.length
+        ? (contractId?'Filial ou contrato incompatível':'Sem contrato ativo nesta filial')
+        : row.orderId?`Pedido ${row.orderId}`:'');
+      if (caption) cell.append(make('span','ccr-link-unavailable',caption));
       appendCell(tr,'id',row.id);
       appendCell(tr,'date',formatReportDate(row.date || row.paidDate));
       if (!contractId) appendCell(tr,'supplier',row.supplier);
@@ -585,13 +652,6 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     queue.hidden=!snapshot || !hasOrderMeasurements() || !showAllPending();
     if (!queue.hidden && queue.open) {
       renderUnlinkedLaunches(queueBody,(launchQueue?.pending ?? []).filter(row=>row.activeSupplier));
-    }
-    const linked=detail.querySelector('.ccr-contract-linked');
-    const measurement=snapshot?.measurementsByContract?.[selectedContract];
-    if (linked && measurement) {
-      const rows=new Map([...(launchQueue?.linkedByContract[selectedContract] ?? []),
-        ...(measurement.launches ?? []),...measurement.orders.flatMap(order=>order.launches)].map(launch=>[launch.id,launch]));
-      linked.replaceChildren(renderLinkedLaunches([...rows.values()],`LANÇAMENTOS VINCULADOS AO CONTRATO ${selectedContract}`,false));
     }
     const target=detail.querySelector('.ccr-contract-unlinked');
     const contract=snapshot?.rows.find(row=>String(row.id)===selectedContract);
@@ -833,7 +893,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       finally {if (!stale()) {detailController=null;updateBusy();}}
     })();detailPromise=pending;return pending;
   }
-  async function loadOverview() {
+  async function loadOverview(reveal) {
     if (root.hidden || destroyed) return;
     invalidatePrint();pickers?.close();const positions=reloadPositions??scrollPositions(),savedPage=page;reloadPositions=positions;
     cancelOverview();clearDetails();const active=new AbortController(),current=overviewRevision;overviewController=active;
@@ -844,6 +904,19 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       if (stale()) return;
       if (!Array.isArray(loaded?.rows) || !loaded.documentStatuses || typeof loaded.documentStatuses!=='object' || !Array.isArray(loaded.warnings)) throw new Error('Relatório incompleto.');
       snapshot=loaded;page=savedPage;populateFilters();showNotice();
+      if (reveal && hasOrderMeasurements()) {
+        const contract=loaded.rows.find(row=>String(row.id)===reveal.contractId);
+        if (contract) {
+          for (const [name,control] of controls) {
+            if (!contractorReport([contract],{[name]:control.value}).rows.length) control.value='';
+          }
+          pickers?.sync();
+          page=1+Math.floor(result().rows.indexOf(contract)/PAGE_SIZE);
+          if (selectedContract!==reveal.contractId) expandedOrders.clear();
+          selectedContract=reveal.contractId;
+          expandedOrders.add(reveal.orderId);
+        }
+      }
       for (const warning of loaded.warnings) warnings.append(make('p','',warning));warnings.hidden=!loaded.warnings.length;
       if (hasOrderMeasurements()) {
         renderSelectedContract();
@@ -855,6 +928,11 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         if (stale()) return;
       }
       restoreScroll(positions);reloadPositions=null;
+      if (reveal && selectedContract===reveal.contractId) {
+        const order=[...detail.querySelectorAll('.ccr-order')].find(entry=>entry.dataset.orderId===reveal.orderId);
+        order?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+        order?.querySelector('summary')?.focus({preventScroll:true});
+      }
     } catch {if (!stale()) {snapshot=null;renderMain();showNotice('Não foi possível carregar o controle de empreiteiros completo. Use Atualizar para tentar novamente.',true);}}
     finally {if (!stale()) {overviewController=null;updateBusy();}}
   }

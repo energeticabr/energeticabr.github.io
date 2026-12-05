@@ -21,17 +21,18 @@ try {
   const action='open-contractor-control-report';
   const expanded=new URLSearchParams(location.search).has('expanded');
   const launch={id:'81',date:'2026-10-02',supplier:rows[0].supplier,branch:'BH',product:'Fôrmas',total:212.5,
-    contractIds:['1'],activeSupplier:true,paymentStatus:'APROVADO'};
+    orderId:'625',contractIds:['1'],activeSupplier:true,paymentStatus:'APROVADO'};
   let linked=false;
   const view=decorateReportPrint(decorateReportNavigation(createContractorControlReportView({data:{
     async loadOverview(){
       loads++;
       return {rows:expanded?[rows[0]]:rows,documentStatuses:{900:'PENDENTE',901:'SUBMETIDO'},warnings:[],
-        ...(expanded?{measurementsByContract:{1:{orders:[],launches:linked?[launch]:[],unresolvedLaunchIds:[],totalMeasurements:0}}}:{})};
+        ...(expanded?{measurementsByContract:{1:{orders:linked?[{id:'625',date:launch.date,description:'',status:'PENDENTE',total:launch.total,launches:[launch]}]:[],unresolvedLaunchIds:[],totalMeasurements:linked?launch.total:0}}}:{})};
     },
     async loadDetails(id){return {launches:[{id:'71',date:'2026-10-02',supplier:'Ana',contract:id,total:212.5,paymentStatus:'APROVADO',paymentTone:'success'}],
       measurements:[{id:'51',supplier:'Ana',contract:id,status:'ATIVO',statusTone:'success'}]};},
-    ...(expanded?{async loadPendingPayments(){return {pending:linked?[]:[launch],linkedByContract:{}};},async linkLaunch(){linked=true;}}:{})
+    ...(expanded?{async loadPendingPayments(){return {pending:linked?[]:[launch],linkedByContract:{}};},async linkLaunch(){linked=true;},
+      async uploadOrderMeasurementPdfs(){return 0;},async previewOrderMeasurementPdfs(){return true;}}:{})
   }}),{action}),{action});await view.open();const root=view.element;
   const rect=node=>{const {left,right,top,width,height}=node.getBoundingClientRect();return {left,right,top,width,height};};
   if(expanded) {
@@ -55,7 +56,8 @@ try {
     document.documentElement.dataset.layout=JSON.stringify({dialogFits,focusInDialog,dialogRotated,cancelledWithoutWrite,linked,
       documentOverflow:document.documentElement.scrollWidth-innerWidth,
       detailFits:detail.offsetWidth<=main.clientWidth,fields:detail.querySelectorAll('.ccr-contract-fields dt').length,
-      linkedVisible:detail.querySelector('.ccr-launches td[data-column=id]')?.textContent==='81',
+      linkedVisible:detail.querySelector('.ccr-order[open] .ccr-launches td[data-column=id]')?.textContent==='81',
+      pdfFits:detail.querySelector('.ccr-measurement-pdfs')?.scrollWidth===detail.querySelector('.ccr-measurement-pdfs')?.clientWidth,
       pendingVisible:Boolean(detail.querySelector('[data-launch-id="81"]'))});
   } else if(matchMedia('(orientation:portrait)').matches) {
     document.documentElement.dataset.layout=JSON.stringify({loads,warning:!root.querySelector('.pl-orientation').hidden,closeVisible:root.querySelector('.ccr-close').getBoundingClientRect().height>0,rows:root.querySelectorAll('.ccr-main-table tbody tr').length});

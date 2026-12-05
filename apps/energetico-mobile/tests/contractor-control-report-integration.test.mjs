@@ -58,6 +58,43 @@ test('overview and linked details request readonly scopes and correct ID, with i
  let tokens=0;const grants=[],ids=[];const h=harness(t,{auth:{getToken:async scopes=>{assert.deepEqual(scopes,['Sites.Read.All']);if(!tokens++)throw Object.assign(Error('consent'),{code:'AUTH_REQUIRED'});return 'read';},authorize:async(scopes,options)=>grants.push({scopes,options})},contractorControlReportDataFactory:async({tokenProvider})=>({loadOverview:()=>tokenProvider(['Sites.ReadWrite.All']),loadDetails:async id=>{ids.push(id);return tokenProvider(['Sites.ReadWrite.All']);}})});
  await h.controller.start();assert.equal(await h.view.emit(action),true);assert.equal(await h.panels[0].data.loadOverview(),'read');assert.equal(await h.panels[0].data.loadDetails('237'),'read');assert.deepEqual(ids,['237']);assert.deepEqual(grants,[{scopes:['Sites.Read.All'],options:{resumeAction:reply}}]);
 });
+test('PDFs da medição pedem permissões do SharePoint e o visualizador mantém leitura após abrir',async t=>{
+ const site='https://energeticaltda-my.sharepoint.com',seen=[],granted=new Set();
+ let source, uploadSignal;
+ const h=harness(t,{
+  auth:{
+   getToken:async ([scope])=>{
+    if (!granted.has(scope)) throw Object.assign(Error('consent'),{code:'AUTH_REQUIRED'});
+    return scope;
+   },
+   authorize:async ([scope],options)=>{seen.push([scope,options]);granted.add(scope);},
+  },
+  native:{previewMediaCollection:async ([entry])=>{source=entry.source;}},
+  contractorControlReportDataFactory:async ({tokenProvider})=>({
+   async uploadOrderMeasurementPdfs(contractId,orderId,files,{signal}) {
+    assert.deepEqual([contractId,orderId,files.length],['237','625',1]);
+    uploadSignal=signal;
+    await tokenProvider([`${site}/AllSites.Write`]);
+    return 1;
+   },
+   async loadOrderMeasurementPdfs(contractId,orderId) {
+    assert.deepEqual([contractId,orderId],['237','625']);
+    return [{fileName:'medição.pdf',source:()=>tokenProvider([`${site}/AllSites.Read`])}];
+   },
+  }),
+ });
+ await h.controller.start();await h.view.emit(action);
+ const panel=h.panels[0], controller=new AbortController();
+ assert.equal(await panel.data.uploadOrderMeasurementPdfs('237','625',[new Blob()]),1);
+ assert.equal(await panel.data.previewOrderMeasurementPdfs('237','625',{signal:controller.signal}),true);
+ assert.equal(await source(),`${site}/AllSites.Read`);
+ assert.deepEqual(seen.map(([scope,options])=>[scope,options.interaction]),[
+  [`${site}/AllSites.Write`,'popup'],[`${site}/AllSites.Read`,'popup'],
+ ]);
+ panel.close();
+ assert.equal(uploadSignal.aborted,true);
+ await assert.rejects(async()=>source(),{name:'AbortError'});
+});
 for(const method of ['loadOverview','loadDetails'])for(const end of ['sign-out','stop','account-change','active-flow','busy','close','other-report'])test(`${method} cancels on ${end}, rejecting old callbacks`,async t=>{
  const pending=deferred();let signal;const h=harness(t,{contractorControlReportDataFactory:async()=>({loadOverview:options=>{signal=options.signal;return pending.promise;},loadDetails:(id,options)=>{signal=options.signal;return pending.promise;}}),pendingSupplierPaymentsReportViewFactory:async()=>({open(){},destroy(){}})});
  await h.controller.start();await h.view.emit(action);assert.equal(h.panels.length,1);const data=h.panels[0].data;const task=method==='loadOverview'?data.loadOverview():data.loadDetails('237'),rejected=assert.rejects(task,{name:'AbortError'});await tick();

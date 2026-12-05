@@ -461,14 +461,16 @@ test('sinaliza medições pendentes dos contratos visíveis ao consultar também
   restore();
 });
 
-test('abre com mais e confirma o lançamento do fornecedor no contrato visível',async t=>{
+test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato',async t=>{
   const links=[];
-  const payment={...unlinked,branch:'BH',contractIds:['1'],activeSupplier:true};
+  const payment={...unlinked,orderId:'625',branch:'BH',contractIds:['1'],activeSupplier:true};
+  const order={id:'625',date:'2026-10-02',description:'',total:80.25,status:'PENDENTE',
+    launches:[details('1').launches[0],{...unlinked,id:'74'}]};
   const otherBranch={...payment,id:'73',branch:'SP',contractIds:[]};
   const {view,root}=setup(t,{
     loadOverview:async()=>({...snapshot(),rows:[row(1)],
-      measurementsByContract:{'1':{orders:[],launches:links.length?[details('1').launches[0]]:[],
-        totalMeasurements:0,pendingCount:1,unresolvedLaunchIds:[]}}}),
+      measurementsByContract:{'1':{orders:links.length?[order]:[],
+        totalMeasurements:links.length?order.total:0,pendingCount:1,unresolvedLaunchIds:[]}}}),
     loadPendingPayments:async()=>({pending:links.length?[otherBranch]:[payment,otherBranch],
       linkedByContract:{1:[{...details('1').launches[0],id:'99'}]}}),
     linkLaunch:async(...args)=>links.push(args),
@@ -483,12 +485,12 @@ test('abre com mais e confirma o lançamento do fornecedor no contrato visível'
   assert.match(detail().textContent,/ATIVIDADE EXECUTADA.*Alvenaria/);
   assert.match(detail().textContent,/ID CONTRATO.*900 \(PENDENTE\)/);
   assert.match(detail().textContent,/Fôrmas/);
-  assert.match(detail().querySelector('.ccr-launches').textContent,/99/);
+  assert.equal(detail().querySelector('.ccr-launches'),null);
   assert.equal(detail().querySelector('[data-launch-id="73"] button').disabled,true);
   const add=()=>detail().querySelector('[data-launch-id="72"] button');
   add().click();
   const dialog=root.querySelector('.ccr-link-confirmation[open]');
-  assert.match(dialog.textContent,/72.*contrato 1/i);
+  assert.match(dialog.textContent,/pedido 625 e todos os seus lançamentos ao contrato 1/i);
   dialog.querySelector('[data-action=cancel-contractor-link]').click();
   assert.deepEqual(links,[]);
   add().click();
@@ -496,8 +498,12 @@ test('abre com mais e confirma o lançamento do fornecedor no contrato visível'
   await tick();await tick();
   assert.deepEqual(links.map(args=>args.slice(0,2)),[['1','72']]);
   assert.equal(links[0][2].expected.total,55.25);
+  assert.equal(links[0][2].expectedOrderId,'625');
   assert.equal(add(),null);
-  assert.match(detail().querySelector('.ccr-launches').textContent,/71/);
+  assert.equal(detail().querySelector('.ccr-order').open,true);
+  assert.equal(detail().querySelectorAll('.ccr-launches').length,1);
+  assert.match(detail().querySelector('.ccr-order .ccr-launches').textContent,/74.*71/);
+  assert.match(cell(root,'1','totalMeasurements').textContent,/80,25/);
 });
 
 test('a fila geral inclui todos os fornecedores ativos e confirma o contrato escolhido no mais',async t=>{
@@ -506,8 +512,8 @@ test('a fila geral inclui todos os fornecedores ativos e confirma o contrato esc
     loadOverview:async()=>({...snapshot(),measurementsByContract:{}}),
     loadDetails:async()=>({orders:[],launches:[],pendingCount:0,unresolvedLaunchIds:[]}),
     loadPendingPayments:async()=>({pending:[
-      {...unlinked,contractIds:['1','2'],activeSupplier:true},
-      {...unlinked,id:'73',supplier:'Cris',branch:'SP',contractIds:['3'],activeSupplier:true},
+      {...unlinked,orderId:'625',contractIds:['1','2'],activeSupplier:true},
+      {...unlinked,id:'73',orderId:'627',supplier:'Cris',branch:'SP',contractIds:['3'],activeSupplier:true},
       {...unlinked,id:'74',supplier:'Davi',contractIds:[],activeSupplier:false},
     ],linkedByContract:{}}),
     linkLaunch:(...args)=>{calls.push(args);return write.promise;},
@@ -530,4 +536,42 @@ test('a fila geral inclui todos os fornecedores ativos e confirma o contrato esc
   change(root,'id','1');await tick();
   assert.equal(queue.hidden,true);
   assert.equal(root.querySelector('.ccr-contract-disclosure [data-launch-id="73"]'),null);
+});
+
+test('o formulário e o visualizador de PDFs usam apenas o pedido da medição aberta',async t=>{
+  const calls=[];
+  const {view,root,dom}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:{
+      pendingCount:0,totalMeasurements:10,orders:[
+        {id:'625',date:'',description:'Fôrmas',total:10,status:'PENDENTE',launches:[]},
+        {id:'626',date:'',description:'Ferragem',total:0,status:'PENDENTE',launches:[]},
+      ],
+    }}}),
+    uploadOrderMeasurementPdfs:async (contractId,orderId,files)=>{
+      calls.push(['upload',contractId,orderId,...files.map(file=>file.name)]);
+      return files.length;
+    },
+    previewOrderMeasurementPdfs:async (contractId,orderId,options)=>{
+      calls.push(['preview',contractId,orderId,options.signal]);
+      return true;
+    },
+  });
+  await view.open();
+  root.querySelector('.ccr-select-row').click();
+  const order=root.querySelector('[data-order-id="626"]');
+  order.open=true;
+  const form=order.querySelector('.ccr-measurement-pdfs'),input=form.querySelector('input[type=file]');
+  assert.equal(input.multiple,true);
+  assert.match(input.accept,/application\/pdf/);
+  Object.defineProperty(input,'files',{value:[{name:'A.pdf'},{name:'B.pdf'}],configurable:true});
+  input.dispatchEvent(new dom.window.Event('change'));
+  form.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  await tick();
+  assert.match(form.textContent,/2 PDFs anexados/);
+  form.querySelector('[aria-label="Abrir PDFs da medição"]').click();
+  await tick();
+  assert.deepEqual(calls[0],['upload','1','626','A.pdf','B.pdf']);
+  assert.deepEqual(calls[1].slice(0,3),['preview','1','626']);
+  view.close();
+  assert.equal(calls[1][3].aborted,true);
 });

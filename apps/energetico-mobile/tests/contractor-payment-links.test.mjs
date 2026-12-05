@@ -19,6 +19,7 @@ function fixture() {
       payment("13"), payment("14", { VINCULOEMPREITEIROS: "DESCARTADO" }),
       payment("15"), payment("16", { field_1: "RECEITA" }),
     ],
+    NOTASPENDENTES: [],
     DESCRICAOMEDICOES: [sample("50", { NUMEROCONTRATO: "237", STATUS: "ATIVO", IDLANCAMENTO: "15" })],
     LINHASMEDICAO: [sample("80", { NUMEROCONTRATO: "237", IDPGTO: "13", STATUS: "PAGO" })],
   };
@@ -31,6 +32,7 @@ function fixture() {
         "ETAPA", "PRODUTO", "QUANTIDADE", "VALOR UNITÁRIO", "FRETE"].map((displayName, i) => ({ name: `field_${i + 1}`, displayName, text: {} })),
       { name: "Title", displayName: "FILIAL", text: {} },
     ],
+    NOTASPENDENTES: textColumns(['CONTRATOGLOBALMEDICAO','DETALHAMENTOMEDICAO']),
     DESCRICAOMEDICOES: textColumns(["NUMEROCONTRATO", "STATUS", "IDLANCAMENTO"]),
     LINHASMEDICAO: [...textColumns(["NUMEROCONTRATO", "IDPGTO", "STATUS", "TITLE", "FORNECEDOR",
       "FILIAL", "IMOVEL", "ETAPA", "ATIVIDADEEXECUTADA", "TIPOMEDICAO", "TIPO", "QTD",
@@ -142,8 +144,10 @@ test("preserva a pendência intacta quando falta uma coluna obrigatória da medi
   assert.equal(table.LINHASMEDICAO.length, 1);
 });
 
-test("vincula lançamento do fornecedor mesmo sem pagamento efetuado e preserva os dados financeiros", async () => {
+test("vincula o pedido pelo lançamento sem pagamento efetuado e preserva os dados financeiros", async () => {
   const { repository, table } = fixture();
+  table.LANCAMENTOS.find(row=>row.id==='10').fields.AGRUPAR='101';
+  table.NOTASPENDENTES.push(sample('101',{FORNECEDOR:contract.supplier,FILIAL:contract.branch}));
   const data = createContractorReportData({ repository });
   const {pending,linkedByContract} = await data.loadPendingPayments({ includeLaunches: true });
   assert.deepEqual(pending.map(row=>row.id), ["16", "11", "9", "10"]);
@@ -155,28 +159,32 @@ test("vincula lançamento do fornecedor mesmo sem pagamento efetuado e preserva 
   assert.deepEqual(launch.fields,previous);
   await data.linkLaunch("237", "10");
   await data.linkLaunch("237", "10");
-  assert.deepEqual(launch.fields, {...previous, CONTRATO:"237", VINCULOEMPREITEIROS:"VINCULADO_DIRETO"});
+  assert.deepEqual(launch.fields, previous);
+  assert.equal(table.NOTASPENDENTES[0].fields.CONTRATOGLOBALMEDICAO,'237');
   assert.equal(table.LINHASMEDICAO.length,1);
   assert.deepEqual((await data.loadPendingPayments({ includeLaunches:true })).pending.map(row=>row.id), ["16", "11", "9"]);
   await assert.rejects(data.linkLaunch("237", "11"), /filial/i);
   await assert.rejects(data.linkLaunch("237", "13"), /disponível/i);
 });
 
-test("vincula individualmente e respeita vínculos de pedidos existentes", async () => {
+test("abre o pedido inteiro e evita sobrescrever vínculos existentes", async () => {
   const {repository,table}=fixture();
   table.LANCAMENTOS.push(payment("22",{AGRUPAR:"101"}),payment("23",{AGRUPAR:"102"}),
-    payment("24",{AGRUPAR:"103"}),payment("25",{AGRUPAR:"103",CONTRATO:"237"}));
-  table.NOTASPENDENTES=[sample("101",{}),sample("102",{CONTRATOGLOBALMEDICAO:"237"}),sample("103",{})];
+    payment('24',{AGRUPAR:'103'}),payment('25',{AGRUPAR:'103',CONTRATO:'238'}),
+    payment('26',{AGRUPAR:'101',field_5:'OUTRO FORNECEDOR'}));
+  table.NOTASPENDENTES=[sample('101',{FORNECEDOR:'DIVERSOS',FILIAL:contract.branch}),
+    sample('102',{CONTRATOGLOBALMEDICAO:'238'}),sample('103',{})];
   const data=createContractorReportData({repository});
-  await assert.rejects(data.linkLaunch("237","23"), /vinculado por um pedido/);
-  await assert.rejects(data.linkLaunch("237","24"), /vinculado por um pedido/);
-  await data.linkLaunch("237","22");
-  assert.equal(table.LANCAMENTOS.find(item=>item.id==="22").fields.AGRUPAR,"101");
-  const result=await data.loadDetails("237",{measurementOrders:true});
-  assert.equal(result.orders.some(order=>order.id==="101"),false);
-  assert.ok(result.launches.some(row=>row.id==="22"));
-  assert.equal(result.unresolvedLaunchIds.includes("22"),false);
-  table.NOTASPENDENTES[0].fields.CONTRATOGLOBALMEDICAO="237";
-  const updated=await data.loadDetails("237",{measurementOrders:true});
-  assert.deepEqual(updated.orders.find(order=>order.id==="101").launches.map(row=>row.id),["22"]);
+  await assert.rejects(data.linkLaunch('237','23'), /não pertence/);
+  await assert.rejects(data.linkLaunch('237','24'), /não pertence/);
+  await assert.rejects(data.linkLaunch('237','9'), /sem pedido/);
+  await assert.rejects(data.linkLaunch('237','22',{expectedOrderId:'999'}), /mudou/);
+  const original=table.LANCAMENTOS.map(row=>({...row.fields}));
+  assert.deepEqual(await data.linkLaunch('237','22',{expectedOrderId:'101'}),{orderId:'101'});
+  const result=await data.loadDetails('237',{measurementOrders:true});
+  assert.deepEqual(result.orders.find(order=>order.id==='101').launches.map(row=>row.id),['26','22']);
+  assert.equal(result.totalMeasurements,200);
+  assert.deepEqual(table.LANCAMENTOS.map(row=>row.fields),original);
+  const queue=await data.loadPendingPayments({includeLaunches:true});
+  assert.ok(!queue.pending.some(row=>['22','26'].includes(row.id)));
 });

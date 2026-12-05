@@ -10063,15 +10063,16 @@ export function createAppController({
           assertQuery();
           if (payment) {
             const possiblyCommitted = method === 'linkLaunch' || method === 'createPaymentLines';
+            let result;
             try {
-              await rawSource[method](id, ...payment, { ...options, signal });
+              result = await rawSource[method](id, ...payment, { ...options, signal });
             } finally {
               if (possiblyCommitted) invalidateGalleryReportSources();
             }
             assertQuery();
             if (!possiblyCommitted) invalidateGalleryReportSources();
             void refreshContractorMenuAlert({ replace: true });
-            return;
+            return result;
           }
           const source = cachedReportSource('open-contractor-control-report', rawSource, assertQuery);
           const result = method === 'loadDetails'
@@ -10088,10 +10089,39 @@ export function createAppController({
         if (session.queries.get(method) === controller) session.queries.delete(method);
       }
     }
+    async function attachmentSource(signal) {
+      const assertCurrent = () => { assertSession(); signal?.throwIfAborted(); };
+      assertCurrent();
+      const tokenProvider = ordersGalleryTokenProvider(assertCurrent, CONTRACTOR_CONTROL_REPORT_ID, () => ({ interaction: 'popup' }));
+      const source = await contractorControlReportDataFactory({tokenProvider});
+      assertCurrent();
+      return source;
+    }
     const data = {
       loadOverview: options => query('loadOverview', null, options),
       loadDetails: (id, options) => query('loadDetails', id, options),
       loadPendingPayments: options => query('loadPendingPayments', null, options),
+      async uploadOrderMeasurementPdfs(id, orderId, files) {
+        const signal = session.lifetime.signal;
+        const source = await attachmentSource(signal);
+        try {
+          return await source.uploadOrderMeasurementPdfs(id, orderId, files, {signal});
+        } finally {
+          invalidateGalleryReportSources();
+        }
+      },
+      previewOrderMeasurementPdfs: typeof native.previewMediaCollection === 'function'
+        ? async (id, orderId, options) => {
+          const source = await attachmentSource(options.signal);
+          const items = await source.loadOrderMeasurementPdfs(id, orderId, {signal:options.signal});
+          assertSession();
+          options.signal.throwIfAborted();
+          if (!items.length) return false;
+          await native.previewMediaCollection(items, {
+            ...options, returnLabel: 'Voltar à medição', loadErrorMessage: 'Não foi possível abrir o PDF do SharePoint.',
+          });
+          return true;
+        } : undefined,
       linkLaunch: (id, launchId, options) => query('linkLaunch', id, options, [launchId]),
       discardPayment: (id, paymentId, options) => query('discardPayment', id, options, [paymentId]),
       createPaymentLines: (id, paymentId, lines, options) => query('createPaymentLines', id, options, [paymentId, lines]),
