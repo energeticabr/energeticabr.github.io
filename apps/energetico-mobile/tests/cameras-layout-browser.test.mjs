@@ -113,6 +113,14 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         && bounds.left >= (inactive.tabs[index - 1]?.bounds.right ?? 0)
         && bounds.right <= width && bounds.height >= 44 && Math.abs(bounds.width - inactive.tabs[0].bounds.width) < 1),
       `Tabs at ${width}x${height}: ${JSON.stringify(inactive.tabs)}`);
+      const summary = layout.summaryLayout;
+      assert.equal(summary?.clusters.length, 2);
+      for (const { bounds, fits } of summary.clusters) {
+        assert.ok(fits && bounds.left >= 0 && bounds.right <= width
+          && bounds.top >= summary.filterBottom && bounds.bottom <= summary.firstCardTop,
+        `Resumo de câmeras em ${width}x${height}: ${JSON.stringify(bounds)}`);
+      }
+      assert.deepEqual(summary.colors.slice(2), ['rgb(20, 101, 52)', 'rgb(171, 37, 28)', 'rgb(0, 0, 0)']);
       const { create, filter, appFilter, tagLoadError, createEditor, nameFocused, clear, filteredCount, assignment, checkbox, checked } = layout.tagsLayout;
       for (const [name, bounds] of Object.entries({ create, filter, appFilter, createEditor, clear, assignment })) {
         assert.ok(bounds.left >= 0 && bounds.right <= width && bounds.top >= 0 && bounds.bottom <= height,

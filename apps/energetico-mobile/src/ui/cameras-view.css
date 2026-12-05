@@ -146,6 +146,32 @@
 .camera-filters :is([data-camera-tag-status], [data-camera-tag-retry]) { grid-column: 1 / -1; }
 .camera-filters [data-camera-tag-retry] { justify-self: start; }
 .camera-filters [data-camera-tag-status]:empty { display: none; }
+.camera-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 1120px;
+  margin: 0 auto 14px;
+  color: #34445a;
+  font-size: 13px;
+}
+.camera-summary[hidden] { display: none; }
+.camera-summary__cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 6px;
+  padding: 6px 10px;
+  border: 1px solid #c8d4e3;
+  border-radius: 14px;
+  background: #fff;
+}
+.camera-summary__cluster span { white-space: nowrap; }
+.camera-summary__cluster strong { font-variant-numeric: tabular-nums; }
+.camera-summary [data-camera-summary-count="online"] { color: #146534; }
+.camera-summary [data-camera-summary-count="offline"] { color: #ab251c; }
+.camera-summary [data-camera-summary-count="total"] { color: #000; }
 .camera-filter-empty { grid-column: 1 / -1; margin: 4px 0; color: #525b66; }
 .cameras-list [data-camera-cards], .camera-group__cards {
   display: grid;

@@ -341,6 +341,7 @@ test('filtra pelo aplicativo e pela tarja sem separar os canais de uma câmera',
     },
   });
   const visible = () => [...document.querySelectorAll('[data-camera-open]')].map(node => node.dataset.cameraOpen);
+  const totals = () => [...document.querySelectorAll('[data-camera-summary-count]')].map(node => node.textContent);
   const select = (type, value) => {
     const control = document.querySelector(`[data-camera-${type}-filter]`);
     control.value = value;
@@ -353,12 +354,16 @@ test('filtra pelo aplicativo e pela tarja sem separar os canais de uma câmera',
     .map(node => node.textContent), ['icsee', 'yoosee', 'V380 Pro']);
   select('app', 'yoosee');
   assert.deepEqual(visible(), ['entrada']);
+  assert.deepEqual(totals(), ['1', '1', '0', '0', '1']);
   select('tag', '1');
   assert.deepEqual(visible(), []);
+  assert.deepEqual(totals(), ['0', '0', '0', '0', '0']);
   select('app', 'icsee');
   assert.deepEqual(visible(), ['obra-1', 'obra-2']);
+  assert.deepEqual(totals(), ['1', '2', '0', '0', '1']);
   select('app', '');
   assert.deepEqual(visible(), ['obra-1', 'obra-2', 'patio']);
+  assert.deepEqual(totals(), ['2', '3', '0', '0', '2']);
   select('tag', '');
   select('app', 'yoosee');
   document.querySelector('[data-camera-select-group="entrada"]').click();
@@ -602,12 +607,18 @@ test('separa câmeras inativas, conta cada câmera física uma vez e oculta a ab
   const tab = name => document.querySelector(`[data-camera-tab="${name}"]`);
   const visibleTabs = () => [...document.querySelectorAll('[data-camera-tab]:not([hidden])')].map(node => node.textContent);
   const visibleChannels = () => [...document.querySelectorAll('[data-camera-open]')].map(node => node.dataset.cameraOpen);
+  const summary = () => document.querySelector('[data-camera-summary]');
+  const totals = () => [...summary().querySelectorAll('[data-camera-summary-count]')].map(node => node.textContent);
   assert.deepEqual(visibleTabs(), ['Câmeras', 'Visuais']);
+  assert.ok(summary()?.hidden);
   await flush();
   assert.deepEqual(visibleTabs(), ['Câmeras', 'Visuais']);
+  assert.equal(summary().hidden, false);
+  assert.deepEqual(totals(), ['4', '6', '3', '0', '4']);
   Object.defineProperty(document, 'hidden', { value: false });
 
   tab('visuals').click();
+  assert.equal(summary().hidden, true);
   offlineCount = 2;
   timerControl.callback();
   await flush();
@@ -615,10 +626,12 @@ test('separa câmeras inativas, conta cada câmera física uma vez e oculta a ab
   assert.equal(tab('visuals').getAttribute('aria-selected'), 'true');
   tab('cameras').click();
   assert.deepEqual(visibleChannels(), ['patio-1', 'patio-2', 'entrada']);
+  assert.deepEqual(totals(), ['4', '6', '1', '2', '4']);
 
   tab('inactive').click();
   assert.equal(document.querySelector('[role="tabpanel"]').getAttribute('aria-labelledby'), tab('inactive').id);
   assert.deepEqual(visibleChannels(), ['portao', 'obra-1', 'obra-2']);
+  assert.deepEqual(totals(), ['4', '6', '1', '2', '4']);
   assert.equal(document.querySelectorAll('.camera-group').length, 2);
   document.querySelector('[data-camera-rename="portao"]').focus();
   offlineCount = 1;
@@ -626,6 +639,7 @@ test('separa câmeras inativas, conta cada câmera física uma vez e oculta a ab
   await flush();
   assert.deepEqual(visibleTabs(), ['Câmeras', 'Visuais', 'INATIVAS (1)']);
   assert.deepEqual(visibleChannels(), ['obra-1', 'obra-2']);
+  assert.deepEqual(totals(), ['4', '6', '2', '1', '4']);
   assert.equal(document.activeElement, tab('inactive'));
 
   offlineCount = 0;
@@ -824,9 +838,11 @@ test('atualiza a lista e o visual quando vence a evidência de um canal fora da 
   document.querySelector('[data-camera-player-back]').click();
 
   const cardStatus = () => document.querySelector('[data-camera-open="cam-1"] [data-camera-status]').textContent;
+  const statusTotals = () => [...document.querySelectorAll('[data-camera-summary-count]')].slice(2).map(node => node.textContent);
   assert.equal(inactiveTab.hidden, true);
   assert.equal(cameraTab.getAttribute('aria-selected'), 'true');
   assert.equal(cardStatus(), 'Canal sem sinal');
+  assert.deepEqual(statusTotals(), ['1', '0', '1']);
   assert.equal(document.activeElement.dataset.cameraOpen, 'cam-2');
   now += 60_001;
   timerControl.callback();
@@ -835,6 +851,7 @@ test('atualiza a lista e o visual quando vence a evidência de um canal fora da 
   assert.equal(document.activeElement, cameraTab);
   inactiveTab.click();
   assert.equal(cardStatus(), 'OFF-LINE');
+  assert.deepEqual(statusTotals(), ['0', '1', '1']);
 
   cameraTab.click();
   document.querySelector('[data-camera-grid]').click();

@@ -176,6 +176,15 @@ if (failFirstTagLoad) {
 }
 const listHeadings = listMode ? cardHeadings() : [];
 const listCameraHeadings = listMode ? cameraHeadings() : [];
+const summary = dialog.querySelector('[data-camera-summary]');
+const summaryLayout = listMode && summary ? {
+  clusters: [...summary.children].map(cluster => ({
+    bounds: rect(cluster), fits: cluster.scrollWidth <= cluster.clientWidth,
+  })),
+  colors: [...summary.querySelectorAll('[data-camera-summary-count]')].map(node => getComputedStyle(node).color),
+  filterBottom: rect(appFilter).bottom,
+  firstCardTop: rect(dialog.querySelector('.camera-group')).top,
+} : null;
 let selectionHeadings = [];
 let selectionCameraHeadings = [];
 let tagsLayout = null;
@@ -293,7 +302,7 @@ if (visualsMode) {
 }
 const layout = {viewport:rect(dialog),
   tabs:document.querySelector('.cameras-header__tabs') && rect(document.querySelector('.cameras-header__tabs')),
-  listHeadings, selectionHeadings, listCameraHeadings, selectionCameraHeadings, tagsLayout, inactiveLayout, enrollmentLayout, cameraDeletionLayout,
+  listHeadings, selectionHeadings, listCameraHeadings, selectionCameraHeadings, summaryLayout, tagsLayout, inactiveLayout, enrollmentLayout, cameraDeletionLayout,
   cards:[...document.querySelectorAll('.camera-card')].map(rect),
   noSignalStatus:document.querySelector('[data-camera-status]') && {
     ribbon:rect(document.querySelector('[data-camera-status]')),
