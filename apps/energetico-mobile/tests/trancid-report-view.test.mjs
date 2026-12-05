@@ -63,20 +63,42 @@ test('recusa o relatório legado que não confirma pagamento e crédito', async 
   assert.equal(ctx.root.querySelector('.trancid-notice').getAttribute('role'), 'alert');
 });
 
-test('shows just the order date and loaded amount, keeping identical loads as separate rows', async t => {
+test('shows the base dates and keeps orders with the same date as separate rows', async t => {
   const ctx = setup(t);
   const initial = report();
   initial.rows[0].card = '12345678901234';
   initial.rows[0].supplier = 'FORNECEDOR FICTÍCIO';
   initial.rows[0].balanceCents = 3999;
+  Object.assign(initial.rows[0], { baseStart: '2026-11-16', baseEnd: '2026-11-22' });
+  Object.assign(initial.rows[1], { baseStart: '2026-11-09', baseEnd: '2026-11-15' });
   assert.equal(await ctx.view.open({ initialSnapshot: initial }), true);
-  assert.deepEqual([...ctx.root.querySelectorAll('thead th')].map(normalized), ['Data do pedido', 'Valor carregado']);
+  assert.deepEqual([...ctx.root.querySelectorAll('thead th')].map(normalized), ['Data do pedido', 'Data-base', 'Valor carregado']);
   assert.deepEqual(rows(ctx.root), [
-    ['06/11/2026', 'R$ 220,00'],
-    ['06/11/2026', 'R$ 220,00'],
-    ['01/11/2026', 'R$ 75,00'],
+    ['06/11/2026', '16/11/2026 – 22/11/2026', 'R$ 220,00'],
+    ['06/11/2026', '09/11/2026 – 15/11/2026', 'R$ 220,00'],
+    ['01/11/2026', '—', 'R$ 75,00'],
   ]);
   assert.doesNotMatch(ctx.root.textContent, /12345678901234|FORNECEDOR FICTÍCIO|Saldo|Variação|R\$\s*39,99/i);
+});
+
+test('shows and prints the previous month reference with zero monthly total, then clears it on filter change', async t => {
+  const ctx = setup(t);
+  const december = reportWithCards('2026-12');
+  december.cards[0].rows = [];
+  december.cards[0].previousMonthLast = {
+    date: '2026-11-26', amountCents: 5500, baseStart: '2026-12-14', baseEnd: '2026-12-20',
+  };
+  await ctx.view.open({ initialSnapshot: december });
+  const [ana, bia] = ctx.root.querySelectorAll('details');
+  ana.open = true;
+  assert.match(normalized(ana), /Última recarga do mês anterior/);
+  assert.match(normalized(ana.querySelector('summary')), /Total do mês.*R\$\s*0,00.*0 recargas/);
+  assert.deepEqual(rows(ana), [['26/11/2026', '14/12/2026 – 20/12/2026', 'R$ 55,00']]);
+  assert.deepEqual(rows(bia), []);
+  assert.match(JSON.stringify(ctx.view.capturePrint()), /Última recarga do mês anterior/);
+  change(ctx, 'month', '11'); await tick();
+  assert.doesNotMatch(ana.textContent, /26\/11\/2026/);
+  assert.equal(ana.querySelector('.trancid-prior-notice').hidden, true);
 });
 
 test('month and year select the loads to display and refresh requests the current selection', async t => {
@@ -176,6 +198,7 @@ test('exported PDF includes card totals and credit rows even for closed cards', 
   });
   t.after(() => printable.destroy());
   const data = reportWithCards();
+  Object.assign(data.cards[0].rows[0], { baseStart: '2026-11-09', baseEnd: '2026-11-15' });
   data.cards[0].rows.push({ date: '2026-11-06', amountCents: 22000 });
   data.cards[1].rows.push({ date: '2026-11-02', amountCents: 7500 });
   await printable.open({ initialSnapshot: data });
@@ -184,7 +207,7 @@ test('exported PDF includes card totals and credit rows even for closed cards', 
   assert.equal(closedCard.open, false);
   const snapshot = ctx.view.capturePrint();
   const tables = snapshot.pages[0].blocks.filter(block => block.type === 'table');
-  assert.deepEqual(tables.map(table => table.rows.map(row => row.cells.length)), [[2, 2, 2], [2, 2]]);
+  assert.deepEqual(tables.map(table => table.rows.map(row => row.cells.length)), [[3, 3, 3], [3, 3]]);
   assert.equal(openedCard.open, true);
   assert.equal(closedCard.open, false);
   ctx.root.querySelector('[data-action="print-report-pdf"]').click();
@@ -197,9 +220,10 @@ test('exported PDF includes card totals and credit rows even for closed cards', 
   for (let page = 1; page <= pdf.numPages; page++) text.push(...(await (await pdf.getPage(page)).getTextContent()).items.map(item => item.str));
   const plain = text.join(' ');
   assert.match(plain, /Cartões Trancid/);
-  assert.match(plain, /Data do pedido\s+Valor carregado/);
-  assert.equal(plain.match(/06\/11\/2026\s+R\$\s*220,00/g)?.length, 2);
-  assert.match(plain, /02\/11\/2026\s+R\$\s*75,00/);
+  assert.match(plain, /Data do pedido\s+Data-base\s+Valor carregado/);
+  assert.match(plain, /06\/11\/2026\s+09\/11\/2026\s*–\s*15\/11\/2026\s+R\$\s*220,00/);
+  assert.match(plain, /06\/11\/2026\s+—\s+R\$\s*220,00/);
+  assert.match(plain, /02\/11\/2026\s+—\s+R\$\s*75,00/);
   assert.match(plain, /Ana.*Cartão final 4216.*R\$\s*440,00/);
   assert.match(plain, /Bia.*Cartão final 4217/);
   assert.doesNotMatch(plain, /saldo|variação|125,50/i);
@@ -222,8 +246,8 @@ test('closed cards show the total and number of recargas in the selected month',
   assert.match(normalized(bia.querySelector('summary')), /R\$\s*0,00.*0 recargas/);
   assert.doesNotMatch(ctx.root.textContent, /Saldo|Variação|opaque-1|opaque-2/i);
   ana.open = true;
-  assert.deepEqual([...ana.querySelectorAll('thead th')].map(normalized), ['Data do pedido', 'Valor carregado']);
-  assert.deepEqual(rows(ana), [['06/11/2026', 'R$ 220,00']]);
+  assert.deepEqual([...ana.querySelectorAll('thead th')].map(normalized), ['Data do pedido', 'Data-base', 'Valor carregado']);
+  assert.deepEqual(rows(ana), [['06/11/2026', '—', 'R$ 220,00']]);
   assert.equal(ctx.root.querySelector('[name="month"]').value, '11');
 });
 
@@ -243,7 +267,7 @@ test('expanded cards and summary focus survive a filter change and a refresh', a
   ana = ctx.root.querySelectorAll('details')[1];
   assert.equal(ana.open, true);
   assert.equal(ctx.doc.activeElement, ana.querySelector('summary'));
-  assert.deepEqual(rows(ana), [['06/10/2026', 'R$ 220,00']]);
+  assert.deepEqual(rows(ana), [['06/10/2026', '—', 'R$ 220,00']]);
   refresh(ctx.root).click(); await tick();
   const updated = reportWithCards('2026-10');
   updated.cards[0].rows.push({ date: '2026-10-04', amountCents: 10000 });

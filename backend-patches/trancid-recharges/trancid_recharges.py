@@ -24,6 +24,8 @@ HISTORY_TTL = 86400
 LOAD_REPORT_TTL = 300
 LOAD_REPORT_START = date(2000, 1, 1)
 LOAD_REPORT_BASIS = 'paid-credit-v1'
+BASE_PERIOD_FIRST_ORDER_DATE = '2026-11-06'
+WEEK = timedelta(days=7)
 PAID_ORDER_STATUSES = {'PAGO', 'FINALIZADO'}
 PAYMENT_STATUSES = {
     'enviado': 'Pendente pgto', 'aguardando pagamento': 'Pendente pgto',
@@ -36,6 +38,23 @@ class GatewayError(Exception):
     def __init__(self, message, status=422):
         super().__init__(message)
         self.status = status
+
+
+def card_loads_with_base_periods(rows):
+    # Snapshots store orders newest first, with newer order numbers first on a tie.
+    # Assign weeks starting with the first order covered by the November 2026 rule.
+    chronological = []
+    next_monday = None
+    for row in reversed(rows):
+        if row['date'] >= BASE_PERIOD_FIRST_ORDER_DATE:
+            if next_monday is None:
+                order_date = date.fromisoformat(row['date'])
+                next_monday = order_date + timedelta(days=7 - order_date.weekday())
+            sunday = next_monday + timedelta(days=6)
+            row = {**row, 'baseStart': next_monday.isoformat(), 'baseEnd': sunday.isoformat()}
+            next_monday += WEEK
+        chronological.append(row)
+    return list(reversed(chronological))
 
 
 class Service:
@@ -347,10 +366,14 @@ class Service:
         }
         if 'cards' in report:
             response['cardsStale'] = report['cardsStale']
-            response['cards'] = [
-                {**card, 'latest': next(iter(card['rows']), None), 'rows': in_period(card['rows'])}
-                for card in report['cards']
-            ]
+            prior_month = (date.fromisoformat(month + '-01') - timedelta(days=1)).isoformat()[:7]
+            response['cards'] = []
+            for card in report['cards']:
+                history = card_loads_with_base_periods(card['rows'])
+                monthly = in_period(history)
+                previous = None if monthly else next((row for row in history if row['date'][:7] == prior_month), None)
+                response['cards'].append({**card, 'latest': next(iter(card['rows']), None),
+                                          'rows': monthly, 'previousMonthLast': previous})
         return response
 
     def reconcile_history(self, db, orders):

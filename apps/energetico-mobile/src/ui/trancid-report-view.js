@@ -10,9 +10,11 @@ function currentMonth() {
   const month = String(today.getMonth() + 1).padStart(2, '0');
   return today.getFullYear() + '-' + month;
 }
-const validLoad = load => typeof load?.date === 'string'
-  && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(load.date)
-  && Number.isSafeInteger(load.amountCents) && load.amountCents > 0;
+const validDay = value => typeof value === 'string'
+  && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(value);
+const validLoad = load => validDay(load?.date) && Number.isSafeInteger(load.amountCents) && load.amountCents > 0
+  && ((load.baseStart == null && load.baseEnd == null)
+    || (validDay(load.baseStart) && validDay(load.baseEnd) && load.baseStart < load.baseEnd));
 const validRow = (row, month) => validLoad(row) && row.date.slice(0, 7) === month;
 const validCard = card => typeof card?.id === 'string' && card.id.length > 0
   && typeof card.name === 'string' && typeof card.cardLast4 === 'string' && /^\d{4}$/.test(card.cardLast4);
@@ -89,7 +91,7 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
   function createLoadTable(label) {
     const table = make('table', 'trancid-loads'); table.setAttribute('aria-label', label);
     const thead = make('thead'), heading = make('tr'), tbody = make('tbody');
-    for (const column of ['Data do pedido', 'Valor carregado']) {
+    for (const column of ['Data do pedido', 'Data-base', 'Valor carregado']) {
       const cell = make('th', '', column); cell.scope = 'col'; heading.append(cell);
     }
     thead.append(heading); table.append(thead, tbody);
@@ -99,9 +101,11 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
   function renderRows(view, loads) {
     const rows = doc.createDocumentFragment();
     for (const load of loads) {
-      const tr = make('tr'), dateCell = make('td');
+      const tr = make('tr'), dateCell = make('td'), baseCell = make('td');
       dateCell.append(dateElement(load.date));
-      tr.append(dateCell, make('td', '', money.format(load.amountCents / 100))); rows.append(tr);
+      if (load.baseStart) baseCell.append(dateElement(load.baseStart), ' – ', dateElement(load.baseEnd));
+      else baseCell.textContent = '—';
+      tr.append(dateCell, baseCell, make('td', '', money.format(load.amountCents / 100))); rows.append(tr);
     }
     view.tbody.replaceChildren(rows);
   }
@@ -117,11 +121,13 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
     total.append(make('span', 'trancid-card-total-label', 'Total do mês'), amount, count);
     summary.append(identity, total);
     const history = make('div', 'trancid-card-history');
-    const loads = createLoadTable('Recargas do cartão no período');
+    const loads = createLoadTable('Recargas do cartão');
+    const priorNotice = make('p', 'trancid-prior-notice', 'Última recarga do mês anterior');
+    priorNotice.hidden = true;
     const noLoads = make('p', 'trancid-empty', 'Nenhuma recarga paga e confirmada para este cartão no mês.');
-    history.append(loads.table, noLoads);
+    history.append(priorNotice, loads.table, noLoads);
     element.append(summary, history);
-    return { element, name, last4, amount, count, loads, noLoads };
+    return { element, name, last4, amount, count, loads, priorNotice, noLoads };
   }
 
   function renderCards(records) {
@@ -137,9 +143,12 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
       const loads = record.rows;
       view.amount.textContent = money.format(record.totalCents / 100);
       view.count.textContent = loads.length + (loads.length === 1 ? ' recarga' : ' recargas');
-      renderRows(view.loads, loads);
-      view.loads.table.hidden = !loads.length;
-      view.noLoads.hidden = Boolean(loads.length);
+      const prior = !loads.length && record.previousMonthLast;
+      const displayed = prior ? [prior] : loads;
+      renderRows(view.loads, displayed);
+      view.loads.table.hidden = !displayed.length;
+      view.priorNotice.hidden = !prior;
+      view.noLoads.hidden = Boolean(displayed.length);
       if (view.element !== position) cards.insertBefore(view.element, position);
       position = view.element.nextElementSibling;
       nextViews.set(record.id, view);
@@ -161,6 +170,7 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
     for (const view of cardViews.values()) {
       view.loads.table.hidden = true;
       view.loads.tbody.replaceChildren();
+      view.priorNotice.hidden = true;
       view.noLoads.hidden = true;
     }
   }
@@ -170,9 +180,13 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
       || !Array.isArray(result.years) || !Array.isArray(result.cards)) {
       throw new Error('Resposta inválida para o período.');
     }
+    const previousMonth = new Date(result.month + '-01T00:00:00Z');
+    previousMonth.setUTCDate(0);
+    const priorMonth = previousMonth.toISOString().slice(0, 7);
     const seen = new Set();
     const records = result.cards.map(card => {
-      if (!validCard(card) || seen.has(card.id) || !Array.isArray(card.rows) || !card.rows.every(row => validRow(row, result.month))) {
+      if (!validCard(card) || seen.has(card.id) || !Array.isArray(card.rows) || !card.rows.every(row => validRow(row, result.month))
+        || (card.previousMonthLast != null && !validRow(card.previousMonthLast, priorMonth))) {
         throw new Error('As recargas por cartão estão incompletas.');
       }
       seen.add(card.id);
