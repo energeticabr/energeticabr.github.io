@@ -108,7 +108,7 @@ test('the expanded contract and native link confirmation fit on phone and deskto
         const result=JSON.parse(dom.window.document.documentElement.dataset.layout);
         assert.equal(result.error,undefined,`${width}px: ${result.error}`);
         assert.deepEqual(result,{dialogFits:true,focusInDialog:true,dialogRotated:height>width,cancelledWithoutWrite:true,linked:true,documentOverflow:0,
-          detailFits:true,fields:6,linkedVisible:true,pendingVisible:false},`${width}×${height}`);
+          detailFits:true,fields:6,linkedVisible:true,pdfFits:true,pendingVisible:false},`${width}×${height}`);
       } finally {dom.window.close();}
     }
   } finally {

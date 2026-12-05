@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { DIRECT_CONTRACT_LINK, normalizeLaunchRow, normalizeOrderMeasurement } from './contractor-report-model.js';
+import { contractorPaymentContext, DIRECT_CONTRACT_LINK, normalizeOrderMeasurement } from './contractor-report-model.js';
 
 const SITE = 'personal';
 const CONTRACT = 'CONTRATOGLOBALMEDICAO';
@@ -29,10 +29,16 @@ export function contractorLaunchColumn(columns, label) {
 
 function orderAssociation(order, launches) {
   const explicit = clean(order?.fields?.[CONTRACT]);
-  const ids = [...new Set(launches.filter(row=>!row.direct).map(row=>row.contract).filter(Boolean))];
+  const inherited = [...new Set(launches.filter(row=>!row.direct).map(row=>row.contract).filter(Boolean))];
+  // The old direct marker belonged to one launch. Prefer an existing order-level association.
+  const ids = explicit || inherited.length ? inherited : [...new Set(launches.map(row=>row.contract).filter(Boolean))];
   const conflict = ids.length > 1 || Boolean(explicit && ids.some(id=>id!==explicit));
-  return { id:conflict ? '' : numericId(explicit || ids[0]), conflict, ids };
+  return { id:conflict ? '' : numericId(explicit || ids[0]), conflict };
 }
+
+const isMixedOrder = order => comparable(order.fields.FORNECEDOR) === 'DIVERSOS';
+const sameContext = (launch, contract) => Boolean(contract.supplier && contract.branch &&
+  comparable(launch.supplier) === comparable(contract.supplier) && comparable(launch.branch) === comparable(contract.branch));
 
 function validColumn(column) {
   return Boolean(column?.text && !column.readOnly && !column.required);
@@ -50,7 +56,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
       const filter = `fields/${column.name} eq ${column.number ? id : `'${id}'`}`;
       const items = await allItems(list,queryFor(filter),signal);
       return items.filter(item=>numericId(item.fields[column.name])===id).map(item=>({
-        ...normalizeLaunchRow(item,columns),
+        ...contractorPaymentContext(item,columns),
         contract:numericId(item.fields[contract.name]),
         orderId:numericId(item.fields[group.name]),
         direct:item.fields.VINCULOEMPREITEIROS===DIRECT_CONTRACT_LINK,
@@ -94,7 +100,6 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     const orderIds = new Set(orders.filter(order=>contractIds.has(numericId(order.fields[CONTRACT]))).map(order=>String(order.id)));
     for (const row of contractLaunches) {
       result[row.contract]?.launches.push(row);
-      if (row.direct) continue;
       if (byOrder.has(row.orderId)) orderIds.add(row.orderId);
       else result[row.contract]?.unresolvedLaunchIds.push(row.id);
     }
@@ -106,23 +111,27 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
       const association = orderAssociation(order,launches);
       if (!association.id) {
         for (const row of launches) {
-          if (!row.direct) result[row.contract]?.unresolvedLaunchIds.push(row.id);
+          result[row.contract]?.unresolvedLaunchIds.push(row.id);
         }
         // An explicit link can conflict even when none of the launch rows name that contract.
         const explicit = numericId(order.fields[CONTRACT]);
         if (explicit && association.conflict) {
           const summary = result[explicit];
           for (const row of launches) {
-            if (!row.direct) summary?.unresolvedLaunchIds.push(row.id);
+            summary?.unresolvedLaunchIds.push(row.id);
           }
         }
         continue;
       }
+      for (const row of launches) {
+        if (row.direct && row.contract && row.contract!==association.id) result[row.contract]?.unresolvedLaunchIds.push(row.id);
+      }
       const summary = result[association.id];
       if (!summary) continue;
       const measurement = normalizeOrderMeasurement(order);
-      const orderLaunches=launches.filter(row=>!row.direct || row.contract===association.id);
-      summary.orders.push({...measurement, description:clean(order.fields[DESCRIPTION]), launches:orderLaunches.sort(newestFirst)});
+      const total = launches.some(row=>row.total===null) ? null
+        : launches.reduce((sum,row)=>sum.plus(new Decimal(row.total).toDecimalPlaces(2)),new Decimal(0)).toNumber();
+      summary.orders.push({...measurement, total, description:clean(order.fields[DESCRIPTION]), launches:launches.sort(newestFirst)});
     }
     for (const summary of Object.values(result)) {
       summary.orders.sort(newestFirst);
@@ -157,7 +166,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     }
   }
 
-  async function updateMeasurement(contractId, orderId, description, previousDescription, signal) {
+  async function readMeasurement(contractId, orderId, signal) {
     if (![contractId,orderId].every(id=>idPattern.test(id))) throw new Error('Informe um número de pedido válido.');
     const [list,contracts] = await Promise.all([resolve('orders',signal),resolve('contractors',signal)]);
     const [order,contract,launches] = await Promise.all([
@@ -170,14 +179,29 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     if (association.conflict || (association.id && association.id !== contractId)) {
       throw new Error('O pedido não pertence exclusivamente a este contrato.');
     }
-    if (description !== undefined && association.id !== contractId) {
-      throw new Error('O pedido não pertence a este contrato.');
-    }
+    return {list,order,contract,launches,association};
+  }
+
+  async function validateLinkedOrder(contractId, orderId, signal) {
+    const {list,association} = await readMeasurement(contractId,orderId,signal);
+    if (association.id !== contractId) throw new Error('O pedido não pertence a este contrato.');
+    return list;
+  }
+
+  async function updateMeasurement(contractId, orderId, {description,previousDescription,launchId,signal}) {
+    const {list,order,contract,launches,association} = await readMeasurement(contractId,orderId,signal);
+    const context = {supplier:contract.fields.FORNECEDOR, branch:contract.fields.FILIAL};
+    const matchingLaunch = launchId && launches.some(row => row.id===launchId && sameContext(row,context));
+    if (launchId && !matchingLaunch) throw new Error('O lançamento mudou de pedido, fornecedor ou filial. Atualize o relatório.');
+    if (description !== undefined && association.id !== contractId) throw new Error('O pedido não pertence a este contrato.');
     if (!association.id) {
-      const matches = ['FORNECEDOR','FILIAL'].every(name =>
-        comparable(order.fields[name]) && comparable(order.fields[name]) === comparable(contract.fields[name]));
-      if (!matches) throw new Error('O fornecedor e a filial do pedido devem corresponder ao contrato.');
+      const sameBranch = comparable(context.branch) && comparable(order.fields.FILIAL) === comparable(context.branch);
+      const matchesSupplier = comparable(context.supplier) && comparable(order.fields.FORNECEDOR) === comparable(context.supplier);
+      if (!sameBranch || !(matchesSupplier || (isMixedOrder(order) && launches.some(row=>sameContext(row,context))))) {
+        throw new Error('O fornecedor e a filial do pedido devem corresponder ao contrato.');
+      }
     }
+    if (description === undefined && clean(order.fields[CONTRACT]) === contractId) return;
     if (previousDescription !== undefined && clean(order.fields[DESCRIPTION]) !== clean(previousDescription)) {
       throw new Error('O detalhamento foi alterado em outra sessão. Atualize o relatório antes de editar.');
     }
@@ -197,9 +221,9 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     if (!description || description.length > MEASUREMENT_DESCRIPTION_LIMIT) {
       throw new Error('Informe o detalhamento da medição em até 10.000 caracteres.');
     }
-    await updateMeasurement(contractId,orderId,description,previousDescription,signal);
+    await updateMeasurement(contractId,orderId,{description,previousDescription,signal});
   }
 
-  const linkOrder = (contractId,orderId,{signal} = {}) => updateMeasurement(contractId,orderId,undefined,undefined,signal);
-  return {loadOrderMeasurements,saveOrderMeasurement,linkOrder};
+  const linkOrder = (contractId,orderId,{signal,launchId} = {}) => updateMeasurement(contractId,orderId,{signal,launchId});
+  return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,validateLinkedOrder};
 }

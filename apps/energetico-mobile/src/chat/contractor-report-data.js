@@ -1,6 +1,8 @@
 import { SHAREPOINT_SITES } from "../../../../portal/config.js";
 import { createGraphClient } from "../../../../portal/data/graph-client.js";
 import { createSharePointRepository } from "../../../../portal/data/sharepoint-repository.js";
+import { createSharePointAttachmentTransport } from "../../../../portal/data/attachments.js";
+import { createContractorMeasurementPdfs } from "./contractor-measurement-pdfs.js";
 import { normalizeContractorRow, normalizeLaunchRow, normalizeMeasurementRow } from "./contractor-report-model.js";
 import { createContractorOrderMeasurements } from "./contractor-order-measurements.js";
 import { createContractorPaymentLinks } from "./contractor-payment-links.js";
@@ -78,16 +80,23 @@ function isBadFilter(error) {
 }
 
 export function createContractorReportData({
-  tokenProvider, repository: suppliedRepository, fetchImpl = globalThis.fetch, siteConfig = SHAREPOINT_SITES,
+  tokenProvider, repository: suppliedRepository, fetchImpl = globalThis.fetch, siteConfig = SHAREPOINT_SITES, attachmentPermission,
 } = {}) {
   if (!suppliedRepository && typeof tokenProvider !== "function") throw new TypeError("O relatório requer a sessão Microsoft ativa.");
   const graph = suppliedRepository ? null : createGraphClient(tokenProvider, { fetch: fetchImpl });
-  const repository = suppliedRepository || createSharePointRepository(graph, siteConfig);
-  const paymentLinks = createContractorPaymentLinks({
-    repository, graph, resolve, allItems, queryFor, fieldValue, columnNamed, isBadFilter,
+  const transport = !suppliedRepository && createSharePointAttachmentTransport({
+    tokenProvider, allowedSites:[siteConfig[SITE]], fetch:fetchImpl,
   });
-
+  const repository = suppliedRepository || createSharePointRepository(graph, siteConfig, {
+    attachmentTransport:{request:(site,path,options)=>transport.request(site,path,{
+      ...options, permission:attachmentPermission === 'write' ? 'write' : options.permission,
+    })},
+  });
   const orderMeasurements = createContractorOrderMeasurements({ repository, graph, resolve, allItems });
+  const measurementPdfs = createContractorMeasurementPdfs({ repository, validateLinkedOrder:orderMeasurements.validateLinkedOrder });
+  const paymentLinks = createContractorPaymentLinks({
+    repository, graph, resolve, allItems, queryFor, fieldValue, columnNamed, isBadFilter, linkOrder:orderMeasurements.linkOrder,
+  });
 
   async function resolve(kind, signal, required = true) {
     abortIfNeeded(signal);
@@ -226,7 +235,7 @@ export function createContractorReportData({
     const safeId = String(id ?? "").trim();
     if (!/^[1-9]\d{0,14}$/.test(safeId)) throw new RangeError("O ID do empreiteiro é inválido.");
     abortIfNeeded(signal);
-    if (measurementOrders) return (await orderMeasurements.loadOrderMeasurements([{id:safeId}],{signal}))[safeId];
+    if (measurementOrders) return (await orderMeasurements.loadOrderMeasurements([{...contract,id:safeId}],{signal}))[safeId];
     const [launches, measurements, pendingPayments] = await Promise.all([
       linkedItems("launches", safeId, signal), linkedItems("measurements", safeId, signal),
       includePending && contract?.id === safeId ? paymentLinks.listPending([contract], signal) : [],
@@ -254,5 +263,6 @@ export function createContractorReportData({
   return Object.freeze({
     loadOverview, loadDetails, loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines, linkLaunch,
     hasPendingMeasurements, loadMeasurementSummaries, saveOrderMeasurement: orderMeasurements.saveOrderMeasurement, linkOrder: orderMeasurements.linkOrder,
+    ...measurementPdfs,
   });
 }

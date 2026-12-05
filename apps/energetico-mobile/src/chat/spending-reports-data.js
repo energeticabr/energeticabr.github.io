@@ -8,6 +8,8 @@ import { normalizeManagementProvision, normalizeSpendingLaunch, normalizeSpendin
 import { normalizeProvisionReportRow, normalizeProvisionReportRecurrence, normalizeProvisionReportDescription } from './provision-report-model.js';
 import { normalizeOrderValidationOrder, normalizeOrderValidationLaunch, assertOrderValidationSource } from './order-validation-report-model.js';
 
+import { isContractorMeasurementPdf } from './contractor-measurement-pdfs.js';
+
 const SITE = "personal";
 const MAX_PAGES = 100;
 const PREFER = "HonorNonIndexedQueriesWarningMayFailRandomly";
@@ -174,7 +176,7 @@ export function createSpendingReportsData({
       throw error;
     }
     abortIfNeeded(signal);
-    return files.filter(({ name }) => /\.pdf$/i.test(name)).map(({ name }) => ({
+    return files.filter(({ name }) => /\.pdf$/i.test(name) && (kind!=='order' || !isContractorMeasurementPdf(name))).map(({ name }) => ({
       fileName: name,
       mimeType: 'application/pdf',
       async source({ signal: downloadSignal = signal, onProgress } = {}) {

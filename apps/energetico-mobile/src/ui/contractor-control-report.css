@@ -90,6 +90,12 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-measurement-form label { display:grid; gap:4px; margin-bottom:6px; font-weight:600; }
 .ccr-measurement-form :is(textarea,input) { box-sizing:border-box; width:100%; padding:7px; border:1px solid var(--ccr-border); border-radius:4px; font:inherit; }
 .ccr-measurement-link input { max-width:16em; }
+.ccr-measurement-pdfs { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin:12px 0 4px; }
+.ccr-pdf-preview { display:grid; place-items:center; min-width:40px; }
+.ccr-pdf-preview svg { width:22px; height:22px; }
+.ccr-measurement-pdfs label { display:grid; gap:4px; min-width:0; max-width:100%; font-weight:600; }
+.ccr-measurement-pdfs input { min-width:0; width:100%; font:inherit; }
+.ccr-measurement-pdfs .ccr-payment-status { flex-basis:100%; }
 .ccr-main-table .ccr-contract-disclosure > td { text-align:start; padding:0 8px 8px; background:var(--ccr-blue-wash); }
 .ccr-contract-disclosure .ccr-detail {
   position:sticky;
