@@ -1771,6 +1771,10 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
   let allOptions = orderProvisionPaymentMethodOptions(
     message, orderMeasurementUnitOptions(message, orderWorksiteVisitBranchOptions(message, filteredOptions)), activeFlow,
   );
+  if (!currentPoll) {
+    allOptions = allOptions.map(option => draftReplyId(option).startsWith("launch_payroll_split")
+      ? { ...option, disabled: true } : option);
+  }
   if (isDiaryActivitiesQuestion(message, activeFlow)) {
     allOptions = allOptions.filter(option => draftReplyId(option) !== "abandon_construction_diary");
   }
@@ -1994,7 +1998,19 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
     const sideOptions = index < galleryOptions.length ? [galleryOptions[index]] : [];
     return `<div class="chat-hr-menu-row"><div class="chat-choice-columns__flow"><div class="chat-choice-list">${option ? pollButton(option, busy) : ""}</div></div><aside class="chat-choice-columns__galleries" aria-label="Galerias de RH">${sideOptions.filter(Boolean).map(gallery => pollButton(gallery, busy, { galleryButton: true })).join("")}</aside></div>`;
   }).join("") : "";
-  const choicesMarkup = choices
+  const payrollAmount = currentPoll && activeFlow?.id === "launch"
+    ? choiceOptions.map(option => /^launch_payroll_split:([a-f0-9]{12}):amount:(\d{1,16})$/.exec(draftReplyId(option))).find(Boolean)
+    : null;
+  const payrollAmountMarkup = payrollAmount ? (() => {
+    const cents = payrollAmount[2].padStart(3, "0");
+    const value = Number(cents) ? `${cents.slice(0, -2)},${cents.slice(-2)}` : "";
+    const disabled = busy ? " disabled" : "";
+    return `<form class="chat-payroll-amount" data-payroll-amount="${payrollAmount[1]}">
+      <label>Valor em reais<input name="amount" aria-label="Valor em reais" inputmode="decimal" type="text" autocomplete="off" maxlength="24" value="${value}" required${disabled}></label>
+      <button type="submit" class="chat-choice-button"${disabled}>CONFIRMAR VALOR</button>
+    </form><div class="chat-choice-list">${choiceOptions.filter(option => draftReplyId(option) !== payrollAmount[0]).map(option => pollButton(option, busy)).join("")}</div>`;
+  })() : "";
+  const choicesMarkup = payrollAmountMarkup || (choices
     ? isHrGalleryMenu
       ? `<div class="chat-choice-columns chat-choice-columns--hr-galleries">${hrChoices}</div><div class="chat-choice-list swile-menu-entry">${hrBenefitOptions.map(option => pollButton(option, busy, { galleryButton: option.galleryButton })).join('')}${pollButton(payslipOption, busy)}</div>`
       : isLaunchMenu
@@ -2008,7 +2024,7 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
       : taskCreateOption
         ? `<div class="chat-choice-columns chat-choice-columns--task-menu"><div class="chat-choice-columns__primary"><div class="${choiceListClass}">${choices}</div></div><div class="chat-choice-columns__secondary"><div class="chat-gallery-actions">${pollButton(taskGallery, busy, { galleryButton: true })}</div></div></div>`
       : `<div class="${choiceListClass}${launchPaymentSummary ? " chat-choice-list--launch-payment" : ""}">${choices}</div>`
-    : "";
+    : "");
   const recentDiaryActivitiesMarkup = currentPoll && isDiaryActivitiesQuestion(message, activeFlow)
     ? `<div class="chat-diary-recent-activities" aria-label="Atividades dos últimos cinco diários concluídos anteriores a este diário">
         ${Array.isArray(message.recentDiaryActivities) && message.recentDiaryActivities.length
@@ -6072,6 +6088,15 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   }
 
   function submit(event) {
+    if (event.target?.matches?.("[data-payroll-amount]")) {
+      event.preventDefault();
+      const form = event.target;
+      const field = form.elements.namedItem("amount");
+      const value = field.value.trim();
+      if (composerBusy || field.disabled || !value) return;
+      emit({ type: "select-reply", label: value, replyId: `launch_payroll_split:${form.dataset.payrollAmount}:money:${value}` });
+      return;
+    }
     if (!event.target?.matches?.("[data-chat-form]")) return;
     event.preventDefault?.();
     if (composerBusy) return;
@@ -6290,6 +6315,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     const previousMascotBody = root.querySelector('.chat-rhid-mascot__body');
     const mascotScroll = previousMascotBody?.scrollTop || 0;
     const previousFocus = root.ownerDocument.activeElement;
+    const previousPayrollAmount = root.querySelector("[data-payroll-amount] [name=amount]");
     const previousDeleteLayer = root.querySelector('[data-attendance-delete-dialog]');
     const deleteFocusAction = previousDeleteLayer?.contains(previousFocus) ? previousFocus.dataset.action : null;
     const sameProvisionLink = state.pendingProvisionLink && state.pendingProvisionLink === lastState?.pendingProvisionLink;
@@ -6341,6 +6367,14 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       attendanceIrregularityChecking: Boolean(attendanceIrregularityPending),
       launchPayrollSelectedIds: [...launchPayrollSelectedIds],
     }), state, { preserveSignaturePad, preserveSignaturePlacement });
+    const payrollAmount = root.querySelector("[data-payroll-amount] [name=amount]");
+    if (payrollAmount && previousPayrollAmount?.form?.dataset.payrollAmount === payrollAmount.form.dataset.payrollAmount) {
+      payrollAmount.value = previousPayrollAmount.value;
+      if (!payrollAmount.disabled && previousPayrollAmount === previousFocus) {
+        payrollAmount.focus({ preventScroll: true });
+        payrollAmount.setSelectionRange(previousPayrollAmount.selectionStart, previousPayrollAmount.selectionEnd);
+      }
+    }
     for (const previousField of mascotDateDraft) {
       const field = root.querySelector(`[name="${previousField.name}"]`);
       if (field?.defaultValue === previousField.defaultValue) field.value = previousField.value;
