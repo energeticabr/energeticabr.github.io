@@ -188,3 +188,17 @@ test("abre o pedido inteiro e evita sobrescrever vínculos existentes", async ()
   const queue=await data.loadPendingPayments({includeLaunches:true});
   assert.ok(!queue.pending.some(row=>['22','26'].includes(row.id)));
 });
+
+test('um vínculo legado de lançamento irmão impede apropriar o pedido a outro contrato',async()=>{
+  const {repository,table}=fixture();
+  table.NOTASPENDENTES.push(sample('101',{FORNECEDOR:contract.supplier,FILIAL:contract.branch}));
+  table.LANCAMENTOS.push(payment('22',{AGRUPAR:'101'}),payment('26',{AGRUPAR:'101'}));
+  table.LINHASMEDICAO.push(sample('181',{NUMEROCONTRATO:'238',IDPGTO:'26'}));
+  const data=createContractorReportData({repository});
+  await assert.rejects(data.linkLaunch('237','22',{expectedOrderId:'101'}),/vínculo legado.*outro contrato/);
+  await assert.rejects(data.linkOrder('237','101'),/vínculo legado.*outro contrato/);
+  assert.equal(table.NOTASPENDENTES[0].fields.CONTRATOGLOBALMEDICAO,undefined);
+  table.LINHASMEDICAO.at(-1).fields.NUMEROCONTRATO='237';
+  await data.linkLaunch('237','22',{expectedOrderId:'101'});
+  assert.equal(table.NOTASPENDENTES[0].fields.CONTRATOGLOBALMEDICAO,'237');
+});

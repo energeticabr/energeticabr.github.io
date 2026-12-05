@@ -66,7 +66,25 @@ function verifyRecipe(recipe, contractId, payment) {
   return buildRecipe(recipe.lines.map(line => ({ activity: line.activity, amount: line.value })), contractId, payment, recipe.measurementId);
 }
 
-export function createContractorPaymentLinks({ repository, graph, resolve, allItems, queryFor, fieldValue, columnNamed, isBadFilter, linkOrder }) {
+export async function readContractorLegacyLinks({resolve,allItems,queryFor},signal) {
+  const [lines, descriptions] = await Promise.all([resolve('lines',signal),resolve('measurements',signal)]);
+  const [lineRows, descriptionRows] = await Promise.all([
+    allItems(lines,queryFor(),signal),allItems(descriptions,queryFor(),signal),
+  ]);
+  const references = new Map();
+  for (const [rows,field] of [[lineRows,'IDPGTO'],[descriptionRows,'IDLANCAMENTO']]) {
+    for (const {fields} of rows) {
+      const contracts = ids(fields.NUMEROCONTRATO);
+      for (const id of ids(fields[field])) {
+        if (!references.has(id)) references.set(id,new Set());
+        for (const contract of contracts) references.get(id).add(contract);
+      }
+    }
+  }
+  return references;
+}
+
+export function createContractorPaymentLinks({ repository, graph, resolve, allItems, queryFor, fieldValue, columnNamed, isBadFilter, linkOrder, readLegacyLinks }) {
   const columns = (list, signal) => repository.getColumns(SITE, list, { signal });
   const getItem = (list, id, signal) => repository.getItem(SITE, list, id, "$expand=fields", { signal });
   const update = (list, item, state, signal, fields = {}) =>
@@ -78,24 +96,6 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
       if (!filter || !isBadFilter(error)) throw error;
       return allItems(list, queryFor(), signal);
     }
-  }
-
-  async function linkedReferences(signal) {
-    const [lines, descriptions] = await Promise.all([resolve("lines", signal), resolve("measurements", signal)]);
-    const [lineRows, descriptionRows] = await Promise.all([
-      allItems(lines, queryFor(), signal), allItems(descriptions, queryFor(), signal),
-    ]);
-    const references = new Map();
-    for (const [rows,field] of [[lineRows,"IDPGTO"],[descriptionRows,"IDLANCAMENTO"]]) {
-      for (const {fields} of rows) {
-        const contracts = ids(fields.NUMEROCONTRATO);
-        for (const id of ids(fields[field])) {
-          if (!references.has(id)) references.set(id,new Set());
-          for (const contract of contracts) references.get(id).add(contract);
-        }
-      }
-    }
-    return references;
   }
 
   const groupId = (item, group) => {
@@ -136,7 +136,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
       }
       return allItems(list, queryFor(), signal);
     }
-    const [rows, linked] = await Promise.all([readLaunches(), linkedReferences(signal)]);
+    const [rows, linked] = await Promise.all([readLaunches(), readLegacyLinks(signal)]);
     const group = includeLaunches ? contractorLaunchColumn(schema,"AGRUPAR") : null;
     const linkedGroups = await orderLinks(rows, schema, group, signal);
     const bySupplier = new Map(), byBranch = new Map(), activeSuppliers = new Set();
@@ -199,10 +199,10 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     ]);
     if (!item?.fields || !record?.fields) throw new Error("Contrato ou lançamento não encontrado.");
     const contract = normalizeContractorRow(record, contractorColumns);
-    const linked = await linkedReferences(signal);
+    const legacyLinks = await readLegacyLinks(signal);
     const payment = pendingRow(item, launchColumns, row => supplierScope && NORMAL(contract.status) === "ATIVO"
-      ? NORMAL(row.supplier) === NORMAL(contract.supplier) : paymentKey(row) === paymentKey(contract), linked, includeLaunches);
-    return { launches, launchColumns, item, contract, payment };
+      ? NORMAL(row.supplier) === NORMAL(contract.supplier) : paymentKey(row) === paymentKey(contract), legacyLinks, includeLaunches);
+    return { launches, launchColumns, item, contract, payment, legacyLinks };
   }
 
   async function ensureColumn(list, name, exists, definition, signal) {
@@ -308,7 +308,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
   }
 
   async function linkLaunch(contractId, launchId, {signal, expected, expectedOrderId} = {}) {
-    const {launchColumns, item, contract, payment} = await descriptor(contractId, launchId, signal, false, true);
+    const {launchColumns, item, contract, payment, legacyLinks} = await descriptor(contractId, launchId, signal, false, true);
     const source = contractorPaymentContext(item, launchColumns);
     if (NORMAL(contract.status) !== "ATIVO" || !contract.branch || !contract.supplier ||
       paymentKey(source) !== paymentKey(contract)) {
@@ -324,7 +324,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
       throw new Error('O lançamento mudou de pedido. Atualize o relatório e confirme novamente.');
     }
     if (!orderId) throw new Error('Este lançamento está sem pedido.');
-    await linkOrder(contractId,orderId,{signal,launchId});
+    await linkOrder(contractId,orderId,{signal,launchId,legacyLinks});
     return {orderId};
   }
 
