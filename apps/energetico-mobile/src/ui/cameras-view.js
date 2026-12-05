@@ -417,6 +417,20 @@ export function createCamerasView(documentRef) {
           <span data-camera-tag-status aria-live="polite"></span>
           <button type="button" data-camera-tag-retry hidden>Tentar novamente</button>
         </div>
+        <div class="camera-summary" data-camera-summary aria-live="polite" aria-atomic="true" hidden>
+          <div class="camera-summary__cluster">
+            <span>Câmeras <strong data-camera-summary-count="cameras"></strong></span>
+            <span aria-hidden="true">/</span>
+            <span>Canais <strong data-camera-summary-count="channels"></strong></span>
+          </div>
+          <div class="camera-summary__cluster">
+            <span>On-line <strong data-camera-summary-count="online"></strong></span>
+            <span aria-hidden="true">/</span>
+            <span>Off-line <strong data-camera-summary-count="offline"></strong></span>
+            <span aria-hidden="true">/</span>
+            <span>Total <strong data-camera-summary-count="total"></strong></span>
+          </div>
+        </div>
         <button class="camera-visuals__create" type="button" data-camera-create-visual hidden>＋ Criar visual</button>
         <div data-camera-cards></div>
       </main>
@@ -442,6 +456,8 @@ export function createCamerasView(documentRef) {
     const createVisualButton = dialog.querySelector('[data-camera-create-visual]');
     const cameraPanel = dialog.querySelector('#camera-panel');
     const filters = dialog.querySelector('[data-camera-filters]');
+    const summary = dialog.querySelector('[data-camera-summary]');
+    const summaryCounts = summary.querySelectorAll('[data-camera-summary-count]');
     const appFilter = dialog.querySelector('[data-camera-app-filter]');
     appFilter.addEventListener('change', renderUpdatedChannels);
     const cameraTags = createCameraTags({ view: dialog, listTags, createTag, assignTag, signal: page.signal,
@@ -892,6 +908,20 @@ export function createCamerasView(documentRef) {
       return group.every(channel => channel.status === 'offline' && !hasRecentLiveVideo(channel.id));
     }
 
+    function renderCameraSummary(groups, inactiveGroups) {
+      let channels = 0, online = 0, offline = 0;
+      for (const group of groups) {
+        channels += group.length;
+        if (inactiveGroups.has(group)) offline++;
+        else if (group.some(channel => channel.status === 'online' || hasRecentLiveVideo(channel.id))) online++;
+      }
+      const counts = { cameras: groups.length, channels, online, offline, total: groups.length };
+      for (const node of summaryCounts) {
+        const count = String(counts[node.dataset.cameraSummaryCount]);
+        if (node.textContent !== count) node.textContent = count;
+      }
+    }
+
     function updateInactiveTab(count = cameraGroups.filter(isInactiveCamera).length) {
       const label = count ? `INATIVAS (${count})` : '';
       if (inactiveTab.textContent !== label) inactiveTab.textContent = label;
@@ -913,11 +943,11 @@ export function createCamerasView(documentRef) {
       const showFilters = activeTab !== 'visuals' && !selectingVisual;
       const tagFilter = showFilters && cameraTags?.filtering;
       const selectedApp = showFilters ? appFilter.value : '';
-      const tabGroups = choosing ? cameraGroups
-        : cameraGroups.filter(group => inactiveGroups.has(group) === (activeTab === 'inactive'))
-          .sort((first, second) => compareCameraAddedAt(first[0], second[0]));
-      const taggedGroups = tagFilter ? tabGroups.filter(group => cameraTags.matches(group[0])) : tabGroups;
-      const visibleGroups = selectedApp ? taggedGroups.filter(group => group[0].cameraApp === selectedApp) : taggedGroups;
+      const isOnTab = group => choosing || inactiveGroups.has(group) === (activeTab === 'inactive');
+      const taggedGroups = tagFilter ? cameraGroups.filter(group => cameraTags.matches(group[0])) : cameraGroups;
+      const filteredGroups = selectedApp ? taggedGroups.filter(group => group[0].cameraApp === selectedApp) : taggedGroups;
+      const visibleGroups = filteredGroups.filter(isOnTab);
+      if (!choosing) visibleGroups.sort((first, second) => compareCameraAddedAt(first[0], second[0]));
       if (tagFilter && choosing) {
         const taggedIds = new Set(taggedGroups.flatMap(group => group.map(channel => channel.id)));
         for (const id of selected) if (!taggedIds.has(id)) selected.delete(id);
@@ -940,6 +970,8 @@ export function createCamerasView(documentRef) {
       addButton.hidden = gridButton.hidden || choosing || !addCamera || !enrollmentApps.length;
       enrollmentNotice.hidden = activeTab !== 'cameras' || selectingVisual;
       filters.hidden = !showFilters;
+      summary.hidden = !showFilters || !camerasLoaded;
+      if (!summary.hidden) renderCameraSummary(filteredGroups, inactiveGroups);
       appFilter.toggleAttribute('data-filtered', Boolean(selectedApp));
       cameraTags?.render(showFilters);
       selection.hidden = !choosing;
@@ -1000,10 +1032,10 @@ export function createCamerasView(documentRef) {
       if (!selectingVisual) {
         const message = !camerasLoaded ? cameraLoadError || 'Carregando câmeras…'
           : !channels.length ? 'Nenhuma câmera está disponível para sua conta.'
-            : !tabGroups.length ? 'Nenhuma câmera ativa no momento.' : '';
+            : !cameraGroups.some(isOnTab) ? 'Nenhuma câmera ativa no momento.' : '';
         if (status.textContent !== message) status.textContent = message;
       }
-      if ((tagFilter || selectedApp) && tabGroups.length && !visibleGroups.length) {
+      if ((tagFilter || selectedApp) && !visibleGroups.length && cameraGroups.some(isOnTab)) {
         const empty = make('p', 'camera-filter-empty', selectedApp
           ? 'Nenhuma câmera corresponde aos filtros selecionados.' : 'Nenhuma câmera tem esta tarja.');
         if (tagFilter) empty.dataset.cameraTagEmpty = '';
