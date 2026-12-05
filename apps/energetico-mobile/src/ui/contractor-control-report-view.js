@@ -146,7 +146,9 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         else if (['startDate','endDate'].includes(name)) value=formatReportDate(value);
         else if (name==='status') tone=statusTone(value);
         const td=appendCell(tr,name,value,tone);
-        if (name==='status' && measurementPending) td.append(make('span','ccr-measurement-pending','Medição pendente'));
+        if (name==='status' && measurementPending) {
+          td.append(make('span','ccr-measurement-pending',measurement.pendingCount ? 'Medição pendente' : 'Vínculo pendente'));
+        }
         if (name==='id' && String(row.id??'').trim()) {
           const select=button('ccr-select-row',`Detalhar contrato ID ${row.id}`,String(row.id));select.dataset.action='select-contractor';
           if (hasOrderMeasurements()) {

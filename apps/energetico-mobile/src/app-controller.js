@@ -9957,7 +9957,7 @@ export function createAppController({
           if (!session.authorization) {
             const authorization = Promise.resolve().then(() => {
               assertQuery();
-              return auth.authorize(scopes, { resumeAction: CONTRACTOR_CONTROL_REPORT_ID });
+              return auth.authorize(scopes, payment ? { interaction: 'popup' } : { resumeAction: CONTRACTOR_CONTROL_REPORT_ID });
             });
             session.authorization = authorization;
             void authorization.finally(() => {
