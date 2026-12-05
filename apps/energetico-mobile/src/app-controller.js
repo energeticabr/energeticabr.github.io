@@ -1745,7 +1745,7 @@ export function createAppController({
           return auth.getToken(["Sites.Read.All"]);
         },
       });
-      const pending = await source.hasPendingPayments?.({ signal });
+      const pending = await source.hasPendingMeasurements?.({ signal });
       if (current() && typeof pending === "boolean" && pending !== contractorMenuAlert) {
         contractorMenuAlert = pending;
         render();
@@ -9957,7 +9957,7 @@ export function createAppController({
           if (!session.authorization) {
             const authorization = Promise.resolve().then(() => {
               assertQuery();
-              return auth.authorize(scopes, { resumeAction: CONTRACTOR_CONTROL_REPORT_ID });
+              return auth.authorize(scopes, payment ? { interaction: 'popup' } : { resumeAction: CONTRACTOR_CONTROL_REPORT_ID });
             });
             session.authorization = authorization;
             void authorization.finally(() => {
@@ -9984,7 +9984,7 @@ export function createAppController({
           const source = cachedReportSource('open-contractor-control-report', rawSource, assertQuery);
           const result = method === 'loadDetails'
             ? await source.loadDetails(id, { ...options, signal })
-            : await source[method]({ ...options, signal });
+            : await source[method]({ ...options, signal, includeOrderMeasurements: method === 'loadOverview' });
           assertQuery(); return result;
         } catch (error) { assertQuery(); throw error; }
       };
@@ -10002,6 +10002,8 @@ export function createAppController({
       loadPendingPayments: options => query('loadPendingPayments', null, options),
       discardPayment: (id, paymentId, options) => query('discardPayment', id, options, [paymentId]),
       createPaymentLines: (id, paymentId, lines, options) => query('createPaymentLines', id, options, [paymentId, lines]),
+      saveOrderMeasurement: (id, orderId, description, options) => query('saveOrderMeasurement', id, options, [orderId, description]),
+      linkOrder: (id, orderId, options) => query('linkOrder', id, options, [orderId]),
     };
     let cancelOpening;
     const cancellation = new Promise(resolve => { cancelOpening = () => resolve(false); });

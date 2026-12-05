@@ -2,6 +2,7 @@ import { SHAREPOINT_SITES } from "../../../../portal/config.js";
 import { createGraphClient } from "../../../../portal/data/graph-client.js";
 import { createSharePointRepository } from "../../../../portal/data/sharepoint-repository.js";
 import { normalizeContractorRow, normalizeLaunchRow, normalizeMeasurementRow } from "./contractor-report-model.js";
+import { createContractorOrderMeasurements } from "./contractor-order-measurements.js";
 import { createContractorPaymentLinks } from "./contractor-payment-links.js";
 
 const SITE = "personal";
@@ -12,6 +13,7 @@ const ALIASES = Object.freeze({
   contractors: ["EMPREITEIRO", "EMPREITEIROS"],
   documents: ["DOCUMENTOS_1"],
   launches: ["LANCAMENTOS"],
+  orders: ["NOTASPENDENTES"],
   measurements: ["DESCRICAOMEDICOES", "DESCRIÇÃO MEDIÇÕES"],
   lines: ["LINHASMEDICAO"],
 });
@@ -85,6 +87,8 @@ export function createContractorReportData({
     repository, graph, resolve, allItems, queryFor, fieldValue, columnNamed, isBadFilter,
   });
 
+  const orderMeasurements = createContractorOrderMeasurements({ repository, graph, resolve, allItems });
+
   async function resolve(kind, signal, required = true) {
     abortIfNeeded(signal);
     const list = await abortable(() => repository.resolveList(SITE, ALIASES[kind], signal ? { signal } : {}), signal);
@@ -136,12 +140,14 @@ export function createContractorReportData({
     throw new Error("A lista excedeu o limite seguro de paginação; os totais não foram exibidos parcialmente.");
   }
 
-  async function loadOverview({ signal } = {}) {
+  async function loadOverview({ signal, includeOrderMeasurements = false } = {}) {
     const list = await resolve("contractors", signal);
     const columns = await abortable(() => repository.getColumns(SITE, list, signal ? { signal } : {}), signal);
     abortIfNeeded(signal);
     const items = await allItems(list, queryFor(), signal);
     const rows = items.map(item => normalizeContractorRow(item, columns)).filter(row => /^\d+$/.test(row.id));
+    const measurementSnapshot = includeOrderMeasurements
+      ? Promise.allSettled([orderMeasurements.loadOrderMeasurements(rows, { signal })]) : null;
     const documentStatuses = Object.create(null);
     const warnings = [];
     const ids = [...new Set(rows.flatMap(row => [row.contractDocumentId, row.estimateDocumentId]).filter(id => /^[1-9]\d*$/.test(id)))];
@@ -174,7 +180,17 @@ export function createContractorReportData({
       }
     }
     abortIfNeeded(signal);
-    return Object.freeze({ rows: Object.freeze(rows), documentStatuses: Object.freeze(documentStatuses), warnings: Object.freeze([...new Set(warnings)]) });
+    const measurementResult = measurementSnapshot ? (await measurementSnapshot)[0] : null;
+    abortIfNeeded(signal);
+    if (measurementResult?.status === "rejected") {
+      rethrowAbort(measurementResult.reason, signal);
+      warnings.push("Não foi possível consultar os pedidos e as pendências de medição. Atualize para tentar novamente.");
+    }
+    return Object.freeze({
+      rows: Object.freeze(rows), documentStatuses: Object.freeze(documentStatuses), warnings: Object.freeze([...new Set(warnings)]),
+      ...(measurementResult ? { measurementsByContract: measurementResult.value ?? null } : {}),
+      ...(measurementResult?.status === "rejected" ? { complete: false } : {}),
+    });
   }
 
   async function linkedItems(kind, id, signal) {
@@ -219,5 +235,16 @@ export function createContractorReportData({
   }
 
   const { loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines } = paymentLinks;
-  return Object.freeze({ loadOverview, loadDetails, loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines });
+  async function hasPendingMeasurements({ signal } = {}) {
+    const list = await resolve("contractors", signal);
+    const [columns, items] = await Promise.all([repository.getColumns(SITE, list, {signal}), allItems(list, queryFor(), signal)]);
+    const active = items.map(item => normalizeContractorRow(item, columns))
+      .filter(contract => key(contract.status) === "ATIVO");
+    const index = await orderMeasurements.loadOrderMeasurements(active, {signal});
+    return Object.values(index).some(row => row.pendingCount || row.unresolvedLaunchIds.length);
+  }
+  return Object.freeze({
+    loadOverview, loadDetails, loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines,
+    hasPendingMeasurements, saveOrderMeasurement: orderMeasurements.saveOrderMeasurement, linkOrder: orderMeasurements.linkOrder,
+  });
 }

@@ -199,3 +199,11 @@ export function normalizeMeasurementRow(item, columns = []) {
     status, statusTone: key(status) === "ATIVO" ? "success" : key(status) === "INATIVO" ? "danger" : key(status) === "PENDENTE" ? "pending" : "neutral",
   });
 }
+
+export function normalizeOrderMeasurement(item) {
+  const fields = item.fields;
+  return {
+    id: String(item.id), date: scalar(fields.DATAPEDIDO), supplier: scalar(fields.FORNECEDOR),
+    total: money(fields.VALORTOTAL), status: scalar(fields.STATUS) || "PENDENTE",
+  };
+}
