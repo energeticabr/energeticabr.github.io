@@ -1,5 +1,6 @@
 import Decimal from "decimal.js";
-import { contractorPaymentContext, formatReportDate, normalizeContractorRow } from "./contractor-report-model.js";
+import { contractorPaymentContext, DIRECT_CONTRACT_LINK, formatReportDate, normalizeContractorRow } from "./contractor-report-model.js";
+import { contractorLaunchColumn } from "./contractor-order-measurements.js";
 
 const SITE = "personal";
 const REVIEW = "VINCULOEMPREITEIROS";
@@ -24,12 +25,12 @@ function paymentKey(payment) {
   return JSON.stringify([NORMAL(payment.supplier), NORMAL(payment.branch)]);
 }
 
-function pendingRow(item, columns, matchesContract, linkedIds) {
+function pendingRow(item, columns, matchesContract, linkedIds, includeLaunches = false) {
   const row = contractorPaymentContext(item, columns);
   const state = item.fields[REVIEW];
-  if (row.contract && row.contract !== "0" || !day(row.paidDate) || !(row.total > 0)
-    || row.transaction === "RECEITA" || row.disbursement === "NAO"
-    || !matchesContract(row) || state === DISCARDED || state === LINKED) return null;
+  if (row.contract && row.contract !== "0" || !includeLaunches && (!day(row.paidDate) || !(row.total > 0)
+    || row.transaction === "RECEITA" || row.disbursement === "NAO")
+    || !matchesContract(row) || [DISCARDED, LINKED, DIRECT_CONTRACT_LINK].includes(state)) return null;
   if (state) {
     const recipe = JSON.parse(state);
     return { ...row, inProgress: true, contractId: recipe.contractId };
@@ -79,23 +80,53 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     }
   }
 
-  async function linkedIds(signal) {
+  async function linkedReferences(signal) {
     const [lines, descriptions] = await Promise.all([resolve("lines", signal), resolve("measurements", signal)]);
     const [lineRows, descriptionRows] = await Promise.all([
       allItems(lines, queryFor(), signal), allItems(descriptions, queryFor(), signal),
     ]);
-    return new Set([...lineRows.flatMap(row => ids(row.fields.IDPGTO)), ...descriptionRows.flatMap(row => ids(row.fields.IDLANCAMENTO))]);
+    const references = new Map();
+    for (const [rows,field] of [[lineRows,"IDPGTO"],[descriptionRows,"IDLANCAMENTO"]]) {
+      for (const {fields} of rows) {
+        const contracts = ids(fields.NUMEROCONTRATO);
+        for (const id of ids(fields[field])) {
+          if (!references.has(id)) references.set(id,new Set());
+          for (const contract of contracts) references.get(id).add(contract);
+        }
+      }
+    }
+    return references;
   }
 
-  async function listPending(contracts, signal, { overview = false } = {}) {
+  const groupId = (item, group) => {
+    const value = String(group ? item.fields[group.name] ?? "" : "").trim();
+    return /^[1-9]\d{0,14}$/.test(value) ? value : "";
+  };
+
+  async function linkedOrders(rows, schema, group, signal) {
+    const grouped = rows.filter(item => groupId(item, group) && item.fields[REVIEW] !== DIRECT_CONTRACT_LINK);
+    if (!grouped.length) return new Set();
+    const list = await resolve("orders", signal);
+    const orders = await allItems(list, queryFor(), signal);
+    const linked = new Set(orders.filter(item => ids(item.fields.CONTRATOGLOBALMEDICAO).length).map(item => String(item.id)));
+    const existing = new Set(orders.map(item => String(item.id)));
+    const contract = contractorLaunchColumn(schema, "CONTRATO");
+    for (const item of grouped) {
+      const orderId = groupId(item, group);
+      if (existing.has(orderId) && ids(fieldValue(item, contract)).length) linked.add(orderId);
+    }
+    return linked;
+  }
+
+  async function listPending(contracts, signal, { overview = false, includeLaunches = false } = {}) {
     const valid = contracts.filter(row => row.supplier && (overview || row.branch));
-    if (!valid.length) return [];
+    if (!valid.length) return includeLaunches ? {pending:[],linkedByContract:{}} : [];
     const list = await resolve("launches", signal);
     const schema = await columns(list, signal);
     const field = columnNamed(schema, ["FORNECEDOR"]);
     const suppliers = [...new Set(valid.map(row => row.supplier))];
     async function readLaunches() {
-      if (field.text && suppliers.length <= 6) {
+      if (!includeLaunches && field.text && suppliers.length <= 6) {
         try {
           const groups = await Promise.all(suppliers.map(supplier => allItems(list,
             queryFor(`fields/${field.name} eq '${supplier.replaceAll("'", "''")}'`), signal)));
@@ -106,26 +137,49 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
       }
       return allItems(list, queryFor(), signal);
     }
-    const [rows, linked] = await Promise.all([readLaunches(), linkedIds(signal)]);
-    const bySupplier = new Map(), byBranch = new Map();
+    const [rows, linked] = await Promise.all([readLaunches(), linkedReferences(signal)]);
+    const group = includeLaunches ? contractorLaunchColumn(schema,"AGRUPAR") : null;
+    const linkedGroups = await linkedOrders(rows, schema, group, signal);
+    const bySupplier = new Map(), byBranch = new Map(), activeSuppliers = new Set();
     for (const row of valid) {
       const supplier = NORMAL(row.supplier), key = paymentKey(row);
       if (!bySupplier.has(supplier)) bySupplier.set(supplier, row.id);
-      if (row.branch) {
+      if (NORMAL(row.status) === "ATIVO") activeSuppliers.add(supplier);
+      if (row.branch && (!includeLaunches || NORMAL(row.status) === "ATIVO")) {
         if (!byBranch.has(key)) byBranch.set(key, []);
         byBranch.get(key).push(row.id);
       }
     }
     const matches = row => overview ? bySupplier.has(NORMAL(row.supplier)) : byBranch.has(paymentKey(row));
     const allowed = new Set(valid.map(row => row.id));
-    const pending = rows.map(row => pendingRow(row, schema, matches, linked))
+    const available = rows.map(item => {
+      const row = pendingRow(item, schema, matches, linked, includeLaunches);
+      return row && (row.inProgress || !linkedGroups.has(groupId(item, group))) ? row : null;
+    })
       .filter(row => row && (!row.contractId || allowed.has(row.contractId)))
-      .sort((a, b) => day(b.paidDate).localeCompare(day(a.paidDate)) || Number(b.id) - Number(a.id));
-    if (!overview) return pending;
-    return pending.map(row => {
-      const contractIds = row.inProgress ? [row.contractId] : byBranch.get(paymentKey(row)) ?? [];
-      return { ...row, contractIds, discardContractId: contractIds[0] ?? bySupplier.get(NORMAL(row.supplier)) };
+      .sort((a, b) => (day(b.paidDate) || (includeLaunches ? day(b.date) : "")).localeCompare(
+        day(a.paidDate) || (includeLaunches ? day(a.date) : "")) || Number(b.id) - Number(a.id));
+    if (!overview) return available;
+    const pending = available.map(row => {
+      const compatible = byBranch.get(paymentKey(row)) ?? [];
+      const contractIds = row.inProgress
+        ? (includeLaunches ? compatible.filter(id=>id===row.contractId) : [row.contractId])
+        : compatible;
+      return { ...row, contractIds, discardContractId: contractIds[0] ?? bySupplier.get(NORMAL(row.supplier)),
+        ...(includeLaunches ? {activeSupplier: activeSuppliers.has(NORMAL(row.supplier))} : {}) };
     });
+    if (!includeLaunches) return pending;
+    const linkedByContract = Object.create(null);
+    for (const item of rows) {
+      const references = linked.get(String(item.id));
+      if (!references?.size) continue;
+      const launch = contractorPaymentContext(item,schema);
+      if (launch.contract && launch.contract!=="0") continue;
+      for (const contractId of references) {
+        if (allowed.has(contractId)) (linkedByContract[contractId] ??= []).push(launch);
+      }
+    }
+    return {pending,linkedByContract};
   }
 
   async function loadContracts(signal) {
@@ -134,7 +188,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     return rows.map(row => normalizeContractorRow(row, schema));
   }
 
-  async function descriptor(contractId, paymentId, signal, supplierScope = false) {
+  async function descriptor(contractId, paymentId, signal, supplierScope = false, includeLaunches = false) {
     if (![contractId, paymentId].every(id => /^[1-9]\d*$/.test(id))) throw new Error("Contrato ou lançamento inválido.");
     const [launches, contractors] = await Promise.all([resolve("launches", signal), resolve("contractors", signal)]);
     const [launchColumns, contractorColumns, item, record] = await Promise.all([
@@ -142,9 +196,9 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     ]);
     if (!item?.fields || !record?.fields) throw new Error("Contrato ou lançamento não encontrado.");
     const contract = normalizeContractorRow(record, contractorColumns);
-    const linked = await linkedIds(signal);
+    const linked = await linkedReferences(signal);
     const payment = pendingRow(item, launchColumns, row => supplierScope && NORMAL(contract.status) === "ATIVO"
-      ? NORMAL(row.supplier) === NORMAL(contract.supplier) : paymentKey(row) === paymentKey(contract), linked);
+      ? NORMAL(row.supplier) === NORMAL(contract.supplier) : paymentKey(row) === paymentKey(contract), linked, includeLaunches);
     return { launches, launchColumns, item, contract, payment };
   }
 
@@ -250,10 +304,47 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     }
   }
 
-  async function loadPendingPayments({ signal } = {}) {
-    const active = (await loadContracts(signal)).filter(row => NORMAL(row.status) === "ATIVO");
-    return listPending(active, signal, { overview: true });
+  async function linkLaunch(contractId, launchId, {signal, expected} = {}) {
+    const {launches, launchColumns, item, contract, payment} = await descriptor(contractId, launchId, signal, false, true);
+    const source = contractorPaymentContext(item, launchColumns);
+    if (source.contract === contractId && item.fields[REVIEW] === DIRECT_CONTRACT_LINK) return;
+    if (NORMAL(contract.status) !== "ATIVO" || !contract.branch || !contract.supplier ||
+      paymentKey(source) !== paymentKey(contract)) {
+      throw new Error("O fornecedor e a filial do lançamento devem corresponder a um contrato ativo.");
+    }
+    if (!payment || payment.inProgress) throw new Error("Este lançamento não está disponível para vinculação.");
+    if (expected && ["supplier","branch","total","product","date","paidDate"].some(name => source[name] !== expected[name])) {
+      throw new Error("O lançamento mudou desde a consulta. Atualize o relatório e confirme novamente.");
+    }
+    const group = contractorLaunchColumn(launchColumns,"AGRUPAR");
+    const orderId = groupId(item, group);
+    if (orderId) {
+      const filter = `fields/${group.name} eq ${group.number ? orderId : `'${orderId}'`}`;
+      const siblings = (await rowsMatching(launches, filter, signal)).filter(row => groupId(row, group) === orderId);
+      if ((await linkedOrders(siblings, launchColumns, group, signal)).has(orderId)) {
+        throw new Error("Este lançamento já está vinculado por um pedido.");
+      }
+    }
+    const linkColumn = columnNamed(launchColumns, ["CONTRATO"]);
+    if (linkColumn.readOnly || !(linkColumn.text || linkColumn.number)) {
+      throw new Error("A coluna CONTRATO não permite vincular o lançamento.");
+    }
+    const version = etag(item);
+    if (!version || version === "*") throw new Error("Não foi possível verificar a versão do lançamento.");
+    await ensureColumn(launches, REVIEW, reviewField, {text:{allowMultipleLines:true}}, signal);
+    const saved = await update(launches, item, DIRECT_CONTRACT_LINK, signal, {
+      [linkColumn.name]: linkColumn.number ? Number(contractId) : contractId,
+    });
+    if (saved?.fields?.[REVIEW] !== DIRECT_CONTRACT_LINK || String(saved.fields[linkColumn.name]) !== contractId) {
+      throw new Error("O SharePoint não confirmou a vinculação do lançamento.");
+    }
+  }
+
+  async function loadPendingPayments({ signal, includeLaunches = false } = {}) {
+    const contracts = await loadContracts(signal);
+    const eligible = includeLaunches ? contracts : contracts.filter(row => NORMAL(row.status) === "ATIVO");
+    return listPending(eligible, signal, { overview: true, includeLaunches });
   }
   return { listPending, loadPendingPayments, hasPendingPayments: async options => (await loadPendingPayments(options)).length > 0,
-    createPaymentLines, discardPayment };
+    createPaymentLines, discardPayment, linkLaunch };
 }

@@ -303,7 +303,7 @@ test("dados reais do adaptador preservam todos os vínculos numéricos equivalen
     assert.deepEqual(tableIds("measurements"), expectedMeasurements);
     const details = await data.loadDetails("237");
     assert.ok(details[numericKind].every(row => row.contract === "237"));
-    assert.equal(root.querySelector('[data-row-id="237"] [data-column="contractDocumentId"]').textContent, "214 (PENDENTE)");
+    assert.equal(root.querySelector('.ccr-contract-fields [data-column="contractDocumentId"]').textContent, "214 (PENDENTE)");
     const restore = await view.preparePrint();
     try {
       const tables = captureFilteredReport(root).pages[0].blocks.filter(block => block.type === "table");

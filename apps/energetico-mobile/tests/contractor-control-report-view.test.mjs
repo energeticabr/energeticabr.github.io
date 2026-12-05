@@ -142,18 +142,17 @@ test('abre a criação com os dados do pagamento e envia as linhas confirmadas',
 });
 
 // Break: default ATIVO, complete column order, distinct document count, or literal zero disappears.
-test('standalone renders all source columns and filtered source metrics without unselected detail lists',async t=>{
+test('standalone renders the seven summary columns and filtered source metrics',async t=>{
   const {view,root}=setup(t);await view.open();
   assert.equal(root.querySelector('[name=status]').value,'ATIVO');assert.deepEqual(ids(root),['3','2','1']);
   assert.equal(root.querySelector('h1').textContent,'CONTROLE DE EMPREITEIROS');
   assert.deepEqual([...root.querySelectorAll('.ccr-main-table thead th')].map(n=>n.textContent),
-    ['ID','DATA INÍCIO','DATA FIM','FILIAL','FORNECEDOR','TIPO MEDIÇÃO','ATIVIDADE EXECUTADA','ID CONTRATO','ID ESTIMATIVA','VALOR GLOBAL ESTIMADO','VALOR TOTAL','TOTAL MEDIÇÕES','STATUS']);
+    ['ID','DATA INÍCIO','DATA FIM','FILIAL','FORNECEDOR','TOTAL MEDIÇÕES','STATUS']);
   assert.deepEqual(['active','inactive','contracts'].map(name=>metric(root,name)),['3','0','2']);
   assert.match(metric(root,'activeGlobalValue'),/R\$\s*1\.350,50/);
   assert.match(cell(root,'1','totalMeasurements').textContent,/R\$\s*0,00/);
   assert.equal(cell(root,'1','startDate').textContent,'01/10/2026');
   assert.equal(root.querySelectorAll('table').length,1);assert.equal(root.querySelector('.ccr-detail').hidden,true);
-  assert.match(root.querySelector('.ccr-note').textContent,/ID.*EMPREITEIRO.*IDCONTRATO/);
   assert.match(root.querySelector('.ccr-warnings').textContent,/Conferir documentos/);
   assert.ok(root.querySelector('img').src.endsWith('/assets/logo-energetica-oficial.png'));
   change(root,'status','');assert.deepEqual(['active','inactive','contracts'].map(name=>metric(root,name)),['3','1','3']);
@@ -162,7 +161,7 @@ test('standalone renders all source columns and filtered source metrics without 
 // Break: shared picker omitted, keyboard autofocus, or filter intersection uses union.
 test('six shared report pickers avoid autofocus and intersect ID branch supplier stage activity status',async t=>{
   const {view,root,doc}=setup(t);await view.open();
-  assert.deepEqual([...root.querySelectorAll('select')].map(n=>[n.name,n.getAttribute('aria-label')]),
+  assert.deepEqual([...root.querySelectorAll('.ccr-filters select')].map(n=>[n.name,n.getAttribute('aria-label')]),
     [['id','NÚMERO CONTRATO'],['branch','FILIAL'],['supplier','FORNECEDOR'],['stage','ETAPA'],['activity','ATIVIDADE'],['status','STATUS']]);
   assert.equal(root.querySelectorAll('.sfs--report').length,6);
   root.querySelector('[aria-label="Abrir opções de FILIAL"]').click();
@@ -180,8 +179,11 @@ test('six shared report pickers avoid autofocus and intersect ID branch supplier
 test('blank pending document pending submitted and active inactive retain separate source tones',async t=>{
   const {view,root}=setup(t);await view.open();
   assert.equal(cell(root,'1','endDate').dataset.tone,'pending');assert.equal(cell(root,'1','endDate').textContent,'PENDENTE');
-  assert.equal(cell(root,'1','contractDocumentId').dataset.tone,'danger');assert.equal(cell(root,'1','contractDocumentId').textContent,'900 (PENDENTE)');
-  assert.equal(cell(root,'1','estimateDocumentId').dataset.tone,'success');assert.equal(cell(root,'1','estimateDocumentId').textContent,'901');
+  change(root,'id','1');await tick();
+  const metadata=name=>root.querySelector(`.ccr-contract-fields [data-column=${name}]`);
+  assert.equal(metadata('contractDocumentId').dataset.tone,'danger');assert.equal(metadata('contractDocumentId').textContent,'900 (PENDENTE)');
+  assert.equal(metadata('estimateDocumentId').dataset.tone,'success');assert.equal(metadata('estimateDocumentId').textContent,'901');
+  change(root,'id','');
   assert.equal(cell(root,'1','status').dataset.tone,'success');change(root,'status','INATIVO');
   assert.equal(cell(root,'4','status').dataset.tone,'danger');
 });
@@ -192,7 +194,7 @@ test('row selection loads by EMPREITEIRO ID and renders only its six/four-column
   await view.open();root.querySelector('[data-row-id="1"] [data-action="select-contractor"]').click();await tick();
   assert.deepEqual(requested,['1']);assert.equal(root.querySelector('[name=id]').value,'1');
   assert.equal(root.querySelectorAll('table').length,3);assert.equal(root.querySelector('.ccr-detail').hidden,false);
-  assert.deepEqual([...root.querySelectorAll('.ccr-launches thead th')].map(n=>n.textContent),['ID LANÇAMENTO','DATA','FORNECEDOR','CONTRATO','VALOR TOTAL','STATUS']);
+  assert.deepEqual([...root.querySelectorAll('.ccr-launches thead th')].map(n=>n.textContent),['ID LANÇAMENTO','DATA','FORNECEDOR','CONTRATO','VALOR TOTAL','STATUS PAGAMENTO']);
   assert.deepEqual([...root.querySelectorAll('.ccr-measurements thead th')].map(n=>n.textContent),['ID MEDIÇÃO','FORNECEDOR','Nº CONTRATO','STATUS']);
   assert.match(root.querySelector('.ccr-launches tbody').textContent,/71.*02\/10\/2026.*Ana.*1.*212,50.*APROVADO/s);
   assert.doesNotMatch(root.querySelector('.ccr-launches tbody').textContent,/999/);
@@ -269,9 +271,10 @@ test('refresh preserves filters page and scroll but refreshes overview and selec
   const {view,root}=setup(t,{loadOverview:async()=>{loads++;return {...all,documentStatuses:{900:loads===1?'PENDENTE':'SUBMETIDO'}};},loadDetails:async id=>{detailLoads++;return details(id);}});
   await view.open();change(root,'branch','BH');root.querySelector('.ccr-next').click();const before=ids(root),content=root.querySelector('.ccr-content');content.scrollTop=65;
   root.querySelector('[aria-label^="Atualizar"]').click();await tick();assert.deepEqual(ids(root),before);
-  assert.equal(root.querySelector('[name=branch]').value,'BH');assert.equal(content.scrollTop,65);assert.equal(cell(root,before[0],'contractDocumentId').dataset.tone,'success');
+  assert.equal(root.querySelector('[name=branch]').value,'BH');assert.equal(content.scrollTop,65);
   change(root,'id','1');await tick();root.querySelector('[aria-label^="Atualizar"]').click();await tick();
   assert.equal(detailLoads,2);assert.equal(root.querySelector('[name=id]').value,'1');assert.equal(root.querySelectorAll('table').length,3);
+  assert.equal(root.querySelector('.ccr-contract-fields [data-column=contractDocumentId]').dataset.tone,'success');
 });
 
 // Break: stale overview replaces a newer generation, promises never settle on abort, or close paints late rows.
@@ -456,4 +459,75 @@ test('sinaliza medições pendentes dos contratos visíveis ao consultar também
   const restore=await view.preparePrint();
   assert.equal(root.querySelector('[data-row-id="2"]').dataset.measurementPending,'true');
   restore();
+});
+
+test('abre com mais e confirma o lançamento do fornecedor no contrato visível',async t=>{
+  const links=[];
+  const payment={...unlinked,branch:'BH',contractIds:['1'],activeSupplier:true};
+  const otherBranch={...payment,id:'73',branch:'SP',contractIds:[]};
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],
+      measurementsByContract:{'1':{orders:[],launches:links.length?[details('1').launches[0]]:[],
+        totalMeasurements:0,pendingCount:1,unresolvedLaunchIds:[]}}}),
+    loadPendingPayments:async()=>({pending:links.length?[otherBranch]:[payment,otherBranch],
+      linkedByContract:{1:[{...details('1').launches[0],id:'99'}]}}),
+    linkLaunch:async(...args)=>links.push(args),
+  });
+  await view.open();
+  assert.equal(cell(root,'1','status').textContent,'ATIVO');
+  assert.equal(cell(root,'1','activity'),null);
+  const toggle=()=>cell(root,'1','id').querySelector('button');
+  assert.equal(toggle().textContent,'+');
+  toggle().click();await tick();
+  const detail=()=>root.querySelector('.ccr-contract-disclosure');
+  assert.match(detail().textContent,/ATIVIDADE EXECUTADA.*Alvenaria/);
+  assert.match(detail().textContent,/ID CONTRATO.*900 \(PENDENTE\)/);
+  assert.match(detail().textContent,/Fôrmas/);
+  assert.match(detail().querySelector('.ccr-launches').textContent,/99/);
+  assert.equal(detail().querySelector('[data-launch-id="73"] button').disabled,true);
+  const add=()=>detail().querySelector('[data-launch-id="72"] button');
+  add().click();
+  const dialog=root.querySelector('.ccr-link-confirmation[open]');
+  assert.match(dialog.textContent,/72.*contrato 1/i);
+  dialog.querySelector('[data-action=cancel-contractor-link]').click();
+  assert.deepEqual(links,[]);
+  add().click();
+  dialog.querySelector('[data-action=confirm-contractor-link]').click();
+  await tick();await tick();
+  assert.deepEqual(links.map(args=>args.slice(0,2)),[['1','72']]);
+  assert.equal(links[0][2].expected.total,55.25);
+  assert.equal(add(),null);
+  assert.match(detail().querySelector('.ccr-launches').textContent,/71/);
+});
+
+test('a fila geral inclui todos os fornecedores ativos e confirma o contrato escolhido no mais',async t=>{
+  const write=deferred(),calls=[];
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),measurementsByContract:{}}),
+    loadDetails:async()=>({orders:[],launches:[],pendingCount:0,unresolvedLaunchIds:[]}),
+    loadPendingPayments:async()=>({pending:[
+      {...unlinked,contractIds:['1','2'],activeSupplier:true},
+      {...unlinked,id:'73',supplier:'Cris',branch:'SP',contractIds:['3'],activeSupplier:true},
+      {...unlinked,id:'74',supplier:'Davi',contractIds:[],activeSupplier:false},
+    ],linkedByContract:{}}),
+    linkLaunch:(...args)=>{calls.push(args);return write.promise;},
+  });
+  await view.open();
+  const queue=root.querySelector('.ccr-launch-queue');
+  queue.querySelector('summary').click();await new Promise(resolve=>setTimeout(resolve,5));await tick();
+  change(root,'supplier','Ana');
+  const active=[...queue.querySelectorAll('[data-launch-id]')].map(row=>row.dataset.launchId);
+  assert.deepEqual(active,['72','73']);
+  queue.querySelector('[data-launch-id="72"] button').click();
+  const dialog=root.querySelector('dialog[open]');
+  const confirm=dialog.querySelector('[data-action=confirm-contractor-link]');
+  assert.equal(confirm.disabled,true);
+  const select=dialog.querySelector('select');
+  select.value='2';select.dispatchEvent(new root.ownerDocument.defaultView.Event('change'));
+  confirm.click();confirm.click();
+  assert.deepEqual(calls.map(args=>args.slice(0,2)),[['2','72']]);
+  write.resolve();await tick();
+  change(root,'id','1');await tick();
+  assert.equal(queue.hidden,true);
+  assert.equal(root.querySelector('.ccr-contract-disclosure [data-launch-id="73"]'),null);
 });

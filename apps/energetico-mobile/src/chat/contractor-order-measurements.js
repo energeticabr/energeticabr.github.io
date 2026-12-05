@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { normalizeLaunchRow, normalizeOrderMeasurement } from './contractor-report-model.js';
+import { DIRECT_CONTRACT_LINK, normalizeLaunchRow, normalizeOrderMeasurement } from './contractor-report-model.js';
 
 const SITE = 'personal';
 const CONTRACT = 'CONTRATOGLOBALMEDICAO';
@@ -17,7 +17,7 @@ function queryFor(filter) {
   return query.toString();
 }
 
-function launchColumns(columns, label) {
+export function contractorLaunchColumn(columns, label) {
   const matches = columns.filter(column => column.computed !== true &&
     [column.name, column.displayName].includes(label));
   if (matches.length !== 1 || !/^[A-Za-z_]\w*$/.test(matches[0].name) ||
@@ -29,7 +29,7 @@ function launchColumns(columns, label) {
 
 function orderAssociation(order, launches) {
   const explicit = clean(order?.fields?.[CONTRACT]);
-  const ids = [...new Set(launches.map(row=>row.contract).filter(Boolean))];
+  const ids = [...new Set(launches.filter(row=>!row.direct).map(row=>row.contract).filter(Boolean))];
   const conflict = ids.length > 1 || Boolean(explicit && ids.some(id=>id!==explicit));
   return { id:conflict ? '' : numericId(explicit || ids[0]), conflict, ids };
 }
@@ -42,8 +42,8 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
   async function launchSource(signal) {
     const list = await resolve('launches',signal);
     const columns = await repository.getColumns(SITE,list,{signal});
-    const contract = launchColumns(columns,'CONTRATO');
-    const group = launchColumns(columns,'AGRUPAR');
+    const contract = contractorLaunchColumn(columns,'CONTRATO');
+    const group = contractorLaunchColumn(columns,'AGRUPAR');
     return async (kind,id) => {
       const column = kind === 'contract' ? contract : group;
       if (!idPattern.test(id)) throw new Error('O vínculo informado é inválido.');
@@ -53,6 +53,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         ...normalizeLaunchRow(item,columns),
         contract:numericId(item.fields[contract.name]),
         orderId:numericId(item.fields[group.name]),
+        direct:item.fields.VINCULOEMPREITEIROS===DIRECT_CONTRACT_LINK,
       }));
     };
   }
@@ -82,7 +83,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
   }
 
   async function loadOrderMeasurements(contracts, {signal} = {}) {
-    const result = Object.fromEntries(contracts.map(({id}) => [id,{orders:[],unresolvedLaunchIds:[]}]));
+    const result = Object.fromEntries(contracts.map(({id}) => [id,{orders:[],launches:[],unresolvedLaunchIds:[]}]));
     if (!contracts.length) return result;
     const source = launchSource(signal);
     const contractIds = new Set(contracts.map(row=>row.id));
@@ -92,6 +93,8 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     const byOrder = new Map(orders.map(order => [String(order.id),{order, launches:[]}]));
     const orderIds = new Set(orders.filter(order=>contractIds.has(numericId(order.fields[CONTRACT]))).map(order=>String(order.id)));
     for (const row of contractLaunches) {
+      result[row.contract]?.launches.push(row);
+      if (row.direct) continue;
       if (byOrder.has(row.orderId)) orderIds.add(row.orderId);
       else result[row.contract]?.unresolvedLaunchIds.push(row.id);
     }
@@ -102,19 +105,24 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     for (const {order,launches} of byOrder.values()) {
       const association = orderAssociation(order,launches);
       if (!association.id) {
-        for (const row of launches) result[row.contract]?.unresolvedLaunchIds.push(row.id);
+        for (const row of launches) {
+          if (!row.direct) result[row.contract]?.unresolvedLaunchIds.push(row.id);
+        }
         // An explicit link can conflict even when none of the launch rows name that contract.
         const explicit = numericId(order.fields[CONTRACT]);
         if (explicit && association.conflict) {
           const summary = result[explicit];
-          for (const row of launches) summary?.unresolvedLaunchIds.push(row.id);
+          for (const row of launches) {
+            if (!row.direct) summary?.unresolvedLaunchIds.push(row.id);
+          }
         }
         continue;
       }
       const summary = result[association.id];
       if (!summary) continue;
       const measurement = normalizeOrderMeasurement(order);
-      summary.orders.push({...measurement, description:clean(order.fields[DESCRIPTION]), launches:launches.sort(newestFirst)});
+      const orderLaunches=launches.filter(row=>!row.direct || row.contract===association.id);
+      summary.orders.push({...measurement, description:clean(order.fields[DESCRIPTION]), launches:orderLaunches.sort(newestFirst)});
     }
     for (const summary of Object.values(result)) {
       summary.orders.sort(newestFirst);
