@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { JSDOM } from 'jsdom';
 import { runBrowserLayout } from './helpers/browser-layout-runner.mjs';
-test('red today shortcut fits one line above diary on phones and desktop',{timeout:90000},async t=>{
+test('attendance and its recharge reminders fit above diary on phones and desktop',{timeout:90000},async t=>{
   const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&existsSync(p));
   if(!browser)return t.skip('Chrome unavailable');
   const server=await createServer({root:fileURLToPath(new URL('..',import.meta.url)),server:{host:'127.0.0.1',port:0},logLevel:'silent'});
@@ -19,7 +19,9 @@ test('red today shortcut fits one line above diary on phones and desktop',{timeo
         assert.equal(l.text,'👷 PRESENÇAS (10)');
         assert.equal(l.background,'rgb(165, 39, 39)');
         assert.ok(l.height>=44);
-        assert.ok(l.bottom<=l.diaryTop);
+        const [trancid,swile]=l.reminders;
+        assert.ok(l.bottom<=trancid.top && trancid.bottom<=swile.top && swile.bottom<=l.diaryTop, JSON.stringify({width,l}));
+        assert.ok(l.reminders.every(r=>r.left===l.choicesLeft && r.right===l.choicesRight && r.bottom-r.top>=44), JSON.stringify({width,l}));
         assert.ok(l.powerBiBottom<=l.camerasTop, JSON.stringify({width,l}));
         assert.equal(new Set(l.lines.map(r=>Math.round(r.top))).size,1,JSON.stringify({width,l}));
         assert.ok(l.lines.every(r=>r.left>=l.left&&r.right<=l.right),JSON.stringify({width,l}));
