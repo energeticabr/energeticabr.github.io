@@ -31,7 +31,7 @@
 .ccr-pending-jump { min-height:44px; max-width:100%; padding:6px 12px; border:1px solid #a5142a; border-radius:6px; background:#a5142a; color:white; font:inherit; font-weight:700; cursor:pointer; }
 .ccr-warnings { margin:8px 0; padding:5px 8px; color:#9c0006; background:#fff2cc; border:1px solid #d6b656; overflow-wrap:anywhere; }
 .ccr-warnings p { margin:3px 0; }
-.ccr-table-scroll { width:100%; overflow:auto; overscroll-behavior:contain; }
+.ccr-table-scroll { width:100%; overflow:auto; overscroll-behavior:contain; container-type:inline-size; }
 .ccr-table { width:100%; min-width:0; table-layout:fixed; border-collapse:collapse; background:#fff; color:#243447; font-size:inherit; }
 .ccr-main-table { min-width:740px; }
 .ccr-table th,.ccr-table td { border:1px solid #d5dce3; padding:7px 4px; text-align:center; vertical-align:middle; overflow-wrap:anywhere; }
@@ -111,6 +111,7 @@
 .ccr-contract-disclosure .ccr-detail {
   position:sticky;
   left:8px;
-  max-width:max(14rem,calc(var(--report-width,100vw) - 130px));
+  max-width:calc(var(--report-width,100vw) - 130px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-width:calc(100cqw - 18px);
   font-weight:400;
 }

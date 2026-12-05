@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {resolve,join,dirname,basename} from 'node:path';
@@ -53,4 +53,39 @@ test('contractor report fits tablet and Windows with phone scroll and complete c
     if(dirname(resolve(cacheRoot))!==temporaryRoot||!basename(cacheRoot).startsWith('contractor-control-vite-'))throw new Error('Cache fora do diretório temporário autorizado.');
     await rm(cacheRoot,{recursive:true,force:true,maxRetries:5,retryDelay:250});
   }
+});
+
+// Break: the expanded measurement editor tracks the wide table instead of the visible phone viewport.
+test('expanded measurement fits inside the landscape scroll viewport with safe area', {timeout:60000}, async t=>{
+  const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome'].find(path=>path&&existsSync(path));
+  if (!browser) return t.skip('Chrome unavailable');
+  const css=['payment-ledger.css','contractor-control-report.css'].map(file=>
+    readFileSync(new URL('../src/ui/'+file,import.meta.url),'utf8')).join('\n');
+  const html=`<!doctype html>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <style>${css}</style>
+  <div class="pl-overlay ccr-overlay" data-report-width-mode="compact" data-report-compact-height="true" style="--report-width:667px">
+    <section class="pl-dialog ccr-dialog"><div class="ccr-content">
+      <div class="ccr-table-scroll"><table class="ccr-table ccr-main-table"><tbody>
+        <tr class="ccr-contract-disclosure"><td><section class="ccr-detail">
+          <details class="ccr-order" open><summary>Pedido 627</summary>
+            <div class="ccr-order-body"><form class="ccr-measurement-form"><label>Detalhamento<textarea></textarea></label></form></div>
+          </details>
+        </section></td></tr>
+      </tbody></table></div>
+    </div></section>
+  </div>
+  <script>
+    const bounds=selector=>{const {left,right}=document.querySelector(selector).getBoundingClientRect();return {left,right};};
+    requestAnimationFrame(()=>{document.documentElement.dataset.layout=JSON.stringify({
+      field:bounds('textarea'),viewport:bounds('.ccr-table-scroll'),
+    });});
+  </script>`;
+  const url='data:text/html;base64,'+Buffer.from(html).toString('base64');
+  const {stdout}=await runBrowserLayout(browser,{width:667,height:375,safeAreaInsets:{left:38,right:38},url});
+  const dom=new JSDOM(stdout);
+  try {
+    const {field,viewport}=JSON.parse(dom.window.document.documentElement.dataset.layout);
+    assert.ok(field.left>=viewport.left && field.right<=viewport.right,JSON.stringify({field,viewport}));
+  } finally {dom.window.close();}
 });
