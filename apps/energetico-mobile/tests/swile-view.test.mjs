@@ -45,14 +45,14 @@ test('Swile recalculates linked employees across search and refresh while preser
   assert.equal(amount('Helison').value, '0,00');
   assert.match(document.querySelector('.swile-footer strong').textContent, /2 colaboradores.*317,37/);
   document.querySelector('select').value = 'PIX';
-  for (const invalid of ['', '-1', '1,5', '1e2', '9007199254740992']) {
+  for (const invalid of ['-1', '1,5', '1e2', '9007199254740992']) {
     edit(quantity, invalid);
     document.querySelector('.swile-footer button').click(); await settle();
     assert.equal(calls.some(([operation]) => operation === 'preview'), false, invalid);
     assert.equal(quantity.getAttribute('aria-invalid'), 'true');
   }
   edit(quantity, '3');
-  for (const invalid of ['', '-45', '45,123', '1e2']) {
+  for (const invalid of ['-45', '45,123', '1e2']) {
     edit(unit, invalid);
     document.querySelector('.swile-footer button').click(); await settle();
     assert.equal(calls.some(([operation]) => operation === 'preview'), false, invalid);
@@ -65,12 +65,84 @@ test('Swile recalculates linked employees across search and refresh while preser
   assert.equal(unit.value, '45,79');
   assert.equal(quantity.value, '3');
   edit(quantity, '0');
-  assert.equal(amount('Ana').value, '0,00');
+  assert.equal(amount('Ana').value, '0');
   edit(quantity, '5');
   assert.equal(amount('Ana').value, '228,95');
   edit(unit, '0');
-  assert.equal(amount('Ana').value, '0,00');
+  assert.equal(amount('Ana').value, '0');
   assert.equal(amount('Edgar').value, '180');
+});
+
+test('Swile clears all amounts and accepts a manual recharge with factors and other recipients blank', async t => {
+  const { window } = new JSDOM('<body></body>'), { document } = window;
+  const previews = [];
+  const view = openSwileView({ document, now: () => new Date('2026-11-16T14:00:00Z'), request: async (operation, body) => {
+    if (operation === 'directory') return [{ id:1, name:'Ana' }, { id:2, name:'Edgar' }];
+    previews.push(body);
+    return { ...body, items:[], totalEmployees:1, creditCents:1234, paymentCents:1234 };
+  } });
+  t.after(() => { view.close(); window.close(); });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const edit = (node, value) => { node.value = value; node.dispatchEvent(new window.Event('input', { bubbles:true })); };
+  const amount = name => document.querySelector(`[aria-label="Valor em reais para ${name}"]`);
+  await settle();
+  const unit = document.querySelector('[aria-label="Valor unitário em reais"]');
+  const quantity = document.querySelector('[aria-label="Quantidade"]');
+  const clear = document.querySelector('[aria-label="Limpar valores da recarga"]');
+  const search = document.querySelector('[type=search]');
+  assert.ok(clear?.querySelector('svg'));
+  assert.equal(quantity.closest('label').nextElementSibling, clear);
+  assert.equal(amount('Ana').value, '225');
+  edit(amount('Edgar'), '150');
+  edit(search, 'Ana');
+  clear.click();
+  assert.deepEqual([unit.value, quantity.value, amount('Ana').value], ['', '', '']);
+  edit(search, '');
+  assert.equal(amount('Edgar').value, '');
+  assert.match(document.querySelector('.swile-footer strong').textContent, /0 colaboradores/);
+  document.querySelector('select').value = 'PIX';
+  document.querySelector('.swile-footer button').click();
+  await settle();
+  assert.equal(previews.length, 0);
+  assert.match(document.querySelector('[role=status]').textContent, /pelo menos um colaborador/);
+  edit(amount('Ana'), '12,34');
+  document.querySelector('.swile-footer button').click();
+  await settle();
+  assert.deepEqual(previews[0].items, [{ employeeId:1, amountCents:1234 }]);
+});
+
+test('Swile suggests 09:00, respects the Pix minimum and sends the edited Brasília time', async t => {
+  const { window } = new JSDOM('<body></body>'), { document } = window;
+  const previews = [];
+  const view = openSwileView({ document, now: () => new Date('2026-11-18T15:53:00Z'), request: async (operation, body) => {
+    if (operation === 'directory') return [{ id:1, name:'Ana' }];
+    if (operation === 'confirm') return { ...previews.at(-1), reference:'local', status:'CREATED', creditCents:22500 };
+    previews.push(body);
+    return { ...body, items:[], totalEmployees:1, creditCents:22500, paymentCents:22500 };
+  } });
+  t.after(() => { view.close(); window.close(); });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await settle();
+  const time = document.querySelector('input[type=time]');
+  assert.equal(time?.value, '09:00');
+  const payment = document.querySelector('select');
+  payment.value = 'PIX';
+  payment.dispatchEvent(new window.Event('change'));
+  document.querySelector('.swile-credit-trigger').click();
+  document.querySelector('[data-date="2026-11-19"]').click();
+  assert.equal(time.value, '13:23');
+  time.value = '14:15';
+  time.dispatchEvent(new window.Event('input'));
+  document.querySelector('.swile-footer button').click();
+  await settle();
+  assert.equal(previews[0].creditTime, '14:15');
+  assert.match(document.querySelector('.swile-summary').textContent, /19\/11\/2026 às 14:15/);
+  const click = text => [...document.querySelectorAll('button')].find(button => button.textContent === text).click();
+  click('Enviar pedido à Swile');
+  await settle();
+  assert.match(document.querySelector('.swile-summary').textContent, /19\/11\/2026 às 14:15/);
+  click('Voltar para recargas');
+  assert.equal(time.value, '09:00');
 });
 
 test('Swile accepts positive BRL amounts with at most two decimal places', () => {
@@ -132,7 +204,7 @@ test('recarga do vale usa apenas os colaboradores lançados e seus subtotais na 
   document.querySelector('select').value = 'BANK_SLIP';
   click('Conferir pedido'); await settle();
   assert.deepEqual(calls.at(-1), ['preview', { items:[{ employeeId:21, amountCents:4713 }, { employeeId:22, amountCents:9000 }],
-    creditDate:'2026-11-20', paymentMethod:'BANK_SLIP', dueDate:'2026-11-18', source:'meal' }]);
+    creditDate:'2026-11-20', creditTime:'09:00', paymentMethod:'BANK_SLIP', dueDate:'2026-11-18', source:'meal' }]);
   assert.equal(document.querySelector('textarea').value, '');
   document.querySelector('textarea').value = 'Vale alimentação da obra';
   click('Enviar pedido à Swile'); await settle();
@@ -205,7 +277,7 @@ test('Swile keeps amounts across search and submits only after review', async ()
     if (operation === 'preview') return {
       id: 'preview', items: [{ name: 'Pessoa A', amountCents: 1234 }, { name: 'Pessoa C', amountCents: 22500 }],
       totalEmployees: 2, creditCents: 23734, paymentCents: 23800,
-      paymentMethod: 'PIX', creditDate: body.creditDate,
+      paymentMethod: 'PIX', creditDate: body.creditDate, creditTime: body.creditTime,
     };
     if (operation === 'confirm') return {
       reference: 'preview', orderCode: 'SWO123', status: 'WAITING_PAYMENT',
@@ -223,11 +295,11 @@ test('Swile keeps amounts across search and submits only after review', async ()
   try {
     await settle();
     assert.match(document.body.textContent, /Multibenefícios.*Cartão físico ativo/s);
-    assert.equal(amount('Pessoa A').value, '225,00');
-    assert.equal(amount('Pessoa B').value, '225,00');
+    assert.equal(amount('Pessoa A').value, '225');
+    assert.equal(amount('Pessoa B').value, '225');
     assert.equal(amount('BERNARDO NOTINI MOREIRA BAHIA').value, '');
     assert.equal(amount(' Rafael da Silva').value, '');
-    assert.match(document.querySelector('.swile-footer [aria-live=polite]').textContent, /2 colaboradores · R\$\s*450,00/);
+    assert.match(document.querySelector('.swile-footer [aria-live=polite]').textContent, /2 colaboradores · R\$\s*450$/);
     assert.equal([...document.querySelectorAll('button')].some(button => button.textContent === 'Pedidos enviados'), false);
     const sync = document.querySelector('header button[aria-label="Atualizar colaboradores"]');
     assert.ok(sync.querySelector('svg'));
@@ -244,7 +316,7 @@ test('Swile keeps amounts across search and submits only after review', async ()
     assert.equal(amount('Pessoa B').value, '');
     input(document.querySelector('[type=search]'), '');
     assert.equal(amount('Pessoa A').value, '12,34');
-    assert.equal(amount('Pessoa C').value, '225,00');
+    assert.equal(amount('Pessoa C').value, '225');
     document.querySelector('.swile-credit-trigger').click();
     document.querySelector('[aria-label="Próximo mês"]').click();
     document.querySelector('[data-date="2026-12-02"]').click();
@@ -255,9 +327,9 @@ test('Swile keeps amounts across search and submits only after review', async ()
       ['directory', {}],
       ['directory', {}],
       ['directory', {}],
-      ['preview', { items: [{ employeeId: 1, amountCents: 1234 }, { employeeId: 5, amountCents: 22500 }], creditDate: '2026-12-02', paymentMethod: 'PIX' }],
+      ['preview', { items: [{ employeeId: 1, amountCents: 1234 }, { employeeId: 5, amountCents: 22500 }], creditDate: '2026-12-02', creditTime: '09:00', paymentMethod: 'PIX' }],
     ]);
-    assert.match(document.body.textContent, /Total a pagar.*238,00/);
+    assert.match(document.body.textContent, /Total a pagar · R\$\s*238(?!,)/);
     const description = document.querySelector('label:has(textarea)');
     assert.match(description.textContent, /Descrição na nota fiscal/);
     const note = description.querySelector('textarea');
@@ -274,7 +346,7 @@ test('Swile keeps amounts across search and submits only after review', async ()
     assert.deepEqual(calls.at(-1), ['confirm', { id: 'preview', invoiceText: 'CNO da obra revisado' }]);
     assert.match(document.body.textContent, /Aguardando pagamento.*SWO123/s);
     click('Voltar para recargas');
-    assert.equal(amount('Pessoa B').value, '225,00');
+    assert.equal(amount('Pessoa B').value, '225');
     assert.equal(amount('BERNARDO NOTINI MOREIRA BAHIA').value, '');
   } finally {
     view.close();
@@ -327,7 +399,7 @@ test('Swile schedules the nearest eligible Friday and recalculates the latest bo
   await settle();
   assert.deepEqual(calls.at(-1), ['preview', {
     items: [{ employeeId: 1, amountCents: 22500 }],
-    creditDate: '2026-11-20', paymentMethod: 'BANK_SLIP', dueDate: '2026-11-18',
+    creditDate: '2026-11-20', creditTime: '09:00', paymentMethod: 'BANK_SLIP', dueDate: '2026-11-18',
   }]);
   assert.match(document.body.textContent, /Boleto com vencimento em 18\/11\/2026/);
 });

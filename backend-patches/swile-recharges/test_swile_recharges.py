@@ -7,7 +7,7 @@ from urllib.error import HTTPError
 
 from unittest.mock import patch
 
-from swile_recharges import SP, Service, SwileError, document_url, download_document, handle_portal, request_dates
+from swile_recharges import SP, Service, SwileError, document_url, download_document, handle_portal, provider_dates, request_dates
 
 
 class Gateway:
@@ -82,26 +82,55 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual('2026-11-19', credit.astimezone(SP).date().isoformat())
         self.assertNotIn('dueDate', payload)
 
-    def test_credit_uses_confirmation_time_plus_30_minutes_for_pix_and_boleto(self):
-        for payment, credit_day, expected_due in (
-            ('PIX', '2026-11-30', None),
-            ('BANK_SLIP', '2026-12-01', '2026-11-29T03:00:00'),
+    def test_default_and_edited_credit_times_are_sent_in_utc(self):
+        for payment, credit_day, hour, utc, expected_due in (
+            ('PIX', '2026-11-30', {}, '2026-11-30T12:00:00', None),
+            ('BANK_SLIP', '2026-12-01', {'creditTime': '22:15'}, '2026-12-02T01:15:00', '2026-11-29T03:00:00'),
         ):
             with self.subTest(payment=payment):
                 self.now = datetime(2026, 11, 28, 11, 52, tzinfo=timezone.utc).timestamp()
-                preview = self.service.preview('user-a', {**self.data, 'paymentMethod': payment, 'creditDate': credit_day})
+                preview = self.service.preview('user-a', {**self.data, 'paymentMethod': payment, 'creditDate': credit_day, **hour})
+                self.assertEqual(hour.get('creditTime', '09:00'), preview['creditTime'])
                 self.now = datetime(2026, 11, 28, 11, 53, tzinfo=timezone.utc).timestamp()
-                self.service.confirm('user-a', preview['id'])
+                receipt = self.service.confirm('user-a', preview['id'])
+                self.assertEqual(preview['creditTime'], receipt['creditTime'])
                 payload = [data for path, data, _ in self.gateway.calls if path == 'order/create'][-1]
-                self.assertEqual(f'{credit_day}T12:23:00', payload['creditDate'])
+                self.assertEqual(utc, payload['creditDate'])
+                self.assertNotIn('creditTime', payload)
                 self.assertEqual(expected_due, payload.get('dueDate'))
 
-    def test_credit_preserves_selected_brasilia_date_when_offset_crosses_midnight(self):
+    def test_legacy_saved_preview_without_time_keeps_its_confirmation_rule(self):
         self.now = datetime(2026, 11, 27, 23, 45, tzinfo=SP).timestamp()
-        preview = self.service.preview('user-a', {**self.data, 'creditDate': '2026-11-30'})
-        self.service.confirm('user-a', preview['id'])
-        payload = next(data for path, data, _ in self.gateway.calls if path == 'order/create')
+        payload = provider_dates({**self.data, 'creditDate': '2026-11-30'}, self.now)
         self.assertEqual('2026-11-30T03:15:00', payload['creditDate'])
+
+    def test_edited_time_gets_a_new_preview_but_does_not_bypass_duplicate_protection(self):
+        original = self.service.preview('user-a', {**self.data, 'creditTime': '09:00'})
+        edited = self.service.preview('user-a', {**self.data, 'creditTime': '08:10'})
+        self.assertNotEqual(original['id'], edited['id'])
+        self.assertEqual(edited, self.service.preview('user-a', {**self.data, 'creditTime': '08:10'}))
+        self.service.confirm('user-a', original['id'])
+        duplicate = self.service.preview('user-a', {**self.data, 'creditTime': '08:10'})
+        self.assertEqual(original['id'], duplicate['id'])
+        self.assertEqual('09:00', duplicate['receipt']['creditTime'])
+        with self.assertRaisesRegex(SwileError, 'envio idêntico'):
+            self.service.confirm('user-a', edited['id'])
+        self.assertEqual(1, sum(path == 'order/create' for path, _, _ in self.gateway.calls))
+
+    def test_pix_rejects_invalid_or_stale_time_before_sending(self):
+        self.now = datetime(2026, 11, 18, 11, 55, tzinfo=timezone.utc).timestamp()
+        data = {**self.data, 'creditDate': '2026-11-19'}
+        for time in ('', '9:00', '24:00', '09:99', 900, None):
+            with self.subTest(time=time), self.assertRaisesRegex(SwileError, 'horário de crédito'):
+                self.service.preview('user-a', {**data, 'creditTime': time})
+        with self.assertRaisesRegex(SwileError, '24 horas'):
+            self.service.preview('user-a', {**data, 'creditTime': '08:50'})
+        preview = self.service.preview('user-a', data)
+        self.assertEqual('09:00', preview['creditTime'])
+        self.now += 6 * 60
+        with self.assertRaisesRegex(SwileError, '24 horas'):
+            self.service.confirm('user-a', preview['id'])
+        self.assertFalse(any(path == 'order/create' for path, _, _ in self.gateway.calls))
 
     def test_directory_paginates_and_returns_only_eligible_public_fields(self):
         records = self.service.directory(public=True)

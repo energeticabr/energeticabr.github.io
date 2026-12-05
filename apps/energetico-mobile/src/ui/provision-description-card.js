@@ -12,6 +12,7 @@ const ICONS=Object.freeze({
  filter:['M2 3h20l-8 9v8l-4 2V12L2 3Z'],
  status:['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z','m7 12 3 3 7-7'],
  refresh:['M20 9a8 8 0 0 0-14-4L3 8','M3 3v5h5','M4 15a8 8 0 0 0 14 4l3-3','M21 21v-5h-5'],
+ trash:['M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6m4-6v6'],
 });
 
 export function provisionDescriptionIcon(doc,name){

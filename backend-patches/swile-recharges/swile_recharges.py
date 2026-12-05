@@ -2,7 +2,7 @@
 
 import base64
 from contextlib import closing, contextmanager
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time as wall_time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import hashlib
 import argparse
@@ -219,20 +219,43 @@ def request_dates(body, now):
     due = credit - timedelta(days=2 if payment == 'BANK_SLIP' else 1)
     if due < today:
         raise SwileError('Escolha uma data de crédito cujo vencimento não tenha passado.')
-    return {'creditDate': credit.isoformat(), 'paymentMethod': payment, 'dueDate': due.isoformat()}
+    result = {'creditDate': credit.isoformat(), 'paymentMethod': payment, 'dueDate': due.isoformat()}
+    if 'creditTime' in body:
+        hour = body['creditTime']
+        if not isinstance(hour, str) or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]', hour):
+            raise SwileError('Informe um horário de crédito válido no formato HH:MM.')
+        result['creditTime'] = hour
+    return result
+
+
+def suggested_credit_time(payment, now):
+    day = date_field(payment['creditDate'])
+    minimum = datetime.fromtimestamp(now, timezone.utc) + timedelta(hours=24)
+    if payment['paymentMethod'] != 'PIX' or datetime.combine(day, wall_time(9), SP) >= minimum:
+        return '09:00'
+    # Allow time to review the order, within the chosen date.
+    buffered = (minimum + timedelta(minutes=30)).astimezone(SP)
+    latest = datetime.combine(day, wall_time(23, 59), SP)
+    return min(buffered, latest).strftime('%H:%M')
 
 
 def provider_payment(payment):
-    return {key: value for key, value in payment.items() if key != 'dueDate' or payment['paymentMethod'] == 'BANK_SLIP'}
+    return {key: value for key, value in payment.items()
+            if key != 'creditTime' and (key != 'dueDate' or payment['paymentMethod'] == 'BANK_SLIP')}
 
 
 def provider_dates(payment, now):
     result = provider_payment(payment)
     current = datetime.fromtimestamp(now, SP)
-    credit_time = (current + timedelta(minutes=30)).timetz()
-    credit = datetime.combine(date_field(payment['creditDate']), credit_time)
-    if payment['paymentMethod'] == 'PIX' and credit < current + timedelta(hours=24):
-        raise SwileError('Escolha uma data de crédito que permita pelo menos 24 horas para o Pix.')
+    if 'creditTime' in payment:
+        credit_time = wall_time.fromisoformat(payment['creditTime'])
+        credit = datetime.combine(date_field(payment['creditDate']), credit_time, SP)
+    else:
+        # Previews already saved before the time field was added.
+        credit_time = (current + timedelta(minutes=30)).timetz()
+        credit = datetime.combine(date_field(payment['creditDate']), credit_time)
+    if payment['paymentMethod'] == 'PIX' and credit.timestamp() < now + 24 * 3600:
+        raise SwileError('Escolha uma data e um horário de crédito que permitam pelo menos 24 horas para o Pix.')
     result['creditDate'] = credit.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S')
     if 'dueDate' in result:
         result['dueDate'] += 'T03:00:00'
@@ -240,6 +263,7 @@ def provider_dates(payment, now):
 
 
 def order_fingerprints(amounts, payment):
+    # Changing the hour must not bypass the same-day duplicate check.
     current = provider_payment(payment)
     previous = dict(current)
     if previous['paymentMethod'] == 'BANK_SLIP':
@@ -330,6 +354,7 @@ class Service:
         return {'reference': row['id'], 'orderCode': row['code'], 'status': row['status'] or 'UNCONFIRMED',
                 'dueDate': display.get('dueDate'), 'paymentMethod': display.get('paymentMethod'),
                 'provisionAvailable': bool(row['code'] and json.loads(row['payload']).get('provisionPeople')),
+                **({'creditTime': display['creditTime']} if 'creditTime' in display else {}),
                 **{key: display[key] for key in ('creditDate', 'creditCents', 'paymentCents', 'totalEmployees')}}
 
     def preview_result(self, row):
@@ -339,7 +364,11 @@ class Service:
         return result
 
     def preview(self, owner, body):
-        payment = request_dates(body, self.clock())
+        now = self.clock()
+        payment = request_dates(body, now)
+        if 'creditTime' not in payment:
+            payment['creditTime'] = suggested_credit_time(payment, now)
+        provider_dates(payment, now)
         items = body.get('items')
         if not isinstance(items, list) or not 1 <= len(items) <= 1000:
             raise SwileError('Informe os valores de pelo menos um colaborador.')
@@ -357,10 +386,11 @@ class Service:
                     AND ((fingerprint IN (?, ?) AND {BLOCKING_ORDER})
                          OR (fingerprint=? AND state='ready' AND created>?
                          AND json_extract(payload, '$.payerDocument') IS NOT NULL
-                         AND json_extract(payload, '$.source')=?))
-                    ORDER BY created DESC LIMIT 1"""
+                         AND json_extract(payload, '$.source')=?
+                         AND json_extract(payload, '$.creditTime')=?))
+                    ORDER BY (state='ready'), created DESC LIMIT 1"""
         cutoff = self.clock() - PREVIEW_TTL
-        query_args = (owner, fingerprint, old_fingerprint, fingerprint, cutoff, source)
+        query_args = (owner, fingerprint, old_fingerprint, fingerprint, cutoff, source, payment['creditTime'])
         with self.db() as db:
             if (existing := db.execute(query, query_args).fetchone()):
                 return self.preview_result(existing)

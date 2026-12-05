@@ -7,10 +7,22 @@ export { parseSwileAmount };
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const reais = cents => money.format(cents / 100);
+const wholeMoney = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const rechargeReais = cents => cents % 100 ? reais(cents) : wholeMoney.format(cents / 100);
+const amountText = cents => cents % 100 ? (cents / 100).toFixed(2).replace('.', ',') : String(cents / 100);
 const dateLabel = value => String(value || '').split('-').reverse().join('/');
+const scheduleLabel = ({ creditDate, creditTime }) => `${dateLabel(creditDate)}${creditTime ? ` às ${creditTime}` : ''}`;
+const DEFAULT_CREDIT_TIME = '09:00';
 const saoPauloDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
 });
+const saoPauloTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+const dayInSaoPaulo = instant => {
+  const parts = saoPauloDate.formatToParts(instant);
+  return ['year', 'month', 'day'].map(type => parts.find(part => part.type === type).value).join('-');
+};
 const calendarDate = value => new Date(`${value}T00:00:00Z`);
 const dateKey = value => value.toISOString().slice(0, 10);
 const calendarMonth = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -35,11 +47,21 @@ function earliestCreditDate(instant, payment) {
 }
 
 function nextFriday(instant, earliest) {
-  const parts = saoPauloDate.formatToParts(instant);
-  const today = ['year', 'month', 'day'].map(type => parts.find(part => part.type === type).value).join('-');
+  const today = dayInSaoPaulo(instant);
   const daysUntilFriday = (5 - calendarDate(today).getUTCDay() + 7) % 7 || 7;
   const friday = shiftDays(today, daysUntilFriday);
   return friday < earliest ? shiftDays(friday, 7) : friday;
+}
+
+function suggestedCreditTime(instant, date, payment) {
+  if (payment !== 'PIX') return DEFAULT_CREDIT_TIME;
+  const minimum = new Date(Math.ceil((instant.getTime() + 86_400_000) / 60_000) * 60_000);
+  const day = dayInSaoPaulo(minimum);
+  if (date > day || (date === day && saoPauloTime.format(minimum) <= DEFAULT_CREDIT_TIME)) {
+    return DEFAULT_CREDIT_TIME;
+  }
+  const buffered = new Date(instant.getTime() + 86_400_000 + 30 * 60_000);
+  return dayInSaoPaulo(buffered) > date ? '23:59' : saoPauloTime.format(buffered);
 }
 const DEFAULT_INVOICE_TEXT = 'CNO :90.025.44060/72 RUA ANTÔNIO TORRES DOS SANTOS NÚMERO 134';
 const documentLabels = new Map([['boleto', 'Boleto'], ['invoice', 'Nota fiscal']]);
@@ -183,17 +205,31 @@ export function openSwileView({ document: doc, request, gallery = false, preview
   quantity.autocomplete = 'off';
   quantity.value = '5';
   quantity.setAttribute('aria-label', 'Quantidade');
-  factors.append(field('Valor Un:', unit), field('Qtd:', quantity));
+  const clearAmounts = button('', () => {
+    unit.value = '';
+    quantity.value = '';
+    amountOverrides.clear();
+    calculatedAmount();
+    showPeople();
+  });
+  clearAmounts.className = 'swile-clear-amounts';
+  clearAmounts.title = 'Limpar valores da recarga';
+  clearAmounts.setAttribute('aria-label', clearAmounts.title);
+  clearAmounts.append(provisionDescriptionIcon(doc, 'trash'));
+  factors.append(field('Valor Un:', unit), field('Qtd:', quantity), clearAmounts);
   const isZeroAmount = value => /^0+(?:[.,]0{1,2})?$/.test(value.trim());
   function calculatedAmount() {
-    const cents = isZeroAmount(unit.value) ? 0 : parseSwileAmount(unit.value);
-    const count = /^\d+$/.test(quantity.value.trim()) ? Number(quantity.value.trim()) : NaN;
-    const validUnit = cents !== null;
+    const unitValue = unit.value.trim();
+    const countValue = quantity.value.trim();
+    const cents = !unitValue || isZeroAmount(unitValue) ? 0 : parseSwileAmount(unitValue);
+    const count = /^\d*$/.test(countValue) ? Number(countValue) : NaN;
     const validQuantity = Number.isSafeInteger(count) && count >= 0;
-    const product = validUnit && validQuantity ? cents * count : NaN;
-    unit.setAttribute('aria-invalid', String(!validUnit));
-    quantity.setAttribute('aria-invalid', String(!validQuantity || (validUnit && !Number.isSafeInteger(product))));
-    return Number.isSafeInteger(product) ? product : null;
+    const product = cents * count;
+    const validProduct = validQuantity && Number.isSafeInteger(product);
+    unit.setAttribute('aria-invalid', String(cents === null));
+    quantity.setAttribute('aria-invalid', String(!validProduct));
+    if (cents === null || !validProduct) return null;
+    return unitValue && countValue ? product : undefined;
   }
   for (const input of [unit, quantity]) input.addEventListener('input', () => {
     const scroll = rows.scrollTop;
@@ -209,6 +245,13 @@ export function openSwileView({ document: doc, request, gallery = false, preview
   credit.setAttribute('aria-controls', 'swile-credit-calendar');
   const creditField = make('div', '', 'swile-credit-field');
   creditField.append(make('span', 'Data de crédito'), credit);
+  const creditTime = make('input');
+  creditTime.type = 'time';
+  creditTime.required = true;
+  creditTime.value = DEFAULT_CREDIT_TIME;
+  let automaticTime = true;
+  creditTime.addEventListener('input', () => { automaticTime = false; });
+  const timeField = field('Horário (Brasília)', creditTime);
   const due = make('output');
   const payment = make('select');
   for (const [value, label] of [['', 'Selecione'], ['PIX', 'Pix'], ['BANK_SLIP', 'Boleto']]) {
@@ -257,6 +300,7 @@ export function openSwileView({ document: doc, request, gallery = false, preview
     }
     credit.textContent = dateLabel(creditDate);
     credit.setAttribute('aria-label', `Data de crédito: ${dateLabel(creditDate)}`);
+    if (automaticTime) creditTime.value = suggestedCreditTime(instant, creditDate, payment.value);
     const boleto = payment.value === 'BANK_SLIP';
     dueField.hidden = !boleto;
     pixDeadline.hidden = payment.value !== 'PIX';
@@ -390,11 +434,11 @@ export function openSwileView({ document: doc, request, gallery = false, preview
   }
 
   function amountFor(row) {
-    if (mealItems) return (row.amountCents / 100).toFixed(2).replace('.', ',');
+    if (mealItems) return amountText(row.amountCents);
     if (amountOverrides.has(row.id)) return amountOverrides.get(row.id);
     if (/^(bernardo|rafael)(\s|$)/i.test(row.name.trim())) return '';
     const cents = calculatedAmount();
-    return cents === null ? '' : (cents / 100).toFixed(2).replace('.', ',');
+    return cents == null ? '' : amountText(cents);
   }
 
   function orderItems() {
@@ -407,7 +451,7 @@ export function openSwileView({ document: doc, request, gallery = false, preview
 
   function updateTotal() {
     const values = orderItems().map(item => item.amountCents).filter(value => value !== null);
-    total.textContent = `${values.length} ${values.length === 1 ? 'colaborador' : 'colaboradores'} · ${reais(values.reduce((sum, value) => sum + value, 0))}`;
+    total.textContent = `${values.length} ${values.length === 1 ? 'colaborador' : 'colaboradores'} · ${rechargeReais(values.reduce((sum, value) => sum + value, 0))}`;
   }
 
   function showPeople() {
@@ -428,7 +472,6 @@ export function openSwileView({ document: doc, request, gallery = false, preview
       input.type = 'text';
       input.inputMode = 'decimal';
       input.autocomplete = 'off';
-      input.placeholder = '0,00';
       input.setAttribute('aria-label', `Valor em reais para ${row.name}`);
       input.value = amountFor(row);
       input.readOnly = Boolean(mealItems);
@@ -444,7 +487,7 @@ export function openSwileView({ document: doc, request, gallery = false, preview
   }
 
   const dates = make('div', '', 'swile-dates');
-  dates.append(creditField, field('Forma de pagamento', payment), calendar, dueField, pixDeadline);
+  dates.append(creditField, timeField, field('Forma de pagamento', payment), calendar, dueField, pixDeadline);
   const footer = make('div', '', 'swile-actions swile-footer');
   const review = button('Conferir pedido', prepare, true);
   footer.append(total, review);
@@ -490,7 +533,8 @@ export function openSwileView({ document: doc, request, gallery = false, preview
       if (!payment.value) throw new Error('Informe a forma de pagamento.');
       hideCalendar();
       updateDates();
-      const result = await request('preview', { items, creditDate, paymentMethod: payment.value,
+      if (!creditTime.value) throw new Error('Informe o horário de crédito.');
+      const result = await request('preview', { items, creditDate, creditTime: creditTime.value, paymentMethod: payment.value,
         ...(payment.value === 'BANK_SLIP' ? { dueDate: paymentDeadline(creditDate, payment.value) } : {}),
         ...(mealItems ? { source: 'meal' } : {}) }, { signal });
       if (signal.aborted) return;
@@ -501,7 +545,10 @@ export function openSwileView({ document: doc, request, gallery = false, preview
         }
       }
       if (result.receipt) showReceipt(result.receipt);
-      else showPreview(result);
+      else {
+        if (result.creditTime !== creditTime.value) throw new Error('O resumo da Swile não confirmou o horário escolhido. Gere um novo resumo.');
+        showPreview(result);
+      }
     });
   }
 
@@ -509,7 +556,7 @@ export function openSwileView({ document: doc, request, gallery = false, preview
     refresh.hidden = true;
     const details = make('div', '', 'swile-summary');
     details.append(make('h3', 'Conferir pedido'),
-      make('p', `${preview.totalEmployees} ${preview.totalEmployees === 1 ? 'colaborador' : 'colaboradores'} · crédito em ${dateLabel(preview.creditDate)}`),
+      make('p', `${preview.totalEmployees} ${preview.totalEmployees === 1 ? 'colaborador' : 'colaboradores'} · crédito em ${scheduleLabel(preview)}`),
       make('p', preview.paymentMethod === 'PIX'
         ? `Pix com prazo previsto em ${dateLabel(preview.dueDate || paymentDeadline(preview.creditDate, 'PIX'))}`
         : `Boleto com vencimento em ${dateLabel(preview.dueDate)}`));
@@ -517,11 +564,11 @@ export function openSwileView({ document: doc, request, gallery = false, preview
     const list = make('ul', '', 'swile-preview-list');
     for (const item of preview.items) {
       const row = make('li');
-      row.append(make('span', item.name), make('strong', reais(item.amountCents)));
+      row.append(make('span', item.name), make('strong', rechargeReais(item.amountCents)));
       list.append(row);
     }
-    details.append(list, make('p', `Total em créditos · ${reais(preview.creditCents)}`),
-      make('strong', `Total a pagar · ${reais(preview.paymentCents)}`), invoiceField);
+    details.append(list, make('p', `Total em créditos · ${rechargeReais(preview.creditCents)}`),
+      make('strong', `Total a pagar · ${rechargeReais(preview.paymentCents)}`), invoiceField);
     const actions = make('div', '', 'swile-actions');
     const edit = button(mealItems ? 'Editar data e pagamento' : 'Editar valores', showForm);
     const send = button('Enviar pedido à Swile', () => run(async () => {
@@ -548,7 +595,7 @@ export function openSwileView({ document: doc, request, gallery = false, preview
   function receiptDetails(order) {
     const block = make('section', '', 'swile-summary');
     block.append(make('strong', statuses[order.status] || order.status),
-      make('p', `${order.orderCode || order.reference} · ${dateLabel(order.creditDate)} · ${reais(order.creditCents)} em créditos`));
+      make('p', `${order.orderCode || order.reference} · ${scheduleLabel(order)} · ${rechargeReais(order.creditCents)} em créditos`));
     if (order.status === 'UNCONFIRMED') {
       block.append(make('p', 'Confira o pedido na Dash RH antes de reenviar. Use a referência acima para localizar o envio.'));
     }
@@ -593,6 +640,7 @@ export function openSwileView({ document: doc, request, gallery = false, preview
     refresh.hidden = true;
     amountOverrides.clear();
     automaticCredit = true;
+    automaticTime = true;
     invoiceText.value = mealItems ? '' : DEFAULT_INVOICE_TEXT;
     const actions = make('div', '', 'swile-actions');
     actions.append(mealItems ? button('Voltar ao lançamento', close) : button('Voltar para recargas', showForm),
