@@ -44,7 +44,7 @@ function validColumn(column) {
   return Boolean(column?.text && !column.readOnly && !column.required);
 }
 
-export function createContractorOrderMeasurements({ repository, graph, resolve, allItems }) {
+export function createContractorOrderMeasurements({ repository, graph, resolve, allItems, readLegacyLinks }) {
   async function launchSource(signal) {
     const list = await resolve('launches',signal);
     const columns = await repository.getColumns(SITE,list,{signal});
@@ -188,7 +188,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     return list;
   }
 
-  async function updateMeasurement(contractId, orderId, {description,previousDescription,launchId,signal}) {
+  async function updateMeasurement(contractId, orderId, {description,previousDescription,launchId,legacyLinks,signal}) {
     const {list,order,contract,launches,association} = await readMeasurement(contractId,orderId,signal);
     const context = {supplier:contract.fields.FORNECEDOR, branch:contract.fields.FILIAL};
     const matchingLaunch = launchId && launches.some(row => row.id===launchId && sameContext(row,context));
@@ -201,7 +201,14 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         throw new Error('O fornecedor e a filial do pedido devem corresponder ao contrato.');
       }
     }
-    if (description === undefined && clean(order.fields[CONTRACT]) === contractId) return;
+    if (description === undefined) {
+      if (clean(order.fields[CONTRACT]) === contractId) return;
+      const links = legacyLinks ?? (launches.length && readLegacyLinks ? await readLegacyLinks(signal) : new Map());
+      const conflicts = launches.filter(row=>[...(links.get(row.id) ?? [])].some(id=>id!==contractId));
+      if (conflicts.length) {
+        throw new Error(`O pedido tem vínculo legado com outro contrato nos lançamentos ${conflicts.map(row=>row.id).join(', ')}.`);
+      }
+    }
     if (previousDescription !== undefined && clean(order.fields[DESCRIPTION]) !== clean(previousDescription)) {
       throw new Error('O detalhamento foi alterado em outra sessão. Atualize o relatório antes de editar.');
     }
@@ -224,6 +231,6 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     await updateMeasurement(contractId,orderId,{description,previousDescription,signal});
   }
 
-  const linkOrder = (contractId,orderId,{signal,launchId} = {}) => updateMeasurement(contractId,orderId,{signal,launchId});
+  const linkOrder = (contractId,orderId,{signal,launchId,legacyLinks} = {}) => updateMeasurement(contractId,orderId,{signal,launchId,legacyLinks});
   return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,validateLinkedOrder};
 }

@@ -5,7 +5,7 @@ import { createSharePointAttachmentTransport } from "../../../../portal/data/att
 import { createContractorMeasurementPdfs } from "./contractor-measurement-pdfs.js";
 import { normalizeContractorRow, normalizeLaunchRow, normalizeMeasurementRow } from "./contractor-report-model.js";
 import { createContractorOrderMeasurements } from "./contractor-order-measurements.js";
-import { createContractorPaymentLinks } from "./contractor-payment-links.js";
+import { createContractorPaymentLinks, readContractorLegacyLinks } from "./contractor-payment-links.js";
 
 const SITE = "personal";
 const MAX_PAGES = 100;
@@ -92,10 +92,11 @@ export function createContractorReportData({
       ...options, permission:attachmentPermission === 'write' ? 'write' : options.permission,
     })},
   });
-  const orderMeasurements = createContractorOrderMeasurements({ repository, graph, resolve, allItems });
+  const readLegacyLinks = signal => readContractorLegacyLinks({resolve,allItems,queryFor},signal);
+  const orderMeasurements = createContractorOrderMeasurements({ repository, graph, resolve, allItems, readLegacyLinks });
   const measurementPdfs = createContractorMeasurementPdfs({ repository, validateLinkedOrder:orderMeasurements.validateLinkedOrder });
   const paymentLinks = createContractorPaymentLinks({
-    repository, graph, resolve, allItems, queryFor, fieldValue, columnNamed, isBadFilter, linkOrder:orderMeasurements.linkOrder,
+    repository, graph, resolve, allItems, queryFor, fieldValue, columnNamed, isBadFilter, linkOrder:orderMeasurements.linkOrder, readLegacyLinks,
   });
 
   async function resolve(kind, signal, required = true) {
