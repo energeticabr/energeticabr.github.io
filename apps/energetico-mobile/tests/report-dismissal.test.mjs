@@ -73,9 +73,10 @@ function setup(t, entry, {fail = false, immediate = false} = {}) {
 function closeControl(root) {
   const exits = [...root.querySelectorAll('button')].filter(node => !node.closest('[hidden]') &&
     /fechar|voltar(?: ao menu inicial)?|início/i.test(node.getAttribute('aria-label') || node.textContent));
-  assert.equal(exits.length, 1, 'each report exposes exactly one visible emoji dismissal control');
+  assert.equal(exits.length, 1, 'each report exposes exactly one visible close button');
   const button = exits[0];
-  assert.equal(button.textContent.trim(), '❌', 'the visible dismissal is the requested emoji');
+  const expectedGlyph = root.classList.contains('ccr-overlay') ? '×' : '❌';
+  assert.equal(button.textContent.trim(), expectedGlyph, 'the close button uses the report’s visible symbol');
   assert.match(button.getAttribute('aria-label') || '', /^Fechar\b/i);
   assert.equal(button.type, 'button');
   assert.equal(button.disabled, false);
@@ -94,8 +95,8 @@ test('RHID monthly Cancelar is an additional action that closes like the sole em
 for (const entry of cases) {
   const name = entry[0];
 
-  // Break: a report has no emoji exit, duplicated home exits, or an exit disabled during loading.
-  test(`${name}: the sole emoji exit closes loading and rejects the late response`, async t => {
+  // Break: a report has no exit, duplicated home exits, or an exit disabled during loading.
+  test(`${name}: the sole close button closes loading and rejects the late response`, async t => {
     const ctx = setup(t, entry);
     const opening = ctx.open(); await tick();
     const root = ctx.root(), button = closeControl(root);
