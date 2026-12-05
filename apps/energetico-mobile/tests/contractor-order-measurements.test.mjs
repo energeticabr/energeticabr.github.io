@@ -14,11 +14,14 @@ const schema = {
   orders:[text('CONTRATOGLOBALMEDICAO'),text('DETALHAMENTOMEDICAO')],
   launches:[text('CONTRATO'),text('AGRUPAR'), ...['field_8','field_9','field_10'].map(name=>({name,number:{}}))],
 };
-function makeSource({orders, launches}) {
+function makeSource({orders, launches, rejectProjection = false}) {
   const calls = [];
   const service = createContractorOrderMeasurements({
     resolve:async kind => kind,
-    allItems:async list => list === 'orders' ? orders : launches,
+    allItems:async (list,query) => {
+      if (rejectProjection && new URLSearchParams(query).has('$select')) throw Object.assign(new Error('Graph rejected projection'),{status:400});
+      return list === 'orders' ? orders : launches;
+    },
     repository:{
       async getColumns(_site,list) { return schema[list]; },
       async getItem(_site,list,id) { return (list === 'orders' ? orders : contracts.map(contract=>({
@@ -62,7 +65,7 @@ test('lançamentos sem pedido, pedido ausente ou em conflito não viram mediçõ
 });
 
 test('grava um detalhamento obrigatório no pedido correto com controle de versão', async () => {
-  const {service,calls}=makeSource({orders:[order('625'),order('627')],launches:[launch('3959','237','625')]});
+  const {service,calls}=makeSource({orders:[order('625'),order('627')],launches:[launch('3959','237','625')],rejectProjection:true});
   await assert.rejects(service.saveOrderMeasurement('237','625','   '), /Informe o detalhamento/);
   await assert.rejects(service.saveOrderMeasurement('238','625','Ferragem'), /não pertence/);
   await service.saveOrderMeasurement('237','625','  Ferragem\nArrimo  ');

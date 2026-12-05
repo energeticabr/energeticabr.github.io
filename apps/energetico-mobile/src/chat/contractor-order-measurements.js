@@ -39,6 +39,16 @@ function validColumn(column) {
 }
 
 export function createContractorOrderMeasurements({ repository, graph, resolve, allItems }) {
+  async function readItems(list, fields, signal, filter) {
+    try {
+      return await allItems(list,queryFor(fields,filter),signal);
+    } catch (error) {
+      if (signal?.aborted || Number(error?.status ?? error?.statusCode) !== 400) throw error;
+      // Some list schemas reject a field projection or a filter against a non-indexed column.
+      return allItems(list,new URLSearchParams({$expand:'fields',$top:'100'}).toString(),signal);
+    }
+  }
+
   async function readLaunches(signal, orderId) {
     const list = await resolve('launches', signal);
     const columns = await repository.getColumns(SITE, list, {signal});
@@ -50,13 +60,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         .map(column => column.name),
     ])];
     const filter = orderId && `fields/${group.name} eq ${group.number ? orderId : `'${orderId}'`}`;
-    let items;
-    try {
-      items = await allItems(list,queryFor(fields,filter),signal);
-    } catch (error) {
-      if (!filter || signal?.aborted || Number(error?.status ?? error?.statusCode) !== 400) throw error;
-      items = await allItems(list,queryFor(fields),signal);
-    }
+    const items = await readItems(list,fields,signal,filter);
     return items.map(item => ({
       ...(orderId ? {id:String(item.id)} : normalizeLaunchRow(item,columns)),
       contract: numericId(item.fields[contract.name]),
@@ -71,7 +75,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     for (const name of [CONTRACT,DESCRIPTION]) {
       if (columns.some(column=>column.name===name)) fields.push(name);
     }
-    return allItems(list,queryFor(fields),signal);
+    return readItems(list,fields,signal);
   }
 
   async function loadOrderMeasurements(contracts, {signal} = {}) {
