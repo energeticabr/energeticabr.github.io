@@ -14,7 +14,15 @@ from functools import partial
 from urllib.parse import urlsplit
 
 
-def install_transport(api, pins):
+LIVE_RELAY_CONNECT_SECONDS = 5
+LIVE_FIRST_VIDEO_SECONDS = 22
+
+
+class LiveStartupError(OSError):
+    """A live connection could not be started and can be attempted once more."""
+
+
+def install_transport(api, pins, *, live=False):
     """Use normal PKI for discovery and require exact pins for legacy relays."""
     auth_host = "rs.xmeye.net"
     status_host = "pub-status.secu100.net"
@@ -120,42 +128,77 @@ def install_transport(api, pins):
 
     def public_relay_only(address, timeout):
         host, port = address
+        endpoint = (host, int(port))
+        selected = endpoint in selected_relays
         if os.environ.get("ENERGETICO_CAMERA_DIAGNOSTIC") == "1":
-            print("TCP relay", port, "selected", (host, int(port)) in selected_relays,
+            print("TCP relay", port, "selected", selected,
                   "loopback", host in {"127.0.0.1", "::1"}, file=sys.stderr, flush=True)
-        if (host, int(port)) not in selected_relays | local_relays:
+        if not selected and endpoint not in local_relays:
             raise OSError("Unexpected camera relay address")
-        return connect_tcp(address, timeout)
+        if not live or not selected:
+            return connect_tcp(address, timeout)
+        try:
+            return connect_tcp(address, min(timeout, LIVE_RELAY_CONNECT_SECONDS))
+        except (TimeoutError, ConnectionError) as error:
+            raise LiveStartupError("Could not connect to the camera relay") from error
     api._create_tcp_connection = public_relay_only
 
 
-def run_live_source(attempt, stop, *, can_reconnect, capture_error):
+def run_live_source(attempt, stop, *, can_reconnect, capture_error, startup_failed=None):
     try:
         result = attempt()
+    except LiveStartupError:
+        if startup_failed is None or stop.is_set():
+            raise
+        result = None
+        reconnect = True
     except capture_error:
         if not can_reconnect() or stop.is_set():
             raise
         result = None
-    if can_reconnect() and not stop.wait(2):
+        reconnect = True
+    else:
+        reconnect = can_reconnect() or (startup_failed is not None and startup_failed(result))
+    if reconnect and not stop.wait(2):
         return attempt()
     return result
 
 
-def run_guarded_live_attempt(run, forward):
+def run_guarded_live_attempt(run, forward, *, first_video_timeout=None):
     stopped = threading.Event()
     lock = threading.Lock()
+    received_video = False
+
+    def expire_startup():
+        with lock:
+            if not received_video:
+                stopped.set()
+
+    timer = None
+    if first_video_timeout is not None:
+        timer = threading.Timer(first_video_timeout, expire_startup)
+        timer.daemon = True
+        timer.start()
 
     def receive(data, key):
+        nonlocal received_video
         with lock:
             if stopped.is_set():
                 return False
-            return forward(data, key)
+            forwarded = forward(data, key)
+            if forwarded and not received_video:
+                received_video = True
+                if timer is not None:
+                    timer.cancel()
+            return forwarded
 
     try:
         return run(receive, stopped)
     finally:
         with lock:
             stopped.set()
+            if timer is not None:
+                timer.cancel()
 
 
 def discover_device_status(cloud_id, status_client):
@@ -208,8 +251,8 @@ def main():
     # An unbuffered pipe avoids holding the stdin buffer lock during shutdown.
     control_input = open(sys.stdin.fileno(), "rb", buffering=0, closefd=False)
     settings = json.loads(control_input.readline(16384))
-    install_transport(legacy_api, settings["tlsPins"])
     operation = settings.get("operation", "live")
+    install_transport(legacy_api, settings["tlsPins"], live=operation == "live")
     if operation == "status":
         from xmplayer.core.cloud_id import CloudIdClient
         status = discover_device_status(settings["cloudId"], CloudIdClient())
@@ -318,13 +361,31 @@ def main():
                                                        status_callback=status, stop_event=stopped, attempts=1,
                                                        ptz_queue=ptz)
 
+            first_attempt_timeout = LIVE_FIRST_VIDEO_SECONDS if operation == "live" else None
+
             def attempt_live():
+                nonlocal first_attempt_timeout
+                timeout, first_attempt_timeout = first_attempt_timeout, None
                 assembler = LiveXStreamHevcAssembler(track_timestamps=True)
-                return run_guarded_live_attempt(play, lambda data, key: forward_video(assembler, data, key))
+                try:
+                    return run_guarded_live_attempt(
+                        play, lambda data, key: forward_video(assembler, data, key),
+                        first_video_timeout=timeout,
+                    )
+                except service.MonitorCancelled as error:
+                    raise LiveStartupError("The camera did not send its first video packet") from error
+
+            def startup_failed(result):
+                if result is None:
+                    return False
+                stage = service._detect_failure_stage(result.result).get("stage")
+                # The SDK can report a successful connection with no usable video.
+                return stage in {None, "first_6611", "second_6611"}
 
             result = run_live_source(attempt_live, stop,
                                      can_reconnect=lambda: sent_video,
-                                     capture_error=service.MonitorCaptureError)
+                                     capture_error=service.MonitorCaptureError,
+                                     startup_failed=startup_failed if operation == "live" else None)
         if result is not None and os.environ.get("ENERGETICO_CAMERA_DIAGNOSTIC") == "1":
             print("Source stage:", service._detect_failure_stage(result.result).get("stage"),
                   file=sys.stderr, flush=True)
