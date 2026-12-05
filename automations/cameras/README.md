@@ -36,7 +36,7 @@ O adaptador iCSee aceita comandos curtos de movimento durante uma sessão ao viv
 
 O histórico é consultado por data e, opcionalmente, por hora no armazenamento da própria câmera; cada item recebe uma identificação temporária vinculada ao usuário e ao canal, e o caminho original não é enviado ao aplicativo. A busca de um dia inteiro mostra até 512 trechos; o filtro de hora permite consultar períodos adicionais.
 
-Se uma transmissão iCSee ao vivo que já enviou vídeo perder a conexão, o adaptador tenta reconectar uma vez. O adaptador mantém a saída aberta durante a reconexão para preservar a mesma lista de reprodução.
+Em transmissões iCSee ao vivo, cada conexão TCP com um relay selecionado tem até cinco segundos para conectar. O adaptador solicita o encerramento da primeira tentativa se a câmera passar 22 segundos sem enviar vídeo. Uma falha temporária de conexão ou de negociação do vídeo permite uma nova tentativa com a mesma qualidade, dentro do prazo do gateway. Se a transmissão já enviou vídeo e perder a conexão, o adaptador também tenta reconectar uma vez, mantendo a saída aberta para preservar a mesma lista de reprodução.
 
 ## Fonte Yoosee
 

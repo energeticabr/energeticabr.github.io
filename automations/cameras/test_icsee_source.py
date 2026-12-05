@@ -5,10 +5,11 @@ import unittest
 from io import BufferedReader, BytesIO
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from icsee_source import (
-    discover_device_status, read_motion_command, report_enrollment_channels, run_guarded_live_attempt, run_live_source,
+    LiveStartupError, discover_device_status, install_transport, read_motion_command,
+    report_enrollment_channels, run_guarded_live_attempt, run_live_source,
 )
 
 
@@ -17,6 +18,57 @@ class CaptureError(Exception):
 
 
 class CameraSourceTest(unittest.TestCase):
+    def test_live_tcp_timeout_is_shortened_only_for_a_selected_remote_relay(self):
+        remote = ("1.1.1.1", 6611)
+        dial = Mock(side_effect=TimeoutError)
+        api = SimpleNamespace(
+            _create_tcp_connection=dial,
+            parse_agent_protocol_response=lambda payload: payload,
+            LocalAgentTcpBindProxy=SimpleNamespace(start=Mock(), close=Mock()),
+            LocalAgentSdkBindProxy=SimpleNamespace(start=Mock(), close=Mock()),
+        )
+        install_transport(api, {}, live=True)
+        connect = api._create_tcp_connection
+        with self.assertRaisesRegex(OSError, "Unexpected camera relay address"):
+            connect(remote, 20)
+        api.parse_agent_protocol_response({
+            "error_num": 200, "agent_server_ip": remote[0], "agent_server_port": remote[1],
+        })
+        with self.assertRaises(LiveStartupError):
+            connect(remote, 20)
+        proxy = SimpleNamespace(local_host="127.0.0.1", local_port=8765)
+        api.LocalAgentTcpBindProxy.start(proxy)
+        with self.assertRaises(TimeoutError):
+            connect(("127.0.0.1", 8765), 20)
+        self.assertEqual([call.args for call in dial.call_args_list], [
+            (remote, 5), (("127.0.0.1", 8765), 20),
+        ])
+
+    def test_retries_live_startup_once_after_a_transient_relay_failure(self):
+        for first in ("failed relay negotiation", LiveStartupError()):
+            with self.subTest(first=first):
+                play = Mock(side_effect=[first, "receiving video"])
+                stop = Mock()
+                stop.is_set.return_value = False
+                stop.wait.return_value = False
+                result = run_live_source(
+                    play, stop, can_reconnect=lambda: False, capture_error=CaptureError,
+                    startup_failed=lambda result: result == "failed relay negotiation",
+                )
+                self.assertEqual(result, "receiving video")
+                self.assertEqual(play.call_count, 2)
+
+    def test_live_startup_recovery_does_not_retry_camera_login_errors(self):
+        play = Mock(side_effect=CaptureError())
+        stop = Mock()
+        stop.is_set.return_value = False
+        with self.assertRaises(CaptureError):
+            run_live_source(
+                play, stop, can_reconnect=lambda: False, capture_error=CaptureError,
+                startup_failed=lambda result: True,
+            )
+        play.assert_called_once_with()
+
     def test_channel_discovery_uses_only_successful_device_login(self):
         def summarize(frame, **kwargs):
             return frame.payload
@@ -77,7 +129,7 @@ def end_source(*args, **kwargs):
     time.sleep(0.1)
 core.service.run_monitor_live_stream = end_source
 
-icsee_source.install_transport = lambda *args: None
+icsee_source.install_transport = lambda *args, **kwargs: None
 icsee_source.main()
 """
         settings = {"cloudId": "fixture", "channel": 2, "tlsPins": {}, "username": "", "password": ""}
@@ -172,3 +224,28 @@ icsee_source.main()
 
         run_guarded_live_attempt(second, forward)
         self.assertEqual([call.args[0] for call in forward.call_args_list], [b"first", b"second"])
+
+    def test_live_attempt_stops_when_the_source_sends_no_video(self):
+        forward = Mock(return_value=False)
+
+        def play(receive, stopped):
+            self.assertFalse(receive(b"metadata", "key"))
+            self.assertTrue(stopped.wait(1))
+            self.assertFalse(receive(b"late", "key"))
+
+        run_guarded_live_attempt(play, forward, first_video_timeout=0.02)
+        forward.assert_called_once_with(b"metadata", "key")
+
+    def test_first_video_cancels_the_startup_deadline(self):
+        forward = Mock(return_value=True)
+
+        def play(receive, stopped):
+            self.assertTrue(receive(b"first", "key"))
+            timer.return_value.cancel.assert_called_once_with()
+            expire = timer.call_args.args[1]
+            expire()
+            self.assertFalse(stopped.is_set())
+            self.assertTrue(receive(b"next", "key"))
+
+        with patch("icsee_source.threading.Timer") as timer:
+            run_guarded_live_attempt(play, forward, first_video_timeout=22)
