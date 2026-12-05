@@ -33,6 +33,10 @@ ORIGINS = {
 }
 SP = timezone(timedelta(hours=-3))
 CLOSED_ORDER_STATUSES = frozenset({'DRAFT', 'APPROVED', 'CANCELED', 'CREATION_ERROR'})
+SUBMITTED_ORDER_STATUSES = frozenset({
+    'CREATED', 'FINANCIALLY_INTEGRATED', 'WAITING_PAYMENT', 'PAID', 'ON_QUEUE',
+    'PROCESSING', 'APPROVED', 'APPROVED_PARTIALLY', 'SENT_TO_ACCOUNTING', 'BILLED_FROM_ACCOUNTING',
+})
 MIXED_CREDIT_STATUSES = frozenset({'PROCESSING', 'APPROVED_PARTIALLY', 'PROCESSED_ERROR', 'PROCESSING_CANCEL'})
 DOCUMENT_FIELDS = {'boleto': ('slipLink', 'Boleto'), 'invoice': ('invoiceLink', 'Nota fiscal')}
 MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
@@ -460,7 +464,8 @@ class Service:
                 raise SwileError('Já existe um envio idêntico na empresa. Confira os pedidos na Dash RH.', 409)
             if invoice_text and not saved.get('payerDocument'):
                 raise SwileError('Gere um novo resumo para incluir a descrição na nota fiscal.')
-            db.execute("UPDATE orders SET state='sending' WHERE id=?", (identifier,))
+            saved['submittedAt'] = now
+            db.execute("UPDATE orders SET state='sending', payload=? WHERE id=?", (json.dumps(saved), identifier))
             db.execute('INSERT INTO gallery_order_refresh (reference, documents_due) VALUES (?, ?)',
                        (identifier, self.clock() + GALLERY_DOCUMENT_DELAY))
         # Preserve the claim before contacting Swile. The same externalId is
@@ -490,6 +495,24 @@ class Service:
                        (self.clock() + GALLERY_DOCUMENT_DELAY, identifier))
         self.signal_gallery_refresh()
         return self.receipt(dict(row, code=code, status=status))
+
+    def weekly_submission(self):
+        now = self.clock()
+        today = datetime.fromtimestamp(now, SP).date()
+        monday = today - timedelta(days=today.weekday())
+        start = datetime.combine(monday, datetime.min.time(), SP).timestamp()
+        with self.gallery_db() as db:
+            receipts = db.execute("""SELECT status FROM orders
+                WHERE state='created' AND code IS NOT NULL AND created>=?
+                AND COALESCE(json_extract(payload, '$.submittedAt'), created) BETWEEN ? AND ?""",
+                                  (start - PREVIEW_TTL, start, now))
+            if any(row['status'] in SUBMITTED_ORDER_STATUSES for row in receipts):
+                return {'visible': False}
+            snapshot = db.execute('SELECT history FROM gallery_snapshot WHERE id=1').fetchone()
+        orders = json.loads(snapshot['history']) if snapshot else []
+        submitted = any(monday.isoformat() <= (order.get('requestDate') or '') <= today.isoformat()
+                        and order.get('status') in SUBMITTED_ORDER_STATUSES for order in orders)
+        return {'visible': not submitted}
 
     def weekly_reminder(self):
         today = datetime.fromtimestamp(self.clock(), SP).date()
@@ -789,7 +812,9 @@ def handle_portal(identity, body):
             value = queue_provision(service, owner, body.get('reference'))
         elif action == 'swile_orders':
             gallery = body.get('gallery')
-            if body.get('weeklyReminder') is True:
+            if body.get('weeklySubmission') is True:
+                value = service.weekly_submission()
+            elif body.get('weeklyReminder') is True:
                 value = service.weekly_reminder()
             elif 'document' in body:
                 document = body['document']

@@ -278,7 +278,7 @@ class PortalTest(unittest.TestCase):
             (history_url, history([("900002", "Em andamento", "50,00")])),
             (draft_url, draft(["50,00", "0,00"], "50,00")),
             TimeoutError(),
-            (history_url, history([("900002", "Enviado", "50,00")])),
+            (history_url, history([("900002", "Aguardando pagamento", "50,00")])),
         ]
         order = self.portal.submit([{"id": CARDS[0], "amountCents": 5000}], "boleto")
         posts = [call.args[1] for call in self.read.call_args_list if len(call.args) == 2]
@@ -287,7 +287,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(posts[1]["gridPedidos:_ctl2:txtTotalCarga"], "50,00")
         self.assertEqual(posts[1]["gridPedidos:_ctl3:txtTotalCarga"], "0,00")
         self.assertEqual(order["orderCode"], "900002")
-        self.assertEqual(order["status"], "Enviado")
+        self.assertEqual(order["status"], "Aguardando pagamento")
 
     def test_mixed_amounts_are_saved_and_verified_before_dispatch(self):
         initial_url = ORIGIN + "/frmSelGrupoNovoPedido.aspx"

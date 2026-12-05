@@ -1,3 +1,4 @@
+import json
 import tempfile
 from datetime import datetime, timezone
 from email.message import Message
@@ -178,6 +179,32 @@ class ServiceTests(unittest.TestCase):
             self.assertEqual({'visible': False}, self.service.weekly_reminder())
             self.now += 60
             self.assertEqual({'visible': True}, self.service.weekly_reminder())
+
+    def test_weekly_submission_counts_the_send_in_brasilia_before_payment(self):
+        self.now = datetime(2026, 11, 29, 23, 59, tzinfo=SP).timestamp()
+        preview = self.service.preview('user-a', self.data)
+        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.now += 120
+        self.service.confirm('user-a', preview['id'])
+        calls = self.gateway.calls.copy()
+        self.assertEqual({'visible': False}, self.service.weekly_submission())
+        self.assertEqual(calls, self.gateway.calls)
+        self.now += 7 * 86400
+        self.assertEqual({'visible': True}, self.service.weekly_submission())
+
+    def test_weekly_submission_uses_existing_gallery_without_calling_the_provider(self):
+        self.now = datetime(2026, 11, 30, 12, tzinfo=SP).timestamp()
+        with self.service.gallery_db() as db:
+            db.execute("INSERT INTO gallery_snapshot VALUES (1, ?, '[]', ?)", (self.now, json.dumps([
+                {'requestDate': '2026-11-29', 'status': 'APPROVED'},
+                {'requestDate': '2026-11-30', 'status': 'DRAFT'},
+                {'requestDate': '2026-11-30', 'status': 'CANCELED'},
+                {'requestDate': '2026-12-01', 'status': 'WAITING_PAYMENT'},
+            ])))
+        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.now += 86400
+        self.assertEqual({'visible': False}, self.service.weekly_submission())
+        self.assertEqual([], self.gateway.calls)
 
     def test_weekly_reminder_does_not_report_a_verified_state_on_provider_error(self):
         self.now = datetime(2026, 11, 16, 13, tzinfo=timezone.utc).timestamp()

@@ -2,7 +2,7 @@
 
 from base64 import b64encode
 from contextlib import closing, contextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
@@ -13,7 +13,7 @@ import secrets
 import sqlite3
 import time
 
-from trancid_portal_adapter import BRT, ORDER_CODE, Portal, PortalBusy, PortalError, PortalUncertain, normalize
+from trancid_portal_adapter import BRT, ORDER_CODE, SENT_STATUSES, Portal, PortalBusy, PortalError, PortalUncertain, normalize
 
 CONFIG = Path('/etc/energetica-trancid-recharges.json')
 DATABASE = Path('/var/lib/energetica-whatsapp/trancid-recharges/orders.sqlite')
@@ -29,7 +29,6 @@ PAYMENT_STATUSES = {
     'enviado': 'Pendente pgto', 'aguardando pagamento': 'Pendente pgto',
     'pago': 'Pago', 'finalizado': 'Pago', 'em andamento': 'Rascunho', 'cancelado': 'Cancelado',
 }
-SENT_STATUSES = {'enviado', 'finalizado'}
 LOGGER = logging.getLogger(__name__)
 
 
@@ -124,6 +123,8 @@ class Service:
             if code := result.get('orderCode'):
                 receipt['orderCode'] = code
             if status == 'SUBMITTED':
+                if result.get('requestDate'):
+                    receipt['requestDate'] = result['requestDate']
                 if type(result.get('totalCents')) is int and result['totalCents'] >= row['credit']:
                     receipt['totalCents'] = result['totalCents']
         return receipt
@@ -182,7 +183,7 @@ class Service:
         verified = (submitted and isinstance(order_code, str) and order_code.isdecimal()
                     and submitted.get('creditCents') == row['credit']
                     and submitted.get('paymentMethod') == PAYMENT_METHOD
-                    and str(submitted.get('status', '')).strip().casefold() in SENT_STATUSES)
+                    and normalize(str(submitted.get('status', '')).strip()) in SENT_STATUSES)
         if verified:
             state, receipt = 'submitted', self.receipt(row, 'SUBMITTED', submitted)
         else:
@@ -194,6 +195,23 @@ class Service:
                 current = db.execute('SELECT receipt FROM orders WHERE id=?', (identifier,)).fetchone()
                 return json.loads(current['receipt'])
         return receipt
+
+    def weekly_submission(self):
+        now = self.clock()
+        today = datetime.fromtimestamp(now, BRT).date()
+        monday = today - timedelta(days=today.weekday())
+        first_day, last_day = monday.isoformat(), today.isoformat()
+        start = datetime.combine(monday, datetime.min.time(), BRT).timestamp()
+        with self.connect() as db:
+            receipts = db.execute("""SELECT json_extract(receipt, '$.requestDate') AS request_date FROM orders
+                WHERE state='submitted' AND attempted BETWEEN ? AND ?""", (start, now))
+            if any(not row['request_date'] or first_day <= row['request_date'] <= last_day for row in receipts):
+                return {'visible': False}
+            snapshot = db.execute('SELECT orders_json FROM history_snapshot WHERE id=1').fetchone()
+        orders = json.loads(snapshot['orders_json']) if snapshot else []
+        submitted = any(first_day <= order['requestDate'] <= last_day
+                        and normalize(order['status'].strip()) in SENT_STATUSES for order in orders)
+        return {'visible': not submitted}
 
     def refresh_history(self):
         started = self.clock()
@@ -338,7 +356,7 @@ class Service:
     def reconcile_history(self, db, orders):
         confirmed = {order['orderCode']: order for order in orders
                      if order.get('orderCode') and order.get('paymentMethod') == PAYMENT_METHOD
-                     and str(order.get('status', '')).strip().casefold() in SENT_STATUSES}
+                     and normalize(str(order.get('status', '')).strip()) in SENT_STATUSES}
         if not confirmed:
             return
         for row in db.execute("SELECT * FROM orders WHERE state IN ('sending', 'uncertain') AND receipt IS NOT NULL"):
@@ -395,7 +413,8 @@ def handle_portal(identity, body):
         elif action == 'trancid_recharge_confirm':
             value = service.confirm(owner, body.get('id'))
         elif action == 'trancid_recharge_history':
-            value = service.history(body.get('page', 1), refresh=body.get('refresh') is True, owner=owner)
+            value = (service.weekly_submission() if body.get('weeklySubmission') is True
+                     else service.history(body.get('page', 1), refresh=body.get('refresh') is True, owner=owner))
         elif action == 'trancid_recharge_loads':
             value = service.confirmed_loads(body.get('month'), refresh=body.get('refresh') is True)
         elif action == 'trancid_recharge_details':

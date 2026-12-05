@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 import tempfile
 import unittest
@@ -70,6 +71,50 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(receipt['status'], 'SUBMITTED')
         self.assertEqual(self.new_service().confirm('owner', preview['id']), receipt)
         self.assertEqual(self.portal.submissions, [([{'id': 'portal-1234', 'amountCents': 5500}], 'BOLETO')])
+
+    def test_weekly_submission_counts_only_verified_orders_since_monday_in_brasilia(self):
+        self.now = datetime(2026, 11, 30, 2, 59, tzinfo=timezone.utc).timestamp()
+        sunday = self.service.preview('owner', self.body)
+        self.service.confirm('owner', sunday['id'])
+        self.assertEqual({'visible': False}, self.service.weekly_submission())
+        self.now += 60
+        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        monday_body = {**self.body, 'items': [{'id': self.public_id, 'amountCents': 6000}]}
+        monday = self.service.preview('owner', monday_body)
+        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.service.confirm('owner', monday['id'])
+        self.assertEqual({'visible': False}, self.new_service().weekly_submission())
+        self.assertEqual(0, self.portal.history_reads)
+
+    def test_weekly_submission_recognizes_portal_orders_from_the_saved_history(self):
+        self.now = datetime(2026, 11, 30, 16, tzinfo=timezone.utc).timestamp()
+        self.portal.history_orders = [
+            {'orderCode': '1', 'requestDate': '2026-11-29', 'status': 'Enviado'},
+            {'orderCode': '2', 'requestDate': '2026-11-30', 'status': 'Em andamento'},
+            {'orderCode': '3', 'requestDate': '2026-11-30', 'status': 'Cancelado'},
+        ]
+        self.service.refresh_history()
+        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.portal.history_orders.append({'orderCode': '4', 'requestDate': '2026-11-30', 'status': 'Aguardando pagamento'})
+        self.service.refresh_history()
+        self.assertEqual({'visible': False}, self.service.weekly_submission())
+        self.assertEqual(2, self.portal.history_reads)
+
+    def test_weekly_submission_uses_trancid_date_when_confirmation_crosses_midnight(self):
+        self.now = datetime(2026, 11, 30, 2, 59, tzinfo=timezone.utc).timestamp()
+        preview = self.service.preview('owner', self.body)
+        submit = self.portal.submit
+
+        def confirm_on_monday(*args, **kwargs):
+            result = submit(*args, **kwargs)
+            self.now += 120
+            return {**result, 'status': 'Aguardando pagamento', 'requestDate': '2026-11-29'}
+
+        with patch.object(self.portal, 'submit', side_effect=confirm_on_monday):
+            receipt = self.service.confirm('owner', preview['id'])
+        self.assertEqual('SUBMITTED', receipt['status'])
+        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.assertEqual(0, self.portal.history_reads)
 
     def test_details_route_requires_corporate_access_and_only_reads_the_requested_order(self):
         identity = {'email': 'authorized@example.test', 'oid': 'employee'}
