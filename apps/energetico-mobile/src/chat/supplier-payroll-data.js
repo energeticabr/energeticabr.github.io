@@ -9,6 +9,7 @@ import { payrollKey as key, payrollReferenceMonth as monthKey, payrollTotal, sup
 import { payrollTaxType, payrollCompetenceMonth } from './payroll-tax-competence.js';
 import { ensurePayrollTaxLink, assertPayrollTaxStorage } from './payroll-tax-links.js';
 import { ensurePayrollProvisionSchema } from "./payroll-provision-schema.js";
+import { payrollProvisionDraft } from './payroll-provision-draft.js';
 import { payrollProvisionTitle } from "./payroll-provision-source.js";
 import { payrollGalleryDay } from './payroll-gallery-filters.js';
 import { weeklyPayslipDisplay, weeklyPayslipName } from './weekly-payslip-record.js';
@@ -116,16 +117,16 @@ export function createSupplierPayrollData({
   const descriptions = new Map();
   let posting = false,
     linking = false;
-  async function prepare({ weekly = false } = {}) {
+  async function prepare({ weekly = false, provisions = false } = {}) {
     assertSession();
     if (typeof tokenProvider !== "function") return;
     // Consent happens before entering any values or creating financial rows.
     const permissions = [
       ["Sites.Read.All", "Sites.ReadWrite.All"],
-      [
+      ...(!provisions ? [[
         `https://${siteConfig[SITE].host}/AllSites.Read`,
         `https://${siteConfig[SITE].host}/AllSites.Write`,
-      ],
+      ]] : []),
     ];
     for (const scopes of permissions) {
       const token = await tokenProvider(scopes);
@@ -135,7 +136,7 @@ export function createSupplierPayrollData({
           "Não foi possível autorizar a folha e seus comprovantes.",
         );
     }
-    if (weekly) await ensurePayrollProvisionSchema({ repository, graph, assertSession });
+    if (weekly || provisions) await ensurePayrollProvisionSchema({ repository, graph, assertSession, rubric: provisions });
     else {
       await ensurePayrollLaunchSchema({ repository, graph, assertSession, siteKey:SITE });
       descriptions.delete("LANCAMENTOS");
@@ -275,6 +276,18 @@ export function createSupplierPayrollData({
         (a, b) =>
           order.indexOf(monthKey(a.label)) - order.indexOf(monthKey(b.label)),
       );
+  }
+  async function loadPayrollProvisionSuppliers(competence, options = {}) {
+    const month = payrollCompetenceMonth(competence);
+    if (!month) throw new Error('Selecione o mês de referência da folha.');
+    const [suppliers, sheets] = await Promise.all([loadSuppliers(options), source('IDFOLHA', options)]);
+    return suppliers.map(supplier => {
+      const matches = sheets.filter(row => key(row.supplier) === key(supplier.label) && payrollCompetenceMonth(row.label) === month);
+      const issue = suppliers.filter(row => key(row.label) === key(supplier.label)).length !== 1 ? 'Cadastro de fornecedor duplicado.'
+        : matches.length !== 1 ? (matches.length ? 'Há mais de um IDFOLHA para o mês.' : 'Sem IDFOLHA para o mês.')
+        : !supplier.branch || !supplier.profession ? 'Confira a filial e a profissão do fornecedor.' : '';
+      return { ...supplier, sheet: matches.length === 1 ? matches[0] : null, issue };
+    });
   }
   function writableColumn(descriptor, label, required = true) {
     const c = column(descriptor.columns, [label], required);
@@ -584,7 +597,16 @@ export function createSupplierPayrollData({
     const paymentFields = fieldsFor(payroll, { Title: payrollProvisionTitle("1"), ...payrollValues(draft, sheet, line), IDPROVISAO: 1 });
     return { parentFields, childFields, paymentFields, token, parent, child, payroll, link, line };
   }
-  async function saveProvisionRow(descriptor, field, token, fields, { readOnly = false } = {}) {
+  function matchesProvisionFields(descriptor, fields, current) {
+    return Object.entries(fields).every(([name, expected]) => {
+      const metadata = descriptor.columns.find(field => field.name === name);
+      if (['STATUS', 'PGTOAGENDADO', 'FORMAPGTO', 'OBS'].includes(key(metadata?.displayName || name))) return true;
+      const actual = current[name];
+      return typeof expected === 'number' ? actual != null && Number(actual) === expected
+        : metadata?.dateTime ? scalar(actual).slice(0, 10) === scalar(expected).slice(0, 10) : scalar(actual) === scalar(expected);
+    });
+  }
+  async function saveProvisionRow(descriptor, field, token, fields, { readOnly = false, inspect = false, onAttempt, checkExisting } = {}) {
     const column = writableColumn(descriptor, field);
     const find = async () => {
       if (!column.number) return findToken(descriptor, column, token);
@@ -597,18 +619,17 @@ export function createSupplierPayrollData({
       if (!/^[1-9]\d*$/.test(String(row?.id || ""))) throw new Error("O SharePoint não confirmou o registro da provisão.");
       const current = await repository.getItem(SITE, descriptor.id, String(row.id), "$expand=fields");
       assertSession();
-      const mutable = ["STATUS", "PGTOAGENDADO", "FORMAPGTO", "OBS"];
-      if (String(current?.id) !== String(row.id) || !Object.entries(fields).every(([name, expected]) => {
-        const metadata = descriptor.columns.find(field => field.name === name);
-        if (mutable.includes(key(metadata?.displayName))) return true;
-        const actual = current.fields?.[name];
-        return typeof expected === "number" ? actual != null && Number(actual) === expected :
-          metadata?.dateTime ? scalar(actual).slice(0, 10) === scalar(expected).slice(0, 10) : scalar(actual) === scalar(expected);
-      })) throw new Error("A provisão existente possui dados diferentes. Confira o registro antes de retomar.");
+      if (String(current?.id) === String(row.id)) checkExisting?.(current);
+      if (String(current?.id) !== String(row.id) || !current.fields || !matchesProvisionFields(descriptor, fields, current.fields))
+        throw new Error("A provisão existente possui dados diferentes. Confira o registro antes de retomar.");
       return current;
     };
+    if (inspect) {
+      const existing = await find();
+      return existing ? String((await verify(existing)).id) : '';
+    }
     const saved = readOnly ? await verify(await find()) : await ensurePayrollCreation({
-      key: payrollCreationKey(SITE, descriptor.id, token), storage, assertSession,
+      key: payrollCreationKey(SITE, descriptor.id, token), storage, assertSession, onAttempt,
       findItem: find, verifyItem: verify, createItem: () => repository.createItem(SITE, descriptor.id, fields),
     });
     return String(saved.id);
@@ -637,6 +658,165 @@ export function createSupplierPayrollData({
       }
     }
     return { ...line, id, parentId };
+  }
+  let postingPayrollProvisions = false;
+  const assemblingStatus = 'EM CADASTRO';
+  const payableStatus = 'PAGAMENTO PREVISTO';
+  async function publishPayrollProvision(descriptor, itemId, expected, checkExisting) {
+    const status = writableColumn(descriptor, 'STATUS').name;
+    const read = async () => {
+      assertSession();
+      const item = await repository.getItem(SITE, descriptor.id, itemId, '$expand=fields', { includeVersion: true });
+      assertSession();
+      if (String(item?.id) !== itemId || !item.fields) throw new Error(`A provisão #${itemId} não foi confirmada.`);
+      checkExisting?.(item);
+      if (!matchesProvisionFields(descriptor, expected, item.fields))
+        throw new Error(`A provisão #${itemId} mudou antes da publicação. Confira o registro.`);
+      return item;
+    };
+    const published = item => [key(payableStatus), 'PAGAMENTOEFETUADO'].includes(key(item.fields[status]));
+    const row = await read();
+    if (published(row)) return;
+    const eTag = row.eTag || row['@odata.etag'] || row['odata.etag'];
+    if (scalar(row.fields[status]) !== assemblingStatus || !/^(?:W\/)?"[^"\r\n]+"$/.test(eTag || '') || eTag === '"*"')
+      throw new Error(`O status ou a versão da provisão #${itemId} mudou. Confira o registro.`);
+    let failure;
+    try { await repository.updateItem(SITE, descriptor.id, itemId, { [status]: payableStatus }, { eTag }); }
+    catch (error) { failure = error; }
+    if (!published(await read())) throw failure || new Error(`O SharePoint não confirmou a publicação da provisão #${itemId}.`);
+  }
+  async function postPayrollProvisions(rawDraft, onProgress, { onStart = () => {} } = {}) {
+    if (postingPayrollProvisions) throw new Error('As provisões já estão sendo enviadas.');
+    const draft = payrollProvisionDraft(rawDraft);
+    postingPayrollProvisions = true;
+    try {
+      assertSession();
+      assertPayrollCreationStorage(storage);
+      const loading = createPayrollProgress(onProgress, [
+        'validated', ...draft.groups.flatMap(({ supplier, lines }) => [
+          `parent:${supplier.id}`, ...lines.map(line => `provision:${supplier.id}:${line.id}`), `publish:${supplier.id}`,
+        ]),
+      ]);
+      const [{ parent, child, payroll }, current] = await Promise.all([
+        describeProvisions(), loadPayrollProvisionSuppliers(draft.competence),
+      ]);
+      const prepared = await Promise.all(draft.groups.map(async ({ supplier, lines, total }) => {
+        const live = current.find(record => record.id === supplier.id);
+        if (!live || live.issue || live.sheet.id !== supplier.sheet.id
+          || ['label', 'branch', 'profession'].some(field => live[field] !== supplier[field]))
+          throw new Error(`O cadastro ou IDFOLHA de ${supplier.label} mudou. Confira a folha do fornecedor.`);
+        const token = `folha-mensal-${draft.competence}-${draft.date}-${supplier.id}`;
+        const contents = JSON.stringify([live.sheet.id, ...lines.map(line => [line.id, line.payrollType, line.unitValue])]);
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(contents));
+        const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+        const [year, month] = draft.competence.split('-');
+        const note = `FOLHA DE PAGAMENTO ${month}/${year}`;
+        const common = {
+          FORNECEDOR: live.label, FILIAL: live.branch, DATAPREVISTOPGTO: draft.date, STATUS: assemblingStatus,
+        };
+        const parentFields = fieldsFor(parent, {
+          Title: `descritivo:${token}:${signature}`, FOLHAOPERACAO: token, ...common, OBS: note, VALORTOTAL: total,
+        });
+        const provisions = lines.map(line => {
+          fieldsFor(payroll, { TIPOPGTO: line.payrollType });
+          const tax = payrollTaxType(line.payrollType);
+          // The monthly tax automation uses the same unique key in the child list.
+          const childToken = tax ? `ENCARGOS:${draft.competence}:${line.payrollType}:${supplier.id}` : `${token}-${line.id}`;
+          const fields = fieldsFor(child, {
+            Title: `FOLHA-PROVISAO:${draft.competence}:${supplier.id}:${line.id}`,
+            FOLHAOPERACAO: childToken, ...common, OBS: `${note} - ${line.payrollType}`, DATA: draft.date,
+            PRODUTO: live.profession, QTD: 1, VALORTOTAL: line.unitValue, FRETE: 0, PGTOAGENDADO: 'PENDENTE',
+            TIPOPGTO: line.payrollType, IDFOLHA: Number(live.sheet.id), DESCRITIVOPROVISAO: 1,
+          });
+          return { line, token: childToken, fields, tax };
+        });
+        return { supplier, token, parentFields, provisions };
+      }));
+      assertSession();
+      let started = false;
+      const onAttempt = () => {
+        if (!started) { onStart(); started = true; }
+      };
+      const titleField = writableColumn(parent, 'Title').name;
+      for (const group of prepared) {
+        const taxes = group.provisions.filter(provision => provision.tax);
+        if (taxes.length) await checkPayrollProvisionTaxes(child, payroll, group, taxes);
+        group.checkExisting = item => {
+          const existing = String(item.fields?.[titleField] || '');
+          if (existing !== group.parentFields[titleField]
+            && existing.startsWith(`descritivo:${group.token}:`)
+            && /:[a-f0-9]{64}$/.test(existing)) {
+            const error = new Error(`${group.supplier.label} já tem o descritivo #${item.id} com dados diferentes para esta competência e vencimento.`);
+            error.conflictingSupplierId = group.supplier.id;
+            throw error;
+          }
+        };
+        const parentId = await saveProvisionRow(parent, 'FOLHAOPERACAO', group.token, group.parentFields,
+          { inspect: true, checkExisting: group.checkExisting });
+        if (parentId) {
+          for (const { token, fields } of group.provisions) {
+            await saveProvisionRow(child, 'FOLHAOPERACAO', token, {
+              ...fields, ...fieldsFor(child, { DESCRITIVOPROVISAO: parentId }),
+            }, { inspect: true });
+          }
+        }
+      }
+      loading.done('validated');
+      const saved = [];
+      for (const group of prepared) {
+        const parentId = await saveProvisionRow(parent, 'FOLHAOPERACAO', group.token, group.parentFields,
+          { onAttempt, checkExisting: group.checkExisting });
+        loading.done(`parent:${group.supplier.id}`);
+        const provisions = [];
+        for (const { line, token, fields } of group.provisions) {
+          const linkedFields = {
+            ...fields, ...fieldsFor(child, { DESCRITIVOPROVISAO: parentId }),
+          };
+          const id = await saveProvisionRow(child, 'FOLHAOPERACAO', token, linkedFields, { onAttempt });
+          loading.done(`provision:${group.supplier.id}:${line.id}`);
+          provisions.push({ line, id, linkedFields });
+        }
+        // Stop before exposing any payable line if one of the provisions is missing.
+        if (!started) onAttempt();
+        for (const { id, linkedFields } of provisions) await publishPayrollProvision(child, id, linkedFields);
+        await publishPayrollProvision(parent, parentId, group.parentFields, group.checkExisting);
+        loading.done(`publish:${group.supplier.id}`);
+        saved.push({ supplier: group.supplier, parentId, provisions: provisions.map(({ line, id }) => ({ ...line, id })) });
+      }
+      return saved;
+    } finally {
+      postingPayrollProvisions = false;
+    }
+  }
+  async function checkPayrollProvisionTaxes(child, payroll, group, taxes) {
+    const { supplier } = group, sheetId = supplier.sheet.id;
+    const rowsForSheet = async descriptor => {
+      const field = column(descriptor.columns, ['IDFOLHA']);
+      const filter = `fields/${field.name} eq ${field.number ? Number(sheetId) : `'${sheetId}'`}`;
+      let rows;
+      try { rows = await all(descriptor, filter); }
+      catch (error) {
+        if (error?.status !== 400) throw error;
+        rows = await all(descriptor);
+      }
+      return rows.filter(row => scalar(row.fields?.[field.name]).trim() === sheetId);
+    };
+    const [provisions, payments] = await Promise.all([rowsForSheet(child), rowsForSheet(payroll)]);
+    const value = (descriptor, row, field) => scalar(row.fields?.[column(descriptor.columns, [field], false)?.name]);
+    for (const { line, token, fields } of taxes) {
+      const type = key(line.payrollType);
+      const own = provisions.find(row => value(child, row, 'FOLHAOPERACAO') === token
+        && value(child, row, 'Title') === String(fields[writableColumn(child, 'Title').name]));
+      const existingProvision = provisions.find(row => row !== own &&
+        (key(value(child, row, 'TIPOPGTO')) === type || key(value(child, row, 'PRODUTO')) === type
+          || key(value(child, row, 'OBS')).includes(type)));
+      const existingPayment = payments.find(row => key(value(payroll, row, 'TIPOPGTO')) === type
+        && (!own || Number(value(payroll, row, 'IDPROVISAO')) !== Number(own.id)));
+      if (existingProvision || existingPayment) {
+        const existing = existingProvision ? `provisão #${existingProvision.id}` : `pagamento #${existingPayment.id}`;
+        throw new Error(`${supplier.label} já tem ${existing} para ${line.payrollType} no IDFOLHA #${sheetId}.`);
+      }
+    }
   }
   async function post(rawDraft, progress, onProgress, { weekly = false } = {}) {
     const draft = validatePayrollDraft(rawDraft);
@@ -965,6 +1145,8 @@ export function createSupplierPayrollData({
   return Object.freeze({
     prepare,
     loadSuppliers,
+    loadPayrollProvisionSuppliers,
+    postPayrollProvisions,
     loadProducts,
     loadAccounts,
     loadStages,

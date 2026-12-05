@@ -1,4 +1,4 @@
-"""Install pinned workflow candidates and tax helper with a shared lock and rollback."""
+"""Install pinned payroll settlement code with a shared lock and rollback."""
 from datetime import datetime, timezone
 import fcntl
 import hashlib
@@ -39,13 +39,15 @@ def restart():
 
 def deploy(stage, manifest_hash, check_only):
     manifest_file = stage / "deploy-manifest.json"
-    if digest(manifest_file) != manifest_hash or digest(RUNNER) != RUNNER_HASH:
+    runner_path = RUNNER if RUNNER.is_file() else stage / "shared-deploy.py"
+    if digest(manifest_file) != manifest_hash or digest(runner_path) != RUNNER_HASH:
         raise RuntimeError("Manifest or shared runner changed")
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    if set(manifest) != set(TARGETS):
+    if set(manifest) not in (set(TARGETS), {"tax-live", "tax-mirror"}):
         raise RuntimeError("Unexpected deploy scope")
+    targets = {key: TARGETS[key] for key in ("tax-live", "tax-mirror", "live", "mirror") if key in manifest}
     validated = {}
-    for key, target in TARGETS.items():
+    for key, target in targets.items():
         pin = manifest[key]
         candidate = stage / pin["candidate"]
         candidate_bytes = candidate.read_bytes()
@@ -56,7 +58,7 @@ def deploy(stage, manifest_hash, check_only):
             raise RuntimeError("Patch drift: " + key)
         compile(candidate_bytes, str(target), "exec")
         validated[key] = candidate_bytes
-    spec = importlib.util.spec_from_file_location("shared_deploy", RUNNER)
+    spec = importlib.util.spec_from_file_location("shared_deploy", runner_path)
     runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runner)
     old_health = health(runner)
@@ -68,7 +70,7 @@ def deploy(stage, manifest_hash, check_only):
     backup.mkdir(mode=0o700)
     originals = {}
     attributes = {}
-    for key, target in TARGETS.items():
+    for key, target in targets.items():
         attributes[key] = target.stat() if target.exists() else target.with_name("workflow.py").stat()
         if target.exists():
             saved = backup / (key + ".py")
@@ -86,8 +88,8 @@ def deploy(stage, manifest_hash, check_only):
     installed = []
     try:
         # Make the helper available before installing a workflow that imports it.
-        for key in ("tax-live", "tax-mirror", "live", "mirror"):
-            target, pin = TARGETS[key], manifest[key]
+        for key, target in targets.items():
+            pin = manifest[key]
             if digest(target) != pin["before"]:
                 raise RuntimeError("Concurrent source change: " + key)
             runner.atomic_copy(backup / ("candidate-" + key + ".py"), target, attributes[key])
@@ -96,13 +98,13 @@ def deploy(stage, manifest_hash, check_only):
                 raise RuntimeError("Installed mismatch: " + key)
         restart()
         current_health = health(runner)
-        after = {key: digest(target) for key, target in TARGETS.items()}
-        if any(after[key] != manifest[key]["after"] for key in TARGETS):
+        after = {key: digest(target) for key, target in targets.items()}
+        if any(after[key] != manifest[key]["after"] for key in targets):
             raise RuntimeError("Installed sources changed after restart")
     except Exception:
         errors = []
         for key in reversed(installed):
-            target = TARGETS[key]
+            target = targets[key]
             try:
                 if digest(target) != manifest[key]["after"]:
                     raise RuntimeError("Concurrent edit preserved: " + key)

@@ -239,6 +239,7 @@ const RESUMABLE_ACTIONS = new Set([
   "provision-report",
   "order-validation-report",
   "action_supplier_payroll_launch",
+  "action_payroll_provision_create",
   "action_orders_gallery",
   "action_recurring_expenses_gallery",
   "action_dda_gallery",

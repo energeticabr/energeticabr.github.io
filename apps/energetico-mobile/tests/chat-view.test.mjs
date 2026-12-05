@@ -9789,5 +9789,8 @@ test('o menu de lançamentos coloca vale transporte abaixo de vale alimentação
  try {
    const meal = dom.window.document.querySelector('[data-reply-id="action_meal_voucher_launch"]');
    assert.equal(meal.nextElementSibling.dataset.replyId, 'action_transport_voucher_launch');
+   const provision = meal.nextElementSibling.nextElementSibling;
+   assert.equal(provision.dataset.replyId, 'action_payroll_provision_create');
+   assert.equal(provision.textContent.trim(), 'CRIAR PROVISÃO FOLHA');
  } finally { dom.window.close(); }
 });

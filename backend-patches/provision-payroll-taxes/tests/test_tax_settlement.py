@@ -110,7 +110,7 @@ class Worker:
         self.candidates = items
 
     def _launch_payroll_total(self, fields):
-        return Decimal("120")
+        return Decimal(str(fields["VALOR UNITÁRIO"])) * Decimal(str(fields["QUANTIDADE"])) + Decimal(str(fields["FRETE"]))
 
     def _settlement_payroll_lookup_failed(self, state, etag):
         return {"status": "settlement_payroll_load_failed"}
@@ -131,6 +131,36 @@ def state(worker):
 
 
 class TaxSettlementTest(unittest.TestCase):
+    def test_monthly_provision_uses_its_saved_rubric_and_reference_on_confirmed_payment(self):
+        for rubric in ("SALÁRIO", "VALE TRANSPORTE", "INSS"):
+            with self.subTest(rubric=rubric):
+                w = Worker(competence="2026-10", due="2026-12-21", paid="2027-02-03")
+                w.source.update(Title="FOLHA-PROVISAO:2026-10:253:salary", OBS="Descrição editada", TIPOPGTO=rubric)
+                w.rows = []
+                for _ in range(2):
+                    w._maybe_prompt_settlement_payroll(state(w), None)
+                self.assertEqual(len(w.creates), 1)
+                self.assertEqual(w.row["TIPOPGTO"], rubric)
+                self.assertEqual(w.row["IDFOLHA"], "21")
+                self.assertEqual(w.row["DATA"][:10], "2027-02-03")
+                self.assertEqual(w.candidates, [])
+
+    def test_monthly_provision_with_missing_rubric_stays_in_recovery(self):
+        w = Worker()
+        w.source.update(Title="FOLHA-PROVISAO:2027-01:253:salary", TIPOPGTO=None)
+        result = w._maybe_prompt_settlement_payroll(state(w), None)
+        self.assertEqual(result, {"status": "settlement_payroll_load_failed"})
+        self.assertEqual(w.creates, [])
+        self.assertEqual(w.writes, [])
+
+    def test_monthly_retry_rejects_a_payment_with_a_different_amount(self):
+        w = Worker()
+        w.source.update(Title="FOLHA-PROVISAO:2027-01:253:salary", TIPOPGTO="SALÁRIO")
+        w.row.update(TIPOPGTO="SALÁRIO", VALORUNITARIO="119.99")
+        result = w._maybe_prompt_settlement_payroll(state(w), None)
+        self.assertEqual(result, {"status": "settlement_payroll_load_failed"})
+        self.assertEqual(w.writes, [])
+
     def test_february_payment_updates_january_payslip_automatically(self):
         for rubric in ("FGTS", "INSS"):
             with self.subTest(rubric=rubric):

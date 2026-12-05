@@ -131,6 +131,74 @@ const defs = {
     "IDPROVISAO",
   ],
 };
+
+test('provisão mensal agrupa rubricas por fornecedor e grava o destino da baixa', async () => {
+  const f = fixture();
+  const [supplier] = await f.data.loadPayrollProvisionSuppliers('2026-10');
+  assert.equal(supplier.sheet.id, '9');
+  const draft = { date: '2026-12-10', competence: '2026-10', groups: [
+    { supplier, amounts: { salary: '1.250,15', transport: '60,35', meal: '', award: '0' } },
+  ] };
+  f.loseResponse();
+  await assert.rejects(f.data.postPayrollProvisions(draft), /resposta perdida/);
+  const saved = await f.data.postPayrollProvisions(draft);
+  assert.equal(saved[0].provisions.length, 2);
+  assert.equal(f.rows.DESCRITIVOPROVISAO.length, 1);
+  assert.equal(f.rows['PROVISÃO PGTOS'].length, 2);
+  assert.equal(f.rows.FOLHAPGTO.length, 0);
+  assert.equal(f.rows.LANCAMENTOS.length, 0);
+  const parent = f.decode('DESCRITIVOPROVISAO', f.rows.DESCRITIVOPROVISAO[0].fields);
+  assert.equal(parent.VALORTOTAL, '1310.5');
+  assert.equal(parent.DATAPREVISTOPGTO, '2026-12-10T12:00:00Z');
+  assert.equal(parent.STATUS, 'PAGAMENTO PREVISTO');
+  const children = f.rows['PROVISÃO PGTOS'].map(row => f.decode('PROVISÃO PGTOS', row.fields));
+  assert.ok(children.every(row => row.STATUS === 'PAGAMENTO PREVISTO'));
+  assert.deepEqual(children.map(row => [row.TIPOPGTO, row.IDFOLHA, row.DESCRITIVOPROVISAO, row.DATAPREVISTOPGTO]), [
+    ['SALÁRIO', 9, '100', '2026-12-10T12:00:00Z'],
+    ['VALE TRANSPORTE', 9, '100', '2026-12-10T12:00:00Z'],
+  ]);
+  await f.data.postPayrollProvisions(draft);
+  assert.equal(f.writes.length, 3);
+  await assert.rejects(f.data.postPayrollProvisions({ ...draft, groups: [
+    { supplier, amounts: { salary: '1250,14', transport: '60,36' } },
+  ] }), /dados diferentes/);
+  assert.equal(f.writes.length, 3);
+});
+
+test('um lote interrompido prepara todas as rubricas antes de tornar a primeira pagável', async () => {
+  const f = fixture();
+  const [supplier] = await f.data.loadPayrollProvisionSuppliers('2026-10');
+  const draft = { date: '2026-12-10', competence: '2026-10', groups: [
+    { supplier, amounts: { salary: '125', allowance: '60' } },
+  ] };
+  const create = f.repository.createItem;
+  f.repository.createItem = (...args) => {
+    if (args[1] === 'PROVISÃO PGTOS' && f.rows[args[1]].length === 1) {
+      f.repository.createItem = create;
+      throw Object.assign(new Error('Falha temporária'), { status: 429 });
+    }
+    return create(...args);
+  };
+  await assert.rejects(f.data.postPayrollProvisions(draft), /Falha temporária/);
+  assert.equal(f.rows['PROVISÃO PGTOS'].length, 1);
+  assert.equal(f.decode('PROVISÃO PGTOS', f.rows['PROVISÃO PGTOS'][0].fields).STATUS, 'EM CADASTRO');
+  await f.data.postPayrollProvisions(draft);
+  assert.equal(f.rows['PROVISÃO PGTOS'].length, 2);
+  assert.ok(f.rows['PROVISÃO PGTOS'].every(row => f.decode('PROVISÃO PGTOS', row.fields).STATUS === 'PAGAMENTO PREVISTO'));
+});
+
+test('encargo já provisionado por outra origem bloqueia a duplicação antes de criar o descritivo', async () => {
+  const f = fixture();
+  const [supplier] = await f.data.loadPayrollProvisionSuppliers('2026-10');
+  const list = 'PROVISÃO PGTOS';
+  const fields = { IDFOLHA: 9, FOLHAOPERACAO: 'ENCARGOS:2026-10:INSS:1', TIPOPGTO: 'INSS' };
+  f.rows[list].push({ id: '27', fields: Object.fromEntries(f.columns[list].flatMap(({ displayName, name }) =>
+    Object.hasOwn(fields, displayName) ? [[name, fields[displayName]]] : [])) });
+  await assert.rejects(f.data.postPayrollProvisions({ date: '2026-12-10', competence: '2026-10',
+    groups: [{ supplier, amounts: { salary: '125', inss: '20' } }],
+  }), /já tem provisão #27 para INSS/);
+  assert.equal(f.writes.length, 0);
+});
 export function fixture() {
   const journal=new Map(), storage={getItem:k=>journal.get(k)??null,setItem:(k,v)=>journal.set(k,v),removeItem:k=>journal.delete(k)};
   const columns = Object.fromEntries(
@@ -235,7 +303,8 @@ export function fixture() {
     getItem: async (_s, list, id) =>
       rows[list].find((r) => r.id === String(id)),
     createItem: async (_s, list, fields) => {
-      const row = { id: String(100 + rows[list].length), fields, ...(list === "HOLERITE" ? { eTag: '"1"' } : {}) };
+      const row = { id: String(100 + rows[list].length), fields,
+        ...(["HOLERITE", "DESCRITIVOPROVISAO", "PROVISÃO PGTOS"].includes(list) ? { eTag: '"1"' } : {}) };
       rows[list].push(row);
       writes.push({ list, fields });
       if (loseResponse) {

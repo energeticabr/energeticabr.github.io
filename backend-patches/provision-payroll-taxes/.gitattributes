@@ -1,2 +1,3 @@
 *.patch text eol=lf whitespace=-blank-at-eol
 *.py text eol=lf
+deploy-manifest.json text eol=lf

@@ -15,7 +15,7 @@ import { createProvisionSettlementSelection } from './provision-settlement-selec
 import { provisionSettlementLaunchSummaryMarkup } from './provision-settlement-launch-summary.js';
 import { reportNavigationMarkup } from "./report-navigation.js";
 import { pendingReportPrintMarkup } from "./report-print.js";
-import { PAYROLL_LAUNCH_REPLY_ID, isSupplierPayrollMenu } from "../chat/supplier-payroll.js";
+import { PAYROLL_LAUNCH_REPLY_ID, PAYROLL_PROVISION_REPLY_ID, isSupplierPayrollMenu } from "../chat/supplier-payroll.js";
 import { MEAL_VOUCHER_REPLY_ID, TRANSPORT_VOUCHER_REPLY_ID } from '../chat/meal-voucher.js';
 import { diaryFieldVisitOptionId, isInLocoDiaryOption, selectedDiaryTypeVisitId } from '../chat/diary-field-visit-options.js';
 import { PAYROLL_BREAKDOWN_REPLY_ID, isPayrollBreakdownMenu } from '../chat/payroll-breakdown.js';
@@ -1853,6 +1853,15 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
       id: TRANSPORT_VOUCHER_REPLY_ID,
       reply: TRANSPORT_VOUCHER_REPLY_ID,
       label: '🚌 EFETUAR LANÇAMENTO VALE TRANSPORTE',
+    });
+  }
+  if (currentPoll && isSupplierPayrollMenu(message, activeFlow)
+    && !options.some(option => draftReplyId(option) === PAYROLL_PROVISION_REPLY_ID)) {
+    const transport = options.findIndex(option => draftReplyId(option) === TRANSPORT_VOUCHER_REPLY_ID);
+    options.splice(transport + 1, 0, {
+      id: PAYROLL_PROVISION_REPLY_ID,
+      reply: PAYROLL_PROVISION_REPLY_ID,
+      label: 'CRIAR PROVISÃO FOLHA',
     });
   }
   if (currentPoll && isPayrollBreakdownMenu(message)

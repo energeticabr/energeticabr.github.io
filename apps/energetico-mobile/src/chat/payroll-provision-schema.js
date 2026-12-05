@@ -1,7 +1,7 @@
 import { payrollKey } from './supplier-payroll.js';
 
 /** Idempotent setup; no financial rows are created by this migration. */
-export async function ensurePayrollProvisionSchema({ repository, graph, assertSession = () => {} }) {
+export async function ensurePayrollProvisionSchema({ repository, graph, assertSession = () => {}, rubric = false }) {
   for (const definition of [
     { lists: ['PROVISÃO PGTOS', 'PROVISAO PGTOS', 'PROVISAO PAGAMENTOS'], name: 'IDFOLHA', unique: false,
       description: 'ID da folha vinculada. Vazio quando a provisão não pertence a uma folha.' },
@@ -10,6 +10,10 @@ export async function ensurePayrollProvisionSchema({ repository, graph, assertSe
     ...[['DESCRITIVOPROVISAO'],['PROVISÃO PGTOS','PROVISAO PGTOS','PROVISAO PAGAMENTOS']].map(lists => ({ lists,
       name: 'FOLHAOPERACAO', unique: true, text: true,
       description: 'Identificador exclusivo da linha do desdobramento, usado para recuperar envios sem duplicação.' })),
+    ...(rubric ? [{
+      lists: ['PROVISÃO PGTOS', 'PROVISAO PGTOS', 'PROVISAO PAGAMENTOS'], name: 'TIPOPGTO', text: true, allowChoice: true,
+      description: 'Rubrica da folha usada ao registrar o pagamento desta provisão no IDFOLHA.',
+    }] : []),
   ]) {
     assertSession();
     const list = await repository.resolveList('personal', definition.lists);
@@ -18,8 +22,9 @@ export async function ensurePayrollProvisionSchema({ repository, graph, assertSe
     const verify = columns => {
       const found = columns.filter(c => !c.computed && [c.name,c.displayName].some(name => payrollKey(name) === definition.name));
       if (!found.length) return false;
-      if (found.length !== 1 || found[0].readOnly || found[0].hidden || found[0].required || !(found[0].number || found[0].text)
-        || definition.text && !found[0].text
+      const compatible = definition.text ? found[0].text || definition.allowChoice && found[0].choice && !found[0].choice.allowMultipleSelections
+        : found[0].number || found[0].text;
+      if (found.length !== 1 || found[0].readOnly || found[0].hidden || found[0].required || !compatible
         || definition.unique && (found[0].enforceUniqueValues !== true || found[0].indexed !== true))
         throw new Error(`${definition.name} deve ser uma coluna opcional de número ou texto${definition.unique ? ', indexada e com valores exclusivos' : ''} em ${definition.lists[0]}.`);
       return true;
@@ -28,7 +33,7 @@ export async function ensurePayrollProvisionSchema({ repository, graph, assertSe
     if (verify(columns)) continue;
     const sites = await repository.resolveSites(); assertSession();
     const site = sites.personal;
-    if (!site?.id || site.status === 'unavailable') throw new Error('O site das provisões não está disponível para criar IDFOLHA.');
+    if (!site?.id || site.status === 'unavailable') throw new Error(`O site das provisões não está disponível para criar ${definition.name}.`);
     let failure;
     try {
       await graph.request(`/sites/${site.id}/lists/${encodeURIComponent(list.id)}/columns`, {
