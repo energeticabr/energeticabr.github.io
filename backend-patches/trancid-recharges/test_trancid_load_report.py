@@ -164,7 +164,10 @@ VALOR TOTAL NÃO CARREGADO: R$110,00
                     self.assertFalse(report['stale'])
                     cards = {card['cardLast4']: card for card in report['cards']}
                     self.assertEqual(cards['4216']['latest'], {'date': '2026-11-06', 'amountCents': 7700})
-                    self.assertEqual(cards['4217']['rows'], [{'date': '2026-11-06', 'amountCents': 14300}])
+                    self.assertEqual(cards['4217']['rows'], [
+                        {'date': '2026-11-06', 'amountCents': 14300,
+                         'baseStart': '2026-11-09', 'baseEnd': '2026-11-15'},
+                    ])
                     self.assertIsNone(cards['4218']['latest'])
                     self.assertNotIn(CARD_A, str(report))
 
@@ -226,6 +229,49 @@ VALOR TOTAL NÃO CARREGADO: R$110,00
             self.assertEqual([row['amountCents'] for row in cards['4217']['rows']], [5000, 13000])
             self.assertNotIn(CARD_B, str(result))
             self.assertNotIn('787203', str(result))
+
+    def test_assigns_consecutive_weeks_before_filtering_and_uses_only_the_previous_month_as_fallback(self):
+        with TemporaryDirectory() as directory, patch('trancid_recharges.Portal') as portal:
+            now = datetime(2027, 1, 9, 15, tzinfo=timezone.utc).timestamp()
+            service = Service(portal, Path(directory) / 'orders.sqlite', b'key', clock=lambda: now)
+            history = [
+                {'date': day, 'amountCents': 5500}
+                for day in ('2027-01-07', '2026-11-26', '2026-11-19', '2026-11-13',
+                            '2026-11-12', '2026-11-07', '2026-11-06', '2026-10-27')
+            ]
+            report = {'basis': 'paid-credit-v1', 'rows': history, 'cardsStale': False, 'cards': [
+                {'id': 'card-a', 'name': 'Titular A', 'cardLast4': '4216', 'rows': history},
+                {'id': 'card-b', 'name': 'Titular B', 'cardLast4': '4217', 'rows': history[1:3]},
+            ]}
+            with service.connect() as db:
+                db.execute('INSERT INTO load_history (id, checked, report_json) VALUES (1, ?, ?)',
+                           (now, json.dumps(report)))
+
+            november = service.confirmed_loads('2026-11')['cards']
+            self.assertEqual(
+                [(row['date'], row['baseStart'], row['baseEnd']) for row in november[0]['rows']],
+                [('2026-11-26', '2026-12-14', '2026-12-20'),
+                 ('2026-11-19', '2026-12-07', '2026-12-13'),
+                 ('2026-11-13', '2026-11-30', '2026-12-06'),
+                 ('2026-11-12', '2026-11-23', '2026-11-29'),
+                 ('2026-11-07', '2026-11-16', '2026-11-22'),
+                 ('2026-11-06', '2026-11-09', '2026-11-15')],
+            )
+            self.assertEqual(november[1]['rows'][1]['baseStart'], '2026-11-23')
+            self.assertIsNone(november[0]['previousMonthLast'])
+
+            december = service.confirmed_loads('2026-12')['cards']
+            self.assertEqual(december[0]['rows'], [])
+            self.assertEqual(december[0]['previousMonthLast'], november[0]['rows'][0])
+            january = service.confirmed_loads('2027-01')['cards']
+            self.assertEqual(january[0]['rows'][0]['baseStart'], '2026-12-21')
+            self.assertIsNone(january[1]['previousMonthLast'])
+            february = service.confirmed_loads('2027-02')['cards']
+            self.assertEqual(february[0]['previousMonthLast'], january[0]['rows'][0])
+            self.assertIsNone(february[1]['previousMonthLast'])
+            october = service.confirmed_loads('2026-10')['cards']
+            self.assertNotIn('baseStart', october[0]['rows'][0])
+            portal.assert_not_called()
 
     def test_legacy_cache_without_payment_verification_is_never_reused(self):
         with TemporaryDirectory() as directory, patch('trancid_recharges.Portal') as portal:
