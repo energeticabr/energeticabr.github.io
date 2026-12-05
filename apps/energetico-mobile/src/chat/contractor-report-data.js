@@ -147,7 +147,7 @@ export function createContractorReportData({
     const items = await allItems(list, queryFor(), signal);
     const rows = items.map(item => normalizeContractorRow(item, columns)).filter(row => /^\d+$/.test(row.id));
     const measurementSnapshot = includeOrderMeasurements
-      ? Promise.allSettled([orderMeasurements.loadOrderMeasurements(rows, { signal })]) : null;
+      ? Promise.allSettled([orderMeasurements.loadOrderMeasurements(rows.filter(row=>key(row.status)==="ATIVO"), { signal })]) : null;
     const documentStatuses = Object.create(null);
     const warnings = [];
     const ids = [...new Set(rows.flatMap(row => [row.contractDocumentId, row.estimateDocumentId]).filter(id => /^[1-9]\d*$/.test(id)))];
@@ -222,16 +222,24 @@ export function createContractorReportData({
       .sort((a, b) => Number(b.id) - Number(a.id));
   }
 
-  async function loadDetails(id, { signal, contract, includePending = true } = {}) {
+  async function loadDetails(id, { signal, contract, includePending = true, measurementOrders = false } = {}) {
     const safeId = String(id ?? "").trim();
     if (!/^[1-9]\d{0,14}$/.test(safeId)) throw new RangeError("O ID do empreiteiro é inválido.");
     abortIfNeeded(signal);
+    if (measurementOrders) return (await orderMeasurements.loadOrderMeasurements([{id:safeId}],{signal}))[safeId];
     const [launches, measurements, pendingPayments] = await Promise.all([
       linkedItems("launches", safeId, signal), linkedItems("measurements", safeId, signal),
       includePending && contract?.id === safeId ? paymentLinks.listPending([contract], signal) : [],
     ]);
     abortIfNeeded(signal);
     return Object.freeze({ launches: Object.freeze(launches), measurements: Object.freeze(measurements), pendingPayments: Object.freeze(pendingPayments) });
+  }
+
+  async function loadMeasurementSummaries({ contractIds, signal } = {}) {
+    if (!Array.isArray(contractIds) || contractIds.some(id=>!(/^[1-9]\d{0,14}$/).test(id))) {
+      throw new RangeError("Os IDs de contrato são inválidos.");
+    }
+    return orderMeasurements.loadOrderMeasurements([...new Set(contractIds)].map(id=>({id})),{signal});
   }
 
   const { loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines } = paymentLinks;
@@ -245,6 +253,6 @@ export function createContractorReportData({
   }
   return Object.freeze({
     loadOverview, loadDetails, loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines,
-    hasPendingMeasurements, saveOrderMeasurement: orderMeasurements.saveOrderMeasurement, linkOrder: orderMeasurements.linkOrder,
+    hasPendingMeasurements, loadMeasurementSummaries, saveOrderMeasurement: orderMeasurements.saveOrderMeasurement, linkOrder: orderMeasurements.linkOrder,
   });
 }

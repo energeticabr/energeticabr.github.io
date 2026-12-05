@@ -74,7 +74,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   let snapshot=null,page=1,pickers=null,destroyed=false,overviewController=null,detailController=null,reloadPositions=null;
   let overviewRevision=0,detailRevision=0,stateRevision=0,detailState='idle',detailId='',detailSnapshot=null,detailPromise=null,printRestore=null;
   let returnFocus=null,oldOverflow='',app=null,oldInert=false;
-  let paymentAction = false, selectedContract = '';
+  let paymentAction = false, selectedContract = '', summaryRequest = null;
   const expandedOrders = new Set();
   const hasOrderMeasurements = () => Boolean(snapshot && Object.hasOwn(snapshot,'measurementsByContract'));
   const landscape = bindReportLandscape(root);
@@ -118,20 +118,23 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function scrollPositions() {return [content,mainScroll].map(node=>({node,top:node.scrollTop,left:node.scrollLeft}));}
   function restoreScroll(positions) {for (const {node,top,left} of positions) {node.scrollTop=top;node.scrollLeft=left;}}
   function invalidatePrint() {printRestore?.();stateRevision++;}
-  function cancelOverview() {overviewController?.abort();overviewController=null;overviewRevision++;}
+  function cancelSummary() {summaryRequest?.controller.abort();summaryRequest=null;}
+  function cancelOverview() {cancelSummary();overviewController?.abort();overviewController=null;overviewRevision++;}
   function cancelDetails() {detailController?.abort();detailController=null;detailRevision++;detailPromise=null;}
   function clearDetails() {
     cancelDetails();detailState='idle';detailId='';detailSnapshot=null;focusBeforeClear(detail);detail.replaceChildren();detail.hidden=true;
     focusBeforeClear(pendingSummary);pendingSummary.hidden=true;showPending.textContent='';updateBusy();
   }
   function renderMain(all=false) {
+    if (main.body.contains(detail)) content.append(detail);
     replaceBody(main.body);const view=snapshot?result():null;
     for (const [name,node] of metricValues) node.textContent=view ? name==='activeGlobalValue'?formatReportMoney(view.metrics[name]):String(view.metrics[name]) : '—';
     const pages=Math.max(1,Math.ceil((view?.rows.length || 0)/PAGE_SIZE));if (view) page=Math.min(page,pages);
     previous.disabled=all||!view||page<=1;next.disabled=all||!view||page>=pages;pager.hidden=all;
     pageLabel.textContent=view?`Página ${page} de ${pages} · ${view.rows.length} registro(s)`:'Dados não carregados';
     if (!view) return;
-    for (const row of all?view.rows:view.rows.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE)) {
+    const rows=all?view.rows:view.rows.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE);
+    for (const row of rows) {
       const tr=make('tr');tr.dataset.rowId=String(row.id);
       const measurement = snapshot.measurementsByContract?.[row.id];
       const measurementPending = measurement?.pendingCount || measurement?.unresolvedLaunchIds.length;
@@ -142,7 +145,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         if (['contractDocumentId','estimateDocumentId'].includes(name)) {
           const statuses=snapshot.documentStatuses,status=Object.hasOwn(statuses,value)?statuses[value]:undefined;
           ({text:value,tone}=documentCell(value,status));
-        } else if (['globalEstimatedValue','totalValue','totalMeasurements'].includes(name)) value=formatReportMoney(value);
+        } else if (name==='totalMeasurements' && hasOrderMeasurements() && !measurement) value='A CONSULTAR';
+        else if (['globalEstimatedValue','totalValue','totalMeasurements'].includes(name)) value=formatReportMoney(value);
         else if (['startDate','endDate'].includes(name)) value=formatReportDate(value);
         else if (name==='status') tone=statusTone(value);
         const td=appendCell(tr,name,value,tone);
@@ -153,13 +157,15 @@ export function createContractorControlReportView({document:doc=globalThis.docum
           const select=button('ccr-select-row',`Detalhar contrato ID ${row.id}`,String(row.id));select.dataset.action='select-contractor';
           if (hasOrderMeasurements()) {
             select.setAttribute('aria-expanded',String(selectedContract===String(row.id)));
+            const arrow=make('span','ccr-contract-chevron','▸');
+            arrow.setAttribute('aria-hidden','true');select.prepend(arrow);
             select.addEventListener('click',()=>{
               invalidatePrint();
               selectedContract = selectedContract===String(row.id) ? '' : String(row.id);
               expandedOrders.clear();
               renderSelectedContract();
               if (selectedContract) {
-                detail.scrollIntoView?.({block:'nearest'});
+                detail.scrollIntoView?.({block:'nearest',inline:'nearest'});
                 detail.focus({preventScroll:true});
               } else main.body.querySelector(`tr[data-row-id="${row.id}"] button`)?.focus({preventScroll:true});
             });
@@ -170,8 +176,36 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         }
       }
       main.body.append(tr);
+      if (!all && hasOrderMeasurements() && String(row.id)===selectedContract) {
+        const disclosure=make('tr','ccr-contract-disclosure');
+        const cell=make('td');
+        cell.colSpan=COLUMNS.length;
+        cell.append(detail);disclosure.append(cell);main.body.append(disclosure);
+      }
     }
     if (!view.rows.length) {const tr=make('tr'),td=make('td','ccr-empty','Nenhum empreiteiro corresponde aos filtros selecionados.');td.colSpan=COLUMNS.length;tr.append(td);main.body.append(tr);}
+    if (!all && hasOrderMeasurements() && snapshot.measurementsByContract!==null) void hydrateSummaries(rows);
+  }
+
+  function hydrateSummaries(rows) {
+    const missing = rows.map(row=>String(row.id)).filter(id=>!snapshot.measurementsByContract?.[id]);
+    if (!missing.length) return Promise.resolve(true);
+    if (typeof data.loadMeasurementSummaries!=='function') return Promise.resolve(false);
+    const key = missing.join(',');
+    if (summaryRequest?.key===key) return summaryRequest.promise;
+    cancelSummary();
+    const controller = new AbortController();
+    const request = summaryRequest = {key,controller,promise:null};
+    request.promise = abortable(Promise.resolve().then(()=>data.loadMeasurementSummaries({
+      contractIds:missing,signal:controller.signal,
+    })),controller.signal).then(summaries=>{
+      if (summaryRequest!==request || !missing.every(id=>Array.isArray(summaries?.[id]?.orders))) return false;
+      summaryRequest=null;
+      snapshot={...snapshot,measurementsByContract:{...snapshot.measurementsByContract,...summaries}};
+      renderMain();
+      return true;
+    }).catch(()=>false);
+    return request.promise;
   }
   function populateFilters() {
     pickers?.destroy();pickers=null;const values=selected();
@@ -203,8 +237,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     detail.hidden = false;
     detail.append(make('h2','ccr-selected-title',`CONTRATO GLOBAL ${selectedContract}`));
     const contract = snapshot.measurementsByContract?.[selectedContract];
-    if (snapshot.measurementsByContract === null) {
-      detail.append(make('p','ccr-detail-error','Não foi possível carregar os pedidos. Use Atualizar para tentar novamente.'));
+    if (!contract) {
+      void loadSelectedContract(selectedContract);
       return;
     }
     const list = make('section','ccr-order-list');
@@ -220,6 +254,35 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     }
     if (typeof data.linkOrder === 'function') list.append(renderLinkForm(selectedContract));
     detail.append(list);
+  }
+
+  async function loadSelectedContract(contractId) {
+    const controller = new AbortController();
+    detailController = controller;
+    detailState = 'loading';
+    const status = make('p','ccr-detail-notice','Carregando pedidos do contrato…');
+    status.setAttribute('role','status');
+    detail.append(status);updateBusy();
+    const current = () => !controller.signal.aborted && detailController===controller && selectedContract===contractId;
+    try {
+      const measurement = await abortable(Promise.resolve().then(()=>
+        data.loadDetails(contractId,{signal:controller.signal,measurementOrders:true})
+      ),controller.signal);
+      if (!current()) return;
+      if (!Array.isArray(measurement?.orders)) throw new Error('Detalhamento incompleto.');
+      snapshot = {...snapshot, measurementsByContract:{...snapshot.measurementsByContract,[contractId]:measurement}};
+      renderSelectedContract();
+    } catch {
+      if (!current()) return;
+      status.textContent = 'Não foi possível carregar os pedidos deste contrato.';
+      status.setAttribute('role','alert');
+      const retry = button('ccr-detail-retry','Tentar novamente');
+      retry.addEventListener('click',renderSelectedContract);
+      status.after(retry);
+      detailState = 'error';
+    } finally {
+      if (current()) {detailController=null;updateBusy();}
+    }
   }
 
   function renderLinkForm(contractId) {
@@ -547,7 +610,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   }
   function filtersChanged(event) {
     if (root.hidden || destroyed) return;
-    invalidatePrint();page=1;reloadPositions=null;clearDetails();content.scrollTop=0;
+    invalidatePrint();cancelSummary();page=1;reloadPositions=null;clearDetails();content.scrollTop=0;
     if (overviewController) {cancelOverview();void loadOverview();}
     else if (hasOrderMeasurements()) {
       if (event?.target?.name==='id') {
@@ -577,6 +640,13 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const current=stateRevision,id=eligibleId();
     const ready=()=>!root.hidden&&!destroyed&&snapshot&&!overviewController&&current===stateRevision;
     if (!ready()) throw new Error('O relatório ainda não está pronto para impressão.');
+    if (hasOrderMeasurements() && typeof data.loadMeasurementSummaries==='function' &&
+        !await hydrateSummaries(result().rows)) {
+      throw new Error('Não foi possível consultar todas as medições para imprimir.');
+    }
+    if (hasOrderMeasurements() && selectedContract && !snapshot.measurementsByContract?.[selectedContract]) {
+      throw new Error('Aguarde o carregamento dos pedidos do contrato para imprimir.');
+    }
     const needsDetail=!hasOrderMeasurements() && (id || showAllPending());
     if (needsDetail && detailState==='loading') await detailPromise;
     if (!ready() || (needsDetail && (id!==eligibleId() || detailId!==id || detailState!=='ready'
@@ -595,8 +665,14 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     printRestore=restore;return restore;
   }
   for (const control of controls.values()) control.addEventListener('change',filtersChanged);
-  previous.addEventListener('click',()=>{if (snapshot && page>1) {invalidatePrint();page--;renderMain();content.scrollTop=0;}});
-  next.addEventListener('click',()=>{if (snapshot && page<Math.ceil(result().rows.length/PAGE_SIZE)) {invalidatePrint();page++;renderMain();content.scrollTop=0;}});
+  function turnPage(target) {
+    if (!snapshot || target<1 || target>Math.ceil(result().rows.length/PAGE_SIZE)) return;
+    invalidatePrint();page=target;
+    if (hasOrderMeasurements()) {selectedContract='';expandedOrders.clear();clearDetails();}
+    renderMain();content.scrollTop=0;
+  }
+  previous.addEventListener('click',()=>turnPage(page-1));
+  next.addEventListener('click',()=>turnPage(page+1));
   refresh.addEventListener('click',()=>void loadOverview());
   root.addEventListener('click',event=>{if (event.target===root) close();});
   root.addEventListener('keydown',event=>{
