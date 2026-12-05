@@ -1385,6 +1385,9 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
   .chat-choice-list > .chat-choice-button--today-attendance + .chat-choice-button--diary {
     grid-column-start: 1;
   }
+  .chat-message--initial-area-menu .chat-choice-list > :is([data-reply-id="action_hr_trancid_reminder"], [data-reply-id="action_hr_swile_reminder"]) {
+    grid-column: 1 / -1;
+  }
   .chat-choice-list--single { grid-template-columns: minmax(0, 1fr); }
   .chat-choice-list--single .chat-choice-button { width: min(100%, 760px); min-height: var(--control-height); padding: var(--control-padding-block) var(--control-padding-inline); justify-self: center; }
   .chat-confirmation-backdrop[data-signature-pad-dialog] { padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); }

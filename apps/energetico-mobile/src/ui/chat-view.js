@@ -1801,10 +1801,12 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
   ).filter(option => !RETIRED_HR_ACTIONS.has(draftReplyId(option).trim().toLowerCase()));
   if (currentPoll && !activeFlow && isAutomaticMainMenuMessage(message)) {
     const reminders = [
-      { id: 'action_hr_swile_reminder', label: 'Swile', tone: 'danger' },
       { id: 'action_hr_trancid_reminder', label: 'Trancid', tone: 'danger' },
-    ];
-    options.unshift(...reminders.filter(option => weeklyRechargeReminders[option.label] === true));
+      { id: 'action_hr_swile_reminder', label: 'Swile', tone: 'danger' },
+    ].filter(option => weeklyRechargeReminders[option.label] === true);
+    const attendanceIndex = options.findIndex(option =>
+      draftReplyId(option).trim().toLowerCase() === 'start_today_pending_attendance');
+    options.splice(attendanceIndex < 0 ? options.length : attendanceIndex + 1, 0, ...reminders);
   }
   const isHrGalleryMenu = isHrPayrollGalleryMenu(message);
   const galleryOptions = isHrGalleryMenu ? hrPayrollGalleryOptions(options) : [];

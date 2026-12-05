@@ -5,11 +5,11 @@ import { createChatView } from '../src/ui/chat-view.js';
 
 const attendance = {id:'start_today_pending_attendance', reply:'start_today_pending_attendance', label:'👷 PRESENÇAS (10)', tone:'danger'};
 const diary = {id:'start_pending_construction_diary', reply:'start_pending_construction_diary', label:'📔 COMEÇAR DIÁRIO DE OBRAS (13/10/2026)'};
-function render(t, extras) {
+function render(t, extras, weeklyRechargeReminders) {
   const dom = new JSDOM('<main id="app"></main>');
   t.after(()=>dom.window.close());
   const view = createChatView(dom.window.document.querySelector('#app'));
-  view.render({sessionStatus:'authenticated', account:{name:'Teste'}, draft:'', pendingFiles:[], messages:[{
+  view.render({sessionStatus:'authenticated', account:{name:'Teste'}, draft:'', pendingFiles:[], weeklyRechargeReminders, messages:[{
     id:'home',role:'assistant',type:'poll',question:'QUAL ÁREA VOCÊ DESEJA ACESSAR?',options:[
       {id:'group_pending',label:'⏳ PENDÊNCIAS (48)'}, ...extras,
       {id:'group_supplies',label:'📦 SUPRIMENTOS'},
@@ -40,4 +40,26 @@ test('no server shortcut means no synthetic attendance count or button',t=>{
 test('shortcut remains last when there is no diary today',t=>{
   const {buttons}=render(t,[attendance]);
   assert.equal(buttons.at(-1).dataset.replyId,attendance.id);
+});
+
+test('active recharge reminders appear immediately below attendance before diary', t => {
+  const {buttons, view} = render(t, [diary, attendance], {Swile: true, Trancid: true});
+  const attendanceIndex = buttons.findIndex(button => button.dataset.replyId === attendance.id);
+  const [trancid, swile, next] = buttons.slice(attendanceIndex + 1);
+  assert.deepEqual([trancid, swile, next].map(button => button?.dataset.replyId), [
+    'action_hr_trancid_reminder', 'action_hr_swile_reminder', diary.id,
+  ]);
+  const replies = [];
+  view.on('select-reply', reply => replies.push(reply.replyId));
+  for (const button of [trancid, swile]) {
+    assert.ok(button.classList.contains('chat-choice-button--danger'));
+    button.click();
+  }
+  assert.deepEqual(replies, ['action_hr_trancid_reminder', 'action_hr_swile_reminder']);
+});
+
+test('active recharge reminder stays at the bottom when there is no attendance shortcut', t => {
+  const {buttons} = render(t, [diary], {Swile: true, Trancid: false});
+  assert.equal(buttons.at(-1).dataset.replyId, 'action_hr_swile_reminder');
+  assert.ok(!buttons.some(button => button.dataset.replyId === 'action_hr_trancid_reminder'));
 });
