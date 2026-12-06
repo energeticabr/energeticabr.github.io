@@ -13,6 +13,10 @@ const numericId = value => idPattern.test(clean(value)) ? clean(value) : '';
 const newestFirst = (left,right) => Number(right.id)-Number(left.id);
 const excludedLaunches = order => new Set(clean(order.fields[EXCLUDED_LAUNCHES]).split(',').map(numericId).filter(Boolean));
 
+function orderLinkedElsewhere(orderId, contractId) {
+  return Object.assign(new Error(`O pedido ${orderId} já está vinculado ao contrato ${contractId}.`), {linkedOrderId:orderId});
+}
+
 function queryFor(filter) {
   const query = new URLSearchParams({$expand:'fields', $top:'100'});
   if (filter) query.set('$filter', filter);
@@ -170,7 +174,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     }
   }
 
-  async function readMeasurement(contractId, orderId, signal) {
+  async function readMeasurement(contractId, orderId, signal, {linking=false} = {}) {
     if (![contractId,orderId].every(id=>idPattern.test(id))) throw new Error('Informe um número de pedido válido.');
     const [list,contracts] = await Promise.all([resolve('orders',signal),resolve('contractors',signal)]);
     const [order,contract,launches] = await Promise.all([
@@ -180,6 +184,9 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     ]);
     if (!order?.fields || !contract?.fields) throw new Error('Pedido ou contrato não encontrado.');
     const association = orderAssociation(order,launches);
+    if (linking && association.id && association.id!==contractId) {
+      throw orderLinkedElsewhere(orderId,association.id);
+    }
     if (association.conflict || (association.id && association.id !== contractId)) {
       throw new Error('O pedido não pertence exclusivamente a este contrato.');
     }
@@ -193,13 +200,14 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
   }
 
   async function updateMeasurement(contractId, orderId, {description,previousDescription,launchId,legacyLinks,signal}) {
-    const {list,order,contract,launches,association} = await readMeasurement(contractId,orderId,signal);
+    const linking = description === undefined;
+    const {list,order,contract,launches,association} = await readMeasurement(contractId,orderId,signal,{linking});
     const branch = comparable(contract.fields.FILIAL);
     if (launchId && (!branch || !launches.some(row=>row.id===launchId && comparable(row.branch)===branch))) {
       throw new Error('O lançamento mudou de pedido ou filial. Atualize o relatório.');
     }
-    if (description !== undefined && association.id !== contractId) throw new Error('O pedido não pertence a este contrato.');
-    if (description === undefined) {
+    if (!linking && association.id !== contractId) throw new Error('O pedido não pertence a este contrato.');
+    if (linking) {
       if (clean(order.fields[CONTRACT]) === contractId) return;
       if (!branch || comparable(order.fields.FILIAL)!==branch) {
         throw new Error('A filial do pedido deve ser a mesma do contrato.');
@@ -215,8 +223,17 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     }
     await ensureColumns(list,[[CONTRACT,false],[DESCRIPTION,true]],signal);
     const fields = {[CONTRACT]:contractId};
-    if (description !== undefined) fields[DESCRIPTION] = description;
-    await writeMeasurementFields(list,orderId,order,fields,signal);
+    if (!linking) fields[DESCRIPTION] = description;
+    try {
+      await writeMeasurementFields(list,orderId,order,fields,signal);
+    } catch (error) {
+      if (!linking || signal?.aborted) throw error;
+      // Reconcile a version conflict or a lost response without issuing another PATCH.
+      const current = await repository.getItem(SITE,list,orderId,'$expand=fields',{signal}).catch(()=>null);
+      const linkedContract = numericId(current?.fields?.[CONTRACT]);
+      if (!linkedContract || signal?.aborted) throw error;
+      if (linkedContract!==contractId) throw orderLinkedElsewhere(orderId,linkedContract);
+    }
   }
 
   async function writeMeasurementFields(list, orderId, order, fields, signal) {

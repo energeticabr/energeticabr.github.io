@@ -202,8 +202,8 @@ test("abre o pedido inteiro e evita sobrescrever vínculos existentes", async ()
   table.NOTASPENDENTES=[sample('101',{FORNECEDOR:'DIVERSOS',FILIAL:contract.branch}),
     sample('102',{CONTRATOGLOBALMEDICAO:'238'}),sample('103',{})];
   const data=createContractorReportData({repository});
-  await assert.rejects(data.linkLaunch('237','23'), /não pertence/);
-  await assert.rejects(data.linkLaunch('237','24'), /não pertence/);
+  await assert.rejects(data.linkLaunch('237','23'), /já está vinculado ao contrato 238/);
+  await assert.rejects(data.linkLaunch('237','24'), /já está vinculado ao contrato 238/);
   await assert.rejects(data.linkLaunch('237','9'), /sem pedido/);
   await assert.rejects(data.linkLaunch('237','22',{expectedOrderId:'999'}), /mudou/);
   const original=table.LANCAMENTOS.map(row=>({...row.fields}));
@@ -222,6 +222,8 @@ test('um vínculo legado de lançamento irmão impede apropriar o pedido a outro
   table.LANCAMENTOS.push(payment('22',{AGRUPAR:'101'}),payment('26',{AGRUPAR:'101'}));
   table.LINHASMEDICAO.push(sample('181',{NUMEROCONTRATO:'238',IDPGTO:'26'}));
   const data=createContractorReportData({repository});
+  const {pending}=await data.loadPendingPayments({includeLaunches:true});
+  assert.equal(pending.some(row=>row.id==='22' || row.id==='26'),false);
   await assert.rejects(data.linkLaunch('237','22',{expectedOrderId:'101'}),/vínculo legado.*outro contrato/);
   await assert.rejects(data.linkOrder('237','101'),/vínculo legado.*outro contrato/);
   assert.equal(table.NOTASPENDENTES[0].fields.CONTRATOGLOBALMEDICAO,undefined);

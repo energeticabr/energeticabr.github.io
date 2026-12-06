@@ -108,7 +108,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     return /^[1-9]\d{0,14}$/.test(value) ? value : "";
   };
 
-  async function orderLinks(rows, schema, group, signal) {
+  async function orderLinks(rows, schema, group, legacyLinks, signal) {
     const grouped = rows.filter(item => groupId(item, group));
     if (!grouped.length) return new Map();
     const list = await resolve('orders', signal);
@@ -120,7 +120,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     for (const item of grouped) {
       const orderId = groupId(item,group);
       const order = links.get(orderId);
-      if (order && ids(fieldValue(item,contract)).length) order.linked = true;
+      if (order && (ids(fieldValue(item,contract)).length || legacyLinks.get(String(item.id))?.size)) order.linked = true;
     }
     return links;
   }
@@ -146,7 +146,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     }
     const [rows, linked] = await Promise.all([readLaunches(), readLegacyLinks(signal)]);
     const group = includeLaunches ? contractorLaunchColumn(schema,"AGRUPAR") : null;
-    const linkedGroups = await orderLinks(rows, schema, group, signal);
+    const linkedGroups = await orderLinks(rows, schema, group, linked, signal);
     const bySupplier = new Map(), byPayment = new Map(), activeSuppliers = new Set(), activeByBranch = new Map();
     for (const row of valid) {
       const supplier = NORMAL(row.supplier), branch = NORMAL(row.branch), key = paymentKey(row);
@@ -168,9 +168,10 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
       const orderId = groupId(item,group);
       const row = pendingRow(item, schema, entry => matches(entry) ||
         (orderId && !item.fields[REVIEW] && activeByBranch.has(NORMAL(entry.branch))), linked, includeLaunches);
-      if (!row || !includeLaunches || row.inProgress) return row;
+      if (!row || !includeLaunches) return row;
       const order = linkedGroups.get(orderId);
       if (order?.linked) return null;
+      if (row.inProgress) return {...row,orderId};
       const linkBlocked = order ? (sameBranch(row,order) ? '' : 'Confira a filial do pedido e do lançamento')
         : orderId ? 'Pedido não localizado' : 'Lançamento sem pedido';
       return {...row,orderId,linkBlocked};

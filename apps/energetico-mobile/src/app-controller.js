@@ -10080,7 +10080,8 @@ export function createAppController({
           const rawSource = await contractorControlReportDataFactory({ tokenProvider });
           assertQuery();
           if (payment) {
-            const possiblyCommitted = method === 'linkLaunch' || method === 'createPaymentLines' || method === 'unlinkOrderLaunch';
+            const possiblyCommitted = method === 'linkLaunch' || method === 'linkOrder' ||
+              method === 'createPaymentLines' || method === 'unlinkOrderLaunch';
             let result;
             try {
               result = await rawSource[method](id, ...payment, { ...options, signal });
