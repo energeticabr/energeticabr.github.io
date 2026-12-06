@@ -24,6 +24,7 @@ try {
     orderId:'625',contractIds:['1'],activeSupplier:true,paymentStatus:'APROVADO'};
   let linked=false;
   let excluded=false;
+  const pdfCalls=[];
   const view=decorateReportPrint(decorateReportNavigation(createContractorControlReportView({data:{
     async loadOverview(){
       loads++;
@@ -36,7 +37,9 @@ try {
       measurements:[{id:'51',supplier:'Ana',contract:id,status:'ATIVO',statusTone:'success'}]};},
     ...(expanded?{async loadPendingPayments(){return {pending:linked?[]:[launch],linkedByContract:{}};},async linkLaunch(){linked=true;},
       async unlinkOrderLaunch(){excluded=true;},
-      async uploadOrderMeasurementPdfs(){return 0;},async previewOrderMeasurementPdfs(){return true;}}:{})
+      async uploadOrderMeasurementPdfs(){return 0;},
+      async previewOrderOriginalPdfs(contract,order){pdfCalls.push(['pedido',contract,order]);return false;},
+      async previewOrderMeasurementPdfs(contract,order){pdfCalls.push(['medição',contract,order]);return true;}}:{})
   }}),{action}),{action});await view.open();const root=view.element;
   const rect=node=>{const {left,right,top,width,height}=node.getBoundingClientRect();return {left,right,top,width,height};};
   if(expanded) {
@@ -65,6 +68,19 @@ try {
       pdfFits:detail.querySelector('.ccr-measurement-pdfs')?.scrollWidth===detail.querySelector('.ccr-measurement-pdfs')?.clientWidth,
       pendingVisible:Boolean(detail.querySelector('[data-launch-id="81"]'))};
     if (remove) {
+      const order=remove.closest('.ccr-order'),header=order.querySelector('summary');
+      const [original,measurement]=header.querySelectorAll('.ccr-order-pdf');
+      const name=header.querySelector('strong');
+      layout.pdfIconsFit=original.offsetWidth>=36 && measurement.offsetWidth>=36 &&
+        original.offsetTop===measurement.offsetTop && measurement.offsetTop<=name.offsetTop &&
+        original.offsetLeft+original.offsetWidth<=measurement.offsetLeft &&
+        measurement.offsetLeft+measurement.offsetWidth<=name.offsetLeft;
+      order.open=false;
+      original.click();await tick();
+      measurement.click();await tick();
+      layout.pdfIconsKeepOrderClosed=!order.open;
+      layout.pdfCalls=pdfCalls;
+      order.open=true;
       layout.removeFits=remove.offsetWidth>=32 && remove.offsetHeight>=32 && remove.offsetWidth<=remove.closest('td').clientWidth;
       remove.click();
       const bounds=dialog.getBoundingClientRect();

@@ -610,7 +610,7 @@ test('a fila geral inclui todos os fornecedores ativos e confirma o contrato esc
   assert.equal(root.querySelector('.ccr-contract-disclosure [data-launch-id="73"]'),null);
 });
 
-test('o formulário e o visualizador de PDFs usam apenas o pedido da medição aberta',async t=>{
+test('os ícones no pedido fechado abrem coleções separadas e o formulário anexa PDFs à medição',async t=>{
   const calls=[];
   const {view,root,dom}=setup(t,{
     loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:{
@@ -627,10 +627,25 @@ test('o formulário e o visualizador de PDFs usam apenas o pedido da medição a
       calls.push(['preview',contractId,orderId,options.signal]);
       return true;
     },
+    previewOrderOriginalPdfs:async (contractId,orderId,options)=>{
+      calls.push(['original',contractId,orderId,options.signal]);
+      return false;
+    },
   });
   await view.open();
   root.querySelector('.ccr-select-row').click();
   const order=root.querySelector('[data-order-id="626"]');
+  const header=order.querySelector('summary');
+  const original=header.querySelector('[aria-label="Abrir PDFs do pedido"]');
+  const measurement=header.querySelector('[aria-label="Abrir PDFs da medição"]');
+  assert.equal(original.nextElementSibling,measurement);
+  assert.equal(measurement.nextElementSibling.tagName,'STRONG');
+  assert.notEqual(original.innerHTML,measurement.innerHTML);
+  original.click();await tick();
+  assert.match(header.textContent,/Nenhum PDF anexado ao pedido/);
+  measurement.click();await tick();
+  assert.equal(order.open,false);
+  assert.deepEqual(calls.map(args=>args.slice(0,3)),[['original','1','626'],['preview','1','626']]);
   order.open=true;
   const form=order.querySelector('.ccr-measurement-pdfs'),input=form.querySelector('input[type=file]');
   assert.equal(input.multiple,true);
@@ -640,10 +655,8 @@ test('o formulário e o visualizador de PDFs usam apenas o pedido da medição a
   form.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
   await tick();
   assert.match(form.textContent,/2 PDFs anexados/);
-  form.querySelector('[aria-label="Abrir PDFs da medição"]').click();
-  await tick();
-  assert.deepEqual(calls[0],['upload','1','626','A.pdf','B.pdf']);
-  assert.deepEqual(calls[1].slice(0,3),['preview','1','626']);
+  assert.deepEqual(calls[2],['upload','1','626','A.pdf','B.pdf']);
+  assert.equal(form.querySelector('[aria-label="Abrir PDFs da medição"]'),null);
   view.close();
   assert.equal(calls[1][3].aborted,true);
 });

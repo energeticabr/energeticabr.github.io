@@ -110,7 +110,7 @@ test('preserva o pedido com vínculo próprio quando uma linha tem vínculo dire
   assert.deepEqual(index['238'].orders,[]);
   assert.deepEqual(index['237'].unresolvedLaunchIds,['5']);
   assert.deepEqual(index['238'].unresolvedLaunchIds,['6','2']);
-  assert.equal(await service.validateLinkedOrder('237','625'),'orders');
+  assert.deepEqual(await service.readLinkedOrder('237','625'),{list:'orders',description:''});
 });
 
 test('grava um detalhamento obrigatório no pedido correto com controle de versão', async () => {
@@ -145,7 +145,7 @@ test('pedido de fornecedores diversos soma todos os lançamentos e recalcula ap�
 });
 
 test('isola PDFs da medição no pedido, aceita múltiplos e recupera upload confirmado após erro', async () => {
-  const existing = new Map([['NF.pdf', new Uint8Array([1]).buffer]]);
+  const existing = new Map([['NF.pdf', new Uint8Array([1]).buffer],['observações.txt',new Uint8Array([2]).buffer]]);
   const stored = new Map([['625',existing]]);
   let writes=0;
   const repository = {
@@ -162,10 +162,11 @@ test('isola PDFs da medição no pedido, aceita múltiplos e recupera upload con
     },
     async downloadAttachment(_site,list,id,name) { return stored.get(id).get(name); },
   };
-  const pdfs=createContractorMeasurementPdfs({repository,validateLinkedOrder:async (contractId,orderId)=>{
+  let description='';
+  const pdfs=createContractorMeasurementPdfs({repository,readLinkedOrder:async (contractId,orderId)=>{
     assert.equal(contractId,'237');
     if(orderId!=='625') throw new Error('O pedido não pertence a este contrato.');
-    return 'orders';
+    return {list:'orders',description};
   }});
   const file=(name,content)=>new File([content],name,{type:'application/pdf'});
   const files=[file('Boletim.pdf','%PDF-1.7 A'),file('Memória.pdf','%PDF-1.7 B')];
@@ -179,6 +180,25 @@ test('isola PDFs da medição no pedido, aceita múltiplos e recupera upload con
   const collection=await pdfs.loadOrderMeasurementPdfs('237','625');
   assert.deepEqual(collection.map(entry=>entry.fileName).sort(),['Boletim.pdf','Memória.pdf']);
   assert.equal(await (await collection.find(entry=>entry.fileName==='Memória.pdf').source()).text(),'%PDF-1.7 B');
+  description='Fôrmas concluídas na medição\nDiâmetro ≥ 16 mm; tubo ⌀ 12 mm; cota −0,25 m';
+  const [detail,...attachments]=await pdfs.loadOrderMeasurementPdfs('237','625');
+  assert.deepEqual(attachments.map(entry=>entry.fileName).sort(),['Boletim.pdf','Memória.pdf']);
+  assert.equal(detail.fileName,'Detalhamento da medição — Pedido 625.pdf');
+  const {PDFDocument}=await import('pdf-lib');
+  const bytes=await (await detail.source()).arrayBuffer();
+  const document=await PDFDocument.load(bytes);
+  assert.equal(document.getPageCount(),1);
+  assert.match(document.getTitle(),/Pedido 625/);
+  const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const viewer=getDocument({data:new Uint8Array(bytes),useSystemFonts:true});
+  try {
+    const page=await (await viewer.promise).getPage(1);
+    const body=(await page.getTextContent()).items.map(item=>item.str).join(' ');
+    assert.match(body,/Diâmetro >= 16 mm; tubo Ø 12 mm; cota -0,25 m/);
+  } finally {await viewer.destroy();}
+  const original=await pdfs.loadOrderOriginalPdfs('237','625');
+  assert.deepEqual(original.map(entry=>entry.fileName),['NF.pdf']);
+  assert.deepEqual(new Uint8Array(await (await original[0].source()).arrayBuffer()),new Uint8Array([1]));
   assert.ok(existing.has('NF.pdf'));
 });
 

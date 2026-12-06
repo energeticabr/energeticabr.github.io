@@ -109,6 +109,7 @@ test('the expanded contract and link and unlink confirmations fit on phone and d
         assert.equal(result.error,undefined,`${width}px: ${result.error}`);
         assert.deepEqual(result,{dialogFits:true,focusInDialog:true,dialogRotated:height>width,cancelledWithoutWrite:true,linked:true,documentOverflow:0,
           detailFits:true,fields:6,linkedVisible:true,pdfFits:true,pendingVisible:false,
+          pdfIconsFit:true,pdfIconsKeepOrderClosed:true,pdfCalls:[['pedido','1','625'],['medição','1','625']],
           removeFits:true,unlinkDialogFits:true,unlinked:true},`${width}×${height}`);
       } finally {dom.window.close();}
     }

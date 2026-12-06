@@ -59,7 +59,7 @@ test('overview and linked details request readonly scopes and correct ID, with i
  await h.controller.start();assert.equal(await h.view.emit(action),true);assert.equal(await h.panels[0].data.loadOverview(),'read');assert.equal(await h.panels[0].data.loadDetails('237'),'read');assert.deepEqual(ids,['237']);assert.deepEqual(grants,[{scopes:['Sites.Read.All'],options:{resumeAction:reply}}]);
 });
 test('PDFs da medição pedem permissões do SharePoint e o visualizador mantém leitura após abrir',async t=>{
- const site='https://energeticaltda-my.sharepoint.com',seen=[],granted=new Set();
+ const site='https://energeticaltda-my.sharepoint.com',seen=[],granted=new Set(),opened=[];
  let source, uploadSignal;
  const h=harness(t,{
   auth:{
@@ -69,7 +69,7 @@ test('PDFs da medição pedem permissões do SharePoint e o visualizador mantém
    },
    authorize:async ([scope],options)=>{seen.push([scope,options]);granted.add(scope);},
   },
-  native:{previewMediaCollection:async ([entry])=>{source=entry.source;}},
+  native:{previewMediaCollection:async ([entry])=>{opened.push(entry.fileName);source=entry.source;}},
   contractorControlReportDataFactory:async ({tokenProvider})=>({
    async uploadOrderMeasurementPdfs(contractId,orderId,files,{signal}) {
     assert.deepEqual([contractId,orderId,files.length],['237','625',1]);
@@ -81,12 +81,18 @@ test('PDFs da medição pedem permissões do SharePoint e o visualizador mantém
     assert.deepEqual([contractId,orderId],['237','625']);
     return [{fileName:'medição.pdf',source:()=>tokenProvider([`${site}/AllSites.Read`])}];
    },
+   async loadOrderOriginalPdfs(contractId,orderId) {
+    assert.deepEqual([contractId,orderId],['237','625']);
+    return [{fileName:'nota fiscal.pdf',source:()=>tokenProvider([ `${site}/AllSites.Read` ])}];
+   },
   }),
  });
  await h.controller.start();await h.view.emit(action);
  const panel=h.panels[0], controller=new AbortController();
  assert.equal(await panel.data.uploadOrderMeasurementPdfs('237','625',[new Blob()]),1);
  assert.equal(await panel.data.previewOrderMeasurementPdfs('237','625',{signal:controller.signal}),true);
+ assert.equal(await panel.data.previewOrderOriginalPdfs('237','625',{signal:controller.signal}),true);
+ assert.deepEqual(opened,['medição.pdf','nota fiscal.pdf']);
  assert.equal(await source(),`${site}/AllSites.Read`);
  assert.deepEqual(seen.map(([scope,options])=>[scope,options.interaction]),[
   [`${site}/AllSites.Write`,'popup'],[`${site}/AllSites.Read`,'popup'],
