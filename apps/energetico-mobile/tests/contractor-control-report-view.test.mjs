@@ -234,17 +234,17 @@ test('detail errors refuse print and retry rebuilds both linked tables',async t=
   const restore=await view.preparePrint();assert.equal(captureFilteredReport(root).pages[0].blocks.filter(b=>b.type==='table').length,3);restore();
 });
 
-// Break: printing uses the screen's 25 row slice or restore resets filters/page/scroll.
-test('preparePrint expands ALL filtered pages and restores pagination filters and both scroll axes',async t=>{
+test('todos os contratos filtrados ficam em uma tabela contínua e a impressão preserva a rolagem',async t=>{
   const all={...snapshot(),rows:Array.from({length:61},(_,i)=>row(i+1,{branch:i===60?'SP':'BH',globalEstimatedValue:1}))};
   const {view,root}=setup(t,{loadOverview:async()=>all});await view.open();change(root,'branch','BH');
-  root.querySelector('.ccr-next').click();const before=ids(root);assert.equal(before.length,25);
+  const before=ids(root);assert.equal(before.length,60);
+  assert.equal(root.querySelector('.ccr-pager'),null);
   const content=root.querySelector('.ccr-content');content.scrollTop=88;content.scrollLeft=9;
   const scroll=root.querySelector('.ccr-table-scroll');scroll.scrollLeft=123;
-  const restore=await view.preparePrint();assert.equal(rows(root).length,60);assert.equal(root.querySelector('.ccr-pager').hidden,true);
+  const restore=await view.preparePrint();assert.equal(rows(root).length,60);
   const tables=captureFilteredReport(root).pages[0].blocks.filter(b=>b.type==='table');assert.equal(tables[0].rows.length,61);
   restore();restore();assert.deepEqual(ids(root),before);assert.equal(root.querySelector('[name=branch]').value,'BH');
-  assert.equal(root.querySelector('.ccr-pager').hidden,false);assert.equal(content.scrollTop,88);assert.equal(content.scrollLeft,9);assert.equal(scroll.scrollLeft,123);
+  assert.equal(root.querySelector('.ccr-pager'),null);assert.equal(content.scrollTop,88);assert.equal(content.scrollLeft,9);assert.equal(scroll.scrollLeft,123);
 });
 
 // Break: preparePrint resolves before selected details finish, or loading overview can be captured.
@@ -266,15 +266,29 @@ test('print cancellation cannot restore obsolete pages filters or contract detai
 });
 
 // Break: refresh resets filters/page or retains old linked detail and misses document status updates.
-test('refresh preserves filters page and scroll but refreshes overview and selected details',async t=>{
+test('refresh preserves filters and scroll but refreshes overview and selected details',async t=>{
   let loads=0,detailLoads=0;const all={...snapshot(),rows:Array.from({length:60},(_,i)=>row(i+1))};
   const {view,root}=setup(t,{loadOverview:async()=>{loads++;return {...all,documentStatuses:{900:loads===1?'PENDENTE':'SUBMETIDO'}};},loadDetails:async id=>{detailLoads++;return details(id);}});
-  await view.open();change(root,'branch','BH');root.querySelector('.ccr-next').click();const before=ids(root),content=root.querySelector('.ccr-content');content.scrollTop=65;
+  await view.open();change(root,'branch','BH');const before=ids(root),content=root.querySelector('.ccr-content');content.scrollTop=65;
   root.querySelector('[aria-label^="Atualizar"]').click();await tick();assert.deepEqual(ids(root),before);
   assert.equal(root.querySelector('[name=branch]').value,'BH');assert.equal(content.scrollTop,65);
   change(root,'id','1');await tick();root.querySelector('[aria-label^="Atualizar"]').click();await tick();
   assert.equal(detailLoads,2);assert.equal(root.querySelector('[name=id]').value,'1');assert.equal(root.querySelectorAll('table').length,3);
   assert.equal(root.querySelector('.ccr-contract-fields [data-column=contractDocumentId]').dataset.tone,'success');
+});
+
+test('abrir um contrato pelo filtro durante uma atualização preserva a seleção',async t=>{
+  const pending=deferred();let reads=0;
+  const data={...snapshot(),measurementsByContract:{1:{orders:[],totalMeasurements:0}}};
+  const {view,root}=setup(t,{loadOverview:async()=>++reads===1?data:pending.promise});
+  await view.open();
+  root.querySelector('[aria-label^="Atualizar"]').click();
+  await tick();
+  change(root,'id','1');
+  pending.resolve(data);await tick();
+  assert.equal(root.querySelector('[name=id]').value,'1');
+  assert.equal(root.querySelector('[data-row-id="1"] button').getAttribute('aria-expanded'),'true');
+  assert.match(root.querySelector('.ccr-contract-disclosure').textContent,/CONTRATO GLOBAL 1/);
 });
 
 // Break: stale overview replaces a newer generation, promises never settle on abort, or close paints late rows.
@@ -346,16 +360,16 @@ test('shared print decorator pairs printer with refresh and captures all pages w
   let captured,filename;const decorated=decorateReportPrint(view,{action:'open-contractor-control-report',loadLogo:async()=>new Uint8Array(),buildPdf:async value=>{captured=value;return new Blob(['%PDF-test']);},previewMedia:async(value,name)=>{filename=name;await value;}});t.after(()=>decorated.destroy());
   const print=root.querySelector('.report-print-button');assert.ok(print.parentElement.querySelector('[aria-label^="Atualizar"]'));
   print.click();await tick();await tick();assert.equal(captured.pages[0].blocks.filter(b=>b.type==='table')[0].rows.length,32);
-  assert.equal(rows(root).length,25);assert.ok(captured.filters.some(f=>f.label==='STATUS'&&f.value==='ATIVO'));
+  assert.equal(rows(root).length,31);assert.ok(captured.filters.some(f=>f.label==='STATUS'&&f.value==='ATIVO'));
   assert.equal(captured.title,'Controle de empreiteiros');assert.equal(filename,'Controle-de-empreiteiros.pdf');
 });
 
 // Break: failed refresh forgets the user's page, even though the filters survived for retry.
-test('refresh failure and retry retain the requested page and scroll',async t=>{
+test('refresh failure and retry retain visible contracts and scroll',async t=>{
   let loads=0;const all={...snapshot(),rows:Array.from({length:61},(_,i)=>row(i+1))};
   const {view,root}=setup(t,{loadOverview:async()=>{if(++loads===2)throw Error('offline');return all;}});
-  await view.open();change(root,'branch','BH');root.querySelector('.ccr-next').click();const before=ids(root),content=root.querySelector('.ccr-content');content.scrollTop=77;
-  root.querySelector('[aria-label^="Atualizar"]').click();await tick();assert.deepEqual(ids(root),[]);
+  await view.open();change(root,'branch','BH');const before=ids(root),content=root.querySelector('.ccr-content');content.scrollTop=77;
+  root.querySelector('[aria-label^="Atualizar"]').click();await tick();assert.deepEqual(ids(root),before);
   root.querySelector('.ccr-retry').click();await tick();assert.deepEqual(ids(root),before);assert.equal(content.scrollTop,77);
 });
 
@@ -368,16 +382,19 @@ test('launch and measurement status colors keep each source vocabulary',async t=
 });
 
 test('confirma a desvinculação por linha e mantém o pedido aberto com o total restante',async t=>{
-  const calls=[];
+  const calls=[],pending=deferred();
+  let overviewReads=0;
   const payment=details('1').launches[0];
   let launches=[payment,{...payment,id:'72',total:50}];
-  const loadOverview=async()=>({
-    ...snapshot(),rows:[row(1)],
-    measurementsByContract:{'1':{pendingCount:1,unresolvedLaunchIds:[],totalMeasurements:launches.length===2?262.5:50,
-      orders:[{id:'627',date:'2026-10-02',description:'',total:launches.length===2?262.5:50,status:'FINALIZADO',launches}]}},
-  });
+  const measurement=()=>({pendingCount:1,unresolvedLaunchIds:[],totalMeasurements:launches.length===2?272.5:60,
+    orders:[{id:'627',date:'2026-10-02',description:'',total:launches.length===2?262.5:50,status:'FINALIZADO',launches},
+      {id:'625',date:'2026-10-01',description:'',total:10,status:'FINALIZADO',launches:[]}]});
+  const loadOverview=async()=>{overviewReads++;return {
+    ...snapshot(),rows:[row(1)],measurementsByContract:{'1':measurement()},
+  };};
   const {view,root}=setup(t,{
     loadOverview,saveOrderMeasurement:async()=>{},
+    loadDetails:async()=>{await pending.promise;return measurement();},
     unlinkOrderLaunch:async (...args)=>{calls.push(args);launches=launches.filter(line=>line.id!==args[2]);},
   });
   await view.open();
@@ -385,6 +402,10 @@ test('confirma a desvinculação por linha e mantém o pedido aberto com o total
   const order=()=>root.querySelector('[data-order-id="627"]');
   order().open=true;
   order().querySelector('textarea').value='Rascunho da medição';
+  const other=root.querySelector('[data-order-id="625"]');
+  other.open=true;other.querySelector('textarea').value='Rascunho de outro pedido';
+  const content=root.querySelector('.ccr-content'), table=root.querySelector('.ccr-table-scroll');
+  content.scrollTop=480;table.scrollLeft=34;
   const remove=()=>order().querySelector('[aria-label="Desvincular lançamento 71 da medição"]');
   assert.equal(order().querySelectorAll('.ccr-launches button').length,2);
   remove().click();
@@ -395,10 +416,19 @@ test('confirma a desvinculação por linha e mantém o pedido aberto com o total
   remove().click();
   const confirm=dialog.querySelector('[data-action=confirm-contractor-unlink]');
   confirm.click();confirm.click();
+  await tick();
+  assert.equal(overviewReads,1);
+  assert.ok(remove()?.isConnected);
+  assert.equal(content.scrollTop,480);
+  pending.resolve();
   await tick();await tick();
   assert.deepEqual(calls,[['1','627','71']]);
   assert.equal(order().open,true);
   assert.equal(order().querySelector('textarea').value,'Rascunho da medição');
+  assert.equal(root.querySelector('[data-order-id="625"]'),other);
+  assert.equal(other.querySelector('textarea').value,'Rascunho de outro pedido');
+  assert.equal(content.scrollTop,480);
+  assert.equal(table.scrollLeft,34);
   assert.equal(remove(),null);
   assert.ok(order().querySelector('[aria-label="Desvincular lançamento 72 da medição"]'));
   assert.match(order().querySelector('summary').textContent,/50,00/);
@@ -409,11 +439,11 @@ test('confirma a desvinculação por linha e mantém o pedido aberto com o total
 test('duas desvinculações mantêm a versão original do rascunho se outro usuário editar o detalhamento',async t=>{
   let description='Descrição inicial', previousDescription;
   let launches=['71','72','73'].map(id=>({...details('1').launches[0],id}));
+  const measurement=()=>({pendingCount:0,unresolvedLaunchIds:[],totalMeasurements:launches.length*212.5,
+    orders:[{id:'627',date:'',description,total:launches.length*212.5,status:'FINALIZADO',launches}]});
   const {view,root,dom}=setup(t,{
-    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{'1':{
-      pendingCount:0,unresolvedLaunchIds:[],totalMeasurements:launches.length*212.5,
-      orders:[{id:'627',date:'',description,total:launches.length*212.5,status:'FINALIZADO',launches}],
-    }}}),
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{'1':measurement()}}),
+    loadDetails:async()=>measurement(),
     unlinkOrderLaunch:async (_contract,_order,id)=>{
       launches=launches.filter(line=>line.id!==id);
       description='Descrição alterada por outro usuário';
@@ -433,9 +463,86 @@ test('duas desvinculações mantêm a versão original do rascunho se outro usu�
   }
   const field=order().querySelector('textarea');
   assert.equal(field.value,'Meu rascunho');
+  assert.equal(order().querySelector('.ccr-measurement-description').textContent,description);
   field.form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
   await tick();
   assert.equal(previousDescription,'Descrição inicial');
+});
+
+test('a atualização de um pedido retoma os totais dos outros contratos visíveis',async t=>{
+  const stalled=deferred(),batches=[];
+  let removed=false;
+  const measurement=()=>({pendingCount:0,unresolvedLaunchIds:[],totalMeasurements:removed?0:212.5,
+    orders:[{id:'627',description:'',total:removed?0:212.5,status:'FINALIZADO',launches:removed?[]:[details('1').launches[0]]}]});
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1),row(2,{status:'INATIVO'})],measurementsByContract:{1:measurement()}}),
+    loadMeasurementSummaries:async ({contractIds})=>{
+      batches.push(contractIds);
+      if (contractIds[0]==='1') return {1:measurement()};
+      return batches.length===1?stalled.promise:{2:{orders:[],totalMeasurements:72}};
+    },
+    unlinkOrderLaunch:async()=>{removed=true;},
+  });
+  await view.open();
+  root.querySelector('[data-row-id="1"] button').click();
+  root.querySelector('[data-order-id="627"]').open=true;
+  change(root,'status','');await tick();
+  root.querySelector('[aria-label="Desvincular lançamento 71 da medição"]').click();
+  root.querySelector('[data-action=confirm-contractor-unlink]').click();
+  await tick();await tick();
+  assert.deepEqual(batches,[['2'],['1'],['2']]);
+  assert.match(cell(root,'2','totalMeasurements').textContent,/72,00/);
+  stalled.resolve({});
+});
+
+test('salva uma vez e permite repetir só a leitura se o pedido não puder ser atualizado',async t=>{
+  let description='',saves=0,reads=0;
+  const payment=details('1').launches[0];
+  const measurement=()=>({orders:[{id:'627',description,total:212.5,status:'FINALIZADO',launches:[payment]}],
+    totalMeasurements:212.5,pendingCount:description?0:1});
+  const {view,root,dom}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:measurement()}}),
+    loadDetails:async()=>{if(++reads===1)throw Error('offline');return measurement();},
+    saveOrderMeasurement:async(_contract,_order,value)=>{saves++;description=value;},
+  });
+  await view.open();
+  root.querySelector('[data-row-id="1"] button').click();
+  const order=()=>root.querySelector('[data-order-id="627"]');
+  order().open=true;
+  const field=order().querySelector('textarea');
+  field.value='Detalhamento gravado';
+  field.form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+  await tick();
+  assert.match(field.form.textContent,/Alteração salva/);
+  assert.equal(field.form.querySelector('[type=submit]').disabled,true);
+  await assert.rejects(view.preparePrint());
+  field.form.querySelector('[aria-label="Atualizar pedidos"]').click();
+  await tick();
+  assert.equal(saves,1);
+  assert.equal(reads,2);
+  assert.equal(order().open,true);
+  assert.equal(order().querySelector('.ccr-measurement-description').textContent,'Detalhamento gravado');
+  (await view.preparePrint())();
+});
+
+test('uma atualização geral incompleta preserva o rascunho aberto',async t=>{
+  let reads=0;
+  const state={...snapshot(),rows:[row(1)],measurementsByContract:{1:{orders:[
+    {id:'627',description:'',total:0,status:'FINALIZADO',launches:[]},
+  ],totalMeasurements:0}}};
+  const {view,root}=setup(t,{
+    loadOverview:async()=>++reads===1?state:{...state,measurementsByContract:null,complete:false},
+    saveOrderMeasurement:async()=>{},
+  });
+  await view.open();
+  root.querySelector('[data-row-id="1"] button').click();
+  const order=root.querySelector('[data-order-id="627"]');
+  order.open=true;
+  const field=order.querySelector('textarea');field.value='Rascunho aberto';
+  root.querySelector('[aria-label^="Atualizar"]').click();await tick();
+  assert.equal(root.querySelector('[data-order-id="627"]'),order);
+  assert.equal(order.open,true);
+  assert.equal(field.value,'Rascunho aberto');
 });
 
 test('expande contrato e pedido, exige detalhamento e atualiza o destaque do contrato',async t=>{
@@ -449,7 +556,7 @@ test('expande contrato e pedido, exige detalhamento e atualiza o destaque do con
     },
   });
   const {view,root,dom}=setup(t,{
-    loadOverview,
+    loadOverview,loadDetails:async()=>(await loadOverview()).measurementsByContract['1'],
     saveOrderMeasurement:async (...args)=>{calls.push(args.slice(0,3));description=args[2];},
     linkOrder:async()=>{},
   });
@@ -538,10 +645,10 @@ test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato'
   const order={id:'625',date:'2026-10-02',description:'',total:80.25,status:'PENDENTE',
     launches:[details('1').launches[0],{...unlinked,id:'74'}]};
   const otherBranch={...payment,id:'73',branch:'SP',contractIds:[]};
+  const measurement=()=>({orders:links.length?[order]:[],totalMeasurements:links.length?order.total:0,pendingCount:1,unresolvedLaunchIds:[]});
   const {view,root}=setup(t,{
-    loadOverview:async()=>({...snapshot(),rows:[row(1)],
-      measurementsByContract:{'1':{orders:links.length?[order]:[],
-        totalMeasurements:links.length?order.total:0,pendingCount:1,unresolvedLaunchIds:[]}}}),
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{'1':measurement()}}),
+    loadDetails:async()=>measurement(),
     loadPendingPayments:async()=>({pending:links.length?[otherBranch]:[payment,otherBranch],
       linkedByContract:{1:[{...details('1').launches[0],id:'99'}]}}),
     linkLaunch:async(...args)=>links.push(args),

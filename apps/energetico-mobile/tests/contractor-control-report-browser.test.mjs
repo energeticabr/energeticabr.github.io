@@ -23,10 +23,10 @@ test('contractor report fits tablet and Windows with phone scroll and complete c
       const {stdout}=await runBrowserLayout(browser,{width,height,safeAreaInsets,url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/contractor-control-report-browser.html`});
       const dom=new JSDOM(stdout);let result;try{result=JSON.parse(dom.window.document.documentElement.dataset.layout);}finally{dom.window.close();}
       assert.equal(result.error,undefined,`${width}px: ${result.error}`);
-      if(height>width){assert.equal(result.loads,1);assert.equal(result.warning,false);assert.equal(result.closeVisible,true);assert.equal(result.rows,25);continue;}
+      if(height>width){assert.equal(result.loads,1);assert.equal(result.warning,false);assert.equal(result.closeVisible,true);assert.equal(result.rows,61);continue;}
       assert.equal(result.loads,1);assert.equal(result.logoLoaded,true);assert.equal(result.documentOverflow,0);
       assert.ok(result.toolbarOverflow<=1,`${width}px toolbar overflow: ${result.toolbarOverflow}`);assert.ok(result.contentOverflow<=1,`${width}px content overflow: ${result.contentOverflow}`);
-      assert.ok(result.contentHeight>80);assert.equal(result.rows,25);assert.equal(result.columns,7);assert.ok(parseFloat(result.fontSize)>=10.5);
+      assert.ok(result.contentHeight>80);assert.equal(result.rows,61);assert.equal(result.columns,7);assert.ok(parseFloat(result.fontSize)>=10.5);
       if(width>=1024)assert.ok(result.mainOverflow<=1,`${width}px tablet should fit all seven columns`);
       assert.equal(result.headerBackground,'rgb(217, 234, 247)');
       assert.equal(result.arrows.length,2);assert.ok(result.main.left>=result.arrows[0].right+2);assert.ok(result.main.right<=result.arrows[1].left-2);
@@ -37,7 +37,7 @@ test('contractor report fits tablet and Windows with phone scroll and complete c
       assert.deepEqual(result.tones,{pending:'rgb(244, 177, 131)',danger:'rgb(255, 199, 206)',success:'rgb(198, 239, 206)'});
       assert.deepEqual(result.capturedTables,[{columns:13,rows:62}]);assert.equal(result.firstCapturedId,'61');assert.equal(result.lastCapturedId,'1');
       assert.deepEqual(result.pdfColors.pending,[244/255,177/255,131/255]);assert.deepEqual(result.pdfColors.danger,[1,199/255,206/255]);assert.deepEqual(result.pdfColors.success,[198/255,239/255,206/255]);
-      assert.equal(result.pdfHeader,'%PDF-');assert.ok(result.pdfPages>=2);assert.equal(result.restoredRows,25);assert.equal(result.restoredScroll,55);
+      assert.equal(result.pdfHeader,'%PDF-');assert.ok(result.pdfPages>=2);assert.equal(result.restoredRows,61);assert.equal(result.restoredScroll,55);
       assert.equal(result.pdfTitle,'Controle de empreiteiros');assert.equal(result.reportAction,'open-contractor-control-report');
       assert.deepEqual(result.navigationActions,[{from:'open-contractor-control-report',direction:'previous'},{from:'open-contractor-control-report',direction:'next'}]);
       assert.ok(result.filterCaptions.some(f=>f.label==='STATUS'&&f.value==='ATIVO'));
@@ -109,8 +109,21 @@ test('the expanded contract and link and unlink confirmations fit on phone and d
         assert.equal(result.error,undefined,`${width}px: ${result.error}`);
         assert.deepEqual(result,{dialogFits:true,focusInDialog:true,dialogRotated:height>width,cancelledWithoutWrite:true,linked:true,documentOverflow:0,
           detailFits:true,fields:6,linkedVisible:true,pdfFits:true,pendingVisible:false,
-          pdfIconsFit:true,pdfIconsKeepOrderClosed:true,pdfCalls:[['pedido','1','625'],['medição','1','625']],
+          pdfIconsFit:true,pdfIconsKeepOrderClosed:true,pdfCalls:[['pedido','1','625'],['medição','1','625']],overviewReads:1,
           removeFits:true,unlinkDialogFits:true,unlinked:true},`${width}×${height}`);
+      } finally {dom.window.close();}
+    }
+    for (const [width,height] of [[390,844],[1280,589]]) {
+      const {stdout}=await runBrowserLayout(browser,{width,height,url:url+'&scroll'});
+      const dom=new JSDOM(stdout);
+      try {
+        const result=JSON.parse(dom.window.document.documentElement.dataset.layout);
+        assert.equal(result.error,undefined,result.error);
+        assert.ok(result.initialScroll>100 && Math.abs(result.before-2)<2,JSON.stringify(result));
+        assert.ok(Math.abs(result.before-result.after)<2 && result.finalScroll<result.initialScroll,JSON.stringify(result));
+        assert.equal(result.overviewReads,1);
+        assert.equal(result.orderOpen,true);
+        assert.equal(result.removed,true);
       } finally {dom.window.close();}
     }
   } finally {
