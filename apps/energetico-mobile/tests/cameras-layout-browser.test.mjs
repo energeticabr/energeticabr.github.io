@@ -114,8 +114,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         assert.equal(button.height, 44);
         const touchesRightEdge = Math.abs(tile.right - width) < 0.05;
         const iphoneCutoutOnLeft = touchesRightEdge && iphoneOrientation === 90;
-        const rightInset = touchesRightEdge ? (iphoneCutoutOnLeft ? 8 : safeAreaInsets?.right ?? 0) : 0;
-        const topInset = tile.top === 0 ? (iphoneCutoutOnLeft ? 10 : Math.min(8, rightInset)) : 0;
+        const rightInset = touchesRightEdge ? (iphoneCutoutOnLeft ? 12 : safeAreaInsets?.right ?? 0) : 0;
+        const topInset = tile.top === 0 ? (iphoneCutoutOnLeft ? 16 : Math.min(8, rightInset)) : 0;
         assert.equal(button.top, tile.top + topInset, context);
         assert.ok(Math.abs(button.right - (tile.right - Math.min(rightInset, tile.width - button.width))) < 0.05);
         assert.ok(button.right <= width - rightInset);
