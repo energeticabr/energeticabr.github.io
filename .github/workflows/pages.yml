@@ -1,13 +1,11 @@
 name: Deploy GitHub Pages
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - 'docs/**'
-      - 'backend-patches/**'
-      - '.github/workflows/backend-*.yml'
+  workflow_call:
+    inputs:
+      shared_tests_passed:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -47,8 +45,9 @@ jobs:
       - name: Install Energético Web App
         run: pnpm --dir apps/energetico-mobile install --frozen-lockfile
 
-      - name: Validate portal
-        run: node --test --test-concurrency=2
+      - name: Validate manually requested deployment
+        if: ${{ !inputs.shared_tests_passed }}
+        run: node scripts/test-impact.mjs
 
       - name: Build Energético Web App
         run: pnpm --dir apps/energetico-mobile run build:pwa
@@ -116,7 +115,8 @@ jobs:
             for (const candidate of candidates) {
               if (sources.length >= 8) break;
               const { data: run } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: candidate.runId });
-              if (run.path !== '.github/workflows/pages.yml' || run.head_branch !== 'main'
+              if (!['.github/workflows/pages.yml', '.github/workflows/energetico-ci.yml'].includes(run.path)
+                || run.head_branch !== 'main'
                 || run.head_sha !== candidate.deployment.sha
                 || Date.parse(run.run_started_at) > candidate.time) continue;
               const id = `${run.head_sha}-${run.id}-${run.run_attempt}`;

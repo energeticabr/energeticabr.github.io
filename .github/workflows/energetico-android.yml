@@ -1,14 +1,14 @@
 name: Energético Android (APK de teste)
 
 on:
+  workflow_call:
+    inputs:
+      shared_tests_passed:
+        type: boolean
+        default: false
   push:
     branches:
-      - main
       - codex/update-2026-09-10
-    paths:
-      - "apps/energetico-mobile/**"
-      - ".github/workflows/energetico-android.yml"
-  pull_request:
     paths:
       - "apps/energetico-mobile/**"
       - ".github/workflows/energetico-android.yml"
@@ -34,33 +34,6 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  layout-browser-diagnostic:
-    name: Diagnosticar navegador dos testes Android
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.19.0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: Instalar SDK Android 36
-        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-      - name: Verificar a inicialização isolada antes da suíte completa
-        working-directory: apps/energetico-mobile
-        run: |
-          pnpm install --frozen-lockfile
-          timeout 10s /usr/bin/google-chrome --version
-          node --test tests/browser-layout-runner.test.mjs
-
   signature-gesture-lock:
     name: Verificar trava dos gestos da assinatura
     runs-on: ubuntu-latest
@@ -90,6 +63,15 @@ jobs:
             base_ref="${{ github.event.repository.default_branch }}"
           fi
           pnpm guard:signature-gestures -- --base-ref "$base_ref"
+
+      - name: Validate standalone Android build
+        if: ${{ !inputs.shared_tests_passed }}
+        env:
+          EVENT_BASE: ${{ github.event.before }}
+        run: |
+          pnpm --dir apps/energetico-mobile install --frozen-lockfile
+          timeout 10s /usr/bin/google-chrome --version
+          node scripts/test-impact.mjs --scope mobile --base "$EVENT_BASE"
 
   auth-smoke-test:
     name: Testar login Android no emulador
@@ -213,9 +195,6 @@ jobs:
       - name: Testar e gerar pacote web
         working-directory: apps/energetico-mobile
         run: |
-          timeout 10s /usr/bin/google-chrome --version
-          node --test tests/browser-layout-runner.test.mjs
-          pnpm test
           pnpm build
           pnpm android:assets
           pnpm cap:sync:android
@@ -300,8 +279,6 @@ jobs:
         working-directory: apps/energetico-mobile
         run: |
           pnpm install --frozen-lockfile
-          timeout 10s /usr/bin/google-chrome --version
-          pnpm test
           pnpm build
           pnpm android:assets
           pnpm cap:sync:android

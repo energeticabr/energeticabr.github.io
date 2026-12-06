@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { planTests, recordCiEvidence, releaseTargets } from '../scripts/test-impact.mjs';
+
+const app = 'apps/energetico-mobile/';
+const modulePath = name => app + 'src/' + name;
+const mobileTest = name => app + 'tests/' + name + '.test.mjs';
+const files = {
+  [modulePath('camera-limit.js')]: 'export const max = 20;',
+  [modulePath('camera-view.js')]: "export { max } from './camera-limit.js';",
+  [modulePath('camera-layout.css')]: '.grid { display: grid }',
+  [modulePath('styles.css')]: "@import './camera-layout.css';",
+  [mobileTest('camera')]: "import { max } from '../src/camera-view.js';",
+  [mobileTest('camera-browser')]: "const html = \"<script type='module'>import '/src/camera-view.js'</script><link href='/src/styles.css'>\";",
+  [mobileTest('tax')]: "import '../src/tax.js';",
+  [modulePath('tax.js')]: 'export const tax = 1;',
+  'tests/portal.test.mjs': "import '../portal/dashboard.js';",
+  'tests/portal-style.test.mjs': "const css = readFileSync(path.join(root, 'portal', 'styles', 'admin.css'));",
+  'tests/web-app.test.mjs': "const appDir = 'apps/energetico-mobile'; readFileSync(path.join(appDir, 'src', 'camera-limit.js'));",
+  'tests/portal-fixture.test.mjs': "import './fixtures/setup.mjs';",
+  'tests/fixtures/setup.mjs': "new URL('./portal.json', import.meta.url);",
+  'tests/fixtures/portal.json': '{}',
+  'portal/dashboard.js': 'export const rows = [];',
+  'portal/styles/admin.css': 'body { color: black }',
+};
+
+const plan = (changed, options = {}) => planTests({ files: new Map(Object.entries(files)), changed, ...options }).tests;
+
+test('follows direct, indirect, browser and cross-surface dependencies', () => {
+  assert.deepEqual(plan([modulePath('camera-limit.js')]), [
+    mobileTest('camera-browser'), mobileTest('camera'), 'tests/web-app.test.mjs',
+  ]);
+  assert.deepEqual(plan([modulePath('camera-layout.css')]), [mobileTest('camera-browser')]);
+  assert.deepEqual(plan(['portal/styles/admin.css']), ['tests/portal-style.test.mjs']);
+  assert.deepEqual(plan(['tests/fixtures/portal.json']), ['tests/portal-fixture.test.mjs']);
+});
+
+test('selects a changed test and falls back for unresolved or deleted code', () => {
+  assert.deepEqual(plan([mobileTest('tax')]), [mobileTest('tax')]);
+  assert.deepEqual(plan([modulePath('unmapped.js')]), Object.keys(files).filter(file => file.includes('.test.') && file.startsWith(app)).sort());
+  assert.deepEqual(plan([modulePath('missing.js')], { removed: [modulePath('missing.js')] }), plan([modulePath('unmapped.js')]));
+});
+
+test('reruns shared tests for lockfiles, selectors and unknown baselines', () => {
+  assert.deepEqual(plan([app + 'pnpm-lock.yaml']), Object.keys(files).filter(file => file.includes('.test.')).sort());
+  assert.deepEqual(plan(['scripts/test-impact.mjs']), plan(null));
+  assert.deepEqual(plan(['docs/release.md']), []);
+  assert.deepEqual(plan(null, { scope: 'mobile' }), plan([modulePath('unmapped.js')]));
+});
+
+test('routes native, web, and shared changes to the appropriate release jobs', () => {
+  assert.deepEqual(releaseTargets([app + 'ios/App/App/AppDelegate.swift']), { android: false, ios: true, pages: false });
+  assert.deepEqual(releaseTargets([app + 'android/app/build.gradle']), { android: true, ios: false, pages: false });
+  assert.deepEqual(releaseTargets([app + 'pwa/index.html']), { android: false, ios: false, pages: true });
+  assert.deepEqual(releaseTargets(['portal/dashboard.js']), { android: false, ios: false, pages: true });
+  assert.deepEqual(releaseTargets([modulePath('camera-limit.js')]), { android: true, ios: true, pages: true });
+  assert.deepEqual(releaseTargets(['.github/workflows/energetico-ci.yml']), { android: true, ios: true, pages: true });
+  assert.deepEqual(releaseTargets(['docs/release.md', 'backend-patches/example/workflow.py']), { android: false, ios: false, pages: false });
+  assert.deepEqual(releaseTargets(null), { android: true, ios: true, pages: true });
+});
+
+
+test('keeps the newest validated revision and only records actual deliveries', () => {
+  const bases = {};
+  const job = (name, conclusion, step) => ({ name, conclusion, steps: step ? [step] : [] });
+  recordCiEvidence(bases, 'current', [
+    job('Validar testes por impacto', 'success'),
+    job('Android', 'success', { name: 'Publicar AAB na faixa de teste interno', conclusion: 'skipped' }),
+    job('iOS', 'failure', { name: 'Associar build processada ao grupo interno do TestFlight', conclusion: 'failure' }),
+    job('Windows e web', 'success', { name: 'Deploy', conclusion: 'success' }),
+  ]);
+  recordCiEvidence(bases, 'previous', [
+    job('Validar testes por impacto', 'success'),
+    job('Android', 'failure', { name: 'Publicar AAB na faixa de teste interno', conclusion: 'success' }),
+    job('Windows e web', 'success', { name: 'Deploy', conclusion: 'success' }),
+  ]);
+  assert.deepEqual(bases, { tests: 'current', pages: 'current', android: 'previous' });
+});

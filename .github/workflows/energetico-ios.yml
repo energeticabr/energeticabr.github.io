@@ -1,14 +1,14 @@
 name: Energético iOS
 
 on:
+  workflow_call:
+    inputs:
+      shared_tests_passed:
+        type: boolean
+        default: false
   push:
     branches:
-      - main
       - feat/energetico-ios-chat
-    paths:
-      - "apps/energetico-mobile/**"
-      - ".github/workflows/energetico-ios.yml"
-  pull_request:
     paths:
       - "apps/energetico-mobile/**"
       - ".github/workflows/energetico-ios.yml"
@@ -106,7 +106,7 @@ jobs:
         run: node scripts/app-store-submission.mjs
 
   web-tests:
-    name: Testes e pacote web
+    name: Verificar validação web
     runs-on: ubuntu-latest
     steps:
       - name: Baixar código
@@ -133,21 +133,14 @@ jobs:
             base_ref="${{ github.event.repository.default_branch }}"
           fi
           pnpm guard:signature-gestures -- --base-ref "$base_ref"
-      - name: Instalar dependências fixadas
-        working-directory: apps/energetico-mobile
-        run: pnpm install --frozen-lockfile
-      - name: Validar segredos ausentes
-        working-directory: apps/energetico-mobile
-        run: pnpm secrets:verify
-      - name: Conferir layout da ordenação de tarefas
-        working-directory: apps/energetico-mobile
-        run: node --test tests/tasks-gallery-sort-browser.test.mjs
-      - name: Executar testes
-        working-directory: apps/energetico-mobile
-        run: pnpm test
-      - name: Gerar pacote web
-        working-directory: apps/energetico-mobile
-        run: pnpm build
+      - name: Validate standalone iOS build
+        if: ${{ !inputs.shared_tests_passed }}
+        env:
+          EVENT_BASE: ${{ github.event.before }}
+        run: |
+          pnpm --dir apps/energetico-mobile install --frozen-lockfile
+          pnpm --dir apps/energetico-mobile secrets:verify
+          node scripts/test-impact.mjs --scope mobile --base "$EVENT_BASE"
 
   native-share-tests:
     name: Testes nativos do compartilhamento
@@ -225,8 +218,6 @@ jobs:
         working-directory: apps/energetico-mobile
         run: |
           pnpm assets:generate
-          # Keep every test; run files serially on Intel.
-          pnpm exec node --test --test-concurrency=${{ runner.arch == 'X64' && '1' || '2' }} tests/*.test.mjs
           pnpm build
           pnpm cap:sync
           node scripts/configure-share-extension.mjs

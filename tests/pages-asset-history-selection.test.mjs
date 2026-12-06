@@ -111,7 +111,7 @@ test('requires a successful Pages workflow deployment, including success behind 
   const invalid = deployment(80, 80);
   invalid.statuses[0].log_url = 'https://evil.test/owner/site/actions/runs/80/job/80';
   const old = deployment(70, 70, { age: 169 });
-  const valid = deployment(60, 60, { age: 2, history: true });
+  const valid = deployment(60, 60, { age: 2, history: true, path: '.github/workflows/energetico-ci.yml' });
   valid.statuses.unshift({ state: 'inactive', created_at: date(0.5) });
   const { sources } = await select([foreign, branch, invalid, valid, old]);
   assert.deepEqual(sources.map(source => source.id), ['sha-60-60-1']);
