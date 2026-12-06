@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/src/styles.css"></head>
+<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="/src/styles.css"></head>
 <body><script type="module">
 import { createCamerasView } from '/src/ui/cameras-view.js';
 const accountKey = 'layout-check';
@@ -337,6 +337,15 @@ const layout = {viewport:rect(dialog),
 if (player) {
   layout.visibleNames = visibleNames(player);
   layout.mediaFit = [...player.querySelectorAll('video')].map(mediaFit);
+  const header = player.querySelector('.cameras-player__header');
+  const back = header.querySelector('[data-camera-player-back]');
+  const { left, top, width, height } = rect(back);
+  layout.playerChrome = {
+    stage: rect(player.querySelector('.cameras-player__stage')),
+    back: rect(back),
+    backClickable: back === document.elementFromPoint(left + width / 2, top + height / 2),
+    headerControls: [...header.children].filter(visible).map(control => control.className),
+  };
   const add = addButton(player);
   layout.add = add && rect(add);
   layout.addClickable = add && document.elementFromPoint(layout.add.left + layout.add.width / 2,
@@ -385,7 +394,8 @@ if (location.search === '?pair') {
   second.click();
   const afterSwitch = visibleNames(player);
   second.click();
-  const focused = { names: visibleNames(player), fit: mediaFit(second), tile: rect(second.parentElement) };
+  const focused = { names: visibleNames(player), fit: mediaFit(second), tile: rect(second.parentElement),
+    controls: visible(player.querySelector('[data-camera-channel-controls]')) };
   second.click(); second.click();
   const afterReturn = visibleNames(player);
   first.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));

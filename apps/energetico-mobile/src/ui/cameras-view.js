@@ -1848,10 +1848,15 @@ export function createCamerasView(documentRef) {
       }
       function layoutTiles() {
         // Move the slots visually without detaching live video and canvas elements.
+        const count = tileItems.length;
+        const landscapeColumns = [0, 1, 2, 3, 2, 3, 3][count] ?? 4;
         tileItems.forEach(({ slot }, index) => {
+          const last = index === count - 1;
           slot.style.order = String(index);
-          slot.toggleAttribute('data-last', index === tileItems.length - 1);
-          slot.toggleAttribute('data-wide', index >= Math.ceil(tileItems.length / 2));
+          slot.toggleAttribute('data-last', last);
+          slot.toggleAttribute('data-wide', index >= Math.ceil(count / 2));
+          // The odd layouts with up to eight cameras widen the last row to reach the edge.
+          slot.toggleAttribute('data-landscape-right', (index + 1) % landscapeColumns === 0 || (last && count <= 8));
         });
         placeAddButton();
       }
