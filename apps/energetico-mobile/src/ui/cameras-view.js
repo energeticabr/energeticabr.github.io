@@ -1487,11 +1487,45 @@ export function createCamerasView(documentRef) {
       if (activeTab !== 'visuals' && !player && !documentRef.hidden) void cameraTags?.refresh();
     }
     function clearWaiting(item) {
+      if (item.waitingFrame !== null) {
+        item.video.cancelVideoFrameCallback(item.waitingFrame);
+        item.waitingFrame = null;
+      }
       if (item.waitingTimer === null) return;
       windowRef.clearTimeout(item.waitingTimer);
       item.waitingTimer = null;
     }
+    function markPlaying(item) {
+      if (item.controller.signal.aborted || item.connectionState === 'error') return;
+      clearWaiting(item);
+      item.cancelRecovery?.();
+      if (item.playingSince === null || item.connectionState === 'waiting') item.playingSince = windowRef.Date.now();
+      item.waitStartedAt = null;
+      item.played = true; item.connected = true; item.connectionState = 'playing'; item.failureLabel = '';
+      rememberLiveVideo(item);
+      setStreamUnavailable(item, false);
+      item.status.textContent = ''; item.status.dataset.loading = 'false'; item.retry.hidden = true;
+      item.savedFrame.hidden = true;
+      item.liveBadge.hidden = item.mode !== 'live';
+      if (item.thumbnailTime === null) saveThumbnail(item);
+      item.updateControls?.(); item.updateHeader?.();
+    }
+    function watchLiveFrame(item, previousMediaTime = null) {
+      const { video, controller: { signal } } = item;
+      if (!android || item.mode !== 'live' || item.waitingFrame !== null || signal.aborted
+        || !video.requestVideoFrameCallback || !video.cancelVideoFrameCallback) return;
+      // Require advancing video so a single buffered frame cannot cancel stall recovery.
+      const frame = video.requestVideoFrameCallback((_, { mediaTime }) => {
+        if (signal.aborted || item.waitingFrame !== frame) return;
+        item.waitingFrame = null;
+        if (video.paused || video.seeking) watchLiveFrame(item);
+        else if (previousMediaTime !== null && mediaTime > previousMediaTime) markPlaying(item);
+        else watchLiveFrame(item, mediaTime);
+      });
+      item.waitingFrame = frame;
+    }
     function scheduleStallRecovery(item, delay) {
+      watchLiveFrame(item);
       item.waitingTimer = windowRef.setTimeout(() => {
         item.waitingTimer = null;
         item.onPlaybackError?.(true, { stalled: true });
@@ -1566,7 +1600,8 @@ export function createCamerasView(documentRef) {
       }, { once: true });
       showWaiting(item, reconnecting);
       function tryAutoplay() {
-        if (signal.aborted || item.cancelRecovery || item.playAttempted || item.connectionState === 'error') return;
+        if (signal.aborted || item.cancelRecovery || item.playAttempted
+          || item.connectionState === 'error' || item.connectionState === 'playing') return;
         if (watchFirstFrame && item.onPlaybackError && item.waitingTimer === null) {
           scheduleStallRecovery(item, LIVE_STALL_MS);
         }
@@ -2154,24 +2189,10 @@ export function createCamerasView(documentRef) {
           preview, channelId: channel.id, cameraGroup: channel.cameraGroup, recordingId: null, searchButton: null, searchResults: null,
           noVideoLabel: channel.cameraGroup ? CHANNEL_NO_SIGNAL : 'Sem vídeo',
           thumbnailTime: null, played: false, networkRetries: 0, playlistFailures: 0, playingSince: null, waitStartedAt: null,
-          waitingTimer: null, unavailableTimer: null, streamUnavailable: false, cancelRecovery: null, reconnect: null,
+          waitingTimer: null, waitingFrame: null, unavailableTimer: null, streamUnavailable: false, cancelRecovery: null, reconnect: null,
           codecs: canPlayHevc(video) ? ['h264', 'hevc'] : ['h264'] };
         dismiss.addEventListener('click', () => dismissCamera(item, slot));
-        video.addEventListener('playing', () => {
-          if (item.controller.signal.aborted || item.connectionState === 'error') return;
-          clearWaiting(item);
-          item.cancelRecovery?.();
-          if (item.playingSince === null || item.connectionState === 'waiting') item.playingSince = windowRef.Date.now();
-          item.waitStartedAt = null;
-          item.played = true; item.connected = true; item.connectionState = 'playing'; item.failureLabel = '';
-          rememberLiveVideo(item);
-          setStreamUnavailable(item, false);
-          item.status.textContent = ''; item.status.dataset.loading = 'false'; item.retry.hidden = true;
-          item.savedFrame.hidden = true;
-          item.liveBadge.hidden = item.mode !== 'live';
-          if (item.thumbnailTime === null) saveThumbnail(item);
-          item.updateControls?.(); item.updateHeader?.();
-        });
+        video.addEventListener('playing', () => markPlaying(item));
         video.addEventListener('waiting', () => {
           if (item.controller.signal.aborted || item.connectionState === 'error' || item.cancelRecovery) return;
           if (item.mode !== 'live' || !item.played) {
@@ -2179,6 +2200,7 @@ export function createCamerasView(documentRef) {
             return;
           }
           if (item.waitingTimer !== null) return;
+          watchLiveFrame(item);
           item.waitStartedAt = windowRef.Date.now();
           item.waitingTimer = windowRef.setTimeout(() => {
             showWaiting(item, true);

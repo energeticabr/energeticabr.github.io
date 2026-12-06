@@ -516,6 +516,24 @@ if (wallMode) {
         layout.cycles.push({ zoomedVideoIsOnTop, renderableVideos, restored });
         previousFrames = frames;
       }
+      const affected = videos[0];
+      const tile = affected.closest('.cameras-player__tile');
+      function suppressPlaying(event) {
+        if (event.target === affected) event.stopPropagation();
+      }
+      document.addEventListener('playing', suppressPlaying, true);
+      try {
+        affected.dispatchEvent(new Event('waiting'));
+        await new Promise(resolve => setTimeout(resolve, 2200));
+        const frames = await nextFrames();
+        layout.frameRecovery = {
+          advancing: frames[0] > previousFrames[0],
+          loading: tile.querySelector('.cameras-player__status').dataset.loading === 'true',
+          live: !tile.querySelector('.cameras-player__tile-live').hidden,
+        };
+      } finally {
+        document.removeEventListener('playing', suppressPlaying, true);
+      }
     } catch (error) {
       layout.playbackError = error.message;
     } finally {

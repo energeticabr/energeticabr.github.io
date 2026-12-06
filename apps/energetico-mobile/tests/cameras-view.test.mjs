@@ -1862,6 +1862,78 @@ for (const buffered of [false, true]) {
   });
 }
 
+test('quadros exibidos no Android encerram a espera mesmo sem novo evento playing', async t => {
+  const { document, starts } = setup(t, { android: true, useGrid: true });
+  await flush();
+  const window = document.defaultView;
+  const deadlines = new Map(), frames = new Map();
+  let nextId = 0;
+  window.setTimeout = (callback, delay) => {
+    deadlines.set(++nextId, { callback, delay });
+    return nextId;
+  };
+  window.clearTimeout = id => deadlines.delete(id);
+  window.HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
+    frames.set(++nextId, { video: this, callback });
+    return nextId;
+  };
+  window.HTMLVideoElement.prototype.cancelVideoFrameCallback = id => frames.delete(id);
+  const presentFrame = (video, mediaTime) => {
+    for (const [id, frame] of frames) {
+      if (frame.video !== video) continue;
+      frames.delete(id);
+      frame.callback(0, { mediaTime });
+      return;
+    }
+  };
+  document.querySelector('[data-camera-grid]').click();
+  for (let index = 0; index < 2; index++) document.querySelectorAll('[data-camera-select]')[index].click();
+  document.querySelector('[data-camera-open-grid]').click();
+  await flush();
+  const [affected, healthy] = document.querySelectorAll('video');
+  const tile = affected.closest('.cameras-player__tile');
+  const label = tile.querySelector('.cameras-player__status');
+  let paused = true;
+  Object.defineProperty(affected, 'paused', { get: () => paused });
+  healthy.dispatchEvent(new window.Event('playing'));
+
+  presentFrame(affected, 0);
+  assert.equal(label.dataset.loading, 'true', 'um quadro de pré-carregamento com o vídeo pausado não encerra a espera');
+  paused = false;
+  presentFrame(affected, 1);
+  assert.equal(label.dataset.loading, 'true', 'um quadro isolado não comprova que o vídeo está avançando');
+  presentFrame(affected, 1);
+  assert.equal(label.dataset.loading, 'true', 'o mesmo quadro não encerra a espera');
+  presentFrame(affected, 2);
+  assert.equal(label.dataset.loading, 'false', 'quadros em avanço encerram a espera sem playing');
+  assert.equal(tile.querySelector('.cameras-player__tile-live').hidden, false);
+  assert.equal(deadlines.size, 0);
+  assert.equal(frames.size, 0);
+
+  affected.dispatchEvent(new window.Event('waiting'));
+  const [noticeId, notice] = [...deadlines].find(([, entry]) => entry.delay === 2_000);
+  deadlines.delete(noticeId);
+  notice.callback();
+  assert.equal(label.dataset.loading, 'true');
+  presentFrame(affected, 2.5);
+  assert.equal(label.dataset.loading, 'true', 'um último quadro bufferizado não cancela a reconexão');
+  assert.ok([...deadlines.values()].some(({ delay }) => delay === 18_000));
+  presentFrame(affected, 3);
+  assert.equal(label.dataset.loading, 'false', 'quadros da transmissão retomada cancelam a reconexão');
+  assert.equal(deadlines.size, 0);
+  assert.equal(starts.length, 2);
+  assert.ok(starts.every(({ signal }) => !signal.aborted));
+
+  affected.dispatchEvent(new window.Event('waiting'));
+  const lateFrame = [...frames.values()].find(frame => frame.video === affected);
+  assert.ok(lateFrame);
+  document.querySelector('[data-camera-player-back]').click();
+  assert.equal(frames.size, 0, 'sair do visual descarta a espera por quadros');
+  assert.equal(deadlines.size, 0);
+  lateFrame.callback(0, { mediaTime: 4 });
+  assert.ok(starts.every(({ signal }) => signal.aborted));
+});
+
 test('ao retomar a grade restringe a conversão à câmera que precisou de compatibilidade', async t => {
   const { document, grids, view } = setup(t, { useGrid: true, supportsHevc: true });
   await flush();
