@@ -6979,6 +6979,36 @@ function provisionCooldownHarness(t, values = new Map()) {
   };
 }
 
+test('mascote indica atraso mesmo com lembrete adiado e acompanha nova leitura', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-10-05T02:59:00Z') });
+  const create = provisionCooldownHarness(t);
+  const first = create();
+  const dueToday = { id: '306', dueDate: '04/10/2026' };
+  const snapshot = rows => ({ sourceKind: 'provision-description', rows });
+  first.client.getPendingProvisionSnapshot = async () => snapshot([dueToday, { id: '307', dueDate: 'data inválida' }]);
+  await first.controller.start();
+  assert.equal(first.view.renders.at(-1).pendingProvisionMenuAlert, false);
+  await first.view.emit('close-pending-provisions');
+  await first.view.emit('pending-provisions-reminder-choice', { value: '2h' });
+  first.controller.stop();
+
+  t.mock.timers.setTime(new Date('2026-10-05T03:01:00Z').getTime());
+  const resumed = create();
+  resumed.client.getPendingProvisionSnapshot = async () => snapshot([dueToday]);
+  await resumed.controller.start();
+  assert.equal(resumed.view.renders.at(-1).pendingProvisions, null);
+  assert.equal(resumed.view.renders.at(-1).pendingProvisionMenuAlert, true);
+
+  resumed.client.getPendingProvisionSnapshot = async () => { throw new Error('Offline'); };
+  await resumed.controller.handleForeground();
+  assert.equal(resumed.view.renders.at(-1).pendingProvisionMenuAlert, true);
+
+  resumed.client.getPendingProvisionSnapshot = async () => snapshot([{ id: '308', dueDate: '2026-10-06' }]);
+  await resumed.controller.handleForeground();
+  assert.equal(resumed.view.renders.at(-1).pendingProvisions, null);
+  assert.equal(resumed.view.renders.at(-1).pendingProvisionMenuAlert, false);
+});
+
 test('provisões automáticas persistem o intervalo de 30 minutos ao reiniciar o app', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-10-05T12:00:00Z') });
   const create = provisionCooldownHarness(t);
@@ -7720,6 +7750,11 @@ test("edita somente o vencimento da provisão escolhida e remove da lista quando
   assert.deepEqual(writes, [["306", "2099-09-25"]]);
   assert.deepEqual(h.view.renders.at(-1).pendingProvisions.rows.map(row => row.id), ["307"]);
   assert.equal(h.view.renders.at(-1).pendingProvisionDateEditPaymentId, "");
+  assert.equal(h.view.renders.at(-1).pendingProvisionMenuAlert, true);
+  await h.view.emit("edit-pending-provision-due-date", { paymentId: "307" });
+  assert.equal(await h.view.emit("save-pending-provision-due-date", { paymentId: "307", value: "25/09/2099" }), true);
+  assert.equal(h.view.renders.at(-1).pendingProvisions, null);
+  assert.equal(h.view.renders.at(-1).pendingProvisionMenuAlert, false);
 });
 
 test("não tenta gravar vencimento inválido e mantém a tela de correção aberta", async t => {
@@ -8581,7 +8616,7 @@ test("abertura manual ignora adiamento sem alterar a preferência e deduplica cl
   await h.view.emit('dismiss-pending-provisions');
   await h.controller.handleForeground();
   assert.equal(h.view.renders.at(-1).pendingProvisions, null);
-  assert.equal(reads, 1);
+  assert.equal(reads, 2, 'a retomada atualiza o mascote sem abrir o lembrete');
   assert.equal(scheduled.length, 1);
 });
 
@@ -8724,7 +8759,8 @@ test("o X fecha provisões sem perguntar o intervalo nem reabrir nesta sessão",
   await h.controller.handleForeground();
   assert.equal(h.view.renders.at(-1).pendingProvisionReminderOpen, false);
   assert.equal(h.view.renders.at(-1).pendingProvisions, null);
-  assert.equal(snapshotReads, 1);
+  assert.equal(h.view.renders.at(-1).pendingProvisionMenuAlert, true);
+  assert.equal(snapshotReads, 2);
   h.controller.stop();
 });
 
