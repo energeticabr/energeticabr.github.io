@@ -124,6 +124,38 @@ test("cria linhas pagas que conservam o total e retoma sem duplicar quando uma l
   assert.deepEqual(details.launches.map(row => row.id), ["9"]);
 });
 
+test("retoma a gravação legada parcial de um lançamento agrupado e impede vincular o pedido durante a recuperação", async () => {
+  const {repository,table}=fixture();
+  table.NOTASPENDENTES.push(sample('101',{FORNECEDOR:contract.supplier,FILIAL:contract.branch}));
+  table.LANCAMENTOS.find(row=>row.id==='9').fields.AGRUPAR='101';
+  table.LANCAMENTOS.find(row=>row.id==='10').fields.AGRUPAR='101';
+  const create=repository.createItem;
+  repository.createItem=async (site,list,fields)=>{
+    if (fields.VALORUNITARIO==='60,25') throw new Error('Falha transitória');
+    return create(site,list,fields);
+  };
+  const data=createContractorReportData({repository});
+  await assert.rejects(data.createPaymentLines('237','9',[
+    {activity:'Fôrmas',amount:'40,00'},{activity:'Escoramento',amount:'60,25'},
+  ]),/transitória/);
+  const {pending}=await data.loadPendingPayments({includeLaunches:true});
+  assert.equal(pending.find(row=>row.id==='9')?.inProgress,true);
+  assert.equal(pending.find(row=>row.id==='10')?.contractIds.length ?? 0,0);
+  await assert.rejects(data.linkOrder('237','101'),/processamento/);
+  repository.createItem=create;
+  await data.createPaymentLines('237','9');
+  assert.equal(table.LINHASMEDICAO.filter(row=>row.fields.IDPGTO==='9').length,2);
+});
+
+test("impede criar linhas de pagamento para lançamento cujo pedido já foi vinculado", async () => {
+  const {repository,table}=fixture();
+  table.NOTASPENDENTES.push(sample('101',{FORNECEDOR:contract.supplier,FILIAL:contract.branch,CONTRATOGLOBALMEDICAO:'237'}));
+  table.LANCAMENTOS.find(row=>row.id==='9').fields.AGRUPAR='101';
+  const data=createContractorReportData({repository});
+  await assert.rejects(data.createPaymentLines('237','9',[{activity:'Fôrmas',amount:'100,25'}]),/já está vinculado/);
+  assert.equal(table.LINHASMEDICAO.length,1);
+});
+
 test("cria a medição com a coluna Título oculta", async () => {
   const { repository, table, columns } = fixture();
   columns.LINHASMEDICAO = columns.LINHASMEDICAO.filter(column => column.name !== "TITLE");

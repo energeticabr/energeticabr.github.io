@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { contractorPaymentContext, DIRECT_CONTRACT_LINK, formatReportDate, normalizeContractorRow } from "./contractor-report-model.js";
+import { contractorPaymentContext, DIRECT_CONTRACT_LINK, formatReportDate, hasLegacyContractorPaymentReservation, normalizeContractorRow } from "./contractor-report-model.js";
 import { contractorLaunchColumn } from "./contractor-order-measurements.js";
 
 const SITE = "personal";
@@ -113,14 +113,17 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     if (!grouped.length) return new Map();
     const list = await resolve('orders', signal);
     const orders = await allItems(list, queryFor(), signal);
-    const links = new Map(orders.map(item => [String(item.id),{
-      linked:Boolean(ids(item.fields.CONTRATOGLOBALMEDICAO).length), branch:item.fields.FILIAL,
-    }]));
+    const links = new Map(orders.map(item => {
+      const orderLinked = Boolean(ids(item.fields.CONTRATOGLOBALMEDICAO).length);
+      return [String(item.id),{linked:orderLinked,orderLinked,branch:item.fields.FILIAL,processing:false}];
+    }));
     const contract = contractorLaunchColumn(schema, 'CONTRATO');
     for (const item of grouped) {
       const orderId = groupId(item,group);
       const order = links.get(orderId);
-      if (order && (ids(fieldValue(item,contract)).length || legacyLinks.get(String(item.id))?.size)) order.linked = true;
+      if (!order) continue;
+      if (ids(fieldValue(item,contract)).length || legacyLinks.get(String(item.id))?.size) order.linked = true;
+      if (hasLegacyContractorPaymentReservation(item.fields[REVIEW])) order.processing = true;
     }
     return links;
   }
@@ -170,10 +173,12 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
         (orderId && !item.fields[REVIEW] && activeByBranch.has(NORMAL(entry.branch))), linked, includeLaunches);
       if (!row || !includeLaunches) return row;
       const order = linkedGroups.get(orderId);
+      if (row.inProgress) return order?.orderLinked ? null : {...row,orderId};
       if (order?.linked) return null;
-      if (row.inProgress) return {...row,orderId};
-      const linkBlocked = order ? (sameBranch(row,order) ? '' : 'Confira a filial do pedido e do lançamento')
-        : orderId ? 'Pedido não localizado' : 'Lançamento sem pedido';
+      let linkBlocked = '';
+      if (!order) linkBlocked = orderId ? 'Pedido não localizado' : 'Lançamento sem pedido';
+      else if (order.processing) linkBlocked = 'Pedido com pagamento em processamento';
+      else if (!sameBranch(row,order)) linkBlocked = 'Confira a filial do pedido e do lançamento';
       return {...row,orderId,linkBlocked};
     })
       .filter(row => row && (!row.contractId || allowed.has(row.contractId)))
@@ -260,6 +265,13 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     const current = await descriptor(contractId, paymentId, signal);
     if (current.item.fields[REVIEW] === LINKED) return;
     if (!current.payment) throw new Error("Este pagamento não está disponível para vinculação.");
+    const orderId = groupId(current.item, current.launchColumns.find(column => column.name === "AGRUPAR" || column.displayName === "AGRUPAR"));
+    if (orderId) {
+      const order = await getItem(await resolve("orders", signal), orderId, signal);
+      if (ids(order?.fields?.CONTRATOGLOBALMEDICAO).length) {
+        throw new Error(`Este lançamento já está vinculado pelo pedido ${orderId}.`);
+      }
+    }
     const linkColumn = columnNamed(current.launchColumns, ["CONTRATO"]);
     if (linkColumn.readOnly || !(linkColumn.number || linkColumn.text)) throw new Error("A coluna CONTRATO não permite vincular o pagamento.");
     const target = await resolve("lines", signal);

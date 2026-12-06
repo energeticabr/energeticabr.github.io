@@ -143,7 +143,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       if (!root.hidden && !destroyed) {
         keepScroll(()=>{
           closeLinkConfirmation();
-          if (!order) recordConfirmedLink(orderId,row.id);
+          if (!order) recordConfirmedLink(orderId,row.inProgress ? row.id : undefined);
         });
         await refreshMeasurements(contractId,{openOrderId:orderId,refreshQueue:!order});
       }
@@ -344,7 +344,10 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       if (summaryRequest!==request || !missing.every(id=>Array.isArray(summaries?.[id]?.orders))) return false;
       summaryRequest=null;
       snapshot={...snapshot,measurementsByContract:{...snapshot.measurementsByContract,...summaries}};
-      keepScroll(()=>{for (const id of missing) updateMeasurementTotal(id,summaries[id]);});
+      keepScroll(()=>{
+        for (const id of missing) updateMeasurementTotal(id,summaries[id]);
+        renderContractLaunches();
+      });
       return true;
     }).catch(()=>false);
     return request.promise;
@@ -880,7 +883,11 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const contract=snapshot.rows.find(row=>String(row.id)===selectedContract);
     if (!contract) return;
     const branch=comparable(contract.branch),supplier=comparable(contract.supplier);
-    const rows=(launchQueue?.pending ?? []).filter(row=>!linkedOrderIds.has(row.orderId) && !linkedLaunchIds.has(row.id) &&
+    const settledOrders=new Set(linkedOrderIds);
+    for (const summary of Object.values(snapshot.measurementsByContract ?? {})) {
+      for (const order of summary?.orders ?? []) settledOrders.add(order.id);
+    }
+    const rows=(launchQueue?.pending ?? []).filter(row=>!settledOrders.has(row.orderId) && !linkedLaunchIds.has(row.id) &&
       (row.contractIds.includes(selectedContract) ||
       (row.linkBlocked && branch && supplier && comparable(row.branch)===branch && comparable(row.supplier)===supplier)));
     renderUnlinkedLaunches(target,rows,selectedContract);

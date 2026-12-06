@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { contractorPaymentContext, DIRECT_CONTRACT_LINK, normalizeOrderMeasurement } from './contractor-report-model.js';
+import { contractorPaymentContext, DIRECT_CONTRACT_LINK, hasLegacyContractorPaymentReservation, normalizeOrderMeasurement } from './contractor-report-model.js';
 
 const SITE = 'personal';
 const CONTRACT = 'CONTRATOGLOBALMEDICAO';
@@ -62,6 +62,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         contract:numericId(item.fields[contract.name]),
         orderId:numericId(item.fields[group.name]),
         direct:item.fields.VINCULOEMPREITEIROS===DIRECT_CONTRACT_LINK,
+        paymentInProgress:hasLegacyContractorPaymentReservation(item.fields.VINCULOEMPREITEIROS),
       }));
     };
   }
@@ -209,6 +210,9 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     if (!linking && association.id !== contractId) throw new Error('O pedido não pertence a este contrato.');
     if (linking) {
       if (clean(order.fields[CONTRACT]) === contractId) return;
+      if (launches.some(row=>row.paymentInProgress)) {
+        throw new Error('O pedido tem um lançamento com pagamento em processamento. Conclua a retomada antes de vinculá-lo.');
+      }
       if (!branch || comparable(order.fields.FILIAL)!==branch) {
         throw new Error('A filial do pedido deve ser a mesma do contrato.');
       }

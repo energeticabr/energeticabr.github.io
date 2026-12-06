@@ -723,6 +723,40 @@ test('em Todos, lançamentos aparecem apenas dentro do contrato compatível que 
   assert.deepEqual(launchIds(),['74']);
 });
 
+test('reexibe o lançamento quando a consulta confirma que ele foi movido para outro pedido',async t=>{
+  const measurement={orders:[],totalMeasurements:0,pendingCount:0,unresolvedLaunchIds:[]};
+  let linked=false;
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:measurement}}),
+    loadDetails:async()=>measurement,
+    loadPendingPayments:async()=>({pending:[{...unlinked,branch:'BH',orderId:linked?'627':'625',contractIds:['1']}],linkedByContract:{}}),
+    linkLaunch:async()=>{linked=true;return {orderId:'625'};},
+  });
+  await view.open();
+  cell(root,'1','id').querySelector('button').click();await tick();
+  root.querySelector('.ccr-contract-unlinked [data-launch-id="72"] button').click();
+  root.querySelector('[data-action=confirm-contractor-link]').click();await tick();
+  assert.ok(root.querySelector('.ccr-contract-unlinked [aria-label="Vincular pedido 627"]'));
+});
+
+test('omite pedidos já presentes em medições mesmo quando a fila devolve uma leitura anterior',async t=>{
+  const measurement={orders:[],totalMeasurements:0,pendingCount:0,unresolvedLaunchIds:[]};
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),measurementsByContract:{1:measurement,
+      2:{...measurement,orders:[{id:'625',launches:[]}]}}}),
+    loadDetails:async()=>measurement,
+    loadPendingPayments:async()=>({pending:[
+      {...unlinked,branch:'BH',orderId:'625',contractIds:['1','2']},
+      {...unlinked,id:'73',branch:'BH',orderId:'627',contractIds:['1','2']},
+    ],linkedByContract:{}}),
+    linkLaunch:async()=>{},
+  });
+  await view.open();
+  cell(root,'1','id').querySelector('button').click();await tick();
+  assert.equal(root.querySelector('.ccr-contract-unlinked [data-launch-id="72"]'),null);
+  assert.ok(root.querySelector('.ccr-contract-unlinked [data-launch-id="73"]'));
+});
+
 test('retira da fila o pedido vinculado em outra sessão e explica qual contrato recebeu o vínculo',async t=>{
   const measurement={orders:[],totalMeasurements:0,pendingCount:0,unresolvedLaunchIds:[]};
   const {view,root}=setup(t,{
