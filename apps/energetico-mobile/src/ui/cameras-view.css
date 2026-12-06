@@ -706,7 +706,7 @@ dialog.camera-name-editor[data-camera-player-picker] {
   max-height: 520px;
   overflow: hidden auto;
   overscroll-behavior-y: contain;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 @media (min-width: 650px) {
   .cameras-player__picker-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -750,14 +750,14 @@ dialog.camera-name-editor[data-camera-player-picker] {
   height: 100%;
   object-fit: contain;
 }
-.cameras-player__picker-name {
-  grid-area: 2 / 2;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  min-width: 0;
+.cameras-player__picker-name { grid-area: 2 / 2; min-width: 0; }
+.cameras-player__picker-name > span {
+  display: block;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.cameras-player__picker-name > small { display: block; font-size: 12px; }
 .cameras-player__grid:has(> :nth-child(9)) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: none;

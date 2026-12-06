@@ -386,8 +386,15 @@ if (player) {
       return { ...rect(card), frame: rect(frame), controls: controls.map(rect),
         image: image && { bounds: rect(image), fit: getComputedStyle(image).objectFit } };
     };
+    const longName = cards.find(card => card.querySelector('input').value === 'camera-9');
+    const channelNumber = longName.querySelector('.cameras-player__picker-name small');
     const footer = picker.querySelector('.camera-name-editor__actions');
     layout.cameraPicker = {
+      longName: {
+        accessible: longName.querySelector('input').getAttribute('aria-label'),
+        channel: channelNumber?.textContent,
+        channelFits: Boolean(channelNumber && channelNumber.scrollWidth <= channelNumber.clientWidth),
+      },
       bounds: rect(picker), modal: picker.matches(':modal'),
       checkboxFocused: document.activeElement === picker.querySelector('input'),
       options: rect(options), cards: cards.map(measureCard), footer: rect(footer),

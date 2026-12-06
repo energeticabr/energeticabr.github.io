@@ -72,7 +72,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
     }
     if (mode === 'pair') {
       const { bounds, modal, checkboxFocused, focusRestored, cards, options, footer, overflowY,
-        scrollTop, lastReachable, lastSelected, footerAfterScroll } = layout.cameraPicker;
+        scrollTop, lastReachable, lastSelected, footerAfterScroll, longName } = layout.cameraPicker;
       const context = `Seletor em ${width}×${height}`;
       const contains = (outer, inner) => inner.left >= outer.left && inner.right <= outer.right
         && inner.top >= outer.top && inner.bottom <= outer.bottom;
@@ -93,6 +93,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         assert.ok(cards.slice(index + 1).every(next => next.top >= card.bottom || next.left >= card.right), context);
       }
       assert.equal(cards.filter(card => card.image).length, 20);
+      assert.equal(longName.channel, 'Canal 1');
+      assert.ok(longName.channelFits && longName.accessible.endsWith(' · Canal 1'), context);
       assert.equal(overflowY, 'auto');
       assert.ok(scrollTop > 0 && lastReachable && lastSelected, context);
       assert.deepEqual(footerAfterScroll, footer);
