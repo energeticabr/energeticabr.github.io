@@ -14,21 +14,45 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
   const cacheDir = await mkdtemp(join(tmpdir(), 'cameras-layout-'));
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), cacheDir, logLevel: 'silent', server: { host:'127.0.0.1',port:0 } });
   await server.listen(); t.after(async () => { await server.close(); await rm(cacheDir, { recursive:true,force:true }); });
-  const viewports = [{width:320,height:844},{width:390,height:844},{width:844,height:320},{width:844,height:390},{width:1365,height:768}];
-  for (const {width,height} of viewports) for (const mode of ['list', 'visuals', 'player', 'pair', 'single', 'full-grid',
+  const viewports = [{width:320,height:844},{width:390,height:844},{width:844,height:320},{width:844,height:390},{width:1365,height:768},
+    {width:1024,height:390,modes:['stacked-grid']}];
+  for (const {width,height,modes} of viewports) for (const mode of modes ?? ['list', 'visuals', 'player', 'pair', 'single', 'full-grid',
     ...(height < width ? ['twelve-grid'] : []), ...([390, 844].includes(width) && [390, 844].includes(height) ? ['stacked-grid'] : []),
     ...(width === 844 && height === 390 ? ['live-grid'] : [])]) {
+    const safeAreaInsets = ['pair', 'twelve-grid'].includes(mode) && width === 844 && height === 390
+      ? { top: 0, left: 59, right: 59, bottom: 21 } : undefined;
     const { stdout, screenshot } = await runBrowserLayout(browser, { width,height,mobile:width < 700 || height < 500,
+      safeAreaInsets,
       captureScreenshot: width === 390 && mode === 'single' && Boolean(process.env.CAMERA_CONTROLS_SCREENSHOT),
       url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/cameras-layout.html?${mode}` });
     if (screenshot) writeFileSync(process.env.CAMERA_CONTROLS_SCREENSHOT, screenshot);
     const dom=new JSDOM(stdout), layout=JSON.parse(dom.window.document.documentElement.dataset.layout); dom.window.close();
+    if (layout.player && height < width) {
+      const { stage, back, backClickable, headerControls } = layout.playerChrome;
+      const context = `${mode} em ${width}×${height}`;
+      if (mode === 'single') {
+        assert.ok(stage.top >= back.bottom && stage.top > 0, context);
+        assert.ok(headerControls.includes('cameras-player__expand'), context);
+      } else {
+        assert.deepEqual([stage.top, stage.right, stage.bottom, stage.left],
+          [0, width, height, Math.max(48, safeAreaInsets?.left ?? 0)], context);
+        assert.deepEqual(headerControls, ['cameras-player__back'], context);
+        assert.ok(backClickable && back.top === 0 && back.right <= stage.left
+          && back.width >= 44 && back.height >= 44, context);
+      }
+    }
     if (mode === 'single' || mode === 'full-grid') assert.equal(layout.add, null);
     else if (layout.player) {
       const { add } = layout;
       const last = layout.tiles.at(-1);
       assert.ok(add && layout.addClickable, `Add button at ${width}x${height} in ${mode}`);
-      assert.ok(add.left >= last.right && add.right <= width && add.top >= last.top && add.bottom <= last.bottom);
+      assert.ok(add.top >= last.top && add.bottom <= last.bottom);
+      if (height < width) {
+        assert.ok(add.left >= last.left && add.right <= last.right && add.right <= width - (safeAreaInsets?.right ?? 0));
+        assert.ok(add.bottom <= height - (safeAreaInsets?.bottom ?? 0));
+      } else {
+        assert.ok(add.left >= last.right && add.right <= width);
+      }
       assert.ok(add.width >= 44 && add.width === add.height);
     }
     if (mode === 'pair') {
@@ -40,6 +64,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.deepEqual(afterSwitch, ['camera-3']);
       assert.deepEqual(focused.names, ['camera-3']);
       assert.deepEqual(focused.fit, ['contain', 'contain']);
+      assert.equal(focused.controls, true);
       assert.ok(focused.tile.width > layout.tiles[1].width || focused.tile.height > layout.tiles[1].height);
       assert.deepEqual(afterReturn, []);
       assert.deepEqual(afterSpace, ['camera-1']);
@@ -66,8 +91,10 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         assert.ok(clickable, `Close button is covered in ${context}`);
         assert.equal(button.width, 44);
         assert.equal(button.height, 44);
-        assert.equal(button.top, tile.top);
-        assert.equal(button.right, tile.right);
+        const rightInset = Math.abs(tile.right - width) < 0.05 ? safeAreaInsets?.right ?? 0 : 0;
+        assert.equal(button.top, tile.top + Math.min(8, rightInset));
+        assert.ok(Math.abs(button.right - (tile.right - Math.min(rightInset, tile.width - button.width))) < 0.05);
+        assert.ok(button.right <= width - rightInset);
         assert.ok(button.left >= tile.left && button.bottom <= tile.bottom);
       }
     }
@@ -78,7 +105,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.equal(expanded, false);
       assert.equal(contextFallback, true);
       assert.deepEqual(fallbackFit, ['contain', 'contain']);
-      if (width > height) {
+      if (width === 1024) {
         assert.deepEqual(saved, ['red', 'green']);
         assert.deepEqual(live, ['red', 'green']);
         assert.deepEqual(advanced, ['blue', 'green']);
@@ -287,8 +314,10 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
             rows.set(video.top, (rows.get(video.top) ?? 0) + video.width);
             assert.ok(video.top >= view.stage.top && video.bottom <= view.stage.bottom);
           }
-          const last = view.videos.at(-1);
-          rows.set(last.top, rows.get(last.top) + view.add.width + 8);
+          if (height > width) {
+            const last = view.videos.at(-1);
+            rows.set(last.top, rows.get(last.top) + view.add.width + 8);
+          }
           assert.equal(rows.size, height > width ? Math.ceil(count / 2) : 2);
           assert.ok([...rows.values()].every(width => Math.abs(width - view.stage.width) < 2));
         }

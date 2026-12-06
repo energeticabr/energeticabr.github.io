@@ -1074,6 +1074,55 @@ dialog.camera-name-editor[data-camera-player-picker] { width: min(760px, calc(10
   .cameras-player__live-state[data-mode="playback"]::before { background: #9dc2ff; }
   .cameras-player__live-state[data-state="error"] { color: #ffaaa5; }
   .cameras-player__live-state[data-state="error"]::before { background: #ffaaa5; }
+  .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"])) {
+    --camera-back-rail: max(48px, env(safe-area-inset-left));
+  }
+  .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"])) .cameras-player__panel {
+    padding: 0 0 0 var(--camera-back-rail);
+  }
+  .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"])) .cameras-player__header {
+    position: absolute;
+    top: env(safe-area-inset-top);
+    left: 0;
+    justify-content: center;
+    width: var(--camera-back-rail);
+    min-height: 0;
+    padding: 0;
+  }
+  .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"])) .cameras-player__back {
+    width: 44px;
+    height: 44px;
+  }
+  .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"]))
+    :is(.cameras-player__header > :not(.cameras-player__back), .cameras-player__actions, .cameras-player__control-status) {
+    display: none;
+  }
+  .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"])) .cameras-player__visual-notice {
+    position: absolute;
+    right: 0;
+    bottom: env(safe-area-inset-bottom);
+    left: var(--camera-back-rail);
+    pointer-events: none;
+  }
+  .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"]))
+    [data-landscape-right] .cameras-player__dismiss {
+    top: min(8px, env(safe-area-inset-right));
+    right: min(env(safe-area-inset-right), max(0px, calc(100% - 44px)));
+  }
+  .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"])) .cameras-player__slot:has(> .cameras-player__add) {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline-end: 0;
+    --camera-add-right: max(4px, env(safe-area-inset-right));
+  }
+  .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"])) .cameras-player__add {
+    position: absolute;
+    z-index: 2;
+    right: var(--camera-add-right);
+    bottom: max(4px, env(safe-area-inset-bottom));
+  }
+  .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"])) .cameras-player__slot:has(> .cameras-player__add)
+    .cameras-player__tile-footer { right: calc(var(--camera-add-size) + var(--camera-add-right) + 4px); }
   .cameras-player__grid:has(> :nth-child(9)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .cameras-player__grid[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
   .cameras-player__grid[data-count="3"] {
