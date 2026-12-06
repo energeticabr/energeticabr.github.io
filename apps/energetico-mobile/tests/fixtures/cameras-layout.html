@@ -156,6 +156,12 @@ if (window.innerWidth === 320) {
 const rect=node=>{const r=node.getBoundingClientRect(); return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
 const visible = node => node.getClientRects().length > 0;
 const addButton = root => root.querySelector('[data-camera-player-add]');
+if (player && !liveGridMode && !stackedGridMode) {
+  for (const video of player.querySelectorAll('[data-camera-video]')) {
+    Object.defineProperties(video, { videoWidth: { value: 640 }, videoHeight: { value: 360 } });
+    video.dispatchEvent(new Event('loadedmetadata'));
+  }
+}
 const visibleNames = root => [...root.querySelectorAll('.cameras-player__label')].filter(visible)
   .map(label => label.closest('.cameras-player__tile').querySelector('video').dataset.cameraVideo);
 const visibleDismisses = root => [...root.querySelectorAll('[data-camera-dismiss]')].filter(visible)
@@ -164,6 +170,7 @@ const visibleQuality = root => [...root.querySelectorAll('[data-camera-quality]'
   const bounds = rect(button);
   const tile = button.closest('.cameras-player__tile');
   return { id: tile.querySelector('video').dataset.cameraVideo, bounds, tile: rect(tile),
+    dismiss: rect(tile.querySelector('[data-camera-dismiss]')), label: button.textContent,
     clickable: document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2) === button };
 });
 const mediaFit = video => [getComputedStyle(video).objectFit,
@@ -460,6 +467,9 @@ if (elevenGridMode) {
   }
 }
 if (location.search === '?single') {
+  player.querySelector('[data-camera-recordings]').click();
+  player.querySelector('video').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  layout.singleQuality = visibleQuality(player);
   const actions = () => [...dialog.querySelectorAll('.cameras-player__action-label')].map(label => label.textContent);
   layout.movableActions = actions();
   player.querySelector('[data-camera-player-back]').click();
@@ -521,10 +531,31 @@ if (location.search === '?pair') {
     remainingNames: visibleNames(player), remainingFit: mediaFit(second),
     remainingQuality: visibleQuality(player),
   };
+  second.click();
+  layout.nameInteraction.remainingQualityAfterClick = visibleQuality(player);
 }
 if (fullGridMode) {
-  player.querySelector('[data-camera-video="camera-1"]').click();
-  layout.wallQuality = visibleQuality(player);
+  layout.wallQuality = ['camera-1', 'camera-5'].map(id => {
+    player.querySelector('[data-camera-video="' + id + '"]').click();
+    return visibleQuality(player);
+  });
+  const { bounds } = layout.wallQuality[0][0];
+  const clientX = bounds.left + bounds.width / 2;
+  const clientY = bounds.top + bounds.height / 2;
+  const tap = () => {
+    const target = document.elementFromPoint(clientX, clientY);
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX, clientY }));
+    return target;
+  };
+  const firstTarget = tap();
+  const secondTarget = tap();
+  layout.qualityDoubleTap = {
+    hitsVideoThenQuality: firstTarget.matches('[data-camera-video="camera-1"]') && secondTarget.matches('[data-camera-quality]'),
+    focused: firstTarget.closest('.cameras-player__tile').dataset.focused === 'true',
+    quality: secondTarget.textContent,
+  };
+  firstTarget.click();
+  firstTarget.click();
 }
 if (wallMode) {
   const measurePlayer = () => ({

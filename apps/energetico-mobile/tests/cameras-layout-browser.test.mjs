@@ -11,9 +11,16 @@ import { runBrowserLayout } from './helpers/browser-layout-runner.mjs';
 
 function assertQualityButton(buttons, id) {
   assert.equal(buttons.length, 1);
-  const [{ id: channel, bounds, tile, clickable }] = buttons;
+  const [{ id: channel, bounds, tile, dismiss, label, clickable }] = buttons;
   assert.equal(channel, id);
-  assert.ok(clickable && bounds.width >= 44 && bounds.height >= 44);
+  assert.equal(label, 'HD');
+  assert.ok(clickable && bounds.width >= 24 && bounds.height >= 24,
+    `Controle ${id} em ${JSON.stringify({ bounds, tile, dismiss, clickable })}`);
+  assert.ok(bounds.width < dismiss.width && bounds.height < dismiss.height,
+    `Canal ${id}: botão ${bounds.width}×${bounds.height}, X ${dismiss.width}×${dismiss.height}`);
+  assert.equal(bounds.right, dismiss.right);
+  assert.ok(bounds.top >= dismiss.top + 30 && bounds.top <= dismiss.bottom);
+  if (bounds.top < dismiss.bottom) assert.ok(bounds.bottom >= tile.bottom - 2);
   assert.ok(bounds.left >= tile.left && bounds.right <= tile.right
     && bounds.top >= tile.top && bounds.bottom <= tile.bottom);
 }
@@ -25,6 +32,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), cacheDir, logLevel: 'silent', server: { host:'127.0.0.1',port:0 } });
   await server.listen(); t.after(async () => { await server.close(); await rm(cacheDir, { recursive:true,force:true }); });
   const viewports = [
+    {width:844,height:320,modes:['full-grid'],iphoneOrientation:90},
     {width:844,height:390,modes:['eleven-grid', 'twelve-grid', 'full-grid'],iphoneOrientation:90},
     {width:844,height:390,modes:['twelve-grid', 'full-grid'],iphoneOrientation:-90},
     {width:320,height:844},{width:390,height:844},{width:844,height:320},{width:844,height:390},{width:1365,height:768},
@@ -32,7 +40,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
   for (const {width,height,modes,iphoneOrientation} of viewports) for (const mode of modes ?? ['list', 'visuals', 'player', 'pair', 'single', 'full-grid',
     ...(height < width ? ['twelve-grid'] : []), ...([390, 844].includes(width) && [390, 844].includes(height) ? ['stacked-grid'] : []),
     ...(width === 844 && height === 390 ? ['live-grid'] : [])]) {
-    const safeAreaInsets = (['pair', 'eleven-grid', 'twelve-grid'].includes(mode) || (mode === 'full-grid' && iphoneOrientation)) && width === 844 && height === 390
+    const safeAreaInsets = (['pair', 'eleven-grid', 'twelve-grid'].includes(mode) && width === 844 && height === 390)
+      || (mode === 'full-grid' && iphoneOrientation)
       ? { top: 0, left: 59, right: 59, bottom: 21 } : undefined;
     const { stdout, screenshot } = await runBrowserLayout(browser, { width,height,mobile:width < 700 || height < 500,
       userAgent: iphoneOrientation ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'
@@ -129,7 +138,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assertQualityButton(layout.nameInteraction.firstQuality, 'camera-1');
       assertQualityButton(layout.nameInteraction.secondQuality, 'camera-3');
       assertQualityButton(focused.quality, 'camera-3');
-      assertQualityButton(layout.nameInteraction.remainingQuality, 'camera-3');
+      assert.deepEqual(layout.nameInteraction.remainingQuality, []);
+      assertQualityButton(layout.nameInteraction.remainingQualityAfterClick, 'camera-3');
       const [first] = layout.tiles;
       assert.ok(firstNameBounds.left >= first.left && firstNameBounds.left <= first.left + 8
         && firstNameBounds.right <= first.right && firstNameBounds.bottom <= first.bottom
@@ -139,9 +149,14 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       const initialChannels = mode === 'single' ? ['camera-1'] : [];
       assert.deepEqual(layout.visibleNames, initialChannels, `Initial camera names in ${mode} at ${width}x${height}`);
       assert.deepEqual(layout.visibleDismisses, initialChannels, `Initial dismiss buttons in ${mode} at ${width}x${height}`);
+      assert.deepEqual(layout.visibleQuality, []);
     }
-    if (layout.player) assert.deepEqual(layout.visibleQuality.map(({ id }) => id), mode === 'single' ? ['camera-1'] : []);
-    if (mode === 'full-grid') assertQualityButton(layout.wallQuality, 'camera-1');
+    if (mode === 'single') assertQualityButton(layout.singleQuality, 'camera-1');
+    if (mode === 'full-grid') {
+      assertQualityButton(layout.wallQuality[0], 'camera-1');
+      assertQualityButton(layout.wallQuality[1], 'camera-5');
+      assert.deepEqual(layout.qualityDoubleTap, { hitsVideoThenQuality: true, focused: true, quality: 'HD' });
+    }
     if (layout.player && mode !== 'stacked-grid') {
       const fit = mode === 'single' ? 'contain' : 'cover';
       assert.deepEqual(layout.mediaFit, Array.from({ length: layout.tiles.length }, () => [fit, fit]),

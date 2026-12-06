@@ -832,23 +832,30 @@ dialog.camera-name-editor[data-camera-player-picker] {
 }
 .cameras-player__label { font-weight: 650; }
 .cameras-player__quality {
-  flex: none;
-  min-width: 44px;
-  min-height: 44px;
-  margin-inline-start: auto;
-  padding: 0 6px;
+  --camera-quality-height: 26px;
+  --camera-quality-corner: var(--camera-tile-controls-top, 0px);
+  position: absolute;
+  z-index: 3;
+  top: clamp(calc(var(--camera-quality-corner) + 30px), calc(100% - var(--camera-quality-height)),
+    calc(var(--camera-quality-corner) + 44px));
+  right: var(--camera-tile-controls-right, 0px);
+  box-sizing: border-box;
+  width: 30px;
+  height: var(--camera-quality-height);
+  min-height: 0;
+  padding: 0;
   border: 1px solid #ffffffa0;
   border-radius: 6px;
   background: #111e;
   color: #fff;
-  font: 700 12px system-ui, sans-serif;
-  white-space: nowrap;
+  font: 700 11px system-ui, sans-serif;
   cursor: pointer;
-  pointer-events: auto;
 }
-.cameras-player__quality[hidden] { display: none; }
+.cameras-player__quality:disabled { pointer-events: none; }
+.cameras-player__quality[hidden],
+.cameras-player__tile:not([data-focused="true"], [data-name-visible]) > .cameras-player__quality,
 .cameras-player__grid:not([data-count="1"]) .cameras-player__tile:not([data-focused="true"], [data-name-visible])
-  :is(.cameras-player__label, .cameras-player__quality, .cameras-player__dismiss) { display: none; }
+  :is(.cameras-player__label, .cameras-player__dismiss) { display: none; }
 .cameras-player__saved-frame[hidden] ~ .cameras-player__tile-footer .cameras-player__saved-label {
   display: none;
 }
@@ -878,8 +885,8 @@ dialog.camera-name-editor[data-camera-player-picker] {
     calc(env(safe-area-inset-right) + 44px) auto var(--camera-focus-left);
   pointer-events: none;
 }
-.cameras-player__tile[data-focused="true"] > .cameras-player__dismiss {
-  top: calc(env(safe-area-inset-top) + var(--camera-focus-header-height));
+.cameras-player__tile[data-focused="true"] {
+  --camera-tile-controls-top: calc(env(safe-area-inset-top) + var(--camera-focus-header-height));
 }
 .cameras-player[data-camera-grid-view] .cameras-player__tile[data-focused="true"] .cameras-player__tile-footer {
   bottom: max(4px, env(safe-area-inset-bottom));
@@ -925,8 +932,8 @@ dialog.camera-name-editor[data-camera-player-picker] {
 .cameras-player__dismiss {
   position: absolute;
   z-index: 3;
-  top: 0;
-  right: 0;
+  top: var(--camera-tile-controls-top, 0px);
+  right: var(--camera-tile-controls-right, 0px);
   display: grid;
   place-items: start end;
   box-sizing: border-box;
@@ -1210,13 +1217,6 @@ dialog.camera-name-editor[data-camera-player-picker] {
     width: 44px;
     height: 44px;
   }
-  .cameras-player__stage:not([data-focused="true"]) .cameras-player__grid:not([data-count="1"]) .cameras-player__quality {
-    margin-bottom: max(0px, calc(env(safe-area-inset-bottom) - 4px));
-  }
-  .cameras-player__stage:not([data-focused="true"]) .cameras-player__grid:not([data-count="1"])
-    [data-landscape-right] .cameras-player__quality {
-    margin-inline-end: max(0px, calc(env(safe-area-inset-right) - 4px));
-  }
   .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"]))
     :is(.cameras-player__header > :not(.cameras-player__back), .cameras-player__actions, .cameras-player__control-status) {
     display: none;
@@ -1229,12 +1229,12 @@ dialog.camera-name-editor[data-camera-player-picker] {
     pointer-events: none;
   }
   .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"]))
-    [data-landscape-right] .cameras-player__dismiss {
-    right: min(var(--camera-dismiss-right, env(safe-area-inset-right)), max(0px, calc(100% - 44px)));
+    [data-landscape-right] .cameras-player__tile {
+    --camera-tile-controls-right: min(var(--camera-dismiss-right, env(safe-area-inset-right)), max(0px, calc(100% - 44px)));
   }
   .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"]))
-    [data-landscape-right="top"] .cameras-player__dismiss {
-    top: max(env(safe-area-inset-top), var(--camera-dismiss-corner-top, min(8px, env(safe-area-inset-right))));
+    [data-landscape-right="top"] .cameras-player__tile {
+    --camera-tile-controls-top: max(env(safe-area-inset-top), var(--camera-dismiss-corner-top, min(8px, env(safe-area-inset-right))));
   }
   .cameras-player[data-iphone-cutout-left] {
     --camera-dismiss-right: 12px;
