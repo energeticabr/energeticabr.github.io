@@ -47,7 +47,13 @@ function isSharedConfiguration(file) {
     || /^apps\/energetico-mobile\/(?:package\.json|pnpm-(?:lock|workspace)\.yaml|\.npmrc|vite(?:\.pwa)?\.config\.[cm]?js|capacitor\.config\.json)$/.test(file);
 }
 
-function reverseDependencies(files, removed) {
+function isBundleReference(file, context) {
+  if (sourceModule.test(file)) return /\b(?:from|import|require\s*\(|import\s*\(|new\s+URL\s*\()\s*["']?\/?$/i.test(context);
+  if (file.endsWith('.css')) return /(?:@import\s+|\burl\(\s*)["']?\/?$/i.test(context);
+  return file.endsWith('.html') && /<(?:script|link|img|source)\b[^<>]*\b(?:href|src)\s*=\s*["']?\/?$/i.test(context);
+}
+
+function reverseDependencies(files, removed, { bundleOnly = false } = {}) {
   const names = new Map();
   const consumers = new Map();
   for (const file of new Set([...files.keys(), ...removed])) {
@@ -58,15 +64,16 @@ function reverseDependencies(files, removed) {
   }
 
   for (const [file, content] of files) {
-    if (!content || isDocumentation(file)) continue;
+    if (!content || isDocumentation(file) || (bundleOnly && /(?:^|\/)tests?\//.test(file))) continue;
     // Tests also load fixtures through HTML, CSS, Vite URLs, and strings passed
     // to path.join. Prefer resolved paths and keep all matches when ambiguous.
     for (const match of content.matchAll(fileToken)) {
       const reference = match[0];
+      const context = content.slice(Math.max(0, match.index - 120), match.index);
+      if (bundleOnly && !isBundleReference(file, context)) continue;
       // A navigation link does not make the linking code depend on the
       // contents of the destination page. Fixtures and test file reads do.
       if (reference.endsWith('.html') && !/(?:^|\/)tests?\//.test(file)) {
-        const context = content.slice(Math.max(0, match.index - 120), match.index);
         if (/https?:\/\/$|<a\b[^<>]*\bhref\s*=\s*["']?$/i.test(context)) continue;
       }
       const candidates = names.get(basename(reference));
@@ -178,7 +185,7 @@ export function releaseTargets(changed, { dependencies, files } = {}) {
       targets.android = targets.ios = targets.pages = true;
     }
   }
-  const consumers = dependencies ?? (files ? reverseDependencies(files, []) : null);
+  const consumers = dependencies ?? (files ? reverseDependencies(files, [], { bundleOnly: true }) : null);
   if (consumers) {
     const shared = changed.filter(file => !file.startsWith(mobileRoot) && !isTest(file));
     for (const file of affectedFiles(shared, consumers)) {
@@ -277,8 +284,9 @@ function main() {
   const removed = [...new Set([...(changes?.removed ?? []), ...Object.values(routeChanges).flatMap(change => change?.removed ?? [])])];
   const dependencies = reverseDependencies(files, removed);
   const plan = planTests({ files, changed, dependencies, scope: values.scope });
+  const bundled = reverseDependencies(files, removed, { bundleOnly: true });
   const routes = Object.fromEntries(Object.entries(routeChanges).map(([target, change]) => [
-    target, releaseTargets(change?.changed ?? null, { dependencies })[target],
+    target, releaseTargets(change?.changed ?? null, { dependencies: bundled })[target],
   ]));
   const summary = 'Base: ' + (changes ? base : 'full suite')
     + ' | Selected test files: ' + plan.tests.length + (plan.full ? ' (full)' : '')

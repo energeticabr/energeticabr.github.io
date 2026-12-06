@@ -82,12 +82,16 @@ test('includes template imports and routes production dependencies shared with t
   const deps = new Map([
     ['portal/config.js', 'export const settings = {};'],
     ['assets/logo.png', ''],
-    [modulePath('report-view.js'), "import '../../../portal/config.js'; const icon = '/assets/logo.png';"],
+    ['portal/styles/admin.css', ''],
+    ['admin.html', '<link rel="stylesheet" href="portal/styles/admin.css">'],
+    ['portal/readme.js', "export const link = 'https://example.test/admin.html';"],
+    [modulePath('report-view.js'), "import '../../../portal/config.js'; const icon = new URL('/assets/logo.png', import.meta.url);"],
     [mobileTest('dynamic-report'), 'await import(' + String.fromCharCode(96) + '../src/' + String.fromCharCode(36) + '{name}-view.js' + String.fromCharCode(96) + ')'],
     [mobileTest('other'), "import '../src/other.js';"],
-    [modulePath('other.js'), ''],
+    [modulePath('other.js'), "import '../../../portal/readme.js';"],
   ]);
   assert.deepEqual(planTests({ files: deps, changed: [modulePath('report-view.js')] }).tests, [mobileTest('dynamic-report')]);
+  assert.deepEqual(releaseTargets(['portal/styles/admin.css'], { files: deps }), { android: false, ios: false, pages: true });
   for (const shared of ['portal/config.js', 'assets/logo.png']) {
     assert.deepEqual(releaseTargets([shared], { files: deps }), { android: true, ios: true, pages: true });
   }
