@@ -35,21 +35,34 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       const { bounds, modal, checkboxFocused, focusRestored } = layout.cameraPicker;
       assert.ok(modal && checkboxFocused && focusRestored);
       assert.ok(bounds.left >= 0 && bounds.top >= 0 && bounds.right <= width && bounds.bottom <= height);
+      const { afterClick, firstNameBounds, afterSwitch, focused, afterReturn, afterSpace, remainingNames, remainingFit } = layout.nameInteraction;
+      assert.deepEqual(afterClick, ['camera-1']);
+      assert.deepEqual(afterSwitch, ['camera-3']);
+      assert.deepEqual(focused.names, ['camera-3']);
+      assert.deepEqual(focused.fit, ['contain', 'contain']);
+      assert.ok(focused.tile.width > layout.tiles[1].width || focused.tile.height > layout.tiles[1].height);
+      assert.deepEqual(afterReturn, []);
+      assert.deepEqual(afterSpace, ['camera-1']);
+      assert.deepEqual(remainingNames, ['camera-3']);
+      assert.deepEqual(remainingFit, ['contain', 'contain']);
+      const [first] = layout.tiles;
+      assert.ok(firstNameBounds.left >= first.left && firstNameBounds.left <= first.left + 8
+        && firstNameBounds.right <= first.right && firstNameBounds.bottom <= first.bottom
+        && firstNameBounds.bottom >= first.bottom - 10);
+    }
+    if (layout.player) assert.deepEqual(layout.visibleNames, mode === 'single' ? ['camera-1'] : [],
+      `Initial camera names in ${mode} at ${width}x${height}`);
+    if (layout.player && mode !== 'stacked-grid') {
+      const fit = mode === 'single' ? 'contain' : 'cover';
+      assert.deepEqual(layout.mediaFit, Array.from({ length: layout.tiles.length }, () => [fit, fit]),
+        `Video and saved frame fit in ${mode} at ${width}x${height}`);
     }
     if (layout.closeButtons) {
       assert.equal(layout.closeButtons.length, layout.tiles.length);
-      for (const { tile, button, overlays, clickable, name, camera, status } of layout.closeButtons) {
+      for (const { tile, button, overlays, clickable, name, camera } of layout.closeButtons) {
         const context = `${mode} at ${width}x${height}`;
         assert.deepEqual(overlays, [], `Unexpected text or tile controls in ${context}`);
-        assert.equal(name.text, camera);
-        assert.ok(name.visible, `Camera name visible in ${context} (${status.text || 'playing'})`);
-        assert.ok(name.bounds.left >= tile.left && name.bounds.left <= tile.left + 8
-          && name.bounds.right <= tile.right && name.bounds.bottom <= tile.bottom
-          && name.bounds.bottom >= tile.bottom - 10, `Camera name in bottom-left corner in ${context}`);
-        if (status.bounds) {
-          assert.ok(name.bounds.top >= status.bounds.bottom || name.bounds.right <= status.bounds.left,
-            `Camera name and connection status have separate space in ${context} (${status.text})`);
-        }
+        assert.equal(name, camera);
         assert.ok(clickable, `Close button is covered in ${context}`);
         assert.equal(button.width, 44);
         assert.equal(button.height, 44);
@@ -59,11 +72,12 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       }
     }
     if (mode === 'stacked-grid') {
-      const { saved, live, advanced, regularSplit, expanded, restored, contextFallback, contextRestored,
+      const { saved, live, advanced, regularSplit, expanded, restored, contextFallback, contextRestored, fallbackFit,
         visibleWidth, originalWidth, tileWidth } = layout.stacked;
       assert.equal(regularSplit, false);
       assert.equal(expanded, false);
       assert.equal(contextFallback, true);
+      assert.deepEqual(fallbackFit, ['contain', 'contain']);
       if (width > height) {
         assert.deepEqual(saved, ['red', 'green']);
         assert.deepEqual(live, ['red', 'green']);

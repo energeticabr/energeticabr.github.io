@@ -4,10 +4,8 @@ const MAX_PREVIEW_WIDTH = 960;
 const FRAME_INTERVAL = 60;
 
 function splitLayout(width, height, tileWidth, tileHeight, pixelRatio) {
-  if (!width || !height || !tileWidth || !tileHeight) return null;
+  if (!tileWidth || !tileHeight) return null;
   const originalAspect = width / height;
-  // Two 16:9 views in a single stream have an 8:9 aspect ratio.
-  if (Math.abs(originalAspect - STACKED_ASPECT) > 0.015) return null;
 
   const tileAspect = tileWidth / tileHeight;
   const lensHeight = height / 2;
@@ -27,7 +25,7 @@ function splitLayout(width, height, tileWidth, tileHeight, pixelRatio) {
 export function bindStackedCameraPreview(tile, video, savedFrame, savedImage) {
   const documentRef = tile.ownerDocument;
   const windowRef = documentRef.defaultView;
-  if (!windowRef.ResizeObserver || !video.requestVideoFrameCallback || !video.cancelVideoFrameCallback) return null;
+  const canSplit = windowRef.ResizeObserver && video.requestVideoFrameCallback && video.cancelVideoFrameCallback;
 
   let enabled = true;
   let canvas, context;
@@ -49,7 +47,10 @@ export function bindStackedCameraPreview(tile, video, savedFrame, savedImage) {
     const width = usingSavedImage ? savedImage.naturalWidth : video.videoWidth;
     const height = usingSavedImage ? savedImage.naturalHeight : video.videoHeight;
     const ready = usingSavedImage ? savedImage.complete : video.readyState >= 2;
-    const layout = enabled && ready
+    // Keep both views in frame when an 8:9 stream cannot be split.
+    const stacked = Math.abs(width / height - STACKED_ASPECT) <= 0.015;
+    tile.toggleAttribute('data-stacked-source', stacked);
+    const layout = canSplit && enabled && ready && stacked
       ? splitLayout(width, height, tile.clientWidth, tile.clientHeight, windowRef.devicePixelRatio || 1) : null;
     if (!layout) {
       if (canvas) canvas.hidden = true;
@@ -103,11 +104,12 @@ export function bindStackedCameraPreview(tile, video, savedFrame, savedImage) {
     pendingFrame = video.requestVideoFrameCallback(nextFrame);
   }
 
-  const mediaEvents = ['loadeddata', 'playing', 'pause', 'resize', 'emptied'];
+  const mediaEvents = ['loadedmetadata', 'loadeddata', 'playing', 'pause', 'resize', 'emptied'];
   for (const event of mediaEvents) video.addEventListener(event, refresh);
   savedImage.addEventListener('load', refresh);
-  const observer = new windowRef.ResizeObserver(refresh);
-  observer.observe(tile);
+  const observer = canSplit ? new windowRef.ResizeObserver(refresh) : null;
+  observer?.observe(tile);
+  refresh();
   return {
     refresh,
     setEnabled(value) {
@@ -117,7 +119,7 @@ export function bindStackedCameraPreview(tile, video, savedFrame, savedImage) {
     },
     destroy() {
       cancelFrame();
-      observer.disconnect();
+      observer?.disconnect();
       for (const event of mediaEvents) video.removeEventListener(event, refresh);
       savedImage.removeEventListener('load', refresh);
       canvas?.removeEventListener('contextlost', contextLost);

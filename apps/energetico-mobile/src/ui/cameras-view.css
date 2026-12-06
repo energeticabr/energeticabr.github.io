@@ -727,6 +727,8 @@ dialog.camera-name-editor[data-camera-player-picker] { width: min(760px, calc(10
   pointer-events: none;
 }
 .cameras-player__saved-image { display: block; width: 100%; height: 100%; object-fit: contain; }
+.cameras-player__grid:not([data-count="1"]) .cameras-player__tile:not([data-focused="true"], [data-stacked-source])
+  :is(video, .cameras-player__saved-image) { object-fit: cover; }
 .cameras-player__stacked-preview:not([hidden]) {
   position: absolute;
   inset: 0;
@@ -759,6 +761,8 @@ dialog.camera-name-editor[data-camera-player-picker] { width: min(760px, calc(10
   white-space: nowrap;
 }
 .cameras-player__label { font-weight: 650; }
+.cameras-player__grid:not([data-count="1"]) .cameras-player__tile:not([data-focused="true"], [data-name-visible])
+  .cameras-player__label { display: none; }
 .cameras-player__saved-frame[hidden] ~ .cameras-player__tile-footer .cameras-player__saved-label {
   display: none;
 }
