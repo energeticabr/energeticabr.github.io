@@ -189,6 +189,53 @@ test("renovação nativa atrasada não entrega token da sessão cancelada", asyn
   assert.equal(auth.getAccount(), null);
 });
 
+test("entrar novamente enquanto a saída termina abre o login e restaura o acesso às APIs", async () => {
+  const previous = { homeAccountId: "old-account" };
+  const next = { homeAccountId: "new-account" };
+  let finishSignOut;
+  let signInCalls = 0;
+  const auth = createAuthService({
+    initialize: async () => ({ account: previous }),
+    signOut: () => new Promise(resolve => { finishSignOut = resolve; }),
+    signIn: async () => { signInCalls += 1; return { account: next }; },
+    getToken: async ({ homeAccountId, scopes }) => ({ accessToken: `${homeAccountId}:${scopes[0]}` }),
+  }, config);
+  await auth.initialize();
+
+  const leaving = auth.signOut();
+  await Promise.resolve();
+  const entering = auth.signIn();
+  assert.equal(signInCalls, 0);
+  finishSignOut();
+  await leaving;
+
+  assert.equal((await entering).homeAccountId, next.homeAccountId);
+  assert.equal(signInCalls, 1);
+  assert.equal(await auth.getToken(["User.Read"]), "new-account:User.Read");
+  assert.equal(await auth.getToken(["Sites.Read.All"]), "new-account:Sites.Read.All");
+});
+
+test("cancelar o login enquanto a saída termina impede uma abertura tardia do navegador", async () => {
+  const logout = Promise.withResolvers();
+  let signInCalls = 0;
+  const auth = createAuthService({
+    initialize: async () => ({ account: { homeAccountId: "previous" } }),
+    signOut: () => logout.promise,
+    signIn: async () => { signInCalls++; return { account: { homeAccountId: "next" } }; },
+  }, config);
+  await auth.initialize();
+
+  const leaving = auth.signOut();
+  const entering = auth.signIn();
+  const cancelled = assert.rejects(entering, { code: "AUTH_CANCELLED" });
+  await auth.cancelSignIn();
+  logout.resolve();
+  await leaving;
+  await cancelled;
+  assert.equal(signInCalls, 0);
+  assert.equal(auth.getAccount(), null);
+});
+
 test("login e saída mantêm somente a conta normalizada", async () => {
   const calls = [];
   const plugin = {

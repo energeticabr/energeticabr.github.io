@@ -33,6 +33,7 @@ export function createBrowserAuth({ client, config, storage }) {
   }
   let account = null;
   let msalAccount = null;
+  let pendingSignOut = null;
   let pendingAction = null;
   let pendingStageFinish = null;
   let pendingTaskFinish = null;
@@ -79,6 +80,7 @@ export function createBrowserAuth({ client, config, storage }) {
   }
 
   async function signIn() {
+    if (pendingSignOut) await pendingSignOut;
     if (account) return account;
     try {
       const result = await client.loginRedirect({
@@ -155,6 +157,7 @@ export function createBrowserAuth({ client, config, storage }) {
   }
 
   async function signOut() {
+    if (pendingSignOut) return pendingSignOut;
     const signedInAccount = msalAccount;
     account = null;
     msalAccount = null;
@@ -163,10 +166,12 @@ export function createBrowserAuth({ client, config, storage }) {
     pendingTaskFinish = null;
     pendingRegistrationMenuReturn = false;
     removePendingAction(storage);
-    await client.logoutRedirect({
+    const operation = client.logoutRedirect({
       account: signedInAccount,
       postLogoutRedirectUri: config.webRedirectUri,
     });
+    pendingSignOut = Promise.resolve(operation).finally(() => { pendingSignOut = null; });
+    return pendingSignOut;
   }
 
   async function reauthenticate(nonce) {
