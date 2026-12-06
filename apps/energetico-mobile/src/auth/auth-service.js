@@ -139,9 +139,10 @@ export function createAuthService(plugin, config) {
   }
 
   async function signIn() {
+    const generation = authorizationGeneration;
     if (pendingSignOut) await pendingSignOut;
+    if (generation !== authorizationGeneration) throw new AuthCancelledError();
     if (!pendingSignIn) {
-      const generation = authorizationGeneration;
       const operation = (async () => {
         // An explicit user action has priority over silent restoration. Some
         // Android WebViews can lose the first bridge response during startup;

@@ -215,6 +215,27 @@ test("entrar novamente enquanto a saída termina abre o login e restaura o acess
   assert.equal(await auth.getToken(["Sites.Read.All"]), "new-account:Sites.Read.All");
 });
 
+test("cancelar o login enquanto a saída termina impede uma abertura tardia do navegador", async () => {
+  const logout = Promise.withResolvers();
+  let signInCalls = 0;
+  const auth = createAuthService({
+    initialize: async () => ({ account: { homeAccountId: "previous" } }),
+    signOut: () => logout.promise,
+    signIn: async () => { signInCalls++; return { account: { homeAccountId: "next" } }; },
+  }, config);
+  await auth.initialize();
+
+  const leaving = auth.signOut();
+  const entering = auth.signIn();
+  const cancelled = assert.rejects(entering, { code: "AUTH_CANCELLED" });
+  await auth.cancelSignIn();
+  logout.resolve();
+  await leaving;
+  await cancelled;
+  assert.equal(signInCalls, 0);
+  assert.equal(auth.getAccount(), null);
+});
+
 test("login e saída mantêm somente a conta normalizada", async () => {
   const calls = [];
   const plugin = {
