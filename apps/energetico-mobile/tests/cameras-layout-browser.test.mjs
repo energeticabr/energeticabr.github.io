@@ -71,9 +71,31 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.ok(add.width >= 44 && add.width === add.height);
     }
     if (mode === 'pair') {
-      const { bounds, modal, checkboxFocused, focusRestored } = layout.cameraPicker;
+      const { bounds, modal, checkboxFocused, focusRestored, cards, options, footer, overflowY,
+        scrollTop, lastReachable, lastSelected, footerAfterScroll } = layout.cameraPicker;
+      const context = `Seletor em ${width}×${height}`;
+      const contains = (outer, inner) => inner.left >= outer.left && inner.right <= outer.right
+        && inner.top >= outer.top && inner.bottom <= outer.bottom;
       assert.ok(modal && checkboxFocused && focusRestored);
       assert.ok(bounds.left >= 0 && bounds.top >= 0 && bounds.right <= width && bounds.bottom <= height);
+      assert.ok(contains(bounds, footer) && options.bottom <= footer.top, context);
+      assert.equal(cards.length, 21);
+      for (const [index, card] of cards.entries()) {
+        assert.ok(Math.abs(card.width - card.height) < 1, `Cartão ${index + 1} quadrado em ${context}`);
+        assert.ok(card.left >= options.left && card.right <= options.right && contains(card, card.frame), context);
+        for (const control of card.controls) {
+          assert.ok(contains(card, control) && control.top >= card.frame.bottom, context);
+        }
+        if (card.image) {
+          assert.equal(card.image.fit, 'contain');
+          assert.ok(contains(card.frame, card.image.bounds), context);
+        }
+        assert.ok(cards.slice(index + 1).every(next => next.top >= card.bottom || next.left >= card.right), context);
+      }
+      assert.equal(cards.filter(card => card.image).length, 20);
+      assert.equal(overflowY, 'auto');
+      assert.ok(scrollTop > 0 && lastReachable && lastSelected, context);
+      assert.deepEqual(footerAfterScroll, footer);
       const { afterClick, firstNameBounds, afterSwitch, focused, afterReturn, afterSpace, remainingNames, remainingFit } = layout.nameInteraction;
       assert.deepEqual(afterClick, ['camera-1']);
       assert.deepEqual(afterSwitch, ['camera-3']);
