@@ -1,5 +1,6 @@
-import {normalizeDdaReportRows,buildDdaReport,ddaSettlementPending,readSettledDdaIds,canReviewDdaUnlinked,totalDdaAmount,forecastScheduledBalance} from '../chat/dda-report-model.js';
+import {normalizeDdaReportRows,buildDdaReport,ddaSettlementPending,readSettledDdaIds,canReviewDdaUnlinked,totalDdaAmount,forecastDdaBalance} from '../chat/dda-report-model.js';
 import {DDA_REFUSED_STATUS,canPrioritizeDda,isDdaOpenStatus} from '../chat/dda-bank-status.js';
+import {registrationDateKey} from '../chat/registration-gallery-data.js';
 import {ddaDueTone,ddaTodayKey} from './dda-card.js';
 import {bindReportLandscape} from './report-landscape.js';
 import {addReportCloseControl} from './report-close-control.js';
@@ -150,9 +151,13 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   const value=summary.querySelector('[data-dda-balance-forecast] strong');
   if(!value||!rows)return;
   const today=ddaTodayKey(now());
-  const scheduled=displayRows().filter(row=>{const entry=scheduleFor(row);return isScheduled(row,entry?.date>=today?entry:null);});
-  const payments=scheduled.map(row=>{const entry=scheduleFor(row);return {amount:row.amount,date:entry?.status==='scheduled'&&entry.date>=today?entry.date:null};});
-  const day=scheduleDialog&&!schedulingAllowed?undefined:forecastScheduledBalance(currentBalance?.balanceCents,payments);
+  const payments=displayRows().filter(awaitingPayment).map(row=>{
+   const entry=recordedSchedule(row);
+   const scheduledDate=entry?.status==='scheduled'?registrationDateKey(entry.date):'';
+   const deadline=scheduledDate>=today&&(!row.due||scheduledDate<row.due)?scheduledDate:row.due;
+   return {amount:row.amount,date:deadline&&deadline<today?today:deadline};
+  });
+  const day=scheduleDialog&&!schedulingAllowed?undefined:forecastDdaBalance(currentBalance?.balanceCents,payments);
   const count=day?Math.max(0,-daysSince(day,today)):0;
   value.textContent=day?date(day)+' ('+count+')':day===null?'Saldo suficiente':'Não disponível';
  }
@@ -450,7 +455,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    });
    unscheduledMetric.dataset.reportScreenOnly='';
    const forecast=makeSummaryMetric('calendar','Saldo insuficiente em','Não disponível',{
-    hint:'Primeira data em que os pagamentos agendados acumulados superam o saldo atual. Requer valores e datas de todos os agendamentos.',
+    hint:'Primeira data em que os DDAs em aberto acumulados superam o saldo atual. Considera o vencimento ou um agendamento confirmado anterior. Boletos vencidos entram hoje.',
    });
    forecast.dataset.ddaBalanceForecast='';
    forecast.dataset.reportScreenOnly='';
