@@ -10,6 +10,7 @@ const listMode = location.search === '?list';
 const failFirstTagLoad = listMode && window.innerWidth === 320;
 let tagServiceUnavailable = failFirstTagLoad;
 const visualsMode = location.search === '?visuals';
+const pairMode = location.search === '?pair';
 const liveGridMode = location.search === '?live-grid';
 const fullGridMode = location.search === '?full-grid';
 const elevenGridMode = location.search === '?eleven-grid';
@@ -53,6 +54,15 @@ if (stackedGridMode) {
   const image = testCameraFrame(true).frame.toDataURL('image/jpeg');
   localStorage.setItem('energetico:camera-preview:v1:' + accountKey + ':camera-1', image);
 }
+if (pairMode) {
+  for (let index = 1; index < 22; index++) {
+    if (index === 2) continue;
+    const { frame, draw } = testCameraFrame(index % 2 === 1);
+    draw('hsl(' + (index * 39) + ' 70% 52%)');
+    localStorage.setItem('energetico:camera-preview:v1:' + accountKey + ':camera-' + (index + 1),
+      frame.toDataURL('image/jpeg'));
+  }
+}
 const groupedChannels = [0, 2, 6];
 createCamerasView(document).open({
   accountKey,
@@ -80,10 +90,10 @@ createCamerasView(document).open({
   list: async ({ onEnrollmentApps, onCanDeleteCamera }) => {
     onEnrollmentApps(['icsee', 'yoosee']);
     onCanDeleteCamera(listMode);
-    return Array.from({ length: Math.max(wallCount, listMode ? 10 : 9) }, (_, index) => ({
+    return Array.from({ length: Math.max(wallCount, pairMode ? 23 : listMode ? 10 : 9) }, (_, index) => ({
     id: 'camera-' + (index + 1),
     label: groupedChannels.includes(index) ? 'Obra Xavante • canal ' + (groupedChannels.indexOf(index) + 1)
-      : listMode && index === 8 ? 'Pátio ' + 'NomeLongoSemEspaços'.repeat(5) : 'Obra ' + (index + 1),
+      : (listMode || pairMode) && index === 8 ? 'Pátio ' + 'NomeLongoSemEspaços'.repeat(5) : 'Obra ' + (index + 1),
     status: index === 0 || (listMode && index === 9) ? 'offline' : index === 1 ? secondCameraStatus : 'online',
     addedAt: listMode && index === 9 ? '2026-12-03' : null,
     lastOnlineAt: index === 0 ? '2026-11-24T12:00:00Z' : null,
@@ -367,10 +377,41 @@ if (player) {
   if (location.search === '?pair') {
     add.click();
     const picker = player.querySelector('[data-camera-player-picker]');
+    const options = picker.querySelector('.cameras-player__picker-options');
+    const cards = [...options.querySelectorAll('label')];
+    const images = [...options.querySelectorAll('img')];
+    await Promise.all(images.map(image => image.decode()));
+    const measureCard = card => {
+      const frame = card.querySelector('.cameras-player__picker-frame');
+      const image = frame.querySelector('img');
+      const controls = [card.querySelector('input'), card.querySelector('.cameras-player__picker-name')];
+      return { ...rect(card), frame: rect(frame), controls: controls.map(rect),
+        image: image && { bounds: rect(image), fit: getComputedStyle(image).objectFit } };
+    };
+    const longName = cards.find(card => card.querySelector('input').value === 'camera-9');
+    const channelNumber = longName.querySelector('.cameras-player__picker-name small');
+    const footer = picker.querySelector('.camera-name-editor__actions');
     layout.cameraPicker = {
+      longName: {
+        accessible: longName.querySelector('input').getAttribute('aria-label'),
+        channel: channelNumber?.textContent,
+        channelFits: Boolean(channelNumber && channelNumber.scrollWidth <= channelNumber.clientWidth),
+      },
       bounds: rect(picker), modal: picker.matches(':modal'),
       checkboxFocused: document.activeElement === picker.querySelector('input'),
+      options: rect(options), cards: cards.map(measureCard), footer: rect(footer),
+      overflowY: getComputedStyle(options).overflowY,
     };
+    options.scrollTop = options.scrollHeight;
+    const last = cards.at(-1);
+    const lastFrame = last.querySelector('.cameras-player__picker-frame');
+    const { top, left, width, height } = rect(lastFrame);
+    layout.cameraPicker.lastReachable = last.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    layout.cameraPicker.scrollTop = options.scrollTop;
+    layout.cameraPicker.footerAfterScroll = rect(footer);
+    lastFrame.click();
+    layout.cameraPicker.lastSelected = last.querySelector('input').checked
+      && !footer.querySelector('[type="submit"]').disabled;
     picker.querySelector('[data-camera-player-picker-cancel]').click();
     layout.cameraPicker.focusRestored = document.activeElement === add;
   }
