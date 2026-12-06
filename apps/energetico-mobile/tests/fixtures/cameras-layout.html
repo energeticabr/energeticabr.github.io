@@ -140,6 +140,10 @@ if (window.innerWidth === 320) {
 const rect=node=>{const r=node.getBoundingClientRect(); return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
 const visible = node => node.getClientRects().length > 0;
 const addButton = root => root.querySelector('[data-camera-player-add]');
+const visibleNames = root => [...root.querySelectorAll('.cameras-player__label')].filter(visible)
+  .map(label => label.closest('.cameras-player__tile').querySelector('video').dataset.cameraVideo);
+const mediaFit = video => [getComputedStyle(video).objectFit,
+  getComputedStyle(video.parentElement.querySelector('.cameras-player__saved-image')).objectFit];
 const cardHeadings = () => [...document.querySelectorAll('.camera-card__heading')].map(heading => {
   const checkbox = heading.querySelector('[data-camera-select]');
   return {
@@ -331,6 +335,8 @@ const layout = {viewport:rect(dialog),
   recording:document.querySelector('.cameras-player__recording') && rect(document.querySelector('.cameras-player__recording')),
   recordingTime:document.querySelector('.cameras-player__recording-times') && rect(document.querySelector('.cameras-player__recording-times'))};
 if (player) {
+  layout.visibleNames = visibleNames(player);
+  layout.mediaFit = [...player.querySelectorAll('video')].map(mediaFit);
   const add = addButton(player);
   layout.add = add && rect(add);
   layout.addClickable = add && document.elementFromPoint(layout.add.left + layout.add.width / 2,
@@ -362,16 +368,33 @@ if ((wallMode && !liveGridMode && !stackedGridMode) || location.search === '?pai
     const overlays = [...tile.querySelectorAll(
       '.cameras-player__tile-live, .cameras-player__saved-label, .cameras-player__focus',
     )].filter(visible).map(node => node.textContent);
-    const name = tile.querySelector('.cameras-player__label');
-    const status = tile.querySelector('.cameras-player__status');
     return {
       tile: rect(tile), button, overlays,
-      name: { bounds: rect(name), text: name.textContent, visible: visible(name) },
+      name: tile.querySelector('.cameras-player__label').textContent,
       camera: tile.querySelector('video').getAttribute('aria-label'),
-      status: { text: status.textContent, bounds: visible(status) ? rect(status) : null },
       clickable: dismiss.contains(document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2)),
     };
   });
+}
+if (location.search === '?pair') {
+  const [first, second] = player.querySelectorAll('video');
+  first.click();
+  const firstName = first.parentElement.querySelector('.cameras-player__label');
+  const firstNameBounds = rect(firstName);
+  const afterClick = visibleNames(player);
+  second.click();
+  const afterSwitch = visibleNames(player);
+  second.click();
+  const focused = { names: visibleNames(player), fit: mediaFit(second), tile: rect(second.parentElement) };
+  second.click(); second.click();
+  const afterReturn = visibleNames(player);
+  first.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+  const afterSpace = visibleNames(player);
+  first.parentElement.querySelector('[data-camera-dismiss]').click();
+  layout.nameInteraction = {
+    afterClick, firstNameBounds, afterSwitch, focused, afterReturn, afterSpace,
+    remainingNames: visibleNames(player), remainingFit: mediaFit(second),
+  };
 }
 if (wallMode) {
   const measurePlayer = () => ({
@@ -419,6 +442,7 @@ if (wallMode) {
       const advanced = pixels(split(stacked));
       canvas?.dispatchEvent(new Event('contextlost'));
       const contextFallback = !split(stacked);
+      const fallbackFit = mediaFit(stacked);
       canvas?.dispatchEvent(new Event('contextrestored'));
       const contextRestored = Boolean(split(stacked));
       const regularSplit = Boolean(split(regular));
@@ -428,7 +452,7 @@ if (wallMode) {
       await new Promise(resolve => setTimeout(resolve, 250));
       layout.stacked = {
         saved, live, advanced, regularSplit, expanded, restored: Boolean(split(stacked)),
-        contextFallback, contextRestored, visibleWidth, originalWidth, tileWidth: rect(tile).width,
+        contextFallback, contextRestored, fallbackFit, visibleWidth, originalWidth, tileWidth: rect(tile).width,
       };
     } finally {
       clearInterval(repaint);

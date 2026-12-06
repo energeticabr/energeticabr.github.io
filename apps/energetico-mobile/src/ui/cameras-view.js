@@ -2059,8 +2059,13 @@ export function createCamerasView(documentRef) {
         picker.showModal();
         (choices[0]?.input ?? cancel).focus({ preventScroll: true });
       }
+      function showCameraName(tile) {
+        grid.querySelector('[data-name-visible]')?.removeAttribute('data-name-visible');
+        tile?.setAttribute('data-name-visible', '');
+      }
       function setCameraFocus(channelId) {
         focusedCameraId = channelId;
+        showCameraName();
         stage.dataset.focused = String(Boolean(focusedCameraId));
         if (channelControls) channelControls.hidden = !focusedCameraId && (!preview || tileItems.length > 1);
         placeAddButton();
@@ -2206,12 +2211,16 @@ export function createCamerasView(documentRef) {
           if (isDoubleTap) {
             pendingCameraTap = null;
             toggleFocus();
-          } else pendingCameraTap = { channelId: channel.id, time: now, x: event.clientX, y: event.clientY };
+          } else {
+            pendingCameraTap = { channelId: channel.id, time: now, x: event.clientX, y: event.clientY };
+            if (!focusedCameraId) showCameraName(tile);
+          }
         });
         video.addEventListener('keydown', event => {
           if (preview && (event.key === 'Enter' || event.key === ' ')) {
             event.preventDefault(); resume();
             if (event.key === 'Enter' && !event.repeat) toggleFocus();
+            if (event.key === ' ' && !event.repeat && !focusedCameraId && playerChannels.length > 1) showCameraName(tile);
           }
         });
         const entry = { tile, slot, video, item, channel };
