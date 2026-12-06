@@ -719,6 +719,29 @@ test('a fila geral inclui todos os fornecedores ativos e confirma o contrato esc
   assert.equal(root.querySelector('.ccr-contract-disclosure [data-launch-id="73"]'),null);
 });
 
+test('mostra a divergência de filial ao vincular pela fila ou pelo número do pedido',async t=>{
+  const branchError='A filial do pedido deve ser a mesma do contrato.';
+  const rejectLink=async()=>{throw new Error(branchError);};
+  const measurement={orders:[],totalMeasurements:0,pendingCount:0,unresolvedLaunchIds:[]};
+  const {view,root,dom}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:measurement}}),
+    loadDetails:async()=>measurement,
+    loadPendingPayments:async()=>({pending:[{...unlinked,branch:'BH',orderId:'625',contractIds:['1']}],linkedByContract:{}}),
+    linkLaunch:rejectLink,
+    linkOrder:rejectLink,
+  });
+  await view.open();
+  cell(root,'1','id').querySelector('button').click();await tick();
+  root.querySelector('.ccr-contract-unlinked [data-launch-id="72"] button').click();
+  root.querySelector('[data-action=confirm-contractor-link]').click();await tick();
+  assert.equal(root.querySelector('.ccr-link-confirmation [role=alert]').textContent,branchError);
+  root.querySelector('[data-action=cancel-contractor-link]').click();
+  const form=root.querySelector('.ccr-measurement-link');
+  form.elements.orderId.value='625';
+  form.dispatchEvent(new dom.window.Event('submit',{cancelable:true,bubbles:true}));await tick();
+  assert.equal(form.querySelector('[role=status]').textContent,branchError);
+});
+
 test('os ícones no pedido fechado abrem coleções separadas e o formulário anexa PDFs à medição',async t=>{
   const calls=[];
   const {view,root,dom}=setup(t,{

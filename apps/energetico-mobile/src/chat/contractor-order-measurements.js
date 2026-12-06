@@ -195,14 +195,15 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
   async function updateMeasurement(contractId, orderId, {description,previousDescription,launchId,legacyLinks,signal}) {
     const {list,order,contract,launches,association} = await readMeasurement(contractId,orderId,signal);
     const branch = comparable(contract.fields.FILIAL);
-    const matchingLaunch = branch && launches.some(row => row.id===launchId && comparable(row.branch)===branch);
-    if (launchId && !matchingLaunch) throw new Error('O lançamento mudou de pedido ou filial. Atualize o relatório.');
-    if (description !== undefined && association.id !== contractId) throw new Error('O pedido não pertence a este contrato.');
-    if (!association.id && (!branch || comparable(order.fields.FILIAL)!==branch)) {
-      throw new Error('A filial do pedido deve ser a mesma do contrato.');
+    if (launchId && (!branch || !launches.some(row=>row.id===launchId && comparable(row.branch)===branch))) {
+      throw new Error('O lançamento mudou de pedido ou filial. Atualize o relatório.');
     }
+    if (description !== undefined && association.id !== contractId) throw new Error('O pedido não pertence a este contrato.');
     if (description === undefined) {
       if (clean(order.fields[CONTRACT]) === contractId) return;
+      if (!branch || comparable(order.fields.FILIAL)!==branch) {
+        throw new Error('A filial do pedido deve ser a mesma do contrato.');
+      }
       const links = legacyLinks ?? (launches.length && readLegacyLinks ? await readLegacyLinks(signal) : new Map());
       const conflicts = launches.filter(row=>[...(links.get(row.id) ?? [])].some(id=>id!==contractId));
       if (conflicts.length) {

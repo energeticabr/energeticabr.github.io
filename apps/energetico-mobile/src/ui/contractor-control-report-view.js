@@ -157,7 +157,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     } catch (error) {
       if (linkTarget) {
         const message=String(error?.message ?? '');
-        confirmFeedback.textContent=/^(O fornecedor|O lançamento mudou|Este lançamento|Este pagamento|O pedido|Pedido ou contrato|A coluna)/.test(message)
+        confirmFeedback.textContent=/^(A filial|O fornecedor|O lançamento mudou|Este lançamento|Este pagamento|O pedido|Pedido ou contrato|A coluna)/.test(message)
           ? message : order?'Não foi possível confirmar a desvinculação. Atualize o relatório e confira o lançamento.'
             :'Não foi possível confirmar a vinculação. Atualize o relatório e confira o lançamento.';
       }
@@ -770,7 +770,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       await action();
     } catch (error) {
       const message = String(error?.message ?? '');
-      feedback.textContent = /^(Informe|Pedido ou contrato|O pedido|O fornecedor|A coluna|O detalhamento foi)/.test(message)
+      feedback.textContent = /^(Informe|Pedido ou contrato|O pedido|O fornecedor|A coluna|A filial|O detalhamento foi)/.test(message)
         ? message : 'Não foi possível salvar. Atualize o relatório e tente novamente.';
     } finally {
       finishPaymentAction();
