@@ -265,11 +265,14 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     const current = await descriptor(contractId, paymentId, signal);
     if (current.item.fields[REVIEW] === LINKED) return;
     if (!current.payment) throw new Error("Este pagamento não está disponível para vinculação.");
-    const orderId = groupId(current.item, current.launchColumns.find(column => column.name === "AGRUPAR" || column.displayName === "AGRUPAR"));
+    const orderId = groupId(current.item, contractorLaunchColumn(current.launchColumns, "AGRUPAR"));
     if (orderId) {
       const order = await getItem(await resolve("orders", signal), orderId, signal);
       if (ids(order?.fields?.CONTRATOGLOBALMEDICAO).length) {
         throw new Error(`Este lançamento já está vinculado pelo pedido ${orderId}.`);
+      }
+      if (!current.payment.inProgress) {
+        throw new Error(`Este lançamento pertence ao pedido ${orderId}. Vincule o pedido ${orderId} pela fila do contrato.`);
       }
     }
     const linkColumn = columnNamed(current.launchColumns, ["CONTRATO"]);
