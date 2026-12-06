@@ -1565,25 +1565,16 @@ export function createCamerasView(documentRef) {
       item.updateControls?.(); item.updateHeader?.();
     }
     function restartLive(item, channel, previousUrl, { keepUnavailableState = false, fallback } = {}) {
-      const request = (id, options, lastUrl) => (item.preview || options.quality) && prepareGrid
-        ? prepareGrid([id], { ...options, previousUrl: lastUrl })(id, options)
-        : start(id, { ...options, previousUrl: lastUrl });
-      const open = async (id, options) => {
-        try {
-          return await request(id, options, previousUrl);
-        } catch (error) {
-          const unavailable = [429, 503, 504].includes(error?.status) || error?.code === 'CAMERA_PLAYLIST_UNAVAILABLE';
-          if (!fallback || options.signal.aborted || !unavailable) throw error;
-          item.quality = fallback.quality;
-          item.updateQuality?.();
-          return request(id, { ...options, quality: item.quality });
-        }
-      };
-      return connect(item, channel, null, open, { preserveViewState: true, keepUnavailableState });
+      const open = (id, options) => (item.preview || options.quality) && prepareGrid
+        ? prepareGrid([id], { ...options, previousUrl: previousUrl ?? options.previousUrl })(id, options)
+        : start(id, { ...options, previousUrl: previousUrl ?? options.previousUrl });
+      return connect(item, channel, null, open, { preserveViewState: true, keepUnavailableState, fallback });
     }
 
     async function connect(item, channel, recordingId = null, startPlayback = start,
-      { preserveViewState = false, keepUnavailableState = false } = {}) {
+      { preserveViewState = false, keepUnavailableState = false, fallback } = {}) {
+      const previousUrl = item.quality ? item.playbackUrl : undefined;
+      item.playbackUrl = null;
       saveThumbnail(item);
       if (!keepUnavailableState) setStreamUnavailable(item, false);
       item.controller.abort();
@@ -1601,7 +1592,7 @@ export function createCamerasView(documentRef) {
       item.playingSince = null;
       item.waitStartedAt = null;
       const reconnecting = !recordingId && item.networkRetries > 0;
-      const watchFirstFrame = !recordingId && (android || reconnecting);
+      const watchFirstFrame = !recordingId && (android || reconnecting || Boolean(fallback));
       item.playAttempted = false; item.retry.hidden = true;
       item.retry.textContent = 'Tentar reproduzir';
       item.reconnect = null;
@@ -1618,6 +1609,13 @@ export function createCamerasView(documentRef) {
         clearWaiting(item);
         item.cancelRecovery?.();
       }, { once: true });
+      function restoreQuality() {
+        if (!fallback || signal.aborted || item.played) return false;
+        item.quality = fallback.quality;
+        item.networkRetries = 0;
+        void restartLive(item, channel, item.playbackUrl);
+        return true;
+      }
       showWaiting(item, reconnecting);
       function tryAutoplay() {
         if (signal.aborted || item.cancelRecovery || item.playAttempted
@@ -1635,6 +1633,7 @@ export function createCamerasView(documentRef) {
       }
       function playbackRejected(error) {
         if (signal.aborted || item.cancelRecovery) return;
+        if (error?.name !== 'NotAllowedError' && restoreQuality()) return;
         clearWaiting(item);
         setStreamUnavailable(item, false);
         item.connected = false; item.connectionState = 'error';
@@ -1735,11 +1734,12 @@ export function createCamerasView(documentRef) {
       try {
         const nativeHls = item.video.canPlayType(HLS_MIME);
         const [url, playerModule] = await Promise.all([
-          recordingId ? playRecording(channel.id, recordingId, { signal })
-            : startPlayback(channel.id, { signal, codecs: item.codecs, quality: item.quality }),
+          recordingId ? playRecording(channel.id, recordingId, { signal, previousUrl })
+            : startPlayback(channel.id, { signal, codecs: item.codecs, quality: item.quality, previousUrl }),
           nativeHls ? null : import('hls.js'),
         ]);
         if (signal.aborted) return;
+        item.playbackUrl = url;
         if (!recordingId) {
           item.liveUrl = url;
           item.playlistFailures = 0;
@@ -1747,6 +1747,7 @@ export function createCamerasView(documentRef) {
         }
         const failed = (network = false, { stalled = false } = {}) => {
           if (signal.aborted || item.cancelRecovery) return;
+          if (restoreQuality()) return;
           clearWaiting(item);
           // Silent replacements carry the original no-video deadline until a frame arrives.
           const firstFrameStalled = stalled && !item.played;
@@ -1788,6 +1789,7 @@ export function createCamerasView(documentRef) {
       } catch (error) {
         if (signal.aborted) return;
         const status = error?.status;
+        if (status !== 401 && status !== 403 && restoreQuality()) return;
         const networkUnavailable = error?.code === 'NETWORK_UNAVAILABLE' || error instanceof TypeError;
         const recoverable = networkUnavailable || [404, 408, 429, 500, 502, 503, 504].includes(status);
         const deviceOffline = networkUnavailable && windowRef.navigator.onLine === false;
@@ -1808,7 +1810,7 @@ export function createCamerasView(documentRef) {
         if (!recordingId) offerLiveRetry();
       }
     }
-    function openPlayer(chosen, trigger = documentRef.activeElement, { visual = null, quality } = {}) {
+    function openPlayer(chosen, trigger = documentRef.activeElement, { visual = null, quality, playbackUrl } = {}) {
       let preview = chosen.length > 1;
       const visualName = visual?.name ?? '';
       const chosenIds = new Set(chosen.map(channel => String(channel.id)));
@@ -1872,7 +1874,8 @@ export function createCamerasView(documentRef) {
         channelControls.addEventListener('click', () => {
           const focused = tileItems.length === 1
             ? tileItems[0] : tileItems.find(({ item }) => String(item.channelId) === focusedCameraId);
-          if (focused) openPlayer([focused.channel], channelControls, { quality: focused.item.quality });
+          if (focused) openPlayer([focused.channel], channelControls,
+            { quality: focused.item.quality, playbackUrl: focused.item.liveUrl });
         });
         header.insertBefore(channelControls, expand);
       }
@@ -2208,7 +2211,8 @@ export function createCamerasView(documentRef) {
           thumbnailTime: null, played: false, networkRetries: 0, playlistFailures: 0, playingSince: null, waitStartedAt: null,
           waitingTimer: null, waitingFrame: null, unavailableTimer: null, streamUnavailable: false, cancelRecovery: null, reconnect: null,
           codecs: canPlayHevc(video) ? ['h264', 'hevc'] : ['h264'],
-          quality: chosen.length === 1 && !tileItems.length ? quality : undefined };
+          quality: chosen.length === 1 && !tileItems.length ? quality : undefined,
+          playbackUrl: chosen.length === 1 && !tileItems.length ? playbackUrl : null };
         if (channel.supportsQuality === true) {
           const button = make('button', 'cameras-player__quality');
           button.type = 'button';

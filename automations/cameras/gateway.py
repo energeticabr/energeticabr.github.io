@@ -1095,7 +1095,7 @@ class Gateway:
 
     def _open_stream(self, key, *, recording=None, preview=False):
         viewer, channel, profile = key
-        quality = profile if isinstance(profile, str) else None
+        quality = profile if profile in LIVE_QUALITY_LIMITS else None
         entry = dict(self.entries[channel])
         if recording is not None:
             entry["input"] = {**entry.get("input", {}), "operation": "playback", "recording": recording}
@@ -1143,8 +1143,8 @@ class Gateway:
         viewer, channel, profile = key
         return next((previous_key for previous_key, previous in self.streams.items()
                      if previous_key[:2] == (viewer, channel) and previous_key != key
-                     and (isinstance(profile, str) or isinstance(previous_key[2], str))
-                     and previous.mode == "live" and previous.path == path), None)
+                     and (profile in LIVE_QUALITY_LIMITS or previous_key[2] in LIVE_QUALITY_LIMITS)
+                     and previous.mode in ("live", "playback") and previous.path == path), None)
 
     def _replace_idle_preview(self, key, path):
         viewer, channel, direct = key
@@ -1217,7 +1217,7 @@ class Gateway:
                         stream = self._open_stream(key, preview=True)
                     except PlaybackError:
                         continue
-                else:
+                elif len(channels) != 1 or replace_path != stream.path:
                     stream.shared = True
                 now = time.monotonic()
                 self._renew_live_capability(stream, now)
@@ -1239,6 +1239,16 @@ class Gateway:
             self.expire()
             key = self._stream_key(channel, viewer, codecs if recording is None else (), quality)
             stream = self.streams.get(key)
+            if recording is not None and isinstance(replace_path, str):
+                recording_key = viewer, channel, "recording"
+                separate = self.streams.get(recording_key)
+                if separate and separate.path == replace_path:
+                    key, stream = recording_key, separate
+                elif stream and stream.mode == "live" and self._quality_replacement_key(key, replace_path):
+                    # An explicit live stream has its own slot. Preserve the other live stream.
+                    if separate:
+                        raise PlaybackError(429)
+                    key, stream = recording_key, None
             desired = "playback" if recording is not None else "live"
             replace = stream and (stream.mode != desired or desired == "playback"
                                   or self._stale_reconnect(stream, replace_path))
@@ -1249,11 +1259,11 @@ class Gateway:
                 del self.streams[key]
                 stream = None
             if not stream:
-                slot = self._reserve_stream_slot(key, replace_path if recording is None else None)
+                slot = self._reserve_stream_slot(key, replace_path)
                 if slot != 0:
                     raise PlaybackError(429, {"retryAfterMs": slot} if slot else None)
                 stream = self._open_stream(key, recording=recording)
-            else:
+            elif replace_path != stream.path:
                 stream.shared = True
             if stream.startup_deadline is None:
                 self._launch_preview(stream)
@@ -1446,7 +1456,7 @@ def handler_for(gateway):
                 elif data.get("action") == "play-recording":
                     channel = data.get("channelId")
                     record = gateway.recording_entry(channel, viewer, data.get("recordingId"))
-                    result = {"path": gateway.start(channel, viewer, record)}
+                    result = {"path": gateway.start(channel, viewer, record, replace_path=data.get("replacePath"))}
                 else:
                     raise ValueError("invalid action")
                 self.send(200, json.dumps(result).encode())

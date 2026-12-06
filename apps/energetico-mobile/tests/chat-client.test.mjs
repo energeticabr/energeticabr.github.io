@@ -112,15 +112,18 @@ test('aguarda a liberação da qualidade anterior na reprodução individual', a
   const waits = [];
   let requests = 0;
   const client = clientWith(async (_url, options) => {
-    assert.deepEqual(JSON.parse(options.body),
-      { action: 'play', channelId: 'ch-1', quality: 'fhd', replacePath: previous });
+    const params = JSON.parse(options.body);
+    assert.deepEqual(params, requests < 2
+      ? { action: 'play', channelId: 'ch-1', quality: 'fhd', replacePath: previous }
+      : { action: 'play-recording', channelId: 'ch-1', recordingId: 'r'.repeat(22), replacePath: previous });
     requests++;
-    return requests === 1 ? Response.json({ retryAfterMs: 2400 }, { status: 429 }) : jsonResponse({ path: replacement });
+    return requests % 2 === 1 ? Response.json({ retryAfterMs: 2400 }, { status: 429 }) : jsonResponse({ path: replacement });
   }, { retryDelay: async ms => { waits.push(ms); } });
   const opened = await client.startCameraPlayback('ch-1', { quality: 'fhd', previousUrl: API_BASE + previous });
   assert.equal(opened, API_BASE + replacement);
-  assert.deepEqual(waits, [2400]);
-  assert.equal(requests, 2);
+  assert.equal(await client.playCameraRecording('ch-1', 'r'.repeat(22), { previousUrl: API_BASE + previous }), API_BASE + replacement);
+  assert.deepEqual(waits, [2400, 2400]);
+  assert.equal(requests, 4);
 });
 
 test('renova apenas endereços de vídeo locais em uma única chamada autenticada', async () => {

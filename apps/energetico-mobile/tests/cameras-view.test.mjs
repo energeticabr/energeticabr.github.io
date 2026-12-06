@@ -23,8 +23,8 @@ function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, 
   HTMLMediaElement.prototype.load = () => {};
   document.querySelector('button').focus();
   const starts = [], grids = [], moves = [], searches = [], archives = [];
-  const start = async (id, { signal, codecs, quality }) => {
-    starts.push({ id, signal, codecs, ...(quality && { quality }) });
+  const start = async (id, { signal, codecs, quality, previousUrl }) => {
+    starts.push({ id, signal, codecs, ...(quality && { quality }), ...(previousUrl && { previousUrl }) });
     const failure = startError?.({ id, attempt: starts.length, codecs, quality, window: dom.window });
     if (failure) throw failure;
     if (waitForStart) await waitForStart(id);
@@ -42,7 +42,10 @@ function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, 
     } : undefined,
     move: moveCamera ?? (async (id, direction) => { moves.push({ id, direction }); }),
     listRecordings: async (id, day, options) => { searches.push({ id, day, hour:options.hour }); return [{id:'record-1',start:'2026-11-23 10:00:00',end:'2026-11-23 10:05:00'}]; },
-    playRecording: async (id, record, {signal}) => { archives.push({id,record,signal}); return 'https://video.example/archive.m3u8'; } });
+    playRecording: async (id, record, {signal, previousUrl}) => {
+      archives.push({ id, record, signal, ...(previousUrl && { previousUrl }) });
+      return 'https://video.example/archive.m3u8';
+    } });
   return { document, starts, grids, moves, searches, archives, view };
 }
 
@@ -82,10 +85,11 @@ test('alterna SD e FHD somente na câmera selecionada e preserva a qualidade ao 
   await flush();
   assert.equal(document.querySelector('[data-camera-quality]').textContent, 'SD');
   assert.equal(starts.at(-1).quality, 'sd');
+  assert.equal(starts.at(-1).previousUrl, 'https://video.example/index.m3u8');
 });
 
 test('exibe o botão de qualidade para a câmera individual que informa suporte', async t => {
-  const { document, starts } = setup(t, { catalog: [{ id: 'cam-1', label: 'Portão', supportsQuality: true }] });
+  const { document, starts, archives } = setup(t, { catalog: [{ id: 'cam-1', label: 'Portão', supportsQuality: true }] });
   await flush();
   document.querySelector('[data-camera-open="cam-1"]').click();
   await flush();
@@ -106,6 +110,12 @@ test('exibe o botão de qualidade para a câmera individual que informa suporte'
   document.querySelector('[data-camera-recording]').click();
   await flush();
   assert.equal(button.hidden, true);
+  assert.equal(archives.at(-1).previousUrl, 'https://video.example/index.m3u8');
+  document.querySelector('[data-camera-live]').click();
+  await flush();
+  assert.equal(starts.at(-1).previousUrl, 'https://video.example/archive.m3u8');
+  assert.equal(starts.at(-1).quality, 'sd');
+  assert.equal(button.hidden, false);
 });
 
 test('recupera a qualidade anterior se o perfil escolhido ficar indisponível', async t => {
@@ -125,6 +135,29 @@ test('recupera a qualidade anterior se o perfil escolhido ficar indisponível', 
   assert.deepEqual(starts.map(item => item.quality), [undefined, 'fhd', 'sd', 'fhd']);
   assert.equal(button.textContent, 'FHD');
   assert.equal(button.disabled, false);
+});
+
+test('recupera a qualidade anterior se o vídeo novo falhar antes do primeiro quadro', async t => {
+  const { document, starts } = setup(t, {
+    catalog: [{ id: 'cam-1', label: 'Portão', supportsQuality: true }],
+  });
+  await flush();
+  document.querySelector('[data-camera-open="cam-1"]').click();
+  await flush();
+  const button = document.querySelector('[data-camera-quality]');
+  const video = document.querySelector('video');
+  const { Event } = document.defaultView;
+  button.click();
+  await flush();
+  video.dispatchEvent(new Event('playing'));
+  button.click();
+  await flush();
+  assert.equal(button.textContent, 'SD');
+  Object.defineProperty(video, 'error', { value: { code: 3 } });
+  video.dispatchEvent(new Event('error'));
+  await flush();
+  assert.deepEqual(starts.map(item => item.quality), [undefined, 'fhd', 'sd', 'fhd']);
+  assert.equal(button.textContent, 'FHD');
 });
 
 test('o mais antes da grade cadastra pelo formulário da marca e atualiza a galeria', async t => {

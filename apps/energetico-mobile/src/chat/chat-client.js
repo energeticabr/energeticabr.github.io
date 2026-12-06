@@ -990,7 +990,8 @@ export function createChatClient({
     }, async response => {
       if (response.status === 403) throw Object.assign(new Error("Sua conta não tem acesso às câmeras."), { status: 403 });
       if (response.status === 429) {
-        const hint = payload.action === "play" && payload.quality && payload.replacePath
+        const handoff = payload.replacePath && ["play", "play-recording"].includes(payload.action);
+        const hint = handoff
           ? (await readJson(response))?.retryAfterMs : undefined;
         throw Object.assign(new Error(payload.action === "move"
           ? "Aguarde um instante antes de mover novamente."
@@ -1165,15 +1166,18 @@ export function createChatClient({
   async function startCameraPlayback(channelId, { signal, codecs, previousUrl, quality } = {}) {
     if (!/^[a-z0-9-]{1,48}$/.test(channelId ?? "")) throw new Error("Selecione uma câmera.");
     const replacePath = cameraPlaylistPath(previousUrl) ?? undefined;
-    const payload = { action: "play", channelId, codecs, replacePath, quality };
-    const result = await cameraRequest(payload, signal).catch(async error => {
+    const result = await requestCameraPlayback({ action: "play", channelId, codecs, replacePath, quality }, signal);
+    const url = cameraPlaylistUrl(result?.path);
+    if (!url) throw new Error("Não foi possível abrir a transmissão.");
+    return url;
+  }
+
+  function requestCameraPlayback(payload, signal) {
+    return cameraRequest(payload, signal).catch(async error => {
       if (error.status !== 429 || !Number.isFinite(error.retryAfterMs)) throw error;
       await withRequestCancellation(() => retryDelay(Math.max(250, Math.min(5000, error.retryAfterMs))), signal);
       return cameraRequest(payload, signal);
     });
-    const url = cameraPlaylistUrl(result?.path);
-    if (!url) throw new Error("Não foi possível abrir a transmissão.");
-    return url;
   }
 
   function prepareCameraGrid(channelIds, { signal, codecs, previousUrl, quality } = {}) {
@@ -1248,10 +1252,11 @@ export function createChatClient({
       && typeof item.start === "string" && typeof item.end === "string");
   }
 
-  async function playCameraRecording(channelId, recordingId, { signal } = {}) {
+  async function playCameraRecording(channelId, recordingId, { signal, previousUrl } = {}) {
     if (!/^[a-z0-9-]{1,48}$/.test(channelId ?? "") || !/^[A-Za-z0-9_-]{22}$/.test(recordingId ?? ""))
       throw new Error("Selecione uma gravação.");
-    const result = await cameraRequest({ action: "play-recording", channelId, recordingId }, signal);
+    const replacePath = cameraPlaylistPath(previousUrl) ?? undefined;
+    const result = await requestCameraPlayback({ action: "play-recording", channelId, recordingId, replacePath }, signal);
     const url = cameraPlaylistUrl(result?.path);
     if (!url) throw new Error("Não foi possível abrir a gravação.");
     return url;

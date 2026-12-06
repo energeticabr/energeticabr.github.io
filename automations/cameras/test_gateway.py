@@ -1436,6 +1436,66 @@ class CameraGatewayTest(unittest.TestCase):
             self.assertNotEqual(current, previous)
             self.assertEqual([stream.path for stream in self.gateway.streams.values()], [current])
 
+    def test_full_gateway_hands_off_between_explicit_live_and_recordings_in_both_directions(self):
+        with (patch("gateway.MAX_STREAMS", 1), patch("gateway.time.monotonic", return_value=100) as clock,
+              patch("gateway.subprocess.Popen") as spawn, patch.object(Stream, "ready_to_play", return_value=True)):
+            spawn.return_value.poll.return_value = None
+            self.gateway.recording_tokens[("owner", "ch-1", "saved")] = (200, {"file_name": "recorded"})
+            live = self.gateway.start_grid(["ch-1"], "owner", quality="fhd")["paths"]["ch-1"]
+            self.assertEqual(self.gateway.start("ch-1", "owner", quality="fhd", replace_path=live), live)
+            recording = {"action": "play-recording", "channelId": "ch-1", "recordingId": "saved", "replacePath": live}
+            status, _, result = self.request("POST", CATALOG, "owner", recording)
+            self.assertEqual(status, 429)
+            self.assertEqual(result, b'{"retryAfterMs": 5000}')
+            clock.return_value += 5
+            status, _, result = self.request("POST", CATALOG, "owner", recording)
+            self.assertEqual(status, 200)
+            recorded = json.loads(result)["path"]
+            self.assertNotEqual(recorded, live)
+            self.assertEqual([(stream.path, stream.mode) for stream in self.gateway.streams.values()],
+                             [(recorded, "playback")])
+            reopen = {"action": "play-grid", "channelIds": ["ch-1"], "quality": "fhd", "replacePath": recorded}
+            status, _, result = self.request("POST", CATALOG, "owner", reopen)
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(result), {"paths": {}, "busy": ["ch-1"], "retryAfterMs": 5000})
+            clock.return_value += 5
+            status, _, result = self.request("POST", CATALOG, "owner", reopen)
+            self.assertEqual(status, 200)
+            reopened = json.loads(result)["paths"]["ch-1"]
+            self.assertNotIn(reopened, (live, recorded))
+            self.assertEqual([(stream.path, stream.mode) for stream in self.gateway.streams.values()],
+                             [(reopened, "live")])
+
+    def test_opening_recordings_from_explicit_quality_preserves_the_other_live_path(self):
+        for shared in (False, True):
+            with (self.subTest(shared=shared), patch("gateway.MAX_STREAMS", 2),
+                  patch("gateway.time.monotonic", return_value=100) as clock,
+                  patch("gateway.subprocess.Popen") as spawn, patch.object(Stream, "ready_to_play", return_value=True)):
+                spawn.return_value.poll.return_value = None
+                regular = self.gateway.start_grid(["ch-1"], "owner")["paths"]["ch-1"]
+                explicit = self.gateway.start_grid(["ch-1"], "owner", quality="sd")["paths"]["ch-1"]
+                if shared:
+                    self.gateway.start_grid(["ch-1"], "owner", quality="sd")
+                    self.assertEqual(self.gateway.start("ch-1", "owner", quality="sd", replace_path=explicit), explicit)
+                clock.return_value += 5
+                try:
+                    if shared:
+                        with self.assertRaises(PlaybackError) as error:
+                            self.gateway.start("ch-1", "owner", {"file_name": "recorded"}, replace_path=explicit)
+                        self.assertEqual(error.exception.status, 429)
+                        self.assertEqual({stream.path for stream in self.gateway.streams.values()}, {regular, explicit})
+                    else:
+                        recorded = self.gateway.start("ch-1", "owner", {"file_name": "recorded"}, replace_path=explicit)
+                        self.assertEqual({(stream.path, stream.mode) for stream in self.gateway.streams.values()},
+                                         {(regular, "live"), (recorded, "playback")})
+                        next_recording = self.gateway.start("ch-1", "owner", {"file_name": "next"}, replace_path=recorded)
+                        self.assertNotEqual(next_recording, recorded)
+                        self.assertEqual({stream.path for stream in self.gateway.streams.values()}, {regular, next_recording})
+                finally:
+                    for stream in self.gateway.streams.values():
+                        stream.close()
+                    self.gateway.streams.clear()
+
     def test_decoder_fallback_reuses_only_an_inactive_preview_from_the_same_account(self):
         import gateway
 
