@@ -18,7 +18,7 @@ from pathlib import Path
 SOCKET = "/run/energetico-yoosee/live.sock"
 OFFLINE_AFTER_SECONDS = 130
 MAX_START_BUFFER = 512 * 1024
-MAX_ON_DEMAND_DEVICES = 16
+MAX_ON_DEMAND_DEVICES = 20
 ON_DEMAND_IDLE_SECONDS = 20
 HEVC_VPS = b"\x00\x00\x01\x40"
 
