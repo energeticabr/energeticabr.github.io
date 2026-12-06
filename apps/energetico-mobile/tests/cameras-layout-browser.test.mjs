@@ -25,14 +25,14 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), cacheDir, logLevel: 'silent', server: { host:'127.0.0.1',port:0 } });
   await server.listen(); t.after(async () => { await server.close(); await rm(cacheDir, { recursive:true,force:true }); });
   const viewports = [
-    {width:844,height:390,modes:['twelve-grid', 'full-grid'],iphoneOrientation:90},
+    {width:844,height:390,modes:['eleven-grid', 'twelve-grid', 'full-grid'],iphoneOrientation:90},
     {width:844,height:390,modes:['twelve-grid', 'full-grid'],iphoneOrientation:-90},
     {width:320,height:844},{width:390,height:844},{width:844,height:320},{width:844,height:390},{width:1365,height:768},
     {width:1024,height:390,modes:['stacked-grid']}];
   for (const {width,height,modes,iphoneOrientation} of viewports) for (const mode of modes ?? ['list', 'visuals', 'player', 'pair', 'single', 'full-grid',
     ...(height < width ? ['twelve-grid'] : []), ...([390, 844].includes(width) && [390, 844].includes(height) ? ['stacked-grid'] : []),
     ...(width === 844 && height === 390 ? ['live-grid'] : [])]) {
-    const safeAreaInsets = (['pair', 'twelve-grid'].includes(mode) || (mode === 'full-grid' && iphoneOrientation)) && width === 844 && height === 390
+    const safeAreaInsets = (['pair', 'eleven-grid', 'twelve-grid'].includes(mode) || (mode === 'full-grid' && iphoneOrientation)) && width === 844 && height === 390
       ? { top: 0, left: 59, right: 59, bottom: 21 } : undefined;
     const { stdout, screenshot } = await runBrowserLayout(browser, { width,height,mobile:width < 700 || height < 500,
       userAgent: iphoneOrientation ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'
@@ -58,17 +58,27 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
     }
     if (mode === 'single' || mode === 'full-grid') assert.equal(layout.add, null);
     else if (layout.player) {
-      const { add } = layout;
-      const last = layout.tiles.at(-1);
+      const { add, addCell, tiles } = layout;
       assert.ok(add && layout.addClickable, `Add button at ${width}x${height} in ${mode}`);
-      assert.ok(add.top >= last.top && add.bottom <= last.bottom);
-      if (height < width) {
-        assert.ok(add.left >= last.left && add.right <= last.right && add.right <= width - (safeAreaInsets?.right ?? 0));
-        assert.ok(add.bottom <= height - (safeAreaInsets?.bottom ?? 0));
-      } else {
-        assert.ok(add.left >= last.right && add.right <= width);
-      }
+      assert.ok(tiles.every(tile => addCell.right <= tile.left || addCell.left >= tile.right
+        || addCell.bottom <= tile.top || addCell.top >= tile.bottom), 'Add cell must be separate from every video');
+      assert.ok(Math.abs(add.left + add.right - addCell.left - addCell.right) < 1);
+      assert.ok(Math.abs(add.top + add.bottom - addCell.top - addCell.bottom) < 1);
+      assert.ok(add.left >= addCell.left && add.right <= addCell.right
+        && add.top >= addCell.top && add.bottom <= addCell.bottom);
       assert.ok(add.width >= 44 && add.width === add.height);
+    }
+    if (mode === 'eleven-grid') {
+      const { add, addCell, tiles, focusPhoto, restoredAdd } = layout;
+      const fourth = tiles[3];
+      const last = tiles.at(-1);
+      assert.deepEqual([addCell.left, addCell.right, addCell.top, addCell.bottom],
+        [fourth.left, fourth.right, last.top, last.bottom]);
+      assert.deepEqual(restoredAdd, add);
+      assert.equal(focusPhoto.image.top, 0);
+      assert.ok(focusPhoto.image.bottom >= height - 1, 'The focused video extends to the bottom of the screen');
+      assert.ok(focusPhoto.header.bottom <= focusPhoto.dismiss.top && focusPhoto.buttonsClickable);
+      assert.equal(focusPhoto.add, false);
     }
     if (mode === 'pair') {
       const { bounds, modal, checkboxFocused, focusRestored, cards, options, footer, overflowY,
@@ -170,8 +180,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         zoomedVideoIsOnTop: true, renderableVideos: 5, restored: Array(5).fill(true),
       })));
       assert.deepEqual(layout.frameRecovery, { advancing: true, loading: false, live: true });
-    } else if (mode === 'full-grid' || mode === 'twelve-grid') {
-      const count = mode === 'full-grid' ? 20 : 12;
+    } else if (['full-grid', 'twelve-grid', 'eleven-grid'].includes(mode)) {
+      const count = mode === 'full-grid' ? 20 : mode === 'eleven-grid' ? 11 : 12;
       const columns = height > width ? 3 : count === 20 ? 5 : 4;
       assert.equal(layout.tiles.length, count);
       assert.equal(new Set(layout.tiles.map(tile => tile.left)).size, columns);
@@ -359,19 +369,16 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         for (const [view, count] of [[layout.seven, 7], [layout.six, 6]]) {
           assert.equal(view.videos.length, count);
           const rows = new Map();
-          for (const video of view.videos) {
-            rows.set(video.top, (rows.get(video.top) ?? 0) + video.width);
-            assert.ok(video.top >= view.stage.top && video.bottom <= view.stage.bottom);
+          for (const cell of [...view.videos, view.addCell]) {
+            rows.set(cell.top, (rows.get(cell.top) ?? 0) + cell.width);
+            assert.ok(cell.top >= view.stage.top && cell.bottom <= view.stage.bottom);
           }
-          if (height > width) {
-            const last = view.videos.at(-1);
-            rows.set(last.top, rows.get(last.top) + view.add.width + 8);
-          }
-          assert.equal(rows.size, height > width ? Math.ceil(count / 2) : 2);
+          assert.equal(rows.size, height > width ? Math.ceil((count + 1) / 2) : 2);
           assert.ok([...rows.values()].every(width => Math.abs(width - view.stage.width) < 2));
         }
         const first = layout.six.videos[0];
-        assert.ok(height > width ? first.height > layout.tiles[0].height : first.width > layout.tiles[0].width);
+        const initial = layout.tiles[0];
+        assert.ok(first.width * first.height > initial.width * initial.height);
         for (const view of ['focused', 'individual']) {
           const { stage, videos, add } = layout[view];
           assert.equal(add, null);

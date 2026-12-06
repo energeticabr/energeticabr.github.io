@@ -2309,7 +2309,7 @@ test('adiciona canais à direita da última câmera até completar a grade sem r
   const picker = () => document.querySelector('[data-camera-player-picker]');
   const existing = videos();
   assert.ok(add(), 'a grade incompleta oferece o botão de adição');
-  assert.equal(add().previousElementSibling, existing.at(-1).parentElement);
+  assert.equal(add().parentElement.previousElementSibling, existing.at(-1).closest('.cameras-player__slot'));
   add().click();
   const choices = [...picker().querySelectorAll('input[type="checkbox"]')];
   assert.deepEqual(choices.map(input => input.value), ['site-19', 'site-20', 'site-21']);
@@ -2337,7 +2337,7 @@ test('adiciona canais à direita da última câmera até completar a grade sem r
   assert.equal(localStorage.getItem(key), saved);
 
   videos()[19].parentElement.querySelector('[data-camera-dismiss]').click();
-  assert.equal(add().previousElementSibling, videos().at(-1).parentElement);
+  assert.equal(add().parentElement.previousElementSibling, videos().at(-1).closest('.cameras-player__slot'));
   add().click();
   assert.deepEqual([...picker().querySelectorAll('input')].map(input => input.value), ['site-20', 'site-21']);
 });

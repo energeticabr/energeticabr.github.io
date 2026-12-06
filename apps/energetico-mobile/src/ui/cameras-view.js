@@ -1858,6 +1858,7 @@ export function createCamerasView(documentRef) {
       const grid = make('div', 'cameras-player__grid');
       grid.dataset.count = String(chosen.length);
       stage.append(grid);
+      const addSlot = make('div', 'cameras-player__vacancy');
       const add = make('button', 'cameras-player__add', '+');
       add.type = 'button';
       add.dataset.cameraPlayerAdd = '';
@@ -1892,15 +1893,10 @@ export function createCamerasView(documentRef) {
         return GRID_LIMIT - playerChannels.length - pending.size;
       }
       function placeAddButton() {
-        if (playerChannels.length < 2 || focusedCameraId || availableSlots() <= 0) {
+        if (focusedCameraId || addSlot.parentElement !== grid) {
           add.remove();
-          return;
-        }
-        const target = tileItems.at(-1).slot;
-        if (add.parentElement !== target) {
-          const hadFocus = documentRef.activeElement === add;
-          target.append(add);
-          if (hadFocus) add.focus({ preventScroll: true });
+        } else if (add.parentElement !== addSlot) {
+          addSlot.append(add);
         }
       }
       function updateVisualNotice() {
@@ -1911,10 +1907,18 @@ export function createCamerasView(documentRef) {
       }
       function layoutTiles() {
         // Move the slots visually without detaching live video and canvas elements.
-        const count = tileItems.length;
+        const slots = tileItems.map(({ slot }) => slot);
+        if (slots.length > 1 && availableSlots() > 0) {
+          if (addSlot.parentElement !== grid) grid.append(addSlot);
+          slots.push(addSlot);
+        } else {
+          addSlot.remove();
+        }
+        const count = slots.length;
         const landscapeColumns = [0, 1, 2, 3, 2, 3, 3][count] ?? (count > 16 ? 5 : 4);
+        grid.dataset.slots = String(count);
         grid.style.setProperty('--camera-landscape-columns', String(landscapeColumns));
-        tileItems.forEach(({ slot }, index) => {
+        slots.forEach((slot, index) => {
           const last = index === count - 1;
           slot.style.order = String(index);
           slot.toggleAttribute('data-last', last);
@@ -2324,7 +2328,8 @@ export function createCamerasView(documentRef) {
           }
         });
         const entry = { tile, slot, video, item, channel };
-        grid.insertBefore(slot, tileItems[index]?.slot ?? null);
+        const nextSlot = tileItems[index]?.slot ?? (addSlot.parentElement === grid ? addSlot : null);
+        grid.insertBefore(slot, nextSlot);
         playback.splice(index, 0, item);
         tileItems.splice(index, 0, entry);
         playerChannels.splice(index, 0, channel);
