@@ -47,6 +47,8 @@ const state={sessionStatus:'authenticated',account:{name:'Bernardo'},draft:'',pe
   {id:'action_contractor_reports',reply:'action_contractor_reports',label:'📑 RELATÓRIOS'}
 ]}]};
 const view=createChatView(document.querySelector('#app'));
+window.renderProvisionAlert = pendingProvisionMenuAlert =>
+  view.render({ ...state, pendingProvisionMenuAlert, sicoobMenuAlert: true });
 view.on('open-pending-payroll-links', () => {
   const item = { id: '4819', totalCents: 1100345, remainingCents: 1100345, revision: 'fixture', allocations: [],
     supplier: 'Fornecedor de serviços com um nome muito longo para validar a quebra de linha', product: 'Serviços de obra', paidAt: '2026-11-13' };

@@ -1681,6 +1681,7 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 .chat-main-dda-shortcut, .chat-main-nfe-shortcut, .chat-main-sicoob-shortcut { position:relative; background:#103b6b; }
 .chat-main-dda-shortcut { margin-top:124px; }
 .chat-main-dda-shortcut[data-dda-alert], .chat-main-sicoob-shortcut[data-sicoob-alert],
+.chat-main-provisions-shortcut[data-provision-alert],
 .chat-message--commercial-top > .chat-main-tax-guides-shortcut[data-tax-guides-alert],
 .chat-main-contractor-control-shortcut[data-contractor-alert] { background:#a5142a; }
 .chat-main-dda-shortcut[data-dda-alert] .chat-main-dda-label,

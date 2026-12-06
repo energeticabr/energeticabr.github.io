@@ -1589,6 +1589,7 @@ export function createAppController({
   let attachmentReminderTimer = null;
   let attachmentReminderRevision = 0;
   let pendingProvisionSnapshot = null;
+  let pendingProvisionMenuDueDate = "";
   let pendingNotesSnapshot = null;
   let pendingNotesSessionDismissed = false;
   let pendingConstructionDiarySnapshot = null;
@@ -2875,6 +2876,15 @@ export function createAppController({
     return { visible, deferredRows };
   }
 
+  function rememberPendingProvisionMenuDate(rows, { complete = true } = {}) {
+    let earliest = complete ? "" : pendingProvisionMenuDueDate;
+    for (const row of rows) {
+      const date = provisionDateKey(row.dueDate);
+      if (date && (!earliest || date < earliest)) earliest = date;
+    }
+    pendingProvisionMenuDueDate = earliest;
+  }
+
   function recordPendingProvisionEveDismissal() {
     if (!pendingProvisionSnapshot || pendingProvisionSnapshot.openedManually) return;
     const today = provisionDateKey();
@@ -2917,7 +2927,7 @@ export function createAppController({
     if (schedule !== undefined) void Promise.resolve(schedule).catch(() => {});
   }
 
-  async function refreshPendingProvisionSnapshot({ manual = false, isCurrent = () => true, progressOptions } = {}) {
+  async function refreshPendingProvisionSnapshot({ manual = false, alertOnly = false, isCurrent = () => true, progressOptions } = {}) {
     if (!account || stopped || view.isCamerasOpen?.() || typeof client.getPendingProvisionSnapshot !== "function") return false;
     if (pendingProvisionReminderOpen || pendingProvisionSnapshot) {
       const today = provisionDateKey();
@@ -2936,8 +2946,8 @@ export function createAppController({
       }
       return true;
     }
-    if (!manual && pendingProvisionReminderSuppressed()) return false;
     if (pendingProvisionRequest) return pendingProvisionRequest;
+    const allowReminder = manual || (!alertOnly && !pendingProvisionReminderSuppressed());
     const snapshotAccount = account;
     const snapshotRevision = sessionRevision;
     const snapshotGeneration = ++pendingProvisionSnapshotRevision;
@@ -2945,11 +2955,10 @@ export function createAppController({
     const current = () => !stopped && !view.isCamerasOpen?.() && account === snapshotAccount && sessionRevision === snapshotRevision
       && pendingProvisionSnapshotRevision === snapshotGeneration && isCurrent()
       && (!manual || (!flowBusy() && !store.getState().activeFlow && latestAssistantPoll() === snapshotPoll));
-    const suppressed = () => !manual && pendingProvisionReminderSuppressed();
     pendingProvisionRequest = Promise.resolve().then(async () => {
       try {
         const original = await client.getPendingProvisionSnapshot(progressOptions);
-        if (!current() || suppressed()) return false;
+        if (!current()) return false;
         let rows = Array.isArray(original?.rows) ? original.rows : [];
         let upcomingUnavailable = false;
         if (original?.sourceKind !== "provision-description") {
@@ -2982,7 +2991,12 @@ export function createAppController({
           }
           rows = [...rowsById.values()];
         }
-        if (!current() || suppressed()) return false;
+        if (!current()) return false;
+        rememberPendingProvisionMenuDate(rows, { complete: !upcomingUnavailable });
+        if (!allowReminder || (!manual && pendingProvisionReminderSuppressed())) {
+          render();
+          return false;
+        }
         const today = provisionDateKey();
         let deferredRows = [];
         if (!manual) {
@@ -3001,21 +3015,19 @@ export function createAppController({
           render();
           return false;
         }
-        if (!suppressed()) {
-          if (!manual) cancelScheduledPendingProvisionReminder();
-          snapshot.due = due || manual;
-          pendingProvisionSnapshot = snapshot;
-          if (!manual) {
-            pendingProvisionLastAutoShownAt = Date.now();
-            writePendingProvisionReminder(snapshotAccount, {
-              ...readPendingProvisionReminder(snapshotAccount),
-              lastAutoShownAt: pendingProvisionLastAutoShownAt,
-            });
-          }
-          pendingProvisionReminderOpen = false;
-          pendingProvisionReminderError = "";
-          beginPendingProvisionAttachmentDiscovery(snapshot);
+        if (!manual) {
+          cancelScheduledPendingProvisionReminder();
+          pendingProvisionLastAutoShownAt = Date.now();
+          writePendingProvisionReminder(snapshotAccount, {
+            ...readPendingProvisionReminder(snapshotAccount),
+            lastAutoShownAt: pendingProvisionLastAutoShownAt,
+          });
         }
+        snapshot.due = due || manual;
+        pendingProvisionSnapshot = snapshot;
+        pendingProvisionReminderOpen = false;
+        pendingProvisionReminderError = "";
+        beginPendingProvisionAttachmentDiscovery(snapshot);
         return due || manual;
       } catch {
         if (manual && current()) setSessionError(new Error("Não foi possível consultar as provisões de pagamento. Toque no mascote para tentar novamente."));
@@ -4412,6 +4424,7 @@ export function createAppController({
       if (result?.deleted !== true || String(result.id) !== id) throw new Error('Não foi possível confirmar a exclusão completa. Atualize a lista antes de tentar novamente.');
       const rows = (pendingProvisionSnapshot?.rows || []).filter(row => String(row?.id ?? '') !== id);
       pendingProvisionSnapshot = { ...pendingProvisionSnapshot, due: true, rows, count: rows.length };
+      rememberPendingProvisionMenuDate([...rows, ...pendingProvisionSnapshot.deferredRows]);
       pendingProvisionAttachmentStates.delete(id);
       pendingProvisionUploads.delete(id);
       pendingProvisionAttachmentStateRevision += 1;
@@ -4515,14 +4528,16 @@ export function createAppController({
         if (date <= consultationCutoff) deferredRow = updated;
         return [];
       });
+      const deferredRows = [...(pendingProvisionSnapshot?.deferredRows || [])];
+      if (deferredRow) deferredRows.push(deferredRow);
+      rememberPendingProvisionMenuDate([...updatedRows, ...deferredRows]);
       pendingProvisionDateEditPaymentId = "";
       pendingProvisionDateEditValue = "";
       pendingProvisionDateEditError = "";
       pendingProvisionDateEditBusy = false;
       if (updatedRows.length) {
         const totalsUnavailable = updatedRows.some(row => row.amountDueDisplay === null || row.total == null || row.total === "");
-        pendingProvisionSnapshot = { ...pendingProvisionSnapshot, due: true, count: updatedRows.length, rows: updatedRows, totalsUnavailable };
-        if (deferredRow) pendingProvisionSnapshot.deferredRows = [...pendingProvisionSnapshot.deferredRows, deferredRow];
+        pendingProvisionSnapshot = { ...pendingProvisionSnapshot, due: true, count: updatedRows.length, rows: updatedRows, deferredRows, totalsUnavailable };
         if (!updatedRows.some(row => String(row?.id ?? "").trim() === pendingProvisionExpandedPaymentId)) {
           pendingProvisionExpandedPaymentId = "";
         }
@@ -4810,6 +4825,7 @@ export function createAppController({
         });
         Object.assign(snapshot, { rows, deferredRows, count: rows.length,
           totalsUnavailable: rows.some(row => row.amountDueDisplay === null || row.total == null || row.total === '') });
+        rememberPendingProvisionMenuDate([...rows, ...deferredRows]);
         pendingProvisionAttachmentStateRevision += 1;
         pendingProvisionLink = { ...activeLink, status: 'success', result };
       }
@@ -5735,6 +5751,7 @@ export function createAppController({
       ...state,
       ddaMenuAlert: renderedDdaMenuAlert,
       sicoobMenuAlert,
+      pendingProvisionMenuAlert: Boolean(pendingProvisionMenuDueDate && pendingProvisionMenuDueDate < provisionDateKey()),
       taxGuidesMenuAlert,
       contractorMenuAlert,
       weeklyRechargeReminders: {
@@ -5884,8 +5901,9 @@ export function createAppController({
       autoDiscardExit: true, requireMenuResult: true, preserveHomeAttachments: true,
       ...(hasUnsubmittedAttachments ? { homeAttachmentIds: pendingHomeExit.attachmentIds, expectedContextId: pendingHomeExit.contextId } : {}),
     });
-    if (enableDdaMenuAlert || enableSicoobMenuAlert || enableTaxGuidesMenuAlert || enableContractorMenuAlert) void returning.then(sent => {
+    void returning.then(sent => {
       if (sent && revision === sessionRevision) {
+        void refreshPendingProvisionSnapshot({ alertOnly: true });
         refreshDdaMenuAlert();
         refreshSicoobMenuAlert();
         void refreshTaxGuidesMenuAlert();
@@ -12259,6 +12277,7 @@ export function createAppController({
     recoveryUncertain = false;
     recoveryWarning = null;
     pendingProvisionSnapshot = null;
+    pendingProvisionMenuDueDate = "";
     pendingNotesSnapshot = null;
     pendingNotesSessionDismissed = false;
     pendingConstructionDiarySnapshot = null;

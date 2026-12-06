@@ -60,6 +60,29 @@ test('mascote externo preserva largura de Pendências e abre provisões em celul
       assert.ok(layout.m.x>=0&&layout.m.width>=44&&layout.m.height>=44&&!layout.overflow,JSON.stringify(layout));
       assert.equal(layout.transcriptOverflow,false,'área rolável sem overflow lateral');
       assert.ok(layout.image&&layout.i.x>=layout.m.x&&layout.i.right<=layout.m.right&&layout.i.bottom<=layout.m.bottom);
+      const provisionAlert = await evaluate(`(() => {
+        const shortcut = () => document.querySelector('[data-action=open-pending-provisions]');
+        const fill = node => getComputedStyle(node).backgroundColor;
+        const image = shortcut().querySelector('img').src;
+        const blue = fill(shortcut());
+        window.renderProvisionAlert(true);
+        const active = {
+          fill: fill(shortcut()),
+          sicoob: fill(document.querySelector('[data-action=open-sicoob-transaction-report]')),
+          label: shortcut().getAttribute('aria-label'),
+          image: shortcut().querySelector('img').src,
+          otherProvision: document.querySelector('[data-action=open-provision-report]').hasAttribute('data-provision-alert'),
+        };
+        window.renderProvisionAlert(false);
+        return { blue, image, active, after: fill(shortcut()) };
+      })()`);
+      assert.equal(provisionAlert.blue, 'rgb(16, 59, 107)');
+      assert.equal(provisionAlert.active.fill, 'rgb(165, 20, 42)');
+      assert.equal(provisionAlert.active.fill, provisionAlert.active.sicoob);
+      assert.match(provisionAlert.active.label, /provisões vencidas/);
+      assert.equal(provisionAlert.active.image, provisionAlert.image);
+      assert.equal(provisionAlert.active.otherProvision, false);
+      assert.equal(provisionAlert.after, provisionAlert.blue);
       const shortcuts=await evaluate(`(()=>{const buttons=[...document.querySelectorAll('.chat-main-provisions-shortcut,.chat-main-payment-ledger-shortcut')];return buttons.map(b=>{const r=b.getBoundingClientRect();return {action:b.dataset.action,y:r.y,bottom:r.bottom,image:b.querySelector('img').naturalWidth>0};});})()`);
 assert.deepEqual(shortcuts.map(s=>s.action),['open-pending-provisions','open-sicoob-transaction-report','open-nfe-report','open-dda-report','open-provision-report','open-payment-ledger','open-management-report','open-order-validation-report','open-depreciation-report','open-document-control-report','open-task-association-report']);
       assert.ok(shortcuts.every((s,i)=>s.image&&(!i||s.y>=shortcuts[i-1].bottom+4)),JSON.stringify(shortcuts));
