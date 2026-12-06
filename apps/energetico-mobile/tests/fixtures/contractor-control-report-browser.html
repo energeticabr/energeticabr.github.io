@@ -20,29 +20,52 @@ try {
     globalEstimatedValue:12500.75,totalValue:320.25,totalMeasurements:0,status:'ATIVO'}));let loads=0;
   const action='open-contractor-control-report';
   const expanded=new URLSearchParams(location.search).has('expanded');
+  const scrollCase=new URLSearchParams(location.search).has('scroll');
   const launch={id:'81',date:'2026-10-02',supplier:rows[0].supplier,branch:'BH',product:'Fôrmas',total:212.5,
     orderId:'625',contractIds:['1'],activeSupplier:true,paymentStatus:'APROVADO'};
-  let linked=false;
-  let excluded=false;
+  let linked=scrollCase;
+  let excluded='';
   const pdfCalls=[];
+  const launchRows=scrollCase?Array.from({length:28},(_,i)=>({...launch,id:String(100+i)})):[launch];
+  const remaining=()=>launchRows.filter(row=>row.id!==excluded);
+  const measurement=()=>({orders:linked?[{id:'625',date:launch.date,description:'',status:'PENDENTE',
+    total:remaining().length*launch.total,launches:remaining(),excludedLaunchIds:excluded?[excluded]:[]}]:[],
+    unresolvedLaunchIds:[],totalMeasurements:linked?remaining().length*launch.total:0});
   const view=decorateReportPrint(decorateReportNavigation(createContractorControlReportView({data:{
     async loadOverview(){
       loads++;
       return {rows:expanded?[rows[0]]:rows,documentStatuses:{900:'PENDENTE',901:'SUBMETIDO'},warnings:[],
-        ...(expanded?{measurementsByContract:{1:{orders:linked?[{id:'625',date:launch.date,description:'',status:'PENDENTE',
-          total:excluded?0:launch.total,launches:excluded?[]:[launch],excludedLaunchIds:excluded?[launch.id]:[]}]:[],
-          unresolvedLaunchIds:[],totalMeasurements:linked&&!excluded?launch.total:0}}}:{})};
+        ...(expanded?{measurementsByContract:{1:measurement()}}:{})};
     },
     async loadDetails(id){return {launches:[{id:'71',date:'2026-10-02',supplier:'Ana',contract:id,total:212.5,paymentStatus:'APROVADO',paymentTone:'success'}],
       measurements:[{id:'51',supplier:'Ana',contract:id,status:'ATIVO',statusTone:'success'}]};},
-    ...(expanded?{async loadPendingPayments(){return {pending:linked?[]:[launch],linkedByContract:{}};},async linkLaunch(){linked=true;},
-      async unlinkOrderLaunch(){excluded=true;},
+    ...(expanded?{async loadMeasurementSummaries(){return {1:measurement()};},
+      async loadPendingPayments(){return {pending:linked?[]:[launch],linkedByContract:{}};},async linkLaunch(){linked=true;},
+      async unlinkOrderLaunch(_contract,_order,id){excluded=id;},
       async uploadOrderMeasurementPdfs(){return 0;},
       async previewOrderOriginalPdfs(contract,order){pdfCalls.push(['pedido',contract,order]);return false;},
       async previewOrderMeasurementPdfs(contract,order){pdfCalls.push(['medição',contract,order]);return true;}}:{})
   }}),{action}),{action});await view.open();const root=view.element;
   const rect=node=>{const {left,right,top,width,height}=node.getBoundingClientRect();return {left,right,top,width,height};};
-  if(expanded) {
+  if(scrollCase) {
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    root.querySelector('.ccr-select-row').click();
+    const order=()=>root.querySelector('.ccr-order');
+    order().open=true;await frame();
+    const content=root.querySelector('.ccr-content');
+    const rotated=root.dataset.reportPortrait==='true';
+    const start=element=>{const rect=element.getBoundingClientRect();return rotated?-rect.right:rect.top;};
+    const retained=()=>root.querySelector('[data-ccr-anchor="LANÇAMENTOS DO PEDIDO 625:115"]');
+    content.scrollTop+=start(retained())-start(content)-2;
+    await frame();
+    const before=start(retained())-start(content),initialScroll=content.scrollTop;
+    root.querySelector('[aria-label="Desvincular lançamento 127 da medição"]').click();
+    root.querySelector('[data-action="confirm-contractor-unlink"]').click();
+    await frame();
+    const after=start(retained())-start(content);
+    document.documentElement.dataset.layout=JSON.stringify({before,after,initialScroll,finalScroll:content.scrollTop,
+      orderOpen:order().open,overviewReads:loads,removed:!root.querySelector('[aria-label="Desvincular lançamento 127 da medição"]')});
+  } else if(expanded) {
     const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
     const disclosure=root.querySelector('.ccr-select-row');
     disclosure.click();await tick();
@@ -87,7 +110,8 @@ try {
       layout.unlinkDialogFits=dialog.open && bounds.left>=0 && bounds.right<=innerWidth && bounds.top>=0 && bounds.bottom<=innerHeight;
       dialog.querySelector('[data-action=confirm-contractor-unlink]').click();
       await tick();await tick();
-      layout.unlinked=excluded && Boolean(detail.querySelector('.ccr-order[open] .ccr-launches .ccr-empty'));
+      layout.unlinked=Boolean(excluded) && Boolean(detail.querySelector('.ccr-order[open] .ccr-launches .ccr-empty'));
+      layout.overviewReads=loads;
     }
     document.documentElement.dataset.layout=JSON.stringify(layout);
   } else if(matchMedia('(orientation:portrait)').matches) {
