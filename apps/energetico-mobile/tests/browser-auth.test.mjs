@@ -151,6 +151,29 @@ test("inicia login por redirecionamento na URL exclusiva da PWA", async () => {
   }]);
 });
 
+test("aguarda a saída do MSAL antes de abrir um novo login no navegador", async () => {
+  const logout = Promise.withResolvers();
+  const calls = [];
+  const account = { homeAccountId: "account-1", username: "pessoa@energeticabr.com" };
+  const auth = createBrowserAuth({ config, client: {
+    async initialize() {},
+    async handleRedirectPromise() { return { account }; },
+    logoutRedirect() { calls.push("logout"); return logout.promise; },
+    async loginRedirect() { calls.push("login"); return { account }; },
+  } });
+  await auth.initialize();
+
+  const leaving = auth.signOut();
+  const entering = auth.signIn();
+  const beforeLogoutFinished = [...calls];
+  logout.resolve();
+  await leaving;
+
+  assert.deepEqual(beforeLogoutFinished, ["logout"]);
+  assert.equal((await entering).homeAccountId, account.homeAccountId);
+  assert.deepEqual(calls, ["logout", "login"]);
+});
+
 test("falha fechada quando token silencioso exige interação", async () => {
   const account = { homeAccountId: "account-1", username: "pessoa@energeticabr.com" };
   const client = {

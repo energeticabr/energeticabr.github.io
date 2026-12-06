@@ -18,6 +18,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -62,6 +63,9 @@ public class MicrosoftAuthPlugin extends Plugin {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Object lock = new Object();
+    private final OAuthAccessTokenCache accessTokens = new OAuthAccessTokenCache();
+    private long sessionRevision;
+    private long signInRevision;
     private SharedPreferences preferences;
     private PluginCall pendingSignIn;
     private String pendingState;
@@ -98,6 +102,8 @@ public class MicrosoftAuthPlugin extends Plugin {
         super.load();
         instance = this;
         preferences = getContext().getApplicationContext().getSharedPreferences(PREFS, 0);
+        accessTokens.put(new OAuthAccessTokenCache.Token(preferences.getString("accessToken", ""),
+            preferences.getString(PREF_GRANTED_SCOPES, ""), preferences.getLong("expiresAt", 0L)));
         Uri redirect = queuedRedirect;
         queuedRedirect = null;
         if (redirect != null) main.post(() -> finishRedirect(redirect));
@@ -157,6 +163,7 @@ public class MicrosoftAuthPlugin extends Plugin {
                 redirectUri = localRedirect;
             }
             pendingSignIn = call;
+            signInRevision++;
             if (stepUp || preferences.getBoolean(PREF_PENDING_STEP_UP, false)) {
                 clearPendingTransaction();
                 clearPendingRedirect();
@@ -246,6 +253,7 @@ public class MicrosoftAuthPlugin extends Plugin {
     public void cancelSignIn(PluginCall call) {
         PluginCall active;
         synchronized (lock) {
+            signInRevision++;
             active = pendingSignIn;
             pendingSignIn = null;
             pendingState = null;
@@ -261,42 +269,84 @@ public class MicrosoftAuthPlugin extends Plugin {
     public void getToken(PluginCall call) {
         final List<String> requestedScopes = OAuthScopeSupport.normalize(scopes(call));
         final boolean forceRefresh = Boolean.TRUE.equals(call.getBoolean("forceRefresh"));
-        final String token = preferences.getString("accessToken", "");
-        final long expiresAt = preferences.getLong("expiresAt", 0L);
-        final String grantedScopes = preferences.getString(PREF_GRANTED_SCOPES, "");
-        if (!forceRefresh && !token.isEmpty() && expiresAt > System.currentTimeMillis() + TOKEN_SKEW_MS
-            && OAuthScopeSupport.covers(grantedScopes, requestedScopes)) {
-            JSObject result = new JSObject();
-            result.put("accessToken", token);
-            result.put("expiresOn", expiresAt);
-            call.resolve(result);
-            return;
-        }
-        final String refreshToken = preferences.getString("refreshToken", "");
-        if (refreshToken.isEmpty() || clientId == null || tenantId == null || redirectUri == null) {
-            call.reject("É necessário entrar novamente.", "MSALErrorInteractionRequired");
-            return;
-        }
-        final String localClientId = clientId;
-        final String localTenantId = tenantId;
-        final String localRedirect = redirectUri;
-        executor.execute(() -> {
-            try {
-                JSONObject response = tokenRequest(localTenantId, localClientId, localRedirect,
-                    "grant_type=refresh_token&refresh_token=" + encode(refreshToken)
-                    + "&scope=" + encode(String.join(" ", requestedScopes))
-                    + "&client_id=" + encode(localClientId));
-                saveTokenResponse(response, localTenantId, requestedScopes);
-                resolveToken(call, response);
-            } catch (Exception error) {
-                rejectOnMain(call, "É necessário entrar novamente.", "MSALErrorInteractionRequired");
+        final String accountId = clean(call.getString("homeAccountId"));
+        final long revision;
+        synchronized (lock) {
+            revision = sessionRevision;
+            if (!isCurrentSession(accountId, revision)) {
+                call.reject("É necessário entrar novamente.", "MSALErrorInteractionRequired");
+                return;
             }
-        });
+            if (!forceRefresh) {
+                OAuthAccessTokenCache.Token cached = accessTokens.find(requestedScopes, System.currentTimeMillis() + TOKEN_SKEW_MS);
+                if (cached != null) {
+                    call.resolve(tokenResult(cached));
+                    return;
+                }
+            }
+        }
+        executor.execute(() -> refreshToken(call, requestedScopes, forceRefresh, accountId, revision));
+    }
+
+    private boolean isCurrentSession(String accountId, long revision) {
+        return revision == sessionRevision && !accountId.isEmpty()
+            && accountId.equals(preferences.getString("homeAccountId", ""));
+    }
+
+    private void refreshToken(PluginCall call, List<String> requestedScopes, boolean forceRefresh,
+                              String accountId, long revision) {
+        final String refreshToken;
+        final String localClientId;
+        final String localTenantId;
+        synchronized (lock) {
+            if (!isCurrentSession(accountId, revision)) {
+                rejectOnMain(call, "Login cancelado.", "MSALErrorUserCanceled");
+                return;
+            }
+            if (!forceRefresh) {
+                OAuthAccessTokenCache.Token cached = accessTokens.find(requestedScopes, System.currentTimeMillis() + TOKEN_SKEW_MS);
+                if (cached != null) {
+                    resolveOnMain(call, tokenResult(cached));
+                    return;
+                }
+            }
+            refreshToken = preferences.getString("refreshToken", "");
+            localClientId = clientId;
+            localTenantId = tenantId;
+        }
+        if (refreshToken.isEmpty() || localClientId == null || localTenantId == null) {
+            rejectOnMain(call, "É necessário entrar novamente.", "MSALErrorInteractionRequired");
+            return;
+        }
+        try {
+            JSONObject response = tokenRequest(localTenantId,
+                "grant_type=refresh_token&refresh_token=" + encode(refreshToken)
+                + "&scope=" + encode(String.join(" ", requestedScopes) + " offline_access")
+                + "&client_id=" + encode(localClientId));
+            synchronized (lock) {
+                if (!isCurrentSession(accountId, revision)) {
+                    rejectOnMain(call, "Login cancelado.", "MSALErrorUserCanceled");
+                    return;
+                }
+                resolveOnMain(call, tokenResult(saveTokenResponse(response, null, requestedScopes)));
+            }
+        } catch (TokenEndpointException failure) {
+            rejectOnMain(call, "Não foi possível renovar a sessão Microsoft.", failure.code);
+        } catch (IOException failure) {
+            rejectOnMain(call, "Não foi possível acessar o login Microsoft.", "AUTH_NETWORK");
+        } catch (Exception failure) {
+            rejectOnMain(call, "Não foi possível renovar a sessão Microsoft.", "AUTH_FAILED");
+        }
     }
 
     @PluginMethod
     public void signOut(PluginCall call) {
-        preferences.edit().clear().apply();
+        synchronized (lock) {
+            sessionRevision++;
+            signInRevision++;
+            accessTokens.clear();
+            preferences.edit().clear().apply();
+        }
         call.resolve();
     }
 
@@ -324,8 +374,10 @@ public class MicrosoftAuthPlugin extends Plugin {
         Log.i(TAG, "oauth_callback_received");
         final PluginCall call;
         final PendingTransaction transaction;
+        final long revision;
         synchronized (lock) {
             call = pendingSignIn;
+            revision = signInRevision;
             transaction = readPendingTransaction(OAuthScopeSupport.withOpenIdScopes(
                 java.util.Collections.singletonList("User.Read")));
             if (call == null) {
@@ -364,7 +416,7 @@ public class MicrosoftAuthPlugin extends Plugin {
         }
         executor.execute(() -> {
             try {
-                JSONObject response = tokenRequest(transaction.tenantId, transaction.clientId, transaction.redirectUri,
+                JSONObject response = tokenRequest(transaction.tenantId,
                     "grant_type=authorization_code&code=" + encode(code)
                     + "&redirect_uri=" + encode(transaction.redirectUri)
                     + "&client_id=" + encode(transaction.clientId)
@@ -372,18 +424,22 @@ public class MicrosoftAuthPlugin extends Plugin {
                     + "&scope=" + encode(String.join(" ", transaction.scopes)));
                 JSObject account = accountFromResponse(response, transaction.tenantId);
                 String accountId = account == null ? "" : account.optString("homeAccountId", "");
-                if (!OAuthScopeSupport.matchesAccount(transaction.expectedAccountId, accountId)) {
+                if (account == null || !OAuthScopeSupport.matchesAccount(transaction.expectedAccountId, accountId)) {
                     rejectOnMain(call, "A autorização precisa usar a mesma conta Microsoft da conversa.", "AUTH_ACCOUNT_MISMATCH");
                     return;
                 }
                 JSObject result = new JSObject();
-                if ("step_up".equals(call.getString("authorizationMode"))) {
-                    result.put("idToken", response.optString("id_token", ""));
-                } else {
-                    saveTokenResponse(response, transaction.tenantId, transaction.scopes);
-                    if (account == null) account = accountFromPreferences();
+                synchronized (lock) {
+                    if (revision != signInRevision) {
+                        rejectOnMain(call, "Login cancelado.", "MSALErrorUserCanceled");
+                        return;
+                    }
+                    if ("step_up".equals(call.getString("authorizationMode"))) {
+                        result.put("idToken", response.optString("id_token", ""));
+                    } else {
+                        saveTokenResponse(response, account, transaction.scopes);
+                    }
                 }
-                if (account == null) throw new Exception("A conta não foi retornada.");
                 result.put("account", account);
                 resolveOnMain(call, result);
             } catch (Exception failure) {
@@ -392,7 +448,24 @@ public class MicrosoftAuthPlugin extends Plugin {
         });
     }
 
-    private JSONObject tokenRequest(String localTenantId, String localClientId, String localRedirect, String body) throws Exception {
+    private static final class TokenEndpointException extends Exception {
+        final String code;
+
+        TokenEndpointException(int status, String response) {
+            String error = "";
+            try { error = new JSONObject(response).optString("error"); } catch (Exception ignored) {}
+            if (status == 429 || status >= 500 || "temporarily_unavailable".equals(error) || "server_error".equals(error)) {
+                code = "AUTH_NETWORK";
+            } else if ("invalid_grant".equals(error) || "interaction_required".equals(error)
+                || "consent_required".equals(error) || "login_required".equals(error)) {
+                code = "MSALErrorInteractionRequired";
+            } else {
+                code = "AUTH_FAILED";
+            }
+        }
+    }
+
+    private JSONObject tokenRequest(String localTenantId, String body) throws Exception {
         URL url = new URL("https://login.microsoftonline.com/" + encode(localTenantId) + "/oauth2/v2.0/token");
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setRequestMethod("POST");
@@ -401,32 +474,45 @@ public class MicrosoftAuthPlugin extends Plugin {
         connection.setDoOutput(true);
         connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        try (OutputStream output = connection.getOutputStream()) { output.write(bytes); }
-        int status = connection.getResponseCode();
-        String response = read(connection, status >= 400 ? connection.getErrorStream() : connection.getInputStream());
-        if (status < 200 || status >= 300) throw new Exception("Token request failed");
-        return new JSONObject(response);
+        try {
+            try (OutputStream output = connection.getOutputStream()) { output.write(bytes); }
+            int status = connection.getResponseCode();
+            String response = read(connection, status >= 400 ? connection.getErrorStream() : connection.getInputStream());
+            if (status < 200 || status >= 300) throw new TokenEndpointException(status, response);
+            return new JSONObject(response);
+        } finally {
+            connection.disconnect();
+        }
     }
 
-    private void saveTokenResponse(JSONObject response, String accountTenantId, List<String> requestedScopes) throws Exception {
+    private OAuthAccessTokenCache.Token saveTokenResponse(JSONObject response, JSObject account, List<String> requestedScopes) throws Exception {
         String accessToken = response.optString("access_token", "");
         if (accessToken.isEmpty()) throw new Exception("Token inexistente");
         String refreshToken = response.optString("refresh_token", "");
         long expiresIn = response.optLong("expires_in", 3600L);
         List<String> grantedScopes = OAuthScopeSupport.parse(response.optString("scope", ""));
         if (grantedScopes.isEmpty()) grantedScopes = OAuthScopeSupport.normalize(requestedScopes);
+        OAuthAccessTokenCache.Token token = new OAuthAccessTokenCache.Token(accessToken, String.join(" ", grantedScopes),
+            System.currentTimeMillis() + Math.max(0L, expiresIn) * 1000L);
         SharedPreferences.Editor editor = preferences.edit()
             .putString("accessToken", accessToken)
-            .putString(PREF_GRANTED_SCOPES, String.join(" ", grantedScopes))
-            .putLong("expiresAt", System.currentTimeMillis() + Math.max(60L, expiresIn) * 1000L);
-        if (!refreshToken.isEmpty()) editor.putString("refreshToken", refreshToken);
-        JSObject account = accountFromResponse(response, accountTenantId);
+            .putString(PREF_GRANTED_SCOPES, token.grantedScopes)
+            .putLong("expiresAt", token.expiresAt);
         if (account != null) {
-            editor.putString("homeAccountId", account.optString("homeAccountId", ""));
+            String accountId = account.optString("homeAccountId", "");
+            if (!accountId.equals(preferences.getString("homeAccountId", ""))) {
+                sessionRevision++;
+                accessTokens.clear();
+                editor.remove("refreshToken");
+            }
+            editor.putString("homeAccountId", accountId);
             editor.putString("username", account.optString("username", ""));
             editor.putString("name", account.optString("name", ""));
         }
+        if (!refreshToken.isEmpty()) editor.putString("refreshToken", refreshToken);
         editor.apply();
+        accessTokens.put(token);
+        return token;
     }
 
     private JSObject accountFromResponse(JSONObject response, String accountTenantId) {
@@ -526,11 +612,11 @@ public class MicrosoftAuthPlugin extends Plugin {
             .commit();
     }
 
-    private void resolveToken(PluginCall call, JSONObject response) {
+    private JSObject tokenResult(OAuthAccessTokenCache.Token token) {
         JSObject result = new JSObject();
-        result.put("accessToken", response.optString("access_token", ""));
-        result.put("expiresOn", preferences.getLong("expiresAt", 0L));
-        resolveOnMain(call, result);
+        result.put("accessToken", token.value);
+        result.put("expiresOn", token.expiresAt);
+        return result;
     }
 
     private List<String> scopes(PluginCall call) {

@@ -159,7 +159,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           working-directory: apps/energetico-mobile/android
-          script: chmod +x ./gradlew && ./gradlew :app:connectedDebugAndroidTest --no-daemon
+          script: chmod +x ./gradlew && ./gradlew :app:testDebugUnitTest :app:connectedDebugAndroidTest --no-daemon
 
       - name: Guardar diagnóstico do teste de login
         if: failure()

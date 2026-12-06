@@ -67,6 +67,7 @@ export function createAuthService(plugin, config) {
 
   let account = null;
   let pendingSignIn = null;
+  let pendingSignOut = null;
   let pendingInitialization = null;
   let initialized = false;
   let initializationGeneration = 0;
@@ -100,6 +101,10 @@ export function createAuthService(plugin, config) {
   }
 
   async function initialize() {
+    if (pendingSignOut) {
+      await pendingSignOut;
+      return null;
+    }
     if (!pendingInitialization) {
       const generation = initializationGeneration;
       const operation = invoke("initialize", {
@@ -134,7 +139,9 @@ export function createAuthService(plugin, config) {
   }
 
   async function signIn() {
+    if (pendingSignOut) await pendingSignOut;
     if (!pendingSignIn) {
+      const generation = authorizationGeneration;
       const operation = (async () => {
         // An explicit user action has priority over silent restoration. Some
         // Android WebViews can lose the first bridge response during startup;
@@ -142,6 +149,7 @@ export function createAuthService(plugin, config) {
         if (!initialized && pendingInitialization) {
           await new Promise(resolve => setTimeout(resolve, 0));
         }
+        if (generation !== authorizationGeneration) throw new AuthCancelledError();
         if (account) return account;
         if (!initialized) abandonPendingInitialization();
         // Interactive login is self-contained. It must not depend on a
@@ -152,10 +160,13 @@ export function createAuthService(plugin, config) {
           redirectUri: `msauth.${config.bundleId}://auth`,
           scopes: normalizeScopes(config.scopes),
         });
+        if (generation !== authorizationGeneration) throw new AuthCancelledError();
         await acceptAccount(result?.account);
         if (!account) throw new AuthError("AUTH_FAILED", "O login Microsoft não devolveu uma conta válida.");
         return account;
-      })().finally(() => { pendingSignIn = null; });
+      })().finally(() => {
+        if (pendingSignIn === operation) pendingSignIn = null;
+      });
       // A controller timeout can detach from this operation while the native
       // bridge is still finishing. Keep that late rejection from becoming an
       // unhandled promise, while allowing the next sign-in to start cleanly.
@@ -220,11 +231,16 @@ export function createAuthService(plugin, config) {
   }
 
   async function signOut() {
-    await cancelSignIn();
-    if (account) {
-      await invoke("signOut", { homeAccountId: account.homeAccountId });
+    if (!pendingSignOut) {
+      const previousAccount = account;
+      account = null;
+      const operation = (async () => {
+        await cancelSignIn();
+        if (previousAccount) await invoke("signOut", { homeAccountId: previousAccount.homeAccountId });
+      })().finally(() => { pendingSignOut = null; });
+      pendingSignOut = operation;
     }
-    account = null;
+    return pendingSignOut;
   }
 
   async function reauthenticate(nonce) {

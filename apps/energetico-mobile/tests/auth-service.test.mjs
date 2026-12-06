@@ -189,6 +189,32 @@ test("renovação nativa atrasada não entrega token da sessão cancelada", asyn
   assert.equal(auth.getAccount(), null);
 });
 
+test("entrar novamente enquanto a saída termina abre o login e restaura o acesso às APIs", async () => {
+  const previous = { homeAccountId: "old-account" };
+  const next = { homeAccountId: "new-account" };
+  let finishSignOut;
+  let signInCalls = 0;
+  const auth = createAuthService({
+    initialize: async () => ({ account: previous }),
+    signOut: () => new Promise(resolve => { finishSignOut = resolve; }),
+    signIn: async () => { signInCalls += 1; return { account: next }; },
+    getToken: async ({ homeAccountId, scopes }) => ({ accessToken: `${homeAccountId}:${scopes[0]}` }),
+  }, config);
+  await auth.initialize();
+
+  const leaving = auth.signOut();
+  await Promise.resolve();
+  const entering = auth.signIn();
+  assert.equal(signInCalls, 0);
+  finishSignOut();
+  await leaving;
+
+  assert.equal((await entering).homeAccountId, next.homeAccountId);
+  assert.equal(signInCalls, 1);
+  assert.equal(await auth.getToken(["User.Read"]), "new-account:User.Read");
+  assert.equal(await auth.getToken(["Sites.Read.All"]), "new-account:Sites.Read.All");
+});
+
 test("login e saída mantêm somente a conta normalizada", async () => {
   const calls = [];
   const plugin = {

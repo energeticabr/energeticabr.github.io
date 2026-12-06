@@ -39,7 +39,7 @@ test("Android preserva escopos OAuth e não reutiliza token de outra API SharePo
   assert.match(auth, /PREF_PENDING_ACCOUNT_ID/);
   assert.match(auth, /expectedHomeAccountId/);
   assert.match(auth, /OAuthScopeSupport\.matchesAccount/);
-  assert.match(auth, /OAuthScopeSupport\.covers/);
+  assert.match(auth, /accessTokens\.find\(/, "consultas a uma API devem preservar os tokens concedidos para as outras");
   assert.match(auth, /String\.join\(" ",\s*requestedScopes\)/);
   assert.match(auth, /transaction\.scopes/);
   assert.doesNotMatch(auth, /scope=["']openid profile email offline_access User\.Read/,
@@ -47,7 +47,12 @@ test("Android preserva escopos OAuth e não reutiliza token de outra API SharePo
   const refreshRequest = auth.match(/"grant_type=refresh_token&refresh_token="[\s\S]*?\);/)?.[0] || "";
   assert.match(refreshRequest, /client_id=/, "a renovação do token precisa enviar o client_id do aplicativo");
   assert.match(auth, /getBoolean\("forceRefresh"\)/, "o Android precisa ignorar o cache quando o Graph rejeitar o bearer");
-  assert.match(auth, /!forceRefresh && !token\.isEmpty\(\)/, "o cache nativo não pode vencer uma renovação explícita");
+  assert.match(auth, /if \(!forceRefresh\)[\s\S]*?accessTokens\.find\(/, "o cache nativo não pode vencer uma renovação explícita");
+  const refresh = auth.match(/private void refreshToken\([\s\S]*?\r?\n    \}/)?.[0] || "";
+  assert.match(refresh, /synchronized \(lock\)[\s\S]*?preferences\.getString\("refreshToken"/,
+    "a renovação enfileirada precisa ler as credenciais atuais no momento da execução");
+  assert.match(refresh, /catch \(IOException [^)]+\)[\s\S]*?"AUTH_NETWORK"/,
+    "falha de conexão com a Microsoft não deve solicitar um novo login");
 });
 
 test("Android mantém a ampliação do WebView desativada na tela Power BI", async () => {
