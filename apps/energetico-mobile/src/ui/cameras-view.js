@@ -2268,7 +2268,6 @@ export function createCamerasView(documentRef) {
           footer.append(button);
           item.updateQuality();
         }
-        dismiss.addEventListener('click', () => dismissCamera(item, slot));
         video.addEventListener('playing', () => markPlaying(item));
         video.addEventListener('waiting', () => {
           if (item.controller.signal.aborted || item.connectionState === 'error' || item.cancelRecovery) return;
@@ -2301,19 +2300,31 @@ export function createCamerasView(documentRef) {
         };
         const toggleFocus = () => {
           if (playerChannels.length < 2) return;
+          pendingCameraTap = null;
           const id = String(channel.id);
           setCameraFocus(focusedCameraId === id ? null : id);
         };
+        const isDoubleTap = (event, now) => pendingCameraTap?.channelId === channel.id
+          && now - pendingCameraTap.time <= 400
+          && Math.hypot(event.clientX - pendingCameraTap.x, event.clientY - pendingCameraTap.y) <= 32;
+        dismiss.addEventListener('click', event => {
+          if (!focusedCameraId && event.detail > 0 && isDoubleTap(event, Date.now())) {
+            // The first tap may have revealed this button directly under the second tap.
+            const { x, y } = pendingCameraTap;
+            const { left, right, top, bottom } = dismiss.getBoundingClientRect();
+            if (x >= left && x < right && y >= top && y < bottom) {
+              toggleFocus();
+              return;
+            }
+          }
+          dismissCamera(item, slot);
+        });
         video.addEventListener('click', event => {
           if (!preview) return;
           resume();
           if (playerChannels.length < 2) return;
           const now = Date.now();
-          const isDoubleTap = pendingCameraTap?.channelId === channel.id
-            && now - pendingCameraTap.time <= 400
-            && Math.hypot(event.clientX - pendingCameraTap.x, event.clientY - pendingCameraTap.y) <= 32;
-          if (isDoubleTap) {
-            pendingCameraTap = null;
+          if (isDoubleTap(event, now)) {
             toggleFocus();
           } else {
             pendingCameraTap = { channelId: channel.id, time: now, x: event.clientX, y: event.clientY };

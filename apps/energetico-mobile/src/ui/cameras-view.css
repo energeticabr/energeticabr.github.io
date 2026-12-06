@@ -848,7 +848,7 @@ dialog.camera-name-editor[data-camera-player-picker] {
 }
 .cameras-player__quality[hidden] { display: none; }
 .cameras-player__grid:not([data-count="1"]) .cameras-player__tile:not([data-focused="true"], [data-name-visible])
-  :is(.cameras-player__label, .cameras-player__quality) { display: none; }
+  :is(.cameras-player__label, .cameras-player__quality, .cameras-player__dismiss) { display: none; }
 .cameras-player__saved-frame[hidden] ~ .cameras-player__tile-footer .cameras-player__saved-label {
   display: none;
 }
