@@ -25,6 +25,18 @@ function assertQualityButton(buttons, id) {
     && bounds.top >= tile.top && bounds.bottom <= tile.bottom);
 }
 
+function assertFocusedChrome(chrome) {
+  const { image, back } = chrome;
+  assert.deepEqual(chrome.headerControls, ['cameras-player__back']);
+  assert.equal(chrome.headerBackground, 'rgba(0, 0, 0, 0)');
+  assert.equal(chrome.headerImage, 'none');
+  assert.equal(chrome.actionsVisible, false);
+  assert.equal(chrome.backLabel, 'Voltar para a grade de câmeras');
+  assert.ok(chrome.backClickable && back.width >= 44 && back.height >= 44);
+  assert.ok(back.left >= 0 && back.right >= image.left - 8 && back.right < image.left
+    && Math.abs(back.top - image.top) < 2, JSON.stringify(chrome));
+}
+
 test('lista e visualizador cabem na orientação natural do telefone e do desktop', { timeout: 120000 }, async t => {
   const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(path => path && existsSync(path));
   if (!browser) return t.skip('Chrome unavailable');
@@ -84,9 +96,11 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.deepEqual([addCell.left, addCell.right, addCell.top, addCell.bottom],
         [fourth.left, fourth.right, last.top, last.bottom]);
       assert.deepEqual(restoredAdd, add);
-      assert.equal(focusPhoto.image.top, 0);
-      assert.ok(focusPhoto.image.bottom >= height - 1, 'The focused video extends to the bottom of the screen');
-      assert.ok(focusPhoto.header.bottom <= focusPhoto.dismiss.top && focusPhoto.buttonsClickable);
+      assert.equal(focusPhoto.videoBox.top, 0);
+      assert.ok(focusPhoto.videoBox.bottom >= height - 1, 'The focused video extends to the bottom of the screen');
+      assertFocusedChrome(focusPhoto);
+      assertFocusedChrome(focusPhoto.resized);
+      assert.ok(focusPhoto.resized.back.left > focusPhoto.back.left);
       assert.equal(focusPhoto.add, false);
       assert.deepEqual(layout.cornerDoubleTap, { hitsVideoThenDismiss: true, focused: true, retained: true });
     }
@@ -124,7 +138,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.deepEqual(afterSwitch, ['camera-3']);
       assert.deepEqual(focused.names, ['camera-3']);
       assert.deepEqual(focused.fit, ['contain', 'contain']);
-      assert.equal(focused.controls, true);
+      assertFocusedChrome(focused.chrome);
+      assert.equal(focused.restored, true);
       assert.ok(focused.tile.width > layout.tiles[1].width || focused.tile.height > layout.tiles[1].height);
       assert.deepEqual(afterReturn, []);
       assert.deepEqual(afterSpace, ['camera-1']);

@@ -380,6 +380,7 @@ export function createCamerasView(documentRef) {
       item.savedFrame.hidden = !image;
       if (image && item.savedFrameImage.getAttribute('src') !== image) item.savedFrameImage.src = image;
       item.stackedPreview?.refresh();
+      item.updateFocusAspect();
     }
 
     dialog = documentRef.createElement("dialog");
@@ -1508,7 +1509,10 @@ export function createCamerasView(documentRef) {
       rememberLiveVideo(item);
       setStreamUnavailable(item, false);
       item.status.textContent = ''; item.status.dataset.loading = 'false'; item.retry.hidden = true;
-      item.savedFrame.hidden = true;
+      if (!item.savedFrame.hidden) {
+        item.savedFrame.hidden = true;
+        item.updateFocusAspect();
+      }
       item.liveBadge.hidden = item.mode !== 'live';
       if (item.thumbnailTime === null) saveThumbnail(item);
       item.updateControls?.(); item.updateHeader?.();
@@ -1838,8 +1842,12 @@ export function createCamerasView(documentRef) {
       const panel = make('section', 'cameras-player__panel');
       const header = make('header', 'cameras-player__header');
       const back = make('button', 'cameras-player__back', '‹'); back.type = 'button'; back.dataset.cameraPlayerBack = '';
-      back.setAttribute('aria-label', 'Voltar para a lista de câmeras');
-      back.addEventListener('click', stopPlayer);
+      const listBackLabel = 'Voltar para a lista de câmeras';
+      back.setAttribute('aria-label', listBackLabel);
+      back.addEventListener('click', () => {
+        if (focusedCameraId) setCameraFocus(null);
+        else stopPlayer();
+      });
       const title = make('strong', 'cameras-player__title', visualName || (chosen.length === 1 ? channelDisplayName(chosen[0]) : `${chosen.length} câmeras`));
       const liveState = make('span', 'cameras-player__live-state', 'Conectando…');
       liveState.setAttribute('role', 'status');
@@ -1879,12 +1887,11 @@ export function createCamerasView(documentRef) {
         channelControls.type = 'button';
         channelControls.dataset.cameraChannelControls = '';
         channelControls.hidden = true;
-        channelControls.setAttribute('aria-label', 'Abrir controles da câmera ampliada');
+        channelControls.setAttribute('aria-label', 'Abrir controles da câmera');
         channelControls.addEventListener('click', () => {
-          const focused = tileItems.length === 1
-            ? tileItems[0] : tileItems.find(({ item }) => String(item.channelId) === focusedCameraId);
-          if (focused) openPlayer([focused.channel], channelControls,
-            { quality: focused.item.quality, playbackUrl: focused.item.liveUrl });
+          const [entry] = tileItems;
+          if (tileItems.length === 1) openPlayer([entry.channel], channelControls,
+            { quality: entry.item.quality, playbackUrl: entry.item.liveUrl });
         });
         header.insertBefore(channelControls, expand);
       }
@@ -2143,16 +2150,25 @@ export function createCamerasView(documentRef) {
         grid.querySelector('[data-name-visible]')?.removeAttribute('data-name-visible');
         tile?.setAttribute('data-name-visible', '');
       }
+      function updateFocusedAspect({ video, savedFrame, savedFrameImage }) {
+        const showingSavedImage = !savedFrame.hidden && savedFrameImage.naturalWidth;
+        const width = showingSavedImage ? savedFrameImage.naturalWidth : video.videoWidth;
+        const height = showingSavedImage ? savedFrameImage.naturalHeight : video.videoHeight;
+        panel.style.setProperty('--camera-focused-aspect', width && height ? String(width / height) : '');
+      }
       function setCameraFocus(channelId) {
         focusedCameraId = channelId;
+        pendingCameraTap = null;
         showCameraName();
         stage.dataset.focused = String(Boolean(focusedCameraId));
-        if (channelControls) channelControls.hidden = !focusedCameraId && (!preview || tileItems.length > 1);
+        back.setAttribute('aria-label', focusedCameraId ? 'Voltar para a grade de câmeras' : listBackLabel);
+        if (channelControls) channelControls.hidden = !preview || tileItems.length !== 1;
         placeAddButton();
         // Keep all media elements rendered when another camera covers the grid.
         for (const { tile, item } of tileItems) {
           const focused = focusedCameraId === String(item.channelId);
           tile.dataset.focused = String(focused);
+          if (focused) updateFocusedAspect(item);
           tile.toggleAttribute('inert', Boolean(focusedCameraId) && !focused);
           item.stackedPreview?.setEnabled(!focusedCameraId && tileItems.length > 1);
           if (!focusedCameraId && item.connected && item.video.paused) {
@@ -2226,7 +2242,7 @@ export function createCamerasView(documentRef) {
         dismiss.setAttribute('aria-label', `Ocultar ${displayName} desta visualização`);
         const slot = make('div', 'cameras-player__slot');
         const item = { controller: new AbortController(), video, status: notice, retry, liveBadge, updateHeader,
-          savedFrame, savedFrameImage, hls: null,
+          savedFrame, savedFrameImage, updateFocusAspect, hls: null,
           mode: 'live', connected: false, connectionState: 'connecting', failureLabel: '', playAttempted: false,
           preview, channelId: channel.id, cameraGroup: channel.cameraGroup, recordingId: null, searchButton: null, searchResults: null,
           noVideoLabel: channel.cameraGroup ? CHANNEL_NO_SIGNAL : 'Sem vídeo',
@@ -2236,6 +2252,12 @@ export function createCamerasView(documentRef) {
           quality: chosen.length === 1 && !tileItems.length ? quality : undefined,
           playbackUrl: chosen.length === 1 && !tileItems.length ? playbackUrl : null };
         tile.append(video, savedFrame, dismiss, liveBadge, notice, retry, footer);
+        function updateFocusAspect() {
+          if (focusedCameraId === String(item.channelId)) updateFocusedAspect(item);
+        }
+        video.addEventListener('loadedmetadata', updateFocusAspect);
+        video.addEventListener('resize', updateFocusAspect);
+        savedFrameImage.addEventListener('load', updateFocusAspect);
         if (channel.supportsQuality === true) {
           video.tabIndex = 0;
           video.setAttribute('aria-keyshortcuts', 'Enter Space');
@@ -2306,7 +2328,6 @@ export function createCamerasView(documentRef) {
         };
         const toggleFocus = () => {
           if (playerChannels.length < 2) return;
-          pendingCameraTap = null;
           const id = String(channel.id);
           setCameraFocus(focusedCameraId === id ? null : id);
         };
