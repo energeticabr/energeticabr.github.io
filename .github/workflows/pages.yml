@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -46,7 +48,9 @@ jobs:
 
       - name: Validate manually requested deployment
         if: ${{ !inputs.shared_tests_passed }}
-        run: node scripts/impact-tests.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/impact-tests.mjs --last-validated
 
       - name: Build Energético Web App
         run: pnpm --dir apps/energetico-mobile run build:pwa

@@ -70,6 +70,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: energetico-ios-${{ github.ref == 'refs/heads/main' && github.ref || github.run_id }}-${{ github.event_name == 'workflow_dispatch' && (inputs.validate_app_store || inputs.submit_app_store) && 'app-store' || 'build' }}
@@ -137,10 +138,15 @@ jobs:
         if: ${{ !inputs.shared_tests_passed }}
         env:
           EVENT_BASE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           pnpm --dir apps/energetico-mobile install --frozen-lockfile
           pnpm --dir apps/energetico-mobile secrets:verify
-          node scripts/impact-tests.mjs --scope mobile --base "$EVENT_BASE"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            node scripts/impact-tests.mjs --scope mobile --last-validated
+          else
+            node scripts/impact-tests.mjs --scope mobile --base "$EVENT_BASE"
+          fi
 
   native-share-tests:
     name: Testes nativos do compartilhamento
