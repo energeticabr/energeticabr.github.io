@@ -77,6 +77,55 @@ test('reenvia o endereço anterior da própria câmera ao reconectar reproduçã
   assert.equal(await client.startCameraPlayback('ch-1', { previousUrl: API_BASE + previousPath }), API_BASE + replacement);
 });
 
+test('negocia SD e FHD só para o canal escolhido e envia o endereço ativo ao mover', async () => {
+  const previous = `/api/portal-camera-media/${'a'.repeat(43)}/hevc.m3u8`;
+  const path = `/api/portal-camera-media/${'b'.repeat(43)}/index.m3u8`;
+  const requests = [];
+  const client = clientWith(async (_url, options) => {
+    if (options.method === 'GET') return new Response(null, { status: 204 });
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    if (request.action === 'list') return jsonResponse({ channels: [
+      { id: 'ch-1', label: 'Portão', supportsQuality: true },
+      { id: 'ch-2', label: 'Pátio', supportsQuality: 'true' },
+    ] });
+    if (request.action === 'play-grid') return jsonResponse({ paths: { 'ch-1': path }, busy: [] });
+    return jsonResponse({ path });
+  });
+  const [first, second] = await client.listCameraChannels();
+  assert.equal(first.supportsQuality, true);
+  assert.equal(second.supportsQuality, undefined);
+  assert.equal(await client.startCameraPlayback('ch-1', { quality: 'sd' }), API_BASE + path);
+  const open = client.prepareCameraGrid(['ch-1'], { quality: 'fhd', previousUrl: API_BASE + previous });
+  assert.equal(await open('ch-1'), API_BASE + path);
+  await client.moveCamera('ch-1', 'up', { playbackUrl: API_BASE + path });
+  assert.deepEqual(requests.slice(1), [
+    { action: 'play', channelId: 'ch-1', quality: 'sd' },
+    { action: 'play-grid', channelIds: ['ch-1'], quality: 'fhd', replacePath: previous },
+    { action: 'move', channelId: 'ch-1', direction: 'up', path },
+  ]);
+});
+
+test('aguarda a liberação da qualidade anterior na reprodução individual', async () => {
+  const previous = `/api/portal-camera-media/${'a'.repeat(43)}/index.m3u8`;
+  const replacement = `/api/portal-camera-media/${'b'.repeat(43)}/index.m3u8`;
+  const waits = [];
+  let requests = 0;
+  const client = clientWith(async (_url, options) => {
+    const params = JSON.parse(options.body);
+    assert.deepEqual(params, requests < 2
+      ? { action: 'play', channelId: 'ch-1', quality: 'fhd', replacePath: previous }
+      : { action: 'play-recording', channelId: 'ch-1', recordingId: 'r'.repeat(22), replacePath: previous });
+    requests++;
+    return requests % 2 === 1 ? Response.json({ retryAfterMs: 2400 }, { status: 429 }) : jsonResponse({ path: replacement });
+  }, { retryDelay: async ms => { waits.push(ms); } });
+  const opened = await client.startCameraPlayback('ch-1', { quality: 'fhd', previousUrl: API_BASE + previous });
+  assert.equal(opened, API_BASE + replacement);
+  assert.equal(await client.playCameraRecording('ch-1', 'r'.repeat(22), { previousUrl: API_BASE + previous }), API_BASE + replacement);
+  assert.deepEqual(waits, [2400, 2400]);
+  assert.equal(requests, 4);
+});
+
 test('renova apenas endereços de vídeo locais em uma única chamada autenticada', async () => {
   const path = `/api/portal-camera-media/${'a'.repeat(43)}/hevc.m3u8`;
   const { signal } = new AbortController();

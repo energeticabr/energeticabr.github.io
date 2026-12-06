@@ -8,6 +8,16 @@ import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { createServer } from 'vite';
 import { runBrowserLayout } from './helpers/browser-layout-runner.mjs';
+
+function assertQualityButton(buttons, id) {
+  assert.equal(buttons.length, 1);
+  const [{ id: channel, bounds, tile, clickable }] = buttons;
+  assert.equal(channel, id);
+  assert.ok(clickable && bounds.width >= 44 && bounds.height >= 44);
+  assert.ok(bounds.left >= tile.left && bounds.right <= tile.right
+    && bounds.top >= tile.top && bounds.bottom <= tile.bottom);
+}
+
 test('lista e visualizador cabem na orientação natural do telefone e do desktop', { timeout: 120000 }, async t => {
   const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(path => path && existsSync(path));
   if (!browser) return t.skip('Chrome unavailable');
@@ -71,6 +81,10 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.deepEqual(afterSpace, ['camera-1']);
       assert.deepEqual(remainingNames, ['camera-3']);
       assert.deepEqual(remainingFit, ['contain', 'contain']);
+      assertQualityButton(layout.nameInteraction.firstQuality, 'camera-1');
+      assertQualityButton(layout.nameInteraction.secondQuality, 'camera-3');
+      assertQualityButton(focused.quality, 'camera-3');
+      assertQualityButton(layout.nameInteraction.remainingQuality, 'camera-3');
       const [first] = layout.tiles;
       assert.ok(firstNameBounds.left >= first.left && firstNameBounds.left <= first.left + 8
         && firstNameBounds.right <= first.right && firstNameBounds.bottom <= first.bottom
@@ -78,6 +92,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
     }
     if (layout.player) assert.deepEqual(layout.visibleNames, mode === 'single' ? ['camera-1'] : [],
       `Initial camera names in ${mode} at ${width}x${height}`);
+    if (layout.player) assert.deepEqual(layout.visibleQuality.map(({ id }) => id), mode === 'single' ? ['camera-1'] : []);
+    if (mode === 'full-grid') assertQualityButton(layout.wallQuality, 'camera-1');
     if (layout.player && mode !== 'stacked-grid') {
       const fit = mode === 'single' ? 'contain' : 'cover';
       assert.deepEqual(layout.mediaFit, Array.from({ length: layout.tiles.length }, () => [fit, fit]),

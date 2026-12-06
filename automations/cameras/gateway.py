@@ -51,7 +51,8 @@ START_TIMEOUT_SECONDS = 75
 LIVE_STALL_SECONDS = 130
 LIVE_HANDOFF_STALE_SECONDS = 20
 PLAYBACK_URL_SECONDS = 20 * 60
-PREVIEW_REPLACEMENT_GRACE_SECONDS = 5
+STREAM_REPLACEMENT_GRACE_SECONDS = 5
+LIVE_QUALITY_LIMITS = {"sd": (640, 360), "fhd": (1920, 1080)}
 IDLE_SECONDS = 12
 SINGLE_REOPEN_SECONDS = 45
 PREVIEW_IDLE_SECONDS = 24
@@ -121,7 +122,7 @@ def graph_identity(token):
 
 
 class Stream:
-    def __init__(self, entry, ffmpeg, viewer, *, preview=False, direct=False, both_lenses=False):
+    def __init__(self, entry, ffmpeg, viewer, *, preview=False, direct=False, both_lenses=False, quality=None):
         self.directory = None
         self.source = self.encoder = None
         self.entry = entry
@@ -133,6 +134,7 @@ class Stream:
         self.mode = entry.get("input", {}).get("operation", "live")
         self.direct = direct
         self.both_lenses = both_lenses
+        self.quality = quality
         self.playlist = f'{entry["format"]}.m3u8' if direct and entry["format"] != "auto" else "index.m3u8"
         self.last_move = 0
         self.last_request = time.monotonic()
@@ -166,12 +168,20 @@ class Stream:
             if lens:
                 top = "0" if lens == "top" else "ih/2"
                 filters = f"crop=iw:ih/2:0:{top},setsar=1"
+            keyframes = ["-force_key_frames", f"expr:gte(t,n_forced*{segment_seconds})"]
+            if self.quality:
+                max_width, max_height = LIVE_QUALITY_LIMITS[self.quality]
+                scale = (f"scale=w='min(iw,{max_width})':h='min(ih,{max_height})':"
+                         "force_original_aspect_ratio=decrease:force_divisible_by=2")
+                filters = f"{filters},{scale}" if lens else scale
+                bitrate = (["-crf", "25", "-maxrate", "640k", "-bufsize", "640k"] if self.quality == "sd"
+                           else ["-crf", "20", "-maxrate", "4M", "-bufsize", "4M"])
+            elif lens:
                 # Both grid and single view can reuse this stream. Keep lens detail
                 # and the camera's frame rate while aligning keyframes with HLS.
                 bitrate = ["-crf", "20"]
                 if self.mode == "live":
                     bitrate += ["-maxrate", "1600k", "-bufsize", "1600k"]
-                keyframes = ["-force_key_frames", f"expr:gte(t,n_forced*{segment_seconds})"]
             else:
                 filters = f"fps={fps},scale={width}:-2"
                 keyframes = ["-g", str(round(fps * segment_seconds))]
@@ -300,16 +310,17 @@ class Stream:
 class StackedLensStream(Stream):
     """Separate authorized playlists backed by one live device connection."""
 
-    def __init__(self, entry, ffmpeg, viewer, *, preview, pool, key):
+    def __init__(self, entry, ffmpeg, viewer, *, preview, pool, key, quality=None):
         self.pool = pool
         self.key = key
         self.capture = None
-        super().__init__(entry, ffmpeg, viewer, preview=preview)
+        super().__init__(entry, ffmpeg, viewer, preview=preview, quality=quality)
 
     def launch(self):
         capture = self.pool.get(self.key)
         if capture is None or not self._can_attach(capture):
-            capture = Stream(self.entry, self.ffmpeg, self.viewer, preview=True, both_lenses=True)
+            capture = Stream(self.entry, self.ffmpeg, self.viewer, preview=True,
+                             both_lenses=True, quality=self.quality)
             capture.launch()
             capture.subscribers = 0
             self.pool[self.key] = capture
@@ -745,7 +756,7 @@ class Gateway:
             status = self.status_store.get(entry["id"])
             channel = {"id": entry["id"], "label": entry["label"],
                        "status": status["status"], "lastOnlineAt": status["lastOnlineAt"],
-                       "supportsPtz": entry.get("supportsPtz") is True}
+                       "supportsPtz": entry.get("supportsPtz") is True, "supportsQuality": True}
             if added_at := entry.get("addedAt"):
                 channel["addedAt"] = added_at
             if app := camera_app(entry):
@@ -1033,16 +1044,21 @@ class Gateway:
                 raise PlaybackError(404)
             return dict(item[1])
 
-    def move(self, channel, viewer, direction):
+    def move(self, channel, viewer, direction, *, path=None):
         if not isinstance(channel, str) or not isinstance(direction, str) or direction not in {"up", "down", "left", "right"}:
+            raise PlaybackError(400)
+        if path is not None and (not isinstance(path, str) or not path.endswith(".m3u8") or not MEDIA_ROUTE.fullmatch(path)):
             raise PlaybackError(400)
         if self.entries.get(channel, {}).get("supportsPtz") is not True:
             raise PlaybackError(404)
         with self.lock:
             self.expire()
-            stream = next((item for direct in (True, False)
-                           if (item := self.streams.get((viewer, channel, direct)))
-                           and item.mode == "live" and item.startup_deadline is not None and item.alive()), None)
+            active = [(profile, item) for profile in (True, False, *LIVE_QUALITY_LIMITS)
+                      if (item := self.streams.get((viewer, channel, profile))) and item.mode == "live"
+                      and item.startup_deadline is not None and item.alive() and (path is None or item.path == path)]
+            if path is None and any(profile in LIVE_QUALITY_LIMITS for profile, _ in active):
+                active.sort(key=lambda candidate: candidate[1].last_request, reverse=True)
+            stream = active[0][1] if active else None
             if stream is None:
                 raise PlaybackError(404)
             try:
@@ -1050,9 +1066,10 @@ class Gateway:
             except (OSError, BrokenPipeError):
                 raise PlaybackError(503) from None
 
-    def _stream_key(self, channel, viewer, codecs):
+    def _stream_key(self, channel, viewer, codecs, quality=None):
         entry = self.entries[channel]
-        return viewer, channel, not entry.get("stackedLens") and entry["format"] in codecs
+        direct = not entry.get("stackedLens") and entry["format"] in codecs
+        return viewer, channel, quality or direct
 
     @staticmethod
     def _renew_live_capability(stream, now):
@@ -1077,16 +1094,19 @@ class Gateway:
                     stream.expires = now + PLAYBACK_URL_SECONDS
 
     def _open_stream(self, key, *, recording=None, preview=False):
-        viewer, channel, direct = key
+        viewer, channel, profile = key
+        quality = profile if profile in LIVE_QUALITY_LIMITS else None
         entry = dict(self.entries[channel])
         if recording is not None:
             entry["input"] = {**entry.get("input", {}), "operation": "playback", "recording": recording}
+        elif quality == "fhd" and camera_app(entry) == "icsee":
+            entry["input"] = {**entry.get("input", {}), "quality": "hd"}
         try:
             if entry.get("stackedLens") and recording is None:
                 # A physical input may itself have more than one native channel.
                 camera_id = self.camera_id_by_channel[channel]
                 native_channel = entry.get("input", {}).get("channel")
-                physical = (viewer, camera_id, native_channel)
+                physical = (viewer, camera_id, native_channel, quality)
                 # Either lens can open the shared encoder first. Use the PTZ setting
                 # of the whole capture while enforcing controls on the requested lens.
                 entry["supportsPtz"] = any(
@@ -1095,9 +1115,9 @@ class Gateway:
                     for sibling in (self.entries[c] for c in self.camera_groups[camera_id])
                 )
                 stream = StackedLensStream(entry, self.ffmpeg, viewer, preview=preview,
-                                           pool=self.lens_captures, key=physical)
+                                           pool=self.lens_captures, key=physical, quality=quality)
             else:
-                stream = Stream(entry, self.ffmpeg, viewer, preview=preview, direct=direct)
+                stream = Stream(entry, self.ffmpeg, viewer, preview=preview, direct=profile is True, quality=quality)
         except OSError:
             raise PlaybackError(503) from None
         self.streams[key] = stream
@@ -1117,29 +1137,57 @@ class Gateway:
         self.streams.pop(key).close()
         return True
 
+    def _quality_replacement_key(self, key, path):
+        if not isinstance(path, str):
+            return None
+        viewer, channel, profile = key
+        return next((previous_key for previous_key, previous in self.streams.items()
+                     if previous_key[:2] == (viewer, channel) and previous_key != key
+                     and (profile in LIVE_QUALITY_LIMITS or previous_key[2] in LIVE_QUALITY_LIMITS)
+                     and previous.mode in ("live", "playback") and previous.path == path), None)
+
     def _replace_idle_preview(self, key, path):
         viewer, channel, direct = key
         previous_key = viewer, channel, True
         previous = self.streams.get(previous_key)
-        # A reused stream may be playing in another tab or device of this account.
-        if (direct or not previous or previous.shared or not previous.preview
-                or previous.mode != "live" or previous.path != path):
+        if direct or not previous or not previous.preview or previous.mode != "live" or previous.path != path:
             return None
-        remaining = PREVIEW_REPLACEMENT_GRACE_SECONDS - (time.monotonic() - previous.last_request)
+        return self._replace_idle_stream(previous_key)
+
+    def _replace_idle_stream(self, key):
+        previous = self.streams[key]
+        # A reused stream may be playing in another tab or device of this account.
+        if previous.shared:
+            return None
+        remaining = STREAM_REPLACEMENT_GRACE_SECONDS - (time.monotonic() - previous.last_request)
         if remaining > 0:
             return math.ceil(remaining * 1000)
-        self.streams.pop(previous_key).close()
+        self.streams.pop(key).close()
         return 0
+
+    def _reserve_stream_slot(self, key, replace_path, protected=(), *, decoder_fallback=False):
+        """Return 0 for an available slot, a delay for a handoff, or None when busy."""
+        if previous_key := self._quality_replacement_key(key, replace_path):
+            retry = self._replace_idle_stream(previous_key)
+            if retry is not None:
+                return retry
+            # The previous stream is shared. Use a spare slot when available.
+            return 0 if len(self.streams) < MAX_STREAMS else None
+        if len(self.streams) < MAX_STREAMS or self._release_idle_single(protected):
+            return 0
+        if decoder_fallback and isinstance(replace_path, str):
+            return self._replace_idle_preview(key, replace_path)
+        return None
 
     @staticmethod
     def _stale_reconnect(stream, previous_path):
         return (isinstance(previous_path, str) and stream.path == previous_path
                 and stream.stalled_live(time.monotonic(), LIVE_HANDOFF_STALE_SECONDS))
 
-    def start_grid(self, channels, viewer, *, codecs=(), replace_path=None):
+    def start_grid(self, channels, viewer, *, codecs=(), replace_path=None, quality=None):
         if (not isinstance(channels, list) or not 1 <= len(channels) <= MAX_STREAMS
                 or not all(isinstance(channel, str) for channel in channels)
-                or len(set(channels)) != len(channels)):
+                or len(set(channels)) != len(channels) or (quality is not None and quality not in tuple(LIVE_QUALITY_LIMITS))):
             raise PlaybackError(400)
         with self.lock:
             if any(channel not in self.entries for channel in channels):
@@ -1150,7 +1198,7 @@ class Gateway:
             paths = {}
             busy = []
             retry_after = None
-            requested = {channel: self._stream_key(channel, viewer, codecs) for channel in channels}
+            requested = {channel: self._stream_key(channel, viewer, codecs, quality) for channel in channels}
             for channel, key in requested.items():
                 stream = self.streams.get(key)
                 if stream and (stream.mode != "live"
@@ -1159,17 +1207,17 @@ class Gateway:
                     stream.close()
                     stream = None
                 if stream is None:
-                    if len(self.streams) >= MAX_STREAMS and not self._release_idle_single(requested.values()):
-                        retry_after = (self._replace_idle_preview(key, replace_path)
-                                       if len(channels) == 1 and isinstance(replace_path, str) else None)
-                        if retry_after != 0:
-                            busy.append(channel)
-                            continue
+                    slot = self._reserve_stream_slot(key, replace_path if len(channels) == 1 else None,
+                                                     requested.values(), decoder_fallback=True)
+                    if slot != 0:
+                        retry_after = slot
+                        busy.append(channel)
+                        continue
                     try:
                         stream = self._open_stream(key, preview=True)
                     except PlaybackError:
                         continue
-                else:
+                elif len(channels) != 1 or replace_path != stream.path:
                     stream.shared = True
                 now = time.monotonic()
                 self._renew_live_capability(stream, now)
@@ -1182,13 +1230,25 @@ class Gateway:
                 result["retryAfterMs"] = retry_after
             return result
 
-    def start(self, channel, viewer, recording=None, *, codecs=(), replace_path=None):
+    def start(self, channel, viewer, recording=None, *, codecs=(), replace_path=None, quality=None):
+        if quality is not None and (quality not in tuple(LIVE_QUALITY_LIMITS) or recording is not None):
+            raise PlaybackError(400)
         with self.lock:
             if not isinstance(channel, str) or channel not in self.entries:
                 raise PlaybackError(404)
             self.expire()
-            key = self._stream_key(channel, viewer, codecs if recording is None else ())
+            key = self._stream_key(channel, viewer, codecs if recording is None else (), quality)
             stream = self.streams.get(key)
+            if recording is not None and isinstance(replace_path, str):
+                recording_key = viewer, channel, "recording"
+                separate = self.streams.get(recording_key)
+                if separate and separate.path == replace_path:
+                    key, stream = recording_key, separate
+                elif stream and stream.mode == "live" and self._quality_replacement_key(key, replace_path):
+                    # An explicit live stream has its own slot. Preserve the other live stream.
+                    if separate:
+                        raise PlaybackError(429)
+                    key, stream = recording_key, None
             desired = "playback" if recording is not None else "live"
             replace = stream and (stream.mode != desired or desired == "playback"
                                   or self._stale_reconnect(stream, replace_path))
@@ -1199,10 +1259,11 @@ class Gateway:
                 del self.streams[key]
                 stream = None
             if not stream:
-                if len(self.streams) >= MAX_STREAMS and not self._release_idle_single():
-                    raise PlaybackError(429)
+                slot = self._reserve_stream_slot(key, replace_path)
+                if slot != 0:
+                    raise PlaybackError(429, {"retryAfterMs": slot} if slot else None)
                 stream = self._open_stream(key, recording=recording)
-            else:
+            elif replace_path != stream.path:
                 stream.shared = True
             if stream.startup_deadline is None:
                 self._launch_preview(stream)
@@ -1238,7 +1299,7 @@ class Gateway:
         try:
             stream.launch()
         except OSError:
-            del self.streams[(stream.viewer, stream.channel, stream.direct)]
+            del self.streams[(stream.viewer, stream.channel, stream.quality or stream.direct)]
             raise PlaybackError(503) from None
 
     def preview_ready(self, capability, playlist=None):
@@ -1350,6 +1411,9 @@ def handler_for(gateway):
                 offered = data.get("codecs")
                 codecs = tuple(codec for codec in ("h264", "hevc")
                                if isinstance(offered, list) and codec in offered)
+                quality = data.get("quality")
+                if action in ("play", "play-grid") and "quality" in data and quality not in tuple(LIVE_QUALITY_LIMITS):
+                    raise ValueError("invalid live quality")
                 if data.get("action") == "list":
                     result = {"channels": gateway.catalog()}
                     if gateway.can_manage_cameras(viewer):
@@ -1377,22 +1441,22 @@ def handler_for(gateway):
                     result = gateway.camera_status_events(after)
                 elif data.get("action") == "play":
                     result = {"path": gateway.start(data.get("channelId"), viewer, codecs=codecs,
-                                                    replace_path=data.get("replacePath"))}
+                                                    replace_path=data.get("replacePath"), quality=quality)}
                 elif data.get("action") == "play-grid":
                     result = gateway.start_grid(data.get("channelIds"), viewer, codecs=codecs,
-                                                replace_path=data.get("replacePath"))
+                                                replace_path=data.get("replacePath"), quality=quality)
                 elif action == "renew-live":
                     gateway.renew_live(data.get("paths"), viewer)
                     result = {}
                 elif data.get("action") == "move":
-                    gateway.move(data.get("channelId"), viewer, data.get("direction"))
+                    gateway.move(data.get("channelId"), viewer, data.get("direction"), path=data.get("path"))
                     result = {"accepted": True}
                 elif data.get("action") == "recordings":
                     result = {"recordings": gateway.recordings(data.get("channelId"), viewer, data.get("day"), data.get("hour"))}
                 elif data.get("action") == "play-recording":
                     channel = data.get("channelId")
                     record = gateway.recording_entry(channel, viewer, data.get("recordingId"))
-                    result = {"path": gateway.start(channel, viewer, record)}
+                    result = {"path": gateway.start(channel, viewer, record, replace_path=data.get("replacePath"))}
                 else:
                     raise ValueError("invalid action")
                 self.send(200, json.dumps(result).encode())

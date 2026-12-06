@@ -223,7 +223,7 @@ class CameraGatewayTest(unittest.TestCase):
         self.assertIn(("Cache-Control", "private, no-store"), headers)
         self.assertEqual(json.loads(result), {"channels": [{
             "id": "ch-1", "label": "Câmera de teste", "status": "unknown", "lastOnlineAt": None,
-            "supportsPtz": False,
+            "supportsPtz": False, "supportsQuality": True,
         }]})
 
     def test_catalog_includes_persisted_status_without_exposing_source_configuration(self):
@@ -820,7 +820,10 @@ class CameraGatewayTest(unittest.TestCase):
         ])
         status, _, response = self.request("POST", CATALOG, "owner", {"action": "list"})
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(response), {"channels": [
+        catalog = json.loads(response)
+        for channel in catalog["channels"]:
+            self.assertIs(channel.pop("supportsQuality"), True)
+        self.assertEqual(catalog, {"channels": [
             {"id": "patio-1", "label": "Pátio · canal 1", "status": "unknown", "lastOnlineAt": None,
              "cameraGroup": "patio-1", "cameraLabel": "Pátio", "cameraApp": "icsee", "supportsPtz": True},
             {"id": "other", "label": "Pátio · canal 1", "status": "unknown", "lastOnlineAt": None,
@@ -870,6 +873,50 @@ class CameraGatewayTest(unittest.TestCase):
                         self.assertIn("hvc1", command)
                         (Path(stream.directory.name) / playlist).write_bytes(b"#EXTINF:2")
                         self.assertTrue(stream.ready())
+
+    def test_playback_endpoints_reject_unknown_quality_values(self):
+        for action in ("play", "play-grid"):
+            for quality in (None, [], "auto", "FHD"):
+                with self.subTest(action=action, quality=quality):
+                    status, _, _ = self.request("POST", CATALOG, "owner", {
+                        "action": action, "channelId": "ch-1", "channelIds": ["ch-1"], "quality": quality,
+                    })
+                    self.assertEqual(status, 400)
+
+    def test_explicit_live_quality_caps_output_after_cropping_and_selects_the_icsee_main_stream(self):
+        entry = self.gateway.entries["ch-1"]
+        for app, settings, lens in (("icsee", {"cloudId": "camera", "channel": 0}, "bottom"),
+                                    ("yoosee", {"deviceId": 42}, None),
+                                    ("icsee", {"cloudId": "camera", "channel": 0, "quality": "hd"}, None)):
+            self.gateway.static_entries["ch-1"] = {
+                **entry, "cameraApp": app, "input": settings, "stackedLens": lens,
+            }
+            self.gateway.update_channel_catalog()
+            for quality, width, height in (("sd", 640, 360), ("fhd", 1920, 1080)):
+                with self.subTest(app=app, quality=quality, lens=lens), patch("gateway.subprocess.Popen") as spawn:
+                    result = self.gateway.start_grid(["ch-1"], "owner", codecs=("hevc",), quality=quality)
+                    path = result["paths"]["ch-1"]
+                    stream = self.gateway.streams.pop(("owner", "ch-1", quality))
+                    try:
+                        stream.launch()
+                        self.assertTrue(path.endswith("/index.m3u8"))
+                        source = json.loads(spawn.return_value.stdin.write.call_args.args[0])
+                        expected = {**settings, "quality": "hd"} if app == "icsee" and quality == "fhd" else settings
+                        self.assertEqual(source, expected)
+                        self.assertEqual(self.gateway.entries["ch-1"]["input"], settings)
+                        command = spawn.call_args.args[0]
+                        self.assertEqual(command[command.index("-c:v") + 1], "libx264")
+                        filters = [command[index + 1] for index, flag in enumerate(command) if flag == "-vf"]
+                        self.assertEqual(len(filters), 2 if lens else 1)
+                        for output in filters:
+                            self.assertIn(f"min(iw,{width})", output)
+                            self.assertIn(f"min(ih,{height})", output)
+                            self.assertIn("force_original_aspect_ratio=decrease", output)
+                        if lens:
+                            self.assertTrue(filters[0].startswith("crop=iw:ih/2:0:0,setsar=1,"))
+                            self.assertTrue(filters[1].startswith("crop=iw:ih/2:0:ih/2,setsar=1,"))
+                    finally:
+                        stream.close()
 
     def test_stacked_lenses_render_the_selected_half_for_live_grid_and_recordings(self):
         for lens, top in (("top", "0"), ("bottom", "ih/2")):
@@ -1030,13 +1077,13 @@ class CameraGatewayTest(unittest.TestCase):
         channels = list(self.gateway.entries)
         authorize = self.gateway.identity
         with patch.object(self.gateway, "identity", wraps=authorize) as identity, patch.object(gateway, "Stream") as source:
-            def preview(entry, _ffmpeg, viewer, *, preview, direct):
+            def preview(entry, _ffmpeg, viewer, *, preview, direct, quality):
                 stream = MagicMock()
                 stream.mode = "live"
                 stream.channel, stream.viewer = entry["id"], viewer
                 stream.preview = preview
                 stream.capability = secrets.token_urlsafe(32)
-                stream.direct = direct
+                stream.direct, stream.quality = direct, quality
                 stream.playlist = "index.m3u8"
                 stream.path = f"{MEDIA}/{stream.capability}/{stream.playlist}"
                 stream.last_request = monotonic()
@@ -1101,10 +1148,10 @@ class CameraGatewayTest(unittest.TestCase):
         for name in names:
             self.gateway.entries[name] = {**self.gateway.entries["ch-1"], "id": name}
 
-        def open_stream(entry, _ffmpeg, viewer, *, preview, direct):
+        def open_stream(entry, _ffmpeg, viewer, *, preview, direct, quality):
             name = entry["id"]
             stream = SimpleNamespace(
-                viewer=viewer, channel=name, direct=direct, preview=preview, mode="live",
+                viewer=viewer, channel=name, direct=direct, quality=quality, preview=preview, mode="live",
                 last_request=now, expires=300, startup_deadline=None, started_at=None, has_video=False,
                 capability=secrets.token_urlsafe(32), playlist="index.m3u8",
                 alive=lambda: True, ready=lambda: False,
@@ -1325,6 +1372,130 @@ class CameraGatewayTest(unittest.TestCase):
                 self.assertRaises(PlaybackError, self.gateway.get, stream.capability, stream.playlist)
                 self.assertIs(self.gateway.streams.pop(key), replacement)
 
+    def test_full_grid_changes_only_the_requested_camera_and_honors_the_idle_grace(self):
+        channels = [f"ch-{index}" for index in range(1, 17)]
+        for channel in channels[1:]:
+            self.gateway.entries[channel] = {**self.gateway.entries["ch-1"], "id": channel}
+        with patch("gateway.time.monotonic", return_value=100) as clock:
+            grid = self.gateway.start_grid(channels, "owner", codecs=("hevc",))
+            previous = grid["paths"]["ch-1"]
+            unchanged = {channel: grid["paths"][channel] for channel in channels[1:]}
+            for quality in ("sd", "fhd", None):
+                with self.subTest(quality=quality):
+                    body = {"action": "play-grid", "channelIds": ["ch-1"], "replacePath": previous, "codecs": ["hevc"]}
+                    if quality is not None:
+                        body["quality"] = quality
+                    status, _, result = self.request("POST", CATALOG, "owner", body)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(json.loads(result), {"paths": {}, "busy": ["ch-1"], "retryAfterMs": 5000})
+                    clock.return_value += 5
+                    status, _, result = self.request("POST", CATALOG, "owner", body)
+                    self.assertEqual(status, 200)
+                    updated = json.loads(result)["paths"]["ch-1"]
+                    self.assertNotEqual(updated, previous)
+                    self.assertEqual(len(self.gateway.streams), 16)
+                    actual = {stream.channel: stream.path for stream in self.gateway.streams.values()}
+                    self.assertEqual(actual, {**unchanged, "ch-1": updated})
+                    previous = updated
+
+    def test_quality_handoff_does_not_close_a_shared_stream_or_accept_another_channels_path(self):
+        self.gateway.entries["ch-2"] = {**self.gateway.entries["ch-1"], "id": "ch-2"}
+        self.gateway.users.add("second-owner")
+        with (patch("gateway.MAX_STREAMS", 2), patch("gateway.time.monotonic", return_value=100) as clock):
+            paths = self.gateway.start_grid(["ch-1", "ch-2"], "owner", quality="sd")["paths"]
+            clock.return_value += 5
+            for viewer, path in (("owner", paths["ch-2"]), ("second-owner", paths["ch-1"])):
+                with self.assertRaises(PlaybackError) as blocked:
+                    self.gateway.start_grid(["ch-1"], viewer, quality="fhd", replace_path=path)
+                self.assertEqual(blocked.exception.status, 429)
+            self.gateway.start_grid(["ch-1"], "owner", quality="sd")
+            clock.return_value += 5
+            with self.assertRaises(PlaybackError) as busy:
+                self.gateway.start_grid(["ch-1"], "owner", quality="fhd", replace_path=paths["ch-1"])
+            self.assertEqual(busy.exception.status, 429)
+            self.assertEqual({stream.path for stream in self.gateway.streams.values()}, set(paths.values()))
+
+    def test_full_gateway_hands_off_a_single_live_stream_to_an_explicit_quality(self):
+        def launch(stream):
+            stream.startup_deadline = 175
+            stream.alive = lambda: True
+            stream.ready_to_play = lambda: True
+
+        with (patch("gateway.MAX_STREAMS", 1), patch("gateway.time.monotonic", return_value=100) as clock,
+              patch.object(Stream, "launch", launch)):
+            previous = self.gateway.start("ch-1", "owner", codecs=("hevc",))
+            body = {"action": "play", "channelId": "ch-1", "quality": "fhd", "replacePath": previous}
+            status, _, result = self.request("POST", CATALOG, "owner", body)
+            self.assertEqual(status, 429)
+            self.assertEqual(json.loads(result), {"retryAfterMs": 5000})
+            clock.return_value += 5
+            status, _, result = self.request("POST", CATALOG, "owner", body)
+            self.assertEqual(status, 200)
+            current = json.loads(result)["path"]
+            self.assertTrue(current.endswith("/index.m3u8"))
+            self.assertNotEqual(current, previous)
+            self.assertEqual([stream.path for stream in self.gateway.streams.values()], [current])
+
+    def test_full_gateway_hands_off_between_explicit_live_and_recordings_in_both_directions(self):
+        with (patch("gateway.MAX_STREAMS", 1), patch("gateway.time.monotonic", return_value=100) as clock,
+              patch("gateway.subprocess.Popen") as spawn, patch.object(Stream, "ready_to_play", return_value=True)):
+            spawn.return_value.poll.return_value = None
+            self.gateway.recording_tokens[("owner", "ch-1", "saved")] = (200, {"file_name": "recorded"})
+            live = self.gateway.start_grid(["ch-1"], "owner", quality="fhd")["paths"]["ch-1"]
+            self.assertEqual(self.gateway.start("ch-1", "owner", quality="fhd", replace_path=live), live)
+            recording = {"action": "play-recording", "channelId": "ch-1", "recordingId": "saved", "replacePath": live}
+            status, _, result = self.request("POST", CATALOG, "owner", recording)
+            self.assertEqual(status, 429)
+            self.assertEqual(result, b'{"retryAfterMs": 5000}')
+            clock.return_value += 5
+            status, _, result = self.request("POST", CATALOG, "owner", recording)
+            self.assertEqual(status, 200)
+            recorded = json.loads(result)["path"]
+            self.assertNotEqual(recorded, live)
+            self.assertEqual([(stream.path, stream.mode) for stream in self.gateway.streams.values()],
+                             [(recorded, "playback")])
+            reopen = {"action": "play-grid", "channelIds": ["ch-1"], "quality": "fhd", "replacePath": recorded}
+            status, _, result = self.request("POST", CATALOG, "owner", reopen)
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(result), {"paths": {}, "busy": ["ch-1"], "retryAfterMs": 5000})
+            clock.return_value += 5
+            status, _, result = self.request("POST", CATALOG, "owner", reopen)
+            self.assertEqual(status, 200)
+            reopened = json.loads(result)["paths"]["ch-1"]
+            self.assertNotIn(reopened, (live, recorded))
+            self.assertEqual([(stream.path, stream.mode) for stream in self.gateway.streams.values()],
+                             [(reopened, "live")])
+
+    def test_opening_recordings_from_explicit_quality_preserves_the_other_live_path(self):
+        for shared in (False, True):
+            with (self.subTest(shared=shared), patch("gateway.MAX_STREAMS", 2),
+                  patch("gateway.time.monotonic", return_value=100) as clock,
+                  patch("gateway.subprocess.Popen") as spawn, patch.object(Stream, "ready_to_play", return_value=True)):
+                spawn.return_value.poll.return_value = None
+                regular = self.gateway.start_grid(["ch-1"], "owner")["paths"]["ch-1"]
+                explicit = self.gateway.start_grid(["ch-1"], "owner", quality="sd")["paths"]["ch-1"]
+                if shared:
+                    self.gateway.start_grid(["ch-1"], "owner", quality="sd")
+                    self.assertEqual(self.gateway.start("ch-1", "owner", quality="sd", replace_path=explicit), explicit)
+                clock.return_value += 5
+                try:
+                    if shared:
+                        with self.assertRaises(PlaybackError) as error:
+                            self.gateway.start("ch-1", "owner", {"file_name": "recorded"}, replace_path=explicit)
+                        self.assertEqual(error.exception.status, 429)
+                        self.assertEqual({stream.path for stream in self.gateway.streams.values()}, {regular, explicit})
+                    else:
+                        recorded = self.gateway.start("ch-1", "owner", {"file_name": "recorded"}, replace_path=explicit)
+                        self.assertEqual({(stream.path, stream.mode) for stream in self.gateway.streams.values()},
+                                         {(regular, "live"), (recorded, "playback")})
+                        next_recording = self.gateway.start("ch-1", "owner", {"file_name": "next"}, replace_path=recorded)
+                        self.assertNotEqual(next_recording, recorded)
+                        self.assertEqual({stream.path for stream in self.gateway.streams.values()}, {regular, next_recording})
+                finally:
+                    for stream in self.gateway.streams.values():
+                        stream.close()
+                    self.gateway.streams.clear()
+
     def test_decoder_fallback_reuses_only_an_inactive_preview_from_the_same_account(self):
         import gateway
 
@@ -1381,7 +1552,7 @@ class CameraGatewayTest(unittest.TestCase):
             for name in [*names, overflow]
         ]}
         class FakeStream:
-            def __init__(self, entry, ffmpeg, viewer, *, preview=False, direct=False):
+            def __init__(self, entry, ffmpeg, viewer, *, preview=False, direct=False, quality=None):
                 self.channel, self.viewer = entry["id"], viewer
                 self.mode = entry.get("input", {}).get("operation", "live")
                 self.preview = preview
@@ -1517,6 +1688,23 @@ class CameraGatewayTest(unittest.TestCase):
         self.assertEqual(self.request("POST", CATALOG, body={"action": "move", "channelId": "ch-1", "direction": "up"})[0], 401)
         self.assertEqual(self.request("POST", CATALOG, "another", {"action": "move", "channelId": "ch-1", "direction": "up"})[0], 403)
         self.assertEqual(self.request("POST", CATALOG, "owner", {"action": "move", "channelId": [], "direction": "up"})[0], 400)
+
+    def test_motion_can_target_the_owned_live_profile_by_playlist_path(self):
+        self.gateway.entries["ch-1"]["supportsPtz"] = True
+        self.gateway.users.add("second-owner")
+        with patch("gateway.subprocess.Popen") as spawn:
+            spawn.return_value.poll.return_value = None
+            paths = {quality: self.gateway.start_grid(["ch-1"], "owner", quality=quality)["paths"]["ch-1"]
+                     for quality in ("sd", "fhd")}
+            for stream in self.gateway.streams.values():
+                stream.launch()
+                stream.control = MagicMock()
+                self.addCleanup(stream.close)
+            body = {"action": "move", "channelId": "ch-1", "direction": "up", "path": paths["sd"]}
+            self.assertEqual(self.request("POST", CATALOG, "second-owner", body)[0], 404)
+            self.assertEqual(self.request("POST", CATALOG, "owner", body)[0], 200)
+            self.gateway.streams[("owner", "ch-1", "sd")].control.assert_called_once_with("up")
+            self.gateway.streams[("owner", "ch-1", "fhd")].control.assert_not_called()
         self.assertEqual(self.request("POST", CATALOG, "owner", {"action": "move", "channelId": "ch-1", "direction": "reboot"})[0], 400)
 
     def test_recordings_are_opaque_scoped_to_user_and_channel(self):
