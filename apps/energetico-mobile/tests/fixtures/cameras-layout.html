@@ -12,10 +12,11 @@ let tagServiceUnavailable = failFirstTagLoad;
 const visualsMode = location.search === '?visuals';
 const liveGridMode = location.search === '?live-grid';
 const fullGridMode = location.search === '?full-grid';
+const elevenGridMode = location.search === '?eleven-grid';
 const twelveGridMode = location.search === '?twelve-grid';
 const stackedGridMode = location.search === '?stacked-grid';
 const playerMode = location.search === '?player';
-const wallMode = playerMode || liveGridMode || fullGridMode || twelveGridMode || stackedGridMode;
+const wallMode = playerMode || liveGridMode || fullGridMode || elevenGridMode || twelveGridMode || stackedGridMode;
 let secondCameraStatus = listMode ? 'unknown' : 'online';
 let refreshCameraStatus;
 let rejectSecondCamera;
@@ -26,7 +27,7 @@ if (playerMode) {
     return setInterval(callback, delay, ...args);
   };
 }
-const wallCount = fullGridMode ? 20 : twelveGridMode || stackedGridMode ? 12 : liveGridMode ? 5 : 8;
+const wallCount = fullGridMode ? 20 : elevenGridMode || stackedGridMode ? 11 : twelveGridMode ? 12 : liveGridMode ? 5 : 8;
 localStorage.setItem('energetico:camera-preview:v1:' + accountKey + ':camera-1', 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAB//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8Af//Z');
 const savedVisuals = [{
   name: wallMode ? 'Visual 1' : 'Portão e pátio',
@@ -360,6 +361,7 @@ if (player) {
   };
   const add = addButton(player);
   layout.add = add && rect(add);
+  layout.addCell = add && rect(add.parentElement);
   layout.addClickable = add && document.elementFromPoint(layout.add.left + layout.add.width / 2,
     layout.add.top + layout.add.height / 2) === add;
   if (location.search === '?pair') {
@@ -372,6 +374,25 @@ if (player) {
     picker.querySelector('[data-camera-player-picker-cancel]').click();
     layout.cameraPicker.focusRestored = document.activeElement === add;
   }
+}
+if (elevenGridMode) {
+  const video = player.querySelector('video');
+  video.click();
+  video.click();
+  const tile = video.closest('.cameras-player__tile');
+  const header = player.querySelector('.cameras-player__header');
+  const dismiss = tile.querySelector('[data-camera-dismiss]');
+  const clickable = button => {
+    const { left, top, width, height } = rect(button);
+    return button.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+  };
+  layout.focusPhoto = {
+    image: rect(video), header: rect(header), dismiss: rect(dismiss), add: Boolean(addButton(player)),
+    buttonsClickable: [header.querySelector('[data-camera-player-back]'), header.querySelector('[data-camera-channel-controls]'), dismiss].every(clickable),
+  };
+  video.click();
+  video.click();
+  layout.restoredAdd = rect(addButton(player));
 }
 if (location.search === '?single') {
   const actions = () => [...dialog.querySelectorAll('.cameras-player__action-label')].map(label => label.textContent);
@@ -430,6 +451,7 @@ if (wallMode) {
     stage: rect(dialog.querySelector('.cameras-player__stage')),
     videos: [...dialog.querySelectorAll('.cameras-player__tile:not([inert]):not([hidden]) video')].map(rect),
     add: addButton(dialog) && rect(addButton(dialog)),
+    addCell: addButton(dialog) && rect(addButton(dialog).parentElement),
   });
   const doubleTap = video => { video.click(); video.click(); };
   if (stackedGridMode) {
