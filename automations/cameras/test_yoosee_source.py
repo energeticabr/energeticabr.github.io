@@ -119,6 +119,19 @@ class YooseeReconnectTest(unittest.IsolatedAsyncioTestCase):
             hub.access.assert_awaited_once()
             fetch.assert_awaited_once_with(session, "camera@example.test")
 
+    async def test_twenty_on_demand_devices_can_run_together(self):
+        hub = Hub(Path("."), [], allow_on_demand=True)
+        devices = set(range(1, 21))
+        with patch.object(hub, "pump", new_callable=AsyncMock) as pump:
+            try:
+                for device in range(1, 21):
+                    self.assertTrue(hub.start_on_demand(device), f"could not start device {device}")
+                self.assertFalse(hub.start_on_demand(21))
+                self.assertEqual(set(hub.workers), devices)
+            finally:
+                await asyncio.gather(*hub.workers.values())
+        self.assertEqual(pump.await_count, 20)
+
     async def test_on_demand_device_shares_one_worker_and_releases_it_after_viewers_leave(self):
         device, added = 7312456789, 7312456788
         hub = Hub(Path("."), [device], allow_on_demand=True)

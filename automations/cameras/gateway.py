@@ -38,12 +38,13 @@ CHANNEL_ID = re.compile(r"[a-z0-9-]{1,48}")
 VISUAL_ID = re.compile(r"(?:[a-f0-9]{32}|[a-f0-9]{64})")
 VISUAL_ACTIONS = {"list-visuals", "create-visual", "import-visual", "rename-visual", "edit-visual-cameras", "delete-visual"}
 TAG_ACTIONS = {"list-tags", "create-tag", "assign-tag"}
-LARGE_REQUEST_ACTIONS = VISUAL_ACTIONS | {"renew-live", "add-camera"}
+LARGE_REQUEST_ACTIONS = VISUAL_ACTIONS | {"renew-live", "play-grid", "add-camera"}
+MAX_VISUAL_EDIT_REQUEST_BYTES = 2560  # An edit carries two lists of up to 20 channel IDs.
 # Match the whitespace accepted by the app's String.trim(), including for legacy names.
 VISUAL_BLANK = re.compile(r"[\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*")
 CHANNEL_LABEL_SUFFIX = re.compile(r"\s*[·•–—-]\s*canal\s+\d+\s*$", re.IGNORECASE)
 GRAPH_ME = "https://graph.microsoft.com/v1.0/me?$select=id,userPrincipalName,userType"
-MAX_STREAMS = 16
+MAX_STREAMS = 20
 MAX_STARTING_PREVIEWS = 6
 MAX_STARTING_WITH_SLOW_PREVIEWS = 12
 SLOW_PREVIEW_SECONDS = 4
@@ -1399,13 +1400,15 @@ def handler_for(gateway):
                 return
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 2048:
+                if not 0 < size <= MAX_VISUAL_EDIT_REQUEST_BYTES:
                     raise ValueError("request size")
                 data = json.loads(self.rfile.read(size))
                 if not isinstance(data, dict):
                     raise ValueError("request type")
                 action = data.get("action")
-                if not isinstance(action, str) or (size > 1024 and action not in LARGE_REQUEST_ACTIONS):
+                if (not isinstance(action, str)
+                        or (size > 1024 and action not in LARGE_REQUEST_ACTIONS)
+                        or (size > 2048 and action != "edit-visual-cameras")):
                     raise ValueError("invalid action or request size")
                 viewer = gateway.authorize(self.headers.get("Authorization", ""))
                 offered = data.get("codecs")

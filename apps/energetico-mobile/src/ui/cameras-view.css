@@ -1153,7 +1153,9 @@ dialog.camera-name-editor[data-camera-player-picker] { width: min(760px, calc(10
   }
   .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"])) .cameras-player__slot:has(> .cameras-player__add)
     .cameras-player__tile-footer { right: calc(var(--camera-add-size) + var(--camera-add-right) + 4px); }
-  .cameras-player__grid:has(> :nth-child(9)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cameras-player__grid:has(> :nth-child(9)) {
+    grid-template-columns: repeat(var(--camera-landscape-columns, 4), minmax(0, 1fr));
+  }
   .cameras-player__grid[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
   .cameras-player__grid[data-count="3"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
