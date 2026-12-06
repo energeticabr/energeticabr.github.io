@@ -577,16 +577,16 @@ class CameraGatewayTest(unittest.TestCase):
         for _ in range(2):
             self.assertEqual(self.request("POST", CATALOG, "owner", {**write, "assigned": False})[2], body)
 
-    def test_saved_visual_accepts_sixteen_cameras_in_order(self):
-        channels = [f"ch-{index}" for index in range(17, 0, -1)]
+    def test_saved_visual_accepts_twenty_channels_in_order(self):
+        channels = [f"ch-{index}" for index in range(21, 0, -1)]
         for channel in channels[:-1]:
             self.gateway.entries[channel] = {**self.gateway.entries["ch-1"], "id": channel}
         body = {"action": "create-visual", "id": "a" * 32, "name": "Visão geral"}
         self.assertEqual(self.request("POST", CATALOG, "owner",
                                       {**body, "cameraIds": channels})[0], 400)
-        status, _, result = self.request("POST", CATALOG, "owner", {**body, "cameraIds": channels[:16]})
+        status, _, result = self.request("POST", CATALOG, "owner", {**body, "cameraIds": channels[:20]})
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(result)["visual"]["cameraIds"], channels[:16])
+        self.assertEqual(json.loads(result)["visual"]["cameraIds"], channels[:20])
         short_visual = {"id": "b" * 32, "name": "Entrada", "cameraIds": ["ch-1"]}
         self.assertEqual(self.request("POST", CATALOG, "owner",
                                       {"action": "create-visual", **short_visual})[0], 200)
@@ -594,10 +594,13 @@ class CameraGatewayTest(unittest.TestCase):
         legacy = {"action": "list-visuals"}
         self.assertEqual(json.loads(self.request("POST", CATALOG, "owner", legacy)[2]),
                          {"visuals": [{**short_visual, "cameraRevision": 0}]})
-        modern = {**legacy, "maxCameraIds": 16}
+        previous_app = {**legacy, "maxCameraIds": 16}
+        self.assertEqual(json.loads(self.request("POST", CATALOG, "owner", previous_app)[2]),
+                         {"visuals": [{**short_visual, "cameraRevision": 0}]})
+        modern = {**legacy, "maxCameraIds": 20}
         visuals = json.loads(self.request("POST", CATALOG, "owner", modern)[2])["visuals"]
         self.assertEqual({visual["id"]: visual["cameraIds"] for visual in visuals},
-                         {body["id"]: channels[:16], short_visual["id"]: ["ch-1"]})
+                         {body["id"]: channels[:20], short_visual["id"]: ["ch-1"]})
 
     def test_delete_visual_is_scoped_repeatable_and_survives_stale_devices(self):
         self.gateway.users.add("other-owner")
@@ -747,7 +750,7 @@ class CameraGatewayTest(unittest.TestCase):
         self.assertEqual(json.loads(listing), {"visuals": [{**visual, "cameraIds": ["ch-1"], "cameraRevision": 2}]})
 
     def test_edit_validates_both_selections_and_accepts_the_maximum_ordered_payload(self):
-        channels = [f"{'a' * 46}{index:02}" for index in range(16)]
+        channels = [f"{'a' * 46}{index:02}" for index in range(20)]
         for channel in channels:
             self.gateway.entries[channel] = {**self.gateway.entries["ch-1"], "id": channel}
         visual = {"id": "a" * 32, "name": "Visão geral", "cameraIds": channels}
@@ -767,6 +770,7 @@ class CameraGatewayTest(unittest.TestCase):
         without_revision = {key: value for key, value in edit.items() if key != "cameraRevision"}
         self.assertEqual(self.request("POST", CATALOG, "owner", without_revision)[0], 400)
 
+        self.assertGreater(len(json.dumps(edit)), 2048)
         status, _, payload = self.request("POST", CATALOG, "owner", edit)
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(payload), {"visual": {**visual, "cameraIds": channels[::-1], "cameraRevision": 1}})
@@ -1071,8 +1075,8 @@ class CameraGatewayTest(unittest.TestCase):
         import gateway
         from time import monotonic
 
-        for index in range(2, 17):
-            channel = f"ch-{index}"
+        for index in range(2, 21):
+            channel = f"{'a' * 46}{index:02}"
             self.gateway.entries[channel] = {**self.gateway.entries["ch-1"], "id": channel}
         channels = list(self.gateway.entries)
         authorize = self.gateway.identity
@@ -1121,11 +1125,11 @@ class CameraGatewayTest(unittest.TestCase):
             seventh.launch.assert_called_once()
             self.assertEqual(self.request("GET", paths[channels[0]])[0], 200)
             self.assertEqual(identity.call_count, 1)
-            self.gateway.entries["ch-17"] = {**self.gateway.entries["ch-1"], "id": "ch-17"}
+            self.gateway.entries["ch-21"] = {**self.gateway.entries["ch-1"], "id": "ch-21"}
             self.assertEqual(self.request("POST", CATALOG, "owner",
-                                          {"action": "play-grid", "channelIds": [*channels, "ch-17"]})[0], 400)
+                                          {"action": "play-grid", "channelIds": [*channels, "ch-21"]})[0], 400)
             self.assertEqual(self.request("POST", CATALOG, "owner",
-                                          {"action": "play-grid", "channelIds": ["ch-17"]})[0], 429)
+                                          {"action": "play-grid", "channelIds": ["ch-21"]})[0], 429)
             self.assertEqual(self.gateway.start(channels[0], "owner"), paths[channels[0]])
             stream.last_request -= 13
             self.assertEqual(self.request("GET", paths[channels[0]])[0], 200)
@@ -1313,17 +1317,17 @@ class CameraGatewayTest(unittest.TestCase):
             self.assertEqual(self.request("GET", stream.path)[0], 404)
 
     def test_full_grid_can_be_renewed_in_one_authenticated_request(self):
-        paths = [f"{MEDIA}/{index:043d}/index.m3u8" for index in range(17)]
+        paths = [f"{MEDIA}/{index:043d}/index.m3u8" for index in range(21)]
         with patch.object(self.gateway, "renew_live", wraps=self.gateway.renew_live) as renew:
-            body = {"action": "renew-live", "paths": paths[:16]}
+            body = {"action": "renew-live", "paths": paths[:20]}
             self.assertGreater(len(json.dumps(body)), 1024)
             self.assertEqual(self.request("POST", CATALOG, body=body)[0], 401)
             self.assertEqual(self.request("POST", CATALOG, "owner", body)[0], 200)
-            renew.assert_called_once_with(paths[:16], "owner")
+            renew.assert_called_once_with(paths[:20], "owner")
             self.assertEqual(self.request("POST", CATALOG, "owner", {**body, "paths": paths})[0], 400)
 
     def test_authenticated_renewal_only_accepts_live_playlist_paths(self):
-        for paths in (["https://example.com/live.m3u8"], ["x"] * 17, "playlist"):
+        for paths in (["https://example.com/live.m3u8"], ["x"] * 21, "playlist"):
             with self.subTest(paths=paths):
                 self.assertEqual(self.request("POST", CATALOG, "owner",
                                               {"action": "renew-live", "paths": paths})[0], 400)
@@ -1373,7 +1377,7 @@ class CameraGatewayTest(unittest.TestCase):
                 self.assertIs(self.gateway.streams.pop(key), replacement)
 
     def test_full_grid_changes_only_the_requested_camera_and_honors_the_idle_grace(self):
-        channels = [f"ch-{index}" for index in range(1, 17)]
+        channels = [f"ch-{index}" for index in range(1, 21)]
         for channel in channels[1:]:
             self.gateway.entries[channel] = {**self.gateway.entries["ch-1"], "id": channel}
         with patch("gateway.time.monotonic", return_value=100) as clock:
@@ -1393,7 +1397,7 @@ class CameraGatewayTest(unittest.TestCase):
                     self.assertEqual(status, 200)
                     updated = json.loads(result)["paths"]["ch-1"]
                     self.assertNotEqual(updated, previous)
-                    self.assertEqual(len(self.gateway.streams), 16)
+                    self.assertEqual(len(self.gateway.streams), 20)
                     actual = {stream.channel: stream.path for stream in self.gateway.streams.values()}
                     self.assertEqual(actual, {**unchanged, "ch-1": updated})
                     previous = updated
@@ -1542,11 +1546,11 @@ class CameraGatewayTest(unittest.TestCase):
             self.assertEqual(busy.exception.status, 429)
         previous.close.assert_not_called()
 
-    def test_sixteen_streams_remain_available_until_individually_expired(self):
+    def test_twenty_streams_remain_available_until_individually_expired(self):
         import gateway
         from concurrent.futures import ThreadPoolExecutor
-        names = [f"camera-{index}" for index in range(1, 17)]
-        overflow = "camera-17"
+        names = [f"camera-{index}" for index in range(1, 21)]
+        overflow = "camera-21"
         config = {"origins": [], "viewers": ["owner"], "ffmpeg": "/unused", "channels": [
             {"id": name, "label": name, "format": "hevc", "command": ["/unused"]}
             for name in [*names, overflow]

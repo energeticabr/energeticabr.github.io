@@ -1219,7 +1219,7 @@ test('marca e desmarca todos os canais da câmera pelo checkbox ao lado do botã
   assert.equal(document.querySelector('.cameras-selection').hidden, false);
   assert.deepEqual(checkedChannels(), ['patio-1', 'patio-2', 'patio-3']);
   assert.equal(document.activeElement, groupCheckbox());
-  assert.match(document.querySelector('[data-camera-count]').textContent, /^3 de 16/);
+  assert.match(document.querySelector('[data-camera-count]').textContent, /^3 de 20/);
 
   channelCheckbox('other').click();
   channelCheckbox('patio-3').click();
@@ -1228,15 +1228,15 @@ test('marca e desmarca todos os canais da câmera pelo checkbox ao lado do botã
   assert.deepEqual(checkedChannels(), ['patio-1', 'patio-2', 'patio-3', 'other']);
   assert.equal(groupCheckbox().checked, true);
   assert.equal(groupCheckbox().indeterminate, false);
-  assert.match(document.querySelector('[data-camera-count]').textContent, /^4 de 16/);
+  assert.match(document.querySelector('[data-camera-count]').textContent, /^4 de 20/);
 
   groupCheckbox().click();
   assert.deepEqual(checkedChannels(), ['other']);
-  assert.match(document.querySelector('[data-camera-count]').textContent, /^1 de 16/);
+  assert.match(document.querySelector('[data-camera-count]').textContent, /^1 de 20/);
 });
 
 test('selecionar a câmera exige espaço na grade para todos os seus canais restantes', async t => {
-  const catalog = [...mixedCatalog, ...Array.from({ length: 14 }, (_, index) => ({
+  const catalog = [...mixedCatalog, ...Array.from({ length: 18 }, (_, index) => ({
     id: `site-${index + 1}`, label: `Obra ${index + 1}`,
   }))];
   const { document } = setup(t, { catalog });
@@ -1246,19 +1246,19 @@ test('selecionar a câmera exige espaço na grade para todos os seus canais rest
   document.querySelector('[data-camera-grid]').click();
   assert.ok(groupCheckbox());
   channelCheckbox('patio-1').click();
-  for (let i = 1; i <= 14; i++) channelCheckbox(`site-${i}`).click();
+  for (let i = 1; i <= 18; i++) channelCheckbox(`site-${i}`).click();
   assert.equal(groupCheckbox().disabled, true);
   groupCheckbox().click();
   assert.equal(channelCheckbox('patio-2').checked, false);
   assert.equal(channelCheckbox('patio-3').checked, false);
 
-  channelCheckbox('site-14').click();
+  channelCheckbox('site-18').click();
   assert.equal(groupCheckbox().disabled, false);
   groupCheckbox().click();
-  assert.match(document.querySelector('[data-camera-count]').textContent, /^16 de 16/);
+  assert.match(document.querySelector('[data-camera-count]').textContent, /^20 de 20/);
   assert.equal(groupCheckbox().disabled, false);
   groupCheckbox().click();
-  assert.match(document.querySelector('[data-camera-count]').textContent, /^13 de 16/);
+  assert.match(document.querySelector('[data-camera-count]').textContent, /^17 de 20/);
 });
 
 test('devolve o foco ao botão de seleção se a câmera sair do catálogo', async t => {
@@ -2290,14 +2290,14 @@ test('movimenta a câmera ao vivo e abre gravação da data escolhida', async t 
   assert.equal(document.querySelector('[data-camera-move="up"]').disabled, false);
 });
 test('adiciona canais à direita da última câmera até completar a grade sem reabrir os vídeos', async t => {
-  const ids = Array.from({ length: 17 }, (_, index) => `site-${index + 1}`);
+  const ids = Array.from({ length: 21 }, (_, index) => `site-${index + 1}`);
   const { document, starts, grids } = setup(t, {
     useGrid: true, accountKey: 'conta',
     catalog: ids.map((id, index) => ({ id, label: `Obra ${index + 1}` })),
   });
   const { localStorage } = document.defaultView;
   const key = 'energetico:camera-visual:v1:conta';
-  const saved = JSON.stringify([{ name: 'Portaria', cameraIds: ids.slice(0, 14) }]);
+  const saved = JSON.stringify([{ name: 'Portaria', cameraIds: ids.slice(0, 18) }]);
   localStorage.setItem(key, saved);
   await flush();
   document.querySelector('[data-camera-tab="visuals"]').click();
@@ -2312,7 +2312,7 @@ test('adiciona canais à direita da última câmera até completar a grade sem r
   assert.equal(add().previousElementSibling, existing.at(-1).parentElement);
   add().click();
   const choices = [...picker().querySelectorAll('input[type="checkbox"]')];
-  assert.deepEqual(choices.map(input => input.value), ['site-15', 'site-16', 'site-17']);
+  assert.deepEqual(choices.map(input => input.value), ['site-19', 'site-20', 'site-21']);
   choices[0].click();
   picker().querySelector('button[type="button"]').click();
   assert.equal(picker(), null);
@@ -2329,17 +2329,17 @@ test('adiciona canais à direita da última câmera até completar a grade sem r
   await flush();
   assert.equal(picker(), null);
   assert.equal(add(), null);
-  assert.deepEqual(videos().slice(0, 14), existing);
-  assert.deepEqual(videos().map(video => video.dataset.cameraVideo), ids.slice(0, 16));
-  assert.deepEqual(grids.map(grid => grid.ids), [ids.slice(0, 14), ['site-15', 'site-16']]);
-  assert.equal(starts.length, 16);
+  assert.deepEqual(videos().slice(0, 18), existing);
+  assert.deepEqual(videos().map(video => video.dataset.cameraVideo), ids.slice(0, 20));
+  assert.deepEqual(grids.map(grid => grid.ids), [ids.slice(0, 18), ['site-19', 'site-20']]);
+  assert.equal(starts.length, 20);
   assert.ok(starts.every(({ signal }) => !signal.aborted));
   assert.equal(localStorage.getItem(key), saved);
 
-  videos()[15].parentElement.querySelector('[data-camera-dismiss]').click();
+  videos()[19].parentElement.querySelector('[data-camera-dismiss]').click();
   assert.equal(add().previousElementSibling, videos().at(-1).parentElement);
   add().click();
-  assert.deepEqual([...picker().querySelectorAll('input')].map(input => input.value), ['site-16', 'site-17']);
+  assert.deepEqual([...picker().querySelectorAll('input')].map(input => input.value), ['site-20', 'site-21']);
 });
 
 test('seletor mostra a última imagem salva de cada canal e informa quando ela não existe', async t => {
@@ -2399,28 +2399,28 @@ test('mostra o botão de adicionar apenas com várias câmeras visíveis na grad
   assert.equal(addButton(), null);
 });
 
-test('grade seleciona até dezesseis câmeras e abre todas simultaneamente', async t => {
+test('grade seleciona até vinte canais e abre todas simultaneamente', async t => {
   const lastImage = 'data:image/jpeg;base64,AAAA';
   const storage = new Map([['energetico:camera-preview:v1:owner:site-2', lastImage]]);
   const { document, starts, grids } = setup(t, {
     useGrid: true, accountKey: 'owner', storage: { getItem: key => storage.get(key) },
-    catalog: Array.from({ length: 17 }, (_, index) => ({ id: `site-${index + 1}`, label: `Obra ${index + 1}` })),
+    catalog: Array.from({ length: 21 }, (_, index) => ({ id: `site-${index + 1}`, label: `Obra ${index + 1}` })),
   }); await flush();
   document.querySelector('[data-camera-grid]').click();
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 20; i++) {
     document.querySelectorAll('[data-camera-select]')[i].click();
   }
-  assert.equal(document.querySelectorAll('[data-camera-select]')[16].disabled, true);
-  assert.equal(document.querySelector('[data-camera-count]').textContent, '16 de 16 selecionadas');
+  assert.equal(document.querySelectorAll('[data-camera-select]')[20].disabled, true);
+  assert.equal(document.querySelector('[data-camera-count]').textContent, '20 de 20 selecionadas');
   document.querySelector('[data-camera-open-grid]').click();
   const savedFrames = [...document.querySelectorAll('.cameras-player__saved-frame:not([hidden])')];
   assert.deepEqual(savedFrames.map(frame => frame.querySelector('img').src), [lastImage]);
   await flush();
-  const selected = Array.from({ length: 16 }, (_, index) => `site-${index + 1}`);
+  const selected = Array.from({ length: 20 }, (_, index) => `site-${index + 1}`);
   assert.deepEqual(grids.map(grid => grid.ids), [selected]);
   assert.deepEqual(starts.map(item => item.id), selected);
   const videos = [...document.querySelectorAll('.cameras-player__stage video')];
-  assert.equal(videos.length, 16);
+  assert.equal(videos.length, 20);
   assert.equal(document.querySelector('[data-camera-player-add]'), null);
   assert.ok(videos.every(video => !video.controls && video.muted && video.playsInline));
   const { Event, MouseEvent } = document.defaultView;
@@ -2493,7 +2493,7 @@ test('edita o nome pelo lápis, persiste por câmera e isola a conta', async t =
   assert.equal(first.document.querySelector('[data-camera-open="site-2"]')?.getAttribute('aria-label'), 'Selecionar Portão principal · Canal 1');
   assert.equal(storage.getItem('energetico:camera-name:v2:bernardo%40example.com:site-2'), 'Portão principal');
   assert.equal(first.document.activeElement, first.document.querySelector('[data-camera-rename="site-2"]'));
-  assert.equal(first.document.querySelector('[data-camera-count]').textContent, '0 de 16 selecionadas');
+  assert.equal(first.document.querySelector('[data-camera-count]').textContent, '0 de 20 selecionadas');
   first.document.querySelector('[data-camera-grid]').click();
   first.document.querySelector('[data-camera-open="site-2"]').click(); await flush();
   assert.equal(first.document.querySelector('.cameras-player__title').textContent, 'Portão principal · Canal 1');
@@ -2579,7 +2579,7 @@ test('cria visual a partir das câmeras escolhidas, pede o nome e persiste por c
   create.click();
   first.document.querySelector('[data-camera-select="site-4"]').click();
   first.document.querySelector('[data-camera-select="site-2"]').click();
-  assert.equal(first.document.querySelector('[data-camera-count]').textContent, '2 de 16 selecionadas');
+  assert.equal(first.document.querySelector('[data-camera-count]').textContent, '2 de 20 selecionadas');
   first.document.querySelector('[data-camera-open-grid]').click();
 
   const editor = first.document.querySelector('[data-camera-visual-editor]');

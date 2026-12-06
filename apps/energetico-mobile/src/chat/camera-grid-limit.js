@@ -1,1 +1,1 @@
-export const CAMERA_GRID_LIMIT = 16;
+export const CAMERA_GRID_LIMIT = 20;

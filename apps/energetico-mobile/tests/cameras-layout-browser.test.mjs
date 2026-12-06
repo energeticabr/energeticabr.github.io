@@ -25,14 +25,14 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), cacheDir, logLevel: 'silent', server: { host:'127.0.0.1',port:0 } });
   await server.listen(); t.after(async () => { await server.close(); await rm(cacheDir, { recursive:true,force:true }); });
   const viewports = [
-    {width:844,height:390,modes:['twelve-grid'],iphoneOrientation:90},
-    {width:844,height:390,modes:['twelve-grid'],iphoneOrientation:-90},
+    {width:844,height:390,modes:['twelve-grid', 'full-grid'],iphoneOrientation:90},
+    {width:844,height:390,modes:['twelve-grid', 'full-grid'],iphoneOrientation:-90},
     {width:320,height:844},{width:390,height:844},{width:844,height:320},{width:844,height:390},{width:1365,height:768},
     {width:1024,height:390,modes:['stacked-grid']}];
   for (const {width,height,modes,iphoneOrientation} of viewports) for (const mode of modes ?? ['list', 'visuals', 'player', 'pair', 'single', 'full-grid',
     ...(height < width ? ['twelve-grid'] : []), ...([390, 844].includes(width) && [390, 844].includes(height) ? ['stacked-grid'] : []),
     ...(width === 844 && height === 390 ? ['live-grid'] : [])]) {
-    const safeAreaInsets = ['pair', 'twelve-grid'].includes(mode) && width === 844 && height === 390
+    const safeAreaInsets = (['pair', 'twelve-grid'].includes(mode) || (mode === 'full-grid' && iphoneOrientation)) && width === 844 && height === 390
       ? { top: 0, left: 59, right: 59, bottom: 21 } : undefined;
     const { stdout, screenshot } = await runBrowserLayout(browser, { width,height,mobile:width < 700 || height < 500,
       userAgent: iphoneOrientation ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'
@@ -147,8 +147,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       })));
       assert.deepEqual(layout.frameRecovery, { advancing: true, loading: false, live: true });
     } else if (mode === 'full-grid' || mode === 'twelve-grid') {
-      const columns = height > width ? 3 : 4;
-      const count = mode === 'full-grid' ? 16 : 12;
+      const count = mode === 'full-grid' ? 20 : 12;
+      const columns = height > width ? 3 : count === 20 ? 5 : 4;
       assert.equal(layout.tiles.length, count);
       assert.equal(new Set(layout.tiles.map(tile => tile.left)).size, columns);
       assert.equal(new Set(layout.tiles.map(tile => tile.top)).size, Math.ceil(count / columns));
