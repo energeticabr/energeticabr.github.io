@@ -167,6 +167,33 @@ test("vincula o pedido pelo lançamento sem pagamento efetuado e preserva os dad
   await assert.rejects(data.linkLaunch("237", "13"), /disponível/i);
 });
 
+test("oferece contratos ativos da filial e vincula mesmo com fornecedores diferentes", async () => {
+  const {repository,table}=fixture();
+  const fields=table.EMPREITEIRO[0].fields;
+  table.EMPREITEIRO.push(sample('238',{...fields,FORNECEDOR:'SEGUNDO'}),
+    sample('239',{...fields,FILIAL:'OUTRA OBRA'}),
+    sample('240',{...fields,STATUS:'INATIVO'}));
+  table.NOTASPENDENTES.push(sample('101',{FORNECEDOR:'LOJA',FILIAL:contract.branch}),
+    sample('102',{FORNECEDOR:'LOJA',FILIAL:'OUTRA OBRA'}));
+  table.LANCAMENTOS.push(payment('22',{AGRUPAR:'101',field_5:'TERCEIRO'}),
+    payment('23',{AGRUPAR:'101',field_5:'QUARTO'}),
+    payment('24',{AGRUPAR:'102',field_5:'TERCEIRO'}));
+  const data=createContractorReportData({repository});
+  const {pending}=await data.loadPendingPayments({includeLaunches:true});
+  assert.deepEqual(pending.find(row=>row.id==='22')?.contractIds,['237','238']);
+  assert.equal(pending.find(row=>row.id==='22')?.activeSupplier,false);
+  assert.deepEqual(pending.find(row=>row.id==='24')?.contractIds,[]);
+  const original=structuredClone(table.LANCAMENTOS);
+  await assert.rejects(data.linkLaunch('239','22'),/filial/i);
+  await assert.rejects(data.linkLaunch('240','22'),/contrato ativo/i);
+  await assert.rejects(data.linkLaunch('237','24'),/filial do pedido/i);
+  await assert.rejects(data.createPaymentLines('237','22',[]),/indisponível|não está disponível/i);
+  assert.deepEqual(await data.linkLaunch('237','22',{expectedOrderId:'101'}),{orderId:'101'});
+  assert.deepEqual((await data.loadDetails('237',{measurementOrders:true})).orders[0].launches.map(row=>row.id),['23','22']);
+  assert.equal(table.NOTASPENDENTES[0].fields.FORNECEDOR,'LOJA');
+  assert.deepEqual(table.LANCAMENTOS,original);
+});
+
 test("abre o pedido inteiro e evita sobrescrever vínculos existentes", async () => {
   const {repository,table}=fixture();
   table.LANCAMENTOS.push(payment("22",{AGRUPAR:"101"}),payment("23",{AGRUPAR:"102"}),

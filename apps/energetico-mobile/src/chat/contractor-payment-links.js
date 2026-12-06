@@ -25,6 +25,11 @@ function paymentKey(payment) {
   return JSON.stringify([NORMAL(payment.supplier), NORMAL(payment.branch)]);
 }
 
+function sameBranch(row, contract) {
+  const branch = NORMAL(contract.branch);
+  return Boolean(branch && NORMAL(row.branch) === branch);
+}
+
 function pendingRow(item, columns, matchesContract, linkedIds, includeLaunches = false) {
   const row = contractorPaymentContext(item, columns);
   const state = item.fields[REVIEW];
@@ -108,17 +113,20 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     if (!grouped.length) return new Map();
     const list = await resolve('orders', signal);
     const orders = await allItems(list, queryFor(), signal);
-    const links = new Map(orders.map(item => [String(item.id),Boolean(ids(item.fields.CONTRATOGLOBALMEDICAO).length)]));
+    const links = new Map(orders.map(item => [String(item.id),{
+      linked:Boolean(ids(item.fields.CONTRATOGLOBALMEDICAO).length), branch:item.fields.FILIAL,
+    }]));
     const contract = contractorLaunchColumn(schema, 'CONTRATO');
     for (const item of grouped) {
       const orderId = groupId(item,group);
-      if (links.has(orderId) && ids(fieldValue(item,contract)).length) links.set(orderId,true);
+      const order = links.get(orderId);
+      if (order && ids(fieldValue(item,contract)).length) order.linked = true;
     }
     return links;
   }
 
   async function listPending(contracts, signal, { overview = false, includeLaunches = false } = {}) {
-    const valid = contracts.filter(row => row.supplier && (overview || row.branch));
+    const valid = contracts.filter(row => includeLaunches ? row.supplier || row.branch : row.supplier && (overview || row.branch));
     if (!valid.length) return includeLaunches ? {pending:[],linkedByContract:{}} : [];
     const list = await resolve("launches", signal);
     const schema = await columns(list, signal);
@@ -139,24 +147,32 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     const [rows, linked] = await Promise.all([readLaunches(), readLegacyLinks(signal)]);
     const group = includeLaunches ? contractorLaunchColumn(schema,"AGRUPAR") : null;
     const linkedGroups = await orderLinks(rows, schema, group, signal);
-    const bySupplier = new Map(), byBranch = new Map(), activeSuppliers = new Set();
+    const bySupplier = new Map(), byPayment = new Map(), activeSuppliers = new Set(), activeByBranch = new Map();
     for (const row of valid) {
-      const supplier = NORMAL(row.supplier), key = paymentKey(row);
-      if (!bySupplier.has(supplier)) bySupplier.set(supplier, row.id);
-      if (NORMAL(row.status) === "ATIVO") activeSuppliers.add(supplier);
-      if (row.branch && (!includeLaunches || NORMAL(row.status) === "ATIVO")) {
-        if (!byBranch.has(key)) byBranch.set(key, []);
-        byBranch.get(key).push(row.id);
+      const supplier = NORMAL(row.supplier), branch = NORMAL(row.branch), key = paymentKey(row);
+      const active = NORMAL(row.status) === "ATIVO";
+      if (supplier && !bySupplier.has(supplier)) bySupplier.set(supplier, row.id);
+      if (supplier && active) activeSuppliers.add(supplier);
+      if (supplier && branch && (!includeLaunches || active)) {
+        if (!byPayment.has(key)) byPayment.set(key, []);
+        byPayment.get(key).push(row.id);
+      }
+      if (includeLaunches && active && branch) {
+        if (!activeByBranch.has(branch)) activeByBranch.set(branch, []);
+        activeByBranch.get(branch).push(row.id);
       }
     }
-    const matches = row => overview ? bySupplier.has(NORMAL(row.supplier)) : byBranch.has(paymentKey(row));
+    const matches = row => overview ? bySupplier.has(NORMAL(row.supplier)) : byPayment.has(paymentKey(row));
     const allowed = new Set(valid.map(row => row.id));
     const available = rows.map(item => {
-      const row = pendingRow(item, schema, matches, linked, includeLaunches);
-      if (!row || !includeLaunches || row.inProgress) return row;
       const orderId = groupId(item,group);
-      if (linkedGroups.get(orderId)) return null;
-      const linkBlocked = linkedGroups.has(orderId) ? '' : orderId ? 'Pedido não localizado' : 'Lançamento sem pedido';
+      const row = pendingRow(item, schema, entry => matches(entry) ||
+        (orderId && !item.fields[REVIEW] && activeByBranch.has(NORMAL(entry.branch))), linked, includeLaunches);
+      if (!row || !includeLaunches || row.inProgress) return row;
+      const order = linkedGroups.get(orderId);
+      if (order?.linked) return null;
+      const linkBlocked = order ? (sameBranch(row,order) ? '' : 'Confira a filial do pedido e do lançamento')
+        : orderId ? 'Pedido não localizado' : 'Lançamento sem pedido';
       return {...row,orderId,linkBlocked};
     })
       .filter(row => row && (!row.contractId || allowed.has(row.contractId)))
@@ -164,7 +180,9 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
         day(a.paidDate) || (includeLaunches ? day(a.date) : "")) || Number(b.id) - Number(a.id));
     if (!overview) return available;
     const pending = available.map(row => {
-      const compatible = byBranch.get(paymentKey(row)) ?? [];
+      const compatible = (includeLaunches && !row.inProgress
+        ? (!row.linkBlocked && activeByBranch.get(NORMAL(row.branch)))
+        : byPayment.get(paymentKey(row))) || [];
       const contractIds = row.inProgress
         ? (includeLaunches ? compatible.filter(id=>id===row.contractId) : [row.contractId])
         : compatible;
@@ -200,8 +218,11 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     if (!item?.fields || !record?.fields) throw new Error("Contrato ou lançamento não encontrado.");
     const contract = normalizeContractorRow(record, contractorColumns);
     const legacyLinks = await readLegacyLinks(signal);
-    const payment = pendingRow(item, launchColumns, row => supplierScope && NORMAL(contract.status) === "ATIVO"
-      ? NORMAL(row.supplier) === NORMAL(contract.supplier) : paymentKey(row) === paymentKey(contract), legacyLinks, includeLaunches);
+    const payment = pendingRow(item, launchColumns, row => {
+      if (includeLaunches) return sameBranch(row,contract);
+      if (supplierScope && NORMAL(contract.status) === "ATIVO") return NORMAL(row.supplier) === NORMAL(contract.supplier);
+      return paymentKey(row) === paymentKey(contract);
+    }, legacyLinks, includeLaunches);
     return { launches, launchColumns, item, contract, payment, legacyLinks };
   }
 
@@ -310,9 +331,8 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
   async function linkLaunch(contractId, launchId, {signal, expected, expectedOrderId} = {}) {
     const {launchColumns, item, contract, payment, legacyLinks} = await descriptor(contractId, launchId, signal, false, true);
     const source = contractorPaymentContext(item, launchColumns);
-    if (NORMAL(contract.status) !== "ATIVO" || !contract.branch || !contract.supplier ||
-      paymentKey(source) !== paymentKey(contract)) {
-      throw new Error("O fornecedor e a filial do lançamento devem corresponder a um contrato ativo.");
+    if (NORMAL(contract.status) !== "ATIVO" || !sameBranch(source,contract)) {
+      throw new Error("A filial do lançamento deve ser a mesma de um contrato ativo.");
     }
     if (!payment || payment.inProgress) throw new Error("Este lançamento não está disponível para vinculação.");
     if (expected && ["supplier","branch","total","product","date","paidDate"].some(name => source[name] !== expected[name])) {
