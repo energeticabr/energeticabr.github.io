@@ -406,6 +406,38 @@ test('confirma a desvinculação por linha e mantém o pedido aberto com o total
   assert.doesNotMatch(JSON.stringify(printed.pages),/Desvincular|−/);
 });
 
+test('duas desvinculações mantêm a versão original do rascunho se outro usuário editar o detalhamento',async t=>{
+  let description='Descrição inicial', previousDescription;
+  let launches=['71','72','73'].map(id=>({...details('1').launches[0],id}));
+  const {view,root,dom}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{'1':{
+      pendingCount:0,unresolvedLaunchIds:[],totalMeasurements:launches.length*212.5,
+      orders:[{id:'627',date:'',description,total:launches.length*212.5,status:'FINALIZADO',launches}],
+    }}}),
+    unlinkOrderLaunch:async (_contract,_order,id)=>{
+      launches=launches.filter(line=>line.id!==id);
+      description='Descrição alterada por outro usuário';
+    },
+    saveOrderMeasurement:async (_contract,_order,_description,options)=>{previousDescription=options.previousDescription;},
+  });
+  await view.open();
+  root.querySelector('[data-row-id="1"] button').click();
+  const order=()=>root.querySelector('[data-order-id="627"]');
+  order().open=true;
+  order().querySelector('[aria-label="Editar detalhamento"]').click();
+  order().querySelector('textarea').value='Meu rascunho';
+  for (const id of ['71','72']) {
+    order().querySelector(`[aria-label="Desvincular lançamento ${id} da medição"]`).click();
+    root.querySelector('[data-action=confirm-contractor-unlink]').click();
+    await tick();await tick();
+  }
+  const field=order().querySelector('textarea');
+  assert.equal(field.value,'Meu rascunho');
+  field.form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+  await tick();
+  assert.equal(previousDescription,'Descrição inicial');
+});
+
 test('expande contrato e pedido, exige detalhamento e atualiza o destaque do contrato',async t=>{
   const calls=[];
   let description='';

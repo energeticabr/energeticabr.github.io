@@ -89,6 +89,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   let launchQueue = null, launchRequest = null, launchQueueError = false;
   let linkTarget = null, orderPreview = null, unlinkDraft = null;
   const expandedOrders = new Set();
+  const measurementFormVersions = new WeakMap();
   const hasOrderMeasurements = () => Boolean(snapshot && Object.hasOwn(snapshot,'measurementsByContract'));
   const landscape = bindReportLandscape(root);
   addReportCloseControl({root, toolbar:filters, onClose:close, button:dismiss});
@@ -154,7 +155,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         if (order) {
           const field=target.trigger.closest('.ccr-order')?.querySelector('textarea');
           if (field && !field.form.hidden && field.value!==order.description) {
-            unlinkDraft={contractId,orderId:order.id,value:field.value,previousDescription:order.description};
+            unlinkDraft={contractId,orderId:order.id,value:field.value,previousDescription:measurementFormVersions.get(field.form)};
           }
         }
         closeLinkConfirmation(false);
@@ -545,6 +546,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (draft) unlinkDraft=null;
     const form = make('form','ccr-measurement-form');
     form.setAttribute('data-report-screen-only','');
+    const previousDescription=draft?.previousDescription ?? order.description;
+    measurementFormVersions.set(form,previousDescription);
     form.hidden = Boolean(order.description && !draft);
     const label = make('label','','Detalhamento da medição (obrigatório)');
     const field = Object.assign(make('textarea'),{name:'description',required:true,rows:3,maxLength:10000,value:draft?.value ?? order.description});
@@ -558,7 +561,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       event.preventDefault();
       const description = field.value.trim();
       if (!description) {feedback.textContent = 'Informe o detalhamento da medição.';field.focus();return;}
-      void applyOrderAction(form,feedback,()=>data.saveOrderMeasurement(contractId,order.id,description,{previousDescription:draft?.previousDescription ?? order.description}));
+      void applyOrderAction(form,feedback,()=>data.saveOrderMeasurement(contractId,order.id,description,{previousDescription}));
     });
     if (!order.description) return form;
     const editor = make('div');
