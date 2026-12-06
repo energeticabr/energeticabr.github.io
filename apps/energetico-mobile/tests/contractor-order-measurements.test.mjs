@@ -127,6 +127,17 @@ test('grava um detalhamento obrigatório no pedido correto com controle de vers�
   assert.equal((await service.loadOrderMeasurements(contracts))['237'].pendingCount,1);
 });
 
+test('vincula pelo número do pedido com fornecedor diferente e exige a filial do contrato', async () => {
+  const {service,calls}=makeSource({
+    orders:[order('625',{FORNECEDOR:'Loja',FILIAL:' xavante '}),order('626',{FILIAL:'Outra obra'}),order('627',{FILIAL:''})],
+    launches:[],
+  });
+  await service.linkOrder('237','625');
+  await assert.rejects(service.linkOrder('237','626'),/filial do pedido/i);
+  await assert.rejects(service.linkOrder('237','627'),/filial do pedido/i);
+  assert.deepEqual(calls.map(({id,fields})=>[id,fields]),[['625',{CONTRATOGLOBALMEDICAO:'237'}]]);
+});
+
 test('pedido de fornecedores diversos soma todos os lançamentos e recalcula após nova linha', async () => {
   const orders=[order('577',{FORNECEDOR:'DIVERSOS',VALORTOTAL:'900,00',CONTRATOGLOBALMEDICAO:'237'})];
   const line=(id,supplier)=>{

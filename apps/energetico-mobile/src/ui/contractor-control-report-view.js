@@ -17,7 +17,7 @@ const SCREEN_COLUMNS = [...COLUMNS.slice(0,5),...COLUMNS.slice(11)];
 const SCREEN_WIDTHS = [11,12,12,16,25,14,10];
 const MEASUREMENT_PDF_ICON = '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="6" y="5" width="20" height="25" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="11" y="2" width="10" height="6" rx="2" fill="currentColor"/><path d="m10 13 2 2 4-5m2 3h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="3" y="18" width="26" height="10" rx="2" fill="currentColor"/><text x="16" y="26" fill="white" font-size="8" font-weight="700" text-anchor="middle">PDF</text></svg>';
 const text = value => String(value ?? '').trim() || 'PENDENTE';
-const supplierKey = value => String(value ?? '').trim().normalize('NFC').toLocaleUpperCase('pt-BR');
+const comparable = value => String(value ?? '').trim().normalize('NFC').toLocaleUpperCase('pt-BR');
 const statusTone = (value, payment=false) => {
   const status = text(value).toUpperCase();
   return (payment?['PAGO','APROVADO']:['ATIVO']).includes(status) ? 'success'
@@ -293,7 +293,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
           value=measurement?formatReportMoney(measurement.totalMeasurements):'A CONSULTAR';
         }
         if (name==='status') {
-          const status=supplierKey(value);
+          const status=comparable(value);
           value=['ATIVO','INATIVO'].includes(status)?status:'';
           tone=statusTone(value);
         }
@@ -788,7 +788,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (multiple) confirmContract.append(new win.Option('Selecione o contrato',''));
     for (const id of contractIds) {
       const contract=snapshot.rows.find(entry=>String(entry.id)===id);
-      confirmContract.append(new win.Option(contract?.activity?`${id} · ${contract.activity}`:id,id));
+      const label=[id,contract?.supplier,contract?.activity].filter(Boolean).join(' · ');
+      confirmContract.append(new win.Option(label,id));
     }
     confirmContract.value=multiple?'':contractIds[0];
     confirmLabel.hidden=!multiple;
@@ -844,9 +845,9 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       return;
     }
     const table=tableShell('ccr-unlinked-table',title,[
-      ['action','VINCULAR'],['id','ID'],['date','DATA'],...(!contractId?[['supplier','FORNECEDOR']]:[]),
+      ['action','VINCULAR'],['id','ID'],['date','DATA'],['supplier','FORNECEDOR'],
       ['branch','FILIAL'],['product','PRODUTO'],['total','VALOR'],
-    ],contractId?[17,9,14,19,26,15]:[15,8,12,19,14,18,14]);
+    ],[15,8,12,19,14,18,14]);
     table.table.tHead.rows[0].cells[0].setAttribute('data-report-screen-only','');
     for (const row of rows) {
       const tr=make('tr');tr.dataset.launchId=row.id;tr.dataset.ccrAnchor=`queue:${contractId || 'all'}:${row.id}`;
@@ -865,7 +866,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       if (caption) cell.append(make('span','ccr-link-unavailable',caption));
       appendCell(tr,'id',row.id);
       appendCell(tr,'date',formatReportDate(row.date || row.paidDate));
-      if (!contractId) appendCell(tr,'supplier',row.supplier);
+      appendCell(tr,'supplier',row.supplier);
       appendCell(tr,'branch',row.branch);
       appendCell(tr,'product',row.product);
       appendCell(tr,'total',formatReportMoney(row.total));
@@ -877,13 +878,15 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function renderLaunchLists() {
     queue.hidden=!snapshot || !hasOrderMeasurements() || !showAllPending();
     if (!queue.hidden && queue.open) {
-      renderUnlinkedLaunches(queueBody,(launchQueue?.pending ?? []).filter(row=>row.activeSupplier));
+      renderUnlinkedLaunches(queueBody,(launchQueue?.pending ?? []).filter(row=>row.activeSupplier || row.contractIds.length));
     }
     renderLinkWarning();
     const target=detail.querySelector('.ccr-contract-unlinked');
     const contract=snapshot?.rows.find(row=>String(row.id)===selectedContract);
     if (target && contract) {
-      renderUnlinkedLaunches(target,(launchQueue?.pending ?? []).filter(row=>supplierKey(row.supplier)===supplierKey(contract.supplier)),selectedContract);
+      const branch=comparable(contract.branch), supplier=comparable(contract.supplier);
+      renderUnlinkedLaunches(target,(launchQueue?.pending ?? []).filter(row=>
+        (branch && comparable(row.branch)===branch) || (supplier && comparable(row.supplier)===supplier)),selectedContract);
     }
   }
   function renderLinkWarning() {

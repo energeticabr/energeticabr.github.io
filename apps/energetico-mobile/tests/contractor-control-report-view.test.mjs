@@ -641,10 +641,10 @@ test('sinaliza medições pendentes dos contratos visíveis ao consultar também
 
 test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato',async t=>{
   const links=[];
-  const payment={...unlinked,orderId:'625',branch:'BH',contractIds:['1'],activeSupplier:true};
+  const payment={...unlinked,supplier:'Loja',orderId:'625',branch:'BH',contractIds:['1'],activeSupplier:false};
   const order={id:'625',date:'2026-10-02',description:'',total:80.25,status:'PENDENTE',
     launches:[details('1').launches[0],{...unlinked,id:'74'}]};
-  const otherBranch={...payment,id:'73',branch:'SP',contractIds:[]};
+  const otherBranch={...payment,id:'73',supplier:'Ana',branch:'SP',contractIds:[]};
   const measurement=()=>({orders:links.length?[order]:[],totalMeasurements:links.length?order.total:0,pendingCount:1,unresolvedLaunchIds:[]});
   const {view,root}=setup(t,{
     loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{'1':measurement()}}),
@@ -666,6 +666,7 @@ test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato'
   assert.equal(detail().querySelector('.ccr-launches'),null);
   assert.match(detail().querySelector('.ccr-order-link-warning').textContent,/99/);
   assert.equal(detail().querySelector('[data-launch-id="73"] button').disabled,true);
+  assert.equal(detail().querySelector('[data-launch-id="72"] td[data-column=supplier]').textContent,'Loja');
   const add=()=>detail().querySelector('[data-launch-id="72"] button');
   add().click();
   const dialog=root.querySelector('.ccr-link-confirmation[open]');
@@ -691,7 +692,7 @@ test('a fila geral inclui todos os fornecedores ativos e confirma o contrato esc
     loadOverview:async()=>({...snapshot(),measurementsByContract:{}}),
     loadDetails:async()=>({orders:[],launches:[],pendingCount:0,unresolvedLaunchIds:[]}),
     loadPendingPayments:async()=>({pending:[
-      {...unlinked,orderId:'625',contractIds:['1','2'],activeSupplier:true},
+      {...unlinked,supplier:'Loja',branch:'BH',orderId:'625',contractIds:['1','2'],activeSupplier:false},
       {...unlinked,id:'73',orderId:'627',supplier:'Cris',branch:'SP',contractIds:['3'],activeSupplier:true},
       {...unlinked,id:'74',supplier:'Davi',contractIds:[],activeSupplier:false},
     ],linkedByContract:{}}),
@@ -708,6 +709,7 @@ test('a fila geral inclui todos os fornecedores ativos e confirma o contrato esc
   const confirm=dialog.querySelector('[data-action=confirm-contractor-link]');
   assert.equal(confirm.disabled,true);
   const select=dialog.querySelector('select');
+  assert.match(select.querySelector('option[value="2"]').textContent,/Beto/);
   select.value='2';select.dispatchEvent(new root.ownerDocument.defaultView.Event('change'));
   confirm.click();confirm.click();
   assert.deepEqual(calls.map(args=>args.slice(0,2)),[['2','72']]);

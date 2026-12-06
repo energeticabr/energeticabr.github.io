@@ -38,10 +38,6 @@ function orderAssociation(order, launches) {
   return { id:conflict ? '' : numericId(explicit || ids[0]), conflict };
 }
 
-const isMixedOrder = order => comparable(order.fields.FORNECEDOR) === 'DIVERSOS';
-const sameContext = (launch, contract) => Boolean(contract.supplier && contract.branch &&
-  comparable(launch.supplier) === comparable(contract.supplier) && comparable(launch.branch) === comparable(contract.branch));
-
 function validColumn(column) {
   return Boolean(column?.text && !column.readOnly && !column.required);
 }
@@ -198,16 +194,12 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
 
   async function updateMeasurement(contractId, orderId, {description,previousDescription,launchId,legacyLinks,signal}) {
     const {list,order,contract,launches,association} = await readMeasurement(contractId,orderId,signal);
-    const context = {supplier:contract.fields.FORNECEDOR, branch:contract.fields.FILIAL};
-    const matchingLaunch = launchId && launches.some(row => row.id===launchId && sameContext(row,context));
-    if (launchId && !matchingLaunch) throw new Error('O lançamento mudou de pedido, fornecedor ou filial. Atualize o relatório.');
+    const branch = comparable(contract.fields.FILIAL);
+    const matchingLaunch = branch && launches.some(row => row.id===launchId && comparable(row.branch)===branch);
+    if (launchId && !matchingLaunch) throw new Error('O lançamento mudou de pedido ou filial. Atualize o relatório.');
     if (description !== undefined && association.id !== contractId) throw new Error('O pedido não pertence a este contrato.');
-    if (!association.id) {
-      const sameBranch = comparable(context.branch) && comparable(order.fields.FILIAL) === comparable(context.branch);
-      const matchesSupplier = comparable(context.supplier) && comparable(order.fields.FORNECEDOR) === comparable(context.supplier);
-      if (!sameBranch || !(matchesSupplier || (isMixedOrder(order) && launches.some(row=>sameContext(row,context))))) {
-        throw new Error('O fornecedor e a filial do pedido devem corresponder ao contrato.');
-      }
+    if (!association.id && (!branch || comparable(order.fields.FILIAL)!==branch)) {
+      throw new Error('A filial do pedido deve ser a mesma do contrato.');
     }
     if (description === undefined) {
       if (clean(order.fields[CONTRACT]) === contractId) return;
