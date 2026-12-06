@@ -2,14 +2,45 @@ name: Energético scanner native cache
 on:
   push:
     branches: [main]
-    paths: ['apps/energetico-mobile/**', '.github/workflows/energetico-scanner-tests.yml']
+    paths: &scanner-paths
+      - 'apps/energetico-mobile/ios/App/App/ScanCache.swift'
+      - 'apps/energetico-mobile/android/app/src/main/java/br/com/energetica/energetico/ScanCache.java'
+      - 'apps/energetico-mobile/tests/native-scanner/**'
+      - '.github/workflows/energetico-scanner-tests.yml'
   pull_request:
-    paths: ['apps/energetico-mobile/**', '.github/workflows/energetico-scanner-tests.yml']
+    paths: *scanner-paths
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  impact:
+    runs-on: ubuntu-latest
+    outputs:
+      swift: ${{ steps.paths.outputs.swift }}
+      java: ${{ steps.paths.outputs.java }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: paths
+        env:
+          EVENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          if git merge-base --is-ancestor "$EVENT_BASE" HEAD 2>/dev/null; then
+            git diff --no-renames --name-only "$EVENT_BASE" HEAD > "$RUNNER_TEMP/scanner-changes"
+          else
+            echo .github/workflows/energetico-scanner-tests.yml > "$RUNNER_TEMP/scanner-changes"
+          fi
+          if grep -Eq "(ScanCache\.swift|native-scanner/.*\.swift|energetico-scanner-tests\.yml)$" "$RUNNER_TEMP/scanner-changes"; then
+            echo "swift=true" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq "(ScanCache\.java|native-scanner/.*\.java|energetico-scanner-tests\.yml)$" "$RUNNER_TEMP/scanner-changes"; then
+            echo "java=true" >> "$GITHUB_OUTPUT"
+          fi
   swift-cache:
+    needs: impact
+    if: ${{ needs.impact.outputs.swift == 'true' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
@@ -19,6 +50,8 @@ jobs:
           swiftc ios/App/App/ScanCache.swift tests/native-scanner/main.swift -o "$RUNNER_TEMP/scanner-test"
           "$RUNNER_TEMP/scanner-test"
   java-cache:
+    needs: impact
+    if: ${{ needs.impact.outputs.java == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

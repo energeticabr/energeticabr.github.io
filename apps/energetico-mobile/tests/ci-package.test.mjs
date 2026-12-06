@@ -74,7 +74,9 @@ test("TestFlight distribui main validada e respeita os controles manuais", async
     ["workflow_dispatch", { validate_testflight_archive: true }, false],
     ["workflow_dispatch", { validate_testflight_archive: true, distribute: true }, false],
   ]) {
-    assert.equal(Boolean(runInNewContext(uploadCondition, { github: { event_name }, inputs }, { timeout: 100 })), expected);
+    const scope = current => ({ github: { event_name }, inputs, steps: { "release_fresh": { outputs: { current } } } });
+    assert.equal(Boolean(runInNewContext(uploadCondition, scope("true"), { timeout: 100 })), expected);
+    assert.equal(Boolean(runInNewContext(uploadCondition, scope("false"), { timeout: 100 })), false);
   }
   assert.ok(job.includes(`name: Associar build processada ao grupo interno do TestFlight\n        if: \${{ ${uploadCondition} }}`));
   const review = workflow.match(/\n  app-store-review:\n([\s\S]*?)\n  web-tests:/)?.[1] || "";

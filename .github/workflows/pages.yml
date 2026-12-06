@@ -1,13 +1,11 @@
 name: Deploy GitHub Pages
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - 'docs/**'
-      - 'backend-patches/**'
-      - '.github/workflows/backend-*.yml'
+  workflow_call:
+    inputs:
+      shared_tests_passed:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -19,8 +17,7 @@ permissions:
 
 concurrency:
   group: pages
-  # Finish the current deployment; the newest main revision waits in the queue.
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   deploy:
@@ -47,8 +44,9 @@ jobs:
       - name: Install Energético Web App
         run: pnpm --dir apps/energetico-mobile install --frozen-lockfile
 
-      - name: Validate portal
-        run: node --test --test-concurrency=2
+      - name: Validate manually requested deployment
+        if: ${{ !inputs.shared_tests_passed }}
+        run: node scripts/impact-tests.mjs
 
       - name: Build Energético Web App
         run: pnpm --dir apps/energetico-mobile run build:pwa
@@ -102,9 +100,9 @@ jobs:
                   const createdAt = status.created_at || status.updated_at;
                   const time = Date.parse(createdAt);
                   const log = status.log_url || status.target_url || '';
-                  const match = log.startsWith(runUrl) && log.slice(runUrl.length).match(/^(\d+)(?:\/|$)/);
+                  const match = log.startsWith(runUrl) && log.slice(runUrl.length).match(/^(\d+)(?:\/job\/(\d+))?(?:\/|$)/);
                   if (status.state === 'success' && time >= cutoff && match) {
-                    candidates.push({ deployment, createdAt, time, runId: Number(match[1]) });
+                    candidates.push({ deployment, createdAt, time, runId: Number(match[1]), jobId: Number(match[2]) });
                   }
                 }
               }
@@ -116,21 +114,30 @@ jobs:
             for (const candidate of candidates) {
               if (sources.length >= 8) break;
               const { data: run } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: candidate.runId });
-              if (run.path !== '.github/workflows/pages.yml' || run.head_branch !== 'main'
-                || run.head_sha !== candidate.deployment.sha
-                || Date.parse(run.run_started_at) > candidate.time) continue;
-              const id = `${run.head_sha}-${run.id}-${run.run_attempt}`;
+              if (!['.github/workflows/pages.yml', '.github/workflows/energetico-ci.yml'].includes(run.path)
+                || run.head_branch !== 'main' || run.head_sha !== candidate.deployment.sha) continue;
+              let attempt = run.run_attempt;
+              let startedAt = run.run_started_at;
+              if (run.path === '.github/workflows/energetico-ci.yml' && candidate.jobId) {
+                const { data: job } = await github.rest.actions.getJobForWorkflowRun({ ...repo, job_id: candidate.jobId });
+                if (job.run_id !== run.id || !job.run_attempt) continue;
+                attempt = job.run_attempt;
+                startedAt = job.started_at;
+              }
+              if (Date.parse(startedAt) > candidate.time) continue;
+              const id = `${run.head_sha}-${run.id}-${attempt}`;
               if (seen.has(id)) continue;
               seen.add(id);
               const artifacts = await github.rest.actions.listWorkflowRunArtifacts({ ...repo, run_id: run.id, per_page: 100 });
               const available = artifacts.data.artifacts.filter(artifact => !artifact.expired
-                && Date.parse(artifact.created_at) >= Date.parse(run.run_started_at)
+                && Date.parse(artifact.created_at) >= Date.parse(startedAt)
                 && Date.parse(artifact.created_at) <= candidate.time);
-              const history = available.find(artifact => artifact.name === 'energetico-web-assets');
+              const history = available.find(artifact => artifact.name === 'energetico-web-assets-attempt-' + attempt)
+                || available.find(artifact => artifact.name === 'energetico-web-assets');
               const artifact = history || available.find(artifact => artifact.name === 'github-pages'
-                || artifact.name.startsWith('github-pages-attempt-'));
+                || artifact.name === 'github-pages-attempt-' + attempt);
               if (!artifact) continue;
-              const destination = path.resolve('.previous-energetico', String(run.id));
+              const destination = path.resolve('.previous-energetico', attempt === run.run_attempt ? String(run.id) : run.id + '-' + attempt);
               fs.mkdirSync(destination, { recursive: true });
               execFileSync('gh', ['run', 'download', String(run.id), '--repo', `${repo.owner}/${repo.repo}`, '--name', artifact.name, '--dir', destination], { stdio: 'inherit' });
               if (!history) execFileSync('tar', ['-xf', path.join(destination, 'artifact.tar'), '-C', destination]);
@@ -160,7 +167,7 @@ jobs:
       - name: Keep immutable Energético assets for the next deployment
         uses: actions/upload-artifact@v4
         with:
-          name: energetico-web-assets
+          name: energetico-web-assets-attempt-${{ github.run_attempt }}
           overwrite: true
           retention-days: 14
           path: |
@@ -200,7 +207,12 @@ jobs:
             }
             throw new Error(`Pages artifact ${id} was not indexed for this run.`);
 
+      - name: Deploy only the current main revision
+        id: release_fresh
+        run: node scripts/release-version.mjs check >> "$GITHUB_OUTPUT"
+
       - name: Deploy
+        if: ${{ steps.release_fresh.outputs.current == 'true' }}
         id: deployment
         uses: actions/deploy-pages@v4
         with:

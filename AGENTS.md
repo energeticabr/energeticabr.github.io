@@ -24,6 +24,21 @@ comando de agente para atualizar a trava. O CI compara as impressões digitais
 com a revisão-base e rejeita qualquer alteração protegida, incidental ou
 automatizada.
 
+## Seleção de testes
+
+Para validar mudanças localmente, use a diferença contra a base da tarefa.
+O comando inclui os testes da mudança e dos consumidores indiretos, inclusive
+fixtures e estilos. Use --list para conferir a seleção.
+
+```sh
+node scripts/impact-tests.mjs --base "$(git merge-base HEAD origin/main)"
+```
+
+Use a suíte completa local somente quando o seletor indicar impacto amplo
+ou a tarefa exigir uma verificação adicional. No GitHub Actions, o workflow
+energetico-ci.yml faz a validação compartilhada por revisão e libera os
+fluxos afetados. Cada plataforma conserva suas verificações nativas.
+
 ## Publicação após alterações no aplicativo
 
 O usuário autorizou publicar cada alteração validada no aplicativo nos dois

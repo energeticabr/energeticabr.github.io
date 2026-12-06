@@ -1,0 +1,92 @@
+name: Validação e publicação Energético
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  validate:
+    name: Validar testes por impacto
+    runs-on: ubuntu-latest
+    env:
+      TZ: America/Sao_Paulo
+    outputs:
+      pages: ${{ steps.impact.outputs.pages }}
+      android: ${{ steps.impact.outputs.android }}
+      ios: ${{ steps.impact.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/energetico-mobile/pnpm-lock.yaml
+      - name: Install pinned dependencies
+        run: pnpm --dir apps/energetico-mobile install --frozen-lockfile
+      - name: Verify signature protection and secrets
+        env:
+          EVENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base_ref="$EVENT_BASE"
+          if ! git rev-parse --verify "$base_ref^{commit}" >/dev/null 2>&1; then
+            base_ref=origin/main
+          fi
+          pnpm --dir apps/energetico-mobile guard:signature-gestures -- --base-ref "$base_ref"
+          pnpm --dir apps/energetico-mobile secrets:verify
+      - name: Run affected tests
+        id: impact
+        env:
+          EVENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          timeout 10s /usr/bin/google-chrome --version
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            node scripts/impact-tests.mjs --last-validated
+            if [ "$(node scripts/release-version.mjs check)" = "current=false" ]; then
+              printf "pages=false\nandroid=false\nios=false\n" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            node scripts/impact-tests.mjs --base "$EVENT_BASE" --route-from "$EVENT_BASE"
+          fi
+
+  pages:
+    name: Windows e web
+    if: ${{ github.event_name == 'push' && needs.validate.outputs.pages == 'true' }}
+    needs: validate
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    with:
+      shared_tests_passed: true
+
+  android:
+    name: Android
+    if: ${{ needs.validate.outputs.android == 'true' }}
+    needs: validate
+    uses: ./.github/workflows/energetico-android.yml
+    with:
+      shared_tests_passed: true
+    secrets: inherit
+
+  ios:
+    name: iOS
+    if: ${{ needs.validate.outputs.ios == 'true' }}
+    needs: validate
+    uses: ./.github/workflows/energetico-ios.yml
+    with:
+      shared_tests_passed: true
+    secrets: inherit
