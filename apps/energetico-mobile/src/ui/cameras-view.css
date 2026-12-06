@@ -1129,8 +1129,15 @@ dialog.camera-name-editor[data-camera-player-picker] { width: min(760px, calc(10
   }
   .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"]))
     [data-landscape-right] .cameras-player__dismiss {
-    top: min(8px, env(safe-area-inset-right));
-    right: min(env(safe-area-inset-right), max(0px, calc(100% - 44px)));
+    right: min(var(--camera-dismiss-right, env(safe-area-inset-right)), max(0px, calc(100% - 44px)));
+  }
+  .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"]))
+    [data-landscape-right="top"] .cameras-player__dismiss {
+    top: max(env(safe-area-inset-top), var(--camera-dismiss-corner-top, min(8px, env(safe-area-inset-right))));
+  }
+  .cameras-player[data-iphone-cutout-left] {
+    --camera-dismiss-right: 12px;
+    --camera-dismiss-corner-top: 16px;
   }
   .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"])) .cameras-player__slot:has(> .cameras-player__add) {
     position: relative;

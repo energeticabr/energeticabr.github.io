@@ -1,6 +1,10 @@
 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="/src/styles.css"></head>
 <body><script type="module">
 import { createCamerasView } from '/src/ui/cameras-view.js';
+const simulatedOrientation = new URLSearchParams(location.hash.slice(1)).get('orientation');
+if (simulatedOrientation !== null) {
+  Object.defineProperty(window, 'orientation', { value: Number(simulatedOrientation), configurable: true });
+}
 const accountKey = 'layout-check';
 const listMode = location.search === '?list';
 const failFirstTagLoad = listMode && window.innerWidth === 320;

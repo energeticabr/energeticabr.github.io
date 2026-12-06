@@ -164,6 +164,7 @@ export function createCamerasView(documentRef) {
     const thumbnails = new Map();
     const liveChannelSeenAt = new Map();
     const windowRef = documentRef.defaultView;
+    const isIPhone = /\biPhone\b/.test(windowRef?.navigator.userAgent ?? '');
 
     function rememberLiveVideo(item) {
       if (item.mode === 'live' && item.connected) {
@@ -1471,6 +1472,7 @@ export function createCamerasView(documentRef) {
       documentRef.removeEventListener('visibilitychange', visibilityChanged);
       windowRef?.removeEventListener('pagehide', pageHidden);
       windowRef?.removeEventListener('pageshow', resumeCameraView);
+      if (isIPhone) windowRef.removeEventListener('orientationchange', updateCameraCutoutSide);
       dialog.remove(); dialog = null; closeCurrent = null;
       suspendCurrent = null; resumeCurrent = null;
       previousFocus?.focus?.();
@@ -1810,6 +1812,11 @@ export function createCamerasView(documentRef) {
         if (!recordingId) offerLiveRetry();
       }
     }
+    function updateCameraCutoutSide() {
+      // WebKit can report the same safe inset on both sides of an iPhone in landscape.
+      player?.toggleAttribute('data-iphone-cutout-left', windowRef.orientation === 90);
+    }
+
     function openPlayer(chosen, trigger = documentRef.activeElement, { visual = null, quality, playbackUrl } = {}) {
       let preview = chosen.length > 1;
       const visualName = visual?.name ?? '';
@@ -1825,6 +1832,7 @@ export function createCamerasView(documentRef) {
       player = make('div', 'cameras-player');
       player.dataset.count = String(chosen.length);
       player.toggleAttribute('data-camera-grid-view', preview);
+      if (isIPhone) updateCameraCutoutSide();
       if (chosen.length > 4) player.classList.add('cameras-player--wall');
       player.setAttribute('role', 'group'); player.setAttribute('aria-label', 'Visualizador de câmeras');
       const panel = make('section', 'cameras-player__panel');
@@ -1911,7 +1919,11 @@ export function createCamerasView(documentRef) {
           slot.toggleAttribute('data-last', last);
           slot.toggleAttribute('data-wide', index >= Math.ceil(count / 2));
           // The odd layouts with up to eight cameras widen the last row to reach the edge.
-          slot.toggleAttribute('data-landscape-right', (index + 1) % landscapeColumns === 0 || (last && count <= 8));
+          if ((index + 1) % landscapeColumns === 0 || (last && count <= 8)) {
+            slot.dataset.landscapeRight = index < landscapeColumns ? 'top' : 'row';
+          } else {
+            delete slot.dataset.landscapeRight;
+          }
         });
         placeAddButton();
       }
@@ -2556,6 +2568,7 @@ export function createCamerasView(documentRef) {
     documentRef.addEventListener('visibilitychange', visibilityChanged);
     windowRef?.addEventListener('pagehide', pageHidden);
     windowRef?.addEventListener('pageshow', resumeCameraView);
+    if (isIPhone) windowRef.addEventListener('orientationchange', updateCameraCutoutSide);
     dialog.addEventListener('cancel', event => {
       event.preventDefault();
       if (nameEditor) closeNameEditor();

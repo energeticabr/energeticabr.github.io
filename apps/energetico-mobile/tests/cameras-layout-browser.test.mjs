@@ -24,18 +24,22 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
   const cacheDir = await mkdtemp(join(tmpdir(), 'cameras-layout-'));
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), cacheDir, logLevel: 'silent', server: { host:'127.0.0.1',port:0 } });
   await server.listen(); t.after(async () => { await server.close(); await rm(cacheDir, { recursive:true,force:true }); });
-  const viewports = [{width:320,height:844},{width:390,height:844},{width:844,height:320},{width:844,height:390},{width:1365,height:768},
+  const viewports = [
+    {width:844,height:390,modes:['twelve-grid'],iphoneOrientation:90},
+    {width:844,height:390,modes:['twelve-grid'],iphoneOrientation:-90},
+    {width:320,height:844},{width:390,height:844},{width:844,height:320},{width:844,height:390},{width:1365,height:768},
     {width:1024,height:390,modes:['stacked-grid']}];
-  for (const {width,height,modes} of viewports) for (const mode of modes ?? ['list', 'visuals', 'player', 'pair', 'single', 'full-grid',
+  for (const {width,height,modes,iphoneOrientation} of viewports) for (const mode of modes ?? ['list', 'visuals', 'player', 'pair', 'single', 'full-grid',
     ...(height < width ? ['twelve-grid'] : []), ...([390, 844].includes(width) && [390, 844].includes(height) ? ['stacked-grid'] : []),
     ...(width === 844 && height === 390 ? ['live-grid'] : [])]) {
     const safeAreaInsets = ['pair', 'twelve-grid'].includes(mode) && width === 844 && height === 390
       ? { top: 0, left: 59, right: 59, bottom: 21 } : undefined;
     const { stdout, screenshot } = await runBrowserLayout(browser, { width,height,mobile:width < 700 || height < 500,
-      userAgent: mode === 'live-grid' ? 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36' : undefined,
+      userAgent: iphoneOrientation ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'
+        : mode === 'live-grid' ? 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36' : undefined,
       safeAreaInsets,
       captureScreenshot: width === 390 && mode === 'single' && Boolean(process.env.CAMERA_CONTROLS_SCREENSHOT),
-      url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/cameras-layout.html?${mode}` });
+      url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/cameras-layout.html?${mode}${iphoneOrientation ? '#orientation=' + iphoneOrientation : ''}` });
     if (screenshot) writeFileSync(process.env.CAMERA_CONTROLS_SCREENSHOT, screenshot);
     const dom=new JSDOM(stdout), layout=JSON.parse(dom.window.document.documentElement.dataset.layout); dom.window.close();
     if (layout.player && height < width) {
@@ -102,14 +106,17 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
     if (layout.closeButtons) {
       assert.equal(layout.closeButtons.length, layout.tiles.length);
       for (const { tile, button, overlays, clickable, name, camera } of layout.closeButtons) {
-        const context = `${mode} at ${width}x${height}`;
+        const context = `${mode} at ${width}x${height}, iPhone orientation ${iphoneOrientation ?? 'n/a'}`;
         assert.deepEqual(overlays, [], `Unexpected text or tile controls in ${context}`);
         assert.equal(name, camera);
         assert.ok(clickable, `Close button is covered in ${context}`);
         assert.equal(button.width, 44);
         assert.equal(button.height, 44);
-        const rightInset = Math.abs(tile.right - width) < 0.05 ? safeAreaInsets?.right ?? 0 : 0;
-        assert.equal(button.top, tile.top + Math.min(8, rightInset));
+        const touchesRightEdge = Math.abs(tile.right - width) < 0.05;
+        const iphoneCutoutOnLeft = touchesRightEdge && iphoneOrientation === 90;
+        const rightInset = touchesRightEdge ? (iphoneCutoutOnLeft ? 12 : safeAreaInsets?.right ?? 0) : 0;
+        const topInset = tile.top === 0 ? (iphoneCutoutOnLeft ? 16 : Math.min(8, rightInset)) : 0;
+        assert.equal(button.top, tile.top + topInset, context);
         assert.ok(Math.abs(button.right - (tile.right - Math.min(rightInset, tile.width - button.width))) < 0.05);
         assert.ok(button.right <= width - rightInset);
         assert.ok(button.left >= tile.left && button.bottom <= tile.bottom);
