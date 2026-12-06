@@ -57,7 +57,7 @@ function validateSnapshot(snapshot) {
 }
 
 /** Pure snapshot renderer: no DOM, asset fetching, filtering or locale conversion. */
-export async function buildFilteredReportPdf(snapshot, { logoBytes } = {}) {
+export async function buildFilteredReportPdf(snapshot, { logoBytes, unsupportedCharacter } = {}) {
   validateSnapshot(snapshot);
   const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
   const pdf = await PDFDocument.create();
@@ -78,6 +78,7 @@ export async function buildFilteredReportPdf(snapshot, { logoBytes } = {}) {
         catch { supported.set(char, false); }
       }
       if (supported.get(char)) result += char;
+      else if (char.codePointAt(0) >= 32 && unsupportedCharacter) result += unsupportedCharacter(char);
     }
     return result;
   }

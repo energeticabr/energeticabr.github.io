@@ -3,6 +3,10 @@ import { validateAttachment } from './file-policy.js';
 const SITE = 'personal';
 const STORAGE_PREFIX = 'MEDICAO_';
 const storagePattern = /^MEDICAO_[0-9a-f]{64}_(.+\.pdf)$/i;
+const measurementSymbols = Object.freeze({
+  '≥':'>=', '≤':'<=', '−':'-', '⌀':'Ø', '≠':'!=', '≈':'~', '→':'->', '←':'<-', '↔':'<->',
+});
+const measurementPdfCharacter = char => measurementSymbols[char] ?? `[U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')}]`;
 
 export const isContractorMeasurementPdf = name => storagePattern.test(name);
 
@@ -40,7 +44,7 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder}) {
           const pdf = await buildFilteredReportPdf({
             title,filters:[{label:'Contrato',value:contractId}],
             pages:[{blocks:[{type:'text',runs:[{text:description}]}]}],
-          });
+          },{unsupportedCharacter:measurementPdfCharacter});
           signal?.throwIfAborted();
           downloadSignal?.throwIfAborted();
           return pdf;

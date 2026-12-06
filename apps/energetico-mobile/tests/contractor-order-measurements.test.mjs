@@ -180,14 +180,22 @@ test('isola PDFs da medição no pedido, aceita múltiplos e recupera upload con
   const collection=await pdfs.loadOrderMeasurementPdfs('237','625');
   assert.deepEqual(collection.map(entry=>entry.fileName).sort(),['Boletim.pdf','Memória.pdf']);
   assert.equal(await (await collection.find(entry=>entry.fileName==='Memória.pdf').source()).text(),'%PDF-1.7 B');
-  description='Fôrmas concluídas na medição\nPavimento térreo';
+  description='Fôrmas concluídas na medição\nDiâmetro ≥ 16 mm; tubo ⌀ 12 mm; cota −0,25 m';
   const [detail,...attachments]=await pdfs.loadOrderMeasurementPdfs('237','625');
   assert.deepEqual(attachments.map(entry=>entry.fileName).sort(),['Boletim.pdf','Memória.pdf']);
   assert.equal(detail.fileName,'Detalhamento da medição — Pedido 625.pdf');
   const {PDFDocument}=await import('pdf-lib');
-  const document=await PDFDocument.load(await (await detail.source()).arrayBuffer());
+  const bytes=await (await detail.source()).arrayBuffer();
+  const document=await PDFDocument.load(bytes);
   assert.equal(document.getPageCount(),1);
   assert.match(document.getTitle(),/Pedido 625/);
+  const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const viewer=getDocument({data:new Uint8Array(bytes),useSystemFonts:true});
+  try {
+    const page=await (await viewer.promise).getPage(1);
+    const body=(await page.getTextContent()).items.map(item=>item.str).join(' ');
+    assert.match(body,/Diâmetro >= 16 mm; tubo Ø 12 mm; cota -0,25 m/);
+  } finally {await viewer.destroy();}
   const original=await pdfs.loadOrderOriginalPdfs('237','625');
   assert.deepEqual(original.map(entry=>entry.fileName),['NF.pdf']);
   assert.deepEqual(new Uint8Array(await (await original[0].source()).arrayBuffer()),new Uint8Array([1]));
