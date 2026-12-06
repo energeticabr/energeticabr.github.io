@@ -864,29 +864,39 @@ dialog.camera-name-editor[data-camera-player-picker] {
 .cameras-player[data-camera-grid-view] :is([data-camera-snapshot], [data-camera-recordings], .cameras-player__drawer) { display: none; }
 .cameras-player__tile[data-focused="true"] { position: absolute; inset: 0; z-index: 1; }
 .cameras-player__panel:has(.cameras-player__stage[data-focused="true"]) {
+  --camera-focused-aspect: 1.777778;
   --camera-focus-left: env(safe-area-inset-left);
-  --camera-focus-header-height: 52px;
+  --camera-arrow-space: 48px;
+  /* Use the letterbox beside the frame and add space only when it is too narrow. */
+  --camera-image-left: calc((100cqw - 100cqh * var(--camera-focused-aspect)) / 2);
+  --camera-focus-gutter: clamp(0px, calc(2 * (var(--camera-arrow-space) - var(--camera-image-left))), var(--camera-arrow-space));
+  container-type: size;
   padding: 0 env(safe-area-inset-right) 0 var(--camera-focus-left);
   background: #050607;
 }
+.cameras-player__stage[data-focused="true"] { margin-left: var(--camera-focus-gutter); }
 .cameras-player__panel:has(.cameras-player__stage[data-focused="true"]) .cameras-player__header {
+  --camera-image-top: calc((100cqh - (100cqw - var(--camera-focus-gutter)) / var(--camera-focused-aspect)) / 2);
   position: absolute;
-  inset: env(safe-area-inset-top) env(safe-area-inset-right) auto var(--camera-focus-left);
-  min-height: var(--camera-focus-header-height);
-  background: linear-gradient(#050607e8, #050607a6);
+  top: max(env(safe-area-inset-top), var(--camera-image-top));
+  left: calc(var(--camera-focus-left) + max(0px, var(--camera-image-left) - var(--camera-arrow-space)));
+  min-height: 0;
+  padding: 0;
+  background: transparent;
   color: #fff;
-  pointer-events: none;
 }
-.cameras-player__panel:has(.cameras-player__stage[data-focused="true"]) .cameras-player__header button { pointer-events: auto; }
-.cameras-player__panel:has(.cameras-player__stage[data-focused="true"]) .cameras-player__live-state { color: #f2f4f6; }
-.cameras-player__panel:has(.cameras-player__stage[data-focused="true"]) .cameras-player__visual-notice {
-  position: absolute;
-  inset: calc(env(safe-area-inset-top) + var(--camera-focus-header-height))
-    calc(env(safe-area-inset-right) + 44px) auto var(--camera-focus-left);
-  pointer-events: none;
+.cameras-player__panel:has(.cameras-player__stage[data-focused="true"]) .cameras-player__back {
+  width: 44px;
+  height: 44px;
+  text-shadow: 0 1px 4px #000, 0 0 6px #000;
+}
+.cameras-player__panel:has(.cameras-player__stage[data-focused="true"])
+  :is(.cameras-player__header > :not(.cameras-player__back), .cameras-player__visual-notice,
+    .cameras-player__actions, .cameras-player__control-status) {
+  display: none;
 }
 .cameras-player__tile[data-focused="true"] {
-  --camera-tile-controls-top: calc(env(safe-area-inset-top) + var(--camera-focus-header-height));
+  --camera-tile-controls-top: env(safe-area-inset-top);
 }
 .cameras-player[data-camera-grid-view] .cameras-player__tile[data-focused="true"] .cameras-player__tile-footer {
   bottom: max(4px, env(safe-area-inset-bottom));

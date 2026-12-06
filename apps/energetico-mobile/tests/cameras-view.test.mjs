@@ -87,7 +87,8 @@ test('alterna SD e HD somente na câmera selecionada e preserva a qualidade ao a
     [['cam-1', undefined], ['cam-2', undefined], ['cam-1', 'fhd'], ['cam-1', 'sd']]);
   assert.equal(starts[1].signal.aborted, false);
   assert.equal(second.isConnected, true);
-  first.click(); first.click();
+  second.click();
+  second.parentElement.querySelector('[data-camera-dismiss]').click();
   document.querySelector('[data-camera-channel-controls]').click();
   await flush();
   assert.equal(document.querySelector('[data-camera-quality]').textContent, 'HD');
@@ -952,9 +953,12 @@ test('o vídeo de um canal atualiza o estado da câmera mesmo durante uma interr
   assert.equal(document.querySelector('[data-camera-channel-controls]').hidden, true);
   assert.equal(first.getAttribute('aria-keyshortcuts'), 'Enter');
   first.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
-  const controls = document.querySelector('[data-camera-channel-controls]');
-  assert.equal(controls.hidden, false);
-  controls.click();
+  const back = document.querySelector('[data-camera-player-back]');
+  back.click();
+  assert.equal(first.parentElement.dataset.focused, 'false');
+  back.click();
+  document.querySelector('[data-camera-tab="cameras"]').click();
+  document.querySelector('[data-camera-open="cam-1"]').click();
   await flush();
   assert.equal(document.querySelector('.cameras-player__live-state').textContent, 'Canal sem sinal');
 });
