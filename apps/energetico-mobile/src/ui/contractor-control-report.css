@@ -80,7 +80,7 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-overlay :focus-visible { outline:2px solid #2188c1; outline-offset:2px; }
 .ccr-main-table tr[data-measurement-pending] > td[data-column=id] { box-shadow:inset 3px 0 #d96811; }
 .ccr-measurement-pending { font-weight:700; color:#783806; }
-.ccr-order,.ccr-launch-queue { margin:8px 0; border:1px solid var(--ccr-border); border-radius:5px; background:#fff; }
+.ccr-order { margin:8px 0; border:1px solid var(--ccr-border); border-radius:5px; background:#fff; }
 .ccr-order-summary { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; cursor:pointer; padding:8px; color:var(--ccr-ink); background:var(--ccr-blue-wash); list-style:none; }
 .ccr-order-summary::-webkit-details-marker { display:none; }
 .ccr-order-identity { display:inline-flex; align-items:center; flex-wrap:wrap; gap:6px; max-width:100%; }
@@ -128,8 +128,6 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
   width:min(420px,calc(100dvh - 24px)); max-height:calc(100dvw - 24px); transform:rotate(90deg);
 }
 .ccr-link-confirmation h2 { margin:0 0 8px; font-size:18px; }
-.ccr-link-confirmation label { display:grid; gap:4px; }
-.ccr-link-confirmation select { width:100%; min-height:36px; font:inherit; }
 .ccr-link-confirmation .ccr-payment-actions { margin-top:12px; justify-content:flex-end; }
 /* Breakpoints refer to the report canvas, not the physical phone orientation. */
 .ccr-overlay:not([data-report-width-mode="wide"]) .ccr-brand { padding:5px; }
@@ -146,7 +144,7 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
   .ccr-table-scroll { overflow:visible; }
   .ccr-main-table { min-width:0; }
   .ccr-filters,.ccr-close,.ccr-select-row,.ccr-contract-fields,
-  .ccr-launch-queue,.ccr-link-confirmation,.ccr-unlink,.ccr-order-summary .ccr-order-pdf,
+  .ccr-link-confirmation,.ccr-unlink,.ccr-order-summary .ccr-order-pdf,
   .ccr-order-preview-status,.ccr-unlinked-table [data-report-screen-only] { display:none; }
   .ccr-table thead { display:table-header-group; }
 }

@@ -34,46 +34,36 @@ const cell=(root,id,name)=>root.querySelector(`.ccr-main-table [data-row-id="${i
 const metric=(root,name)=>root.querySelector(`[data-metric="${name}"]`).textContent;
 
 const unlinked = {id:'72',supplier:'Ana',product:'Fôrmas',total:55.25,paidDate:'2026-10-03'};
-test('mostra toda a fila ativa em Todos e restringe apenas pelo número do contrato',async t=>{
-  const payment={...unlinked,branch:'BH',contractIds:['1','2'],discardContractId:'1'};
-  const other={...unlinked,id:'73',supplier:'Cris',branch:'SP',contractIds:['3'],discardContractId:'3'};
-  const calls=[];
-  const {root,view,dom}=setup(t,{
-    loadPendingPayments:async()=>[payment,other],
-    loadDetails:async(id,options)=>({...details(id),pendingPayments:options.includePending===false?[]:[payment]}),
-    createPaymentLines:async(id,launch)=>calls.push([id,launch]),
+test('mostra pagamentos legados apenas no detalhe do próprio contrato',async t=>{
+  let globalReads=0;
+  const {root,view}=setup(t,{
+    loadPendingPayments:async()=>{globalReads++;return [];},
+    loadDetails:async id=>({...details(id),pendingPayments:[{...unlinked,id:id==='1'?'72':'73'}]}),
   });
-  const queueIds=()=>[...root.querySelectorAll('.ccr-pending-table td[data-column=id]')].map(cell=>cell.textContent);
+  const paymentIds=()=>[...root.querySelectorAll('.ccr-detail .ccr-pending-table td[data-column=id]')].map(cell=>cell.textContent);
   await view.open();await tick();
-  assert.deepEqual(queueIds(),['72','73']);
-  assert.match(root.querySelector('.ccr-pending-table').textContent,/Cris.*SP/);
-  change(root,'supplier','Cris');await tick();
-  assert.deepEqual(queueIds(),['72','73']);
-  root.querySelector('[data-action=create-contractor-measurement]').click();
-  const form=root.querySelector('.ccr-payment-editor');
-  const target=form.querySelector('[name=contractId]');
-  assert.equal(target.value,'');
-  assert.equal(target.required,true);
-  target.value='2';
-  form.dispatchEvent(new dom.window.Event('submit',{cancelable:true,bubbles:true}));
-  await tick();assert.deepEqual(calls,[['2','72']]);
-  assert.equal(root.querySelector('[name=id]').value,'');
-  change(root,'supplier','');change(root,'id','1');await tick();
-  assert.deepEqual(queueIds(),['72']);
+  assert.deepEqual(paymentIds(),[]);
+  change(root,'id','1');await tick();
+  assert.deepEqual(paymentIds(),['72']);
+  change(root,'id','3');await tick();
+  assert.deepEqual(paymentIds(),['73']);
   change(root,'id','');await tick();
-  assert.deepEqual(queueIds(),['72','73']);
+  assert.deepEqual(paymentIds(),[]);
+  assert.equal(globalReads,0);
 });
 
-test('uma consulta geral atrasada não substitui as pendências do contrato escolhido',async t=>{
+test('uma consulta atrasada de outro contrato não substitui as pendências do contrato escolhido',async t=>{
   const pending=deferred();let signal;
   const {root,view}=setup(t,{
-    loadPendingPayments:options=>{signal=options.signal;return pending.promise;},
-    loadDetails:async id=>({...details(id),pendingPayments:[unlinked]}),
+    loadDetails:async(id,options)=>{
+      if(id==='2'){signal=options.signal;return pending.promise;}
+      return {...details(id),pendingPayments:[unlinked]};
+    },
   });
-  await view.open();await tick();
+  await view.open();change(root,'id','2');await tick();
   change(root,'id','1');await tick();
   assert.equal(signal.aborted,true);
-  pending.resolve([{...unlinked,id:'73',contractIds:['2'],discardContractId:'2'}]);await tick();
+  pending.resolve({...details('2'),pendingPayments:[{...unlinked,id:'73'}]});await tick();
   assert.deepEqual([...root.querySelectorAll('.ccr-pending-table td[data-column=id]')].map(cell=>cell.textContent),['72']);
 });
 
@@ -665,7 +655,7 @@ test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato'
   assert.match(detail().textContent,/Fôrmas/);
   assert.equal(detail().querySelector('.ccr-launches'),null);
   assert.match(detail().querySelector('.ccr-order-link-warning').textContent,/99/);
-  assert.equal(detail().querySelector('[data-launch-id="73"] button').disabled,true);
+  assert.equal(detail().querySelector('[data-launch-id="73"]'),null);
   assert.equal(detail().querySelector('[data-launch-id="72"] td[data-column=supplier]').textContent,'Loja');
   const add=()=>detail().querySelector('[data-launch-id="72"] button');
   add().click();
@@ -686,37 +676,47 @@ test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato'
   assert.match(cell(root,'1','totalMeasurements').textContent,/80,25/);
 });
 
-test('a fila geral inclui todos os fornecedores ativos e confirma o contrato escolhido no mais',async t=>{
-  const write=deferred(),calls=[];
+test('em Todos, lançamentos aparecem apenas dentro do contrato compatível que foi aberto',async t=>{
+  const write=deferred(),calls=[];let reads=0,linked=false;
   const {view,root}=setup(t,{
     loadOverview:async()=>({...snapshot(),measurementsByContract:{}}),
     loadDetails:async()=>({orders:[],launches:[],pendingCount:0,unresolvedLaunchIds:[]}),
-    loadPendingPayments:async()=>({pending:[
-      {...unlinked,supplier:'Loja',branch:'BH',orderId:'625',contractIds:['1','2'],activeSupplier:false},
-      {...unlinked,id:'73',orderId:'627',supplier:'Cris',branch:'SP',contractIds:['3'],activeSupplier:true},
-      {...unlinked,id:'74',supplier:'Davi',contractIds:[],activeSupplier:false},
-    ],linkedByContract:{}}),
-    linkLaunch:(...args)=>{calls.push(args);return write.promise;},
+    loadPendingPayments:async()=>{
+      reads++;
+      return {pending:[
+        {...unlinked,supplier:'Loja',branch:'BH',orderId:'625',contractIds:['1','2']},
+        {...unlinked,id:'73',orderId:'627',supplier:'Cris',branch:'SP',contractIds:['3']},
+        {...unlinked,id:'74',branch:'BH',supplier:'Ana',contractIds:[],linkBlocked:'Lançamento sem pedido'},
+        {...unlinked,id:'75',branch:'SP',supplier:'Ana',contractIds:[],linkBlocked:'Lançamento sem pedido'},
+        {...unlinked,id:'76',branch:'BH',supplier:'Outra loja',contractIds:[],linkBlocked:'Lançamento sem pedido'},
+      ].filter(row=>!linked || row.id!=='72'),linkedByContract:{}};
+    },
+    linkLaunch:async(...args)=>{calls.push(args);await write.promise;linked=true;},
   });
   await view.open();
-  const queue=root.querySelector('.ccr-launch-queue');
-  queue.querySelector('summary').click();await new Promise(resolve=>setTimeout(resolve,5));await tick();
-  change(root,'supplier','Ana');
-  const active=[...queue.querySelectorAll('[data-launch-id]')].map(row=>row.dataset.launchId);
-  assert.deepEqual(active,['72','73']);
-  queue.querySelector('[data-launch-id="72"] button').click();
+  const launchIds=()=>[...root.querySelectorAll('.ccr-contract-disclosure .ccr-contract-unlinked [data-launch-id]')].map(row=>row.dataset.launchId);
+  assert.equal(root.querySelector('.ccr-launch-queue'),null);
+  assert.equal(reads,0);
+  assert.deepEqual(launchIds(),[]);
+  cell(root,'1','id').querySelector('button').click();await tick();
+  assert.deepEqual(launchIds(),['72','74']);
+  const blocked=root.querySelector('.ccr-contract-unlinked [data-launch-id="74"]');
+  assert.equal(blocked.querySelector('button').disabled,true);
+  assert.match(blocked.textContent,/Lançamento sem pedido/);
+  cell(root,'3','id').querySelector('button').click();await tick();
+  assert.deepEqual(launchIds(),['73']);
+  cell(root,'2','id').querySelector('button').click();await tick();
+  assert.deepEqual(launchIds(),['72']);
+  root.querySelector('.ccr-contract-unlinked [data-launch-id="72"] button').click();
   const dialog=root.querySelector('dialog[open]');
   const confirm=dialog.querySelector('[data-action=confirm-contractor-link]');
-  assert.equal(confirm.disabled,true);
-  const select=dialog.querySelector('select');
-  assert.match(select.querySelector('option[value="2"]').textContent,/Beto/);
-  select.value='2';select.dispatchEvent(new root.ownerDocument.defaultView.Event('change'));
+  assert.equal(confirm.disabled,false);
+  assert.match(dialog.textContent,/ao contrato 2/);
   confirm.click();confirm.click();
   assert.deepEqual(calls.map(args=>args.slice(0,2)),[['2','72']]);
   write.resolve();await tick();
   change(root,'id','1');await tick();
-  assert.equal(queue.hidden,true);
-  assert.equal(root.querySelector('.ccr-contract-disclosure [data-launch-id="73"]'),null);
+  assert.deepEqual(launchIds(),['74']);
 });
 
 test('mostra a divergência de filial ao vincular pela fila ou pelo número do pedido',async t=>{
