@@ -190,10 +190,10 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     return {list,order,contract,launches,association};
   }
 
-  async function validateLinkedOrder(contractId, orderId, signal) {
-    const {list,association} = await readMeasurement(contractId,orderId,signal);
+  async function readLinkedOrder(contractId, orderId, signal) {
+    const {list,order,association} = await readMeasurement(contractId,orderId,signal);
     if (association.id !== contractId) throw new Error('O pedido não pertence a este contrato.');
-    return list;
+    return {list,description:clean(order.fields[DESCRIPTION])};
   }
 
   async function updateMeasurement(contractId, orderId, {description,previousDescription,launchId,legacyLinks,signal}) {
@@ -255,5 +255,5 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
   }
 
   const linkOrder = (contractId,orderId,{signal,launchId,legacyLinks} = {}) => updateMeasurement(contractId,orderId,{signal,launchId,legacyLinks});
-  return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,unlinkOrderLaunch,validateLinkedOrder};
+  return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,unlinkOrderLaunch,readLinkedOrder};
 }

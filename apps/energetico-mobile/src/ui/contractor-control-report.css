@@ -84,6 +84,14 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-order,.ccr-launch-queue { margin:8px 0; border:1px solid var(--ccr-border); border-radius:5px; background:#fff; }
 .ccr-order-summary { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; cursor:pointer; padding:8px; color:var(--ccr-ink); background:var(--ccr-blue-wash); list-style:none; }
 .ccr-order-summary::-webkit-details-marker { display:none; }
+.ccr-order-identity { display:inline-flex; align-items:center; flex-wrap:wrap; gap:6px; max-width:100%; }
+.ccr-order-identity strong { overflow-wrap:anywhere; }
+.ccr-order-summary .ccr-order-pdf { display:grid; place-items:center; flex:none; width:36px; height:36px; padding:3px; }
+.ccr-order-pdf svg { width:24px; height:24px; }
+.ccr-order-summary .ccr-order-pdf--original { color:#a12429; border-color:currentColor; }
+.ccr-order-summary .ccr-order-pdf--measurement { color:var(--ccr-blue); border-color:currentColor; }
+.ccr-order-preview-status { flex-basis:100%; overflow-wrap:anywhere; }
+.ccr-order-preview-status:empty { display:none; }
 .ccr-order-body { padding:8px; }
 .ccr-order-status { margin:6px 0; }
 .ccr-measurement-description { white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -92,8 +100,6 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-measurement-form :is(textarea,input) { box-sizing:border-box; width:100%; padding:7px; border:1px solid var(--ccr-border); border-radius:4px; font:inherit; }
 .ccr-measurement-link input { max-width:16em; }
 .ccr-measurement-pdfs { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin:12px 0 4px; }
-.ccr-pdf-preview { display:grid; place-items:center; min-width:40px; }
-.ccr-pdf-preview svg { width:22px; height:22px; }
 .ccr-measurement-pdfs label { display:grid; gap:4px; min-width:0; max-width:100%; font-weight:600; }
 .ccr-measurement-pdfs input { min-width:0; width:100%; font:inherit; }
 .ccr-measurement-pdfs .ccr-payment-status { flex-basis:100%; }
@@ -141,6 +147,7 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
   .ccr-table-scroll { overflow:visible; }
   .ccr-main-table { min-width:0; }
   .ccr-filters,.ccr-close,.ccr-pager,.ccr-select-row,.ccr-contract-fields,
-  .ccr-launch-queue,.ccr-link-confirmation,.ccr-unlink,.ccr-unlinked-table [data-report-screen-only] { display:none; }
+  .ccr-launch-queue,.ccr-link-confirmation,.ccr-unlink,.ccr-order-summary .ccr-order-pdf,
+  .ccr-order-preview-status,.ccr-unlinked-table [data-report-screen-only] { display:none; }
   .ccr-table thead { display:table-header-group; }
 }

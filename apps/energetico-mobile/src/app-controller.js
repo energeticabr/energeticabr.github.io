@@ -10099,6 +10099,18 @@ export function createAppController({
       assertCurrent();
       return source;
     }
+    const previewContractorPdfs = method => typeof native.previewMediaCollection === 'function'
+      ? async (id, orderId, options) => {
+        const source = await attachmentSource(options.signal,'read');
+        const items = await source[method](id, orderId, {signal:options.signal});
+        assertSession();
+        options.signal.throwIfAborted();
+        if (!items.length) return false;
+        await native.previewMediaCollection(items, {
+          ...options, returnLabel: 'Voltar aos pedidos e medições', loadErrorMessage: 'Não foi possível abrir o PDF do SharePoint.',
+        });
+        return true;
+      } : undefined;
     const data = {
       loadOverview: options => query('loadOverview', null, options),
       loadDetails: (id, options) => query('loadDetails', id, options),
@@ -10112,18 +10124,8 @@ export function createAppController({
           invalidateGalleryReportSources();
         }
       },
-      previewOrderMeasurementPdfs: typeof native.previewMediaCollection === 'function'
-        ? async (id, orderId, options) => {
-          const source = await attachmentSource(options.signal,'read');
-          const items = await source.loadOrderMeasurementPdfs(id, orderId, {signal:options.signal});
-          assertSession();
-          options.signal.throwIfAborted();
-          if (!items.length) return false;
-          await native.previewMediaCollection(items, {
-            ...options, returnLabel: 'Voltar à medição', loadErrorMessage: 'Não foi possível abrir o PDF do SharePoint.',
-          });
-          return true;
-        } : undefined,
+      previewOrderOriginalPdfs: previewContractorPdfs('loadOrderOriginalPdfs'),
+      previewOrderMeasurementPdfs: previewContractorPdfs('loadOrderMeasurementPdfs'),
       linkLaunch: (id, launchId, options) => query('linkLaunch', id, options, [launchId]),
       discardPayment: (id, paymentId, options) => query('discardPayment', id, options, [paymentId]),
       createPaymentLines: (id, paymentId, lines, options) => query('createPaymentLines', id, options, [paymentId, lines]),

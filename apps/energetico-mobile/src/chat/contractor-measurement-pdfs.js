@@ -20,20 +20,38 @@ async function preparePdf(file) {
   return {name:`${STORAGE_PREFIX}${hex}_${name}`,file};
 }
 
-export function createContractorMeasurementPdfs({repository,validateLinkedOrder}) {
+export function createContractorMeasurementPdfs({repository,readLinkedOrder}) {
   const names = async (list,orderId,signal) => (await repository.listAttachments(SITE,list,orderId,{
     signal, requireCollection:true, namesOnly:true,
   })).map(file=>file.name);
 
-  async function loadOrderMeasurementPdfs(contractId,orderId,{signal} = {}) {
-    const list = await validateLinkedOrder(contractId,orderId,signal);
+  async function loadPdfs(contractId,orderId,measurement,signal) {
+    const {list,description} = await readLinkedOrder(contractId,orderId,signal);
     const stored = await names(list,orderId,signal);
     const items = [];
+    if (measurement && description) {
+      const title = `Detalhamento da medição — Pedido ${orderId}`;
+      items.push({
+        fileName:`${title}.pdf`,
+        async source({signal:downloadSignal} = {}) {
+          signal?.throwIfAborted();
+          downloadSignal?.throwIfAborted();
+          const {buildFilteredReportPdf} = await import('./filtered-report-pdf.js');
+          const pdf = await buildFilteredReportPdf({
+            title,filters:[{label:'Contrato',value:contractId}],
+            pages:[{blocks:[{type:'text',runs:[{text:description}]}]}],
+          });
+          signal?.throwIfAborted();
+          downloadSignal?.throwIfAborted();
+          return pdf;
+        },
+      });
+    }
     for (const name of stored) {
       const match = storagePattern.exec(name);
-      if (!match) continue;
+      if (!/\.pdf$/i.test(name) || Boolean(match)!==measurement) continue;
       items.push({
-        fileName:match[1],
+        fileName:match?.[1] ?? name,
         async source({signal:downloadSignal,onProgress} = {}) {
           signal?.throwIfAborted();
           const bytes = await repository.downloadAttachment(SITE,list,orderId,name,{
@@ -47,7 +65,7 @@ export function createContractorMeasurementPdfs({repository,validateLinkedOrder}
   }
 
   async function uploadOrderMeasurementPdfs(contractId,orderId,files,{signal} = {}) {
-    const list = await validateLinkedOrder(contractId,orderId,signal);
+    const {list} = await readLinkedOrder(contractId,orderId,signal);
     const selected = new Map();
     for (const file of files) {
       signal?.throwIfAborted();
@@ -73,5 +91,9 @@ export function createContractorMeasurementPdfs({repository,validateLinkedOrder}
     return selected.size;
   }
 
-  return {loadOrderMeasurementPdfs,uploadOrderMeasurementPdfs};
+  return {
+    loadOrderOriginalPdfs:(contractId,orderId,{signal} = {}) => loadPdfs(contractId,orderId,false,signal),
+    loadOrderMeasurementPdfs:(contractId,orderId,{signal} = {}) => loadPdfs(contractId,orderId,true,signal),
+    uploadOrderMeasurementPdfs,
+  };
 }
