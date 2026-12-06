@@ -6,6 +6,31 @@ import { createMealVoucherView } from '../src/ui/meal-voucher-view.js';
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
+test('etapa permanece pesquisável com bandeja e teclado ocupando o formulário', async t => {
+  const dom = new JSDOM('<body></body>', { url:'https://example.invalid' }), doc = dom.window.document;
+  const view = createMealVoucherView({ documentRef:doc, data:{
+    loadOptions:async () => ({ suppliers:[{id:'1',label:'Ana',branch:'OBRA A',profession:'PEDREIRO'}], accounts:[], stages:[{id:'7',label:'ALVENARIA',branch:'OBRA A'}] }),
+    loadOrders:async () => [],
+  } });
+  t.after(() => { view.destroy(); dom.window.close(); });
+  await view.open();
+  const amount = doc.querySelector('[data-meal-value="1"]');
+  amount.value = '10'; amount.dispatchEvent(new dom.window.Event('input', { bubbles:true }));
+  const quantity = doc.querySelector('[data-meal-quantity="1"]');
+  quantity.value = '5'; quantity.dispatchEvent(new dom.window.Event('input', { bubbles:true }));
+  doc.querySelector('[data-meal-next]').click(); await tick();
+  doc.querySelector('[data-meal-order-new]').click();
+  const select = doc.querySelector('[name="meal-stage"]');
+  select.nextElementSibling.querySelector('.sfs-trigger').click();
+  const popup = doc.querySelector('.sfs-popup:not([hidden])');
+  assert.ok(popup.closest('.sfs-popup-layer'), 'a lista deve escapar da região rolável comprimida');
+  const search = popup.querySelector('[data-filter-option-search]');
+  search.value = 'Alvenari'; search.dispatchEvent(new dom.window.Event('input', { bubbles:true }));
+  assert.match(popup.querySelector('.sfs-option').textContent, /ALVENARIA/);
+  popup.querySelector('.sfs-option').click();
+  assert.equal(select.value, '7');
+});
+
 test('campos gerais de alimentação alteram toda a lista filtrada, recalculam e preservam edições ao voltar', async t => {
   const dom = new JSDOM('<body></body>', { url:'https://example.invalid' }), doc = dom.window.document;
   const suppliers = ['Ana', 'Bruno', 'Empresa'].map((label, index) => ({ id:String(index + 1), label, branch:'OBRA A', profession:'PEDREIRO', cargo:'PEDREIRO I' }));
@@ -524,18 +549,22 @@ test('dados do vale alimentação permitem filtrar conta e etapa digitando sem m
     const stage = doc.querySelector('[name="meal-stage"]');
     assert.equal(account.hidden, true);
     assert.equal(stage.hidden, true);
-    const accountSearch = account.nextElementSibling.querySelector('[role="combobox"]');
-    accountSearch.focus(); type(accountSearch, 'banco');
+    account.nextElementSibling.querySelector('[role="combobox"]').focus();
+    const accountPopup = doc.querySelector('.sfs-popup:not([hidden])');
+    const accountSearch = accountPopup.querySelector('[data-filter-option-search]');
+    assert.equal(doc.activeElement, accountSearch); type(accountSearch, 'banco');
     assert.equal(account.value, '', 'digitar não confirma uma opção');
-    assert.deepEqual([...account.nextElementSibling.querySelectorAll('[role="option"]')].map(option => option.textContent), ['BANCO OBRA']);
-    account.nextElementSibling.querySelector('[role="option"]').click();
+    assert.deepEqual([...accountPopup.querySelectorAll('[role="option"]')].map(option => option.textContent), ['BANCO OBRA']);
+    accountPopup.querySelector('[role="option"]').click();
     assert.equal(account.value, '9');
 
-    const stageSearch = stage.nextElementSibling.querySelector('[role="combobox"]');
-    stageSearch.focus(); type(stageSearch, 'fundacao');
+    stage.nextElementSibling.querySelector('[role="combobox"]').focus();
+    const stagePopup = doc.querySelector('.sfs-popup:not([hidden])');
+    const stageSearch = stagePopup.querySelector('[data-filter-option-search]');
+    assert.equal(doc.activeElement, stageSearch); type(stageSearch, 'fundacao');
     assert.equal(stage.value, '');
-    assert.deepEqual([...stage.nextElementSibling.querySelectorAll('[role="option"]')].map(option => option.textContent), ['FUNDAÇÃO']);
-    stage.nextElementSibling.querySelector('[role="option"]').click();
+    assert.deepEqual([...stagePopup.querySelectorAll('[role="option"]')].map(option => option.textContent), ['FUNDAÇÃO']);
+    stagePopup.querySelector('[role="option"]').click();
     assert.equal(stage.value, '7');
 
     for (const [name, value] of [['meal-date', '2026-10-15'], ['meal-due-date', '2026-10-30'], ['meal-reference-month', '2026-10']]) {

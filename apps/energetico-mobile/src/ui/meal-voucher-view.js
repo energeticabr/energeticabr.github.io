@@ -365,7 +365,7 @@ export function createMealVoucherView({ data, root, documentRef = globalThis.doc
     content.append(field('Mês de referência da IDFOLHA (um mês para todos)', month));
     content.append(field('Conta / forma de pagamento', formSelect('meal-account', available.accounts, draft.account?.id, choice => { draft.account = choice; })));
     content.append(field('Etapa da obra', formSelect('meal-stage', available.stages.filter(item => mealVoucherKey(item.branch) === mealVoucherKey(branch())), draft.stage?.id, choice => { draft.stage = choice; })));
-    detailPickers = bindSearchableFilterSelects(content);
+    detailPickers = bindSearchableFilterSelects(content, { report: true, popupHost: page, focusSearchOnOpen: true });
     footer.append(button('Seguir', 'data-meal-next', async () => {
       let verified;
       try { verified = validateMealVoucherDraft(draft); } catch (cause) { showError(cause); return; }

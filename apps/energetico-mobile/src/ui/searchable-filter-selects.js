@@ -299,7 +299,7 @@ function createPicker(select, closeOthers, options = {}) {
       observedViewport?.addEventListener('resize', positionPopup);
       observedViewport?.addEventListener('scroll', positionPopup);
     }
-    render(); (reportPicker ? trigger : search).focus({ preventScroll: true });
+    render(); (reportPicker && !options.focusSearchOnOpen ? trigger : search).focus({ preventScroll: true });
     positionPopup();
   }
   function choose(option) {
