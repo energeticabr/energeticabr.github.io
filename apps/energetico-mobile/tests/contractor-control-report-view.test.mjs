@@ -677,21 +677,23 @@ test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato'
 });
 
 test('em Todos, lançamentos aparecem apenas dentro do contrato compatível que foi aberto',async t=>{
-  const write=deferred(),calls=[];let reads=0,linked=false;
+  const write=deferred(),refreshQueue=deferred(),calls=[];let reads=0;
   const {view,root}=setup(t,{
     loadOverview:async()=>({...snapshot(),measurementsByContract:{}}),
     loadDetails:async()=>({orders:[],launches:[],pendingCount:0,unresolvedLaunchIds:[]}),
     loadPendingPayments:async()=>{
       reads++;
+      if (reads>1) await refreshQueue.promise;
       return {pending:[
         {...unlinked,supplier:'Loja',branch:'BH',orderId:'625',contractIds:['1','2']},
+        {...unlinked,id:'77',supplier:'Outro',branch:'BH',orderId:'625',contractIds:['1','2']},
         {...unlinked,id:'73',orderId:'627',supplier:'Cris',branch:'SP',contractIds:['3']},
         {...unlinked,id:'74',branch:'BH',supplier:'Ana',contractIds:[],linkBlocked:'Lançamento sem pedido'},
         {...unlinked,id:'75',branch:'SP',supplier:'Ana',contractIds:[],linkBlocked:'Lançamento sem pedido'},
         {...unlinked,id:'76',branch:'BH',supplier:'Outra loja',contractIds:[],linkBlocked:'Lançamento sem pedido'},
-      ].filter(row=>!linked || row.id!=='72'),linkedByContract:{}};
+      ],linkedByContract:{}};
     },
-    linkLaunch:async(...args)=>{calls.push(args);await write.promise;linked=true;},
+    linkLaunch:async(...args)=>{calls.push(args);await write.promise;},
   });
   await view.open();
   const launchIds=()=>[...root.querySelectorAll('.ccr-contract-disclosure .ccr-contract-unlinked [data-launch-id]')].map(row=>row.dataset.launchId);
@@ -699,14 +701,14 @@ test('em Todos, lançamentos aparecem apenas dentro do contrato compatível que 
   assert.equal(reads,0);
   assert.deepEqual(launchIds(),[]);
   cell(root,'1','id').querySelector('button').click();await tick();
-  assert.deepEqual(launchIds(),['72','74']);
+  assert.deepEqual(launchIds(),['72','77','74']);
   const blocked=root.querySelector('.ccr-contract-unlinked [data-launch-id="74"]');
   assert.equal(blocked.querySelector('button').disabled,true);
   assert.match(blocked.textContent,/Lançamento sem pedido/);
   cell(root,'3','id').querySelector('button').click();await tick();
   assert.deepEqual(launchIds(),['73']);
   cell(root,'2','id').querySelector('button').click();await tick();
-  assert.deepEqual(launchIds(),['72']);
+  assert.deepEqual(launchIds(),['72','77']);
   root.querySelector('.ccr-contract-unlinked [data-launch-id="72"] button').click();
   const dialog=root.querySelector('dialog[open]');
   const confirm=dialog.querySelector('[data-action=confirm-contractor-link]');
@@ -715,8 +717,64 @@ test('em Todos, lançamentos aparecem apenas dentro do contrato compatível que 
   confirm.click();confirm.click();
   assert.deepEqual(calls.map(args=>args.slice(0,2)),[['2','72']]);
   write.resolve();await tick();
+  assert.deepEqual(launchIds(),[]);
+  refreshQueue.resolve();await tick();
   change(root,'id','1');await tick();
   assert.deepEqual(launchIds(),['74']);
+});
+
+test('reexibe o lançamento quando a consulta confirma que ele foi movido para outro pedido',async t=>{
+  const measurement={orders:[],totalMeasurements:0,pendingCount:0,unresolvedLaunchIds:[]};
+  let linked=false;
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:measurement}}),
+    loadDetails:async()=>measurement,
+    loadPendingPayments:async()=>({pending:[{...unlinked,branch:'BH',orderId:linked?'627':'625',contractIds:['1']}],linkedByContract:{}}),
+    linkLaunch:async()=>{linked=true;return {orderId:'625'};},
+  });
+  await view.open();
+  cell(root,'1','id').querySelector('button').click();await tick();
+  root.querySelector('.ccr-contract-unlinked [data-launch-id="72"] button').click();
+  root.querySelector('[data-action=confirm-contractor-link]').click();await tick();
+  assert.ok(root.querySelector('.ccr-contract-unlinked [aria-label="Vincular pedido 627"]'));
+});
+
+test('omite pedidos já presentes em medições mesmo quando a fila devolve uma leitura anterior',async t=>{
+  const measurement={orders:[],totalMeasurements:0,pendingCount:0,unresolvedLaunchIds:[]};
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),measurementsByContract:{1:measurement,
+      2:{...measurement,orders:[{id:'625',launches:[]}]}}}),
+    loadDetails:async()=>measurement,
+    loadPendingPayments:async()=>({pending:[
+      {...unlinked,branch:'BH',orderId:'625',contractIds:['1','2']},
+      {...unlinked,id:'73',branch:'BH',orderId:'627',contractIds:['1','2']},
+      {...unlinked,id:'74',branch:'BH',orderId:'625',contractIds:['1'],inProgress:true},
+    ],linkedByContract:{}}),
+    linkLaunch:async()=>{},
+    createPaymentLines:async()=>{},
+  });
+  await view.open();
+  cell(root,'1','id').querySelector('button').click();await tick();
+  assert.equal(root.querySelector('.ccr-contract-unlinked [data-launch-id="72"]'),null);
+  assert.ok(root.querySelector('.ccr-contract-unlinked [data-launch-id="73"]'));
+  assert.match(root.querySelector('.ccr-contract-unlinked [data-launch-id="74"]').textContent,/Retomar/);
+});
+
+test('retira da fila o pedido vinculado em outra sessão e explica qual contrato recebeu o vínculo',async t=>{
+  const measurement={orders:[],totalMeasurements:0,pendingCount:0,unresolvedLaunchIds:[]};
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:measurement}}),
+    loadDetails:async()=>measurement,
+    loadPendingPayments:async()=>({pending:[{...unlinked,branch:'BH',orderId:'625',contractIds:['1']}],linkedByContract:{}}),
+    linkLaunch:async()=>{throw Object.assign(new Error('O pedido 625 já está vinculado ao contrato 2.'),{linkedOrderId:'625'});},
+  });
+  await view.open();
+  cell(root,'1','id').querySelector('button').click();await tick();
+  root.querySelector('.ccr-contract-unlinked [data-launch-id="72"] button').click();
+  root.querySelector('[data-action=confirm-contractor-link]').click();await tick();
+  assert.equal(root.querySelector('.ccr-contract-unlinked [data-launch-id="72"]'),null);
+  assert.match(root.textContent,/O pedido 625 já está vinculado ao contrato 2/);
+  assert.equal(root.querySelector('dialog[open]'),null);
 });
 
 test('mostra a divergência de filial ao vincular pela fila ou pelo número do pedido',async t=>{

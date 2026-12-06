@@ -124,6 +124,56 @@ test("cria linhas pagas que conservam o total e retoma sem duplicar quando uma l
   assert.deepEqual(details.launches.map(row => row.id), ["9"]);
 });
 
+test("retoma a gravação legada parcial de um lançamento agrupado e impede vincular o pedido durante a recuperação", async () => {
+  const {repository,table}=fixture();
+  table.NOTASPENDENTES.push(sample('101',{FORNECEDOR:contract.supplier,FILIAL:contract.branch}));
+  table.LANCAMENTOS.find(row=>row.id==='10').fields.AGRUPAR='101';
+  const create=repository.createItem;
+  repository.createItem=async (site,list,fields)=>{
+    if (fields.VALORUNITARIO==='60,25') throw new Error('Falha transitória');
+    return create(site,list,fields);
+  };
+  const data=createContractorReportData({repository});
+  await assert.rejects(data.createPaymentLines('237','9',[
+    {activity:'Fôrmas',amount:'40,00'},{activity:'Escoramento',amount:'60,25'},
+  ]),/transitória/);
+  table.LANCAMENTOS.find(row=>row.id==='9').fields.AGRUPAR='101';
+  const {pending}=await data.loadPendingPayments({includeLaunches:true});
+  assert.equal(pending.find(row=>row.id==='9')?.inProgress,true);
+  assert.equal(pending.find(row=>row.id==='10')?.contractIds.length ?? 0,0);
+  await assert.rejects(data.linkOrder('237','101'),/processamento/);
+  repository.createItem=create;
+  await data.createPaymentLines('237','9');
+  assert.equal(table.LINHASMEDICAO.filter(row=>row.fields.IDPGTO==='9').length,2);
+});
+
+test("um lançamento agrupado sem reserva só pode iniciar a vinculação pelo pedido", async () => {
+  const {repository,table}=fixture();
+  const source=table.LANCAMENTOS.find(row=>row.id==='9');
+  source.fields.AGRUPAR='101';
+  table.NOTASPENDENTES.push(sample('101',{FORNECEDOR:contract.supplier,FILIAL:contract.branch}));
+  const data=createContractorReportData({repository});
+  const results=await Promise.allSettled([
+    data.createPaymentLines('237','9',[{activity:'Fôrmas',amount:'100,25'}]),
+    data.linkOrder('237','101'),
+  ]);
+  assert.equal(results[0].status,'rejected');
+  assert.match(results[0].reason.message,/vincule o pedido 101/i);
+  assert.equal(results[1].status,'fulfilled');
+  assert.equal(source.fields.VINCULOEMPREITEIROS,undefined);
+  assert.equal(table.LINHASMEDICAO.length,1);
+  assert.equal(table.NOTASPENDENTES[0].fields.CONTRATOGLOBALMEDICAO,'237');
+});
+
+test("impede criar linhas de pagamento para lançamento cujo pedido já foi vinculado", async () => {
+  const {repository,table}=fixture();
+  table.NOTASPENDENTES.push(sample('101',{FORNECEDOR:contract.supplier,FILIAL:contract.branch,CONTRATOGLOBALMEDICAO:'237'}));
+  table.LANCAMENTOS.find(row=>row.id==='9').fields.AGRUPAR='101';
+  const data=createContractorReportData({repository});
+  await assert.rejects(data.createPaymentLines('237','9',[{activity:'Fôrmas',amount:'100,25'}]),/já está vinculado/);
+  assert.equal(table.LINHASMEDICAO.length,1);
+});
+
 test("cria a medição com a coluna Título oculta", async () => {
   const { repository, table, columns } = fixture();
   columns.LINHASMEDICAO = columns.LINHASMEDICAO.filter(column => column.name !== "TITLE");
@@ -202,8 +252,8 @@ test("abre o pedido inteiro e evita sobrescrever vínculos existentes", async ()
   table.NOTASPENDENTES=[sample('101',{FORNECEDOR:'DIVERSOS',FILIAL:contract.branch}),
     sample('102',{CONTRATOGLOBALMEDICAO:'238'}),sample('103',{})];
   const data=createContractorReportData({repository});
-  await assert.rejects(data.linkLaunch('237','23'), /não pertence/);
-  await assert.rejects(data.linkLaunch('237','24'), /não pertence/);
+  await assert.rejects(data.linkLaunch('237','23'), /já está vinculado ao contrato 238/);
+  await assert.rejects(data.linkLaunch('237','24'), /já está vinculado ao contrato 238/);
   await assert.rejects(data.linkLaunch('237','9'), /sem pedido/);
   await assert.rejects(data.linkLaunch('237','22',{expectedOrderId:'999'}), /mudou/);
   const original=table.LANCAMENTOS.map(row=>({...row.fields}));
@@ -222,6 +272,8 @@ test('um vínculo legado de lançamento irmão impede apropriar o pedido a outro
   table.LANCAMENTOS.push(payment('22',{AGRUPAR:'101'}),payment('26',{AGRUPAR:'101'}));
   table.LINHASMEDICAO.push(sample('181',{NUMEROCONTRATO:'238',IDPGTO:'26'}));
   const data=createContractorReportData({repository});
+  const {pending}=await data.loadPendingPayments({includeLaunches:true});
+  assert.equal(pending.some(row=>row.id==='22' || row.id==='26'),false);
   await assert.rejects(data.linkLaunch('237','22',{expectedOrderId:'101'}),/vínculo legado.*outro contrato/);
   await assert.rejects(data.linkOrder('237','101'),/vínculo legado.*outro contrato/);
   assert.equal(table.NOTASPENDENTES[0].fields.CONTRATOGLOBALMEDICAO,undefined);

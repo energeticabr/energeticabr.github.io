@@ -82,6 +82,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   let launchQueue = null, launchRequest = null, launchQueueError = false;
   let linkTarget = null, orderPreview = null, measurementRefresh = null;
   const expandedOrders = new Set();
+  const linkedOrderIds = new Set(), linkedLaunchIds = new Set();
   const measurementFormVersions = new WeakMap();
   const orderModels = new WeakMap();
   const failedMeasurementReads = new Map();
@@ -140,11 +141,21 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         orderId=linked?.orderId ?? row.orderId;
       }
       if (!root.hidden && !destroyed) {
-        keepScroll(()=>closeLinkConfirmation());
+        keepScroll(()=>{
+          closeLinkConfirmation();
+          if (!order) recordConfirmedLink(orderId,row.inProgress ? row.id : undefined);
+        });
         await refreshMeasurements(contractId,{openOrderId:orderId,refreshQueue:!order});
       }
     } catch (error) {
-      if (linkTarget) {
+      if (linkTarget && !order && error?.linkedOrderId) {
+        keepScroll(()=>{
+          closeLinkConfirmation();
+          recordConfirmedLink(error.linkedOrderId);
+          showNotice(error.message);
+        });
+        void loadLaunchQueue({reload:true});
+      } else if (linkTarget) {
         const message=String(error?.message ?? '');
         confirmFeedback.textContent=/^(A filial|O fornecedor|O lançamento mudou|Este lançamento|Este pagamento|O pedido|Pedido ou contrato|A coluna)/.test(message)
           ? message : order?'Não foi possível confirmar a desvinculação. Atualize o relatório e confira o lançamento.'
@@ -333,7 +344,10 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       if (summaryRequest!==request || !missing.every(id=>Array.isArray(summaries?.[id]?.orders))) return false;
       summaryRequest=null;
       snapshot={...snapshot,measurementsByContract:{...snapshot.measurementsByContract,...summaries}};
-      keepScroll(()=>{for (const id of missing) updateMeasurementTotal(id,summaries[id]);});
+      keepScroll(()=>{
+        for (const id of missing) updateMeasurementTotal(id,summaries[id]);
+        renderContractLaunches();
+      });
       return true;
     }).catch(()=>false);
     return request.promise;
@@ -541,6 +555,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       const orderId = field.value;
       void applyOrderAction(form,feedback,async () => {
         await data.linkOrder(contractId,orderId);
+        keepScroll(()=>recordConfirmedLink(orderId));
         const updated=await refreshMeasurements(contractId,{openOrderId:orderId,refreshQueue:true,feedback});
         if (form.isConnected) {
           field.value='';
@@ -758,6 +773,10 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     try {
       await action();
     } catch (error) {
+      if (error?.linkedOrderId) {
+        keepScroll(()=>recordConfirmedLink(error.linkedOrderId));
+        void loadLaunchQueue({reload:true});
+      }
       const message = String(error?.message ?? '');
       feedback.textContent = /^(Informe|Pedido ou contrato|O pedido|O fornecedor|A coluna|A filial|O detalhamento foi)/.test(message)
         ? message : 'Não foi possível salvar. Atualize o relatório e tente novamente.';
@@ -849,6 +868,14 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     target.append(table.table);
   }
 
+  function recordConfirmedLink(orderId,launchId) {
+    if (root.hidden || destroyed) return;
+    if (orderId) linkedOrderIds.add(orderId);
+    if (launchId) linkedLaunchIds.add(launchId);
+    invalidatePrint();
+    renderContractLaunches();
+  }
+
   function renderContractLaunches() {
     renderLinkWarning();
     const target=detail.querySelector('.ccr-contract-unlinked');
@@ -856,8 +883,14 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const contract=snapshot.rows.find(row=>String(row.id)===selectedContract);
     if (!contract) return;
     const branch=comparable(contract.branch),supplier=comparable(contract.supplier);
-    const rows=(launchQueue?.pending ?? []).filter(row=>row.contractIds.includes(selectedContract) ||
-      (row.linkBlocked && branch && supplier && comparable(row.branch)===branch && comparable(row.supplier)===supplier));
+    const summarizedOrders=new Set();
+    for (const summary of Object.values(snapshot.measurementsByContract ?? {})) {
+      for (const order of summary?.orders ?? []) summarizedOrders.add(order.id);
+    }
+    const rows=(launchQueue?.pending ?? []).filter(row=>!linkedOrderIds.has(row.orderId) && !linkedLaunchIds.has(row.id) &&
+      (row.inProgress || !summarizedOrders.has(row.orderId)) &&
+      (row.contractIds.includes(selectedContract) ||
+      (row.linkBlocked && branch && supplier && comparable(row.branch)===branch && comparable(row.supplier)===supplier)));
     renderUnlinkedLaunches(target,rows,selectedContract);
   }
   function renderLinkWarning() {

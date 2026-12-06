@@ -79,6 +79,40 @@ test('desvinculações concorrentes preservam exclusões confirmadas e permitem 
   assert.equal(summary.totalMeasurements,50);
 });
 
+test('uma disputa pelo mesmo pedido deixa um único contrato e a repetição no vencedor não grava novamente', async () => {
+  const entry=order('625'), written=[];
+  const {service,calls}=makeSource({
+    orders:[entry],launches:[],
+    beforeWrite(item,fields,{eTag}) {
+      if (item.eTag!==eTag) throw Object.assign(new Error('ETag antigo'),{status:412});
+      item.eTag='"625,2"';
+      written.push(fields.CONTRATOGLOBALMEDICAO);
+    },
+  });
+  const results=await Promise.allSettled([service.linkOrder('237','625'),service.linkOrder('238','625')]);
+  assert.equal(results.filter(result=>result.status==='fulfilled').length,1);
+  assert.deepEqual(written,[entry.fields.CONTRATOGLOBALMEDICAO]);
+  const loser=results.find(result=>result.status==='rejected').reason;
+  assert.equal(loser.linkedOrderId,'625');
+  assert.match(loser.message,new RegExp(`já está vinculado ao contrato ${written[0]}`));
+  await service.linkOrder(written[0],'625');
+  assert.equal(calls.length,2);
+});
+
+test('confirma o mesmo vínculo após perda de resposta sem repetir a gravação', async () => {
+  const entry=order('625');
+  const {service,calls}=makeSource({
+    orders:[entry],launches:[],
+    beforeWrite(item,fields) {
+      Object.assign(item.fields,fields);
+      throw new Error('Resposta perdida');
+    },
+  });
+  await service.linkOrder('237','625');
+  assert.equal(entry.fields.CONTRATOGLOBALMEDICAO,'237');
+  assert.equal(calls.length,1);
+});
+
 test('lançamentos sem pedido, pedido ausente ou em conflito não viram medições nem somem sem indicação', async () => {
   const {service}=makeSource({
     orders:[order('627'), order('628',{CONTRATOGLOBALMEDICAO:'237'})],

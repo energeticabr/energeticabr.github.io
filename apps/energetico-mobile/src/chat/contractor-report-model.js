@@ -3,6 +3,10 @@ import Decimal from "decimal.js";
 const UNRESOLVED = Symbol("unresolved SharePoint column");
 export const DIRECT_CONTRACT_LINK = "VINCULADO_DIRETO";
 
+export function hasLegacyContractorPaymentReservation(value) {
+  return typeof value === "string" && value.trimStart().startsWith("{");
+}
+
 function key(value) {
   return String(value ?? "").replace(/_x([0-9a-f]{4})_/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)))
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
