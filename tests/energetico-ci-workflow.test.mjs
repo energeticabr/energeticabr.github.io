@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const read = name => readFileSync(new URL('../.github/workflows/' + name + '.yml', import.meta.url), 'utf8');
+const read = name => readFileSync(new URL('../.github/workflows/' + name + '.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const ci = read('energetico-ci');
 
 test('each automatic publication depends on the same validated checkout', () => {
@@ -27,5 +27,15 @@ test('native checks remain in the platform jobs and the web suite is executed on
   assert.match(read('energetico-ios'), /xcodebuild/);
   for (const workflow of ['pages', 'energetico-android', 'energetico-ios']) {
     assert.doesNotMatch(read(workflow), /\b(?:pnpm test|node --test --test-concurrency)/);
+  }
+});
+
+test('manual publication reuses the last successful validation when its revision is an ancestor', () => {
+  for (const workflow of ['pages', 'energetico-android', 'energetico-ios']) {
+    const source = read(workflow);
+    assert.match(source, /actions: read/);
+    assert.match(source, /fetch-depth: 0/);
+    assert.match(source, /GH_TOKEN: \$\{\{ github\.token \}\}/);
+    assert.match(source, /node scripts\/impact-tests\.mjs (?:--scope mobile )?--last-validated/);
   }
 });
