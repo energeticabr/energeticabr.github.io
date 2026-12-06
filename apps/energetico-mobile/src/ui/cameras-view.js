@@ -2177,11 +2177,13 @@ export function createCamerasView(documentRef) {
         slot.remove();
         const count = playerChannels.length;
         if (count === 1) {
-          const { video } = tileItems[0];
+          const { video, channel } = tileItems[0];
           video.classList.remove('cameras-player__video--focusable');
           video.removeAttribute('title');
-          video.removeAttribute('tabindex');
-          video.removeAttribute('aria-keyshortcuts');
+          if (!channel.supportsQuality) {
+            video.removeAttribute('tabindex');
+            video.removeAttribute('aria-keyshortcuts');
+          }
         }
         pendingCameraTap = null;
         if (count === 1 || focusedCameraId === String(item.channelId)) setCameraFocus(null);
@@ -2233,7 +2235,10 @@ export function createCamerasView(documentRef) {
           codecs: canPlayHevc(video) ? ['h264', 'hevc'] : ['h264'],
           quality: chosen.length === 1 && !tileItems.length ? quality : undefined,
           playbackUrl: chosen.length === 1 && !tileItems.length ? playbackUrl : null };
+        tile.append(video, savedFrame, dismiss, liveBadge, notice, retry, footer);
         if (channel.supportsQuality === true) {
+          video.tabIndex = 0;
+          video.setAttribute('aria-keyshortcuts', 'Enter Space');
           const button = make('button', 'cameras-player__quality');
           button.type = 'button';
           button.dataset.cameraQuality = '';
@@ -2245,16 +2250,17 @@ export function createCamerasView(documentRef) {
           }
           item.updateQuality = () => {
             const current = currentQuality();
-            button.hidden = item.mode !== 'live';
-            button.textContent = current?.toUpperCase() ?? 'SD/FHD';
-            button.setAttribute('aria-label',
-              `Qualidade de ${displayName}: ${button.textContent}. Alternar para ${current === 'fhd' ? 'SD' : 'FHD'}`);
-            button.title = 'Alternar entre SD e FHD (até 1080p)';
+            button.hidden = item.mode !== 'live' || !current;
+            if (!current) return;
+            button.textContent = current === 'fhd' ? 'SD' : 'HD';
+            button.setAttribute('aria-label', `Mudar ${displayName} para ${button.textContent}`);
           };
-          button.addEventListener('click', async () => {
-            if (item.mode !== 'live' || button.disabled) return;
+          button.addEventListener('click', async event => {
+            if (button.hidden || button.disabled) return;
+            if (interceptedDoubleTap(event, button)) { toggleFocus(); return; }
             const fallback = item.liveUrl ? { quality: item.quality } : undefined;
             item.quality = currentQuality() === 'fhd' ? 'sd' : 'fhd';
+            pendingCameraTap = null;
             item.networkRetries = 0;
             button.disabled = true;
             try {
@@ -2265,7 +2271,7 @@ export function createCamerasView(documentRef) {
           });
           video.addEventListener('loadedmetadata', item.updateQuality);
           video.addEventListener('resize', item.updateQuality);
-          footer.append(button);
+          dismiss.after(button);
           item.updateQuality();
         }
         video.addEventListener('playing', () => markPlaying(item));
@@ -2307,22 +2313,23 @@ export function createCamerasView(documentRef) {
         const isDoubleTap = (event, now) => pendingCameraTap?.channelId === channel.id
           && now - pendingCameraTap.time <= 400
           && Math.hypot(event.clientX - pendingCameraTap.x, event.clientY - pendingCameraTap.y) <= 32;
+        function interceptedDoubleTap(event, control) {
+          if (focusedCameraId || !event.detail || !isDoubleTap(event, Date.now())) return false;
+          // The first tap may have revealed this control directly under the second tap.
+          const { x, y } = pendingCameraTap;
+          const { left, right, top, bottom } = control.getBoundingClientRect();
+          return x >= left && x < right && y >= top && y < bottom;
+        }
         dismiss.addEventListener('click', event => {
-          if (!focusedCameraId && event.detail > 0 && isDoubleTap(event, Date.now())) {
-            // The first tap may have revealed this button directly under the second tap.
-            const { x, y } = pendingCameraTap;
-            const { left, right, top, bottom } = dismiss.getBoundingClientRect();
-            if (x >= left && x < right && y >= top && y < bottom) {
-              toggleFocus();
-              return;
-            }
-          }
+          if (interceptedDoubleTap(event, dismiss)) { toggleFocus(); return; }
           dismissCamera(item, slot);
         });
         video.addEventListener('click', event => {
-          if (!preview) return;
-          resume();
-          if (playerChannels.length < 2) return;
+          if (preview) resume();
+          if (playerChannels.length < 2) {
+            if (channel.supportsQuality) showCameraName(tile);
+            return;
+          }
           const now = Date.now();
           if (isDoubleTap(event, now)) {
             toggleFocus();
@@ -2332,11 +2339,13 @@ export function createCamerasView(documentRef) {
           }
         });
         video.addEventListener('keydown', event => {
-          if (preview && (event.key === 'Enter' || event.key === ' ')) {
-            event.preventDefault(); resume();
-            if (event.key === 'Enter' && !event.repeat) toggleFocus();
-            if (event.key === ' ' && !event.repeat && !focusedCameraId && playerChannels.length > 1) showCameraName(tile);
-          }
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          if (!preview && !channel.supportsQuality) return;
+          event.preventDefault();
+          if (preview) resume();
+          if (event.repeat) return;
+          if (playerChannels.length > 1 && event.key === 'Enter') toggleFocus();
+          else if (!focusedCameraId && (playerChannels.length > 1 || channel.supportsQuality)) showCameraName(tile);
         });
         const entry = { tile, slot, video, item, channel };
         const nextSlot = tileItems[index]?.slot ?? (addSlot.parentElement === grid ? addSlot : null);
@@ -2344,7 +2353,6 @@ export function createCamerasView(documentRef) {
         playback.splice(index, 0, item);
         tileItems.splice(index, 0, entry);
         playerChannels.splice(index, 0, channel);
-        tile.append(video, savedFrame, dismiss, liveBadge, notice, retry, footer);
         if (preview) setTilePreview(entry);
         if (focusedCameraId) {
           tile.setAttribute('inert', '');
