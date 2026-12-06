@@ -22,6 +22,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
     const safeAreaInsets = ['pair', 'twelve-grid'].includes(mode) && width === 844 && height === 390
       ? { top: 0, left: 59, right: 59, bottom: 21 } : undefined;
     const { stdout, screenshot } = await runBrowserLayout(browser, { width,height,mobile:width < 700 || height < 500,
+      userAgent: mode === 'live-grid' ? 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36' : undefined,
       safeAreaInsets,
       captureScreenshot: width === 390 && mode === 'single' && Boolean(process.env.CAMERA_CONTROLS_SCREENSHOT),
       url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/cameras-layout.html?${mode}` });
@@ -121,6 +122,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.deepEqual(layout.cycles, Array.from({ length: 3 }, () => ({
         zoomedVideoIsOnTop: true, renderableVideos: 5, restored: Array(5).fill(true),
       })));
+      assert.deepEqual(layout.frameRecovery, { advancing: true, loading: false, live: true });
     } else if (mode === 'full-grid' || mode === 'twelve-grid') {
       const columns = height > width ? 3 : 4;
       const count = mode === 'full-grid' ? 16 : 12;
