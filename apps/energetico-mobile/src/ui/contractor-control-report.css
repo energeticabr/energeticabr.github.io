@@ -56,6 +56,7 @@
   background:#fff; color:var(--ccr-green); font:bold 20px/1 Arial,sans-serif; touch-action:manipulation;
 }
 button.ccr-plus { cursor:pointer; }
+.ccr-launches .ccr-unlink { color:#a12429; max-width:100%; }
 button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-plus[aria-expanded=true],.ccr-overlay details[open] > summary .ccr-plus { color:var(--ccr-blue); }
 .ccr-disclosure-icon::before { content:'+'; }
@@ -140,6 +141,6 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
   .ccr-table-scroll { overflow:visible; }
   .ccr-main-table { min-width:0; }
   .ccr-filters,.ccr-close,.ccr-pager,.ccr-select-row,.ccr-contract-fields,
-  .ccr-launch-queue,.ccr-link-confirmation,.ccr-unlinked-table [data-report-screen-only] { display:none; }
+  .ccr-launch-queue,.ccr-link-confirmation,.ccr-unlink,.ccr-unlinked-table [data-report-screen-only] { display:none; }
   .ccr-table thead { display:table-header-group; }
 }

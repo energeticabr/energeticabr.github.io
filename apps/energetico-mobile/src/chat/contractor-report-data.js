@@ -264,6 +264,6 @@ export function createContractorReportData({
   return Object.freeze({
     loadOverview, loadDetails, loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines, linkLaunch,
     hasPendingMeasurements, loadMeasurementSummaries, saveOrderMeasurement: orderMeasurements.saveOrderMeasurement, linkOrder: orderMeasurements.linkOrder,
-    ...measurementPdfs,
+    unlinkOrderLaunch: orderMeasurements.unlinkOrderLaunch, ...measurementPdfs,
   });
 }

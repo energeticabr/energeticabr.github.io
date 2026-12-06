@@ -87,8 +87,9 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   let returnFocus=null,oldOverflow='',app=null,oldInert=false;
   let paymentAction = false, selectedContract = '', summaryRequest = null;
   let launchQueue = null, launchRequest = null, launchQueueError = false;
-  let linkTarget = null, orderPreview = null;
+  let linkTarget = null, orderPreview = null, unlinkDraft = null;
   const expandedOrders = new Set();
+  const measurementFormVersions = new WeakMap();
   const hasOrderMeasurements = () => Boolean(snapshot && Object.hasOwn(snapshot,'measurementsByContract'));
   const landscape = bindReportLandscape(root);
   addReportCloseControl({root, toolbar:filters, onClose:close, button:dismiss});
@@ -133,32 +134,42 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   });
   confirmContract.addEventListener('change',()=>{confirmLink.disabled=!confirmContract.value;});
   confirmLink.addEventListener('click',async()=>{
-    const contractId=confirmContract.value;
-    if (paymentAction || !linkTarget?.contractIds.includes(contractId)) return;
-    const {row}=linkTarget;
+    const target=linkTarget;
+    const contractId=target?.contractId ?? confirmContract.value;
+    if (paymentAction || !target || (!target.order && !target.contractIds.includes(contractId))) return;
+    const {row,order}=target;
     paymentAction=true;
     confirmLink.disabled=cancelLink.disabled=confirmContract.disabled=true;
-    confirmFeedback.textContent='Vinculando…';
+    confirmFeedback.textContent=order?'Desvinculando…':'Vinculando…';
     rememberExpandedOrders();
     try {
       let orderId;
-      if (row.inProgress) await data.createPaymentLines(contractId,row.id);
+      if (order) await data.unlinkOrderLaunch(contractId,order.id,row.id);
+      else if (row.inProgress) await data.createPaymentLines(contractId,row.id);
       else {
         const {supplier,branch,total,product,date,paidDate}=row;
         const linked=await data.linkLaunch(contractId,row.id,{expectedOrderId:row.orderId,expected:{supplier,branch,total,product,date,paidDate}});
         orderId=linked?.orderId ?? row.orderId;
       }
       if (!root.hidden && !destroyed) {
+        if (order) {
+          const field=target.trigger.closest('.ccr-order')?.querySelector('textarea');
+          if (field && !field.form.hidden && field.value!==order.description) {
+            unlinkDraft={contractId,orderId:order.id,value:field.value,previousDescription:measurementFormVersions.get(field.form)};
+          }
+        }
         closeLinkConfirmation(false);
         await loadOverview(orderId ? {contractId,orderId} : undefined);
-        const target=selectedContract ? main.body.querySelector('[aria-expanded="true"]') : queueToggle;
-        if (doc.activeElement===panel || doc.activeElement===doc.body) target?.focus({preventScroll:true});
+        const orderSummary=order && [...detail.querySelectorAll('.ccr-order')].find(entry=>entry.dataset.orderId===order.id)?.querySelector('summary');
+        const focusTarget=orderSummary || (selectedContract ? main.body.querySelector('[aria-expanded="true"]') : queueToggle);
+        if (doc.activeElement===panel || doc.activeElement===doc.body) focusTarget?.focus({preventScroll:true});
       }
     } catch (error) {
       if (linkTarget) {
         const message=String(error?.message ?? '');
-        confirmFeedback.textContent=/^(O fornecedor|O lançamento mudou|Este lançamento|Este pagamento|O pedido|Pedido ou contrato)/.test(message)
-          ? message : 'Não foi possível confirmar a vinculação. Atualize o relatório e confira o lançamento.';
+        confirmFeedback.textContent=/^(O fornecedor|O lançamento mudou|Este lançamento|Este pagamento|O pedido|Pedido ou contrato|A coluna)/.test(message)
+          ? message : order?'Não foi possível confirmar a desvinculação. Atualize o relatório e confira o lançamento.'
+            :'Não foi possível confirmar a vinculação. Atualize o relatório e confira o lançamento.';
       }
     } finally {
       paymentAction=false;
@@ -328,11 +339,14 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     }
     pickers=bindSearchableFilterSelects(filters,{report:true,placement:'below'});
   }
-  function renderDetailTable(className,title,columns,rows,values,empty) {
+  function renderDetailTable(className,title,columns,rows,values,empty,decorateRow) {
     const section=make('section','ccr-detail-section');section.append(make('h2','ccr-detail-title',title));
     const table=tableShell(className,title,columns);
     for (const row of [...rows].sort((a,b)=>Number(b.id)-Number(a.id))) {
-      const tr=make('tr');for (const [index,[value,tone]] of values(row).entries()) appendCell(tr,columns[index][0],value,tone);table.body.append(tr);
+      const tr=make('tr');
+      for (const [index,[value,tone]] of values(row).entries()) appendCell(tr,columns[index][0],value,tone);
+      decorateRow?.(tr,row);
+      table.body.append(tr);
     }
     if (!rows.length) {const tr=make('tr'),td=make('td','ccr-empty',empty);td.colSpan=columns.length;tr.append(td);table.body.append(tr);}
     section.append(table.table);return section;
@@ -433,16 +447,27 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     panel.dataset.orderId = order.id;
     panel.open = expandedOrders.has(order.id);
     const header = make('summary','ccr-order-summary');
+    const empty = !order.launches.length && order.excludedLaunchIds?.length;
     header.append(make('span','ccr-plus ccr-disclosure-icon'),make('strong','',`Pedido ${order.id}`),
       make('span','',formatReportDate(order.date)),
       make('span','',formatReportMoney(order.total)),
-      make('span',order.description ? '' : 'ccr-measurement-pending',order.description ? 'Medição detalhada' : 'Detalhamento pendente'));
+      make('span',order.description || empty ? '' : 'ccr-measurement-pending',
+        empty ? 'Sem lançamentos na medição' : order.description ? 'Medição detalhada' : 'Detalhamento pendente'));
     panel.append(header);
     const body = make('div','ccr-order-body');
     body.append(make('p','ccr-order-status',`Status do pedido: ${order.status}`));
     if (order.description) body.append(make('p','ccr-measurement-description',order.description));
     if (typeof data.saveOrderMeasurement === 'function') body.append(renderMeasurementForm(order,contractId));
-    body.append(renderLinkedLaunches(order.launches,`LANÇAMENTOS DO PEDIDO ${order.id}`,false,'Nenhum lançamento vinculado a este pedido.'));
+    body.append(renderLinkedLaunches(order.launches,`LANÇAMENTOS DO PEDIDO ${order.id}`,false,'Nenhum lançamento vinculado a esta medição.',
+      typeof data.unlinkOrderLaunch === 'function' ? (tr,row)=>{
+        const cell=tr.cells[0], control=button('ccr-plus ccr-unlink',`Desvincular lançamento ${row.id} da medição`,'−');
+        control.title=control.getAttribute('aria-label');
+        control.setAttribute('data-report-screen-only','');
+        control.addEventListener('click',()=>askToUnlink(control,row,order,contractId));
+        const cellContent=make('span','ccr-id');
+        cellContent.append(control,make('span','',cell.textContent));
+        cell.replaceChildren(cellContent);
+      } : undefined));
     if (data.uploadOrderMeasurementPdfs || data.previewOrderMeasurementPdfs) body.append(renderMeasurementPdfs(order.id,contractId));
     panel.append(body);
     return panel;
@@ -508,20 +533,24 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     return form;
   }
 
-  function renderLinkedLaunches(rows,title,showContract,empty='Nenhum lançamento vinculado ao contrato.') {
+  function renderLinkedLaunches(rows,title,showContract,empty='Nenhum lançamento vinculado ao contrato.',decorateRow) {
     return renderDetailTable('ccr-launches',title,
       [['id','ID LANÇAMENTO'],['date','DATA'],['supplier','FORNECEDOR'],
         ...(showContract?[['contract','CONTRATO']]:[]),['total','VALOR TOTAL'],['paymentStatus','STATUS PAGAMENTO']],
       rows,row=>[[row.id],[formatReportDate(row.date)],[row.supplier],...(showContract?[[row.contract]]:[]),
-        [formatReportMoney(row.total)],[row.paymentStatus,row.paymentTone ?? statusTone(row.paymentStatus,true)]],empty);
+        [formatReportMoney(row.total)],[row.paymentStatus,row.paymentTone ?? statusTone(row.paymentStatus,true)]],empty,decorateRow);
   }
 
   function renderMeasurementForm(order, contractId) {
+    const draft=unlinkDraft?.contractId===contractId && unlinkDraft.orderId===order.id ? unlinkDraft : null;
+    if (draft) unlinkDraft=null;
     const form = make('form','ccr-measurement-form');
     form.setAttribute('data-report-screen-only','');
-    form.hidden = Boolean(order.description);
+    const previousDescription=draft?.previousDescription ?? order.description;
+    measurementFormVersions.set(form,previousDescription);
+    form.hidden = Boolean(order.description && !draft);
     const label = make('label','','Detalhamento da medição (obrigatório)');
-    const field = Object.assign(make('textarea'),{name:'description',required:true,rows:3,maxLength:10000,value:order.description});
+    const field = Object.assign(make('textarea'),{name:'description',required:true,rows:3,maxLength:10000,value:draft?.value ?? order.description});
     label.append(field);
     const submit = button('ccr-action ccr-action--primary','Salvar detalhamento');
     submit.type = 'submit';
@@ -532,12 +561,13 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       event.preventDefault();
       const description = field.value.trim();
       if (!description) {feedback.textContent = 'Informe o detalhamento da medição.';field.focus();return;}
-      void applyOrderAction(form,feedback,()=>data.saveOrderMeasurement(contractId,order.id,description,{previousDescription:order.description}));
+      void applyOrderAction(form,feedback,()=>data.saveOrderMeasurement(contractId,order.id,description,{previousDescription}));
     });
     if (!order.description) return form;
     const editor = make('div');
     editor.setAttribute('data-report-screen-only','');
     const edit = button('ccr-action','Editar detalhamento');
+    edit.hidden=Boolean(draft);
     edit.addEventListener('click',()=>{edit.hidden=true;form.hidden=false;field.focus();});
     editor.append(edit,form);
     return editor;
@@ -576,6 +606,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function askToLink(trigger,row,contractIds) {
     if (paymentAction || linkTarget) return;
     linkTarget={trigger,row,contractIds};
+    setConfirmationAction('Confirmar vinculação','confirm-contractor-link');
     confirmFeedback.textContent='';
     confirmContract.replaceChildren();
     const multiple=contractIds.length>1;
@@ -591,9 +622,31 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     confirmMessage.textContent=row.inProgress
       ? `Retomar o processamento do lançamento ${row.id}${destination}?`
       : `Vincular o pedido ${row.orderId} e todos os seus lançamentos${destination}?`;
+    openConfirmation(multiple?confirmContract:cancelLink);
+  }
+
+  function setConfirmationAction(label, action) {
+    confirmation.setAttribute('aria-label',label);
+    confirmTitle.textContent=confirmLink.textContent=label;
+    confirmLink.setAttribute('aria-label',label);
+    confirmLink.dataset.action=action;
+  }
+
+  function openConfirmation(firstControl) {
     if (typeof confirmation.showModal==='function') confirmation.showModal();
     else confirmation.setAttribute('open','');
-    (multiple?confirmContract:cancelLink).focus();
+    firstControl.focus();
+  }
+
+  function askToUnlink(trigger,row,order,contractId) {
+    if (paymentAction || linkTarget) return;
+    linkTarget={trigger,row,order,contractId};
+    setConfirmationAction('Confirmar desvinculação','confirm-contractor-unlink');
+    confirmFeedback.textContent='';
+    confirmLabel.hidden=true;
+    confirmLink.disabled=false;
+    confirmMessage.textContent=`Desvincular o lançamento ${row.id} da medição do pedido ${order.id}?`;
+    openConfirmation(cancelLink);
   }
 
   function renderUnlinkedLaunches(target, rows, contractId) {
@@ -654,10 +707,10 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const warning=detail.querySelector('.ccr-order-link-warning');
     const measurement=snapshot?.measurementsByContract?.[selectedContract];
     if (warning && measurement) {
-      const included=new Set(measurement.orders.flatMap(order=>order.launches.map(row=>row.id)));
+      const accounted=new Set(measurement.orders.flatMap(order=>[...order.launches.map(row=>row.id),...(order.excludedLaunchIds ?? [])]));
       const legacy=launchQueue?.linkedByContract[selectedContract] ?? [];
       const unresolved=[...new Set([...(measurement.unresolvedLaunchIds ?? []),...legacy.map(row=>row.id)])]
-        .filter(id=>!included.has(id)).sort((a,b)=>Number(b)-Number(a));
+        .filter(id=>!accounted.has(id)).sort((a,b)=>Number(b)-Number(a));
       warning.hidden=!unresolved.length;
       warning.textContent=unresolved.length?`Confira os vínculos antigos sem pedido associado a este contrato: ${unresolved.join(', ')}.`:'';
     }
@@ -962,6 +1015,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function close() {
     if (root.hidden) return;
     closeLinkConfirmation(false);
+    unlinkDraft=null;
     queue.open=false;queue.hidden=true;queueBody.replaceChildren();
     selectedContract='';expandedOrders.clear();
     invalidatePrint();cancelOverview();clearDetails();pickers?.close();root.hidden=true;snapshot=null;page=1;reloadPositions=null;
