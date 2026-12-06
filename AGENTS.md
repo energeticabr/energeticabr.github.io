@@ -31,7 +31,7 @@ O comando inclui os testes da mudança e dos consumidores indiretos, inclusive
 fixtures e estilos. Use --list para conferir a seleção.
 
 ```sh
-node scripts/test-impact.mjs --base "$(git merge-base HEAD origin/main)"
+node scripts/impact-tests.mjs --base "$(git merge-base HEAD origin/main)"
 ```
 
 Use a suíte completa local somente quando o seletor indicar impacto amplo

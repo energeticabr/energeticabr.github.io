@@ -140,7 +140,7 @@ jobs:
         run: |
           pnpm --dir apps/energetico-mobile install --frozen-lockfile
           pnpm --dir apps/energetico-mobile secrets:verify
-          node scripts/test-impact.mjs --scope mobile --base "$EVENT_BASE"
+          node scripts/impact-tests.mjs --scope mobile --base "$EVENT_BASE"
 
   native-share-tests:
     name: Testes nativos do compartilhamento

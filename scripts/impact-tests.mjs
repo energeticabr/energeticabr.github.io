@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 
 const mobileRoot = 'apps/energetico-mobile/';
 const coordinator = '.github/workflows/energetico-ci.yml';
-const selector = 'scripts/test-impact.mjs';
+const selector = 'scripts/impact-tests.mjs';
 const releaseVersion = 'scripts/release-version.mjs';
 const validationJob = 'Validar testes por impacto';
 const publicationSteps = {
@@ -20,7 +20,7 @@ const sourceText = /\.(?:[cm]?[jt]sx?|css|html|json|webmanifest|ya?ml|toml|md|py
 const fileToken = /(?:[\w.@-]+\/)*[\w@.-]+\.[\w-]+/g;
 const staticSpecifier = /(?:\bfrom\s*|\bimport\s*|\b(?:import|require)\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
 
-const templateSpecifier = /\bimport\s*\(\s*\x60(\.{1,2}\/[^\x60]*)\x60/g;
+const templateSpecifier = /\b(?:import|require|new\s+URL)\s*\(\s*\x60(\.{1,2}\/[^\x60]*)\x60/g;
 const sourceModule = /\.[cm]?[jt]sx?$/;
 
 function isTest(file) {
@@ -42,7 +42,7 @@ function isDocumentation(file) {
 }
 
 function isSharedConfiguration(file) {
-  return file === selector || file === coordinator || file === '.gitattributes'
+  return file === '.gitattributes'
     || /^(?:package\.json|pnpm-(?:lock|workspace)\.yaml|\.npmrc)$/.test(file)
     || /^apps\/energetico-mobile\/(?:package\.json|pnpm-(?:lock|workspace)\.yaml|\.npmrc|vite(?:\.pwa)?\.config\.[cm]?js|capacitor\.config\.json)$/.test(file);
 }
@@ -96,7 +96,7 @@ function reverseDependencies(files, removed, { bundleOnly = false } = {}) {
       const prefix = posix.normalize(posix.join(posix.dirname(file), parts[0]));
       const pattern = new RegExp("^" + [prefix, ...parts.slice(1)].map(RegExp.escape).join(".*") + "$");
       for (const [dependency, linked] of consumers) {
-        if (sourceModule.test(dependency) && pattern.test(dependency)) linked.add(file);
+        if (pattern.test(dependency)) linked.add(file);
       }
     }
 
@@ -148,6 +148,12 @@ export function planTests({ files, changed, removed = [], scope = 'all', depende
       // the bridge and the corresponding native project in the shared job.
       for (const name of [platform + '-native-structure', 'native-ports']) {
         const test = mobileRoot + 'tests/' + name + '.test.mjs';
+        if (available.has(test)) selected.add(test);
+      }
+      covered = true;
+    }
+    if (path === selector || path === coordinator || path === releaseVersion) {
+      for (const test of ['tests/test-impact.test.mjs', 'tests/energetico-ci-workflow.test.mjs']) {
         if (available.has(test)) selected.add(test);
       }
       covered = true;
@@ -229,11 +235,35 @@ function lastCiBases() {
   } catch {
     console.warn('Could not read all prior CI results. Unknown baselines will be validated again.');
   }
+  if (!bases.tests) {
+    // During migration, the previous Pages workflow already ran the complete
+    // Node suite at a verified main ancestor.
+    try {
+      const { workflow_runs: runs } = api('workflows/pages.yml/runs?branch=main&event=push&status=success&per_page=10');
+      for (const run of runs) {
+        if (!isAncestor(run.head_sha)) continue;
+        const { jobs } = api('runs/' + run.id + '/jobs?filter=all&per_page=100');
+        if (jobs.some(job => job.steps?.some(step => step.name === 'Validate portal' && step.conclusion === 'success'))) {
+          bases.tests = run.head_sha;
+          recordCiEvidence(bases, run.head_sha, jobs);
+          break;
+        }
+      }
+    } catch {
+      console.warn('No successful legacy validation could be verified.');
+    }
+  }
   return bases;
 }
 
 function changedFiles(base) {
-  if (!base || !isAncestor(base)) return null;
+  if (!base) return null;
+  try {
+    base = git('rev-parse', '--verify', '--end-of-options', base + '^{commit}').trim();
+  } catch {
+    return null;
+  }
+  if (!isAncestor(base)) return null;
   const fields = git('diff', '--name-status', '-z', '--no-renames', base, '--').split('\0');
   const changed = [];
   const removed = [];

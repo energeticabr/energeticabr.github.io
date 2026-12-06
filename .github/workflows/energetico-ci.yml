@@ -51,12 +51,12 @@ jobs:
         run: |
           timeout 10s /usr/bin/google-chrome --version
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            node scripts/test-impact.mjs --last-validated
+            node scripts/impact-tests.mjs --last-validated
             if [ "$(node scripts/release-version.mjs check)" = "current=false" ]; then
               printf "pages=false\nandroid=false\nios=false\n" >> "$GITHUB_OUTPUT"
             fi
           else
-            node scripts/test-impact.mjs --base "$EVENT_BASE" --route-from "$EVENT_BASE"
+            node scripts/impact-tests.mjs --base "$EVENT_BASE" --route-from "$EVENT_BASE"
           fi
 
   pages:

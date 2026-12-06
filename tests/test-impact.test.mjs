@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { releaseNumbers } from '../scripts/release-version.mjs';
-import { planTests, recordCiEvidence, releaseTargets } from '../scripts/test-impact.mjs';
+import { planTests, recordCiEvidence, releaseTargets } from '../scripts/impact-tests.mjs';
 
 const app = 'apps/energetico-mobile/';
 const modulePath = name => app + 'src/' + name;
@@ -42,9 +42,17 @@ test('selects a changed test and falls back for unresolved or deleted code', () 
   assert.deepEqual(plan([modulePath('missing.js')], { removed: [modulePath('missing.js')] }), plan([modulePath('unmapped.js')]));
 });
 
-test('reruns shared tests for lockfiles, selectors and unknown baselines', () => {
+test('reruns shared tests for lockfiles and unknown baselines', () => {
   assert.deepEqual(plan([app + 'pnpm-lock.yaml']), Object.keys(files).filter(file => file.includes('.test.')).sort());
-  assert.deepEqual(plan(['scripts/test-impact.mjs']), plan(null));
+  const ciTests = new Map([
+    ['tests/test-impact.test.mjs', ''],
+    ['tests/energetico-ci-workflow.test.mjs', ''],
+    ['tests/portal.test.mjs', ''],
+    ['scripts/impact-tests.mjs', ''],
+  ]);
+  assert.deepEqual(planTests({ files: ciTests, changed: ['scripts/impact-tests.mjs'] }).tests,
+    ['tests/energetico-ci-workflow.test.mjs', 'tests/test-impact.test.mjs']);
+  assert.ok(!planTests({ files: ciTests, changed: null }).tests.includes('scripts/impact-tests.mjs'));
   assert.deepEqual(plan(['docs/release.md']), []);
   assert.deepEqual(plan(null, { scope: 'mobile' }), plan([modulePath('unmapped.js')]));
 });

@@ -9,7 +9,7 @@ test('the shared and standalone Android paths prepare Chrome before running brow
   for (const path of [workflow, coordinator]) {
     const prepare = path.indexOf('timeout 10s /usr/bin/google-chrome --version');
     assert.ok(prepare >= 0);
-    assert.ok(path.indexOf('node scripts/test-impact.mjs', prepare) > prepare);
+    assert.ok(path.indexOf('node scripts/impact-tests.mjs', prepare) > prepare);
   }
 });
 
