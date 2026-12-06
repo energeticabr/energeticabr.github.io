@@ -94,7 +94,7 @@ export function hasDdaMenuAlert(rows,now=new Date()){
 export function totalDdaAmount(rows){
  return rows.some(row=>row.amount==null)?null:rows.reduce((sum,row)=>sum.plus(row.amount),new Money(0)).toFixed(2);
 }
-export function forecastScheduledBalance(balanceCents,payments){
+export function forecastDdaBalance(balanceCents,payments){
  if(!Number.isSafeInteger(balanceCents)||payments.some(p=>!/^\d{4}-\d{2}-\d{2}$/.test(p.date||'')||p.amount==null))return undefined;
  let remaining=new Money(balanceCents);
  for(const payment of [...payments].sort((a,b)=>a.date.localeCompare(b.date))){
