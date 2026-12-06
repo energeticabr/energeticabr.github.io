@@ -883,11 +883,12 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const contract=snapshot.rows.find(row=>String(row.id)===selectedContract);
     if (!contract) return;
     const branch=comparable(contract.branch),supplier=comparable(contract.supplier);
-    const settledOrders=new Set(linkedOrderIds);
+    const summarizedOrders=new Set();
     for (const summary of Object.values(snapshot.measurementsByContract ?? {})) {
-      for (const order of summary?.orders ?? []) settledOrders.add(order.id);
+      for (const order of summary?.orders ?? []) summarizedOrders.add(order.id);
     }
-    const rows=(launchQueue?.pending ?? []).filter(row=>!settledOrders.has(row.orderId) && !linkedLaunchIds.has(row.id) &&
+    const rows=(launchQueue?.pending ?? []).filter(row=>!linkedOrderIds.has(row.orderId) && !linkedLaunchIds.has(row.id) &&
+      (row.inProgress || !summarizedOrders.has(row.orderId)) &&
       (row.contractIds.includes(selectedContract) ||
       (row.linkBlocked && branch && supplier && comparable(row.branch)===branch && comparable(row.supplier)===supplier)));
     renderUnlinkedLaunches(target,rows,selectedContract);

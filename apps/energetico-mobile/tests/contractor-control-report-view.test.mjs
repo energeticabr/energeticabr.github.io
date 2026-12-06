@@ -748,13 +748,16 @@ test('omite pedidos já presentes em medições mesmo quando a fila devolve uma 
     loadPendingPayments:async()=>({pending:[
       {...unlinked,branch:'BH',orderId:'625',contractIds:['1','2']},
       {...unlinked,id:'73',branch:'BH',orderId:'627',contractIds:['1','2']},
+      {...unlinked,id:'74',branch:'BH',orderId:'625',contractIds:['1'],inProgress:true},
     ],linkedByContract:{}}),
     linkLaunch:async()=>{},
+    createPaymentLines:async()=>{},
   });
   await view.open();
   cell(root,'1','id').querySelector('button').click();await tick();
   assert.equal(root.querySelector('.ccr-contract-unlinked [data-launch-id="72"]'),null);
   assert.ok(root.querySelector('.ccr-contract-unlinked [data-launch-id="73"]'));
+  assert.match(root.querySelector('.ccr-contract-unlinked [data-launch-id="74"]').textContent,/Retomar/);
 });
 
 test('retira da fila o pedido vinculado em outra sessão e explica qual contrato recebeu o vínculo',async t=>{
