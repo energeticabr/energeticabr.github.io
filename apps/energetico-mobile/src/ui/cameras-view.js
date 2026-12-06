@@ -2085,7 +2085,10 @@ export function createCamerasView(documentRef) {
           } else {
             frame.textContent = 'Sem imagem disponível';
           }
-          const name = make('span', 'cameras-player__picker-name', channelDisplayName(channel));
+          const name = make('span', 'cameras-player__picker-name');
+          name.title = channelDisplayName(channel);
+          input.setAttribute('aria-label', name.title);
+          name.append(make('span', '', channel.cameraName), make('small', '', channel.channelLabel));
           label.append(input, frame, name);
           options.append(label);
           return { input, channel };
