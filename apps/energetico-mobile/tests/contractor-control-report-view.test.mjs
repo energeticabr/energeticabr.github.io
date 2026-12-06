@@ -367,6 +367,45 @@ test('launch and measurement status colors keep each source vocabulary',async t=
   assert.equal(root.querySelector('.ccr-measurements [data-column=status]').dataset.tone,'neutral');
 });
 
+test('confirma a desvinculação por linha e mantém o pedido aberto com o total restante',async t=>{
+  const calls=[];
+  const payment=details('1').launches[0];
+  let launches=[payment,{...payment,id:'72',total:50}];
+  const loadOverview=async()=>({
+    ...snapshot(),rows:[row(1)],
+    measurementsByContract:{'1':{pendingCount:1,unresolvedLaunchIds:[],totalMeasurements:launches.length===2?262.5:50,
+      orders:[{id:'627',date:'2026-10-02',description:'',total:launches.length===2?262.5:50,status:'FINALIZADO',launches}]}},
+  });
+  const {view,root}=setup(t,{
+    loadOverview,saveOrderMeasurement:async()=>{},
+    unlinkOrderLaunch:async (...args)=>{calls.push(args);launches=launches.filter(line=>line.id!==args[2]);},
+  });
+  await view.open();
+  root.querySelector('[data-row-id="1"] button').click();
+  const order=()=>root.querySelector('[data-order-id="627"]');
+  order().open=true;
+  order().querySelector('textarea').value='Rascunho da medição';
+  const remove=()=>order().querySelector('[aria-label="Desvincular lançamento 71 da medição"]');
+  assert.equal(order().querySelectorAll('.ccr-launches button').length,2);
+  remove().click();
+  const dialog=root.querySelector('dialog[open]');
+  assert.match(dialog.textContent,/Desvincular o lançamento 71 da medição do pedido 627\?/);
+  dialog.querySelector('[data-action=cancel-contractor-link]').click();
+  assert.deepEqual(calls,[]);
+  remove().click();
+  const confirm=dialog.querySelector('[data-action=confirm-contractor-unlink]');
+  confirm.click();confirm.click();
+  await tick();await tick();
+  assert.deepEqual(calls,[['1','627','71']]);
+  assert.equal(order().open,true);
+  assert.equal(order().querySelector('textarea').value,'Rascunho da medição');
+  assert.equal(remove(),null);
+  assert.ok(order().querySelector('[aria-label="Desvincular lançamento 72 da medição"]'));
+  assert.match(order().querySelector('summary').textContent,/50,00/);
+  const printed=captureFilteredReport(root,{title:'Controle de empreiteiros'});
+  assert.doesNotMatch(JSON.stringify(printed.pages),/Desvincular|−/);
+});
+
 test('expande contrato e pedido, exige detalhamento e atualiza o destaque do contrato',async t=>{
   const calls=[];
   let description='';

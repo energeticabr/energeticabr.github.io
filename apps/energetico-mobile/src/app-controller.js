@@ -10062,7 +10062,7 @@ export function createAppController({
           const rawSource = await contractorControlReportDataFactory({ tokenProvider });
           assertQuery();
           if (payment) {
-            const possiblyCommitted = method === 'linkLaunch' || method === 'createPaymentLines';
+            const possiblyCommitted = method === 'linkLaunch' || method === 'createPaymentLines' || method === 'unlinkOrderLaunch';
             let result;
             try {
               result = await rawSource[method](id, ...payment, { ...options, signal });
@@ -10130,6 +10130,7 @@ export function createAppController({
       loadMeasurementSummaries: options => query('loadMeasurementSummaries', null, options),
       saveOrderMeasurement: (id, orderId, description, options) => query('saveOrderMeasurement', id, options, [orderId, description]),
       linkOrder: (id, orderId, options) => query('linkOrder', id, options, [orderId]),
+      unlinkOrderLaunch: (id, orderId, launchId, options) => query('unlinkOrderLaunch', id, options, [orderId, launchId]),
     };
     let cancelOpening;
     const cancellation = new Promise(resolve => { cancelOpening = () => resolve(false); });

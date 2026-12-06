@@ -4,12 +4,14 @@ import { contractorPaymentContext, DIRECT_CONTRACT_LINK, normalizeOrderMeasureme
 const SITE = 'personal';
 const CONTRACT = 'CONTRATOGLOBALMEDICAO';
 const DESCRIPTION = 'DETALHAMENTOMEDICAO';
+const EXCLUDED_LAUNCHES = 'LANCAMENTOSFORAMEDICAO';
 export const MEASUREMENT_DESCRIPTION_LIMIT = 10000;
 const idPattern = /^[1-9]\d{0,14}$/;
 const clean = value => String(value ?? '').trim();
 const comparable = value => clean(value).normalize('NFC').toLocaleUpperCase('pt-BR');
 const numericId = value => idPattern.test(clean(value)) ? clean(value) : '';
 const newestFirst = (left,right) => Number(right.id)-Number(left.id);
+const excludedLaunches = order => new Set(clean(order.fields[EXCLUDED_LAUNCHES]).split(',').map(numericId).filter(Boolean));
 
 function queryFor(filter) {
   const query = new URLSearchParams({$expand:'fields', $top:'100'});
@@ -129,23 +131,29 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
       const summary = result[association.id];
       if (!summary) continue;
       const measurement = normalizeOrderMeasurement(order);
-      const total = launches.some(row=>row.total===null) ? null
-        : launches.reduce((sum,row)=>sum.plus(new Decimal(row.total).toDecimalPlaces(2)),new Decimal(0)).toNumber();
-      summary.orders.push({...measurement, total, description:clean(order.fields[DESCRIPTION]), launches:launches.sort(newestFirst)});
+      const excluded = excludedLaunches(order);
+      const included = launches.filter(row=>!excluded.has(row.id));
+      const excludedLaunchIds = launches.filter(row=>excluded.has(row.id)).map(row=>row.id);
+      const total = included.some(row=>row.total===null) ? null
+        : included.reduce((sum,row)=>sum.plus(new Decimal(row.total).toDecimalPlaces(2)),new Decimal(0)).toNumber();
+      summary.orders.push({...measurement, total, description:clean(order.fields[DESCRIPTION]), launches:included.sort(newestFirst),
+        ...(excludedLaunchIds.length ? {excludedLaunchIds} : {})});
     }
     for (const summary of Object.values(result)) {
+      const excluded = new Set(summary.orders.flatMap(order=>order.excludedLaunchIds ?? []));
+      if (excluded.size) summary.launches = summary.launches.filter(row=>!excluded.has(row.id));
       summary.orders.sort(newestFirst);
       summary.unresolvedLaunchIds = [...new Set(summary.unresolvedLaunchIds)].sort((left,right)=>Number(right)-Number(left));
-      summary.pendingCount = summary.orders.filter(order=>!order.description).length;
+      summary.pendingCount = summary.orders.filter(order=>!order.description && (order.launches.length || !order.excludedLaunchIds?.length)).length;
       summary.totalMeasurements = summary.orders.some(order=>order.total===null) ? null
         : summary.orders.reduce((sum,order)=>sum.plus(order.total),new Decimal(0)).toNumber();
     }
     return result;
   }
 
-  async function ensureColumns(list, signal) {
+  async function ensureColumns(list, fields, signal) {
     let columns = await repository.getColumns(SITE,list,{signal});
-    for (const [name,allowMultipleLines] of [[CONTRACT,false],[DESCRIPTION,true]]) {
+    for (const [name,allowMultipleLines] of fields) {
       const readColumn = () => columns.find(column=>column.name===name);
       if (validColumn(readColumn())) continue;
       if (readColumn() || !graph) throw new Error(`A coluna ${name} está indisponível para edição no SharePoint.`);
@@ -212,15 +220,30 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     if (previousDescription !== undefined && clean(order.fields[DESCRIPTION]) !== clean(previousDescription)) {
       throw new Error('O detalhamento foi alterado em outra sessão. Atualize o relatório antes de editar.');
     }
-    const etag = order.eTag ?? order['@odata.etag'] ?? order.fields['@odata.etag'];
-    if (!etag || etag === '*') throw new Error('Não foi possível verificar a versão do pedido.');
-    await ensureColumns(list,signal);
+    await ensureColumns(list,[[CONTRACT,false],[DESCRIPTION,true]],signal);
     const fields = {[CONTRACT]:contractId};
     if (description !== undefined) fields[DESCRIPTION] = description;
+    await writeMeasurementFields(list,orderId,order,fields,signal);
+  }
+
+  async function writeMeasurementFields(list, orderId, order, fields, signal) {
+    const etag = order.eTag ?? order['@odata.etag'] ?? order.fields['@odata.etag'];
+    if (!etag || etag === '*') throw new Error('Não foi possível verificar a versão do pedido.');
     const saved = await repository.updateItem(SITE,list,orderId,fields,{eTag:etag,signal});
     if (Object.entries(fields).some(([name,value])=>clean(saved?.fields?.[name])!==value)) {
       throw new Error('O SharePoint não confirmou a atualização do pedido.');
     }
+  }
+
+  async function unlinkOrderLaunch(contractId, orderId, launchId, {signal} = {}) {
+    const {list,order,launches,association} = await readMeasurement(contractId,orderId,signal);
+    if (association.id !== contractId) throw new Error('O pedido não pertence a este contrato.');
+    if (!launches.some(row=>row.id === launchId)) throw new Error('O lançamento mudou de pedido. Atualize o relatório e confirme novamente.');
+    const excluded = excludedLaunches(order);
+    if (excluded.has(launchId)) return;
+    excluded.add(launchId);
+    await ensureColumns(list,[[EXCLUDED_LAUNCHES,true]],signal);
+    await writeMeasurementFields(list,orderId,order,{[EXCLUDED_LAUNCHES]:[...excluded].join(',')},signal);
   }
 
   async function saveOrderMeasurement(contractId, orderId, value, {signal, previousDescription} = {}) {
@@ -232,5 +255,5 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
   }
 
   const linkOrder = (contractId,orderId,{signal,launchId,legacyLinks} = {}) => updateMeasurement(contractId,orderId,{signal,launchId,legacyLinks});
-  return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,validateLinkedOrder};
+  return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,unlinkOrderLaunch,validateLinkedOrder};
 }

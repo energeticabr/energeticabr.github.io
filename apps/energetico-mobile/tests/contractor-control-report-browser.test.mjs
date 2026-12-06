@@ -91,7 +91,7 @@ test('expanded measurement fits inside the landscape scroll viewport with safe a
   } finally {dom.window.close();}
 });
 
-test('the expanded contract and native link confirmation fit on phone and desktop', {timeout:60000}, async t=>{
+test('the expanded contract and link and unlink confirmations fit on phone and desktop', {timeout:60000}, async t=>{
   const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome'].find(path=>path&&existsSync(path));
   if(!browser)return t.skip('Chrome unavailable');
   const temporaryRoot=resolve(tmpdir()),cacheRoot=await mkdtemp(join(temporaryRoot,'contractor-confirm-vite-'));let server;
@@ -108,7 +108,8 @@ test('the expanded contract and native link confirmation fit on phone and deskto
         const result=JSON.parse(dom.window.document.documentElement.dataset.layout);
         assert.equal(result.error,undefined,`${width}px: ${result.error}`);
         assert.deepEqual(result,{dialogFits:true,focusInDialog:true,dialogRotated:height>width,cancelledWithoutWrite:true,linked:true,documentOverflow:0,
-          detailFits:true,fields:6,linkedVisible:true,pdfFits:true,pendingVisible:false},`${width}×${height}`);
+          detailFits:true,fields:6,linkedVisible:true,pdfFits:true,pendingVisible:false,
+          removeFits:true,unlinkDialogFits:true,unlinked:true},`${width}×${height}`);
       } finally {dom.window.close();}
     }
   } finally {

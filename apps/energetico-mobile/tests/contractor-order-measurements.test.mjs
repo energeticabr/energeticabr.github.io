@@ -12,10 +12,10 @@ const launch = (id, contract, group) => ({id, fields:{
 }});
 const text = name => ({name,text:{}});
 const schema = {
-  orders:[text('CONTRATOGLOBALMEDICAO'),text('DETALHAMENTOMEDICAO')],
+  orders:[text('CONTRATOGLOBALMEDICAO'),text('DETALHAMENTOMEDICAO'),text('LANCAMENTOSFORAMEDICAO')],
   launches:[text('CONTRATO'),text('AGRUPAR'), ...['field_8','field_9','field_10'].map(name=>({name,number:{}}))],
 };
-function makeSource({orders, launches, rejectProjection = false}) {
+function makeSource({orders, launches, rejectProjection = false, beforeWrite}) {
   const calls = [];
   const service = createContractorOrderMeasurements({
     resolve:async kind => kind,
@@ -29,12 +29,13 @@ function makeSource({orders, launches, rejectProjection = false}) {
     },
     repository:{
       async getColumns(_site,list) { return schema[list]; },
-      async getItem(_site,list,id) { return (list === 'orders' ? orders : contracts.map(contract=>({
+      async getItem(_site,list,id) { return structuredClone((list === 'orders' ? orders : contracts.map(contract=>({
         id:contract.id,fields:{FORNECEDOR:contract.supplier,FILIAL:contract.branch},
-      }))).find(item=>item.id===id); },
+      }))).find(item=>item.id===id)); },
       async updateItem(_site,list,id,fields,options) {
         calls.push({list,id,fields,eTag:options.eTag});
         const item=orders.find(order=>order.id===id);
+        beforeWrite?.(item,fields,options);
         Object.assign(item.fields,fields);
         return item;
       },
@@ -56,6 +57,26 @@ test('cada pedido é uma única medição com todos os seus lançamentos e texto
   assert.equal(index['237'].totalMeasurements,150);
   assert.equal(index['237'].orders[1].total,50);
   assert.deepEqual(index['238'].orders.map(row=>row.id),['628']);
+});
+
+test('desvinculações concorrentes preservam exclusões confirmadas e permitem repetir a operação', async () => {
+  const {service}=makeSource({
+    orders:[order('577',{CONTRATOGLOBALMEDICAO:'237'})],
+    launches:[launch('3874','','577'),launch('3873','','577'),launch('3872','','577')],
+    beforeWrite(item,_fields,{eTag}) {
+      if (item.eTag!==eTag) throw Object.assign(new Error('O pedido mudou em outra sessão.'),{status:412});
+      item.eTag=JSON.stringify(Date.now()+Math.random());
+    },
+  });
+  const results=await Promise.allSettled([
+    service.unlinkOrderLaunch('237','577','3874'),service.unlinkOrderLaunch('237','577','3873'),
+  ]);
+  assert.equal(results.filter(result=>result.status==='fulfilled').length,1);
+  assert.equal(results.find(result=>result.status==='rejected').reason.status,412);
+  await service.unlinkOrderLaunch('237','577',results[0].status==='rejected'?'3874':'3873');
+  const summary=(await service.loadOrderMeasurements(contracts))['237'];
+  assert.deepEqual(summary.orders[0].launches.map(row=>row.id),['3872']);
+  assert.equal(summary.totalMeasurements,50);
 });
 
 test('lançamentos sem pedido, pedido ausente ou em conflito não viram medições nem somem sem indicação', async () => {
@@ -159,4 +180,31 @@ test('isola PDFs da medição no pedido, aceita múltiplos e recupera upload con
   assert.deepEqual(collection.map(entry=>entry.fileName).sort(),['Boletim.pdf','Memória.pdf']);
   assert.equal(await (await collection.find(entry=>entry.fileName==='Memória.pdf').source()).text(),'%PDF-1.7 B');
   assert.ok(existing.has('NF.pdf'));
+});
+
+test('desvincula somente a linha selecionada da medição, inclusive em pedidos legados', async () => {
+  const orders=[order('577',{FORNECEDOR:'DIVERSOS',DETALHAMENTOMEDICAO:'Serviços'})];
+  const launches=[launch('3874','237','577'),launch('3873','','577'),launch('3900','237','578')];
+  const original=structuredClone(launches);
+  const {service,calls}=makeSource({orders,launches});
+
+  await assert.rejects(service.unlinkOrderLaunch('238','577','3874'),/não pertence/);
+  await assert.rejects(service.unlinkOrderLaunch('237','577','3900'),/lançamento/i);
+  assert.equal(calls.length,0);
+  await service.unlinkOrderLaunch('237','577','3874');
+  await service.unlinkOrderLaunch('237','577','3874');
+  const summary=(await service.loadOrderMeasurements(contracts))['237'];
+  assert.deepEqual(summary.orders[0].launches.map(row=>row.id),['3873']);
+  assert.equal(summary.totalMeasurements,50);
+  assert.equal(summary.orders[0].description,'Serviços');
+  assert.deepEqual(summary.launches.map(row=>row.id),['3900']);
+  assert.deepEqual(launches,original);
+  assert.deepEqual(calls,[{list:'orders',id:'577',eTag:'"577,1"',fields:{LANCAMENTOSFORAMEDICAO:'3874'}}]);
+
+  await service.unlinkOrderLaunch('237','577','3873');
+  const empty=(await service.loadOrderMeasurements(contracts))['237'];
+  assert.deepEqual(empty.orders[0].launches,[]);
+  assert.equal(empty.totalMeasurements,0);
+  assert.equal(empty.pendingCount,0);
+  assert.deepEqual(launches,original);
 });
