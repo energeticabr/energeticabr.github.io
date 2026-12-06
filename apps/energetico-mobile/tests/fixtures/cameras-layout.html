@@ -158,6 +158,8 @@ const visible = node => node.getClientRects().length > 0;
 const addButton = root => root.querySelector('[data-camera-player-add]');
 const visibleNames = root => [...root.querySelectorAll('.cameras-player__label')].filter(visible)
   .map(label => label.closest('.cameras-player__tile').querySelector('video').dataset.cameraVideo);
+const visibleDismisses = root => [...root.querySelectorAll('[data-camera-dismiss]')].filter(visible)
+  .map(button => button.closest('.cameras-player__tile').querySelector('video').dataset.cameraVideo);
 const visibleQuality = root => [...root.querySelectorAll('[data-camera-quality]')].filter(visible).map(button => {
   const bounds = rect(button);
   const tile = button.closest('.cameras-player__tile');
@@ -358,6 +360,7 @@ const layout = {viewport:rect(dialog),
   recordingTime:document.querySelector('.cameras-player__recording-times') && rect(document.querySelector('.cameras-player__recording-times'))};
 if (player) {
   layout.visibleNames = visibleNames(player);
+  layout.visibleDismisses = visibleDismisses(player);
   layout.visibleQuality = visibleQuality(player);
   layout.mediaFit = [...player.querySelectorAll('video')].map(mediaFit);
   const header = player.querySelector('.cameras-player__header');
@@ -434,6 +437,27 @@ if (elevenGridMode) {
   video.click();
   video.click();
   layout.restoredAdd = rect(addButton(player));
+  video.click();
+  const { left, top, width, height } = rect(dismiss);
+  player.querySelectorAll('video')[1].click();
+  const x = left + width / 2;
+  const y = top + height / 2;
+  const tapAtDismiss = () => {
+    const target = document.elementFromPoint(x, y);
+    target?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: x, clientY: y }));
+    return target;
+  };
+  const firstTarget = tapAtDismiss();
+  const secondTarget = tapAtDismiss();
+  layout.cornerDoubleTap = {
+    hitsVideoThenDismiss: firstTarget === video && dismiss.contains(secondTarget),
+    focused: tile.dataset.focused === 'true',
+    retained: video.isConnected,
+  };
+  if (layout.cornerDoubleTap.focused) {
+    video.click();
+    video.click();
+  }
 }
 if (location.search === '?single') {
   const actions = () => [...dialog.querySelectorAll('.cameras-player__action-label')].map(label => label.textContent);
@@ -443,9 +467,11 @@ if (location.search === '?single') {
   layout.fixedActions = actions();
   layout.fixedHasPtzPanel = Boolean(dialog.querySelector('.cameras-player__ptz'));
 }
-if ((wallMode && !liveGridMode && !stackedGridMode) || location.search === '?pair') {
+if (elevenGridMode || twelveGridMode || fullGridMode || location.search === '?pair') {
   player.querySelectorAll('video')[location.search === '?pair' ? 1 : 2].dispatchEvent(new Event('playing'));
   layout.closeButtons = [...player.querySelectorAll('.cameras-player__tile')].map(tile => {
+    const video = tile.querySelector('video');
+    video.click();
     const dismiss = tile.querySelector('[data-camera-dismiss]');
     const button = rect(dismiss);
     const overlays = [...tile.querySelectorAll(
@@ -454,7 +480,9 @@ if ((wallMode && !liveGridMode && !stackedGridMode) || location.search === '?pai
     return {
       tile: rect(tile), button, overlays,
       name: tile.querySelector('.cameras-player__label').textContent,
-      camera: tile.querySelector('video').getAttribute('aria-label'),
+      camera: video.getAttribute('aria-label'),
+      channel: video.dataset.cameraVideo,
+      visibleAfterTap: visibleDismisses(player),
       clickable: dismiss.contains(document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2)),
     };
   });
@@ -465,20 +493,31 @@ if (location.search === '?pair') {
   const firstName = first.parentElement.querySelector('.cameras-player__label');
   const firstNameBounds = rect(firstName);
   const afterClick = visibleNames(player);
+  const dismissAfterClick = visibleDismisses(player);
   const firstQuality = visibleQuality(player);
   second.click();
   const afterSwitch = visibleNames(player);
+  const dismissAfterSwitch = visibleDismisses(player);
   const secondQuality = visibleQuality(player);
   second.click();
   const focused = { names: visibleNames(player), fit: mediaFit(second), tile: rect(second.parentElement),
+    dismisses: visibleDismisses(player),
     controls: visible(player.querySelector('[data-camera-channel-controls]')), quality: visibleQuality(player) };
   second.click(); second.click();
   const afterReturn = visibleNames(player);
+  const dismissAfterReturn = visibleDismisses(player);
   first.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
   const afterSpace = visibleNames(player);
-  first.parentElement.querySelector('[data-camera-dismiss]').click();
+  const dismissAfterSpace = visibleDismisses(player);
+  const firstDismiss = first.parentElement.querySelector('[data-camera-dismiss]');
+  const { left, top, width, height } = rect(firstDismiss);
+  const y = top + height / 2;
+  first.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: left - 6, clientY: y }));
+  firstDismiss.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1,
+    clientX: left + width / 2, clientY: y }));
   layout.nameInteraction = {
     afterClick, firstNameBounds, afterSwitch, focused, afterReturn, afterSpace, firstQuality, secondQuality,
+    dismissAfterClick, dismissAfterSwitch, dismissAfterReturn, dismissAfterSpace,
     remainingNames: visibleNames(player), remainingFit: mediaFit(second),
     remainingQuality: visibleQuality(player),
   };

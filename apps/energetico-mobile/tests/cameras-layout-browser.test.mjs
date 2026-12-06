@@ -79,6 +79,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.ok(focusPhoto.image.bottom >= height - 1, 'The focused video extends to the bottom of the screen');
       assert.ok(focusPhoto.header.bottom <= focusPhoto.dismiss.top && focusPhoto.buttonsClickable);
       assert.equal(focusPhoto.add, false);
+      assert.deepEqual(layout.cornerDoubleTap, { hitsVideoThenDismiss: true, focused: true, retained: true });
     }
     if (mode === 'pair') {
       const { bounds, modal, checkboxFocused, focusRestored, cards, options, footer, overflowY,
@@ -108,7 +109,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.equal(overflowY, 'auto');
       assert.ok(scrollTop > 0 && lastReachable && lastSelected, context);
       assert.deepEqual(footerAfterScroll, footer);
-      const { afterClick, firstNameBounds, afterSwitch, focused, afterReturn, afterSpace, remainingNames, remainingFit } = layout.nameInteraction;
+      const { afterClick, firstNameBounds, afterSwitch, focused, afterReturn, afterSpace, remainingNames, remainingFit,
+        dismissAfterClick, dismissAfterSwitch, dismissAfterReturn, dismissAfterSpace } = layout.nameInteraction;
       assert.deepEqual(afterClick, ['camera-1']);
       assert.deepEqual(afterSwitch, ['camera-3']);
       assert.deepEqual(focused.names, ['camera-3']);
@@ -117,6 +119,11 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.ok(focused.tile.width > layout.tiles[1].width || focused.tile.height > layout.tiles[1].height);
       assert.deepEqual(afterReturn, []);
       assert.deepEqual(afterSpace, ['camera-1']);
+      assert.deepEqual(dismissAfterClick, afterClick);
+      assert.deepEqual(dismissAfterSwitch, afterSwitch);
+      assert.deepEqual(focused.dismisses, focused.names);
+      assert.deepEqual(dismissAfterReturn, afterReturn);
+      assert.deepEqual(dismissAfterSpace, afterSpace);
       assert.deepEqual(remainingNames, ['camera-3']);
       assert.deepEqual(remainingFit, ['contain', 'contain']);
       assertQualityButton(layout.nameInteraction.firstQuality, 'camera-1');
@@ -128,8 +135,11 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         && firstNameBounds.right <= first.right && firstNameBounds.bottom <= first.bottom
         && firstNameBounds.bottom >= first.bottom - 10);
     }
-    if (layout.player) assert.deepEqual(layout.visibleNames, mode === 'single' ? ['camera-1'] : [],
-      `Initial camera names in ${mode} at ${width}x${height}`);
+    if (layout.player) {
+      const initialChannels = mode === 'single' ? ['camera-1'] : [];
+      assert.deepEqual(layout.visibleNames, initialChannels, `Initial camera names in ${mode} at ${width}x${height}`);
+      assert.deepEqual(layout.visibleDismisses, initialChannels, `Initial dismiss buttons in ${mode} at ${width}x${height}`);
+    }
     if (layout.player) assert.deepEqual(layout.visibleQuality.map(({ id }) => id), mode === 'single' ? ['camera-1'] : []);
     if (mode === 'full-grid') assertQualityButton(layout.wallQuality, 'camera-1');
     if (layout.player && mode !== 'stacked-grid') {
@@ -139,10 +149,11 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
     }
     if (layout.closeButtons) {
       assert.equal(layout.closeButtons.length, layout.tiles.length);
-      for (const { tile, button, overlays, clickable, name, camera } of layout.closeButtons) {
+      for (const { tile, button, overlays, clickable, name, camera, channel, visibleAfterTap } of layout.closeButtons) {
         const context = `${mode} at ${width}x${height}, iPhone orientation ${iphoneOrientation ?? 'n/a'}`;
         assert.deepEqual(overlays, [], `Unexpected text or tile controls in ${context}`);
         assert.equal(name, camera);
+        assert.deepEqual(visibleAfterTap, [channel], context);
         assert.ok(clickable, `Close button is covered in ${context}`);
         assert.equal(button.width, 44);
         assert.equal(button.height, 44);
