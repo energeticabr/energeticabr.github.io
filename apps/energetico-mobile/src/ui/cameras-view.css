@@ -761,8 +761,24 @@ dialog.camera-name-editor[data-camera-player-picker] { width: min(760px, calc(10
   white-space: nowrap;
 }
 .cameras-player__label { font-weight: 650; }
+.cameras-player__quality {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding: 0 6px;
+  border: 1px solid #ffffffa0;
+  border-radius: 6px;
+  background: #111e;
+  color: #fff;
+  font: 700 12px system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.cameras-player__quality[hidden] { display: none; }
 .cameras-player__grid:not([data-count="1"]) .cameras-player__tile:not([data-focused="true"], [data-name-visible])
-  .cameras-player__label { display: none; }
+  :is(.cameras-player__label, .cameras-player__quality) { display: none; }
 .cameras-player__saved-frame[hidden] ~ .cameras-player__tile-footer .cameras-player__saved-label {
   display: none;
 }
@@ -1092,6 +1108,13 @@ dialog.camera-name-editor[data-camera-player-picker] { width: min(760px, calc(10
   .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"])) .cameras-player__back {
     width: 44px;
     height: 44px;
+  }
+  .cameras-player__stage:not([data-focused="true"]) .cameras-player__grid:not([data-count="1"]) .cameras-player__quality {
+    margin-bottom: max(0px, calc(env(safe-area-inset-bottom) - 4px));
+  }
+  .cameras-player__stage:not([data-focused="true"]) .cameras-player__grid:not([data-count="1"])
+    [data-landscape-right]:not(:has(> .cameras-player__add)) .cameras-player__quality {
+    margin-inline-end: max(0px, calc(env(safe-area-inset-right) - 4px));
   }
   .cameras-player[data-camera-grid-view]:not([data-count="1"], :has(.cameras-player__stage[data-focused="true"]))
     :is(.cameras-player__header > :not(.cameras-player__back), .cameras-player__actions, .cameras-player__control-status) {

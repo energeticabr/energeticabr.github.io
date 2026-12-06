@@ -23,9 +23,9 @@ function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, 
   HTMLMediaElement.prototype.load = () => {};
   document.querySelector('button').focus();
   const starts = [], grids = [], moves = [], searches = [], archives = [];
-  const start = async (id, { signal, codecs }) => {
-    starts.push({ id, signal, codecs });
-    const failure = startError?.({ id, attempt: starts.length, codecs, window: dom.window });
+  const start = async (id, { signal, codecs, quality }) => {
+    starts.push({ id, signal, codecs, ...(quality && { quality }) });
+    const failure = startError?.({ id, attempt: starts.length, codecs, quality, window: dom.window });
     if (failure) throw failure;
     if (waitForStart) await waitForStart(id);
     return codecs.includes('hevc') ? 'https://video.example/hevc.m3u8' : 'https://video.example/index.m3u8';
@@ -36,8 +36,8 @@ function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, 
   }))),
     ...visualService, ...tagService, addCamera, deleteCamera, listYooseeCameras, importYooseeCamera,
     start, renewLive, playbackIsGone,
-    prepareGrid: useGrid ? (ids, { signal, previousUrl, codecs }) => {
-      grids.push({ ids, signal, previousUrl, codecs });
+    prepareGrid: useGrid ? (ids, { signal, previousUrl, codecs, quality }) => {
+      grids.push({ ids, signal, previousUrl, codecs, ...(quality && { quality }) });
       return start;
     } : undefined,
     move: moveCamera ?? (async (id, direction) => { moves.push({ id, direction }); }),
@@ -45,6 +45,87 @@ function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, 
     playRecording: async (id, record, {signal}) => { archives.push({id,record,signal}); return 'https://video.example/archive.m3u8'; } });
   return { document, starts, grids, moves, searches, archives, view };
 }
+
+test('alterna SD e FHD somente na câmera selecionada e preserva a qualidade ao abrir os controles', async t => {
+  const { document, starts, grids } = setup(t, { useGrid: true, catalog: [
+    { id: 'cam-1', label: 'Portão', supportsQuality: true },
+    { id: 'cam-2', label: 'Pátio' },
+  ] });
+  await flush();
+  document.querySelector('[data-camera-grid]').click();
+  document.querySelector('[data-camera-select="cam-1"]').click();
+  document.querySelector('[data-camera-select="cam-2"]').click();
+  document.querySelector('[data-camera-open-grid]').click();
+  await flush();
+  const [first, second] = document.querySelectorAll('video');
+  first.click();
+  const quality = first.parentElement.querySelector('[data-camera-quality]');
+  assert.ok(quality);
+  assert.equal(second.parentElement.querySelector('[data-camera-quality]'), null);
+  assert.equal(quality.textContent, 'SD/FHD');
+  quality.click();
+  await flush();
+  assert.equal(quality.textContent, 'FHD');
+  assert.deepEqual(grids.at(-1).ids, ['cam-1']);
+  assert.equal(grids.at(-1).quality, 'fhd');
+  assert.equal(grids.at(-1).previousUrl, 'https://video.example/index.m3u8');
+  quality.click();
+  await flush();
+  assert.equal(quality.textContent, 'SD');
+  assert.equal(grids.at(-1).quality, 'sd');
+  assert.deepEqual(starts.map(({ id, quality }) => [id, quality]),
+    [['cam-1', undefined], ['cam-2', undefined], ['cam-1', 'fhd'], ['cam-1', 'sd']]);
+  assert.equal(starts[1].signal.aborted, false);
+  assert.equal(second.isConnected, true);
+  first.click(); first.click();
+  document.querySelector('[data-camera-channel-controls]').click();
+  await flush();
+  assert.equal(document.querySelector('[data-camera-quality]').textContent, 'SD');
+  assert.equal(starts.at(-1).quality, 'sd');
+});
+
+test('exibe o botão de qualidade para a câmera individual que informa suporte', async t => {
+  const { document, starts } = setup(t, { catalog: [{ id: 'cam-1', label: 'Portão', supportsQuality: true }] });
+  await flush();
+  document.querySelector('[data-camera-open="cam-1"]').click();
+  await flush();
+  const button = document.querySelector('[data-camera-quality]');
+  assert.ok(button && !button.hidden);
+  const video = document.querySelector('video');
+  Object.defineProperties(video, { videoWidth: { value: 1920 }, videoHeight: { value: 1080 } });
+  video.dispatchEvent(new document.defaultView.Event('loadedmetadata'));
+  assert.equal(button.textContent, 'FHD');
+  button.click();
+  await flush();
+  assert.equal(starts.at(-1).quality, 'sd');
+  assert.equal(button.textContent, 'SD');
+  document.querySelector('[data-camera-recordings]').click();
+  document.querySelector('[data-camera-day]').value = '2026-11-23';
+  document.querySelector('[data-camera-search]').click();
+  await flush();
+  document.querySelector('[data-camera-recording]').click();
+  await flush();
+  assert.equal(button.hidden, true);
+});
+
+test('recupera a qualidade anterior se o perfil escolhido ficar indisponível', async t => {
+  const { document, starts } = setup(t, {
+    catalog: [{ id: 'cam-1', label: 'Portão', supportsQuality: true }],
+    startError: ({ quality }) => quality === 'sd' ? Object.assign(new Error('Ocupado'), { status: 429 }) : null,
+  });
+  await flush();
+  document.querySelector('[data-camera-open="cam-1"]').click();
+  await flush();
+  const button = document.querySelector('[data-camera-quality]');
+  button.click();
+  await flush();
+  assert.equal(button.textContent, 'FHD');
+  button.click();
+  await flush();
+  assert.deepEqual(starts.map(item => item.quality), [undefined, 'fhd', 'sd', 'fhd']);
+  assert.equal(button.textContent, 'FHD');
+  assert.equal(button.disabled, false);
+});
 
 test('o mais antes da grade cadastra pelo formulário da marca e atualiza a galeria', async t => {
   const catalog = [];

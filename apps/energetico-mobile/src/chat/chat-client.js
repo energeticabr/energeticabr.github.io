@@ -989,9 +989,13 @@ export function createChatClient({
       body: JSON.stringify(payload), credentials: "omit", cache: "no-store", redirect: "error", signal,
     }, async response => {
       if (response.status === 403) throw Object.assign(new Error("Sua conta não tem acesso às câmeras."), { status: 403 });
-      if (response.status === 429) throw Object.assign(new Error(payload.action === "move"
-        ? "Aguarde um instante antes de mover novamente."
-        : "O serviço de câmeras está ocupado. Tente novamente em instantes."), { status: 429 });
+      if (response.status === 429) {
+        const hint = payload.action === "play" && payload.quality && payload.replacePath
+          ? (await readJson(response))?.retryAfterMs : undefined;
+        throw Object.assign(new Error(payload.action === "move"
+          ? "Aguarde um instante antes de mover novamente."
+          : "O serviço de câmeras está ocupado. Tente novamente em instantes."), { status: 429, retryAfterMs: hint });
+      }
       if (response.status === 409 && payload.action === "add-camera") {
         const result = await readJson(response);
         const token = result?.replacementToken;
@@ -1052,6 +1056,7 @@ export function createChatClient({
         lastOnlineAt,
           supportsPtz: channel.supportsPtz === true,
       };
+      if (channel.supportsQuality === true) camera.supportsQuality = true;
       if (typeof channel.addedAt === "string" && Number.isFinite(Date.parse(channel.addedAt))) {
         camera.addedAt = channel.addedAt;
       }
@@ -1157,17 +1162,22 @@ export function createChatClient({
     return cameraReadiness(url, signal, response => response.status === 404);
   }
 
-  async function startCameraPlayback(channelId, { signal, codecs, previousUrl } = {}) {
+  async function startCameraPlayback(channelId, { signal, codecs, previousUrl, quality } = {}) {
     if (!/^[a-z0-9-]{1,48}$/.test(channelId ?? "")) throw new Error("Selecione uma câmera.");
     const replacePath = cameraPlaylistPath(previousUrl) ?? undefined;
-    const result = await cameraRequest({ action: "play", channelId, codecs, replacePath }, signal);
+    const payload = { action: "play", channelId, codecs, replacePath, quality };
+    const result = await cameraRequest(payload, signal).catch(async error => {
+      if (error.status !== 429 || !Number.isFinite(error.retryAfterMs)) throw error;
+      await withRequestCancellation(() => retryDelay(Math.max(250, Math.min(5000, error.retryAfterMs))), signal);
+      return cameraRequest(payload, signal);
+    });
     const url = cameraPlaylistUrl(result?.path);
     if (!url) throw new Error("Não foi possível abrir a transmissão.");
     return url;
   }
 
-  function prepareCameraGrid(channelIds, { signal, codecs, previousUrl } = {}) {
-    const payload = { action: "play-grid", channelIds, codecs };
+  function prepareCameraGrid(channelIds, { signal, codecs, previousUrl, quality } = {}) {
+    const payload = { action: "play-grid", channelIds, codecs, quality };
     if (channelIds?.length === 1) {
       const previousPath = cameraPlaylistPath(previousUrl);
       if (previousPath) payload.replacePath = previousPath;
@@ -1220,10 +1230,11 @@ export function createChatClient({
     };
   }
 
-  async function moveCamera(channelId, direction, { signal } = {}) {
+  async function moveCamera(channelId, direction, { signal, playbackUrl } = {}) {
     if (!/^[a-z0-9-]{1,48}$/.test(channelId ?? "") || !["up", "down", "left", "right"].includes(direction))
       throw new Error("Comando de câmera inválido.");
-    await cameraRequest({ action: "move", channelId, direction }, signal);
+    const path = cameraPlaylistPath(playbackUrl) ?? undefined;
+    await cameraRequest({ action: "move", channelId, direction, path }, signal);
   }
 
   async function listCameraRecordings(channelId, day, { signal, hour } = {}) {

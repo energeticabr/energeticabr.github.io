@@ -1201,7 +1201,8 @@ export function createCamerasView(documentRef) {
         return channel.id === current.id && channel.label === current.label
           && channel.status === current.status && channel.lastOnlineAt === current.lastOnlineAt
           && channel.addedAt === current.addedAt
-          && channel.supportsPtz === current.supportsPtz && channel.cameraGroup === current.cameraGroup
+          && channel.supportsPtz === current.supportsPtz && channel.supportsQuality === current.supportsQuality
+          && channel.cameraGroup === current.cameraGroup
           && channel.cameraApp === current.cameraApp
           && channel.cameraName === current.cameraName && channel.channelLabel === current.channelLabel
           && channel.cameraNameId === current.cameraNameId;
@@ -1407,13 +1408,13 @@ export function createCamerasView(documentRef) {
         gridRequest ??= new AbortController();
         const batches = new Map();
         for (const item of itemsToConnect) {
-          const profile = item.codecs.join(',');
+          const profile = [item.quality, ...item.codecs].join(',');
           if (!batches.has(profile)) batches.set(profile, []);
           batches.get(profile).push(item);
         }
         for (const items of batches.values()) {
           const startBatch = prepareGrid(items.map(item => item.channelId), {
-            signal: gridRequest.signal, codecs: items[0].codecs,
+            signal: gridRequest.signal, codecs: items[0].codecs, quality: items[0].quality,
           });
           for (const item of items) starters.set(item.channelId, startBatch);
         }
@@ -1563,6 +1564,24 @@ export function createCamerasView(documentRef) {
       }
       item.updateControls?.(); item.updateHeader?.();
     }
+    function restartLive(item, channel, previousUrl, { keepUnavailableState = false, fallback } = {}) {
+      const request = (id, options, lastUrl) => (item.preview || options.quality) && prepareGrid
+        ? prepareGrid([id], { ...options, previousUrl: lastUrl })(id, options)
+        : start(id, { ...options, previousUrl: lastUrl });
+      const open = async (id, options) => {
+        try {
+          return await request(id, options, previousUrl);
+        } catch (error) {
+          const unavailable = [429, 503, 504].includes(error?.status) || error?.code === 'CAMERA_PLAYLIST_UNAVAILABLE';
+          if (!fallback || options.signal.aborted || !unavailable) throw error;
+          item.quality = fallback.quality;
+          item.updateQuality?.();
+          return request(id, { ...options, quality: item.quality });
+        }
+      };
+      return connect(item, channel, null, open, { preserveViewState: true, keepUnavailableState });
+    }
+
     async function connect(item, channel, recordingId = null, startPlayback = start,
       { preserveViewState = false, keepUnavailableState = false } = {}) {
       saveThumbnail(item);
@@ -1574,6 +1593,7 @@ export function createCamerasView(documentRef) {
       if (Boolean(item.recordingId) !== Boolean(recordingId)) item.networkRetries = 0;
       item.recordingId = recordingId;
       item.mode = recordingId ? 'playback' : 'live';
+      item.updateQuality?.();
       item.liveUrl = null;
       updateSavedFrame(item);
       item.thumbnailTime = null;
@@ -1636,10 +1656,7 @@ export function createCamerasView(documentRef) {
       item.video.addEventListener('canplay', tryAutoplay, { once: true });
       signal.addEventListener('abort', () => item.video.removeEventListener('canplay', tryAutoplay), { once: true });
       const reopenLive = (previousUrl, keepUnavailableState = false) => {
-        const open = item.preview && prepareGrid
-          ? (id, options) => prepareGrid([id], { ...options, previousUrl })(id, options)
-          : (id, options) => start(id, { ...options, previousUrl });
-        void connect(item, channel, null, open, { preserveViewState: true, keepUnavailableState });
+        void restartLive(item, channel, previousUrl, { keepUnavailableState });
       };
       function retryNetwork({ resumeOfflineAttempt = false, previousUrl, playlistUnavailable = false,
         keepUnavailableState = false, warning = '' } = {}) {
@@ -1719,7 +1736,7 @@ export function createCamerasView(documentRef) {
         const nativeHls = item.video.canPlayType(HLS_MIME);
         const [url, playerModule] = await Promise.all([
           recordingId ? playRecording(channel.id, recordingId, { signal })
-            : startPlayback(channel.id, { signal, codecs: item.codecs }),
+            : startPlayback(channel.id, { signal, codecs: item.codecs, quality: item.quality }),
           nativeHls ? null : import('hls.js'),
         ]);
         if (signal.aborted) return;
@@ -1791,7 +1808,7 @@ export function createCamerasView(documentRef) {
         if (!recordingId) offerLiveRetry();
       }
     }
-    function openPlayer(chosen, trigger = documentRef.activeElement, { visual = null } = {}) {
+    function openPlayer(chosen, trigger = documentRef.activeElement, { visual = null, quality } = {}) {
       let preview = chosen.length > 1;
       const visualName = visual?.name ?? '';
       const chosenIds = new Set(chosen.map(channel => String(channel.id)));
@@ -1855,7 +1872,7 @@ export function createCamerasView(documentRef) {
         channelControls.addEventListener('click', () => {
           const focused = tileItems.length === 1
             ? tileItems[0] : tileItems.find(({ item }) => String(item.channelId) === focusedCameraId);
-          if (focused) openPlayer([focused.channel], channelControls);
+          if (focused) openPlayer([focused.channel], channelControls, { quality: focused.item.quality });
         });
         header.insertBefore(channelControls, expand);
       }
@@ -2190,7 +2207,43 @@ export function createCamerasView(documentRef) {
           noVideoLabel: channel.cameraGroup ? CHANNEL_NO_SIGNAL : 'Sem vídeo',
           thumbnailTime: null, played: false, networkRetries: 0, playlistFailures: 0, playingSince: null, waitStartedAt: null,
           waitingTimer: null, waitingFrame: null, unavailableTimer: null, streamUnavailable: false, cancelRecovery: null, reconnect: null,
-          codecs: canPlayHevc(video) ? ['h264', 'hevc'] : ['h264'] };
+          codecs: canPlayHevc(video) ? ['h264', 'hevc'] : ['h264'],
+          quality: chosen.length === 1 && !tileItems.length ? quality : undefined };
+        if (channel.supportsQuality === true) {
+          const button = make('button', 'cameras-player__quality');
+          button.type = 'button';
+          button.dataset.cameraQuality = '';
+          function currentQuality() {
+            if (item.quality) return item.quality;
+            if (!video.videoWidth || !video.videoHeight) return undefined;
+            return Math.max(video.videoWidth, video.videoHeight) > 854
+              || Math.min(video.videoWidth, video.videoHeight) > 480 ? 'fhd' : 'sd';
+          }
+          item.updateQuality = () => {
+            const current = currentQuality();
+            button.hidden = item.mode !== 'live';
+            button.textContent = current?.toUpperCase() ?? 'SD/FHD';
+            button.setAttribute('aria-label',
+              `Qualidade de ${displayName}: ${button.textContent}. Alternar para ${current === 'fhd' ? 'SD' : 'FHD'}`);
+            button.title = 'Alternar entre SD e FHD (até 1080p)';
+          };
+          button.addEventListener('click', async () => {
+            if (item.mode !== 'live' || button.disabled) return;
+            const fallback = item.liveUrl ? { quality: item.quality } : undefined;
+            item.quality = currentQuality() === 'fhd' ? 'sd' : 'fhd';
+            item.networkRetries = 0;
+            button.disabled = true;
+            try {
+              await restartLive(item, channel, item.liveUrl, { fallback });
+            } finally {
+              button.disabled = false;
+            }
+          });
+          video.addEventListener('loadedmetadata', item.updateQuality);
+          video.addEventListener('resize', item.updateQuality);
+          footer.append(button);
+          item.updateQuality();
+        }
         dismiss.addEventListener('click', () => dismissCamera(item, slot));
         video.addEventListener('playing', () => markPlaying(item));
         video.addEventListener('waiting', () => {
@@ -2356,7 +2409,7 @@ export function createCamerasView(documentRef) {
               signal.addEventListener('abort', clearOnAbort, { once: true });
               controlStatus.textContent = sendingMessage;
               try {
-                await move(channel.id, direction, { signal });
+                await move(channel.id, direction, { signal, playbackUrl: item.liveUrl });
                 if (latestMove === command) controlStatus.textContent = 'Comando enviado.';
               } catch (error) {
                 if (latestMove === command) controlStatus.textContent = error.message || 'Não foi possível mover a câmera.';

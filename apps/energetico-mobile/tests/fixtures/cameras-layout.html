@@ -83,6 +83,7 @@ createCamerasView(document).open({
     addedAt: listMode && index === 9 ? '2026-12-03' : null,
     lastOnlineAt: index === 0 ? '2026-11-24T12:00:00Z' : null,
     supportsPtz: index === 0,
+    supportsQuality: true,
     cameraApp: groupedChannels.includes(index) ? 'icsee' : index % 2 ? 'yoosee' : 'v380',
     ...(groupedChannels.includes(index) ? { cameraGroup: 'camera-1', cameraLabel: 'Obra Xavante' } : {}),
     }));
@@ -142,6 +143,12 @@ const visible = node => node.getClientRects().length > 0;
 const addButton = root => root.querySelector('[data-camera-player-add]');
 const visibleNames = root => [...root.querySelectorAll('.cameras-player__label')].filter(visible)
   .map(label => label.closest('.cameras-player__tile').querySelector('video').dataset.cameraVideo);
+const visibleQuality = root => [...root.querySelectorAll('[data-camera-quality]')].filter(visible).map(button => {
+  const bounds = rect(button);
+  const tile = button.closest('.cameras-player__tile');
+  return { id: tile.querySelector('video').dataset.cameraVideo, bounds, tile: rect(tile),
+    clickable: document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2) === button };
+});
 const mediaFit = video => [getComputedStyle(video).objectFit,
   getComputedStyle(video.parentElement.querySelector('.cameras-player__saved-image')).objectFit];
 const cardHeadings = () => [...document.querySelectorAll('.camera-card__heading')].map(heading => {
@@ -336,6 +343,7 @@ const layout = {viewport:rect(dialog),
   recordingTime:document.querySelector('.cameras-player__recording-times') && rect(document.querySelector('.cameras-player__recording-times'))};
 if (player) {
   layout.visibleNames = visibleNames(player);
+  layout.visibleQuality = visibleQuality(player);
   layout.mediaFit = [...player.querySelectorAll('video')].map(mediaFit);
   const header = player.querySelector('.cameras-player__header');
   const back = header.querySelector('[data-camera-player-back]');
@@ -391,20 +399,27 @@ if (location.search === '?pair') {
   const firstName = first.parentElement.querySelector('.cameras-player__label');
   const firstNameBounds = rect(firstName);
   const afterClick = visibleNames(player);
+  const firstQuality = visibleQuality(player);
   second.click();
   const afterSwitch = visibleNames(player);
+  const secondQuality = visibleQuality(player);
   second.click();
   const focused = { names: visibleNames(player), fit: mediaFit(second), tile: rect(second.parentElement),
-    controls: visible(player.querySelector('[data-camera-channel-controls]')) };
+    controls: visible(player.querySelector('[data-camera-channel-controls]')), quality: visibleQuality(player) };
   second.click(); second.click();
   const afterReturn = visibleNames(player);
   first.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
   const afterSpace = visibleNames(player);
   first.parentElement.querySelector('[data-camera-dismiss]').click();
   layout.nameInteraction = {
-    afterClick, firstNameBounds, afterSwitch, focused, afterReturn, afterSpace,
+    afterClick, firstNameBounds, afterSwitch, focused, afterReturn, afterSpace, firstQuality, secondQuality,
     remainingNames: visibleNames(player), remainingFit: mediaFit(second),
+    remainingQuality: visibleQuality(player),
   };
+}
+if (fullGridMode) {
+  player.querySelector('[data-camera-video="camera-1"]').click();
+  layout.wallQuality = visibleQuality(player);
 }
 if (wallMode) {
   const measurePlayer = () => ({
