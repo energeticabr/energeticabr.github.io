@@ -9,12 +9,6 @@ permissions:
   contents: read
   actions: read
 
-concurrency:
-  group: energetico-ci-${{ github.ref }}
-  # Keep releases ordered. The next run compares with the last validated and
-  # published revisions, so replacing a pending run cannot lose its changes.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   validate:
     name: Validar testes por impacto
@@ -58,6 +52,9 @@ jobs:
           timeout 10s /usr/bin/google-chrome --version
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             node scripts/test-impact.mjs --last-validated
+            if [ "$(node scripts/release-version.mjs check)" = "current=false" ]; then
+              printf "pages=false\nandroid=false\nios=false\n" >> "$GITHUB_OUTPUT"
+            fi
           else
             node scripts/test-impact.mjs --base "$EVENT_BASE" --route-from "$EVENT_BASE"
           fi

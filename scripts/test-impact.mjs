@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 const mobileRoot = 'apps/energetico-mobile/';
 const coordinator = '.github/workflows/energetico-ci.yml';
 const selector = 'scripts/test-impact.mjs';
+const releaseVersion = 'scripts/release-version.mjs';
 const validationJob = 'Validar testes por impacto';
 const publicationSteps = {
   pages: 'Deploy',
@@ -18,6 +19,9 @@ const testFilename = /(?:^test(?:[-.].*)?|[._-]test)\.[cm]?[jt]s$/;
 const sourceText = /\.(?:[cm]?[jt]sx?|css|html|json|webmanifest|ya?ml|toml|md|py|sh|ps1|swift|java|kt|xml|gradle|sql|patch|plist|properties)$/;
 const fileToken = /(?:[\w.@-]+\/)*[\w@.-]+\.[\w-]+/g;
 const staticSpecifier = /(?:\bfrom\s*|\bimport\s*|\b(?:import|require)\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
+
+const templateSpecifier = /\bimport\s*\(\s*\x60(\.{1,2}\/[^\x60]*)\x60/g;
+const sourceModule = /\.[cm]?[jt]sx?$/;
 
 function isTest(file) {
   return testFilename.test(basename(file)) || /(?:^|\/)test\/[^/]+\.[cm]?[jt]s$/.test(file);
@@ -79,6 +83,16 @@ function reverseDependencies(files, removed) {
       }
     }
 
+    for (const [, reference] of content.matchAll(templateSpecifier)) {
+      const parts = reference.split(/\$\{[^}]*\}/);
+      if (parts.length < 2) continue;
+      const prefix = posix.normalize(posix.join(posix.dirname(file), parts[0]));
+      const pattern = new RegExp("^" + [prefix, ...parts.slice(1)].map(RegExp.escape).join(".*") + "$");
+      for (const [dependency, linked] of consumers) {
+        if (sourceModule.test(dependency) && pattern.test(dependency)) linked.add(file);
+      }
+    }
+
     for (const [, reference] of content.matchAll(staticSpecifier)) {
       const base = posix.normalize(posix.join(posix.dirname(file), reference));
       for (const extension of ['', '.js', '.mjs', '.cjs', '.ts', '/index.js', '/index.mjs']) {
@@ -89,26 +103,32 @@ function reverseDependencies(files, removed) {
   return consumers;
 }
 
-export function planTests({ files, changed, removed = [], scope = 'all' }) {
+function affectedFiles(paths, consumers) {
+  const affected = new Set(paths);
+  for (const file of affected) {
+    if (isTest(file)) continue;
+    for (const consumer of consumers.get(file) ?? []) affected.add(consumer);
+  }
+  return affected;
+}
+
+export function planTests({ files, changed, removed = [], scope = 'all', dependencies }) {
   const tests = [...files.keys()].filter(file => isTest(file) && (scope === 'all' || testArea(file) === scope));
   if (changed === null || changed.some(isSharedConfiguration)) {
     return { tests: tests.sort(), full: true, fallbacks: [] };
   }
 
-  const consumers = reverseDependencies(files, removed);
+  const consumers = dependencies ?? reverseDependencies(files, removed);
   const available = new Set(tests);
   const selected = new Set();
   const fallbacks = new Set();
   for (const path of changed) {
-    const affected = new Set([path]);
     let covered = false;
-    for (const file of affected) {
+    for (const file of affectedFiles([path], consumers)) {
       if (files.has(file) && isTest(file)) {
         covered = true;
         if (available.has(file)) selected.add(file);
-        continue;
       }
-      for (const consumer of consumers.get(file) ?? []) affected.add(consumer);
     }
     if (/^portal\/(?!vendor\/).+\.(?:html|js|css)$/i.test(path) && available.has('tests/portal-security.test.mjs')) {
       // This test recursively scans the entire first-party portal.
@@ -137,9 +157,9 @@ export function planTests({ files, changed, removed = [], scope = 'all' }) {
   return { tests: [...selected].sort(), full: selected.size === tests.length, fallbacks: [...fallbacks].sort() };
 }
 
-export function releaseTargets(changed) {
+export function releaseTargets(changed, { dependencies, files } = {}) {
   const targets = { android: false, ios: false, pages: false };
-  if (changed === null || changed.some(file => file === coordinator || file === selector)) {
+  if (changed === null || changed.some(file => file === coordinator || file === selector || file === releaseVersion)) {
     return { android: true, ios: true, pages: true };
   }
   for (const file of changed) {
@@ -156,6 +176,14 @@ export function releaseTargets(changed) {
       targets.pages = true;
     } else if (isSharedConfiguration(file)) {
       targets.android = targets.ios = targets.pages = true;
+    }
+  }
+  const consumers = dependencies ?? (files ? reverseDependencies(files, []) : null);
+  if (consumers) {
+    const shared = changed.filter(file => !file.startsWith(mobileRoot) && !isTest(file));
+    for (const file of affectedFiles(shared, consumers)) {
+      if (file.startsWith(mobileRoot + 'src/')) targets.android = targets.ios = targets.pages = true;
+      if (file.startsWith(mobileRoot + 'pwa/')) targets.pages = true;
     }
   }
   return targets;
@@ -184,10 +212,10 @@ function lastCiBases() {
   if (!repo || !currentRun) return bases;
   const api = path => JSON.parse(execFileSync('gh', ['api', 'repos/' + repo + '/actions/' + path], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
   try {
-    const { workflow_runs: runs } = api('workflows/energetico-ci.yml/runs?branch=main&event=push&status=completed&per_page=30');
+    const { workflow_runs: runs } = api('workflows/energetico-ci.yml/runs?branch=main&event=push&per_page=30');
     for (const run of runs) {
-      if (String(run.id) === currentRun || run.conclusion === 'cancelled' || !isAncestor(run.head_sha)) continue;
-      const { jobs } = api('runs/' + run.id + '/attempts/' + run.run_attempt + '/jobs');
+      if (String(run.id) === currentRun || !isAncestor(run.head_sha)) continue;
+      const { jobs } = api('runs/' + run.id + '/jobs?filter=all&per_page=100');
       recordCiEvidence(bases, run.head_sha, jobs);
       if (Object.values(bases).every(Boolean)) break;
     }
@@ -240,13 +268,18 @@ function main() {
   const tracked = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter(Boolean);
   const untracked = git('ls-files', '-z', '--others', '--exclude-standard').split('\0').filter(Boolean);
   const files = new Map([...new Set(tracked)].filter(file => existsSync(root + file)).map(file => [
-    file, changes && sourceText.test(file) ? readFileSync(root + file, 'utf8') : '',
+    file, sourceText.test(file) ? readFileSync(root + file, 'utf8') : '',
   ]));
   const changed = changes ? [...new Set([...changes.changed, ...untracked])] : null;
-  const plan = planTests({ files, changed, removed: changes?.removed, scope: values.scope });
-  const routes = ciBases
-    ? Object.fromEntries(Object.keys(publicationSteps).map(target => [target, releaseTargets(changedFiles(ciBases[target])?.changed ?? null)[target]]))
-    : releaseTargets(changedFiles(values['route-from'])?.changed ?? null);
+  const routeChanges = ciBases
+    ? Object.fromEntries(Object.keys(publicationSteps).map(target => [target, changedFiles(ciBases[target])]))
+    : Object.fromEntries(Object.keys(publicationSteps).map(target => [target, changedFiles(values['route-from'])]));
+  const removed = [...new Set([...(changes?.removed ?? []), ...Object.values(routeChanges).flatMap(change => change?.removed ?? [])])];
+  const dependencies = reverseDependencies(files, removed);
+  const plan = planTests({ files, changed, dependencies, scope: values.scope });
+  const routes = Object.fromEntries(Object.entries(routeChanges).map(([target, change]) => [
+    target, releaseTargets(change?.changed ?? null, { dependencies })[target],
+  ]));
   const summary = 'Base: ' + (changes ? base : 'full suite')
     + ' | Selected test files: ' + plan.tests.length + (plan.full ? ' (full)' : '')
     + ' | Fallback areas: ' + (plan.fallbacks.join(', ') || 'none');

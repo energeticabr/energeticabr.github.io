@@ -29,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: energetico-android-${{ github.ref }}
+  group: energetico-android-${{ inputs.shared_tests_passed && github.run_id || github.ref }}
   # Finish the active main release; only the newest pending revision waits.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
@@ -221,6 +221,9 @@ jobs:
     # testes locais, assinatura e credenciais da Play.
     if: ${{ always() && !cancelled() && needs.signature-gesture-lock.result == 'success' && (needs.auth-smoke-test.result == 'success' || needs.auth-smoke-test.result == 'failure') && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.build_play_aab == true)) }}
     needs: [signature-gesture-lock, auth-smoke-test]
+    concurrency:
+      group: energetico-play-distribution
+      queue: max
     runs-on: ubuntu-latest
     steps:
       - name: Resultado do smoke test Android
@@ -288,11 +291,15 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.ENERGETICO_ANDROID_KEYSTORE_BASE64 }}
         run: echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/energetico-upload.jks"
 
+      - name: Allocate Android release number
+        id: release_version
+        run: node scripts/release-version.mjs android >> "$GITHUB_OUTPUT"
+
       - name: Gerar AAB de release assinado
         working-directory: apps/energetico-mobile/android
         env:
-          ENERGETICO_VERSION_CODE: ${{ github.run_number }}
-          ENERGETICO_VERSION_NAME: 1.0.${{ github.run_number }}
+          ENERGETICO_VERSION_CODE: ${{ steps.release_version.outputs.build }}
+          ENERGETICO_VERSION_NAME: 1.0.${{ steps.release_version.outputs.build }}
           ENERGETICO_UPLOAD_STORE_FILE: ${{ runner.temp }}/energetico-upload.jks
           ENERGETICO_UPLOAD_STORE_PASSWORD: ${{ secrets.ENERGETICO_ANDROID_STORE_PASSWORD }}
           ENERGETICO_UPLOAD_KEY_ALIAS: ${{ secrets.ENERGETICO_ANDROID_KEY_ALIAS }}
@@ -322,8 +329,12 @@ jobs:
             echo "::warning::GOOGLE_PLAY_SERVICE_ACCOUNT_JSON ainda não foi cadastrado; o AAB foi gerado, mas não foi publicado."
           fi
 
+      - name: Check the current main revision before uploading
+        id: release_fresh
+        run: node scripts/release-version.mjs check >> "$GITHUB_OUTPUT"
+
       - name: Publicar AAB na faixa de teste interno
-        if: ${{ steps.play-credentials.outputs.available == 'true' && (github.event_name == 'push' || inputs.publish_play == true) }}
+        if: ${{ steps.release_fresh.outputs.current == 'true' && steps.play-credentials.outputs.available == 'true' && (github.event_name == 'push' || inputs.publish_play == true) }}
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}

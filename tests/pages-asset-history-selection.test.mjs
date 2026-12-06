@@ -22,10 +22,16 @@ function deployment(id, runId, { age = 1, completedAge = age, attempt = 1, histo
   };
 }
 
-async function select(entries, { legacyRuns = [] } = {}) {
+async function select(entries, { legacyRuns = [], deploymentJobs = {} } = {}) {
   const commands = [], requests = [], outputs = new Map();
   const actions = {
     listWorkflowRuns: async () => ({ data: { workflow_runs: legacyRuns } }),
+    getJobForWorkflowRun: async ({ job_id }) => {
+      const entry = entries.find(entry => entry.record.id === job_id);
+      return { data: deploymentJobs[job_id] ?? {
+        run_id: entry.run.id, run_attempt: entry.run.run_attempt, started_at: entry.run.run_started_at,
+      } };
+    },
     getWorkflowRun: async ({ run_id }) => {
       requests.push(['run', run_id]);
       return { data: entries.find(entry => entry.run.id === run_id).run };
@@ -169,4 +175,16 @@ test('the preserve step gives each redeployment attempt a distinct cohort ID', a
     });
   }
   assert.deepEqual(ids, ['same-sha-123-1', 'same-sha-123-2']);
+});
+
+test('restores the originally deployed Pages archive after a selective iOS retry', async () => {
+  const first = deployment(303, 88, { age: 2, completedAge: 1, history: true, path: '.github/workflows/energetico-ci.yml' });
+  first.artifacts[0].name = 'energetico-web-assets-attempt-1';
+  first.run.run_attempt = 2;
+  first.run.run_started_at = date(0.5);
+  const { sources, commands } = await select([first], {
+    deploymentJobs: { 303: { run_id: 88, run_attempt: 1, started_at: date(2.25) } },
+  });
+  assert.equal(sources[0]?.id, 'sha-88-88-1');
+  assert.ok(commands[0].args.includes('energetico-web-assets-attempt-1'));
 });

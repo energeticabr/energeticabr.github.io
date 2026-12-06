@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { releaseNumbers } from '../scripts/release-version.mjs';
 import { planTests, recordCiEvidence, releaseTargets } from '../scripts/test-impact.mjs';
 
 const app = 'apps/energetico-mobile/';
@@ -75,4 +76,27 @@ test('keeps the newest validated revision and only records actual deliveries', (
     job('Windows e web', 'success', { name: 'Deploy', conclusion: 'success' }),
   ]);
   assert.deepEqual(bases, { tests: 'current', pages: 'current', android: 'previous' });
+});
+
+test('includes template imports and routes production dependencies shared with the portal', () => {
+  const deps = new Map([
+    ['portal/config.js', 'export const settings = {};'],
+    ['assets/logo.png', ''],
+    [modulePath('report-view.js'), "import '../../../portal/config.js'; const icon = '/assets/logo.png';"],
+    [mobileTest('dynamic-report'), 'await import(' + String.fromCharCode(96) + '../src/' + String.fromCharCode(36) + '{name}-view.js' + String.fromCharCode(96) + ')'],
+    [mobileTest('other'), "import '../src/other.js';"],
+    [modulePath('other.js'), ''],
+  ]);
+  assert.deepEqual(planTests({ files: deps, changed: [modulePath('report-view.js')] }).tests, [mobileTest('dynamic-report')]);
+  for (const shared of ['portal/config.js', 'assets/logo.png']) {
+    assert.deepEqual(releaseTargets([shared], { files: deps }), { android: true, ios: true, pages: true });
+  }
+});
+
+test('build numbers continue above the legacy store releases and use valid components', () => {
+  const epoch = Date.UTC(2026, 11, 6);
+  assert.deepEqual(releaseNumbers(epoch), { android: 10_000, ios: '4000.0.1' });
+  assert.deepEqual(releaseNumbers(epoch + 3_000_000), { android: 13_000, ios: '4000.1.2' });
+  assert.match(releaseNumbers().ios, /^\d{1,4}\.\d{1,2}\.\d{1,2}$/);
+  assert.throws(() => releaseNumbers(epoch - 1), /Invalid release timestamp/);
 });
