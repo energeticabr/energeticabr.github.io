@@ -72,9 +72,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: energetico-ios-${{ inputs.shared_tests_passed && github.run_id || github.ref }}-${{ github.event_name == 'workflow_dispatch' && (inputs.validate_app_store || inputs.submit_app_store) && 'app-store' || 'build' }}
-  # Finish the active main release; only the newest pending revision waits.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && (inputs.validate_app_store || inputs.submit_app_store)) }}
+  group: energetico-ios-${{ github.ref == 'refs/heads/main' && github.ref || github.run_id }}-${{ github.event_name == 'workflow_dispatch' && (inputs.validate_app_store || inputs.submit_app_store) && 'app-store' || 'build' }}
+  # Main keeps the original platform queue, including standalone runs.
+  queue: max
 
 jobs:
   app-store-review:

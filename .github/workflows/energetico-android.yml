@@ -29,9 +29,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: energetico-android-${{ inputs.shared_tests_passed && github.run_id || github.ref }}
-  # Finish the active main release; only the newest pending revision waits.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: energetico-android-${{ github.ref == 'refs/heads/main' && github.ref || github.run_id }}
+  # Main keeps the original platform queue, including standalone runs.
+  queue: max
 
 jobs:
   signature-gesture-lock:
