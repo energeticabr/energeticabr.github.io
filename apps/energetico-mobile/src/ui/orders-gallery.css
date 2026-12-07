@@ -258,7 +258,7 @@
 .pg-description-line-fields dt { display: flex; align-items: center; gap: 5px; min-height: 18px; margin-bottom: 3px; color: #4f6c80; font-size: .7rem; font-weight: 500; }
 .pg-description-line-fields dt .lg-card-icon { width: 18px; height: 18px; flex: none; }
 .pg-description-line-fields dd { margin: 0; font-size: .84rem; font-weight: 750; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pg-description-line-field--due dd { display: inline-block; }
+.pg-description-line-field--due dd { display: inline-block; white-space: nowrap; }
 .pg-description-line-field--total dd { color: #188344; font-weight: 850; }
 .pg-description-line-field--status { display: flex; align-items: center; }
 .pg-description-line-field--status dt { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -279,6 +279,7 @@
   .pg-description-line-fields--quantities dt { min-height: 18px; }
   .pg-description-line-fields dt .lg-card-icon { width: 15px; height: 15px; }
   .pg-description-line-fields dd { font-size: .76rem; }
+  .pg-description-line-field--due dd { padding-inline: 4px; font-size: .7rem; }
   .pg-description-line-fields .pg-description-status { min-height: 32px; padding: 5px; font-size: .59rem; }
 }
 .re-overlay { background: #f2f7fa; }
