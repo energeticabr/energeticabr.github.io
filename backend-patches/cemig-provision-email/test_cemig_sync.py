@@ -47,6 +47,12 @@ class SyncTests(unittest.TestCase):
         self.files = [{'filename': 'original.pdf', 'content': b'%PDF-original'}]
         self.store = MemoryStore()
 
+    def use_petranet(self):
+        self.bill = c.Bill(self.bill.reference, self.bill.due, Decimal('99.80'), 'PETRANET-11721')
+        for row in self.store.rows.values():
+            row['FORNECEDOR'] = 'PETRANET'
+        self.store.rows[(c.CHILD, 326)]['IDRECORRENCIA'] = '14'
+
     def test_parse_real_shape(self):
         self.assertEqual(self.bill.amount, Decimal('275.33'))
         self.assertEqual(self.bill.reference, '2026-10')
@@ -96,10 +102,25 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(sum(map(len,self.store.files.values())),0)
 
     def test_updates_both_totals_and_preserves_status(self):
+        self.use_petranet()
         result = c.reconcile(self.store,self.bill,self.files)
         self.assertEqual(result['added'],2)
         for key,row in self.store.rows.items(): self.assertEqual(c.money(row['VALORTOTAL']),self.bill.amount)
         self.assertEqual(self.store.rows[(c.CHILD,326)]['STATUS'],'PAGAMENTO PREVISTO')
+
+    def test_cemig_upload_preserves_zero_and_manually_entered_amounts(self):
+        for entered in ('0', '61,27'):
+            with self.subTest(entered=entered):
+                store = MemoryStore()
+                for row in store.rows.values():
+                    row['VALORTOTAL'] = entered
+
+                result = c.reconcile(store, self.bill, self.files)
+
+                self.assertEqual(result['added'], 2)
+                self.assertEqual(result['updated'], 0)
+                self.assertEqual(store.writes, [])
+                self.assertTrue(all(row['VALORTOTAL'] == entered for row in store.rows.values()))
 
     def test_replay_is_noop_and_hash_dedupes_existing_names(self):
         self.store.files[(c.CHILD,326)] = [{'filename':'different-name.pdf','content':b'%PDF-original'}]
@@ -147,6 +168,7 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(c.reconcile(self.store,self.bill,self.files)['added'],1)
 
     def test_partial_value_write_compensates_parent(self):
+        self.use_petranet()
         self.store.fail_write=c.CHILD
         with self.assertRaises(RuntimeError): c.reconcile(self.store,self.bill,self.files)
         self.assertEqual(c.money(self.store.rows[(c.PARENT,13)]['VALORTOTAL']),Decimal('0'))
@@ -155,6 +177,7 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(c.money(self.store.rows[(c.PARENT,13)]['VALORTOTAL']),self.bill.amount)
 
     def test_committed_child_write_with_lost_response_does_not_revert_parent(self):
+        self.use_petranet()
         original=self.store.write
         def lost_response(kind,ident,fields,etag):
             original(kind,ident,fields,etag)

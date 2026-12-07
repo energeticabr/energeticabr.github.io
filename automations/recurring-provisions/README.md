@@ -1,10 +1,9 @@
 # Contas recorrentes sem valor
 
-`repair_definition.py` aplica uma proteção à definição existente do fluxo
-PAGAMENTO RECORRENTE. Contas cujo VALORMENSAL está ausente, vazio, contém apenas
-espaços ou apenas `R$` ficam em `Contas_aguardando_fatura` no histórico da execução.
-Elas continuam cadastradas e conservam DATAFIM até que exista um valor de fatura.
-O fluxo não cria provisão de valor zero nem avança a data dessas contas.
+`repair_definition.py` atualiza a definição do fluxo PAGAMENTO RECORRENTE.
+Contas cujo VALORMENSAL está ausente, vazio, contém apenas espaços ou apenas
+`R$` geram descritivo e provisão com R$ 0,00 para preenchimento manual. DATAFIM
+avança depois que a provisão e seu vínculo forem confirmados.
 
 Valores preenchidos seguem a validação numérica original, inclusive a rejeição
 de conteúdo inválido. As ações financeiras existentes e suas verificações de

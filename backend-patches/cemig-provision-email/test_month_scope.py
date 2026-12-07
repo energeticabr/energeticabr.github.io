@@ -52,7 +52,7 @@ class MonthlyScopeTests(unittest.TestCase):
         office=c.profile_for_unit(OFFICE_UNIT)
         with self.assertRaises(c.Review):c.parse_bill_text(TEXT,profile=office)
 
-    def test_each_property_changes_only_its_own_monthly_pair(self):
+    def test_each_property_attaches_only_to_its_own_monthly_pair(self):
         for text,recurrence,month in [(TEXT,33,11),(OFFICE_TEXT,4,12)]:
             with self.subTest(recurrence=recurrence):
                 store=multiple_months()
@@ -67,7 +67,8 @@ class MonthlyScopeTests(unittest.TestCase):
                     self.assertEqual(store.rows[key],before_rows[key],key)
                     self.assertEqual(store.files[key],before_files[key],key)
                 self.assertEqual(result['added'],2)
-                self.assertEqual(result['updated'],2)
+                self.assertEqual(result['updated'],0)
+                self.assertEqual(store.rows, before_rows)
 
     def test_missing_office_month_never_falls_back_to_another_month(self):
         store=multiple_months()
