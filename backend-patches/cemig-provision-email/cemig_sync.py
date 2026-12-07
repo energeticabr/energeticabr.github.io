@@ -38,11 +38,13 @@ class Profile:
     numbers: tuple
     room: str = ''
     supplier: str = 'CEMIG'
+    manual_amount: bool = False
 
 
-PROFILES=(Profile('33',BRANCH,UNIT,('XAVANTE','ANTONIO TORRES DOS SANTOS'),('130','134')),
+PROFILES=(Profile('33',BRANCH,UNIT,('XAVANTE','ANTONIO TORRES DOS SANTOS'),('130','134'),
+                  manual_amount=True),
           Profile('4','000 - ESCRITÓRIO CENTRAL','1003321701890',
-                  ('OSCAR NIEMEYER','VILA DA SERRA'),('1033',),'904'),
+                  ('OSCAR NIEMEYER','VILA DA SERRA'),('1033',),'904',manual_amount=True),
           Profile('14',BRANCH,'PETRANET-11721',('XAVANTE','ANTONIO TORRES DOS SANTOS'),('134',),supplier='PETRANET'))
 
 
@@ -242,7 +244,7 @@ def reconcile(store, bill, files, dry_run=False):
             raise Review('Registro editado ou pago durante captura; valores preservados')
         changes = [(kind, ident, r, tag) for kind, ident, r, tag in
                    [(PARENT, parent, current_head, parent_tag), (CHILD, child, current, child_tag)]
-                   if money(r.get('VALORTOTAL')) != bill.amount]
+                   if not profile.manual_amount and money(r.get('VALORTOTAL')) != bill.amount]
         if dry_run:
             report['plannedUpdates'] = len(changes)
             return report
@@ -267,7 +269,8 @@ def reconcile(store, bill, files, dry_run=False):
                 raise
         for kind, ident in [(CHILD, child), (PARENT, parent)]:
             after, _ = store.read(kind, ident)
-            if money(after.get('VALORTOTAL')) != bill.amount: raise RuntimeError('Total nao confirmado apos gravacao')
+            if not profile.manual_amount and money(after.get('VALORTOTAL')) != bill.amount:
+                raise RuntimeError('Total nao confirmado apos gravacao')
             if kind == CHILD and (not scoped(after,bill) or str(after.get('DESCRITIVOPROVISAO')) != str(parent)):
                 raise Review('Vinculo alterado apos atualizacao')
             if not {sha256(f['content']).hexdigest() for f in files}.issubset(
