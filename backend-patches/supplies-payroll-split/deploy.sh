@@ -5,7 +5,7 @@ PYTHON=/opt/energetica-whatsapp/.venv/bin/python
 [[ "$#" == 1 && "$(id -u)" == 0 ]]
 # The release is copied and hash-checked by root before this script runs.
 # Refuse execution from the user-writable upload staging directory.
-[[ "$PACKAGE" == /var/lib/energetica-deploy/supplies-payroll-split-20261205 ]]
+[[ "$PACKAGE" == /var/lib/energetica-deploy/supplies-payroll-split-back-20261207 ]]
 for directory in /var /var/lib /var/lib/energetica-deploy "$PACKAGE"; do
   [[ "$(stat -c %u "$directory")" == 0 ]]
   [[ -z "$(find "$directory" -maxdepth 0 -perm /022 -print)" ]]

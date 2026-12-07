@@ -72,12 +72,29 @@ def type_reply(method):
     return replace_once(method, anchor, reply_hook("type") + anchor)
 
 
+def split_navigation_back(method):
+    original = ('        if (state.get("pending_launch_payroll") or {}).get("supplies_split"):\n'
+                '            return self._resend_current_prompt(state, etag)\n')
+    updated = ('        if (state.get("pending_launch_payroll") or {}).get("supplies_split"):\n'
+               '            if __package__:\n'
+               '                from . import payroll_pending\n'
+               '            else:\n'
+               '                import payroll_pending\n'
+               '            return payroll_pending.split_back(\n'
+               '                self, state, etag, LAUNCH_PAYROLL_TYPE_OPTIONS)\n')
+    if updated in method:
+        return method
+    return replace_once(method, original, updated)
+
+
 def workflow(data):
     text = data.decode("utf-8")
-    # Subsequent rollouts preserve the installed integration hooks and update
-    # only the embedded split module in payroll_pending.py.
+    # Subsequent rollouts preserve the installed integration hooks and refresh
+    # only the toolbar back-navigation hook here.
     if "_supply_payroll_split_frozen(state)" in text:
-        return data
+        text = update_method(text, "_navigate_back", split_navigation_back)
+        compile(text, "workflow.py", "exec")
+        return text.encode("utf-8")
     text = replace_once(text, "class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):",
                         "def _supply_payroll_split_frozen(state):\n"
                         '    pending = (state or {}).get("pending_launch_payroll") or {}\n'
@@ -103,7 +120,12 @@ def workflow(data):
     text = replace_once(text, "    def _navigate_back(self, state: dict, etag: str | None) -> dict:\n",
                         "    def _navigate_back(self, state: dict, etag: str | None) -> dict:\n"
                         '        if (state.get("pending_launch_payroll") or {}).get("supplies_split"):\n'
-                        '            return self._resend_current_prompt(state, etag)\n')
+                        '            if __package__:\n'
+                        '                from . import payroll_pending\n'
+                        '            else:\n'
+                        '                import payroll_pending\n'
+                        '            return payroll_pending.split_back(\n'
+                        '                self, state, etag, LAUNCH_PAYROLL_TYPE_OPTIONS)\n')
     text = update_method(text, "_return_to_main_menu", lambda method: replace_once(
         method, "        if cash_checkpoint_pending(previous_state):",
         '        if _supply_payroll_split_frozen(previous_state):\n'

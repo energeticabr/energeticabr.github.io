@@ -5,6 +5,10 @@ Cada folha pode receber uma ou duas rubricas. Os valores são conferidos em
 centavos e a segunda parcela recebe o saldo como valor inicial. Escolher
 uma única folha continua levando direto à rubrica.
 
+Durante o rateio, a seta de voltar retorna à pergunta anterior e preserva as
+respostas restantes. `RECOMEÇAR ESCOLHA` descarta o rascunho do rateio e volta
+à pergunta normal de folha ou rubrica.
+
 A pergunta de rubrica mostra de uma vez todos os tipos de pagamento existentes
 em `CADASTROTIPOPAGAMENTO`, sem dividir a lista em páginas. A paginação das
 opções de IDFOLHA continua ativa.
@@ -19,6 +23,6 @@ O saldo salarial é conferido por pessoa e competência antes da gravação.
 Valide `test_split.py` com os módulos privados dos dois ambientes e as
 regressões do salário e do relatório IDFOLHA. Compare os hashes dos dois
 ambientes com `deploy.py --check HASH` antes de executar `deploy.sh HASH`
-em `/var/lib/energetica-deploy/supplies-payroll-split-20261205`. O
+em `/var/lib/energetica-deploy/supplies-payroll-split-back-20261207`. O
 instalador protege os arquivos de base, drena as solicitações e restaura
 os originais se a checagem de saúde falhar.
