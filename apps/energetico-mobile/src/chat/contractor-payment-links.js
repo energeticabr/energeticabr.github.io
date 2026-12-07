@@ -344,7 +344,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     }
   }
 
-  async function linkLaunch(contractId, launchId, {signal, expected, expectedOrderId} = {}) {
+  async function linkLaunch(contractId, launchId, {signal, expected, expectedOrderId, sameSupplierOnly=false} = {}) {
     const {launchColumns, item, contract, payment, legacyLinks} = await descriptor(contractId, launchId, signal, false, true);
     const source = contractorPaymentContext(item, launchColumns);
     if (NORMAL(contract.status) !== "ATIVO" || !sameBranch(source,contract)) {
@@ -360,7 +360,10 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
       throw new Error('O lançamento mudou de pedido. Atualize o relatório e confirme novamente.');
     }
     if (!orderId) throw new Error('Este lançamento está sem pedido.');
-    await linkOrder(contractId,orderId,{signal,launchId,legacyLinks});
+    if (sameSupplierOnly && !NORMAL(contract.supplier)) throw new Error('O fornecedor do contrato precisa estar preenchido.');
+    await linkOrder(contractId,orderId,{
+      signal,launchId,legacyLinks,requiredLaunchSupplier:sameSupplierOnly ? contract.supplier : undefined,
+    });
     return {orderId};
   }
 

@@ -725,6 +725,59 @@ test('em Todos, cada contrato mostra apenas lançamentos do seu fornecedor na fi
   assert.deepEqual(launchIds(),['74']);
 });
 
+test('vincula em lote uma vez por pedido elegível e permite tentar novamente após falha parcial',async t=>{
+  const measurement={orders:[],totalMeasurements:0,pendingCount:0,unresolvedLaunchIds:[]};
+  const calls=[];let queueReads=0,measurementReads=0,fail=true;
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),measurementsByContract:{1:measurement}}),
+    loadDetails:async()=>{measurementReads++;return measurement;},
+    loadPendingPayments:async()=>{
+      queueReads++;
+      return {linkedByContract:{},pending:[
+        {...unlinked,branch:'BH',orderId:'625',contractIds:['1']},
+        {...unlinked,id:'73',branch:'BH',orderId:'625',contractIds:['1']},
+        {...unlinked,id:'74',branch:'BH',orderId:'626',contractIds:['1','2']},
+        {...unlinked,id:'75',branch:'BH',orderId:'627',contractIds:['1']},
+        {...unlinked,id:'76',branch:'SP',orderId:'628',contractIds:['3']},
+        {...unlinked,id:'77',branch:'BH',supplier:'Beto',orderId:'629',contractIds:['1','2']},
+        {...unlinked,id:'78',branch:'BH',contractIds:[],linkBlocked:'Lançamento sem pedido'},
+        {...unlinked,id:'79',branch:'BH',orderId:'630',contractIds:['1'],inProgress:true},
+      ]};
+    },
+    linkLaunch:async(contractId,launchId,options)=>{
+      calls.push([contractId,launchId,options.expectedOrderId,options.sameSupplierOnly]);
+      if (launchId==='74' && fail) throw new Error('O pedido contém lançamentos de outro fornecedor.');
+    },
+    createPaymentLines:async()=>assert.fail('O lote não retoma pagamentos em processamento.'),
+  });
+  await view.open();
+  cell(root,'1','id').querySelector('button').click();await tick();
+  const bulk=()=>root.querySelector('.ccr-contract-unlinked [data-action=link-all-contractor-launches]');
+  assert.ok(bulk(),'mostra a ação de vinculação em lote dentro do contrato');
+  bulk().click();
+  const dialog=root.querySelector('dialog[open]');
+  const confirm=dialog.querySelector('[data-action=confirm-all-contractor-links]');
+  const close=dialog.querySelector('[data-action=cancel-contractor-link]');
+  assert.match(dialog.textContent,/3 pedidos.*Ana.*contrato 1/);
+  close.click();
+  assert.deepEqual(calls,[]);
+  bulk().click();
+  confirm.click();confirm.click();await tick();
+  assert.deepEqual(calls,[['1','72','625',true],['1','74','626',true],['1','75','627',true]]);
+  assert.equal(queueReads,2);
+  assert.equal(measurementReads,1);
+  assert.match(dialog.textContent,/2 de 3 pedidos vinculados/);
+  assert.match(dialog.textContent,/626.*outro fornecedor/);
+  const pending=()=>[...root.querySelectorAll('.ccr-contract-unlinked [data-launch-id]')].map(row=>row.dataset.launchId);
+  assert.deepEqual(pending(),['74','78','79']);
+  close.click();
+  fail=false;
+  bulk().click();confirm.click();await tick();
+  assert.deepEqual(calls.at(-1),['1','74','626',true]);
+  assert.deepEqual(pending(),['78','79']);
+  assert.equal(bulk(),null);
+});
+
 test('reexibe o lançamento quando a consulta confirma que ele foi movido para outro pedido',async t=>{
   const measurement={orders:[],totalMeasurements:0,pendingCount:0,unresolvedLaunchIds:[]};
   let linked=false;
