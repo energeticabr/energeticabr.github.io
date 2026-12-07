@@ -1909,18 +1909,20 @@ export function createCamerasView(documentRef) {
       }
       function layoutTiles() {
         // Move the slots visually without detaching live video and canvas elements.
-        const slots = tileItems.map(({ slot }) => slot);
-        if (slots.length > 1 && availableSlots() > 0) {
+        const count = tileItems.length;
+        const landscapeColumns = [0, 1, 2, 3, 2, 3, 3][count] ?? (count > 16 ? 5 : 4);
+        const portraitVacancy = count > 8 && count % 3 !== 0;
+        const landscapeVacancy = count > 8 && count % landscapeColumns !== 0;
+        if ((portraitVacancy || landscapeVacancy) && availableSlots() > 0) {
+          addSlot.toggleAttribute('data-vacancy-portrait', portraitVacancy);
+          addSlot.toggleAttribute('data-vacancy-landscape', landscapeVacancy);
+          addSlot.style.order = String(count);
           if (addSlot.parentElement !== grid) grid.append(addSlot);
-          slots.push(addSlot);
         } else {
           addSlot.remove();
         }
-        const count = slots.length;
-        const landscapeColumns = [0, 1, 2, 3, 2, 3, 3][count] ?? (count > 16 ? 5 : 4);
-        grid.dataset.slots = String(count);
         grid.style.setProperty('--camera-landscape-columns', String(landscapeColumns));
-        slots.forEach((slot, index) => {
+        tileItems.forEach(({ slot }, index) => {
           const last = index === count - 1;
           slot.style.order = String(index);
           slot.toggleAttribute('data-last', last);
@@ -2108,7 +2110,8 @@ export function createCamerasView(documentRef) {
         function closePicker() {
           picker.close?.();
           picker.remove();
-          (add.isConnected ? add : back).focus({ preventScroll: true });
+          add.focus({ preventScroll: true });
+          if (documentRef.activeElement !== add) back.focus({ preventScroll: true });
         }
         function updatePicker() {
           const count = choices.filter(({ input }) => input.checked).length;

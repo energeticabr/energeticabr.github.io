@@ -2362,11 +2362,13 @@ test('adiciona canais à direita da última câmera até completar a grade sem r
 test('seletor mostra a última imagem salva de cada canal e informa quando ela não existe', async t => {
   const image = 'data:image/jpeg;base64,AAAA';
   const storage = new Map([['energetico:camera-preview:v1:conta:site-2', image]]);
-  const { document } = setup(t, { accountKey: 'conta', storage: { getItem: key => storage.get(key) } });
+  const catalog = Array.from({ length: 13 }, (_, index) => ({ id: `site-${index + 1}`, label: `Obra ${index + 1}` }));
+  const { document } = setup(t, { catalog, accountKey: 'conta', storage: { getItem: key => storage.get(key) } });
   await flush();
   document.querySelector('[data-camera-grid]').click();
-  document.querySelector('[data-camera-select="site-1"]').click();
-  document.querySelector('[data-camera-select="site-4"]').click();
+  for (const { id } of catalog) {
+    if (id !== 'site-2' && id !== 'site-3') document.querySelector(`[data-camera-select="${id}"]`).click();
+  }
   document.querySelector('[data-camera-open-grid]').click();
   await flush();
   document.querySelector('[data-camera-player-add]').click();
@@ -2390,12 +2392,12 @@ test('abre uma câmera individual com seus controles e sem o botão de adicionar
   assert.equal(document.querySelector('[data-camera-player-add]'), null);
 });
 
-test('mostra o botão de adicionar apenas com várias câmeras visíveis na grade', async t => {
-  const { document } = setup(t);
+test('retira a opção de adicionar durante o foco ou quando a grade perde a vaga', async t => {
+  const catalog = Array.from({ length: 9 }, (_, index) => ({ id: `site-${index + 1}`, label: `Obra ${index + 1}` }));
+  const { document } = setup(t, { catalog });
   await flush();
   document.querySelector('[data-camera-grid]').click();
-  document.querySelector('[data-camera-select="site-1"]').click();
-  document.querySelector('[data-camera-select="site-2"]').click();
+  for (const { id } of catalog) document.querySelector(`[data-camera-select="${id}"]`).click();
   document.querySelector('[data-camera-open-grid]').click();
   await flush();
 
@@ -2411,8 +2413,8 @@ test('mostra o botão de adicionar apenas com várias câmeras visíveis na grad
   assert.equal(video.parentElement.dataset.focused, 'false');
   assert.ok(addButton());
 
-  document.querySelector('[data-camera-video="site-2"]').parentElement.querySelector('[data-camera-dismiss]').click();
-  assert.equal(document.querySelectorAll('[data-camera-video]').length, 1);
+  document.querySelector('[data-camera-video="site-9"]').parentElement.querySelector('[data-camera-dismiss]').click();
+  assert.equal(document.querySelectorAll('[data-camera-video]').length, 8);
   assert.equal(addButton(), null);
 });
 
@@ -2839,8 +2841,10 @@ test('arrastar na grade temporária troca as posições mantendo o duplo toque p
 });
 
 test('reordena os canais salvos sem incluir uma câmera adicionada temporariamente no visual', async t => {
-  let saved = { id: 'a'.repeat(32), name: 'Entrada', cameraRevision: 0, cameraIds: ['site-1', 'site-2'] };
-  const { document } = setup(t, { accountKey: 'conta', visualService: {
+  const catalog = Array.from({ length: 10 }, (_, index) => ({ id: `site-${index + 1}`, label: `Obra ${index + 1}` }));
+  const originalIds = catalog.slice(0, 9).map(channel => channel.id);
+  let saved = { id: 'a'.repeat(32), name: 'Entrada', cameraRevision: 0, cameraIds: originalIds };
+  const { document } = setup(t, { catalog, accountKey: 'conta', visualService: {
     listVisuals: async () => [saved],
     editVisualCameras: async edit => {
       saved = { ...saved, cameraIds: edit.cameraIds, cameraRevision: 1 };
@@ -2853,12 +2857,13 @@ test('reordena os canais salvos sem incluir uma câmera adicionada temporariamen
   document.querySelector('[data-camera-visual-open]').click();
   document.querySelector('[data-camera-player-add]').click();
   const picker = document.querySelector('[data-camera-player-picker]');
-  picker.querySelector('input[value="site-3"]').click();
+  picker.querySelector('input[value="site-10"]').click();
   picker.querySelector('form').requestSubmit();
   dragChannel(document, 'site-1', 'site-2');
   await flush();
-  assert.deepEqual(playerOrder(document), ['site-2', 'site-1', 'site-3']);
-  assert.deepEqual(saved.cameraIds, ['site-2', 'site-1']);
+  const reorderedIds = ['site-2', 'site-1', ...originalIds.slice(2)];
+  assert.deepEqual(playerOrder(document), [...reorderedIds, 'site-10']);
+  assert.deepEqual(saved.cameraIds, reorderedIds);
 });
 
 test('restaura a ordem dos canais restantes se a gravação falhar após ocultar um deles', async t => {

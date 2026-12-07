@@ -37,6 +37,45 @@ function assertFocusedChrome(chrome) {
     && Math.abs(back.top - image.top) < 2, JSON.stringify(chrome));
 }
 
+test('usa somente células vagas para adicionar câmeras à grade', { timeout: 45000 }, async t => {
+  const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(path => path && existsSync(path));
+  if (!browser) return t.skip('Chrome unavailable');
+  const cacheDir = await mkdtemp(join(tmpdir(), 'cameras-vacancies-'));
+  const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), cacheDir, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 } });
+  await server.listen();
+  t.after(async () => { await server.close(); await rm(cacheDir, { recursive: true, force: true }); });
+  const url = `http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/cameras-layout.html?vacancies`;
+  for (const { width, height, vacant } of [
+    { width: 390, height: 844, vacant: [10, 11, 13, 14, 16, 17, 19] },
+    { width: 1280, height: 589, vacant: [9, 10, 11, 13, 14, 15, 17, 18, 19] },
+    { width: 844, height: 160, vacant: [9, 10, 11] },
+  ]) {
+    const { stdout } = await runBrowserLayout(browser, { width, height, url, mobile: width < 700 });
+    const dom = new JSDOM(stdout);
+    const { vacancies, filledVacancy } = JSON.parse(dom.window.document.documentElement.dataset.layout);
+    dom.window.close();
+    for (let count = 20; count > 0; count--) {
+      const { tiles, withoutAdd, stage, add, cell } = vacancies[count];
+      const context = `${count} câmeras em ${width}×${height}`;
+      assert.equal(Boolean(add), vacant.includes(count), context);
+      assert.equal(tiles.length, count, context);
+      assert.deepEqual(withoutAdd, tiles, context);
+      if (count >= 9) {
+        const columns = height > width ? 3 : count > 16 ? 5 : 4;
+        assert.equal(new Set(tiles.map(tile => tile.top)).size, Math.ceil(count / columns), context);
+        assert.ok(tiles.every(tile => Math.abs(tile.width - stage.width / columns) < 1), context);
+      }
+      if (add) {
+        assert.ok(cell.left >= tiles.at(-1).right && cell.top === tiles.at(-1).top, context);
+        assert.ok(add.width >= 44 && add.height >= 44 && add.left >= cell.left && add.right <= cell.right
+          && add.top >= cell.top && add.bottom <= cell.bottom, context);
+      }
+    }
+    if (vacant.includes(15)) assert.deepEqual(filledVacancy,
+      { count: 16, add: false, focusReturned: true, existingRetained: true });
+  }
+});
+
 test('lista e visualizador cabem na orientação natural do telefone e do desktop', { timeout: 120000 }, async t => {
   const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(path => path && existsSync(path));
   if (!browser) return t.skip('Chrome unavailable');
@@ -49,7 +88,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
     {width:844,height:390,modes:['twelve-grid', 'full-grid'],iphoneOrientation:-90},
     {width:320,height:844},{width:390,height:844},{width:844,height:320},{width:844,height:390},{width:1365,height:768},
     {width:1024,height:390,modes:['stacked-grid']}];
-  for (const {width,height,modes,iphoneOrientation} of viewports) for (const mode of modes ?? ['list', 'visuals', 'player', 'pair', 'single', 'full-grid',
+  for (const {width,height,modes,iphoneOrientation} of viewports) for (const mode of modes ?? ['list', 'visuals', 'player', 'pair', 'picker-grid', 'single', 'full-grid',
     ...(height < width ? ['twelve-grid'] : []), ...([390, 844].includes(width) && [390, 844].includes(height) ? ['stacked-grid'] : []),
     ...(width === 844 && height === 390 ? ['live-grid'] : [])]) {
     const safeAreaInsets = (['pair', 'eleven-grid', 'twelve-grid'].includes(mode) && width === 844 && height === 390)
@@ -77,8 +116,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
           && back.width >= 44 && back.height >= 44, context);
       }
     }
-    if (mode === 'single' || mode === 'full-grid') assert.equal(layout.add, null);
-    else if (layout.player) {
+    if (['eleven-grid', 'stacked-grid', 'picker-grid'].includes(mode)) {
       const { add, addCell, tiles } = layout;
       assert.ok(add && layout.addClickable, `Add button at ${width}x${height} in ${mode}`);
       assert.ok(tiles.every(tile => addCell.right <= tile.left || addCell.left >= tile.right
@@ -88,7 +126,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.ok(add.left >= addCell.left && add.right <= addCell.right
         && add.top >= addCell.top && add.bottom <= addCell.bottom);
       assert.ok(add.width >= 44 && add.width === add.height);
-    }
+    } else if (layout.player) assert.equal(layout.add, null);
     if (mode === 'eleven-grid') {
       const { add, addCell, tiles, focusPhoto, restoredAdd } = layout;
       const fourth = tiles[3];
@@ -104,7 +142,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.equal(focusPhoto.add, false);
       assert.deepEqual(layout.cornerDoubleTap, { hitsVideoThenDismiss: true, focused: true, retained: true });
     }
-    if (mode === 'pair') {
+    if (mode === 'picker-grid') {
       const { bounds, modal, checkboxFocused, focusRestored, cards, options, footer, overflowY,
         scrollTop, lastReachable, lastSelected, footerAfterScroll, longName } = layout.cameraPicker;
       const context = `Seletor em ${width}×${height}`;
@@ -132,6 +170,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.equal(overflowY, 'auto');
       assert.ok(scrollTop > 0 && lastReachable && lastSelected, context);
       assert.deepEqual(footerAfterScroll, footer);
+    }
+    if (mode === 'pair') {
       const { afterClick, firstNameBounds, afterSwitch, focused, afterReturn, afterSpace, remainingNames, remainingFit,
         dismissAfterClick, dismissAfterSwitch, dismissAfterReturn, dismissAfterSpace } = layout.nameInteraction;
       assert.deepEqual(afterClick, ['camera-1']);
@@ -221,8 +261,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         zoomedVideoIsOnTop: true, renderableVideos: 5, restored: Array(5).fill(true),
       })));
       assert.deepEqual(layout.frameRecovery, { advancing: true, loading: false, live: true });
-    } else if (['full-grid', 'twelve-grid', 'eleven-grid'].includes(mode)) {
-      const count = mode === 'full-grid' ? 20 : mode === 'eleven-grid' ? 11 : 12;
+    } else if (['full-grid', 'twelve-grid', 'eleven-grid', 'picker-grid'].includes(mode)) {
+      const count = mode === 'full-grid' ? 20 : mode === 'twelve-grid' ? 12 : 11;
       const columns = height > width ? 3 : count === 20 ? 5 : 4;
       assert.equal(layout.tiles.length, count);
       assert.equal(new Set(layout.tiles.map(tile => tile.left)).size, columns);
@@ -393,7 +433,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       if (mode === 'player') {
         assert.equal(layout.skipsInactiveCamera, true);
         assert.equal(layout.restoresInactiveCamera, true);
-        assert.equal(layout.keepsAddFocused, true);
+        assert.equal(layout.keepsVideoFocused, true);
         assert.deepEqual(layout.focused.cover, layout.focused.stage, `Focused camera must cover the whole stage at ${width}x${height}`);
         assert.deepEqual(layout.unavailableChannels.map(({ label, offline }) => ({ label, offline })), [
           { label: 'Canal sem sinal', offline: false }, { label: 'OFF-LINE', offline: true },
@@ -406,11 +446,12 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         for (const [view, count] of [[layout.seven, 7], [layout.six, 6]]) {
           assert.equal(view.videos.length, count);
           const rows = new Map();
-          for (const cell of [...view.videos, view.addCell]) {
+          assert.equal(view.add, null);
+          for (const cell of view.videos) {
             rows.set(cell.top, (rows.get(cell.top) ?? 0) + cell.width);
             assert.ok(cell.top >= view.stage.top && cell.bottom <= view.stage.bottom);
           }
-          assert.equal(rows.size, height > width ? Math.ceil((count + 1) / 2) : 2);
+          assert.equal(rows.size, height > width ? Math.ceil(count / 2) : 2);
           assert.ok([...rows.values()].every(width => Math.abs(width - view.stage.width) < 2));
         }
         const first = layout.six.videos[0];
