@@ -4848,11 +4848,11 @@ export function createAppController({
     return startProvisionSettlement(id, sourceKind);
   }
 
-  async function startProvisionSettlement(id, sourceKind, { closeDdaReport } = {}) {
+  async function startProvisionSettlement(id, sourceKind, { closeSourceReport } = {}) {
     if (!account || stopped || pendingProvisionDeletion || flowBusy() || pendingProvisionReminderOpen
       || pendingUploadBusy() || pendingProvisionSettlementPaymentId || !/^\d+$/.test(id)) return false;
     const state = store.getState();
-    if (closeDdaReport && (state.activeFlow || state.draft?.trim())) return false;
+    if (closeSourceReport && (state.activeFlow || state.draft?.trim())) return false;
 
     const targetAccount = account;
     const targetRevision = sessionRevision;
@@ -4860,7 +4860,7 @@ export function createAppController({
     // The check is an explicit shortcut: leave the notice immediately, then
     // discard the old flow through the VM before selecting this provision.
     try {
-      closeDdaReport?.();
+      closeSourceReport?.();
       hidePendingProvisionsForSettlement();
       let poll = currentAssistantPoll();
       if (!isScheduledPaymentSelection(poll, currentAssistantActiveFlow(), sourceKind)) {
@@ -4869,7 +4869,7 @@ export function createAppController({
       }
 
       let option = scheduledPaymentOption(poll, id, sourceKind);
-      if (!option && closeDdaReport && latestDatabaseFilter([poll])?.key === 'provisao_para_baixa') {
+      if (!option && closeSourceReport && latestDatabaseFilter([poll])?.key === 'provisao_para_baixa') {
         const searched = await sendSettlementReply(id, 'filter_query', targetAccount, targetRevision,
           undefined, undefined, { silent: true, preserveDraft: true, allowAttachmentTrayNavigation: true });
         if (!searched) return false;
@@ -8346,6 +8346,10 @@ export function createAppController({
           const action = validation ? 'open-order-validation-report' : provision ? 'open-provision-report'
             : management ? 'open-management-report' : 'open-payment-ledger';
           const panel = decorateControllerReport(await factory({ data, document: globalThis.document,
+            ...(provision ? { onSettleProvision: ({ id, sourceKind }) => {
+              assertSession();
+              return startProvisionSettlement(id, sourceKind, { closeSourceReport: () => report?.close?.() });
+            } } : {}),
             ...(opensReportPdfs || provision ? { openMediaCollection: (items, options) => openGalleryMedia(items, assertSession, options) } : {}),
           }), action);
           if (openingRevision !== spendingReportsRevision || stopped || account !== reportsAccount || sessionRevision !== reportsRevision
@@ -10900,7 +10904,7 @@ export function createAppController({
                 assertSession();
                 const panel = registrationGalleries.get(kind);
                 if (!/^[1-9]\d*$/.test(id) || !panel || panel.element?.hidden) return false;
-                return startProvisionSettlement(id, 'provision-description', { closeDdaReport: () => panel.close() });
+                return startProvisionSettlement(id, 'provision-description', { closeSourceReport: () => panel.close() });
               },
             } : {}),
             ...(isSicoobTransactionReport ? {

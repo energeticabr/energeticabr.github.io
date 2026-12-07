@@ -15,7 +15,7 @@ const daysBetween = (start,end) => Math.round((Date.parse(`${end}T00:00:00Z`)-Da
 const upper = value => String(value || '').trim().toLocaleUpperCase('pt-BR');
 let instanceSequence=0;
 
-export function createProvisionReportView({document:doc=globalThis.document,data,openMediaCollection,now=()=>new Date()}={}) {
+export function createProvisionReportView({document:doc=globalThis.document,data,openMediaCollection,onSettleProvision,now=()=>new Date()}={}) {
   if (!doc?.body || typeof data?.loadProvisionReportSnapshot !== 'function') throw new TypeError('O relatório de provisões requer documento e sessão SharePoint.');
   const win=doc.defaultView;
   const instance=++instanceSequence;
@@ -215,7 +215,7 @@ export function createProvisionReportView({document:doc=globalThis.document,data
     }
   }
 
-  function provisionRow(row,today,attachmentSource){
+  function provisionRow(row,today,attachmentSource,{child=false}={}){
     const tr=make('tr');if(row.children)tr.dataset.descriptionId=row.id;else tr.dataset.id=row.id;
     attachmentCell(tr,attachmentSource);
     cell(tr,'branch',row.branch,'pr-bold');cell(tr,'supplier',row.supplier,'pr-bold');
@@ -227,7 +227,25 @@ export function createProvisionReportView({document:doc=globalThis.document,data
     const status=cell(tr,'status','');status.replaceChildren();const paid=upper(row.status)==='PAGAMENTO EFETUADO',statusTone=paid?'green':upper(row.status)==='PENDENTE'?'orange':'red';
     if(paid)statusLine(status,row.status,'green','pr-green');else textLine(status,row.status||'—',`pr-${statusTone}`);
     const due=provisionDueState(row.dueDate,today),dueTone=due.kind==='unknown'?'muted':row.dueDate<today?'red':row.dueDate===today?'yellow':'green';
-    statusLine(status,due.label,dueTone,`pr-${dueTone}`);return tr;
+    statusLine(status,due.label,dueTone,`pr-${dueTone}`);
+    const isPending=item=>!String(item?.paidDate||'').trim()&&upper(item?.status)!=='PAGAMENTO EFETUADO';
+    const hasPending=row.children?row.children.some(isPending):isPending(row);
+    const grouped=Array.isArray(row.children),descriptionTarget=grouped||(!child&&/^[1-9]\d*$/.test(String(row.descriptionId||'')));
+    const settlementId=String(grouped?row.id:descriptionTarget?row.descriptionId:row.id||'').trim();
+    if(typeof onSettleProvision==='function'&&hasPending&&/^[1-9]\d*$/.test(settlementId)){
+      const label=descriptionTarget?`Iniciar baixa do descritivo ${settlementId}`:`Iniciar baixa da provisão ${settlementId}`;
+      const settle=button('pr-settlement-action','✓',label);settle.title='Iniciar baixa';settle.dataset.reportScreenOnly='';
+      settle.addEventListener('click',async event=>{
+        event.stopPropagation();if(settle.disabled)return;settle.disabled=true;showNotice('');
+        try{
+          const started=await onSettleProvision({id:settlementId,sourceKind:descriptionTarget?'provision-description':'provision'});
+          if(!started&&settle.isConnected)showNotice('A baixa não foi iniciada. Confira o fluxo atual e tente novamente.');
+        }catch{if(settle.isConnected)showNotice('Não foi possível iniciar a baixa. Tente novamente.');}
+        finally{if(settle.isConnected)settle.disabled=false;}
+      });
+      status.append(settle);
+    }
+    return tr;
   }
   function render(){
     if(performance?.isOpen){performance.close({restoreFocus:false});panel.focus({preventScroll:true});}
@@ -262,7 +280,7 @@ export function createProvisionReportView({document:doc=globalThis.document,data
       const mixedDueDates=row.children.some(item=>item.dueDate!==row.children[0].dueDate);
       const duplicateColumns=mixedDueDates?['branch','supplier','schedule']:['branch','supplier','dueDate','schedule','status'];
       const children=row.children.map((item,index)=>{
-        const child=provisionRow(item,today,{kind:'provision',id:item.id,hasAttachments:item.hasAttachments,detail:true});child.classList.add('pr-description-child');child.id=`pr-description-${instance}-${revision}-${row.id}-${index}`;
+        const child=provisionRow(item,today,{kind:'provision',id:item.id,hasAttachments:item.hasAttachments,detail:true},{child:true});child.classList.add('pr-description-child');child.id=`pr-description-${instance}-${revision}-${row.id}-${index}`;
         for(const name of duplicateColumns){
           const parentText=name==='branch'?branch.querySelector('span').textContent:tr.querySelector(`[data-column="${name}"]`).textContent;
           const detail=child.querySelector(`[data-column="${name}"]`);

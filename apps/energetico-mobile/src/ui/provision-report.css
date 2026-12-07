@@ -60,6 +60,10 @@ button.pr-attachment-icon { cursor:pointer; }
 .pr-status-dot--orange { background:#f57c00; }
 .pr-status-dot--purple { background:#6a1b9a; }
 .pr-status-dot--blue { background:#1565c0; }
+.pr-settlement-action { display:grid; place-items:center; width:28px; height:28px; margin:4px 0 0 auto; padding:0; border:1px solid #2e7d32; border-radius:50%; background:white; color:#2e7d32; font:700 18px/1 Arial,sans-serif; cursor:pointer; touch-action:manipulation; }
+.pr-settlement-action:hover { background:#e8f5e9; }
+.pr-settlement-action:focus-visible { outline:2px solid #173f55; outline-offset:1px; }
+.pr-settlement-action:disabled { opacity:.5; cursor:wait; }
 .pr-table .pr-red { color:#b00020; }
 .pr-table .pr-orange { color:#f57c00; }
 .pr-table .pr-green { color:#2e7d32; }
@@ -153,7 +157,7 @@ button.pr-attachment-icon { cursor:pointer; }
  .pr-performance-charts { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
  .pr-performance-chart--wide { grid-column:1/-1; }
 }
-@media print { .pr-performance-backdrop,.pr-performance-trigger { display:none!important; } }
+@media print { .pr-performance-backdrop,.pr-performance-trigger,.pr-settlement-action { display:none!important; } }
 /* Keep the original spreadsheet layout in every report canvas. Scaling the
    type to the available section width must not replace rows with cards. */
 @media print { body.pr-printing>*:not(.pr-overlay) { display:none!important; } body.pr-printing .pr-overlay { position:static; display:block; padding:0; background:white; } body.pr-printing .pr-dialog,body.pr-printing .pr-report,body.pr-printing .pr-content { display:block; height:auto; max-height:none; overflow:visible; width:100%; padding:0; } body.pr-printing .pr-filters,body.pr-printing .pr-annual-zoom-toolbar { display:none; } body.pr-printing .pr-section-scroll[data-section=annual] { --pr-annual-zoom:1!important; overflow:visible; } body.pr-printing .pr-table { break-inside:auto; } body.pr-printing tr { break-inside:avoid; } }
