@@ -428,7 +428,6 @@ export function createCamerasView(documentRef) {
           <div class="camera-summary__cluster">
             <span>On-line <strong data-camera-summary-count="online"></strong></span>
             <span><span aria-hidden="true">/</span> Off-line <strong data-camera-summary-count="offline"></strong></span>
-            <span data-camera-summary-unconfirmed hidden><span aria-hidden="true">/</span> Sem confirmação <strong data-camera-summary-count="unconfirmed"></strong></span>
             <span><span aria-hidden="true">/</span> Total <strong data-camera-summary-count="total"></strong></span>
           </div>
         </div>
@@ -459,7 +458,6 @@ export function createCamerasView(documentRef) {
     const filters = dialog.querySelector('[data-camera-filters]');
     const summary = dialog.querySelector('[data-camera-summary]');
     const summaryCounts = summary.querySelectorAll('[data-camera-summary-count]');
-    const summaryUnconfirmed = summary.querySelector('[data-camera-summary-unconfirmed]');
     const appFilter = dialog.querySelector('[data-camera-app-filter]');
     appFilter.addEventListener('change', renderUpdatedChannels);
     const cameraTags = createCameraTags({ view: dialog, listTags, createTag, assignTag, signal: page.signal,
@@ -911,20 +909,17 @@ export function createCamerasView(documentRef) {
     }
 
     function renderCameraSummary(groups, inactiveGroups) {
-      let channels = 0, online = 0, offline = 0;
+      let channels = 0, offline = 0;
       for (const group of groups) {
         channels += group.length;
         if (inactiveGroups.has(group)) offline++;
-        else if (group.some(channel => channel.status === 'online' || hasRecentLiveVideo(channel.id))) online++;
       }
       const total = groups.length;
-      const unconfirmed = total - online - offline;
-      const counts = { cameras: total, channels, online, offline, unconfirmed, total };
+      const counts = { cameras: total, channels, online: total - offline, offline, total };
       for (const node of summaryCounts) {
         const count = String(counts[node.dataset.cameraSummaryCount]);
         if (node.textContent !== count) node.textContent = count;
       }
-      summaryUnconfirmed.toggleAttribute('hidden', unconfirmed === 0);
     }
 
     function updateInactiveTab(count = cameraGroups.filter(isInactiveCamera).length) {

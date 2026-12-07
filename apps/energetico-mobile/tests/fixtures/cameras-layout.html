@@ -233,13 +233,12 @@ if (failFirstTagLoad) {
 const listHeadings = listMode ? cardHeadings() : [];
 const listCameraHeadings = listMode ? cameraHeadings() : [];
 const summary = dialog.querySelector('[data-camera-summary]');
-const unconfirmed = summary?.querySelector('[data-camera-summary-unconfirmed]');
 const summaryLayout = listMode && summary ? {
   clusters: [...summary.children].map(cluster => ({
     bounds: rect(cluster), fits: cluster.scrollWidth <= cluster.clientWidth,
+    text: cluster.innerText.trim().replace(/\s+/g, ' '),
   })),
   colors: [...summary.querySelectorAll('[data-camera-summary-count]')].map(node => getComputedStyle(node).color),
-  unconfirmed: unconfirmed && { bounds: rect(unconfirmed), text: unconfirmed.textContent.trim() },
   filterBottom: rect(appFilter).bottom,
   firstCardTop: rect(dialog.querySelector('.camera-group')).top,
 } : null;
