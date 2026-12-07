@@ -36,7 +36,7 @@
 .ccr-pending-jump { min-height:44px; max-width:100%; padding:6px 12px; border:1px solid var(--ccr-blue); border-radius:6px; background:var(--ccr-blue); color:white; font:inherit; font-weight:700; cursor:pointer; }
 .ccr-warnings { margin:8px 0; padding:5px 8px; color:#9c0006; background:#fff2cc; border:1px solid #d6b656; overflow-wrap:anywhere; }
 .ccr-warnings p { margin:3px 0; }
-.ccr-table-scroll { width:100%; overflow:auto; overscroll-behavior:contain; container-type:inline-size; }
+.ccr-table-scroll { width:100%; overflow:auto; overscroll-behavior-x:contain; overscroll-behavior-y:auto; container-type:inline-size; }
 .ccr-table { width:100%; min-width:0; table-layout:fixed; border-collapse:collapse; background:#fff; color:#243447; font-size:inherit; }
 .ccr-main-table { min-width:460px; }
 .ccr-table th,.ccr-table td { border:1px solid var(--ccr-border); padding:7px 4px; text-align:center; vertical-align:middle; overflow-wrap:anywhere; }
