@@ -84,3 +84,21 @@ test('batch generation reads the monthly list once before creating supplier PDFs
   assert.equal(f.creates,3);
   assert.equal(f.pageReads,1);
 });
+
+test('signed PDF remains pending until status is confirmed and can be repaired without reupload',async()=>{
+  const f=fixture(),data=createRhidMonthlySigningData({repository:f.repository});
+  const pdf=new Blob(['%PDF-1.7'],{type:'application/pdf'});
+  await data.saveOriginal({month:'2026-12',supplier:{id:'42',name:'Fornecedor Exemplo'}},pdf);
+  const originalUpdate=f.repository.updateItem;
+  f.repository.updateItem=async()=>{throw new Error('Falha de status');};
+  await assert.rejects(data.saveSigned((await data.loadMonth('2026-12'))[0],pdf),/Falha de status/);
+  let record=(await data.loadMonth('2026-12'))[0];
+  assert.equal(record.signedAttachment,true);
+  assert.equal(record.signed,false);
+  assert.deepEqual(rhidSigningButtonState('2026-12',[record]),{mode:'gallery',pending:1});
+  f.repository.updateItem=originalUpdate;
+  await data.confirmSigned(record);
+  record=(await data.loadMonth('2026-12'))[0];
+  assert.equal(record.signed,true);
+  assert.equal(f.files.get('1').size,2);
+});

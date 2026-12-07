@@ -71,8 +71,9 @@ export function createRhidMonthlySigningData({tokenProvider,repository:suppliedR
       if(!id||!supplierPattern.test(supplierId)||row.fields.Title!==key||keys.has(key))throw new Error('A lista RHID contém registros ambíguos.');
       keys.add(key);
       const files=await attachments(id,signal);
+      const signedAttachment=files.has(signedName(month,supplierId));
       result.push({id,month,supplier:{id:supplierId,name:String(row.fields.FORNECEDOR||'')},
-        original:files.has(originalName(month,supplierId)),signed:files.has(signedName(month,supplierId))});
+        original:files.has(originalName(month,supplierId)),signedAttachment,signed:signedAttachment&&String(row.fields.STATUS||'')==='ASSINADO'});
     }
     return result.sort((a,b)=>a.supplier.name.localeCompare(b.supplier.name,'pt-BR'));
   }
@@ -121,16 +122,25 @@ export function createRhidMonthlySigningData({tokenProvider,repository:suppliedR
     let current=(await loadMonth(record.month,{signal})).find(row=>row.id===record.id);
     if(current?.supplier.id!==String(record.supplier.id))throw new Error('O fornecedor RHID mudou. Atualize a galeria.');
     if(!current?.original)throw new Error('O PDF original não está disponível.');
-    if(!current.signed){
+    if(!current.signedAttachment){
       try{await repository.uploadAttachment('personal',id,record.id,pdf,name,{signal});}
       catch(error){if(!(await attachments(record.id,signal)).has(name))throw error;}
     }
-    current=(await loadMonth(record.month,{signal})).find(row=>row.id===record.id);
-    if(!current?.signed)throw new Error('O PDF assinado não foi confirmado no SharePoint.');
+    return confirmSigned(record,{signal});
+  }
+  async function confirmSigned(record,{signal}={}){
+    if(!record?.id||!monthPattern.test(String(record.month||''))||!supplierPattern.test(String(record.supplier?.id||'')))throw new Error('Registro RHID inválido.');
+    const id=await list(signal);
+    let current=(await loadMonth(record.month,{signal})).find(row=>row.id===record.id);
+    if(current?.supplier.id!==String(record.supplier.id))throw new Error('O fornecedor RHID mudou. Atualize a galeria.');
+    if(!current?.original||!current.signedAttachment)throw new Error('O PDF assinado não foi confirmado no SharePoint.');
+    if(current.signed)return current;
     const item=await repository.getItem('personal',id,record.id,'$expand=fields',{signal});
     if(String(item?.fields?.STATUS||'')!=='ASSINADO'){
       await repository.updateItem('personal',id,record.id,{STATUS:'ASSINADO'},{signal,eTag:item?.eTag||item?.['@odata.etag']});
     }
+    current=(await loadMonth(record.month,{signal})).find(row=>row.id===record.id);
+    if(!current?.signed)throw new Error('O estado assinado não foi confirmado no SharePoint.');
     return current;
   }
   async function downloadOriginal(record,{signal}={}){
@@ -140,5 +150,5 @@ export function createRhidMonthlySigningData({tokenProvider,repository:suppliedR
     checked(signal);
     return new Blob([bytes],{type:'application/pdf'});
   }
-  return Object.freeze({loadMonth,saveOriginal,saveOriginals,saveSigned,downloadOriginal});
+  return Object.freeze({loadMonth,saveOriginal,saveOriginals,saveSigned,confirmSigned,downloadOriginal});
 }

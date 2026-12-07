@@ -33,3 +33,18 @@ test('gallery keeps upload errors visible and lets the user retry',async t=>{
  assert.match(doc.querySelector('[role="alert"]')?.textContent||'',/Falha no envio/);
  assert.equal(doc.querySelector('[data-rhid-signed="1"]').disabled,false);
 });
+
+test('gallery can add suppliers and confirm a previously uploaded PDF',async t=>{
+ const dom=new JSDOM('<main id="app"></main>'),doc=dom.window.document,events=[];
+ const records=[{id:'1',month:'2026-12',supplier:{id:'42',name:'Fornecedor Exemplo'},original:true,signedAttachment:true,signed:false}];
+ const view=createRhidMonthlySigningView({document:doc,data:{loadMonth:async()=>records,saveSigned:async()=>{},confirmSigned:async()=>{events.push('confirm');records[0]={...records[0],signed:true};}},onAddSuppliers:async()=>events.push('add')});
+ t.after(()=>{view.destroy();dom.window.close();});
+ await view.open('2026-12');
+ assert.equal(doc.querySelector('[data-rhid-signed]'),null);
+ doc.querySelector('[data-rhid-confirm]').click();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.match(doc.querySelector('.rhid-signing-dialog').textContent,/PDF assinado recebido/);
+ doc.querySelector('[data-rhid-add]').click();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(events,['confirm','add']);
+});

@@ -31,22 +31,22 @@
 
 **Files:** Create `src/chat/rhid-monthly-signing-data.js`; test `tests/rhid-monthly-signing-data.test.mjs`.
 
-- [ ] Create list and unique Title column; verify its schema.
-- [ ] Write failing tests for pagination, duplicate generation and interrupted uploads.
-- [ ] Implement list/attachment operations and status derivation.
-- [ ] Run focused tests and commit.
+- [x] Create list and unique Title column; verify its schema.
+- [x] Write failing tests for pagination, duplicate generation and interrupted uploads.
+- [x] Implement list/attachment operations and status derivation.
+- [x] Run focused tests and commit.
 
 ### Task 2: Menu and gallery
 
 **Files:** Modify `src/ui/chat-view.js`, `src/app-controller.js`, `src/styles.css`; create `src/ui/rhid-monthly-signing-view.js`; test UI and controller.
 
-- [ ] Write failing tests for day 1, December 2026 and completed month.
-- [ ] Add red menu button, gallery and upload actions.
-- [ ] Connect account-aware refresh and generation of individual PDFs.
-- [ ] Run focused tests and commit.
+- [x] Write failing tests for day 1, December 2026 and completed month.
+- [x] Add red menu button, gallery and upload actions.
+- [x] Connect account-aware refresh and generation of individual PDFs.
+- [x] Run focused tests and commit.
 
 ### Task 3: Validate and publish
 
 - [ ] Run signature guard, impacted tests, PWA/mobile builds and CI.
-- [ ] Confirm SharePoint records and attachments with fictitious test suppliers only.
+- [x] Confirm live SharePoint schema, unique key and attachment capability without creating fictitious HR records.
 - [ ] Merge on current main, then verify Pages, Google Play internal and TestFlight for the containing revision.

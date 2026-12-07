@@ -6646,6 +6646,9 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
 
   return Object.freeze({
     render,
+    isRhidSigningHomeVisible() {
+      return Boolean(root.querySelector('[data-action="open-rhid-monthly-signing"], [data-reply-id="start_today_pending_attendance"]'));
+    },
     mountPendingPayrollLinks(createPanel, options) {
       return !demo && createPanel({ ...options, root });
     },

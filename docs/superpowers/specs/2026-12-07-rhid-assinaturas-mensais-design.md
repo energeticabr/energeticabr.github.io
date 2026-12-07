@@ -6,11 +6,11 @@ Exibir um botão vermelho RHID abaixo de Presenças no menu inicial. Em cada dia
 
 ## Armazenamento e concorrência
 
-A lista pessoal SharePoint `RHID RELATORIOS MENSAIS` guarda `Title` como chave única `AAAA-MM|ID_FORNECEDOR`, `FORNECEDOR`, `COMPETENCIA` e `STATUS`. Cada linha tem anexo `rhid-original-AAAA-MM-ID.pdf` e, após upload, `rhid-assinado-AAAA-MM-ID.pdf`. O cliente verifica a lista inteira, não apenas uma página, confirma anexos após cada gravação e não duplica a linha em retomadas. O status `ASSINADO` só é escrito depois do anexo assinado estar confirmado.
+A lista pessoal SharePoint `RHID RELATORIOS MENSAIS` guarda `Title` como chave única `AAAA-MM|ID_FORNECEDOR`, `FORNECEDOR`, `COMPETENCIA` e `STATUS`. Cada linha tem anexo `rhid-original-AAAA-MM-ID.pdf` e, após upload, `rhid-assinado-AAAA-MM-ID.pdf`. O cliente verifica a lista inteira, não apenas uma página, confirma anexos após cada gravação e não duplica a linha em retomadas. Uma linha só conta como assinada quando o anexo e `STATUS=ASSINADO` estão confirmados; a galeria permite repetir só a atualização do status depois de uma falha.
 
 ## Interface
 
-O popup de relatório mensal existente continua responsável pelos filtros e pela consulta RHID. O botão novo usa o mês anterior no fluxo regular, mas dezembro de 2026 está disponível agora. O PDF de cada fornecedor usa o renderizador existente, preservando os campos de assinatura. A galeria mostra os pendentes, deixa visualizar/baixar o original e receber PDF assinado. Erro de leitura ou gravação mantém o botão visível e mostra a falha, sem inferir conclusão.
+O popup de relatório mensal existente continua responsável pelos fornecedores e pela consulta RHID. O botão novo fixa a competência anterior e o mês completo no fluxo regular, mas dezembro de 2026 está disponível agora. O PDF de cada fornecedor usa o renderizador existente, preservando os campos de assinatura. A galeria mostra pendentes e recebidos, deixa visualizar/baixar o original, receber PDF assinado e adicionar fornecedores em outro lote. Erro de leitura ou gravação mantém o botão visível e mostra a falha, sem inferir conclusão. Na abertura do menu principal, o aplicativo confere a lista SharePoint; um marcador local por conta e mês evita que uma competência já concluída reapareça durante o carregamento em outro acesso ao mesmo dispositivo.
 
 ## Abordagens
 

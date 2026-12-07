@@ -17,6 +17,7 @@ test('home RHID button follows attendance and opens the monthly signing flow',t=
  ]};
  const base={sessionStatus:'authenticated',account:{name:'Tester'},messages:[menu],draft:''};
  view.render({...base,rhidMonthlySigning:{month:'2026-12',mode:'generate',pending:0}});
+ assert.equal(view.isRhidSigningHomeVisible(),true);
  const choices=[...root.querySelectorAll('.chat-choice-list button')];
  const attendance=choices.findIndex(button=>button.textContent.includes('PRESENÇAS'));
  assert.equal(choices[attendance+1]?.dataset.action,'open-rhid-monthly-signing');
@@ -26,6 +27,7 @@ test('home RHID button follows attendance and opens the monthly signing flow',t=
  assert.match(root.querySelector('[data-action="open-rhid-monthly-signing"]').textContent,/RHID \(2\)/);
  view.render({...base,rhidMonthlySigning:null});
  assert.equal(root.querySelector('[data-action="open-rhid-monthly-signing"]'),null);
+ assert.equal(view.isRhidSigningHomeVisible(),true);
 });
 
 test('daily report header opens monthly generation for the displayed month without changing the daily report or draft',t=>{
@@ -123,6 +125,20 @@ test('monthly period defaults to month boundaries and recalculates for 28, 29, 3
   assert.deepEqual([start.value,end.value],[`${yearValue}-${monthValue}-01`,`${yearValue}-${monthValue}-${last}`]);
   assert.deepEqual([start.min,start.max,end.min,end.max],[`${yearValue}-${monthValue}-01`,`${yearValue}-${monthValue}-${last}`,`${yearValue}-${monthValue}-01`,`${yearValue}-${monthValue}-${last}`]);
  }
+});
+
+test('signing popup pins its month and full period while the ordinary report stays editable',async t=>{
+ const reports=[];let reads=0;
+ const {doc,dom}=await setup(t,{loadMonth:async()=>{reads++;return snapshot;}},{fixedMonth:'2026-09',onReport:async report=>reports.push(report)});
+ for(const name of ['month','year','startDate','endDate'])assert.equal(doc.querySelector(`[name="${name}"]`).disabled,true);
+ doc.querySelector('[name="supplier"]').value='7';
+ const start=doc.querySelector('[name="startDate"]');start.disabled=false;start.value='2026-09-01';
+ const end=doc.querySelector('[name="endDate"]');end.disabled=false;end.value='2026-09-15';
+ doc.querySelector('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await tick();
+ assert.equal(reads,0);assert.match(doc.querySelector('[role="alert"]').textContent,/mês completos/);
+ end.value='2026-09-30';
+ doc.querySelector('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await tick();await tick();
+ assert.equal(reads,1);assert.equal(reports[0].endDate,'2026-09-30');
 });
 
 test('selected base period controls generated days and invalid dates do not query RHID',async t=>{

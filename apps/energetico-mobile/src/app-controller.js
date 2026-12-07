@@ -53,6 +53,7 @@ import { createAcquisitionProgress } from "./chat/acquisition-progress.js";
 import { validateAttachment } from "./chat/file-policy.js";
 import { cameraStatusAlertsEnabled, createCameraStatusNotifications, setCameraStatusAlertsEnabled } from "./chat/camera-status-notifications.js";
 import { createRhidMonthlySigningData, rhidSigningMonth, rhidSigningButtonState } from './chat/rhid-monthly-signing-data.js';
+import { rhidMonthDateBounds } from './chat/rhid-monthly-model.js';
 
 async function defaultSignPdfAttachment(input) {
   const module = await import("./web/pdf-signing.js");
@@ -1195,6 +1196,8 @@ export function createAppController({
   let rhidSigningState = null;
   let rhidSigningRefreshing = null;
   let rhidSigningRefreshingMonth = '';
+  let rhidSigningRefreshingAccount = null;
+  let rhidSigningRefreshingRevision = -1;
   let rhidSigningGallery = null;
   let rhidSigningGalleryOpening = null;
   let rhidSigningGallerySession = null;
@@ -6518,10 +6521,31 @@ export function createAppController({
     return rhidSigningData;
   }
 
+  function rhidSigningCacheKey(month) {
+    const accountId = account?.homeAccountId || account?.localAccountId || account?.username || account?.id;
+    return accountId ? `energetico:rhid-signing-complete:${encodeURIComponent(String(accountId))}:${month}` : '';
+  }
+
+  function rhidSigningCompletedBefore(month) {
+    const key = rhidSigningCacheKey(month);
+    if (!key) return false;
+    try { return globalThis.localStorage?.getItem(key) === '1'; }
+    catch { return false; }
+  }
+
+  function rememberRhidSigningCompletion(month, rows) {
+    const key = rhidSigningCacheKey(month);
+    if (!key) return;
+    try {
+      if (rows.length && rows.every(row => row.original && row.signed)) globalThis.localStorage?.setItem(key, '1');
+      else globalThis.localStorage?.removeItem(key);
+    } catch { /* SharePoint remains authoritative if local storage is unavailable. */ }
+  }
+
   async function refreshRhidSigningState() {
     if (!account || stopped) return [];
     const currentAccount = account, currentRevision = sessionRevision, month = rhidSigningMonth();
-    if (rhidSigningRefreshing) {
+    if (rhidSigningRefreshing && rhidSigningRefreshingAccount === currentAccount && rhidSigningRefreshingRevision === currentRevision) {
       if (rhidSigningRefreshingMonth === month) return rhidSigningRefreshing;
       try { await rhidSigningRefreshing; } catch { /* the new month still needs its own read */ }
     }
@@ -6531,14 +6555,17 @@ export function createAppController({
       const data = await signingData();
       const rows = await data.loadMonth(month);
       if (account === currentAccount && sessionRevision === currentRevision && !stopped && month === rhidSigningMonth()) {
+        rememberRhidSigningCompletion(month, rows);
         rhidSigningState = { month, ...rhidSigningButtonState(month, rows) };
         if (!rhidSigningState.mode) rhidSigningState = null;
         render();
       }
       return rows;
-    }).finally(() => { if (rhidSigningRefreshing === request) { rhidSigningRefreshing = null; rhidSigningRefreshingMonth = ''; } });
+    }).finally(() => { if (rhidSigningRefreshing === request) { rhidSigningRefreshing = null; rhidSigningRefreshingMonth = ''; rhidSigningRefreshingAccount = null; rhidSigningRefreshingRevision = -1; } });
     rhidSigningRefreshing = request;
     rhidSigningRefreshingMonth = month;
+    rhidSigningRefreshingAccount = currentAccount;
+    rhidSigningRefreshingRevision = currentRevision;
     return request;
   }
 
@@ -6549,9 +6576,16 @@ export function createAppController({
     if (month === rhidSigningObservedMonth && event?.type !== 'visibilitychange') return;
     if (month !== rhidSigningObservedMonth) {
       rhidSigningObservedMonth = month;
-      rhidSigningState = { month, mode: 'generate', pending: 0 };
+      rhidSigningState = rhidSigningCompletedBefore(month) ? null : { month, mode: 'generate', pending: 0 };
       render();
     }
+    void refreshRhidSigningState().catch(error => {
+      if (!stopped) setSessionError(error, 'Não foi possível consultar os relatórios RHID.');
+    });
+  }
+
+  function refreshRhidSigningHomeIfVisible() {
+    if (!account || stopped || !view.isRhidSigningHomeVisible?.()) return;
     void refreshRhidSigningState().catch(error => {
       if (!stopped) setSessionError(error, 'Não foi possível consultar os relatórios RHID.');
     });
@@ -6577,6 +6611,11 @@ export function createAppController({
         const data = await signingData();
         if (!current()) return false;
         gallery = await rhidMonthlySigningGalleryFactory({ document: globalThis.document, data, signal: lifetime.signal,
+          onAddSuppliers: async () => {
+            if (!current()) return;
+            disposeRhidSigningGallery();
+            await openRhidMonthlyReport({ value: month, signing: true });
+          },
           onPreviewOriginal: async record => {
             if (!current()) return;
             const pdf = await data.downloadOriginal(record, { signal: lifetime.signal });
@@ -6584,6 +6623,7 @@ export function createAppController({
           },
           onChange: rows => {
             if (!current()) return;
+            rememberRhidSigningCompletion(month, rows);
             const state = rhidSigningButtonState(month, rows);
             rhidSigningState = state ? { month, ...state } : null;
             render();
@@ -6609,10 +6649,12 @@ export function createAppController({
 
   async function openRhidMonthlySigning({ value: month } = {}) {
     if (!account || stopped || flowBusy()) return false;
+    const openingAccount = account, openingRevision = sessionRevision;
     const reference = rhidSigningMonth();
     if (month && month !== reference) return false;
     try {
       const rows = await refreshRhidSigningState();
+      if (stopped || account !== openingAccount || sessionRevision !== openingRevision) return false;
       const state = rhidSigningButtonState(reference, rows);
       if (!state) return false;
       return state.mode === 'gallery' ? openRhidSigningGallery(reference) : openRhidMonthlyReport({ value: reference, signing: true });
@@ -6670,7 +6712,7 @@ export function createAppController({
       let panel;
       try {
         assertSession();
-        panel = await rhidMonthlyFactory({ data, document: globalThis.document, onClose: disposeRhidMonthlyReport,
+        panel = await rhidMonthlyFactory({ data, document: globalThis.document, fixedMonth: signing ? month : '', onClose: disposeRhidMonthlyReport,
           onReport: async (report, { signal, resolveReturnFocus } = {}) => {
             const check = () => { assertSession(); if (signal?.aborted) throw cancelled(); };
             check();
@@ -6680,6 +6722,9 @@ export function createAppController({
             check();
             if (signing) {
               const records = Array.isArray(report) ? report : [report];
+              if (!records.length || month !== rhidSigningMonth() || records.some(entry => entry?.month !== month)) throw new Error('A competência RHID para assinatura mudou. Reabra o relatório.');
+              const bounds = rhidMonthDateBounds(month);
+              if (records.some(entry => entry.startDate !== bounds.startDate || entry.endDate !== bounds.endDate)) throw new Error('O relatório para assinatura deve abranger o mês completo.');
               const data = await signingData();
               const documents = [];
               for (const entry of records) {
@@ -12229,7 +12274,8 @@ export function createAppController({
       lastPresenceValidationDate = "";
       legacyDocumentLineFinalizeOption = null;
       sessionStatus = "authenticated";
-      rhidSigningState = { month: rhidSigningMonth(), mode: 'generate', pending: 0 };
+      const signingMonth = rhidSigningMonth();
+      rhidSigningState = rhidSigningCompletedBefore(signingMonth) ? null : { month: signingMonth, mode: 'generate', pending: 0 };
       pendingProvisionLastAutoShownAt = null;
       pendingNotesSessionDismissed = false;
       pendingConstructionDiarySnapshot = null;
@@ -12271,6 +12317,7 @@ export function createAppController({
       const resumedShares = sharedResumeRequested ? resumeSharedFiles() : null;
       if (resumedShares && !needsConversationRecovery()) await resumedShares;
       void ddaAutoReminder.refresh();
+      refreshRhidSigningHomeIfVisible();
       return true;
     } catch (error) {
       if (stopped || sessionRevision !== signInRevision) return false;
@@ -13897,7 +13944,8 @@ export function createAppController({
 
     sessionStatus = account ? "authenticated" : "signed-out";
     rhidSigningData = null;
-    rhidSigningState = account ? { month: rhidSigningMonth(), mode: 'generate', pending: 0 } : null;
+    const signingMonth = rhidSigningMonth();
+    rhidSigningState = account && !rhidSigningCompletedBefore(signingMonth) ? { month: signingMonth, mode: 'generate', pending: 0 } : null;
     rhidSigningObservedMonth = rhidSigningMonth();
     if (!rhidSigningDateTimer) rhidSigningDateTimer = globalThis.setInterval(checkRhidSigningMonth, 60_000);
     rhidSigningDateTimer?.unref?.();
@@ -13980,6 +14028,7 @@ export function createAppController({
       await openRegistrationGallery(REGISTRATION_GALLERY_KIND[pendingAction], pendingAction, openOptions);
     }
     if (!pendingAction) void ddaAutoReminder.refresh();
+    refreshRhidSigningHomeIfVisible();
   }
 
   function stop() {
