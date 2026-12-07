@@ -141,6 +141,15 @@ test('signing popup pins its month and full period while the ordinary report sta
  assert.equal(reads,1);assert.equal(reports[0].endDate,'2026-09-30');
 });
 
+test('December signing popup displays the complete previous November',async t=>{
+ const {doc}=await setup(t,{}, {fixedMonth:'2026-11',now:()=>new Date('2026-12-07T12:00:00Z')});
+ assert.equal(doc.querySelector('[name="month"]').value,'11');
+ assert.equal(doc.querySelector('[name="year"]').value,'2026');
+ assert.equal(doc.querySelector('[name="startDate"]').value,'2026-11-01');
+ assert.equal(doc.querySelector('[name="endDate"]').value,'2026-11-30');
+ for(const name of ['month','year','startDate','endDate'])assert.equal(doc.querySelector(`[name="${name}"]`).disabled,true);
+});
+
 test('selected base period controls generated days and invalid dates do not query RHID',async t=>{
  const reports=[];let reads=0;const {doc,dom}=await setup(t,{loadMonth:async()=>{reads++;return snapshot;}},{onReport:async report=>reports.push(report)});
  doc.querySelector('[name="supplier"]').value='7';const start=doc.querySelector('[name="startDate"]'),end=doc.querySelector('[name="endDate"]');

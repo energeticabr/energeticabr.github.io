@@ -12,7 +12,6 @@ const recordKey=(month,id)=>`${month}|${id}`;
 
 export function rhidSigningMonth(now=new Date()){
   const local=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(now);
-  if(local==='2026-12')return local;
   const [year,month]=local.split('-').map(Number);
   const previous=new Date(Date.UTC(year,month-2,1));
   return `${previous.getUTCFullYear()}-${String(previous.getUTCMonth()+1).padStart(2,'0')}`;

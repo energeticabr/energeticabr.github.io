@@ -14,7 +14,7 @@
 
 - Preserve all `SIGNATURE_GESTURE_LOCK` blocks.
 - Use `America/Sao_Paulo` to select the reference month.
-- December 2026 is available immediately for tests.
+- November 2026 is available immediately in December for tests.
 - Publish the same verified revision to web, Android internal and TestFlight.
 
 ## Review Focus
