@@ -1,4 +1,5 @@
 import { escapeHtml } from './escape-html.js';
+import { formatDate } from './provision-payment-format.js';
 import { validProvisionSettlementReviewTable, serverSelectedProvisionIds, provisionSelectionSummary } from './provision-settlement-selection.js';
 
 const text = value => typeof value === 'string' && value.trim();
@@ -21,13 +22,17 @@ export function provisionSettlementReviewMarkup(table, { busy = false, current =
     <div class="provision-review__scroll" role="region" aria-label="Tabela de provisões" tabindex="0">
       <table role="table" aria-label="${value(label)}"><colgroup>${selection ? '<col class="provision-review__select-col">' : ''}<col class="provision-review__product-col"><col class="provision-review__quantity-col"><col><col></colgroup>
         <thead role="rowgroup"><tr role="row">${selection ? '<th role="columnheader" scope="col" class="provision-review__select-cell"><span class="sr-only">Selecionar</span></th>' : ''}${['PRODUTO', 'QTD', 'VALOR UNITÁRIO', 'VALOR TOTAL'].map(header => `<th role="columnheader" scope="col"${header === 'QTD' ? ' class="provision-review__quantity"' : ''}>${header}</th>`).join('')}</tr></thead>
-        <tbody role="rowgroup">${table.rows.map(row => `<tr role="row" data-provision-id="${value(row.id)}">
+        <tbody role="rowgroup">${table.rows.map(row => {
+          const dueDate = formatDate('Data de vencimento', row.dueDate);
+          return `<tr role="row" data-provision-id="${value(row.id)}">
           ${selection ? `<td role="cell" class="provision-review__select-cell"><input type="checkbox" data-provision-select-id="${value(row.id)}" aria-label="${value(row.paid ? `Provisão #${row.id} — ${readonlyLabel(row)}` : `Selecionar provisão #${row.id} — ${row.product}`)}"${selectedIds.includes(row.id) ? ' checked' : ''}${row.paid || busy || !current ? ' disabled' : ''}></td>` : ''}
-          <th role="rowheader" scope="row"><span class="provision-review__product">${row.index}. ${value(row.product)}</span><small>Provisão #${value(row.id)}</small>
+          <th role="rowheader" scope="row"><span class="provision-review__product">${row.index}. ${value(row.product)}</span>
+            <small class="provision-review__line-meta"><span>Provisão #${value(row.id)}</span>${dueDate ? `<span class="provision-review__due-date">Vencimento ${value(dueDate)}</span>` : ''}</small>
             ${row.paid ? `<small class="provision-review__paid">${value(readonlyLabel(row))}</small>` : ''}
             ${row.freightDisplay ? `<small class="provision-review__freight">Frete ${value(row.freightDisplay)} incluído</small>` : ''}</th>
           <td role="cell" data-label="QTD" class="provision-review__quantity">${value(row.quantityDisplay)}</td><td role="cell" data-label="VALOR UNITÁRIO">${value(row.unitPriceDisplay)}</td><td role="cell" data-label="VALOR TOTAL" class="provision-review__total">${value(row.totalDisplay)}</td>
-        </tr>`).join('')}</tbody>
+        </tr>`;
+        }).join('')}</tbody>
         <tfoot role="rowgroup"><tr role="row"><th role="rowheader" colspan="${selection ? 4 : 3}" scope="row">TOTAL GERAL</th><td role="cell">${value(table.totalDisplay)}</td></tr></tfoot>
       </table>
     </div>

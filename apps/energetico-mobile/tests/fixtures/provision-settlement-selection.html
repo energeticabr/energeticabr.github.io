@@ -9,7 +9,9 @@ import { reviewTable, reviewMessage, reviewState } from '/tests/helpers/provisio
 try {
   const sample = new URLSearchParams(location.search).get('sample') || 'basic';
   const table = reviewTable({ selectionEnabled: true, selectedValid: true,
-    rows: reviewTable().rows.map((row, index) => ({ ...row, canSubmit: !row.paid, totalCents: ['2400', '2000', '1600', '500'][index] })) });
+    rows: reviewTable().rows.map((row, index) => ({ ...row, canSubmit: !row.paid,
+      totalCents: ['2400', '2000', '1600', '500'][index],
+      dueDate: ['2026-12-08', '2026-12-22', '2027-01-04', '2026-12-02'][index] })) });
   if (sample === 'long') table.rows[0] = { ...table.rows[0], product: 'MATERIAL-FICTÍCIO-SEM-ESPAÇOS-'.repeat(5), quantityDisplay: '1.234.567,123456' };
   if (sample === 'invalid') {
     table.canSubmit = false; table.selectedValid = false;
@@ -77,6 +79,13 @@ try {
   await frame();
 
   const review = find('[data-provision-settlement-review]'), region = review.querySelector('.provision-review__scroll');
+  result.dueDates = [...review.querySelectorAll('tbody .provision-review__due-date')].map(badge => {
+    const style = getComputedStyle(badge), range = document.createRange();
+    range.selectNodeContents(badge);
+    return { text: badge.textContent, background: style.backgroundColor, color: style.color,
+      fits: fits(badge) && range.getClientRects().length === 1
+        && badge.getBoundingClientRect().right <= badge.parentElement.getBoundingClientRect().right + 1 };
+  });
   const transcript = find('.chat-transcript'), cells = [...review.querySelectorAll('tbody .provision-review__quantity')];
   result.quantityNoWrap = cells.length === 4 && cells.every(cell => getComputedStyle(cell).whiteSpace === 'nowrap');
   result.quantityTextFits = cells.every(cell => {
