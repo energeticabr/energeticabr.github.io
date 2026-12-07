@@ -262,12 +262,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
           && bounds.top >= summary.filterBottom && bounds.bottom <= summary.firstCardTop,
         `Resumo de câmeras em ${width}x${height}: ${JSON.stringify(bounds)}`);
       }
-      const statusCluster = summary.clusters[1].bounds;
-      assert.match(summary.unconfirmed?.text ?? '', /Sem confirmação 1$/);
-      assert.ok(summary.unconfirmed.bounds.left >= statusCluster.left
-        && summary.unconfirmed.bounds.right <= statusCluster.right
-        && summary.unconfirmed.bounds.bottom <= statusCluster.bottom);
-      assert.deepEqual(summary.colors.slice(2), ['rgb(20, 101, 52)', 'rgb(171, 37, 28)', 'rgb(52, 68, 90)', 'rgb(0, 0, 0)']);
+      assert.deepEqual(summary.clusters.map(({ text }) => text), ['Câmeras 8 / Canais 10', 'On-line 7 / Off-line 1 / Total 8']);
+      assert.deepEqual(summary.colors.slice(2), ['rgb(20, 101, 52)', 'rgb(171, 37, 28)', 'rgb(0, 0, 0)']);
       const { create, filter, appFilter, tagLoadError, createEditor, nameFocused, clear, filteredCount, assignment, checkbox, checked } = layout.tagsLayout;
       for (const [name, bounds] of Object.entries({ create, filter, appFilter, createEditor, clear, assignment })) {
         assert.ok(bounds.left >= 0 && bounds.right <= width && bounds.top >= 0 && bounds.bottom <= height,

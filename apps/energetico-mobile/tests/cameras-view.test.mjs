@@ -483,16 +483,16 @@ test('filtra pelo aplicativo e pela tarja sem separar os canais de uma câmera',
     .map(node => node.textContent), ['icsee', 'yoosee', 'V380 Pro']);
   select('app', 'yoosee');
   assert.deepEqual(visible(), ['entrada']);
-  assert.deepEqual(totals(), ['1', '1', '0', '0', '1', '1']);
+  assert.deepEqual(totals(), ['1', '1', '1', '0', '1']);
   select('tag', '1');
   assert.deepEqual(visible(), []);
   assert.deepEqual(totals(), ['0', '0', '0', '0', '0']);
   select('app', 'icsee');
   assert.deepEqual(visible(), ['obra-1', 'obra-2']);
-  assert.deepEqual(totals(), ['1', '2', '0', '0', '1', '1']);
+  assert.deepEqual(totals(), ['1', '2', '1', '0', '1']);
   select('app', '');
   assert.deepEqual(visible(), ['obra-1', 'obra-2', 'patio']);
-  assert.deepEqual(totals(), ['2', '3', '0', '0', '2', '2']);
+  assert.deepEqual(totals(), ['2', '3', '2', '0', '2']);
   select('tag', '');
   select('app', 'yoosee');
   document.querySelector('[data-camera-select-group="entrada"]').click();
@@ -722,7 +722,7 @@ test('importa o visual do aparelho de origem e o exibe em outro sem armazenament
   assert.equal(imports, 2);
 });
 
-test('ordena câmeras off-line por último, conta cada câmera física uma vez e oculta a aba quando todas voltam', async t => {
+test('conta câmeras sem confirmação como on-line e só sinaliza grupos confirmados off-line', async t => {
   const timerControl = { cleared: [] };
   let offlineCount = 0;
   let entradaStatus = 'unknown';
@@ -731,7 +731,7 @@ test('ordena câmeras off-line por último, conta cada câmera física uma vez e
     { id: 'obra-1', label: 'Obra · canal 1', cameraGroup: 'obra-1', addedAt: '2026-12-02', status: offlineCount ? 'offline' : 'online' },
     { id: 'obra-2', label: 'Obra · canal 2', cameraGroup: 'obra-1', status: offlineCount ? 'offline' : 'online' },
     { id: 'patio-1', label: 'Pátio · canal 1', cameraGroup: 'patio-1', status: 'offline' },
-    { id: 'patio-2', label: 'Pátio · canal 2', cameraGroup: 'patio-1', status: 'online' },
+    { id: 'patio-2', label: 'Pátio · canal 2', cameraGroup: 'patio-1', status: offlineCount === 2 ? 'unknown' : 'online' },
     { id: 'entrada', label: 'Entrada', status: entradaStatus },
   ] });
   const tab = name => document.querySelector(`[data-camera-tab="${name}"]`);
@@ -745,7 +745,7 @@ test('ordena câmeras off-line por último, conta cada câmera física uma vez e
   await flush();
   assert.deepEqual(visibleTabs(), ['Câmeras', 'Visuais']);
   assert.equal(summary().hidden, false);
-  assert.deepEqual(totals(), ['4', '6', '3', '0', '1', '4']);
+  assert.deepEqual(totals(), ['4', '6', '4', '0', '4']);
   Object.defineProperty(document, 'hidden', { value: false });
 
   tab('visuals').click();
@@ -757,7 +757,7 @@ test('ordena câmeras off-line por último, conta cada câmera física uma vez e
   assert.equal(tab('visuals').getAttribute('aria-selected'), 'true');
   tab('cameras').click();
   assert.deepEqual(visibleChannels(), ['patio-1', 'patio-2', 'entrada', 'portao', 'obra-1', 'obra-2']);
-  assert.deepEqual(totals(), ['4', '6', '1', '2', '1', '4']);
+  assert.deepEqual(totals(), ['4', '6', '2', '2', '4']);
   const grid = document.querySelector('[data-camera-grid]');
   grid.click();
   assert.deepEqual(visibleChannels(), ['patio-1', 'patio-2', 'entrada', 'portao', 'obra-1', 'obra-2']);
@@ -766,7 +766,7 @@ test('ordena câmeras off-line por último, conta cada câmera física uma vez e
   tab('inactive').click();
   assert.equal(document.querySelector('[role="tabpanel"]').getAttribute('aria-labelledby'), tab('inactive').id);
   assert.deepEqual(visibleChannels(), ['portao', 'obra-1', 'obra-2']);
-  assert.deepEqual(totals(), ['4', '6', '1', '2', '1', '4']);
+  assert.deepEqual(totals(), ['4', '6', '2', '2', '4']);
   assert.equal(document.querySelectorAll('.camera-group').length, 2);
   document.querySelector('[data-camera-rename="portao"]').focus();
   offlineCount = 1;
@@ -774,7 +774,7 @@ test('ordena câmeras off-line por último, conta cada câmera física uma vez e
   await flush();
   assert.deepEqual(visibleTabs(), ['Câmeras', 'Visuais', 'INATIVAS (1)']);
   assert.deepEqual(visibleChannels(), ['obra-1', 'obra-2']);
-  assert.deepEqual(totals(), ['4', '6', '2', '1', '1', '4']);
+  assert.deepEqual(totals(), ['4', '6', '3', '1', '4']);
   assert.equal(document.activeElement, tab('inactive'));
   tab('cameras').click();
   assert.deepEqual(visibleChannels(), ['portao', 'patio-1', 'patio-2', 'entrada', 'obra-1', 'obra-2']);
