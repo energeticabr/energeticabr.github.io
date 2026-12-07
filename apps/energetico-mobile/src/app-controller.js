@@ -5940,12 +5940,14 @@ export function createAppController({
     const poll = latestAssistantPoll(result?.messages);
     const discard = (poll?.options || []).find(option =>
       String(option?.reply || option?.id || "").trim() === pendingAutomaticExit.replyId);
+    const hasHomeTransferReceipt = pendingAutomaticExit.replyId === "portal_transfer_draft_discard"
+      && Boolean(pendingAutomaticExit.homeTransferReceipt);
     if (pendingAutomaticExit.account !== account
       || pendingAutomaticExit.sessionRevision !== sessionRevision
       || !isDraftExitConfirmation(poll)
       || !discard
       || String(flow?.id || "") !== pendingAutomaticExit.flowId
-      || (pendingAutomaticExit.replyId === "portal_transfer_draft_discard"
+      || (hasHomeTransferReceipt
         ? !matchesHomeTransferContext(flow, pendingAutomaticExit)
         : String(flow?.contextId || "") !== pendingAutomaticExit.contextId)) {
       pendingAutomaticExit = null;
@@ -6222,7 +6224,8 @@ export function createAppController({
       }
       if (!currentConversation()) return false;
       const hadPendingAutomaticExit = Boolean(pendingAutomaticExit);
-      const preserveHomeAttachments = pendingAutomaticExit?.preserveHomeAttachments === true || Boolean(pendingHomeExit);
+      const preservePendingFiles = pendingAutomaticExit?.preservePendingFiles === true
+        || pendingAutomaticExit?.preserveHomeAttachments === true || Boolean(pendingHomeExit);
       reconcilePendingAutomaticExit(result);
       recoverHomeExitIntent(result);
       let automaticExitCompleted = false;
@@ -6287,7 +6290,7 @@ export function createAppController({
       if (menuResult && (hadPendingAutomaticExit || automaticExitCompleted || pendingHomeExit)) {
         store.setDraft("");
         for (const file of store.getState().pendingFiles) {
-          if (!preserveHomeAttachments || file.hideFromAttachmentTray === true) store.discardFile(file.id);
+          if (!preservePendingFiles || file.hideFromAttachmentTray === true) store.discardFile(file.id);
         }
         pendingHomeExit = null;
       }
@@ -11163,9 +11166,14 @@ export function createAppController({
         if (stopped || account !== sendingAccount || sessionRevision !== sendingRevision) return false;
       }
       if (behavior.autoDiscardExit === true && isDraftExitConfirmation(latestAssistantPoll(result.messages))) {
+        const confirmationOptions = latestAssistantPoll(result.messages)?.options || [];
         const discardReplyId = behavior.preserveHomeAttachments === true && homeAttachmentTransferPending
-          ? "portal_transfer_draft_discard" : "portal_draft_exit_discard";
-        if (discardReplyId === "portal_transfer_draft_discard" && !matchesHomeTransferContext(result.activeFlow, pendingHomeExit)) {
+          ? "portal_transfer_draft_discard"
+          : confirmationOptions.some(option => String(option?.reply || option?.id || "").trim() === "portal_transfer_draft_discard")
+            ? "portal_transfer_draft_discard" : "portal_draft_exit_discard";
+        const confirmingHomeTransfer = behavior.preserveHomeAttachments === true && homeAttachmentTransferPending
+          && discardReplyId === "portal_transfer_draft_discard";
+        if (confirmingHomeTransfer && !matchesHomeTransferContext(result.activeFlow, pendingHomeExit)) {
           throw new Error("A VM não confirmou a seleção dos anexos. Retome a conversa antes de continuar.");
         }
         const discardOptions = (latestAssistantPoll(result.messages)?.options || []).filter(option =>
@@ -11179,7 +11187,8 @@ export function createAppController({
           label: String(discardOptions[0].label || "SIM, ABANDONAR"),
           replyId: discardReplyId,
           preserveHomeAttachments: behavior.preserveHomeAttachments === true,
-          ...(discardReplyId === "portal_transfer_draft_discard" ? {
+          preservePendingFiles: behavior.preservePendingFiles === true || behavior.preserveHomeAttachments === true,
+          ...(confirmingHomeTransfer ? {
             attachmentIds: pendingHomeExit?.attachmentIds, homeTransferReceipt: result.activeFlow.homeAttachmentTransfer,
           } : {}),
         };
@@ -11376,8 +11385,9 @@ export function createAppController({
         if (behavior.autoDiscardExit === true && menuResult) {
           pendingHomeExit = null;
           store.setDraft("");
+          const preservePendingFiles = behavior.preservePendingFiles === true || behavior.preserveHomeAttachments === true;
           for (const file of store.getState().pendingFiles) {
-            if (behavior.preserveHomeAttachments !== true || file.hideFromAttachmentTray === true) store.discardFile(file.id);
+            if (!preservePendingFiles || file.hideFromAttachmentTray === true) store.discardFile(file.id);
           }
         }
         if (epiQuantityAnswer && epiQuantityProduct && !isEpiQuantityQuestion(latestAssistantPoll(effectiveResult.messages))) {
@@ -13346,7 +13356,9 @@ export function createAppController({
       const previousCompleted = attachmentTransferCompleted;
       attachmentTransferPending = store.getState().attachments.length > 0;
       attachmentTransferCompleted = false;
-      const sent = await sendText("", PORTAL_TRANSFER_ATTACHMENTS_ID);
+      const sent = await sendText("", PORTAL_TRANSFER_ATTACHMENTS_ID, {
+        autoDiscardExit: true, preservePendingFiles: true,
+      });
       if (!sent) {
         attachmentTransferPending = previousPending;
         attachmentTransferCompleted = previousCompleted;
