@@ -51,6 +51,14 @@ test('cartões compactos respondem a toque e teclado, mantêm um painel e fecham
       assert.deepEqual(initial.expanded, ['350']); assert.equal(initial.visiblePanels, 1);
       assert.equal(initial.overflow, false); assert.ok(initial.minTarget >= 44);
       assert.ok(initial.collapsedHeights.every(height => height <= 120), JSON.stringify({ width, initial }));
+      const date = await driver.evaluate(`(() => {
+        const badge = document.querySelector('.is-expanded .pg-description-line-field--due dd');
+        const range = document.createRange();
+        range.selectNodeContents(badge);
+        return { text: badge.textContent, lines: range.getClientRects().length,
+          fits: badge.getBoundingClientRect().right <= badge.parentElement.getBoundingClientRect().right + 1 };
+      })()`);
+      assert.deepEqual(date, { text: '28/10/2026', lines: 1, fits: true }, `${width}px`);
       if (process.env.PROVISION_DETAIL_SCREENSHOT_DIR) {
         const shot = await driver.command('Page.captureScreenshot', { format: 'png' });
         writeFileSync(resolve(process.env.PROVISION_DETAIL_SCREENSHOT_DIR, `provision-accordion-${width}.png`), Buffer.from(shot.data, 'base64'));

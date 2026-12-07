@@ -13,6 +13,7 @@ test('collapsed read-only summary precedes sending controls and contains every e
   source.lines[0].details.supplier = '<script>alert(1)</script>';
   source.lines[0].details.observation = '<svg onload=alert(1)>';
   source.lines[0].quantity = '12345678901234567890.123456789';
+  source.lines[1].details.dueDate = '11/10/2026';
   const dom = new JSDOM(renderChatMarkup(provisionState(provisionFlow(source))));
   t.after(() => dom.window.close());
   const doc = dom.window.document, panel = doc.querySelector('.chat-provisions');
@@ -24,6 +25,8 @@ test('collapsed read-only summary precedes sending controls and contains every e
   assert.equal(panel.querySelector('button, input, script, img, svg'), null);
   const entries = [...panel.querySelectorAll('.chat-provision-entry')];
   assert.equal(entries.length, 2);
+  assert.deepEqual(entries.map(entry => entry.querySelector('.chat-provision-due-date')?.textContent),
+    ['08/10/2026', '11/10/2026']);
   assert.equal(entries[0].querySelector('h3').textContent, '1. <img src=x onerror=alert(1)>');
   assert.deepEqual([...entries[0].querySelectorAll('dt')].map(n => n.textContent),
     ['Fornecedor', 'Quantidade', 'Valor unitário', 'Frete', 'Total da linha', 'Filial', 'Imóvel', 'Forma de pagamento', 'Vencimento', 'Observação']);
