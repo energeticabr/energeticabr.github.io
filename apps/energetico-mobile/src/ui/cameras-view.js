@@ -14,6 +14,7 @@ const CAMERA_VISUAL_PREFIX = 'energetico:camera-visual:v1:';
 const CAMERA_CHANNEL_SUFFIX = /(?:^\s*|\s*[-·•–—]\s*)canal\s+(\d+)\s*$/i;
 const PENCIL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 16.5V20h3.5L18.7 8.8l-3.5-3.5L4 16.5Zm17-10.1a1 1 0 0 0 0-1.4l-2-2a1 1 0 0 0-1.4 0l-1.7 1.7 3.5 3.5L21 6.4Z"/></svg>';
 const HLS_MIME = 'application/vnd.apple.mpegurl';
+const H264_MIME = 'video/mp4; codecs="avc1.42E01E"';
 const HEVC_MIME = 'video/mp4; codecs="hvc1.1.6.L120.B0"';
 const GRID_RECONNECT_DELAY_MS = 30_000;
 const GRID_RECONNECT_JITTER_MS = 5_000;
@@ -45,11 +46,20 @@ function isThumbnail(value) {
     && /^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i.test(value);
 }
 
-function canPlayHevc(video) {
-  if (video.canPlayType(HLS_MIME)) return Boolean(video.canPlayType(HEVC_MIME));
-  const window = video.ownerDocument.defaultView;
-  const mediaSource = window?.ManagedMediaSource ?? window?.MediaSource ?? window?.WebKitMediaSource;
-  return mediaSource?.isTypeSupported(HEVC_MIME) === true;
+function mediaSourceFor(window) {
+  return window?.ManagedMediaSource ?? window?.MediaSource ?? window?.WebKitMediaSource;
+}
+
+function preferMediaSource(window) {
+  const userAgent = window.navigator.userAgent;
+  // Chromium on Windows can report native HLS support even when its live segment queue stalls.
+  return /\bWindows\b/.test(userAgent) && /\b(?:Chrome|Chromium)\//.test(userAgent)
+    && mediaSourceFor(window)?.isTypeSupported(H264_MIME) === true;
+}
+
+function canPlayHevc(video, preferMse) {
+  if (!preferMse && video.canPlayType(HLS_MIME)) return Boolean(video.canPlayType(HEVC_MIME));
+  return mediaSourceFor(video.ownerDocument.defaultView)?.isTypeSupported(HEVC_MIME) === true;
 }
 
 function hasPlaybackBuffer(video) {
@@ -193,6 +203,7 @@ export function createCamerasView(documentRef) {
     }
 
     const android = /\bAndroid\b/i.test(windowRef.navigator.userAgent);
+    const preferMse = preferMediaSource(windowRef);
     const storagePrefix = thumbnailStoragePrefix(accountKey);
     const nameStoragePrefix = cameraNameStoragePrefix(accountKey);
     const legacyNameStoragePrefix = cameraNameStoragePrefix(accountKey, LEGACY_CAMERA_NAME_PREFIX);
@@ -1737,7 +1748,10 @@ export function createCamerasView(documentRef) {
         const [url, playerModule] = await Promise.all([
           recordingId ? playRecording(channel.id, recordingId, { signal, previousUrl })
             : startPlayback(channel.id, { signal, codecs: item.codecs, quality: item.quality, previousUrl }),
-          nativeHls ? null : import('hls.js'),
+          nativeHls && (recordingId || !preferMse) ? null : import('hls.js').catch(error => {
+            if (!nativeHls) throw error;
+            return null;
+          }),
         ]);
         if (signal.aborted) return;
         item.playbackUrl = url;
@@ -1767,14 +1781,15 @@ export function createCamerasView(documentRef) {
         item.onPlaybackError = failed;
         // A replacement playlist can load without ever producing a frame or an error.
         if (watchFirstFrame) scheduleStallRecovery(item, LIVE_STALL_MS);
-        if (nativeHls) {
+        const Hls = playerModule?.default;
+        const mseSupported = Hls?.isSupported() === true;
+        if (nativeHls && !mseSupported) {
           item.video.src = url;
           item.video.load();
           if (item.video.readyState >= 3) tryAutoplay();
         }
         else {
-          const { default: Hls } = playerModule;
-          if (!Hls.isSupported()) throw new Error('Reprodução não disponível neste dispositivo.');
+          if (!mseSupported) throw new Error('Reprodução não disponível neste dispositivo.');
           const ptzLive = !recordingId && !item.preview
             && channels.find(entry => entry.id === channel.id)?.supportsPtz === true;
           item.hls = new Hls(recordingId ? { maxBufferLength: 8 } : {
@@ -2246,7 +2261,7 @@ export function createCamerasView(documentRef) {
           noVideoLabel: channel.cameraGroup ? CHANNEL_NO_SIGNAL : 'Sem vídeo',
           thumbnailTime: null, played: false, networkRetries: 0, playlistFailures: 0, playingSince: null, waitStartedAt: null,
           waitingTimer: null, waitingFrame: null, unavailableTimer: null, streamUnavailable: false, cancelRecovery: null, reconnect: null,
-          codecs: canPlayHevc(video) ? ['h264', 'hevc'] : ['h264'],
+          codecs: canPlayHevc(video, preferMse) ? ['h264', 'hevc'] : ['h264'],
           quality: chosen.length === 1 && !tileItems.length ? quality : undefined,
           playbackUrl: chosen.length === 1 && !tileItems.length ? playbackUrl : null };
         tile.append(video, savedFrame, dismiss, liveBadge, notice, retry, footer);
