@@ -113,14 +113,17 @@ def split_prompt(engine, state, etag, legacy):
             label = f"CONFIRMAR {salary_money(value)}" if value else "DIGITE O VALOR EM REAIS"
             actions.append(split_action(prefix + f"amount:{value}", label))
         if choices:
-            last_page = (len(choices) - 1) // SPLIT_PAGE
-            page = min(draft["page"], last_page)
-            actions += [split_action(prefix + key, label)
-                        for key, label in choices[page * SPLIT_PAGE:(page + 1) * SPLIT_PAGE]]
-            if page:
-                actions.append(split_action(prefix + f"page:{page - 1}", "⬅️ OPÇÕES ANTERIORES"))
-            if page < last_page:
-                actions.append(split_action(prefix + f"page:{page + 1}", "➡️ MAIS OPÇÕES"))
+            if phase in {"rubric", "rubric_first", "rubric_second"}:
+                actions += [split_action(prefix + key, label) for key, label in choices]
+            else:
+                last_page = (len(choices) - 1) // SPLIT_PAGE
+                page = min(draft["page"], last_page)
+                actions += [split_action(prefix + key, label)
+                            for key, label in choices[page * SPLIT_PAGE:(page + 1) * SPLIT_PAGE]]
+                if page:
+                    actions.append(split_action(prefix + f"page:{page - 1}", "⬅️ OPÇÕES ANTERIORES"))
+                if page < last_page:
+                    actions.append(split_action(prefix + f"page:{page + 1}", "➡️ MAIS OPÇÕES"))
         actions.append(split_action(prefix + "cancel", "↩️ RECOMEÇAR ESCOLHA"))
     etag = engine._save(state, etag)
     engine._send_actions(state, question, actions, allow_back=False, include_draft=False)

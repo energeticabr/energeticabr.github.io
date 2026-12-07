@@ -74,6 +74,10 @@ def type_reply(method):
 
 def workflow(data):
     text = data.decode("utf-8")
+    # Subsequent rollouts preserve the installed integration hooks and update
+    # only the embedded split module in payroll_pending.py.
+    if "_supply_payroll_split_frozen(state)" in text:
+        return data
     text = replace_once(text, "class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):",
                         "def _supply_payroll_split_frozen(state):\n"
                         '    pending = (state or {}).get("pending_launch_payroll") or {}\n'
@@ -120,6 +124,13 @@ def workflow(data):
 
 def payroll_pending(data):
     text = data.decode("utf-8")
+    split_marker = '"""Chat allocation by IDFOLHA and rubrica, using the existing FOLHAPGTO journal."""'
+    if "SPLIT_PREFIX = \"launch_payroll_split\"" in text:
+        if text.count(split_marker) != 1:
+            raise RuntimeError("Unexpected installed split module boundary")
+        text = text[:text.index(split_marker)] + (ROOT / "split.inc.py").read_text("utf-8")
+        compile(text, "payroll_pending.py", "exec")
+        return text.encode("utf-8")
     text = replace_once(text, "or payment_type not in PAYMENT_TYPES\n            or populated",
                         "or not 0 < len(payment_type) <= 255\n            or populated")
     text = replace_once(text, 'or line["paymentType"] not in PAYMENT_TYPES):',
