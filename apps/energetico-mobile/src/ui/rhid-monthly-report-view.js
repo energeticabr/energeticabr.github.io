@@ -3,7 +3,7 @@ import {bindSearchableFilterSelects} from './searchable-filter-selects.js';
 import {addReportCloseControl} from './report-close-control.js';
 
 const MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-export function createRhidMonthlyReportView({document:doc=globalThis.document,data,now=()=>new Date(),onClose=()=>{},onReport=async()=>{}}={}){
+export function createRhidMonthlyReportView({document:doc=globalThis.document,data,now=()=>new Date(),fixedMonth='',onClose=()=>{},onReport=async()=>{}}={}){
  if(!doc?.body||typeof data?.loadSuppliers!=='function'||typeof data?.loadMonth!=='function')throw new TypeError('O relatório mensal requer uma sessão RHID e SharePoint.');
  const make=(tag,cls='',text)=>{const node=doc.createElement(tag);node.className=cls;if(text!==undefined)node.textContent=text;return node;};
  const button=(cls,text)=>Object.assign(make('button',cls,text),{type:'button'});
@@ -29,7 +29,7 @@ export function createRhidMonthlyReportView({document:doc=globalThis.document,da
  function suspend(){if(destroyed||root.hidden)return;picker?.close();root.style.visibility='hidden';root.inert=true;if(app)app.inert=oldInert;}
  function resume(){if(destroyed||root.hidden)return;root.style.visibility='';root.inert=false;if(app)app.inert=true;}
  function status(text,error=false){notice.textContent=text;notice.hidden=!text;notice.setAttribute('role',error?'alert':'status');}
- function setBusy(value){busy=value;for(const control of [supplier,month,year,startDate,endDate,retry,submit])control.disabled=value;picker?.sync();submit.disabled=value||!options.length;panel.setAttribute('aria-busy',String(value));}
+ function setBusy(value){busy=value;for(const control of [supplier,month,year,startDate,endDate,retry,submit])control.disabled=value||Boolean(fixedMonth&&[month,year,startDate,endDate].includes(control));picker?.sync();submit.disabled=value||!options.length;panel.setAttribute('aria-busy',String(value));}
  function resetDates(){
   const selectedMonth=`${year.value}-${month.value}`;
   const bounds=isRhidReportMonth(selectedMonth)?rhidMonthDateBounds(selectedMonth):{startDate:'',endDate:''};
@@ -55,6 +55,8 @@ export function createRhidMonthlyReportView({document:doc=globalThis.document,da
   const selectedIds=new Set([...supplier.selectedOptions].map(option=>option.value).filter(Boolean));
   const selected=options.filter(row=>selectedIds.has(String(row.id))),selectedMonth=`${year.value}-${month.value}`;
   if(!selected.length||!isRhidReportMonth(selectedMonth)){status('Selecione pelo menos um fornecedor, mês e ano válidos.',true);return;}
+  const bounds=fixedMonth?rhidMonthDateBounds(fixedMonth):null;
+  if(fixedMonth&&(selectedMonth!==fixedMonth||startDate.value!==bounds.startDate||endDate.value!==bounds.endDate)){status('A geração para assinatura exige a competência e o mês completos.',true);return;}
   if(!isRhidReportDateRange(selectedMonth,startDate.value,endDate.value)){status('Selecione datas válidas, dentro do mês de referência e em ordem para o período.',true);return;}
   const request=begin();clearResult();setBusy(true);status('Consultando presenças do mês…');
   try{
@@ -86,7 +88,7 @@ export function createRhidMonthlyReportView({document:doc=globalThis.document,da
  });
  return Object.freeze({element:root,async open({month:initialMonth}={}){
   if(destroyed)throw new Error('Relatório encerrado.');if(!root.hidden)return;
-  const local=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(now()),reference=isRhidReportMonth(initialMonth)?initialMonth:local;
+  const local=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(now()),reference=isRhidReportMonth(fixedMonth)?fixedMonth:isRhidReportMonth(initialMonth)?initialMonth:local;
   month.value=reference.slice(5);year.value=reference.slice(0,4);resetDates();returnFocus=doc.activeElement;app=doc.getElementById('app');oldInert=Boolean(app?.inert);oldOverflow=doc.body.style.overflow;
   doc.body.style.overflow='hidden';if(app)app.inert=true;root.hidden=false;panel.focus();await loadSuppliers();
  },close,suspend,resume,destroy(){if(destroyed)return;close();destroyed=true;controller?.abort();picker?.destroy();root.remove();}});

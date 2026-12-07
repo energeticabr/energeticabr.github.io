@@ -7,6 +7,29 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const suppliers=[{id:'4',name:'MAURICIO HONORATO DE SOUZA'},{id:'7',name:'HELISON ROSA LUIS'}];
 const snapshot={month:'2026-09',rows:[{Id:'1',ID_PESSOA_RHID:'101',NOME_COLABORADOR:suppliers[1].name,DATA_REFERENCIA:'2026-09-01',BATIDAS_RHID:'07:00;12:00;13:00;17:00'}],presentDates:['2026-09-01']};
 
+test('home RHID button follows attendance and opens the monthly signing flow',t=>{
+ const dom=new JSDOM('<main id="app"></main>'),root=dom.window.document.querySelector('main'),view=createChatView(root),commands=[];
+ t.after(()=>{view.destroy();dom.window.close();});
+ view.on('open-rhid-monthly-signing',command=>commands.push(command));
+ const menu={id:'home',role:'assistant',type:'poll',question:'QUAL ÁREA VOCÊ DESEJA ACESSAR?',options:[
+  {id:'start_today_pending_attendance',reply:'start_today_pending_attendance',label:'👷 PRESENÇAS (33)'},
+  {id:'start_pending_construction_diary',reply:'start_pending_construction_diary',label:'DIÁRIO'},
+ ]};
+ const base={sessionStatus:'authenticated',account:{name:'Tester'},messages:[menu],draft:''};
+ view.render({...base,rhidMonthlySigning:{month:'2026-12',mode:'generate',pending:0}});
+ assert.equal(view.isRhidSigningHomeVisible(),true);
+ const choices=[...root.querySelectorAll('.chat-choice-list button')];
+ const attendance=choices.findIndex(button=>button.textContent.includes('PRESENÇAS'));
+ assert.equal(choices[attendance+1]?.dataset.action,'open-rhid-monthly-signing');
+ assert.match(choices[attendance+1].className,/danger/);
+ choices[attendance+1].click();assert.equal(commands[0].value,'2026-12');
+ view.render({...base,rhidMonthlySigning:{month:'2026-12',mode:'gallery',pending:2}});
+ assert.match(root.querySelector('[data-action="open-rhid-monthly-signing"]').textContent,/RHID \(2\)/);
+ view.render({...base,rhidMonthlySigning:null});
+ assert.equal(root.querySelector('[data-action="open-rhid-monthly-signing"]'),null);
+ assert.equal(view.isRhidSigningHomeVisible(),true);
+});
+
 test('daily report header opens monthly generation for the displayed month without changing the daily report or draft',t=>{
  const dom=new JSDOM('<main id="app"></main>'),root=dom.window.document.querySelector('main'),view=createChatView(root),commands=[];
  t.after(()=>{view.destroy();dom.window.close();});
@@ -102,6 +125,20 @@ test('monthly period defaults to month boundaries and recalculates for 28, 29, 3
   assert.deepEqual([start.value,end.value],[`${yearValue}-${monthValue}-01`,`${yearValue}-${monthValue}-${last}`]);
   assert.deepEqual([start.min,start.max,end.min,end.max],[`${yearValue}-${monthValue}-01`,`${yearValue}-${monthValue}-${last}`,`${yearValue}-${monthValue}-01`,`${yearValue}-${monthValue}-${last}`]);
  }
+});
+
+test('signing popup pins its month and full period while the ordinary report stays editable',async t=>{
+ const reports=[];let reads=0;
+ const {doc,dom}=await setup(t,{loadMonth:async()=>{reads++;return snapshot;}},{fixedMonth:'2026-09',onReport:async report=>reports.push(report)});
+ for(const name of ['month','year','startDate','endDate'])assert.equal(doc.querySelector(`[name="${name}"]`).disabled,true);
+ doc.querySelector('[name="supplier"]').value='7';
+ const start=doc.querySelector('[name="startDate"]');start.disabled=false;start.value='2026-09-01';
+ const end=doc.querySelector('[name="endDate"]');end.disabled=false;end.value='2026-09-15';
+ doc.querySelector('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await tick();
+ assert.equal(reads,0);assert.match(doc.querySelector('[role="alert"]').textContent,/mês completos/);
+ end.value='2026-09-30';
+ doc.querySelector('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await tick();await tick();
+ assert.equal(reads,1);assert.equal(reports[0].endDate,'2026-09-30');
 });
 
 test('selected base period controls generated days and invalid dates do not query RHID',async t=>{

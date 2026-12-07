@@ -10,6 +10,7 @@ import {signPdfAttachment} from '../src/web/pdf-signing.js';
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {JSDOM} from 'jsdom';
 import {createChatView} from '../src/ui/chat-view.js';
+import {rhidSigningMonth} from '../src/chat/rhid-monthly-signing-data.js';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const companyLogo=readFileSync(new URL('../../../assets/logo-energetica-oficial.png',import.meta.url));
 function setup(t,extra={}){
@@ -20,7 +21,7 @@ function setup(t,extra={}){
  const store=createConversationStore({randomUUID:()=>`monthly-${++n}`});
  const client={sendText:async payload=>{calls.push(payload);return {status:'processed',messages:[]};},getRhidAttendanceMonth:async month=>({month,rows:[],presentDates:[]})};
  const controller=createAppController({view,store,auth,client,native:{importSharedItems:async()=>[]},rhidReportLogoLoader:async()=>companyLogo,pendingProvisionAttachmentsDataFactory:async()=>({loadUpcomingPayments:async()=>[]}),rhidMonthlyDataFactory:async()=>({loadSuppliers:async()=>[{id:'1',name:'TESTER'}]}),rhidMonthlyFactory:async({data,onClose,onReport})=>{
-  const panel={data,onClose,onReport,opens:[],destroyed:0,suspended:false,suspend(){this.suspended=true;},resume(){this.suspended=false;},open(options){this.opens.push(options);},destroy(){this.destroyed++;}};panels.push(panel);return panel;
+  const panel={data,onClose,onReport,opens:[],destroyed:0,suspended:false,suspend(){this.suspended=true;},resume(){this.suspended=false;},open(options){this.opens.push(options);},close(){this.onClose();},destroy(){this.destroyed++;}};panels.push(panel);return panel;
  },...extra});t.after(()=>controller.stop());return {controller,view,store,auth,client,panels,calls,renders,pads};
 }
 test('monthly controller opens a read-only local report using the selected calendar month',async t=>{
@@ -29,6 +30,83 @@ test('monthly controller opens a read-only local report using the selected calen
  assert.equal(await h.view.emit('open-rhid-monthly-report',{value:'2026-09'}),true);
  const panel=h.panels[0];assert.deepEqual(panel.opens,[{month:'2026-09'}]);assert.deepEqual(await panel.data.loadSuppliers(),[{id:'1',name:'TESTER'}]);
  assert.deepEqual(await panel.data.loadMonth('2026-09'),{month:'2026-09',rows:[],presentDates:[]});assert.equal(h.calls.length,before);assert.equal(h.store.getState().activeFlow,null);
+});
+
+test('home RHID flow saves one separate PDF per selected supplier and opens the pending gallery',async t=>{
+ const month=rhidSigningMonth();
+ const saved=[],gallery=[];let rows=[],galleryActions;
+ const data={loadMonth:async()=>rows,saveOriginals:async documents=>{for(const {report,pdf} of documents){saved.push({report,blob:pdf});rows=[...rows,{id:String(saved.length),month:report.month,supplier:report.supplier,original:true,signed:false}];}}};
+ const h=setup(t,{rhidMonthlySigningDataFactory:async()=>data,rhidMonthlySigningGalleryFactory:async actions=>{galleryActions=actions;return {open:async month=>gallery.push(month),destroy(){}};}});
+ await h.controller.start();
+ assert.equal(await h.view.emit('open-rhid-monthly-signing',{value:month}),true);
+ const reports=[['1','PRIMEIRO EXEMPLO'],['2','SEGUNDO EXEMPLO']].map(([id,name])=>buildRhidMonthlyReport({month,supplier:{id,name},snapshot:{month,rows:[],presentDates:[]}}));
+ await h.panels[0].onReport(reports);
+ assert.deepEqual(saved.map(row=>row.report.supplier.id),['1','2']);
+ assert.ok(saved.every(row=>row.blob.type==='application/pdf'));
+ assert.deepEqual(gallery,[month]);
+ await galleryActions.onAddSuppliers();
+ assert.equal(h.panels.length,2);
+ assert.deepEqual(h.panels[1].opens,[{month}]);
+});
+test('late RHID gallery cannot open after sign-out',async t=>{
+ let resolveGallery,opens=0,destroys=0;
+ const month=rhidSigningMonth(),rows=[{id:'1',month,supplier:{id:'1',name:'EXEMPLO'},original:true,signed:false}];
+ const h=setup(t,{rhidMonthlySigningDataFactory:async()=>({loadMonth:async()=>rows}),rhidMonthlySigningGalleryFactory:()=>new Promise(resolve=>{resolveGallery=resolve;})});
+ await h.controller.start();
+ const pending=h.view.emit('open-rhid-monthly-signing',{value:month});
+ for(let i=0;i<10&&!resolveGallery;i++)await tick();
+ assert.equal(typeof resolveGallery,'function');
+ await h.view.emit('sign-out');
+ resolveGallery({open:async()=>{opens++;},destroy(){destroys++;}});
+ assert.equal(await pending,false);
+ assert.equal(opens,0);
+ assert.equal(destroys,1);
+});
+test('completed month stays hidden after reopening the app on the same device',async t=>{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),values=new Map();
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}});
+ t.after(()=>{if(previous)Object.defineProperty(globalThis,'localStorage',previous);else delete globalThis.localStorage;});
+ const month=rhidSigningMonth(),rows=[{id:'1',month,supplier:{id:'1',name:'EXEMPLO'},original:true,signed:true}];
+ const extra={rhidMonthlySigningDataFactory:async()=>({loadMonth:async()=>rows})};
+ const first=setup(t,extra);await first.controller.start();
+ assert.equal(await first.view.emit('open-rhid-monthly-signing',{value:month}),false);
+ assert.equal(first.renders.at(-1).rhidMonthlySigning,null);
+ first.controller.stop();
+ const second=setup(t,extra);await second.controller.start();
+ assert.equal(second.renders.at(-1).rhidMonthlySigning,null);
+});
+test('visible home checks SharePoint and hides a month completed on another device',async t=>{
+ const month=rhidSigningMonth();let reads=0;
+ const h=setup(t,{rhidMonthlySigningDataFactory:async()=>({loadMonth:async()=>{reads++;return [{id:'1',month,supplier:{id:'1',name:'EXEMPLO'},original:true,signed:true}];}})});
+ h.view.isRhidSigningHomeVisible=()=>true;
+ await h.controller.start();
+ for(let i=0;i<10&&!reads;i++)await tick();
+ assert.equal(reads,1);
+ assert.equal(h.renders.at(-1).rhidMonthlySigning,null);
+});
+test('signing path refuses a different month or a shortened report before saving',async t=>{
+ const month=rhidSigningMonth(),other=month==='2026-09'?'2026-08':'2026-09';let writes=0;
+ const h=setup(t,{rhidMonthlySigningDataFactory:async()=>({loadMonth:async()=>[],saveOriginals:async()=>{writes++;}})});
+ await h.controller.start();await h.view.emit('open-rhid-monthly-signing',{value:month});
+ const make=options=>buildRhidMonthlyReport({month:options.month||month,supplier:{id:'1',name:'EXEMPLO'},snapshot:{month:options.month||month,rows:[],presentDates:[]},...options});
+ await assert.rejects(h.panels[0].onReport(make({month:other})),/competência RHID/i);
+ await assert.rejects(h.panels[0].onReport(make({endDate:`${month}-15`})),/mês completo/i);
+ assert.equal(writes,0);
+});
+test('old account RHID rows cannot route a new account into its gallery',async t=>{
+ const month=rhidSigningMonth(),accountA={homeAccountId:'rhid-a'},accountB={homeAccountId:'rhid-b'};
+ let releaseA,created=0,opened=0;
+ const h=setup(t,{auth:{initialize:async()=>accountA,signIn:async()=>accountB,signOut:async()=>{},getToken:async()=>''},
+  rhidMonthlySigningDataFactory:async()=>{created++;return {loadMonth:async()=>created===1?new Promise(resolve=>{releaseA=()=>resolve([{id:'1',month,supplier:{id:'1',name:'A'},original:true,signed:false}]);}):[]};},
+  rhidMonthlySigningGalleryFactory:async()=>({open:async()=>{opened++;},destroy(){}})});
+ await h.controller.start();
+ const oldRequest=h.view.emit('open-rhid-monthly-signing',{value:month});
+ for(let i=0;i<10&&!releaseA;i++)await tick();
+ assert.equal(typeof releaseA,'function');
+ await h.view.emit('sign-out');await h.view.emit('sign-in');
+ assert.equal(await h.view.emit('open-rhid-monthly-signing',{value:month}),true);
+ releaseA();assert.equal(await oldRequest,false);
+ assert.equal(opened,0);assert.equal(h.panels.length,1);
 });
 test('monthly report supplies a PDF opener invalidated by closing the panel',async t=>{
  const h=setup(t);await h.controller.start();await h.view.emit('open-rhid-monthly-report');
