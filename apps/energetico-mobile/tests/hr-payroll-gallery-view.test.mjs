@@ -80,7 +80,7 @@ test('payroll filter edits cancel previous page reads before applying the final 
   work[2].resolve(response('IDFOLHA')); await new Promise(resolve => setImmediate(resolve));
 });
 
-test("holerites exibem funcionário, semana e PDF de cada registro sem excluir ou criar folhas", async t => {
+test("holerites exibem funcionário, semana, PDF e lixeira sem criar folhas", async t => {
   const dom = new JSDOM("<main id='root'></main>");
   const root = dom.window.document.querySelector("#root");
   const opened = [];
@@ -117,7 +117,8 @@ test("holerites exibem funcionário, semana e PDF de cada registro sem excluir o
   const cards = [...root.querySelectorAll(".hr-gallery-card")];
   assert.match(cards[0].textContent, /EDGAR/);
   assert.match(cards[1].textContent, /FELICIANO[^]*09\/11\/2026[^]*15\/11\/2026[^]*280,00/);
-  assert.equal(root.querySelector("[data-gallery-action], [data-action=create-payroll-record]"), null);
+  assert.deepEqual([...root.querySelectorAll("[data-gallery-action]")].map(action => action.dataset.galleryAction), ["trash", "trash"]);
+  assert.equal(root.querySelector("[data-action=create-payroll-record]"), null);
   for (const card of cards) {
     const pdf = card.querySelector("[data-action=open-payslip-pdf]");
     assert.equal(card.firstElementChild, pdf);
