@@ -631,7 +631,7 @@ test('sinaliza medições pendentes dos contratos visíveis ao consultar também
 
 test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato',async t=>{
   const links=[];
-  const payment={...unlinked,supplier:'Loja',orderId:'625',branch:'BH',contractIds:['1'],activeSupplier:false};
+  const payment={...unlinked,orderId:'625',branch:'BH',contractIds:['1'],activeSupplier:true};
   const order={id:'625',date:'2026-10-02',description:'',total:80.25,status:'PENDENTE',
     launches:[details('1').launches[0],{...unlinked,id:'74'}]};
   const otherBranch={...payment,id:'73',supplier:'Ana',branch:'SP',contractIds:[]};
@@ -656,7 +656,7 @@ test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato'
   assert.equal(detail().querySelector('.ccr-launches'),null);
   assert.match(detail().querySelector('.ccr-order-link-warning').textContent,/99/);
   assert.equal(detail().querySelector('[data-launch-id="73"]'),null);
-  assert.equal(detail().querySelector('[data-launch-id="72"] td[data-column=supplier]').textContent,'Loja');
+  assert.equal(detail().querySelector('[data-launch-id="72"] td[data-column=supplier]').textContent,'Ana');
   const add=()=>detail().querySelector('[data-launch-id="72"] button');
   add().click();
   const dialog=root.querySelector('.ccr-link-confirmation[open]');
@@ -676,7 +676,7 @@ test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato'
   assert.match(cell(root,'1','totalMeasurements').textContent,/80,25/);
 });
 
-test('em Todos, lançamentos aparecem apenas dentro do contrato compatível que foi aberto',async t=>{
+test('em Todos, cada contrato mostra apenas lançamentos do seu fornecedor na filial compatível',async t=>{
   const write=deferred(),refreshQueue=deferred(),calls=[];let reads=0;
   const {view,root}=setup(t,{
     loadOverview:async()=>({...snapshot(),measurementsByContract:{}}),
@@ -685,8 +685,10 @@ test('em Todos, lançamentos aparecem apenas dentro do contrato compatível que 
       reads++;
       if (reads>1) await refreshQueue.promise;
       return {pending:[
-        {...unlinked,supplier:'Loja',branch:'BH',orderId:'625',contractIds:['1','2']},
-        {...unlinked,id:'77',supplier:'Outro',branch:'BH',orderId:'625',contractIds:['1','2']},
+        {...unlinked,supplier:' bEtO ',branch:'BH',orderId:'625',contractIds:['1','2']},
+        {...unlinked,id:'77',branch:'BH',orderId:'625',contractIds:['1','2']},
+        {...unlinked,id:'78',supplier:'Loja',branch:'BH',orderId:'626',contractIds:['1','2']},
+        {...unlinked,id:'79',supplier:'',branch:'BH',orderId:'628',contractIds:['1','2']},
         {...unlinked,id:'73',orderId:'627',supplier:'Cris',branch:'SP',contractIds:['3']},
         {...unlinked,id:'74',branch:'BH',supplier:'Ana',contractIds:[],linkBlocked:'Lançamento sem pedido'},
         {...unlinked,id:'75',branch:'SP',supplier:'Ana',contractIds:[],linkBlocked:'Lançamento sem pedido'},
@@ -701,14 +703,14 @@ test('em Todos, lançamentos aparecem apenas dentro do contrato compatível que 
   assert.equal(reads,0);
   assert.deepEqual(launchIds(),[]);
   cell(root,'1','id').querySelector('button').click();await tick();
-  assert.deepEqual(launchIds(),['72','77','74']);
+  assert.deepEqual(launchIds(),['77','74']);
   const blocked=root.querySelector('.ccr-contract-unlinked [data-launch-id="74"]');
   assert.equal(blocked.querySelector('button').disabled,true);
   assert.match(blocked.textContent,/Lançamento sem pedido/);
   cell(root,'3','id').querySelector('button').click();await tick();
   assert.deepEqual(launchIds(),['73']);
   cell(root,'2','id').querySelector('button').click();await tick();
-  assert.deepEqual(launchIds(),['72','77']);
+  assert.deepEqual(launchIds(),['72']);
   root.querySelector('.ccr-contract-unlinked [data-launch-id="72"] button').click();
   const dialog=root.querySelector('dialog[open]');
   const confirm=dialog.querySelector('[data-action=confirm-contractor-link]');
