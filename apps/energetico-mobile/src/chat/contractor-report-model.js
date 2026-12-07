@@ -2,6 +2,7 @@ import Decimal from "decimal.js";
 
 const UNRESOLVED = Symbol("unresolved SharePoint column");
 export const DIRECT_CONTRACT_LINK = "VINCULADO_DIRETO";
+export const DISCARDED_CONTRACTOR_PAYMENT = "DESCARTADO";
 
 export function hasLegacyContractorPaymentReservation(value) {
   return typeof value === "string" && value.trimStart().startsWith("{");

@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { contractorPaymentContext, DIRECT_CONTRACT_LINK, hasLegacyContractorPaymentReservation, normalizeContractorRow, normalizeOrderMeasurement } from './contractor-report-model.js';
+import { contractorPaymentContext, DIRECT_CONTRACT_LINK, DISCARDED_CONTRACTOR_PAYMENT, hasLegacyContractorPaymentReservation, normalizeContractorRow, normalizeOrderMeasurement } from './contractor-report-model.js';
 
 const SITE = 'personal';
 const CONTRACT = 'CONTRATOGLOBALMEDICAO';
@@ -63,6 +63,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         orderId:numericId(item.fields[group.name]),
         direct:item.fields.VINCULOEMPREITEIROS===DIRECT_CONTRACT_LINK,
         paymentInProgress:hasLegacyContractorPaymentReservation(item.fields.VINCULOEMPREITEIROS),
+        paymentDiscarded:item.fields.VINCULOEMPREITEIROS===DISCARDED_CONTRACTOR_PAYMENT,
       }));
     };
   }
@@ -228,6 +229,9 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         }
         if (included.some(row=>comparable(row.branch)!==branch)) {
           throw new Error('O pedido contém lançamentos de outra filial.');
+        }
+        if (included.some(row=>row.paymentDiscarded)) {
+          throw new Error('O pedido contém um lançamento descartado.');
         }
       }
       if (clean(order.fields[CONTRACT]) === contractId) return;

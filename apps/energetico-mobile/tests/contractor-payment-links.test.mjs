@@ -261,6 +261,15 @@ test('o vínculo em lote recusa pedidos com lançamentos de outro fornecedor ou 
   assert.deepEqual((await data.loadDetails('237',{measurementOrders:true})).orders[0].launches.map(row=>row.id),['27','26']);
 });
 
+test('o vínculo em lote preserva lançamento descartado que pertence ao mesmo pedido',async()=>{
+  const {repository,table}=fixture();
+  table.NOTASPENDENTES.push(sample('101',{FILIAL:contract.branch}));
+  table.LANCAMENTOS.push(payment('22',{AGRUPAR:'101'}),payment('23',{AGRUPAR:'101',VINCULOEMPREITEIROS:'DESCARTADO'}));
+  const data=createContractorReportData({repository});
+  await assert.rejects(data.linkLaunch('237','22',{sameSupplierOnly:true}),/lançamento descartado/);
+  assert.equal(table.NOTASPENDENTES[0].fields.CONTRATOGLOBALMEDICAO,undefined);
+});
+
 test('o vínculo em lote revalida o fornecedor do contrato antes de gravar o pedido',async()=>{
   const {repository,table}=fixture();
   table.NOTASPENDENTES.push(sample('101',{FILIAL:contract.branch}));

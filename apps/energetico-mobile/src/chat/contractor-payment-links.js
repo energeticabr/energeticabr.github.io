@@ -1,11 +1,10 @@
 import Decimal from "decimal.js";
-import { contractorPaymentContext, DIRECT_CONTRACT_LINK, formatReportDate, hasLegacyContractorPaymentReservation, normalizeContractorRow } from "./contractor-report-model.js";
+import { contractorPaymentContext, DIRECT_CONTRACT_LINK, DISCARDED_CONTRACTOR_PAYMENT as DISCARDED, formatReportDate, hasLegacyContractorPaymentReservation, normalizeContractorRow } from "./contractor-report-model.js";
 import { contractorLaunchColumn } from "./contractor-order-measurements.js";
 
 const SITE = "personal";
 const REVIEW = "VINCULOEMPREITEIROS";
 const ORIGIN = "VINCULOEMPREITEIROSORIGEM";
-const DISCARDED = "DESCARTADO";
 const LINKED = "VINCULADO";
 const MAX_LINES = 20;
 const NORMAL = value => String(value ?? "").trim().normalize("NFC").toLocaleUpperCase("pt-BR");
