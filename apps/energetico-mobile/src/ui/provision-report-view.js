@@ -222,7 +222,8 @@ export function createProvisionReportView({document:doc=globalThis.document,data
     const productText=item=>`${item.product}${item.observation?` (${item.observation})`:''}`;
     const product=cell(tr,'product',productText(row),'pr-bold');
     if(row.children){product.replaceChildren();row.children.forEach((item,index)=>textLine(product,`${index+1}. ${productText(item)}`));}
-    const dueCell=cell(tr,'dueDate','','pr-red pr-bold');dueCell.replaceChildren();textLine(dueCell,formatReportDate(row.dueDate),'pr-date pr-nowrap');
+    const dueCell=cell(tr,'dueDate','','pr-red pr-bold');dueCell.replaceChildren();
+    textLine(dueCell,formatReportDate(row.dueDate),row.dueDate?'pr-date pr-nowrap pr-due-date-badge':'pr-date pr-nowrap');
     scheduling(cell(tr,'schedule',''),row,today);cell(tr,'total',money(row.total),'pr-bold pr-money');
     const status=cell(tr,'status','');status.replaceChildren();const paid=upper(row.status)==='PAGAMENTO EFETUADO',statusTone=paid?'green':upper(row.status)==='PENDENTE'?'orange':'red';
     if(paid)statusLine(status,row.status,'green','pr-green');else textLine(status,row.status||'—',`pr-${statusTone}`);
@@ -260,7 +261,7 @@ export function createProvisionReportView({document:doc=globalThis.document,data
       const branchContent=make('div','pr-group-branch-content');branchContent.append(make('span','',row.branch||'—'),toggle);
       branch.classList.add('pr-group-branch');branch.replaceChildren(branchContent);
       const mixedDueDates=row.children.some(item=>item.dueDate!==row.children[0].dueDate);
-      const duplicateColumns=mixedDueDates?['branch','supplier','schedule']:['branch','supplier','dueDate','schedule','status'];
+      const duplicateColumns=mixedDueDates?['branch','supplier','schedule']:['branch','supplier','schedule','status'];
       const children=row.children.map((item,index)=>{
         const child=provisionRow(item,today,{kind:'provision',id:item.id,hasAttachments:item.hasAttachments,detail:true});child.classList.add('pr-description-child');child.id=`pr-description-${instance}-${revision}-${row.id}-${index}`;
         for(const name of duplicateColumns){

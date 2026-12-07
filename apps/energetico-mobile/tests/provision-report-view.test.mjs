@@ -419,7 +419,7 @@ test('expanded installments with different due dates show each date and payment 
   assert.match(different.querySelector('[data-column=total]').textContent,/80,00/);
 });
 
-test('expanded items with the same due date keep shared date and status in the summary',async t=>{
+test('expanded items with the same due date each show a date badge and keep shared status in the summary',async t=>{
   const first={...row,id:'501',descriptionId:'42',dueDate:'2026-10-20'};
   const descriptions=[{id:'42',branch:first.branch,supplier:first.supplier,dueDate:first.dueDate}];
   const {view,root}=setup(t,async()=>({provisions:[first,{...first,id:'502'}],recurrences:[recurrence],descriptions}));
@@ -428,8 +428,10 @@ test('expanded items with the same due date keep shared date and status in the s
   summary.querySelector('button').click();
   assert.equal(summary.querySelector('[data-column=dueDate]').textContent,'20/10/2026');
   assert.match(summary.querySelector('[data-column=status]').textContent,/VENCE EM 15 DIAS/);
-  for(const child of root.querySelectorAll('.pr-description-child:not([hidden])')){
-    assert.equal(child.querySelector('[data-column=dueDate]').textContent,'');
+  const children=root.querySelectorAll('.pr-description-child:not([hidden])');
+  assert.equal(children.length,2);
+  for(const child of children){
+    assert.equal(child.querySelector('[data-column=dueDate] .pr-due-date-badge')?.textContent,'20/10/2026');
     assert.equal(child.querySelector('[data-column=status]').textContent,'');
   }
 });

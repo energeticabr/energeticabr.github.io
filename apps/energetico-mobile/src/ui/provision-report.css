@@ -50,6 +50,7 @@ button.pr-attachment-icon { cursor:pointer; }
 .pr-table .pr-bold { font-weight:700; }
 .pr-table .pr-money { text-align:right; white-space:nowrap; overflow-wrap:normal; }
 .pr-nowrap { display:inline-block; white-space:nowrap; overflow-wrap:normal; word-break:normal; }
+.pr-due-date-badge { padding:1px 2px; border-radius:4px; color:#fff; background:#b51e2b; }
 .pr-event+.pr-event { margin-top:6px; }
 .pr-status-line { display:flex; align-items:baseline; gap:4px; }
 .pr-status-line > span:last-child { min-width:0; overflow-wrap:anywhere; }
