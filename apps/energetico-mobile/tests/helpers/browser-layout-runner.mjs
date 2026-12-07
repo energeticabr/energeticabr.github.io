@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 // marker. A fixed virtual-time budget can capture an unfinished module/image load.
 // Cold CI runners can need more than ten seconds to publish DevToolsActivePort.
 // Keep the startup bounded at thirty seconds; layout assertions are unchanged.
-export async function runBrowserLayout(browser, { width, height, url, safeAreaInsets, userAgent, mediaType, colorScheme, mobile = false, deviceScaleFactor = 1, gestureProbes = [], captureScreenshot = false, maxBuffer = 2_000_000, readyTimeoutMs = 30_000, startupTimeoutMs = 30_000 }) {
+export async function runBrowserLayout(browser, { width, height, url, safeAreaInsets, userAgent, mediaType, colorScheme, mobile = false, deviceScaleFactor = 1, gestureProbes = [], wheelProbes = [], captureScreenshot = false, maxBuffer = 2_000_000, readyTimeoutMs = 30_000, startupTimeoutMs = 30_000 }) {
   const temporaryRoot = resolve(tmpdir());
   const profile = await mkdtemp(join(temporaryRoot, "energetico-layout-"));
   const pending = new Map();
@@ -135,12 +135,47 @@ export async function runBrowserLayout(browser, { width, height, url, safeAreaIn
         gestureDetails.push(detail.result.value);
       }
     }
+    const wheelResults = [];
+    for (const probe of wheelProbes) {
+      const target = await send("Runtime.evaluate", {
+        expression: `(() => {
+          const node = document.querySelector(${JSON.stringify(probe.overSelector)});
+          if (!node) throw new Error('Área da roda do mouse não encontrada.');
+          const rect = node.getBoundingClientRect();
+          return { x: rect.left + Math.min(12, rect.width / 2), y: rect.top + Math.min(12, rect.height / 2) };
+        })()`,
+        returnByValue: true,
+      }, sessionId);
+      if (target.exceptionDetails) throw new Error(target.exceptionDetails.exception?.description || target.exceptionDetails.text);
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        ...target.result.value,
+        deltaX: probe.deltaX ?? 0,
+        deltaY: probe.deltaY,
+        modifiers: 0,
+        buttons: 0,
+      }, sessionId);
+      await send("Runtime.evaluate", {
+        expression: "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+        awaitPromise: true,
+      }, sessionId);
+      const state = await send("Runtime.evaluate", {
+        expression: `(() => {
+          const node = document.querySelector(${JSON.stringify(probe.scrollSelector)});
+          if (!node) throw new Error('Área de rolagem do relatório não encontrada.');
+          return { scrollTop: node.scrollTop, scrollRange: node.scrollHeight - node.clientHeight };
+        })()`,
+        returnByValue: true,
+      }, sessionId);
+      if (state.exceptionDetails) throw new Error(state.exceptionDetails.exception?.description || state.exceptionDetails.text);
+      wheelResults.push(state.result.value);
+    }
     const stdout = "<!doctype html>" + result.result.value;
     if (Buffer.byteLength(stdout) > maxBuffer) throw new RangeError("A medição de layout excedeu o limite de saída.");
     const screenshot = captureScreenshot
       ? Buffer.from((await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false }, sessionId)).data, "base64")
       : undefined;
-    return { stdout, stderr: "", gestureScales, gestureDetails, screenshot };
+    return { stdout, stderr: "", gestureScales, gestureDetails, wheelResults, screenshot };
   } finally {
     for (const request of pending.values()) clearTimeout(request.timer);
     socket?.close();

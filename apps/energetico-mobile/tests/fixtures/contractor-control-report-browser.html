@@ -21,6 +21,7 @@ try {
   const action='open-contractor-control-report';
   const expanded=new URLSearchParams(location.search).has('expanded');
   const scrollCase=new URLSearchParams(location.search).has('scroll');
+  const wheelCase=new URLSearchParams(location.search).has('wheel');
   const launch={id:'81',date:'2026-10-02',supplier:rows[0].supplier,branch:'BH',product:'Fôrmas',total:212.5,
     orderId:'625',contractIds:['1'],activeSupplier:true,paymentStatus:'APROVADO'};
   let linked=scrollCase;
@@ -47,7 +48,16 @@ try {
       async previewOrderMeasurementPdfs(contract,order){pdfCalls.push(['medição',contract,order]);return true;}}:{})
   }}),{action}),{action});await view.open();const root=view.element;
   const rect=node=>{const {left,right,top,width,height}=node.getBoundingClientRect();return {left,right,top,width,height};};
-  if(scrollCase) {
+  if(wheelCase) {
+    const content=root.querySelector('.ccr-content'),mainScroll=root.querySelector('.ccr-table-scroll');
+    while(mainScroll.querySelector('tbody').rows.length>1) mainScroll.querySelector('tbody').lastElementChild.remove();
+    const filler=document.createElement('div');filler.style.height='800px';filler.setAttribute('aria-hidden','true');content.append(filler);
+    await new Promise(requestAnimationFrame);
+    document.documentElement.dataset.layout=JSON.stringify({
+      outerRange:content.scrollHeight-content.clientHeight,
+      tableRange:mainScroll.scrollHeight-mainScroll.clientHeight,
+    });
+  } else if(scrollCase) {
     const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     root.querySelector('.ccr-select-row').click();
     const order=()=>root.querySelector('.ccr-order');

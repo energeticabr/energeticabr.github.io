@@ -56,6 +56,34 @@ test('contractor report fits tablet and Windows with phone scroll and complete c
   }
 });
 
+test('mouse wheel over the contracts table scrolls the report in both directions',{timeout:60000},async t=>{
+  const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome'].find(path=>path&&existsSync(path));
+  if(!browser)return t.skip('Chrome unavailable');
+  const temporaryRoot=resolve(tmpdir()),cacheRoot=await mkdtemp(join(temporaryRoot,'contractor-wheel-vite-'));let server;
+  try {
+    server=await createServer({root:resolve(fileURLToPath(new URL('..',import.meta.url))),cacheDir:join(cacheRoot,'cache'),
+      optimizeDeps:{noDiscovery:true,include:['decimal.js','pdf-lib']},server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'silent'});await server.listen();
+    const url=`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/contractor-control-report-browser.html?wheel`;
+    const {stdout,wheelResults}=await runBrowserLayout(browser,{width:1280,height:589,url,wheelProbes:[
+      {overSelector:'.ccr-table-scroll',scrollSelector:'.ccr-content',deltaY:240},
+      {overSelector:'.ccr-table-scroll',scrollSelector:'.ccr-content',deltaY:-240},
+    ]});
+    const dom=new JSDOM(stdout);
+    try {
+      const setup=JSON.parse(dom.window.document.documentElement.dataset.layout);
+      assert.ok(setup.outerRange>0,JSON.stringify(setup));
+      assert.equal(setup.tableRange,0,JSON.stringify(setup));
+      assert.equal(wheelResults.length,2);
+      assert.ok(wheelResults[0].scrollTop>0,JSON.stringify({setup,wheelResults}));
+      assert.ok(wheelResults[1].scrollTop<wheelResults[0].scrollTop,JSON.stringify(wheelResults));
+    } finally {dom.window.close();}
+  } finally {
+    await server?.close();
+    if(dirname(resolve(cacheRoot))!==temporaryRoot||!basename(cacheRoot).startsWith('contractor-wheel-vite-'))throw new Error('Cache fora do diretório temporário autorizado.');
+    await rm(cacheRoot,{recursive:true,force:true,maxRetries:5,retryDelay:250});
+  }
+});
+
 // Break: the expanded measurement editor tracks the wide table instead of the visible phone viewport.
 test('expanded measurement fits inside the landscape scroll viewport with safe area', {timeout:60000}, async t=>{
   const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome'].find(path=>path&&existsSync(path));
