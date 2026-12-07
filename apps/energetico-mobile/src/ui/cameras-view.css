@@ -666,14 +666,21 @@ dialog.camera-visual-editor::backdrop { background: #101113a8; }
 }
 .cameras-player__grid { overflow: hidden; }
 .cameras-player__vacancy {
-  display: grid;
+  display: none;
+  container: camera-vacancy / size;
   min-width: 0;
   min-height: 0;
   place-items: center;
-  background: #050607;
+}
+@media (orientation: portrait) {
+  .cameras-player__vacancy[data-vacancy-portrait] { display: grid; }
+}
+@media (orientation: landscape) {
+  .cameras-player__vacancy[data-vacancy-landscape] { display: grid; }
 }
 .cameras-player__add {
-  width: var(--camera-add-size);
+  display: none;
+  width: min(var(--camera-add-size), 100cqw, 100cqh);
   aspect-ratio: 1;
   padding: 0;
   border: 1px solid #66717d;
@@ -682,6 +689,9 @@ dialog.camera-visual-editor::backdrop { background: #101113a8; }
   color: #fff;
   font: 28px/1 system-ui, sans-serif;
   cursor: pointer;
+}
+@container camera-vacancy (min-width: 44px) and (min-height: 44px) {
+  .cameras-player__add { display: block; }
 }
 .cameras-player__add:focus-visible { outline: 2px solid #8cc4ff; outline-offset: 1px; }
 .cameras-player__picker-note { margin: 0; color: #4b535c; font-size: 14px; }
@@ -759,7 +769,7 @@ dialog.camera-name-editor[data-camera-player-picker] {
   white-space: nowrap;
 }
 .cameras-player__picker-name > small { display: block; font-size: 12px; }
-.cameras-player__grid:has(> :nth-child(9)) {
+.cameras-player__grid:has(> .cameras-player__slot:nth-child(9)) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: none;
   grid-auto-rows: minmax(0, 1fr);
@@ -768,16 +778,13 @@ dialog.camera-name-editor[data-camera-player-picker] {
   grid-template-rows: repeat(2, minmax(0, 1fr));
 }
 @media (orientation: portrait) {
-  .cameras-player__grid[data-count="2"][data-slots="3"] {
-    grid-template-rows: repeat(3, minmax(0, 1fr));
-  }
-  .cameras-player__grid:not([data-count="2"]):is([data-slots="3"], [data-slots="4"], [data-slots="5"], [data-slots="6"], [data-slots="7"], [data-slots="8"]) {
+  .cameras-player__grid:is([data-count="3"], [data-count="4"], [data-count="5"], [data-count="6"], [data-count="7"], [data-count="8"]) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: repeat(var(--camera-rows, 2), minmax(0, 1fr));
   }
-  .cameras-player__grid:is([data-slots="5"], [data-slots="6"]) { --camera-rows: 3; }
-  .cameras-player__grid:is([data-slots="7"], [data-slots="8"]) { --camera-rows: 4; }
-  .cameras-player__grid:not([data-count="2"]):is([data-slots="3"], [data-slots="5"], [data-slots="7"]) > [data-last] {
+  .cameras-player__grid:is([data-count="5"], [data-count="6"]) { --camera-rows: 3; }
+  .cameras-player__grid:is([data-count="7"], [data-count="8"]) { --camera-rows: 4; }
+  .cameras-player__grid:is([data-count="3"], [data-count="5"], [data-count="7"]) > [data-last] {
     grid-column: 1 / -1;
   }
 }
@@ -1250,40 +1257,40 @@ dialog.camera-name-editor[data-camera-player-picker] {
     --camera-dismiss-right: 12px;
     --camera-dismiss-corner-top: 16px;
   }
-  .cameras-player__grid:has(> :nth-child(9)) {
+  .cameras-player__grid:has(> .cameras-player__slot:nth-child(9)) {
     grid-template-columns: repeat(var(--camera-landscape-columns, 4), minmax(0, 1fr));
   }
-  .cameras-player__grid[data-slots="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
-  .cameras-player__grid[data-slots="3"] {
+  .cameras-player__grid[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
+  .cameras-player__grid[data-count="3"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-rows: minmax(0, 1fr);
     overflow: hidden;
   }
-  .cameras-player__grid[data-slots="4"] {
+  .cameras-player__grid[data-count="4"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: repeat(2, minmax(0, 1fr));
     overflow: hidden;
   }
-  .cameras-player__grid[data-slots="6"] {
+  .cameras-player__grid[data-count="6"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-rows: repeat(2, minmax(0, 1fr));
   }
-  .cameras-player__grid[data-slots="8"] {
+  .cameras-player__grid[data-count="8"] {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-rows: repeat(2, minmax(0, 1fr));
   }
-  .cameras-player__grid[data-slots="5"] {
+  .cameras-player__grid[data-count="5"] {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     grid-template-rows: repeat(2, minmax(0, 1fr));
   }
-  .cameras-player__grid[data-slots="5"] > * { grid-column: span 2; }
-  .cameras-player__grid[data-slots="5"] > [data-wide] { grid-column: span 3; }
-  .cameras-player__grid[data-slots="7"] {
+  .cameras-player__grid[data-count="5"] > .cameras-player__slot { grid-column: span 2; }
+  .cameras-player__grid[data-count="5"] > [data-wide] { grid-column: span 3; }
+  .cameras-player__grid[data-count="7"] {
     grid-template-columns: repeat(12, minmax(0, 1fr));
     grid-template-rows: repeat(2, minmax(0, 1fr));
   }
-  .cameras-player__grid[data-slots="7"] > * { grid-column: span 3; }
-  .cameras-player__grid[data-slots="7"] > [data-wide] { grid-column: span 4; }
+  .cameras-player__grid[data-count="7"] > .cameras-player__slot { grid-column: span 3; }
+  .cameras-player__grid[data-count="7"] > [data-wide] { grid-column: span 4; }
   .cameras-player__actions { justify-content: center; min-height: 62px; background: #050505; color: #fff; }
   .cameras-player__action { color: #fff; }
   .cameras-player__action[aria-pressed="true"] { color: #fff; background: #ffffff20; }
