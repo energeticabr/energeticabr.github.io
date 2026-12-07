@@ -5,6 +5,10 @@ Cada folha pode receber uma ou duas rubricas. Os valores são conferidos em
 centavos e a segunda parcela recebe o saldo como valor inicial. Escolher
 uma única folha continua levando direto à rubrica.
 
+A pergunta de rubrica mostra de uma vez todos os tipos de pagamento existentes
+em `CADASTROTIPOPAGAMENTO`, sem dividir a lista em páginas. A paginação das
+opções de IDFOLHA continua ativa.
+
 O rateio usa o diário de gravação do relatório IDFOLHA e confirma cada
 linha e seus anexos. O lançamento de origem precisa ter a data de pagamento
 para a gravação do rateio. Enquanto isso, as escolhas ficam na conversa.
