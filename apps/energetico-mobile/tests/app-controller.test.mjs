@@ -5163,6 +5163,55 @@ test("cancelar a transferência permite que uma saída por voltar limpe os anexo
   assert.doesNotMatch(renderChatMarkup(h.view.renders.at(-1)), /Anexos \(/);
 });
 
+test("transferir pela bandeja confirma a saída automaticamente e preserva os anexos no menu", async t => {
+  const h = makeHarness({ historyMode: "current-step" });
+  t.after(() => h.controller.stop());
+  await h.controller.start();
+
+  const activeFlow = { id: "document", title: "ADICIONAR UM NOVO DOCUMENTO", contextId: "ctx-transfer-from-tray" };
+  const attachment = {
+    id: "tray-transfer-file",
+    fileName: "documento.pdf",
+    mimeType: "application/pdf",
+    size: 256,
+    mediaUrl: "/api/portal-media/tray-transfer-file",
+  };
+  h.store.ingestRemoteMessages([{ type: "poll", question: "ADICIONAR DOCUMENTO", options: [] }], { activeFlow });
+  h.store.syncAttachments([attachment]);
+  const calls = [];
+  h.client.sendText = async payload => {
+    calls.push(payload.replyId);
+    if (payload.replyId === "portal_transfer_attachments") return {
+      status: "processed",
+      activeFlow,
+      attachments: [attachment],
+      messages: [{ type: "poll", question: "TEM CERTEZA QUE DESEJA ABANDONAR ESTE FLUXO? TODOS OS REGISTROS PENDENTES SERÃO PERDIDOS. OS ANEXOS SERÃO TRANSFERIDOS PARA O PRÓXIMO FLUXO.", options: [
+        { id: "portal_transfer_draft_discard", label: "SIM, TRANSFERIR" },
+        { id: "portal_transfer_cancel", label: "NÃO, CONTINUAR" },
+      ] }],
+    };
+    assert.equal(payload.replyId, "portal_transfer_draft_discard");
+    return {
+      status: "processed",
+      returned_to_main_menu: true,
+      resetConversation: true,
+      activeFlow: null,
+      attachments: [attachment],
+      results: [{ portal_transfer_decision: "transfer" }],
+      messages: [{ type: "poll", question: "QUAL ÁREA VOCÊ DESEJA ACESSAR?", options: [] }],
+    };
+  };
+
+  h.store.queueFiles([Object.assign(new Blob(["local"]), { name: "local.txt" })]);
+  assert.equal(await h.view.emit("transfer-attachments"), true);
+  assert.deepEqual(calls, ["portal_transfer_attachments", "portal_transfer_draft_discard"]);
+  assert.equal(h.store.getState().activeFlow, null);
+  assert.deepEqual(h.store.getState().attachments.map(item => item.id), [attachment.id]);
+  assert.deepEqual(h.store.getState().pendingFiles.map(item => item.file.name), ["local.txt"]);
+  assert.equal(h.store.getState().messages.at(-1).question, "QUAL ÁREA VOCÊ DESEJA ACESSAR?");
+  assert.equal(h.view.renders.some(render => render.messages?.some(message => /ABANDONAR ESTE FLUXO/.test(message.question || ""))), false);
+});
+
 test("novo fluxo após inatividade preserva o anexo recém-enviado só depois da confirmação", async t => {
   const h = makeHarness({ historyMode: "current-step" });
   t.after(() => h.controller.stop());
