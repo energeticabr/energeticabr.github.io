@@ -1748,7 +1748,10 @@ export function createCamerasView(documentRef) {
         const [url, playerModule] = await Promise.all([
           recordingId ? playRecording(channel.id, recordingId, { signal, previousUrl })
             : startPlayback(channel.id, { signal, codecs: item.codecs, quality: item.quality, previousUrl }),
-          nativeHls && (recordingId || !preferMse) ? null : import('hls.js'),
+          nativeHls && (recordingId || !preferMse) ? null : import('hls.js').catch(error => {
+            if (!nativeHls) throw error;
+            return null;
+          }),
         ]);
         if (signal.aborted) return;
         item.playbackUrl = url;

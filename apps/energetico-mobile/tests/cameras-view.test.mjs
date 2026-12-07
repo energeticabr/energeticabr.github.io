@@ -88,6 +88,22 @@ test('usa o HLS.js e os codecs do MediaSource na grade do Chrome no Windows', as
     ['https://video.example/index.m3u8', 'https://video.example/index.m3u8']);
 });
 
+test('usa o HLS nativo se a biblioteca de reprodução não carregar no Chrome', async t => {
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === 'hls.js') throw new Error('Não foi possível carregar a biblioteca');
+      return nextResolve(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const { document } = setup(t, { windowsChrome: true });
+  await flush();
+  document.querySelector('[data-camera-open="site-1"]').click();
+  await flush();
+
+  assert.equal(document.querySelector('video').src, 'https://video.example/index.m3u8');
+});
+
 test('alterna SD e HD somente na câmera selecionada e preserva a qualidade ao abrir os controles', async t => {
   const { document, starts, grids } = setup(t, { useGrid: true, catalog: [
     { id: 'cam-1', label: 'Portão', supportsQuality: true },
