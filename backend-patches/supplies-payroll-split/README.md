@@ -8,8 +8,8 @@ uma única folha continua levando direto à rubrica.
 A pergunta de rubrica mostra de uma vez todos os tipos de pagamento existentes
 em `CADASTROTIPOPAGAMENTO`, sem dividir a lista em páginas. A paginação das
 opções de IDFOLHA continua ativa.
-Uma ação `MAIS OPÇÕES` de uma mensagem aberta antes da atualização reexibe o
-catálogo completo.
+Se a escolha de rubrica ainda estiver aberta, tocar em `MAIS OPÇÕES` numa
+mensagem antiga reexibe todas as rubricas disponíveis.
 
 O rateio usa o diário de gravação do relatório IDFOLHA e confirma cada
 linha e seus anexos. O lançamento de origem precisa ter a data de pagamento
