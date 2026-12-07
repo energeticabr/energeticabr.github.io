@@ -704,6 +704,15 @@ export function createHrPayrollGalleryData({
   }
 
   const editors = new Map();
+  let holeriteDeleteData;
+  async function deleteHolerite(id, options) {
+    const service = await (holeriteDeleteData ||= import('./gallery-record-data.js').then(({ createGalleryRecordData }) =>
+      createGalleryRecordData({ repository, siteKey: SITE_KEY, listName: HR_PAYROLL_GALLERIES.HOLERITE.listName, now, assertSession,
+        listAliases: [HR_PAYROLL_GALLERIES.HOLERITE.listName], metadataOnly: true, resolveList: () => resolveList('HOLERITE') })));
+    const result = await service.deleteItem(id, options);
+    filterSnapshots.delete('HOLERITE');
+    return result;
+  }
   const payslips = createWeeklyPayslipRecord({ repository, siteKey: SITE_KEY, resolveList, assertSession,
     loadLogo: loadHoleriteLogo, onSaved: () => filterSnapshots.delete('HOLERITE'),
     assertDateAvailable: async (supplierId, date) => (await manualPayslips()).assertNoManualHolerite(supplierId, date),
@@ -857,7 +866,9 @@ export function createHrPayrollGalleryData({
     savePayment: async (draft, options) => (await payments()).save(draft, options),
     loadSheetOptions: async options => (await sheets()).loadOptions(options),
     saveSheet: async (draft, options) => (await sheets()).save(draft, options),
-    deleteItem: async (gallery, id, options) => (await editor(gallery)).deleteItem(id, options) });
+    deleteItem: async (gallery, id, options) => gallery === 'HOLERITE'
+      ? deleteHolerite(id, options)
+      : (await editor(gallery)).deleteItem(id, options) });
 }
 
 export function createPendingProvisionAttachmentsData(options = {}) {

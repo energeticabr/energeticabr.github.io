@@ -206,6 +206,19 @@ export function createHrPayrollGallery({ document: documentOption,
       return loadPage(page, { refresh: true });
     },
   });
+  const payslipDeleteActions = isPayslip ? createGalleryRecordActions({
+    document: doc, host: root, galleryTitle: titleText, actions: ['trash'],
+    getDeletionSummary: row => config.fields.map(([name, label]) => ({ label, value: displayValue(name, row[name]) })),
+    deleteItem: (...args) => {
+      if (typeof deleteItem !== 'function') throw new Error('A exclusão de holerites não está disponível. Tente novamente.');
+      return runMutation(() => deleteItem(...args));
+    },
+    onChanged: () => {
+      session += 1;
+      busy = false;
+      return loadPage(page, { refresh: true });
+    },
+  }) : null;
   const paymentComposer = gallery === 'FOLHAPGTO' && typeof loadPaymentOptions === 'function' && typeof savePayment === 'function'
     ? createPayrollPaymentComposer({document:doc,host:root,loadOptions:loadPaymentOptions,
       save: (...args) => runMutation(() => savePayment(...args)), onSaved:async()=>{
@@ -375,6 +388,14 @@ export function createHrPayrollGallery({ document: documentOption,
         });
         card.append(pdf);
         payslipActions.render(row, actions, markSigned);
+        const deleteButton = payslipDeleteActions?.render(row).firstElementChild;
+        if (deleteButton) {
+          const label = `Excluir holerite de ${row.FORNECEDOR || `ID ${row.id}`}`;
+          deleteButton.setAttribute('aria-label', label);
+          deleteButton.title = label;
+          deleteButton.setAttribute('aria-haspopup', 'dialog');
+          actions.append(deleteButton);
+        }
       }
       if (payrollReport) {
         actions.append(createMascotReportButton(doc, {
@@ -619,6 +640,7 @@ export function createHrPayrollGallery({ document: documentOption,
     payslipActions?.close(true);
     loadingScreen.sync(false);
     recordActions?.close();
+    payslipDeleteActions?.close();
     signedPayslips?.reset();
     rowPreview?.abort();
     rowPreview = null;
@@ -703,6 +725,7 @@ export function createHrPayrollGallery({ document: documentOption,
       doc.defaultView?.removeEventListener('focus', refreshSource);
       doc.removeEventListener('visibilitychange', refreshSource);
       recordActions?.destroy();
+      payslipDeleteActions?.destroy();
       if (isPayslip) closePayslip?.();
       autoFilters.destroy();
       paymentComposer?.close();
