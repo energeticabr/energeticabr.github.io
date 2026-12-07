@@ -3,11 +3,13 @@ name: Cemig recurring provision email
 on:
   pull_request:
     paths:
+      - 'automations/recurring-provisions/**'
       - 'backend-patches/cemig-provision-email/**'
       - '.github/workflows/cemig-provision-email.yml'
   push:
     branches: [main]
     paths:
+      - 'automations/recurring-provisions/**'
       - 'backend-patches/cemig-provision-email/**'
       - '.github/workflows/cemig-provision-email.yml'
   workflow_dispatch:
@@ -19,7 +21,7 @@ jobs:
   test:
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -27,3 +29,4 @@ jobs:
         with:
           python-version: '3.9'
       - run: python -m unittest discover -s backend-patches/cemig-provision-email -p "test_*.py"
+      - run: python -m unittest discover -s automations/recurring-provisions -p "test_*.py"
