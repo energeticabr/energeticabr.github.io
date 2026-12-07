@@ -1760,3 +1760,21 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 
 .chat-main-trancid-report-shortcut { grid-column:3; grid-row:1; align-self:start; margin-top:236px; width:44px; height:44px; padding:0; border:0; border-radius:10px; background:#cf757a; overflow:hidden; cursor:pointer; }
 .chat-main-trancid-report-shortcut:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+.rhid-signing-overlay { position:fixed; inset:0; z-index:1100; display:grid; place-items:center; padding:12px; background:rgba(3,28,42,.7); }
+.rhid-signing-overlay[hidden] { display:none !important; }
+.rhid-signing-dialog { box-sizing:border-box; width:min(100%,620px); max-height:calc(100dvh - 24px); overflow:auto; padding:20px; border:3px solid #2b76ae; border-radius:22px; background:#fff; color:#173b4a; box-shadow:0 15px 40px #0018; }
+.rhid-signing-dialog header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.rhid-signing-dialog h2 { margin:0; font-size:clamp(20px,5vw,28px); line-height:1.18; }
+.rhid-signing-dialog [data-rhid-close] { flex:0 0 48px; min-height:48px; border:1px solid #ac1724; border-radius:8px; background:#fff; color:#cf001a; font-size:38px; line-height:1; }
+.rhid-signing-intro { line-height:1.45; }
+.rhid-signing-dialog ul { display:grid; gap:12px; margin:0; padding:0; list-style:none; }
+.rhid-signing-dialog li { display:grid; gap:8px; min-width:0; padding:14px; border:1px solid #abcbd3; border-radius:12px; background:#f4f9fa; }
+.rhid-signing-dialog li.is-signed { border-color:#91c5a2; background:#f0f9f1; }
+.rhid-signing-dialog li strong { overflow-wrap:anywhere; }
+.rhid-signing-dialog li span { color:#526773; }
+.rhid-signing-dialog li div { display:flex; flex-wrap:wrap; gap:8px; }
+.rhid-signing-dialog li button,.rhid-signing-dialog li label { box-sizing:border-box; flex:1 1 180px; min-height:44px; padding:10px; border:0; border-radius:9px; background:#07576c; color:#fff; font:inherit; font-weight:700; text-align:center; }
+.rhid-signing-dialog li label { background:#a02536; cursor:pointer; }
+.rhid-signing-dialog li input { display:block; width:100%; max-width:100%; margin-top:8px; font-size:13px; }
+.rhid-signing-dialog button:disabled { opacity:.6; }
+.rhid-signing-notice[role=alert] { color:#a02536; font-weight:700; }

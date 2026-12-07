@@ -52,6 +52,7 @@ import { beginLoadingTask } from "./ui/loading-task.js";
 import { createAcquisitionProgress } from "./chat/acquisition-progress.js";
 import { validateAttachment } from "./chat/file-policy.js";
 import { cameraStatusAlertsEnabled, createCameraStatusNotifications, setCameraStatusAlertsEnabled } from "./chat/camera-status-notifications.js";
+import { createRhidMonthlySigningData, rhidSigningMonth, rhidSigningButtonState } from './chat/rhid-monthly-signing-data.js';
 
 async function defaultSignPdfAttachment(input) {
   const module = await import("./web/pdf-signing.js");
@@ -1061,6 +1062,8 @@ export function createAppController({
   attendanceSummaryDataFactory = defaultAttendanceSummaryDataFactory,
   rhidMonthlyFactory = async options => (await import('./ui/rhid-monthly-report-view.js')).createRhidMonthlyReportView(options),
   rhidMonthlyDataFactory = async options => (await import('./chat/rhid-monthly-data.js')).createRhidMonthlyData(options),
+  rhidMonthlySigningDataFactory = async options => createRhidMonthlySigningData(options),
+  rhidMonthlySigningGalleryFactory = async options => (await import('./ui/rhid-monthly-signing-view.js')).createRhidMonthlySigningView(options),
   rhidReportLogoLoader = defaultLoadRhidReportLogo,
   stageProgressFactory = defaultStageProgressFactory,
   ganttFactory = defaultGanttFactory,
@@ -1188,6 +1191,15 @@ export function createAppController({
   let rhidMonthlyOpening = null;
   let rhidMonthlySession = null;
   let rhidMonthlyPdf = null;
+  let rhidSigningData = null;
+  let rhidSigningState = null;
+  let rhidSigningRefreshing = null;
+  let rhidSigningRefreshingMonth = '';
+  let rhidSigningGallery = null;
+  let rhidSigningGalleryOpening = null;
+  let rhidSigningGallerySession = null;
+  let rhidSigningObservedMonth = '';
+  let rhidSigningDateTimer = null;
   let rhidSignatureCapture = null;
   let rhidSignatureBernardo = false;
   let rhidStampLoading = null;
@@ -5758,6 +5770,7 @@ export function createAppController({
         Swile: weeklyRechargeReminders?.Swile?.visible === true,
         Trancid: weeklyRechargeReminders?.Trancid?.visible === true,
       },
+      rhidMonthlySigning: rhidSigningState,
       rhidMascot: rhidMascot ? { ...rhidMascot } : null,
       diaryAttachmentProgress,
       attachmentUploadProgress,
@@ -6500,7 +6513,116 @@ export function createAppController({
     }
   }
 
-  async function openRhidMonthlyReport({ value: month } = {}) {
+  async function signingData() {
+    if (!rhidSigningData) rhidSigningData = await rhidMonthlySigningDataFactory({ tokenProvider: scopes => auth.getToken(scopes) });
+    return rhidSigningData;
+  }
+
+  async function refreshRhidSigningState() {
+    if (!account || stopped) return [];
+    const currentAccount = account, currentRevision = sessionRevision, month = rhidSigningMonth();
+    if (rhidSigningRefreshing) {
+      if (rhidSigningRefreshingMonth === month) return rhidSigningRefreshing;
+      try { await rhidSigningRefreshing; } catch { /* the new month still needs its own read */ }
+    }
+    if (stopped || account !== currentAccount || sessionRevision !== currentRevision) return [];
+    rhidSigningObservedMonth = month;
+    const request = Promise.resolve().then(async () => {
+      const data = await signingData();
+      const rows = await data.loadMonth(month);
+      if (account === currentAccount && sessionRevision === currentRevision && !stopped && month === rhidSigningMonth()) {
+        rhidSigningState = { month, ...rhidSigningButtonState(month, rows) };
+        if (!rhidSigningState.mode) rhidSigningState = null;
+        render();
+      }
+      return rows;
+    }).finally(() => { if (rhidSigningRefreshing === request) { rhidSigningRefreshing = null; rhidSigningRefreshingMonth = ''; } });
+    rhidSigningRefreshing = request;
+    rhidSigningRefreshingMonth = month;
+    return request;
+  }
+
+  function checkRhidSigningMonth(event) {
+    if (!account || stopped) return;
+    if (event?.type === 'visibilitychange' && globalThis.document?.hidden) return;
+    const month = rhidSigningMonth();
+    if (month === rhidSigningObservedMonth && event?.type !== 'visibilitychange') return;
+    if (month !== rhidSigningObservedMonth) {
+      rhidSigningObservedMonth = month;
+      rhidSigningState = { month, mode: 'generate', pending: 0 };
+      render();
+    }
+    void refreshRhidSigningState().catch(error => {
+      if (!stopped) setSessionError(error, 'Não foi possível consultar os relatórios RHID.');
+    });
+  }
+
+  function disposeRhidSigningGallery() {
+    const gallery = rhidSigningGallery;
+    rhidSigningGallery = null;
+    rhidSigningGallerySession?.abort();
+    rhidSigningGallerySession = null;
+    gallery?.destroy?.();
+  }
+
+  async function openRhidSigningGallery(month) {
+    if (!account || stopped) return false;
+    if (rhidSigningGallery) return true;
+    if (rhidSigningGalleryOpening) return rhidSigningGalleryOpening;
+    const openingAccount = account, openingRevision = sessionRevision, lifetime = new AbortController();
+    const current = () => !stopped && account === openingAccount && sessionRevision === openingRevision && !lifetime.signal.aborted;
+    const opening = Promise.resolve().then(async () => {
+      let gallery;
+      try {
+        const data = await signingData();
+        if (!current()) return false;
+        gallery = await rhidMonthlySigningGalleryFactory({ document: globalThis.document, data, signal: lifetime.signal,
+          onPreviewOriginal: async record => {
+            if (!current()) return;
+            const pdf = await data.downloadOriginal(record, { signal: lifetime.signal });
+            if (current()) await showMedia(pdf, `rhid-original-${record.month}-${record.supplier.id}.pdf`, { layout: 'report-pdf', returnLabel: 'Voltar à galeria' });
+          },
+          onChange: rows => {
+            if (!current()) return;
+            const state = rhidSigningButtonState(month, rows);
+            rhidSigningState = state ? { month, ...state } : null;
+            render();
+          },
+          onClose: () => { if (rhidSigningGallery === gallery) disposeRhidSigningGallery(); },
+        });
+        if (!current()) { gallery.destroy?.(); return false; }
+        rhidSigningGallery = gallery;
+        rhidSigningGallerySession = lifetime;
+        await gallery.open(month);
+        return current();
+      } catch (error) {
+        const shouldReport = current() && error?.name !== 'AbortError';
+        if (rhidSigningGallery === gallery) disposeRhidSigningGallery();
+        else gallery?.destroy?.();
+        if (shouldReport) setSessionError(error, 'Não foi possível abrir a galeria RHID.');
+        return false;
+      }
+    }).finally(() => { if (rhidSigningGalleryOpening === opening) rhidSigningGalleryOpening = null; });
+    rhidSigningGalleryOpening = opening;
+    return opening;
+  }
+
+  async function openRhidMonthlySigning({ value: month } = {}) {
+    if (!account || stopped || flowBusy()) return false;
+    const reference = rhidSigningMonth();
+    if (month && month !== reference) return false;
+    try {
+      const rows = await refreshRhidSigningState();
+      const state = rhidSigningButtonState(reference, rows);
+      if (!state) return false;
+      return state.mode === 'gallery' ? openRhidSigningGallery(reference) : openRhidMonthlyReport({ value: reference, signing: true });
+    } catch (error) {
+      setSessionError(error, 'Não foi possível consultar os relatórios RHID.');
+      return false;
+    }
+  }
+
+  async function openRhidMonthlyReport({ value: month, signing = false } = {}) {
     if (!account || stopped || flowBusy()) return false;
     if (rhidMonthlyOpening) return rhidMonthlyOpening;
     if (rhidMonthlyReport) return true;
@@ -6556,6 +6678,23 @@ export function createAppController({
             check();
             const logoBytes = await rhidReportLogoLoader({ signal: signal || lifetime.signal });
             check();
+            if (signing) {
+              const records = Array.isArray(report) ? report : [report];
+              const data = await signingData();
+              const documents = [];
+              for (const entry of records) {
+                check();
+                const pdf = await buildRhidMonthlyPdf(entry, { logoBytes });
+                check();
+                documents.push({ report: entry, pdf });
+              }
+              await data.saveOriginals(documents, { signal });
+              check();
+              await refreshRhidSigningState();
+              panel?.close?.();
+              await openRhidSigningGallery(records[0].month);
+              return;
+            }
             const pdf = await buildRhidMonthlyPdf(report, { logoBytes });
             check();
             const reports = Array.isArray(report) ? report : [report];
@@ -12029,6 +12168,10 @@ export function createAppController({
   }
 
   async function signIn() {
+    disposeRhidSigningGallery();
+    rhidSigningData = null;
+    rhidSigningState = null;
+    rhidSigningObservedMonth = '';
     cameraStatusNotifications.stop();
     disposeHrBenefitPanel();
     resetDdaMenuAlert();
@@ -12086,6 +12229,7 @@ export function createAppController({
       lastPresenceValidationDate = "";
       legacyDocumentLineFinalizeOption = null;
       sessionStatus = "authenticated";
+      rhidSigningState = { month: rhidSigningMonth(), mode: 'generate', pending: 0 };
       pendingProvisionLastAutoShownAt = null;
       pendingNotesSessionDismissed = false;
       pendingConstructionDiarySnapshot = null;
@@ -12220,6 +12364,10 @@ export function createAppController({
   }
 
   async function signOut() {
+    disposeRhidSigningGallery();
+    rhidSigningData = null;
+    rhidSigningState = null;
+    rhidSigningObservedMonth = '';
     cameraStatusNotifications.stop();
     view.closeCameras?.();
     view.clearCameraPreviews?.(cameraPreviewAccountKey());
@@ -13586,6 +13734,7 @@ export function createAppController({
       replaceMessageId: command.messageId || "",
     }));
     bind("open-rhid-monthly-report", openRhidMonthlyReport);
+    bind("open-rhid-monthly-signing", openRhidMonthlySigning);
     bind(RHID_MASCOT_ACTION, openRhidMascotReport);
     bind(PENDING_PAYROLL_LINKS_ACTION, openPendingPayrollLinks);
     bind('rhid-mascot-authorize', authorizeRhidMascotComparison);
@@ -13747,6 +13896,12 @@ export function createAppController({
     }
 
     sessionStatus = account ? "authenticated" : "signed-out";
+    rhidSigningData = null;
+    rhidSigningState = account ? { month: rhidSigningMonth(), mode: 'generate', pending: 0 } : null;
+    rhidSigningObservedMonth = rhidSigningMonth();
+    if (!rhidSigningDateTimer) rhidSigningDateTimer = globalThis.setInterval(checkRhidSigningMonth, 60_000);
+    rhidSigningDateTimer?.unref?.();
+    globalThis.document?.addEventListener?.('visibilitychange', checkRhidSigningMonth);
     pendingProvisionLastAutoShownAt = null;
     pendingNotesSessionDismissed = false;
     pendingConstructionDiarySnapshot = null;
@@ -13828,6 +13983,12 @@ export function createAppController({
   }
 
   function stop() {
+    if (rhidSigningDateTimer) globalThis.clearInterval(rhidSigningDateTimer);
+    rhidSigningDateTimer = null;
+    globalThis.document?.removeEventListener?.('visibilitychange', checkRhidSigningMonth);
+    disposeRhidSigningGallery();
+    rhidSigningData = null;
+    rhidSigningState = null;
     cameraStatusNotifications.stop();
     view.closeCameras?.();
     cancelMascotOrientationTransition();

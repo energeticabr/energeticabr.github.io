@@ -30,6 +30,33 @@ test('monthly controller opens a read-only local report using the selected calen
  const panel=h.panels[0];assert.deepEqual(panel.opens,[{month:'2026-09'}]);assert.deepEqual(await panel.data.loadSuppliers(),[{id:'1',name:'TESTER'}]);
  assert.deepEqual(await panel.data.loadMonth('2026-09'),{month:'2026-09',rows:[],presentDates:[]});assert.equal(h.calls.length,before);assert.equal(h.store.getState().activeFlow,null);
 });
+
+test('home RHID flow saves one separate PDF per selected supplier and opens the pending gallery',async t=>{
+ const saved=[],gallery=[];let rows=[];
+ const data={loadMonth:async()=>rows,saveOriginals:async documents=>{for(const {report,pdf} of documents){saved.push({report,blob:pdf});rows=[...rows,{id:String(saved.length),month:report.month,supplier:report.supplier,original:true,signed:false}];}}};
+ const h=setup(t,{rhidMonthlySigningDataFactory:async()=>data,rhidMonthlySigningGalleryFactory:async()=>({open:async month=>gallery.push(month),destroy(){}})});
+ await h.controller.start();
+ assert.equal(await h.view.emit('open-rhid-monthly-signing',{value:'2026-12'}),true);
+ const reports=[['1','PRIMEIRO EXEMPLO'],['2','SEGUNDO EXEMPLO']].map(([id,name])=>buildRhidMonthlyReport({month:'2026-12',supplier:{id,name},snapshot:{month:'2026-12',rows:[],presentDates:[]}}));
+ await h.panels[0].onReport(reports);
+ assert.deepEqual(saved.map(row=>row.report.supplier.id),['1','2']);
+ assert.ok(saved.every(row=>row.blob.type==='application/pdf'));
+ assert.deepEqual(gallery,['2026-12']);
+});
+test('late RHID gallery cannot open after sign-out',async t=>{
+ let resolveGallery,opens=0,destroys=0;
+ const rows=[{id:'1',month:'2026-12',supplier:{id:'1',name:'EXEMPLO'},original:true,signed:false}];
+ const h=setup(t,{rhidMonthlySigningDataFactory:async()=>({loadMonth:async()=>rows}),rhidMonthlySigningGalleryFactory:()=>new Promise(resolve=>{resolveGallery=resolve;})});
+ await h.controller.start();
+ const pending=h.view.emit('open-rhid-monthly-signing',{value:'2026-12'});
+ for(let i=0;i<10&&!resolveGallery;i++)await tick();
+ assert.equal(typeof resolveGallery,'function');
+ await h.view.emit('sign-out');
+ resolveGallery({open:async()=>{opens++;},destroy(){destroys++;}});
+ assert.equal(await pending,false);
+ assert.equal(opens,0);
+ assert.equal(destroys,1);
+});
 test('monthly report supplies a PDF opener invalidated by closing the panel',async t=>{
  const h=setup(t);await h.controller.start();await h.view.emit('open-rhid-monthly-report');
  const panel=h.panels[0];assert.equal(typeof panel.onReport,'function');panel.onClose();
