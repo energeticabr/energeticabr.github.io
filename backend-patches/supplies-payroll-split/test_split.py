@@ -14,7 +14,12 @@ class SplitTests(fixtures.SalaryCapTests):
         if step["source"]["list"] == "IDFOLHA":
             return [{"id": row["ID"], "value": row["MESREFERENCIA"],
                      "source_values": {**row, "Id": row["ID"]}} for row in self.sheets]
-        return super().get_options(step, context) + [{"id": 4, "value": "GRATIFICAÇÃO TESTE"}]
+        return super().get_options(step, context) + [
+            {"id": 4, "value": "GRATIFICAÇÃO TESTE"},
+            {"id": 5, "value": "VALE REFEIÇÃO TESTE"},
+            {"id": 6, "value": "VALE TRANSPORTE TESTE"},
+            {"id": 7, "value": "13 SALÁRIO TESTE"},
+        ]
 
     def setup_sheet(self, *, unpaid=False):
         self.entry.pop("IDFOLHA")
@@ -47,6 +52,40 @@ class SplitTests(fixtures.SalaryCapTests):
         self.response(value="40,05")
         self.response(label="GRATIFICAÇÃO TESTE")
         self.response(label="CONFIRMAR R$ 70,05")
+
+    def test_rubric_choices_show_full_catalog_without_pages(self):
+        self.setup_sheet()
+        self.split_sheet()
+
+        expected = {"SALÁRIO", "PREMIAÇÃO", "AJUDA DE CUSTO", "GRATIFICAÇÃO TESTE",
+                    "VALE REFEIÇÃO TESTE", "VALE TRANSPORTE TESTE", "13 SALÁRIO TESTE"}
+        options = self.poll()["options"]
+        rubrics = [row for row in options if ":rubric:" in row["reply"]]
+        self.assertEqual({row["label"] for row in rubrics}, expected)
+        self.assertTrue(any("USAR MAIS DE UMA RUBRICA" in row["label"] for row in options))
+        self.assertTrue(any("RECOMEÇAR ESCOLHA" in row["label"] for row in options))
+        self.assertFalse(any("MAIS OPÇÕES" in row["label"] or "OPÇÕES ANTERIORES" in row["label"]
+                             for row in options))
+
+        # A message already open on another device can still submit the old page action.
+        prefix = rubrics[0]["reply"].split(":rubric:", 1)[0]
+        self.response(value=prefix + ":page:1")
+        refreshed = self.poll()["options"]
+        self.assertEqual({row["label"] for row in refreshed if ":rubric:" in row["reply"]}, expected)
+        self.assertFalse(any("MAIS OPÇÕES" in row["label"] or "OPÇÕES ANTERIORES" in row["label"]
+                             for row in refreshed))
+
+    def test_sheet_choices_keep_pagination(self):
+        self.sheets.extend({"ID": str(i), "FORNECEDOR": "PESSOA A", "MESREFERENCIA": self.reference,
+                            "STATUS": "ATIVO"} for i in range(34, 39))
+        self.setup_sheet()
+        self.response(label="MAIS DE UM IDFOLHA")
+
+        options = self.poll()["options"]
+        sheet_choices = [row for row in options if ":sheet:" in row["reply"]]
+        self.assertEqual(len(sheet_choices), 6)
+        self.assertTrue(any("MAIS OPÇÕES" in row["label"] for row in options))
+        self.assertFalse(any("OPÇÕES ANTERIORES" in row["label"] for row in options))
 
     def test_two_sheets_and_two_rubrics_wait_for_payment_and_keep_exact_values(self):
         self.setup_sheet(unpaid=True)
