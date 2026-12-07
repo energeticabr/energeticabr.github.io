@@ -103,7 +103,7 @@ def occurrence_actions():
         'Se_falta_provisao': condition(
             {'equals': ["@length(body('Provisoes_da_data'))", 0]},
             {'Registrar_ausencia': append_alert(
-                'A provisão esperada não foi cadastrada no SharePoint.')},
+                'Provisão esperada às 09h45 e ainda não localizada até a conferência.')},
             after('Provisoes_da_data'),
         ),
     }
@@ -172,13 +172,13 @@ def build_definition():
         'emailMessage/To': RECIPIENT,
         'emailMessage/Subject': '[Energética] Provisões recorrentes com cadastro pendente',
         'emailMessage/Body': (
-            "<p>A conferência diária encontrou as ocorrências abaixo.</p>"
+            "<p>A conferência diária das 11h encontrou as ocorrências abaixo.</p>"
             "@{body('Tabela_de_alertas')}"
             f"<p><a href='{WRITER_URL}'>Abrir o fluxo PAGAMENTO RECORRENTE</a></p>"
             f"<p><a href='{SITE}/Lists/LOCACOES/AllItems.aspx'>Abrir os cadastros recorrentes</a></p>"
         ),
     }, after('Tabela_de_alertas'))
-    mail['inputs']['retryPolicy'] = {'type': 'none'}
+    mail['inputs']['retryPolicy'] = {'type': 'exponential', 'count': 3, 'interval': 'PT30S'}
     return {
         '$schema': 'https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#',
         'contentVersion': '1.0.0.0',

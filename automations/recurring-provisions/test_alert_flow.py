@@ -46,5 +46,6 @@ class AlertDefinitionTests(unittest.TestCase):
         sender = condition['actions']['Enviar_email']
         self.assertEqual(sender['inputs']['host']['operationId'], 'SendEmailV2')
         self.assertEqual(sender['inputs']['parameters']['emailMessage/To'], RECIPIENT)
-        self.assertEqual(sender['inputs']['retryPolicy']['type'], 'none')
+        self.assertEqual(sender['inputs']['retryPolicy'],
+                         {'type': 'exponential', 'count': 3, 'interval': 'PT30S'})
         self.assertEqual(RECIPIENT, 'bernardonotini@energeticabr.com')
