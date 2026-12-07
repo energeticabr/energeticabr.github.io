@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { registerHooks } from 'node:module';
 import { JSDOM } from 'jsdom';
 import { createChatClient } from '../src/chat/chat-client.js';
 import { createCamerasView } from '../src/ui/cameras-view.js';
@@ -9,12 +10,16 @@ function loadVideoMetadata(video, width, height) {
   Object.defineProperties(video, { videoWidth: { value: width }, videoHeight: { value: height } });
   video.dispatchEvent(new video.ownerDocument.defaultView.Event('loadedmetadata'));
 }
-function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, android = false,
+function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, android = false, windowsChrome = false,
   cameraList, timerControl, catalog, startError, waitForStart, visualService, tagService, addCamera, deleteCamera, listYooseeCameras, importYooseeCamera, renewLive, playbackIsGone, moveCamera } = {}) {
   const dom = new JSDOM('<button>Menu</button>', { url: 'https://example.com' });
   t.after(() => dom.window.close());
   const { document, HTMLMediaElement, HTMLDialogElement } = dom.window;
   if (android) Object.defineProperty(dom.window.navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0' });
+  if (windowsChrome) {
+    Object.defineProperty(dom.window.navigator, 'userAgent', { value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0' });
+    dom.window.MediaSource = { isTypeSupported: mime => mime.includes('avc1') };
+  }
   if (storage) Object.defineProperty(dom.window, 'localStorage', { value: storage });
   if (timerControl) {
     dom.window.setInterval = (callback, delay) => { timerControl.callback = callback; timerControl.delay = delay; return 41; };
@@ -52,6 +57,36 @@ function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, 
     } });
   return { document, starts, grids, moves, searches, archives, view };
 }
+
+test('usa o HLS.js e os codecs do MediaSource na grade do Chrome no Windows', async t => {
+  const hlsStub = `export default class Hls {
+    static isSupported() { return true; }
+    static Events = { ERROR: 'error', MANIFEST_PARSED: 'manifest' };
+    on() {}
+    loadSource(url) { this.url = url; }
+    attachMedia(video) { video.dataset.testHlsSource = this.url; }
+    destroy() {}
+  }`;
+  const hlsUrl = 'data:text/javascript,' + encodeURIComponent(hlsStub);
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      return specifier === 'hls.js' ? { url: hlsUrl, shortCircuit: true } : nextResolve(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  await import('hls.js');
+  const { document, starts } = setup(t, { useGrid: true, supportsHevc: true, windowsChrome: true });
+  await flush();
+  document.querySelector('[data-camera-grid]').click();
+  document.querySelector('[data-camera-select="site-1"]').click();
+  document.querySelector('[data-camera-select="site-2"]').click();
+  document.querySelector('[data-camera-open-grid]').click();
+  await flush();
+
+  assert.deepEqual(starts.map(({ codecs }) => codecs), [['h264'], ['h264']]);
+  assert.deepEqual([...document.querySelectorAll('video')].map(video => video.dataset.testHlsSource),
+    ['https://video.example/index.m3u8', 'https://video.example/index.m3u8']);
+});
 
 test('alterna SD e HD somente na câmera selecionada e preserva a qualidade ao abrir os controles', async t => {
   const { document, starts, grids } = setup(t, { useGrid: true, catalog: [
