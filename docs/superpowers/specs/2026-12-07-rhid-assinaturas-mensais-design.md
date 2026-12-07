@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Exibir um botão vermelho RHID abaixo de Presenças no menu inicial. Em cada dia 1º ele inicia a competência anterior; em dezembro de 2026, permite gerar a própria competência para testes. A geração cria um registro e um PDF original por fornecedor selecionado. Enquanto houver documento pendente, o botão abre uma galeria para consulta e envio do PDF assinado. Quando todos os documentos daquela competência estiverem assinados, o botão deixa de aparecer até a próxima competência.
+Exibir um botão vermelho RHID abaixo de Presenças no menu inicial. Em cada dia 1º ele inicia sempre a competência anterior, inclusive em dezembro de 2026, quando novembro de 2026 fica disponível para testes. A geração cria um registro e um PDF original por fornecedor selecionado. Enquanto houver documento pendente, o botão abre uma galeria para consulta e envio do PDF assinado. Quando todos os documentos daquela competência estiverem assinados, o botão deixa de aparecer até a próxima competência.
 
 ## Armazenamento e concorrência
 
@@ -10,7 +10,7 @@ A lista pessoal SharePoint `RHID RELATORIOS MENSAIS` guarda `Title` como chave �
 
 ## Interface
 
-O popup de relatório mensal existente continua responsável pelos fornecedores e pela consulta RHID. O botão novo fixa a competência anterior e o mês completo no fluxo regular, mas dezembro de 2026 está disponível agora. O PDF de cada fornecedor usa o renderizador existente, preservando os campos de assinatura. A galeria mostra pendentes e recebidos, deixa visualizar/baixar o original, receber PDF assinado e adicionar fornecedores em outro lote. Erro de leitura ou gravação mantém o botão visível e mostra a falha, sem inferir conclusão. Na abertura do menu principal, o aplicativo confere a lista SharePoint; um marcador local por conta e mês evita que uma competência já concluída reapareça durante o carregamento em outro acesso ao mesmo dispositivo.
+O popup de relatório mensal existente continua responsável pelos fornecedores e pela consulta RHID. O botão novo fixa a competência anterior e o mês completo, inclusive na disponibilização imediata de novembro de 2026. O PDF de cada fornecedor usa o renderizador existente, preservando os campos de assinatura. A galeria mostra pendentes e recebidos, deixa visualizar/baixar o original, receber PDF assinado e adicionar fornecedores em outro lote. Erro de leitura ou gravação mantém o botão visível e mostra a falha, sem inferir conclusão. Na abertura do menu principal, o aplicativo confere a lista SharePoint; um marcador local por conta e mês evita que uma competência já concluída reapareça durante o carregamento em outro acesso ao mesmo dispositivo.
 
 ## Abordagens
 

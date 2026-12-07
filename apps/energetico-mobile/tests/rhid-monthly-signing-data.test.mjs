@@ -33,9 +33,13 @@ function fixture() {
   return {items,files,repository,get creates(){return creates;},get pageReads(){return pageReads;}};
 }
 
-test('uses previous month on day one and exposes December 2026 for testing',()=>{
+test('always uses the previous completed month in Sao Paulo, including December 2026',()=>{
+  assert.equal(rhidSigningMonth(new Date('2026-12-01T02:59:59Z')),'2026-10');
+  assert.equal(rhidSigningMonth(new Date('2026-12-01T03:00:00Z')),'2026-11');
+  assert.equal(rhidSigningMonth(new Date('2026-12-07T12:00:00Z')),'2026-11');
+  assert.equal(rhidSigningMonth(new Date('2027-01-01T02:59:59Z')),'2026-11');
+  assert.equal(rhidSigningMonth(new Date('2027-01-01T03:00:00Z')),'2026-12');
   assert.equal(rhidSigningMonth(new Date('2027-01-01T12:00:00Z')),'2026-12');
-  assert.equal(rhidSigningMonth(new Date('2026-12-07T12:00:00Z')),'2026-12');
   assert.equal(rhidSigningMonth(new Date('2027-01-31T12:00:00Z')),'2026-12');
   assert.equal(rhidSigningMonth(new Date('2027-02-01T12:00:00Z')),'2027-01');
   assert.deepEqual(rhidSigningButtonState('2026-12',[]),{mode:'generate',pending:0});
