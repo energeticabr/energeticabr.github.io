@@ -244,6 +244,50 @@ test("oferece contratos ativos da filial e vincula mesmo com fornecedores difere
   assert.deepEqual(table.LANCAMENTOS,original);
 });
 
+test('o vínculo em lote recusa pedidos com lançamentos de outro fornecedor ou filial',async()=>{
+  const {repository,table}=fixture();
+  table.NOTASPENDENTES.push(...['101','102','103'].map(id=>sample(id,{FILIAL:contract.branch})));
+  table.LANCAMENTOS.push(payment('22',{AGRUPAR:'101'}),
+    payment('23',{AGRUPAR:'101',field_5:'OUTRO FORNECEDOR'}),
+    payment('24',{AGRUPAR:'102'}),payment('25',{AGRUPAR:'102',Title:'OUTRA FILIAL'}),
+    payment('26',{AGRUPAR:'103',field_5:' israel '}),payment('27',{AGRUPAR:'103'}));
+  const data=createContractorReportData({repository});
+  const options={sameSupplierOnly:true};
+  await assert.rejects(data.linkLaunch('237','22',options),/outro fornecedor/);
+  await assert.rejects(data.linkLaunch('237','24',options),/outra filial/);
+  assert.deepEqual(table.NOTASPENDENTES.map(row=>row.fields.CONTRATOGLOBALMEDICAO),[undefined,undefined,undefined]);
+  assert.deepEqual(await data.linkLaunch('237','26',options),{orderId:'103'});
+  assert.equal(table.NOTASPENDENTES[2].fields.CONTRATOGLOBALMEDICAO,'237');
+  assert.deepEqual((await data.loadDetails('237',{measurementOrders:true})).orders[0].launches.map(row=>row.id),['27','26']);
+});
+
+test('o vínculo em lote preserva lançamento descartado que pertence ao mesmo pedido',async()=>{
+  const {repository,table}=fixture();
+  table.NOTASPENDENTES.push(sample('101',{FILIAL:contract.branch}));
+  table.LANCAMENTOS.push(payment('22',{AGRUPAR:'101'}),payment('23',{AGRUPAR:'101',VINCULOEMPREITEIROS:'DESCARTADO'}));
+  const data=createContractorReportData({repository});
+  await assert.rejects(data.linkLaunch('237','22',{sameSupplierOnly:true}),/lançamento descartado/);
+  assert.equal(table.NOTASPENDENTES[0].fields.CONTRATOGLOBALMEDICAO,undefined);
+});
+
+test('o vínculo em lote revalida o fornecedor do contrato antes de gravar o pedido',async()=>{
+  const {repository,table}=fixture();
+  table.NOTASPENDENTES.push(sample('101',{FILIAL:contract.branch}));
+  table.LANCAMENTOS.push(payment('22',{AGRUPAR:'101'}));
+  const getItem=repository.getItem;
+  let contractorReads=0;
+  repository.getItem=async(site,list,id)=>{
+    const item=await getItem(site,list,id);
+    if (list==='EMPREITEIRO' && ++contractorReads===2) {
+      item.fields={...item.fields,FORNECEDOR:'NOVO FORNECEDOR'};
+    }
+    return item;
+  };
+  const data=createContractorReportData({repository});
+  await assert.rejects(data.linkLaunch('237','22',{sameSupplierOnly:true}),/fornecedor do contrato/);
+  assert.equal(table.NOTASPENDENTES[0].fields.CONTRATOGLOBALMEDICAO,undefined);
+});
+
 test("abre o pedido inteiro e evita sobrescrever vínculos existentes", async () => {
   const {repository,table}=fixture();
   table.LANCAMENTOS.push(payment("22",{AGRUPAR:"101"}),payment("23",{AGRUPAR:"102"}),

@@ -107,11 +107,15 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   confirmation.append(confirmTitle,confirmMessage,confirmFeedback,confirmActions);
   panel.append(confirmation);
   function closeLinkConfirmation(restoreFocus=true) {
-    const trigger=linkTarget?.trigger;
+    const target=linkTarget;
     linkTarget=null;
     if (typeof confirmation.close==='function') confirmation.close();
     else confirmation.removeAttribute('open');
-    if (restoreFocus && trigger?.isConnected) trigger.focus({preventScroll:true});
+    if (!restoreFocus || !target) return;
+    const section=target.batch && detail.querySelector('.ccr-contract-unlinked');
+    const focus=target.trigger.isConnected ? target.trigger :
+      (section && (section.querySelector('[data-action=link-all-contractor-launches]') ?? section.querySelector('h2')));
+    if (focus) focus.focus({preventScroll:true});
   }
   cancelLink.addEventListener('click',()=>closeLinkConfirmation());
   confirmation.addEventListener('cancel',event=>{
@@ -126,18 +130,25 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   });
   confirmLink.addEventListener('click',async()=>{
     const target=linkTarget;
-    if (paymentAction || !target) return;
-    const {row,order,contractId}=target;
+    if (paymentAction || !target || confirmLink.hidden) return;
+    const {row,order,contractId,batch}=target;
+    if (batch && contractId!==selectedContract) {
+      closeLinkConfirmation();
+      return;
+    }
     startPaymentAction();
     confirmLink.disabled=cancelLink.disabled=true;
     confirmFeedback.textContent=order?'Desvinculando…':'Vinculando…';
     try {
+      if (batch) {
+        await linkLaunchBatch(target);
+        return;
+      }
       let orderId;
       if (order) await data.unlinkOrderLaunch(contractId,order.id,row.id);
       else if (row.inProgress) await data.createPaymentLines(contractId,row.id);
       else {
-        const {supplier,branch,total,product,date,paidDate}=row;
-        const linked=await data.linkLaunch(contractId,row.id,{expectedOrderId:row.orderId,expected:{supplier,branch,total,product,date,paidDate}});
+        const linked=await linkLaunchForOrder(contractId,row);
         orderId=linked?.orderId ?? row.orderId;
       }
       if (!root.hidden && !destroyed) {
@@ -786,6 +797,56 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     }
   }
 
+  function linkLaunchForOrder(contractId,row,options) {
+    const {supplier,branch,total,product,date,paidDate}=row;
+    return data.linkLaunch(contractId,row.id,{
+      ...options,expectedOrderId:row.orderId,expected:{supplier,branch,total,product,date,paidDate},
+    });
+  }
+
+  async function linkLaunchBatch(target) {
+    const {contractId,batch}=target;
+    let linked=0;
+    const failures=[];
+    for (const row of batch) {
+      if (linkTarget!==target) return;
+      confirmFeedback.textContent=`Vinculando pedido ${linked+failures.length+1} de ${batch.length}…`;
+      try {
+        const saved=await linkLaunchForOrder(contractId,row,{sameSupplierOnly:true});
+        linkedOrderIds.add(saved?.orderId ?? row.orderId);
+        linked++;
+      } catch (error) {
+        if (error?.linkedOrderId) linkedOrderIds.add(error.linkedOrderId);
+        const message=String(error?.message ?? '');
+        const reason=/^(A filial|O fornecedor|O lançamento|Este lançamento|Este pagamento|O pedido|Pedido ou contrato|A coluna)/.test(message)
+          ? message : 'Não foi possível confirmar o vínculo.';
+        failures.push(`Pedido ${row.orderId}. ${reason}`);
+      }
+    }
+    if (linkTarget!==target) return;
+    keepScroll(()=>recordConfirmedLink());
+    await refreshMeasurements(contractId,{refreshQueue:true});
+    if (linkTarget!==target) return;
+    confirmMessage.textContent=batch.length===1
+      ? (linked?'1 pedido vinculado.':'Nenhum pedido vinculado.')
+      : `${linked} de ${batch.length} pedidos vinculados.`;
+    confirmFeedback.textContent=failures.join(' ');
+    confirmLink.hidden=true;
+    cancelLink.disabled=false;
+    cancelLink.textContent='Fechar';
+    cancelLink.focus();
+  }
+
+  function askToLinkAll(trigger,batch,contract) {
+    if (paymentAction || linkTarget || selectedContract!==String(contract.id)) return;
+    linkTarget={trigger,batch,contractId:selectedContract};
+    setConfirmationAction('Confirmar vinculação em lote','confirm-all-contractor-links');
+    confirmFeedback.textContent='';
+    const orders=batch.length===1?'1 pedido':`${batch.length} pedidos`;
+    confirmMessage.textContent=`Vincular ${orders} de ${contract.supplier} ao contrato ${contract.id}?`;
+    openConfirmation(cancelLink);
+  }
+
   function askToLink(trigger,row,contractId) {
     if (paymentAction || linkTarget) return;
     linkTarget={trigger,row,contractId};
@@ -803,6 +864,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     confirmTitle.textContent=confirmLink.textContent=label;
     confirmLink.setAttribute('aria-label',label);
     confirmLink.dataset.action=action;
+    confirmLink.hidden=false;
+    cancelLink.textContent='Cancelar';
   }
 
   function openConfirmation(firstControl) {
@@ -821,11 +884,14 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     openConfirmation(cancelLink);
   }
 
-  function renderUnlinkedLaunches(target, rows, contractId) {
+  function renderUnlinkedLaunches(target, rows, contract) {
+    const contractId=String(contract.id);
     focusBeforeClear(target);
     target.replaceChildren();
     const title='LANÇAMENTOS SEM VÍNCULO';
-    target.append(make('h2','ccr-detail-title',title));
+    const heading=make('h2','ccr-detail-title',title);
+    heading.tabIndex=-1;
+    target.append(heading);
     if (launchQueueError) {
       const error=make('p','ccr-detail-error','Não foi possível carregar os lançamentos sem vínculo.');
       error.setAttribute('role','alert');
@@ -839,6 +905,21 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       message.setAttribute('role','status');
       target.append(message);
       return;
+    }
+    if (typeof data.linkLaunch==='function') {
+      const orders=new Map();
+      for (const row of rows) {
+        if (!row.inProgress && !row.linkBlocked && row.orderId && !orders.has(row.orderId)) orders.set(row.orderId,row);
+      }
+      if (orders.size) {
+        const actions=make('div','ccr-payment-actions');
+        actions.setAttribute('data-report-screen-only','');
+        const linkAll=button('ccr-action ccr-action--primary','Vincular todos');
+        linkAll.dataset.action='link-all-contractor-launches';
+        linkAll.addEventListener('click',()=>askToLinkAll(linkAll,[...orders.values()],contract));
+        actions.append(linkAll);
+        target.append(actions);
+      }
     }
     const table=tableShell('ccr-unlinked-table',title,[
       ['action','VINCULAR'],['id','ID'],['date','DATA'],['supplier','FORNECEDOR'],
@@ -892,7 +973,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       (row.inProgress || !summarizedOrders.has(row.orderId)) &&
       (row.contractIds.includes(selectedContract) ||
       (row.linkBlocked && branch && comparable(row.branch)===branch)));
-    renderUnlinkedLaunches(target,rows,selectedContract);
+    renderUnlinkedLaunches(target,rows,contract);
   }
   function renderLinkWarning() {
     const warning=detail.querySelector('.ccr-order-link-warning');

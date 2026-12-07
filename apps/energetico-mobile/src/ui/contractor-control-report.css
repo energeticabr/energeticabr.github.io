@@ -115,6 +115,7 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-contract-fields > div { min-width:0; border:1px solid var(--ccr-border); background:white; overflow:hidden; }
 .ccr-contract-fields dt { padding:4px 6px; background:var(--ccr-blue-light); color:var(--ccr-ink); font-weight:700; }
 .ccr-contract-fields dd { margin:0; padding:6px; font-weight:600; overflow-wrap:anywhere; }
+.ccr-contract-unlinked > .ccr-payment-actions { justify-content:flex-start; margin-bottom:8px; }
 .ccr-unlinked-table td[data-column=action] { padding-inline:2px; }
 .ccr-link-unavailable { display:block; margin-top:4px; font-size:.9em; font-weight:400; }
 .ccr-launch-message { margin:8px 0; }
@@ -145,6 +146,6 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
   .ccr-main-table { min-width:0; }
   .ccr-filters,.ccr-close,.ccr-select-row,.ccr-contract-fields,
   .ccr-link-confirmation,.ccr-unlink,.ccr-order-summary .ccr-order-pdf,
-  .ccr-order-preview-status,.ccr-unlinked-table [data-report-screen-only] { display:none; }
+  .ccr-order-preview-status,.ccr-contract-unlinked [data-report-screen-only] { display:none; }
   .ccr-table thead { display:table-header-group; }
 }

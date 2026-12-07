@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { contractorPaymentContext, DIRECT_CONTRACT_LINK, hasLegacyContractorPaymentReservation, normalizeOrderMeasurement } from './contractor-report-model.js';
+import { contractorPaymentContext, DIRECT_CONTRACT_LINK, DISCARDED_CONTRACTOR_PAYMENT, hasLegacyContractorPaymentReservation, normalizeContractorRow, normalizeOrderMeasurement } from './contractor-report-model.js';
 
 const SITE = 'personal';
 const CONTRACT = 'CONTRATOGLOBALMEDICAO';
@@ -63,6 +63,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         orderId:numericId(item.fields[group.name]),
         direct:item.fields.VINCULOEMPREITEIROS===DIRECT_CONTRACT_LINK,
         paymentInProgress:hasLegacyContractorPaymentReservation(item.fields.VINCULOEMPREITEIROS),
+        paymentDiscarded:item.fields.VINCULOEMPREITEIROS===DISCARDED_CONTRACTOR_PAYMENT,
       }));
     };
   }
@@ -175,13 +176,14 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     }
   }
 
-  async function readMeasurement(contractId, orderId, signal, {linking=false} = {}) {
+  async function readMeasurement(contractId, orderId, signal, {linking=false,includeContractColumns=false} = {}) {
     if (![contractId,orderId].every(id=>idPattern.test(id))) throw new Error('Informe um número de pedido válido.');
     const [list,contracts] = await Promise.all([resolve('orders',signal),resolve('contractors',signal)]);
-    const [order,contract,launches] = await Promise.all([
+    const [order,contract,launches,contractColumns] = await Promise.all([
       repository.getItem(SITE,list,orderId,'$expand=fields',{signal}),
       repository.getItem(SITE,contracts,contractId,'$expand=fields',{signal}),
       launchSource(signal).then(read=>read('order',orderId)),
+      includeContractColumns ? repository.getColumns(SITE,contracts,{signal}) : undefined,
     ]);
     if (!order?.fields || !contract?.fields) throw new Error('Pedido ou contrato não encontrado.');
     const association = orderAssociation(order,launches);
@@ -191,7 +193,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     if (association.conflict || (association.id && association.id !== contractId)) {
       throw new Error('O pedido não pertence exclusivamente a este contrato.');
     }
-    return {list,order,contract,launches,association};
+    return {list,order,contract,launches,association,contractColumns};
   }
 
   async function readLinkedOrder(contractId, orderId, signal) {
@@ -200,15 +202,38 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     return {list,description:clean(order.fields[DESCRIPTION])};
   }
 
-  async function updateMeasurement(contractId, orderId, {description,previousDescription,launchId,legacyLinks,signal}) {
+  async function updateMeasurement(contractId, orderId, {description,previousDescription,launchId,legacyLinks,signal,requiredLaunchSupplier}) {
     const linking = description === undefined;
-    const {list,order,contract,launches,association} = await readMeasurement(contractId,orderId,signal,{linking});
+    const {list,order,contract,launches,association,contractColumns} = await readMeasurement(contractId,orderId,signal,{
+      linking,includeContractColumns:requiredLaunchSupplier !== undefined,
+    });
     const branch = comparable(contract.fields.FILIAL);
     if (launchId && (!branch || !launches.some(row=>row.id===launchId && comparable(row.branch)===branch))) {
       throw new Error('O lançamento mudou de pedido ou filial. Atualize o relatório.');
     }
     if (!linking && association.id !== contractId) throw new Error('O pedido não pertence a este contrato.');
     if (linking) {
+      if (requiredLaunchSupplier !== undefined) {
+        const currentContract = normalizeContractorRow(contract,contractColumns);
+        const supplier = comparable(requiredLaunchSupplier);
+        if (comparable(currentContract.supplier)!==supplier) {
+          throw new Error('O fornecedor do contrato mudou. Atualize o relatório e confirme novamente.');
+        }
+        if (comparable(currentContract.status)!=='ATIVO') {
+          throw new Error('O pedido só pode ser vinculado a um contrato ativo.');
+        }
+        const excluded = excludedLaunches(order);
+        const included = launches.filter(row=>!excluded.has(row.id) || row.id===launchId);
+        if (included.some(row=>comparable(row.supplier)!==supplier)) {
+          throw new Error('O pedido contém lançamentos de outro fornecedor.');
+        }
+        if (included.some(row=>comparable(row.branch)!==branch)) {
+          throw new Error('O pedido contém lançamentos de outra filial.');
+        }
+        if (included.some(row=>row.paymentDiscarded)) {
+          throw new Error('O pedido contém um lançamento descartado.');
+        }
+      }
       if (clean(order.fields[CONTRACT]) === contractId) return;
       if (launches.some(row=>row.paymentInProgress)) {
         throw new Error('O pedido tem um lançamento com pagamento em processamento. Conclua a retomada antes de vinculá-lo.');
@@ -268,6 +293,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     await updateMeasurement(contractId,orderId,{description,previousDescription,signal});
   }
 
-  const linkOrder = (contractId,orderId,{signal,launchId,legacyLinks} = {}) => updateMeasurement(contractId,orderId,{signal,launchId,legacyLinks});
+  const linkOrder = (contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier} = {}) =>
+    updateMeasurement(contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier});
   return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,unlinkOrderLaunch,readLinkedOrder};
 }
