@@ -1,0 +1,16 @@
+--- a/worker/provision_description_review.py
++++ b/worker/provision_description_review.py
+@@ -6 +6,3 @@
+-    from .payment_provision_group import _number, _currency, _canonical, _sum, provision_line_total, provision_money
++    from .payment_provision_group import (
++        _number, _currency, _canonical, _sum, _field, provision_line_total, provision_money,
++    )
+@@ -8 +10,3 @@
+-    from payment_provision_group import _number, _currency, _canonical, _sum, provision_line_total, provision_money
++    from payment_provision_group import (
++        _number, _currency, _canonical, _sum, _field, provision_line_total, provision_money,
++    )
+@@ -71,0 +76 @@
++        due_date = _source_text(_field(original, 'DATA PREVISTO PGTO', 'DATAPREVISTOPGTO', 'DATAPGTOPREVISTO'))
+@@ -72,0 +78 @@
++            **({'dueDate': due_date} if due_date else {}),

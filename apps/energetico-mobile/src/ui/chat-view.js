@@ -3112,12 +3112,9 @@ function renderProvisionLines(provisions) {
         ["Fornecedor", line.details.supplier], ["Quantidade", line.quantity.replace(".", ",")],
         ["Valor unitário", line.unitPriceDisplay], ["Frete", line.freightDisplay], ["Total da linha", line.totalDisplay],
         ["Filial", line.details.branch], ["Imóvel", line.details.property],
-        ["Forma de pagamento", line.details.paymentMethod], ["Vencimento", line.details.dueDate, "chat-provision-due-date"],
+        ["Forma de pagamento", line.details.paymentMethod], ["Vencimento", line.details.dueDate],
         ["Observação", line.details.observation],
-      ].map(([label, text, badgeClass]) => {
-        const display = value(text);
-        return `<div><dt>${label}</dt><dd>${badgeClass && text ? `<span class="${badgeClass}">${display}</span>` : display}</dd></div>`;
-      }).join("")}</dl>
+      ].map(([label, text]) => `<div><dt>${label}</dt><dd>${value(text)}</dd></div>`).join("")}</dl>
     </article>`).join("")}</div>` : "<p>Nenhuma linha de provisão adicionada.</p>"}
   </details>`;
 }

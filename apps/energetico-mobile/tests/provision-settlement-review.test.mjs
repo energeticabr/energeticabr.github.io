@@ -37,6 +37,19 @@ test('frete e linhas já baixadas ficam identificados e total pendente não se c
   assert.match(root.textContent, /Total pendente a baixar.*R\$ 60,00/i);
 });
 
+test('baixa mostra vencimento individual ao lado do número da provisão, inclusive nas já baixadas', t => {
+  const table = reviewTable({ selectionEnabled: true, selectedIds: ['12'] });
+  table.rows[0].dueDate = '2026-12-08';
+  table.rows[1].dueDate = '2026-12-22T03:00:00Z';
+  table.rows[3].dueDate = '02/12/2026';
+  const { document } = render(t, table);
+  const rows = [...document.querySelectorAll('[data-provision-settlement-review] tbody tr')];
+  assert.deepEqual(rows.map(row => row.querySelector('.provision-review__due-date')?.textContent.trim()),
+    ['Vencimento 08/12/2026', 'Vencimento 22/12/2026', undefined, 'Vencimento 02/12/2026']);
+  assert.equal(rows[1].querySelector('input').checked, true);
+  assert.equal(rows[3].querySelector('input').disabled, true);
+});
+
 test('valores desconhecidos permanecem pendentes e o botão submeter respeita o bloqueio recebido', t => {
   const source = reviewTable();
   source.rows[1] = { ...source.rows[1], quantityDisplay: 'PENDENTE', totalDisplay: 'PENDENTE' };

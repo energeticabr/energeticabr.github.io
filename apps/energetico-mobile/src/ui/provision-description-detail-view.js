@@ -101,7 +101,7 @@ export function createProvisionDescriptionDetail({ document: doc, host, backgrou
       identity.append(name, description);
       const finance = el('span', 'pg-description-line-finance');
       const compactDate = el('span', 'pg-description-line-date'); compactDate.title = date;
-      compactDate.append(launchGalleryIcon(doc, 'calendar'), el('span', '', date));
+      compactDate.append(launchGalleryIcon(doc, 'calendar'), el('span', '', String(date).replace(/^(\d{2}\/\d{2})\/\d{4}$/, '$1')));
       finance.append(compactDate, el('strong', 'pg-description-line-amount', amount));
       const compactStatus = statusBadge(status); compactStatus.classList.add('pg-description-line-compact-status');
       const badge = el('span', 'pg-description-line-id', `#${row.id}`);
@@ -118,7 +118,6 @@ export function createProvisionDescriptionDetail({ document: doc, host, backgrou
       };
       const primary = el('dl', 'pg-description-line-fields pg-description-line-fields--primary');
       add(primary, 'Data pgto', dateValue, { icon: 'calendar' });
-      primary.firstElementChild.classList.add('pg-description-line-field--due');
       add(primary, 'Valor total', amount, { icon: 'money' });
       add(primary, 'Status', field(row.fields, ['STATUS']), { badge: true });
       primary.children[1].classList.add('pg-description-line-field--total');

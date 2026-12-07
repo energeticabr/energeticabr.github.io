@@ -4,15 +4,16 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
-import { createServer } from 'vite';
+import { createIsolatedViteServer } from './helpers/isolated-vite-server.mjs';
 import { runBrowserLayout } from './helpers/browser-layout-runner.mjs';
 
 test('partial provision review shows every value without horizontal dragging and preserves local selection', { timeout: 180_000 }, async t => {
   const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
     '/usr/bin/google-chrome', '/usr/bin/chromium'].find(path => path && existsSync(path));
   if (!browser) return t.skip('Chrome unavailable');
-  const server = await createServer({ root: resolve(fileURLToPath(new URL('..', import.meta.url))),
-    server: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' });
+  const server = await createIsolatedViteServer({ root: resolve(fileURLToPath(new URL('..', import.meta.url))),
+    server: { host: '127.0.0.1', port: 0, hmr: false, watch: null }, logLevel: 'silent',
+    optimizeDeps: { noDiscovery: true, include: ['decimal.js'] } });
   const capture = process.env.PROVISION_SETTLEMENT_SELECTION_CAPTURE_DIR;
   if (capture) mkdirSync(capture, { recursive: true });
   try {
@@ -26,6 +27,9 @@ test('partial provision review shows every value without horizontal dragging and
         try {
           const state = JSON.parse(dom.window.document.documentElement.dataset.layout), detail = JSON.stringify({ width, sample, state });
           assert.equal(state.error, undefined, detail);
+          assert.deepEqual(state.dueDates, ['08/12/2026', '22/12/2026', '04/01/2027', '02/12/2026'].map(date => ({
+            text: `Vencimento ${date}`, background: 'rgb(181, 30, 43)', color: 'rgb(255, 255, 255)', fits: true,
+          })), detail);
           for (const field of ['quantityNoWrap', 'quantityTextFits', 'columnsReachable', 'checkboxesLeft', 'checkboxReachable',
             'selectAllBelow', 'controlsReachable', 'allIndeterminate', 'localOnly', 'draftPreserved', 'restoredAfterEdit', 'paidDisabled', 'emptyBlocked']) {
             assert.equal(state[field], true, `${field}: ${detail}`);

@@ -59,7 +59,7 @@ test('resumos expansíveis abrem somente o primeiro e alternam sem consultar ou 
     reads++;
     return group(id, [
       row('350', id, { FORNECEDOR: 'EDGAR NELSON DA SILVA', OBS: 'Observação preservada', IDFOLHA: '81', 'DATA PGTO EFETUADO': '2026-10-29' }),
-      row('371', id, { FORNECEDOR: 'MAURICIO HONORATO DE SOUZA', QTD: '2', VALORTOTAL: '10', FRETE: '3', STATUS: 'PENDENTE', 'DATA PREVISTO PGTO': '2026-11-05' }),
+      row('371', id, { FORNECEDOR: 'MAURICIO HONORATO DE SOUZA', QTD: '2', VALORTOTAL: '10', FRETE: '3', STATUS: 'PENDENTE' }),
       row('372', id, { STATUS: 'SUSPENSO' }),
     ]);
   } });
@@ -70,8 +70,7 @@ test('resumos expansíveis abrem somente o primeiro e alternam sem consultar ou 
   assert.deepEqual(buttons.map(button => button.getAttribute('aria-expanded')), ['true', 'false', 'false']);
   assert.deepEqual(buttons.map(button => panel(button).hidden), [false, true, true]);
   assert.match(buttons[0].textContent, /EDGAR NELSON DA SILVA/);
-  assert.match(buttons[1].textContent.replace(/\s/g, ''), /05\/11\/2026.*R\$23,00.*PENDENTE/s);
-  assert.equal(panel(buttons[0]).querySelector('.pg-description-line-field--due dd')?.textContent, '30/10/2026');
+  assert.match(buttons[1].textContent.replace(/\s/g, ''), /30\/10.*R\$23,00.*PENDENTE/s);
   assert.match(panel(buttons[0]).textContent, /81/);
   assert.match(panel(buttons[0]).textContent, /29\/10\/2026/);
   assert.match(panel(buttons[0]).textContent, /Observação preservada/);
@@ -79,7 +78,6 @@ test('resumos expansíveis abrem somente o primeiro e alternam sem consultar ou 
   assert.deepEqual(buttons.map(button => button.getAttribute('aria-expanded')), ['false', 'true', 'false']);
   assert.deepEqual(buttons.map(button => panel(button).hidden), [true, false, true]);
   assert.equal(ctx.doc.activeElement, buttons[1], 'alternar preserva o foco no controle acionado');
-  assert.equal(panel(buttons[1]).querySelector('.pg-description-line-field--due dd')?.textContent, '05/11/2026');
   buttons[1].click();
   assert.ok(buttons.every(button => panel(button).hidden), 'o item aberto pode ser recolhido');
   buttons[2].click();
