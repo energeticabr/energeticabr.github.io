@@ -86,7 +86,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
     {width:844,height:320,modes:['full-grid'],iphoneOrientation:90},
     {width:844,height:390,modes:['eleven-grid', 'twelve-grid', 'full-grid'],iphoneOrientation:90},
     {width:844,height:390,modes:['twelve-grid', 'full-grid'],iphoneOrientation:-90},
-    {width:320,height:844},{width:390,height:844},{width:844,height:320},{width:844,height:390},{width:1365,height:768},
+    {width:320,height:844},{width:390,height:844},{width:844,height:320},{width:844,height:390},{width:1871,height:912},
     {width:1024,height:390,modes:['stacked-grid']}];
   for (const {width,height,modes,iphoneOrientation} of viewports) for (const mode of modes ?? ['list', 'visuals', 'player', 'pair', 'picker-grid', 'single', 'full-grid',
     ...(height < width ? ['twelve-grid'] : []), ...([390, 844].includes(width) && [390, 844].includes(height) ? ['stacked-grid'] : []),
@@ -213,8 +213,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.deepEqual(layout.qualityDoubleTap, { hitsVideoThenQuality: true, focused: true, quality: 'HD' });
     }
     if (layout.player && mode !== 'stacked-grid') {
-      const fit = mode === 'single' ? 'contain' : 'cover';
-      assert.deepEqual(layout.mediaFit, Array.from({ length: layout.tiles.length }, () => [fit, fit]),
+      assert.deepEqual(layout.mediaFit, Array.from({ length: layout.tiles.length }, () => ['contain', 'contain']),
         `Video and saved frame fit in ${mode} at ${width}x${height}`);
     }
     if (layout.closeButtons) {
@@ -239,7 +238,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
     }
     if (mode === 'stacked-grid') {
       const { saved, live, advanced, regularSplit, expanded, restored, contextFallback, contextRestored, fallbackFit,
-        visibleWidth, originalWidth, tileWidth } = layout.stacked;
+        savedLensEdges, liveLensEdges, visibleWidth, originalWidth, tileWidth } = layout.stacked;
       assert.equal(regularSplit, false);
       assert.equal(expanded, false);
       assert.equal(contextFallback, true);
@@ -247,6 +246,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       if (width === 1024) {
         assert.deepEqual(saved, ['red', 'green']);
         assert.deepEqual(live, ['red', 'green']);
+        assert.equal(savedLensEdges, true, 'As duas lentes preservam as bordas na imagem salva');
+        assert.equal(liveLensEdges, true, 'As duas lentes preservam as bordas no vídeo ao vivo');
         assert.deepEqual(advanced, ['blue', 'green']);
         assert.equal(contextRestored, true);
         assert.equal(restored, true);
@@ -270,6 +271,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.ok(layout.tiles.every(tile => tile.width >= 100 && tile.height >= 44
         && tile.left >= 0 && tile.right <= width && tile.top >= 0 && tile.bottom <= height));
     } else if (mode === 'list') {
+      assert.deepEqual(layout.thumbnailFit, ['contain']);
       const { add, grid, tag, heading, editor, button, focused, focusRestored, yoosee, replacement } = layout.enrollmentLayout;
       assert.ok(heading.right <= add.left && add.right <= grid.left && grid.right <= tag.left && tag.right <= width,
         `Cabeçalho em ${width}x${height}: ${JSON.stringify({ heading, add, grid, tag, viewport: layout.viewport })}`);
