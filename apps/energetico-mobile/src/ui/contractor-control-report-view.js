@@ -887,10 +887,11 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     for (const summary of Object.values(snapshot.measurementsByContract ?? {})) {
       for (const order of summary?.orders ?? []) summarizedOrders.add(order.id);
     }
-    const rows=(launchQueue?.pending ?? []).filter(row=>!linkedOrderIds.has(row.orderId) && !linkedLaunchIds.has(row.id) &&
+    const rows=(launchQueue?.pending ?? []).filter(row=>supplier && comparable(row.supplier)===supplier &&
+      !linkedOrderIds.has(row.orderId) && !linkedLaunchIds.has(row.id) &&
       (row.inProgress || !summarizedOrders.has(row.orderId)) &&
       (row.contractIds.includes(selectedContract) ||
-      (row.linkBlocked && branch && supplier && comparable(row.branch)===branch && comparable(row.supplier)===supplier)));
+      (row.linkBlocked && branch && comparable(row.branch)===branch)));
     renderUnlinkedLaunches(target,rows,selectedContract);
   }
   function renderLinkWarning() {
