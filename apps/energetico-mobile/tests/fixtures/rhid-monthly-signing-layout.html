@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <link rel="stylesheet" href="../../src/styles.css">
+  <title>Relatórios RHID para assinatura</title>
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+import {createRhidMonthlySigningView} from '../../src/ui/rhid-monthly-signing-view.js';
+
+const view = createRhidMonthlySigningView({document, data: {
+  loadMonth: async () => [
+    {id:'1', supplier:{name:'FORNECEDOR EXEMPLO COM NOME COMPRIDO DE OLIVEIRA'}, original:true, signed:false},
+    {id:'2', supplier:{name:'FORNECEDOR COM PDF REGISTRADO'}, original:true, signed:true},
+    ...Array.from({length:6}, (_, i) => ({id:String(i + 3), supplier:{name:'FORNECEDOR EXEMPLO ' + (i + 3)}, original:true, signed:false})),
+  ],
+  saveSigned: async () => {},
+}});
+await view.open('2026-11');
+await document.fonts.ready;
+
+const dialog = document.querySelector('.rhid-signing-dialog');
+const close = dialog.querySelector('[data-rhid-close]');
+const card = dialog.querySelector('li');
+const name = card.querySelector('strong');
+const preview = card.querySelector('[data-rhid-original]');
+const upload = card.querySelector('label');
+const input = upload.querySelector('input');
+const uploadBox = upload.getBoundingClientRect();
+const box = el => {
+  const {left,top,right,bottom,width,height} = el.getBoundingClientRect();
+  return {left,top,right,bottom,width,height};
+};
+const color = el => getComputedStyle(el).backgroundColor;
+
+document.documentElement.dataset.layout = JSON.stringify({
+  dialog: box(dialog), close: box(close), title: box(dialog.querySelector('h2')),
+  card: box(card), name: box(name), preview: box(preview), upload: box(upload), input: box(input),
+  cardColor: color(card), nameColor: color(name), previewIcon: Boolean(preview.querySelector('svg')),
+  inputOpacity: getComputedStyle(input).opacity,
+  uploadHitTarget: document.elementFromPoint(uploadBox.x + uploadBox.width / 2, uploadBox.y + uploadBox.height / 2) === input,
+  horizontalOverflow: dialog.scrollWidth > dialog.clientWidth,
+});
+</script>
+</body>
+</html>
