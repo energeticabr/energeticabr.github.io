@@ -6640,6 +6640,11 @@ export function createAppController({
         const data = await signingData(true);
         if (!current()) return false;
         gallery = await rhidMonthlySigningGalleryFactory({ document: globalThis.document, data, signal: lifetime.signal, signedOnly,
+          onScanSigned: async (_record, { signal } = {}) => {
+            if (!current() || signal?.aborted) return [];
+            const files = await native.scanDocument({ signal });
+            return current() && !signal?.aborted ? files || [] : [];
+          },
           onAddSuppliers: async () => {
             if (!current()) return;
             disposeRhidSigningGallery();
