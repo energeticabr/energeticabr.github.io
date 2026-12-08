@@ -7,7 +7,8 @@ import { createSharePointRepository } from "../../../../portal/data/sharepoint-r
 import { provisionDateKey, provisionDayOffset, provisionDueState, provisionTotal } from "./pending-provision-dates.js";
 import { createOrdersLinkedReportData } from './orders-linked-report-data.js';
 import { createPayrollSourceReader } from './payroll-editor-policy.js';
-import { filterPayrollRows, payrollFilterOptions, validatePayrollFilters, payrollGalleryDay } from './payroll-gallery-filters.js';
+import { filterPayrollRows, payrollFilterOptions, validatePayrollFilters, payrollGalleryDay,
+  isThirteenthPayslip, THIRTEENTH_PAYSLIP_LABEL, THIRTEENTH_PAYSLIP_PERIOD } from './payroll-gallery-filters.js';
 import { createRegistrationGalleryFilterData } from './registration-gallery-filter-data.js';
 import { loadProvisionDescriptionGroup, provisionDescriptionLinkColumn, publishedProvisionRows } from './provision-description-detail-data.js';
 import { PROVISION_FISCAL_DRAFT_STATUS } from '../../../../portal/forms/provision-parent-due.js';
@@ -535,7 +536,7 @@ export function createHrPayrollGalleryData({
   }
 
   const filterSnapshots = new Map();
-  async function loadFilteredPage(gallery, { page = 1, pageSize = 25, filters = {}, refresh = false, groupByDate = false, signal, onProgress } = {}) {
+  async function loadFilteredPage(gallery, { page = 1, pageSize = 25, filters = {}, refresh = false, groupByDate = false, separateThirteenth = false, signal, onProgress } = {}) {
     validatePayrollFilters(gallery, filters);
     if (!Number.isInteger(page) || page < 1 || page > 5000 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > HR_PAYROLL_PAGE_SIZE_MAX) {
       throw new RangeError('Página da galeria inválida.');
@@ -598,11 +599,13 @@ export function createHrPayrollGalleryData({
       const byDate = new Map();
       const byId = new Map(filtered.map(row => [row.id, row]));
       for (const row of byId.values()) {
-        const date = payrollGalleryDay(row.DATA_PAGAMENTO);
+        const date = separateThirteenth && isThirteenthPayslip(row)
+          ? THIRTEENTH_PAYSLIP_PERIOD : payrollGalleryDay(row.DATA_PAGAMENTO);
         if (!byDate.has(date)) byDate.set(date, []);
         byDate.get(date).push(row);
       }
-      const dates = [...byDate.keys()].sort((a, b) => b.localeCompare(a));
+      const dates = [...byDate.keys()].sort((a, b) =>
+        Number(b === THIRTEENTH_PAYSLIP_PERIOD) - Number(a === THIRTEENTH_PAYSLIP_PERIOD) || b.localeCompare(a));
       const offset = (page - 1) * pageSize;
       const dateGroups = dates.slice(offset, offset + pageSize).map(date => {
         const rows = byDate.get(date).sort((a, b) =>
@@ -717,16 +720,20 @@ export function createHrPayrollGalleryData({
     loadLogo: loadHoleriteLogo, onSaved: () => filterSnapshots.delete('HOLERITE'),
     assertDateAvailable: async (supplierId, date) => (await manualPayslips()).assertNoManualHolerite(supplierId, date),
   });
-  async function payslipRowsForDate(date, signal) {
-    if (!date || payrollGalleryDay(date) !== date) throw new RangeError('Data da folha inválida.');
-    const { rows } = await loadFilteredPage('HOLERITE', {
-      pageSize: 1, filters: { DATA_PAGAMENTO: date }, groupByDate: true, refresh: true, signal,
+  async function payslipRowsForPeriod(period, { signal, separateThirteenth, filters = {} }) {
+    const thirteenth = period === THIRTEENTH_PAYSLIP_PERIOD;
+    if (!thirteenth && (!period || payrollGalleryDay(period) !== period)) throw new RangeError('Data da folha inválida.');
+    const { dateGroups } = await loadFilteredPage('HOLERITE', {
+      pageSize: thirteenth ? 1 : 2,
+      filters: thirteenth ? filters : { DATA_PAGAMENTO: period },
+      groupByDate: true, separateThirteenth: separateThirteenth || thirteenth, refresh: true, signal,
     });
-    return rows;
+    return dateGroups.find(group => group.date === period)?.rows ?? [];
   }
-  async function downloadPayslipsByDate(date, { signal, onProgress } = {}) {
+  async function downloadPayslipsByDate(date, { signal, onProgress, separateThirteenth } = {}) {
+    if (payrollGalleryDay(date) !== date || !date) throw new RangeError('Data da folha inválida.');
     const progress = createAcquisitionProgress({ signal, onProgress }, ['list', 'pdfs', 'result'], assertSession);
-    const rows = await payslipRowsForDate(date, signal);
+    const rows = await payslipRowsForPeriod(date, { signal, separateThirteenth });
     progress.step('list');
     if (!rows.length) throw new Error('Nenhum holerite postado nesta data.');
     const { PDFDocument } = await import('pdf-lib');
@@ -735,7 +742,8 @@ export function createHrPayrollGalleryData({
     for (const [index, row] of rows.entries()) {
       progress.check();
       try {
-        const file = await payslips.downloadPayslip(row, { signal, expectedDate: date });
+        const file = await payslips.downloadPayslip(row, { signal, expectedDate: date,
+          ...(separateThirteenth ? { expectedThirteenth: false } : {}) });
         const pdf = await PDFDocument.load(await file.arrayBuffer());
         if (pdf.getPageCount() !== 1) throw new Error('O holerite original precisa ter uma página.');
         const [page] = await output.copyPages(pdf, [0]);
@@ -751,9 +759,12 @@ export function createHrPayrollGalleryData({
     return asBlob(bytes, 'application/pdf');
   }
 
-  async function downloadSignedPayslipsByDate(date, { signal, onProgress } = {}) {
+  async function downloadSignedPayslipsByDate(period, { signal, onProgress, separateThirteenth, filters } = {}) {
     const progress = createAcquisitionProgress({ signal, onProgress }, ['list', 'files', 'pdf', 'verify'], assertSession);
-    const rows = await payslipRowsForDate(date, signal);
+    const thirteenth = period === THIRTEENTH_PAYSLIP_PERIOD;
+    const rows = await payslipRowsForPeriod(period, { signal, separateThirteenth, filters });
+    const readOptions = row => ({ signal, expectedDate: thirteenth ? payrollGalleryDay(row.DATA_PAGAMENTO) : period,
+      ...(thirteenth || separateThirteenth ? { expectedThirteenth: thirteenth } : {}) });
     progress.step('list');
     const { mergeAttachmentPdf, PDF_COMPOSITION_MAX_BYTES, PDF_COMPOSITION_MAX_PAGES } = await import('../web/append-attachment-pdf.js');
     const entries = [];
@@ -767,7 +778,7 @@ export function createHrPayrollGalleryData({
         const names = new Set();
         filesByRow.set(row, names);
         try {
-          for await (const entry of payslips.downloadSignedPayslips(row, { signal, expectedDate: date })) {
+          for await (const entry of payslips.downloadSignedPayslips(row, readOptions(row))) {
             totalBytes += entry.blob.size;
             if (totalBytes > PDF_COMPOSITION_MAX_BYTES || entries.length >= PDF_COMPOSITION_MAX_PAGES) {
               throw exportError('O conjunto excede o limite de 60 MB ou 200 páginas.');
@@ -784,13 +795,14 @@ export function createHrPayrollGalleryData({
       progress.units('files', index + 1, rows.length, 'holerites');
     }
     if (!entries.length) {
-      const error = new Error('Nenhuma via assinada foi enviada para esta data.');
+      const error = new Error(thirteenth ? `Nenhuma via assinada encontrada no grupo ${THIRTEENTH_PAYSLIP_LABEL}.`
+        : 'Nenhuma via assinada foi enviada para esta data.');
       error.code = 'NO_SIGNED_PAYSLIPS';
       throw error;
     }
     let pdf;
     try {
-      pdf = await mergeAttachmentPdf(entries, `Holerites-assinados-${date}.pdf`, {
+      pdf = await mergeAttachmentPdf(entries, `Holerites-assinados-${period}.pdf`, {
         signal, onProgress: percent => progress.units('pdf', percent, 100, '%'),
       });
     } catch (error) {
@@ -803,7 +815,7 @@ export function createHrPayrollGalleryData({
     let checked = 0;
     for (const [row, names] of filesByRow) {
       let current;
-      try { current = await payslips.listSignedPayslips(row, { signal, expectedDate: date }); }
+      try { current = await payslips.listSignedPayslips(row, readOptions(row)); }
       catch (error) {
         progress.check();
         throw exportError('Não foi possível confirmar as vias assinadas. Atualize o relatório e tente novamente.', error);

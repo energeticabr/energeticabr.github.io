@@ -1,5 +1,5 @@
 import { validateAttachment } from '../../../../portal/data/attachments.js';
-import { payrollGalleryDay } from './payroll-gallery-filters.js';
+import { isThirteenthPayslip, payrollGalleryDay } from './payroll-gallery-filters.js';
 import { weeklyPayslipLines, weeklyPayslipTotal } from './weekly-payslip-lines.js';
 import { createWeeklyPayslipProvisionSync } from './weekly-payslip-provision-sync.js';
 
@@ -111,16 +111,19 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return asBlob(value, type);
   }
 
-  function revisionForDate(target, expectedDate) {
-    const saved = revision(target.current.fields, target.name);
-    if (expectedDate && (saved?.date || payrollGalleryDay(target.current.fields.DATA_PAGAMENTO)) !== expectedDate)
+  function revisionForPeriod(target, { expectedDate, expectedThirteenth } = {}) {
+    const fields = target.current.fields;
+    const saved = revision(fields, target.name);
+    if (expectedDate && (saved?.date || payrollGalleryDay(fields.DATA_PAGAMENTO)) !== expectedDate)
       throw new Error('A data deste holerite mudou. Atualize a galeria.');
+    if (expectedThirteenth !== undefined && isThirteenthPayslip(weeklyPayslipDisplay(fields, target.name)) !== expectedThirteenth)
+      throw new Error('As rubricas deste holerite mudaram. Atualize o relatório.');
     return saved;
   }
 
   async function downloadPayslip(row, options = {}) {
     const target = await read(row, options.signal);
-    const saved = revisionForDate(target, options.expectedDate);
+    const saved = revisionForPeriod(target, options);
     const files = await listFiles(target, options.signal);
     const name = saved?.pdf || target.name;
     if (files.filter(file => file.name === name).length !== 1)
@@ -149,9 +152,9 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
       .map(({ name, size, uploadedAt }) => ({ name, size, uploadedAt }));
   }
 
-  async function listSignedPayslips(row, { signal, expectedDate } = {}) {
+  async function listSignedPayslips(row, { signal, expectedDate, expectedThirteenth } = {}) {
     const target = await read(row, signal);
-    if (expectedDate) revisionForDate(target, expectedDate);
+    if (expectedDate || expectedThirteenth !== undefined) revisionForPeriod(target, { expectedDate, expectedThirteenth });
     return signedFiles(target, await listFiles(target, signal));
   }
 
@@ -170,9 +173,9 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return blob;
   }
 
-  async function* downloadSignedPayslips(row, { signal, expectedDate } = {}) {
+  async function* downloadSignedPayslips(row, { signal, expectedDate, expectedThirteenth } = {}) {
     const target = await read(row, signal);
-    revisionForDate(target, expectedDate);
+    revisionForPeriod(target, { expectedDate, expectedThirteenth });
     const files = signedFiles(target, await listFiles(target, signal));
     files.sort((a, b) => (Date.parse(a.uploadedAt) || 0) - (Date.parse(b.uploadedAt) || 0) || a.name.localeCompare(b.name));
     const names = new Set();

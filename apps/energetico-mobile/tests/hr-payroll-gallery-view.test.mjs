@@ -163,6 +163,38 @@ test('o relatório abre o PDF verde da data ao lado do PDF comum e cancela a lei
   finish();
 });
 
+test('o relatório abre o grupo de 13º salário como um período com suas vias assinadas', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const root = dom.window.document.querySelector('#app');
+  const receipt = { id: '34', FORNECEDOR: 'Ana', pdfFileName: 'Holerite-34.pdf' };
+  const weekly = { id: '35', FORNECEDOR: 'Bruno', pdfFileName: 'Holerite-35.pdf' };
+  const requests = [], exports = [];
+  const gallery = createHrPayrollGallery({ root, gallery: 'HOLERITE', presentation: 'report',
+    request: async (kind, _page, _size, _cursor, options) => {
+      requests.push(options);
+      return { ...response(kind, 1, [receipt, weekly]), dateGroups: [
+        { date: '13-salario', rows: [receipt] }, { date: '2026-11-30', rows: [weekly] },
+      ] };
+    },
+    openDatePayslips: () => assert.fail('o grupo de 13º só abre as vias assinadas'),
+    openDateSignedPayslips: (period, options) => exports.push([period, options.filters]),
+    listSignedPayslips: async () => [{ name: 'assinado.pdf' }],
+  });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  await gallery.open();
+  assert.equal(requests[0].separateThirteenth, true);
+  const [thirteenth, normal] = root.querySelectorAll('.hr-payslip-date');
+  const toggle = thirteenth.querySelector('[data-action=toggle-payslip-date]');
+  assert.match(toggle.textContent, /^13º SALÁRIO/);
+  assert.equal(thirteenth.querySelector('[data-action=open-payslip-date]'), null);
+  assert.ok(normal.querySelector('[data-action=open-payslip-date]'));
+  toggle.click();
+  assert.match(thirteenth.querySelector('.hr-gallery-card').textContent, /Ana/);
+  assert.equal(normal.querySelector('.hr-gallery-card'), null);
+  thirteenth.querySelector('[data-action=open-signed-payslip-date]').click();
+  assert.deepEqual(exports, [['13-salario', requests[0].filters]]);
+});
+
 test('o total de cada holerite expande apenas suas próprias rubricas', async t => {
   const dom = new JSDOM("<main id='root'></main>");
   const root = dom.window.document.querySelector('#root');

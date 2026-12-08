@@ -355,6 +355,65 @@ test('PDF verde reúne apenas vias assinadas ativas da data, incluindo todas as 
   await assert.rejects(data.downloadSignedPayslipsByDate(date), { code: 'NO_SIGNED_PAYSLIPS' });
 });
 
+test('o relatório reúne recibos exclusivos de 13º de várias datas e mantém os mistos no dia da folha', async () => {
+  const { PDFDocument } = await import('pdf-lib');
+  const { createHash } = await import('node:crypto');
+  const thirteenth = { rubrica: 'thirteenth', quantity: '1', unitValue: '225' };
+  const salary = { rubrica: 'salary', quantity: '1', unitValue: '100' };
+  const row = (id, name, date, rubrics) => ({ id: String(id), fields: {
+    FORNECEDOR: name, DATA_PAGAMENTO: date, SEMANA_INICIO: '2026-11-01',
+    IDFORNECEDOR: id, CHAVE: `manual-${date}-${id}`, SITUACAO: 'FECHADO',
+    RUBRICAS: JSON.stringify(rubrics),
+  } });
+  const date = '2026-11-30';
+  const ana = row(1, 'Ana', date, [salary]);
+  const bea = row(2, 'Bea', '2025-11-28', [thirteenth]);
+  const mixed = row(3, 'Cris', date, [salary, thirteenth]);
+  const diego = row(4, 'Diego', date, [thirteenth]);
+  const items = [diego, mixed, ana, bea];
+  ana.fields.HOLERITE_REVISAO = JSON.stringify({ supplier: 'Ana', branch: 'Obra A', date,
+    pdf: `Holerite-${ana.fields.CHAVE}.pdf`, lines: [thirteenth], total: 225 });
+  const files = new Map();
+  for (const item of items) {
+    const pdf = await PDFDocument.create();
+    pdf.addPage([500 + Number(item.id), 842]);
+    const bytes = await pdf.save();
+    files.set(item.id, { bytes, name: `Holerite-${item.fields.CHAVE}-assinado-${createHash('sha256').update(bytes).digest('hex')}.pdf` });
+  }
+  let changeRubricsDuringDownload = false;
+  const repository = {
+    async resolveList() { return { status: 'resolved', id: 'holerites' }; },
+    async getItemsPage(_site, _list, _query, { cursor }) {
+      return cursor ? { items: [bea, ana] } : { items: [diego, mixed], hasMore: true, nextLink: 'next' };
+    },
+    async getItem(_site, _list, id) { return items.find(item => item.id === id); },
+    async listAttachments(_site, _list, id) {
+      return [{ name: files.get(id).name }, { name: `Holerite-${items.find(item => item.id === id).fields.CHAVE}.pdf` }];
+    },
+    async downloadAttachment(_site, _list, id) {
+      if (changeRubricsDuringDownload) diego.fields.RUBRICAS = JSON.stringify([salary]);
+      return files.get(id).bytes;
+    },
+  };
+  const data = galleryData.createHrPayrollGalleryData({ repository });
+  const options = { groupByDate: true, separateThirteenth: true, pageSize: 1 };
+  const groups = async overrides => (await data.loadFilteredPage('HOLERITE', { ...options, ...overrides }))
+    .dateGroups.map(group => [group.date, group.rows.map(item => item.id)]);
+  const pages = async blob => (await PDFDocument.load(await blob.arrayBuffer())).getPages().map(page => page.getWidth());
+  assert.deepEqual(await groups(), [['13-salario', ['1', '2', '4']]]);
+  assert.deepEqual(await groups({ page: 2 }), [[date, ['3']]]);
+  assert.deepEqual(await groups({ separateThirteenth: false }), [[date, ['1', '3', '4']]]);
+  assert.deepEqual(await groups({ filters: { search: 'Diego' } }), [['13-salario', ['4']]]);
+  assert.deepEqual(await pages(await data.downloadSignedPayslipsByDate('13-salario')), [501, 502, 504]);
+  assert.deepEqual(await pages(await data.downloadSignedPayslipsByDate('13-salario', { filters: { search: 'Diego' } })), [504]);
+  assert.deepEqual(await pages(await data.downloadSignedPayslipsByDate(date, { separateThirteenth: true })), [503]);
+  assert.deepEqual(await pages(await data.downloadPayslipsByDate(date, { separateThirteenth: true })), [503]);
+
+  changeRubricsDuringDownload = true;
+  await assert.rejects(data.downloadSignedPayslipsByDate('13-salario', { filters: { search: 'Diego' } }),
+    { code: 'SIGNED_PAYSLIP_PDF_ERROR' });
+});
+
 test("holerite guarda assinaturas no registro exato e publica correções com controle de versão", async () => {
   const { PDFDocument } = await import("pdf-lib");
   const { readFile } = await import("node:fs/promises");

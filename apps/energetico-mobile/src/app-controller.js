@@ -8130,17 +8130,17 @@ export function createAppController({
               } : {}),
               openDatePayslips: typeof data.downloadPayslipsByDate === 'function' ? async (date, options) => {
                 if (typeof native.previewMedia !== 'function') throw new Error('O visualizador de PDFs não está disponível.');
-                return previewPayslip(sourceOptions => data.downloadPayslipsByDate(date, sourceOptions), `Holerites-${date}.pdf`, {
+                return previewPayslip(sourceOptions => data.downloadPayslipsByDate(date, { ...sourceOptions, separateThirteenth: isReport }), `Holerites-${date}.pdf`, {
                   ...options,
                   loadErrorMessage: `Não foi possível preparar os holerites desta data. Volte ${payslipPlace} e tente novamente.`,
                 });
               } : undefined,
               openDateSignedPayslips: isReport && typeof data.downloadSignedPayslipsByDate === 'function' ? (date, options) =>
-                previewPayslip(sourceOptions => data.downloadSignedPayslipsByDate(date, sourceOptions), `Holerites-assinados-${date}.pdf`, {
+                previewPayslip(sourceOptions => data.downloadSignedPayslipsByDate(date, { ...sourceOptions, separateThirteenth: true, filters: options?.filters }), `Holerites-assinados-${date}.pdf`, {
                   ...options,
                   loadErrorMessage: error => ['NO_SIGNED_PAYSLIPS', 'SIGNED_PAYSLIP_PDF_ERROR'].includes(error?.code)
                     ? error.message
-                    : 'Não foi possível reunir todas as vias assinadas desta data. Volte ao relatório e tente novamente.',
+                    : 'Não foi possível reunir todas as vias assinadas deste grupo. Volte ao relatório e tente novamente.',
                 }) : undefined,
               openPayslip: (row, options) => previewPayslip(sourceOptions => data.downloadPayslip(row, sourceOptions), row.pdfFileName, {
                 ...options, row,

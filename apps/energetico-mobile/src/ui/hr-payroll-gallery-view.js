@@ -8,7 +8,8 @@ import { createHrPayrollReport } from "./hr-payroll-report-view.js";
 import { createMascotReportButton } from "./report-action-button.js";
 import { createPayrollPaymentComposer } from './payroll-payment-view.js';
 import { bindAutoFilterForm } from './auto-filter-form.js';
-import { payrollFilterOptions, validatePayrollFilters } from '../chat/payroll-gallery-filters.js';
+import { payrollFilterOptions, validatePayrollFilters,
+  THIRTEENTH_PAYSLIP_LABEL, THIRTEENTH_PAYSLIP_PERIOD } from '../chat/payroll-gallery-filters.js';
 import { createWeeklyPayslipActions } from './weekly-payslip-actions.js';
 import { createManualPayslipView } from './manual-payslip-view.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
@@ -414,7 +415,8 @@ export function createHrPayrollGallery({ document: documentOption,
       const group = element("section", "hr-payslip-date");
       group.setAttribute("role", "listitem");
       const header = element("header", "hr-payslip-date-header");
-      const label = date ? displayValue("DATA_PAGAMENTO", date) : "Sem data da folha";
+      const thirteenth = date === THIRTEENTH_PAYSLIP_PERIOD;
+      const label = thirteenth ? THIRTEENTH_PAYSLIP_LABEL : date ? displayValue("DATA_PAGAMENTO", date) : "Sem data da folha";
       const toggle = element("button", "hr-gallery-button hr-payslip-date-toggle", label);
       toggle.type = "button";
       toggle.dataset.action = "toggle-payslip-date";
@@ -474,10 +476,11 @@ export function createHrPayrollGallery({ document: documentOption,
           const controller = datePreview = new AbortController();
           pdf.setAttribute("aria-busy", "true");
           try {
-            await openPdf(date, { signal: controller.signal, resolveReturnFocus: () => pdf.isConnected ? pdf : root });
+            await openPdf(date, { signal: controller.signal, resolveReturnFocus: () => pdf.isConnected ? pdf : root,
+              ...(thirteenth ? { filters: selectedFilters() } : {}) });
           } catch (error) {
             if (opened && !destroyed && !controller.signal.aborted && group.isConnected)
-              status.textContent = error?.message || "Não foi possível abrir os holerites desta data.";
+              status.textContent = error?.message || `Não foi possível abrir os documentos de ${label}.`;
           } finally {
             if (datePreview === controller) datePreview = null;
             pdf.removeAttribute("aria-busy");
@@ -485,11 +488,13 @@ export function createHrPayrollGallery({ document: documentOption,
         });
         header.append(pdf);
       }
-      addDatePdf(openDatePayslips, {
+      if (!thirteenth) addDatePdf(openDatePayslips, {
         action: "open-payslip-date", title: `Abrir o PDF com todos os holerites de ${label}`,
       });
       if (isReport) addDatePdf(openDateSignedPayslips, {
-        action: "open-signed-payslip-date", title: `Abrir o PDF com os holerites assinados de ${label}`, signed: true,
+        action: "open-signed-payslip-date", signed: true,
+        title: thirteenth ? 'Abrir o PDF com os recibos assinados do 13º salário'
+          : `Abrir o PDF com os holerites assinados de ${label}`,
       });
       group.append(header, list);
       cards.append(group);
@@ -558,7 +563,7 @@ export function createHrPayrollGallery({ document: documentOption,
     task?.prepared();
     try {
       let result;
-      const options = { filters, refresh, signal: controller.signal, onProgress: task?.report, ...(isPayslip ? { groupByDate: true } : {}) };
+      const options = { filters, refresh, signal: controller.signal, onProgress: task?.report, ...(isPayslip ? { groupByDate: true, ...(isReport ? { separateThirteenth: true } : {}) } : {}) };
       const pageSize = isPayslip ? 5 : 25;
       try { result = await request(gallery, targetPage, pageSize, cursor, options); }
       catch (error) {
