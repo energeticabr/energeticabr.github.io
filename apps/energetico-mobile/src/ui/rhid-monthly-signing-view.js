@@ -7,6 +7,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   const dialog=doc.createElement('section');dialog.className='rhid-signing-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',signedOnly?'Galeria RHID assinados':'Relatórios RHID para assinatura');dialog.tabIndex=-1;
   element.append(dialog);doc.body.append(element);
   let month='',months=[],rows=[],busy=false,openingSigned=false,destroyed=false,returnFocus=null,app=null,oldInert=false,oldOverflow='';
+  let backdropPressed=false;
   const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   function renderSupplier(row){
     const id=escape(row.id), name=escape(row.supplier.name);
@@ -60,7 +61,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   }
   function close(){
     if(element.hidden)return;
-    element.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;
+    backdropPressed=false;element.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;
     onClose();returnFocus?.focus?.({preventScroll:true});returnFocus=null;
   }
   dialog.addEventListener('click',event=>{
@@ -109,7 +110,14 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
     busy=true;render(`Enviando PDF assinado de ${record.supplier.name}…`);
     void Promise.resolve(data.saveSigned(record,file,{signal})).then(refresh).then(()=>{busy=false;render();}).catch(error=>{busy=false;if(!signal?.aborted)render(error?.message||'Não foi possível enviar o PDF assinado.',true);});
   });
-  element.addEventListener('click',event=>{if(event.target===element)close();});
+  element.addEventListener('pointerdown',event=>{backdropPressed=event.target===element;});
+  element.addEventListener('pointercancel',()=>{backdropPressed=false;});
+  element.addEventListener('click',event=>{
+    // The tap that opens the gallery can deliver its later click to this backdrop.
+    const dismiss=backdropPressed&&event.target===element;
+    backdropPressed=false;
+    if(dismiss)close();
+  });
   element.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close();}});
   return Object.freeze({element,async open(selectedMonth){
     if(destroyed)throw new Error('Galeria RHID encerrada.');

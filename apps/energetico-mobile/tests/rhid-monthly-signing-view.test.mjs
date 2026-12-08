@@ -40,7 +40,12 @@ test('signed archive shows only confirmed PDFs and loads another competency on s
  dialog.querySelector('[data-rhid-preview-signed]').click();
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(inspected,['2026-11','2026-09']);
- dialog.querySelector('[data-rhid-close]').click();
+ const pointerClick = () => new dom.window.MouseEvent('click',{bubbles:true,detail:1});
+ view.element.dispatchEvent(pointerClick());
+ assert.equal(view.element.hidden,false,'the click from the opening touch can land on the new backdrop');
+ view.element.dispatchEvent(new dom.window.Event('pointerdown',{bubbles:true}));
+ view.element.dispatchEvent(pointerClick());
+ assert.equal(view.element.hidden,true);
  assert.equal(doc.activeElement,button);
 });
 
