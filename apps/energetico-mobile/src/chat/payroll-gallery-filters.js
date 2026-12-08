@@ -1,5 +1,12 @@
 import { matchesGallerySearch } from './gallery-quick-search.js';
 
+export const THIRTEENTH_PAYSLIP_PERIOD = '13-salario';
+export const THIRTEENTH_PAYSLIP_LABEL = '13º SALÁRIO';
+
+export function isThirteenthPayslip(row) {
+  return row.rubrics?.length === 1 && row.rubrics[0].rubrica === 'thirteenth';
+}
+
 const COLUMNS = {
   IDFOLHA: ['id', 'FORNECEDOR', 'MESREFERENCIA'],
   HOLERITE: ['id', 'FORNECEDOR', 'FILIAL', 'SEMANA_INICIO', 'SEMANA_FIM', 'DATA_PAGAMENTO'],
