@@ -166,6 +166,49 @@ export function createRhidMonthlySigningData({tokenProvider,repository:suppliedR
     if(record?.signed!==true)throw new Error('O PDF assinado não foi confirmado no SharePoint.');
     return downloadPdf(record,signedName,options);
   }
+  async function downloadSignedAttachment(record,options){
+    if(record?.signedAttachment!==true)throw new Error('O anexo PDF assinado não está disponível.');
+    return downloadPdf(record,signedName,options);
+  }
+  async function downloadExistingPdfs(records,{signal}={}){
+    if(!Array.isArray(records)||!records.length)throw new Error('Nenhum fornecedor está listado na galeria RHID.');
+    const month=String(records[0]?.month||'');
+    if(!monthPattern.test(month)||records.some(record=>record?.month!==month))throw new Error('Os fornecedores não pertencem à mesma competência RHID.');
+    const sources=[];
+    for(const record of records){
+      checked(signal);
+      if(!record?.id||!supplierPattern.test(String(record.supplier?.id||'')))throw new Error('Registro RHID inválido.');
+      if(record.original===true)sources.push({record,kind:'original'});
+      if(record.signedAttachment===true)sources.push({record,kind:'assinado'});
+    }
+    if(!sources.length)throw new Error('Nenhum PDF existente está disponível nesta galeria.');
+    const {PDFDocument}=await import('pdf-lib');
+    const combined=await PDFDocument.create();
+    combined.setTitle(`Relatórios RHID - ${month}`);
+    for(const {record,kind} of sources){
+      checked(signal);
+      try{
+        const blob=kind==='original'
+          ?await downloadPdf(record,originalName,{signal})
+          :await downloadSignedAttachment(record,{signal});
+        checked(signal);
+        const source=await PDFDocument.load(await blob.arrayBuffer(),{throwOnInvalidObject:true,updateMetadata:false});
+        checked(signal);
+        const indices=source.getPageIndices();
+        if(!indices.length)throw new Error('O PDF não contém páginas.');
+        const pages=await combined.copyPages(source,indices);
+        checked(signal);
+        for(const page of pages)combined.addPage(page);
+      }catch(error){
+        checked(signal);
+        throw new Error(`Não foi possível incluir o PDF ${kind} de ${record.supplier.name}. ${error?.message||'Arquivo inválido.'}`,{cause:error});
+      }
+    }
+    checked(signal);
+    const bytes=await combined.save();
+    checked(signal);
+    return new Blob([bytes],{type:'application/pdf'});
+  }
   return Object.freeze({loadMonth,loadSignedMonths,saveOriginal,saveOriginals,saveSigned,confirmSigned,
-    downloadOriginal:(record,options)=>downloadPdf(record,originalName,options),downloadSigned});
+    downloadOriginal:(record,options)=>downloadPdf(record,originalName,options),downloadSigned,downloadExistingPdfs});
 }

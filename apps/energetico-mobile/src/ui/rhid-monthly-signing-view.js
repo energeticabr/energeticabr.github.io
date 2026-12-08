@@ -1,7 +1,7 @@
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 
 export function createRhidMonthlySigningView({document:doc=globalThis.document,data,signal,signedOnly=false,
-  onPreviewOriginal=async()=>{},onPreviewSigned=async()=>{},onAddSuppliers=async()=>{},onScanSigned=async()=>[],onChange=()=>{},onClose=()=>{}}={}){
+  onPreviewOriginal=async()=>{},onPreviewSigned=async()=>{},onAddSuppliers=async()=>{},onDownloadAll=null,onScanSigned=async()=>[],onChange=()=>{},onClose=()=>{}}={}){
   if(!doc?.body||typeof data?.loadMonth!=='function'||typeof (signedOnly?data.loadSignedMonths:data.saveSigned)!=='function')throw new TypeError('Galeria RHID indisponível.');
   const element=doc.createElement('div');element.className='rhid-signing-overlay';element.hidden=true;
   const dialog=doc.createElement('section');dialog.className='rhid-signing-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',signedOnly?'Galeria RHID assinados':'Relatórios RHID para assinatura');dialog.tabIndex=-1;
@@ -41,6 +41,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   }
   function render(message='',error=false){
     const pending=rows.filter(row=>!row.signed);
+    const hasExistingPdfs=rows.some(row=>row.original===true||row.signedAttachment===true);
     const status=signedOnly
       ? !rows.length&&!message?'<p role="status">Nenhum PDF assinado encontrado nesta competência.</p>':''
       : !rows.length?'<p role="status">Nenhum documento RHID foi encontrado para esta competência.</p>'
@@ -48,7 +49,10 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
     dialog.innerHTML=`<header>
       <button type="button" data-rhid-close aria-label="Fechar galeria RHID">×</button>
       <h2>${signedOnly?'Galeria RHID assinados':`Relatórios RHID • ${escape(month)}`}</h2>
-      ${signedOnly?'':`<button type="button" data-rhid-add${busy?' disabled':''}>Adicionar fornecedores</button>`}
+      ${signedOnly?'':`<div class="rhid-signing-header-actions">
+        <button type="button" data-rhid-add${busy?' disabled':''}>Adicionar fornecedores</button>
+        <button type="button" data-rhid-download-all aria-label="Baixar todos os PDFs existentes da galeria" title="Inclui apenas PDFs já disponíveis"${busy||!hasExistingPdfs||typeof onDownloadAll!=='function'?' disabled':''}>Baixar todos</button>
+      </div>`}
     </header>
       ${signedOnly?archiveFilter():'<p class="rhid-signing-intro">Abra o PDF de cada fornecedor, recolha a assinatura e envie o documento assinado.</p>'}
       ${message?`<p role="${error?'alert':'status'}" class="rhid-signing-notice">${escape(message)}</p>`:''}
@@ -64,6 +68,20 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   async function refresh(){
     await loadRows();
     render();return rows;
+  }
+  async function downloadAll(){
+    if(busy||signal?.aborted||!rows.some(row=>row.original===true||row.signedAttachment===true))return;
+    busy=true;sourceChooserId='';render('Baixando e organizando os PDFs existentes…');
+    let failure='';
+    try{
+      await onDownloadAll(rows.slice());
+      signal?.throwIfAborted();
+    }catch(error){
+      if(!signal?.aborted)failure=error?.message||'Não foi possível baixar os PDFs da galeria.';
+    }finally{
+      busy=false;
+      if(!signal?.aborted&&!element.hidden)render(failure,Boolean(failure));
+    }
   }
   async function saveSigned(record,file){
     if(busy||signal?.aborted)return;
@@ -106,6 +124,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   dialog.addEventListener('click',event=>{
     if(event.target.closest('[data-rhid-close]')){close();return;}
     if(event.target.closest('[data-rhid-add]')){if(!busy)void Promise.resolve(onAddSuppliers()).catch(error=>render(error?.message||'Não foi possível adicionar fornecedores.',true));return;}
+    if(event.target.closest('[data-rhid-download-all]')){void downloadAll();return;}
     const toggle=event.target.closest('[data-rhid-source-toggle]');
     if(toggle){if(busy)return;const id=toggle.dataset.rhidSourceToggle;sourceChooserId=sourceChooserId===id?'':id;render();const focusable=sourceChooserId
       ?[...dialog.querySelectorAll('[data-rhid-source-scan]')].find(node=>node.dataset.rhidSourceScan===sourceChooserId)
