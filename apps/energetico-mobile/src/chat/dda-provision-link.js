@@ -164,7 +164,7 @@ export function createDdaProvisionLink({
   }
   return options;
  }
- async function loadSettledProvisionDdaIds(rows,signal){
+ async function loadSettledProvisionDdaIds(rows,signal,verifyDueInstallment){
   const candidates=new Map(),settled=new Set();
   for(const row of rows){
    if(!validId(row.id)||!validId(row.provisionId))continue;
@@ -185,6 +185,8 @@ export function createDdaProvisionLink({
   const lines=await repository.getItems(siteKey,children.id,'?$expand=fields',{signal});active(signal);
   if(!Array.isArray(lines))throw new Error('Consulta de provisões incompleta.');
   const seen=new Set(),groups=new Map();
+  const emptyGroup=()=>({count:0,hasDue:false,unpaidDays:new Set(),confirmedDays:new Set()});
+  if(verifyDueInstallment)for(const parent of candidates.keys())groups.set(parent,emptyGroup());
   for(const line of lines){
    if(!hasItemIdentity(line)||seen.has(String(line.id)))throw new Error('Consulta de provisões inválida.');
    seen.add(String(line.id));
@@ -192,7 +194,7 @@ export function createDdaProvisionLink({
    if(rawLink!=null&&typeof rawLink!=='string'&&typeof rawLink!=='number')throw new Error('Vínculo de provisão inválido.');
    const parent=String(rawLink??'').trim();
    if(!candidates.has(parent))continue;
-   if(!groups.has(parent))groups.set(parent,{count:0,hasDue:false,unpaidDays:new Set(),confirmedDays:new Set()});
+   if(!groups.has(parent))groups.set(parent,emptyGroup());
    const group=groups.get(parent),due=paymentDateKey(line.fields[paymentFields.DATAPREVISTOPGTO]
     ??childField(line.fields,columns,'DATAPGTOPREVISTO'));
    group.count++;
@@ -206,15 +208,17 @@ export function createDdaProvisionLink({
    for(const row of candidates.get(parent)){
     const strict=row.requiresSettledLink;
     const unpaid=group.unpaidDays;
-    const coversDue=strict?group.confirmedDays.has(row.due):group.hasDue;
-    const byDue=row.status==='Pago'&&group.count>1&&row.due&&coversDue;
+    const confirmedDay=group.confirmedDays.has(row.due);
+    const bankPaidByDue=row.status==='Pago'&&group.count>1&&row.due&&(strict?confirmedDay:group.hasDue);
+    const byDue=verifyDueInstallment?confirmedDay:bankPaidByDue;
     const duePaid=byDue&&!unpaid.has('')&&!unpaid.has(row.due);
-    if(!strict&&byDue){
+    if(!strict&&!verifyDueInstallment&&byDue){
      if(duePaid)settled.add(row.id);
     }else if(!unpaid.size||duePaid){
      // A verified installment is independent of other due dates under the same description.
+     const installmentVerified=verifyDueInstallment&&duePaid;
      if(!parentChecks.has(parent))parentChecks.set(parent,[]);
-     parentChecks.get(parent).push({id:row.id,needsPaidDate:!unpaid.size,strict});
+     parentChecks.get(parent).push({id:row.id,needsPaidDate:!unpaid.size&&!installmentVerified,strict:strict||verifyDueInstallment});
     }
    }
   }
@@ -264,8 +268,8 @@ export function createDdaProvisionLink({
   for(let offset=0;offset<checks.length;offset+=6)await Promise.all(checks.slice(offset,offset+6).map(checkOrder));
   return posted;
  }
- async function loadSettledDdaIds(rows,{signal}={}){
-  const [provisions,orders]=await Promise.all([loadSettledProvisionDdaIds(rows,signal),loadPostedOrderDdaIds(rows,signal)]);
+ async function loadSettledDdaIds(rows,{signal,verifyDueInstallment=false}={}){
+  const [provisions,orders]=await Promise.all([loadSettledProvisionDdaIds(rows,signal,verifyDueInstallment),loadPostedOrderDdaIds(rows,signal)]);
   return new Set([...provisions,...orders]);
  }
  async function save({ddaId,provisionId,signal,sharedLinkETag,expectedLink}){

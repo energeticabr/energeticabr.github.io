@@ -700,7 +700,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    if(!isCurrent())return;
    const nextRows=normalizeDdaReportRows(snapshot);
    let verified=initialSettledDdaIds;
-   // The automatic reminder only checks paid DDAs before opening the report.
+   // A supplied settlement snapshot can be limited to bank-paid DDAs.
    if(!verified||nextRows.some(row=>row.provisionId&&row.status!=='Pago')){
     if(nextRows.some(row=>row.provisionId||(row.requiresSettledLink&&row.orderId&&row.status==='Pago'))){
      loading.textContent='Conferindo baixas e lançamentos no SharePoint…';

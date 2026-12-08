@@ -27,13 +27,13 @@ export function ddaSettlementPending(row,settledDdaIds){
   &&(row.provisionId||(!row.orderId&&row.paidBySchedule))&&!settledDdaIds.has(row.id));
 }
 
-export async function readSettledDdaIds(rows,provisionLink,signal,{includeUnpaid=false}={}){
+export async function readSettledDdaIds(rows,provisionLink,signal,{includeUnpaid=false,verifyDueInstallment=false}={}){
  const candidates=rows.filter(row=>row.status!==DDA_REFUSED_STATUS&&
   (row.provisionId?(includeUnpaid||row.status==='Pago'):row.requiresSettledLink&&row.orderId&&row.status==='Pago'));
  if(!candidates.length)return new Set();
  if(typeof provisionLink?.loadSettledDdaIds!=='function')return null;
  try{
-  const settled=await provisionLink.loadSettledDdaIds(candidates,{signal});
+  const settled=await provisionLink.loadSettledDdaIds(candidates,{signal,verifyDueInstallment});
   if(settled instanceof Set)return new Set(candidates.map(row=>row.id).filter(id=>settled.has(id)));
  }catch{/* Keep paid DDAs pending when SharePoint cannot verify settlement. */}
  return null;

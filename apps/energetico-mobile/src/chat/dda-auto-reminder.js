@@ -1,4 +1,5 @@
-import {normalizeDdaReportRows,buildDdaReport,ddaSettlementPending,readSettledDdaIds} from './dda-report-model.js';
+import {isDdaOpenStatus} from './dda-bank-status.js';
+import {normalizeDdaReportRows,ddaSettlementPending,readSettledDdaIds} from './dda-report-model.js';
 import {ddaTodayKey} from '../ui/dda-card.js';
 
 const brasiliaHour=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'});
@@ -31,18 +32,19 @@ export function createDdaAutoReminder({loadData,canOpen,open,accountId=()=>'',in
    if(key)globalThis.localStorage?.setItem(key,date);
   }catch{/* Keep the in-memory limit if storage is unavailable. */}
  }
- async function check(signal){
+ async function check(signal,startSettlementCheck){
   const {snapshot,provisionLink}=await loadData({signal});
   signal.throwIfAborted();
-  // Explicitly regularized unlinked titles remain in the report, but do not
-  // request payment or provision-settlement reminders.
-  const rows=normalizeDdaReportRows(snapshot).filter(row=>row.requiresSettledLink||row.provisionId||row.orderId||!row.linkReviewed);
-  const result=buildDdaReport(rows,{status:'Não pagos'},new Date(now()));
-  if(result.overdue+result.today>0)return {snapshot};
-  if(rows.some(row=>row.requiresSettledLink&&row.status==='Pago'&&!row.provisionId&&!row.orderId))return {snapshot};
-  const settledDdaIds=await readSettledDdaIds(rows,provisionLink,signal);
-  const settled=settledDdaIds??new Set();
-  return rows.some(row=>ddaSettlementPending(row,settled))?{snapshot,settledDdaIds}:null;
+  const today=ddaTodayKey(new Date(now()));
+  const rows=normalizeDdaReportRows(snapshot).filter(row=>row.due===today
+   &&(isDdaOpenStatus(row.status)||row.status==='Pago')
+   &&(row.requiresSettledLink||row.provisionId||row.orderId||!row.linkReviewed));
+  if(!rows.length)return null;
+  if(rows.some(row=>!row.provisionId&&(isDdaOpenStatus(row.status)||(row.requiresSettledLink&&!row.orderId))))return snapshot;
+  startSettlementCheck();
+  const settled=await readSettledDdaIds(rows,provisionLink,signal,{includeUnpaid:true,verifyDueInstallment:true})??new Set();
+  if(today!==ddaTodayKey(new Date(now())))return null;
+  return rows.some(row=>isDdaOpenStatus(row.status)?!settled.has(row.id):ddaSettlementPending(row,settled))?snapshot:null;
  }
  function refresh(){
   if(!enabled())return Promise.resolve(false);
@@ -63,10 +65,15 @@ export function createDdaAutoReminder({loadData,canOpen,open,accountId=()=>'',in
   const generation=++revision,active=new AbortController();controller=active;
   const current=()=>generation===revision&&!active.signal.aborted&&interactionId===interaction();
   const work=Promise.resolve().then(async()=>{
-   let timer;
+   let timer,expire;
+   const setDeadline=delay=>{
+    clearTimeout(timer);
+    timer=setTimeout(expire,delay);timer.unref?.();
+   };
    try{
-    const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{active.abort();reject(new Error('DDA_TIMEOUT'));},8000);timer.unref?.();});
-    const eligible=await Promise.race([check(active.signal),timeout]);
+    const timeout=new Promise((_,reject)=>{expire=()=>{active.abort();reject(new Error('DDA_TIMEOUT'));};});
+    setDeadline(8000);
+    const eligible=await Promise.race([check(active.signal,()=>setDeadline(15000)),timeout]);
     clearTimeout(timer);
     if(!current())return false;
     queued=Boolean(eligible)&&!alreadyShownOnWeekend(weekendDate(now()),key);
@@ -81,7 +88,7 @@ export function createDdaAutoReminder({loadData,canOpen,open,accountId=()=>'',in
      rememberWeekendDisplay(weekendDate(now()),key);
     };
     const shown=await open({
-     automatic:true,initialSnapshot:eligible.snapshot,initialSettledDdaIds:eligible.settledDdaIds,onShown,
+     automatic:true,initialSnapshot:eligible,onShown,
      isCurrent:()=>current()&&canOpen()&&!alreadyShownOnWeekend(weekendDate(now()),key),
     });
     if(shown&&current()){

@@ -6,6 +6,7 @@ import {createConversationStore} from '../src/chat/conversation-store.js';
 import {renderChatMarkup,commandFromTarget} from '../src/ui/chat-view.js';
 import {normalizeDdaReportRows} from '../src/chat/dda-report-model.js';
 import {createDdaReportView} from '../src/ui/dda-report-view.js';
+import {ddaTodayKey} from '../src/ui/dda-card.js';
 import {createCamerasView} from '../src/ui/cameras-view.js';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 test('only the gallery receives the authenticated payment callback and it expires after logout',async t=>{
@@ -234,7 +235,7 @@ test('DDA report resumes after authentication and late factories cannot open aft
  let resolve,destroyed=0,opens=0;const late=setup(t,{ddaReportFactory:()=>new Promise(r=>resolve=r)});await late.controller.start();const request=late.view.emit('open-dda-report');await tick();await late.view.emit('sign-out');resolve({open(){opens++;},destroy(){destroyed++;}});await request;assert.equal(opens,0);assert.equal(destroyed,1);
 });
 
-const autoRow={id:'1',fields:{SITUACAO:'Em aberto',VENCIMENTO:'2020-01-01',VALOR:12}};
+const autoRow={id:'1',get fields(){return {SITUACAO:'Em aberto',VENCIMENTO:ddaTodayKey(new Date()),VALOR:12};}};
 test('foreground DDA reminders and main menu shortcuts cannot open reports behind Cameras',async t=>{
  t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-18T19:18:00Z')});
  const dom=new JSDOM('<main id="app"></main>');
@@ -382,7 +383,7 @@ test('closing the visible weekend DDA during settlement lookup still counts as i
    role:'assistant',type:'poll',question:'QUAL ÁREA VOCÊ DESEJA ACESSAR?',options:[{id:'group_pending',label:'PENDÊNCIAS'}],
   }]})},
   registrationGalleryDataFactory:async()=>({
-   loadSnapshot:async()=>({rows:[{...autoRow,fields:{...autoRow.fields,DESCRITIVOPROVIS_x00c3_O:'56'}}]}),
+   loadSnapshot:async()=>({rows:[autoRow,{id:'2',fields:{...autoRow.fields,DESCRITIVOPROVIS_x00c3_O:'56'}}]}),
    provisionLink:{loadSettledDdaIds:()=>lookup},
   }),
   ddaReportFactory:options=>{panel=createDdaReportView({...options,document:dom.window.document});return panel;},
