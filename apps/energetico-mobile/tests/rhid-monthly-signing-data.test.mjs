@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {PDFDocument} from 'pdf-lib';
 import {createRhidMonthlySigningData, rhidSigningMonth, rhidSigningButtonState} from '../src/chat/rhid-monthly-signing-data.js';
 
 function fixture() {
@@ -178,4 +179,29 @@ test('signed PDF remains pending until status is confirmed and can be repaired w
   record=(await data.loadMonth('2026-12'))[0];
   assert.equal(record.signed,true);
   assert.equal(f.files.get('1').size,2);
+});
+
+test('bulk export merges only existing PDFs from the listed suppliers in gallery order',async()=>{
+  const f=fixture(),month='2026-11',downloaded=[],sourcePdfs=new Map();
+  const original='rhid-original-2026-11-41.pdf',signed='rhid-assinado-2026-11-41.pdf';
+  for(const [name,height] of [[original,600],[signed,700]]){
+    const pdf=await PDFDocument.create();pdf.addPage([612,height]);sourcePdfs.set(name,new Uint8Array(await pdf.save()));
+  }
+  f.items.push(
+    {id:'1',fields:{Title:`${month}|41`,COMPETENCIA:month,FORNECEDOR_ID:'41',FORNECEDOR:'Fornecedor 41',STATUS:'PENDENTE'}},
+    {id:'2',fields:{Title:`${month}|42`,COMPETENCIA:month,FORNECEDOR_ID:'42',FORNECEDOR:'Fornecedor 42',STATUS:'PENDENTE'}},
+  );
+  f.files.set('1',new Set([original,signed]));f.files.set('2',new Set());
+  f.repository.downloadAttachment=async(_site,_list,id,name)=>{
+    downloaded.push([id,name]);
+    if(!sourcePdfs.has(name))throw new Error(`Arquivo não indicado: ${name}`);
+    return sourcePdfs.get(name);
+  };
+  const data=createRhidMonthlySigningData({repository:f.repository}),rows=await data.loadMonth(month);
+  const output=await data.downloadExistingPdfs(rows),merged=await PDFDocument.load(await output.arrayBuffer());
+  assert.equal(output.type,'application/pdf');
+  assert.deepEqual(merged.getPages().map(page=>page.getHeight()),[600,700]);
+  assert.deepEqual(downloaded,[['1',original],['1',signed]]);
+  assert.equal(f.creates,0);
+  await assert.rejects(data.downloadExistingPdfs([rows[1]]),/Nenhum PDF existente/);
 });

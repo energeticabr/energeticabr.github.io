@@ -6650,6 +6650,13 @@ export function createAppController({
             disposeRhidSigningGallery();
             await openRhidMonthlyReport({ value: month, signing: true });
           },
+          onDownloadAll: async records => {
+            if (!current()) return;
+            const pdf = await data.downloadExistingPdfs(records, { signal: lifetime.signal });
+            if (!current()) return;
+            await native.exportMedia(pdf, `relatorios-rhid-${month}.pdf`, { download: true, signal: lifetime.signal });
+            if (!current()) return;
+          },
           onPreviewOriginal: async record => {
             if (!current()) return;
             const pdf = await data.downloadOriginal(record, { signal: lifetime.signal });
