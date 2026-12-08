@@ -122,6 +122,29 @@ test('only marks signed after confirming the signed attachment',async()=>{
   assert.equal((await data.downloadOriginal(record)).type,'application/pdf');
 });
 
+test('signed archive returns competencies and downloads the confirmed signed attachment', async t => {
+  const f = fixture();
+  const downloaded = [];
+  t.mock.method(f.repository, 'downloadAttachment', async (_site, _list, id, name) => {
+    downloaded.push([id, name]);
+    return new TextEncoder().encode('%PDF-assinado');
+  });
+  for (const [id, month, status, file] of [
+    ['1', '2026-09', 'ASSINADO', true], ['2', '2026-11', 'ASSINADO', true],
+    ['3', '2026-11', 'PENDENTE', true], ['4', '2026-11', 'ASSINADO', false],
+  ]) {
+    f.items.push({ id, fields: {Title:month + '|' + id, COMPETENCIA:month, FORNECEDOR_ID:id, FORNECEDOR:'Exemplo ' + id, STATUS:status} });
+    f.files.set(id, new Set(file ? ['rhid-assinado-' + month + '-' + id + '.pdf'] : []));
+  }
+  const data = createRhidMonthlySigningData({repository:f.repository});
+  assert.deepEqual(await data.loadSignedMonths(), ['2026-11', '2026-09']);
+  const archive = await data.loadMonth('2026-11', {signedOnly:true});
+  assert.deepEqual(archive.map(row => row.id), ['2']);
+  assert.equal(await (await data.downloadSigned(archive[0])).text(), '%PDF-assinado');
+  assert.deepEqual(downloaded, [['2', 'rhid-assinado-2026-11-2.pdf']]);
+  await assert.rejects(data.downloadSigned({...archive[0], signed:false}), /assinado/i);
+});
+
 test('reads every page and rejects an incomplete list',async()=>{
   const f=fixture(),data=createRhidMonthlySigningData({repository:f.repository});
   const pdf=new Blob(['%PDF-1.7'],{type:'application/pdf'});

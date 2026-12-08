@@ -31,8 +31,9 @@ const menu = {
 test('HR hides retired actions and keeps the remaining shortcuts usable', () => {
   const dom = new JSDOM('<main id="app"></main>');
   const root = dom.window.document.querySelector('#app');
-  const view = createChatView(root), events = [];
+  const view = createChatView(root), events = [], signedGallery = [];
   view.on('select-reply', event => events.push(event.replyId));
+  view.on('open-rhid-signed-gallery', event => signedGallery.push(event));
   const state = { sessionStatus: 'authenticated', account: { name: 'Teste' }, draft: '', pendingFiles: [],
     messages: [{ ...menu, options: [...menu.options, option('action_hr_gallery_presencas', '📋 GALERIA DE PRESENÇAS'), option('navigation_back', 'RETORNAR')] }] };
   try {
@@ -46,9 +47,11 @@ test('HR hides retired actions and keeps the remaining shortcuts usable', () => 
       ['action_register_hr_activity', 'action_hr_gallery_folhapgto'],
       ['action_hr_registrations', 'action_hr_gallery_presencas'],
       ['action_validate_attendance', 'action_hr_gallery_funcionarios'],
-      ['action_contract'], ['action_rhid_attendance_report'],
+      ['action_contract'], ['action_rhid_attendance_report', 'action_hr_gallery_rhid_signed'],
     ]);
-    for (const button of root.querySelectorAll('.chat-hr-menu-row button')) button.click();
+    assert.match(rows.at(-1).querySelector('[data-gallery-button]').textContent, /GALERIA RHID ASSINADOS/);
+    rows.at(-1).querySelector('[data-gallery-button]').click();
+    for (const button of root.querySelectorAll('.chat-hr-menu-row button:not([data-action="open-rhid-signed-gallery"])')) button.click();
     assert.deepEqual(events, [
       'action_create_supplier_attendance', 'action_hr_gallery_idfolha',
       'action_register_hr_activity', 'action_hr_gallery_folhapgto',
@@ -56,6 +59,7 @@ test('HR hides retired actions and keeps the remaining shortcuts usable', () => 
       'action_validate_attendance', 'action_hr_gallery_funcionarios', 'action_contract',
     ]);
     assert.ok(root.querySelector('[data-rhid-attendance-report-dialog]'), 'report keeps its calendar popup');
+    assert.equal(signedGallery.length, 1);
     view.render({ ...state, activeText: 'sending' });
     assert.ok([...root.querySelectorAll('.chat-hr-menu-row button')].every(button => button.disabled));
   } finally { view.destroy(); dom.window.close(); }
@@ -102,7 +106,14 @@ test('HR actions and galleries share aligned equal-height rows on phones, tablet
       const dom = new JSDOM(stdout), result = JSON.parse(dom.window.document.documentElement.dataset.layout);
       dom.window.close();
       assert.equal(result.rows.length, 6);
+      assert.deepEqual(result.rows.at(-1).ids, ['action_rhid_attendance_report', 'action_hr_gallery_rhid_signed']);
       assert.equal(result.overflow, false, `${width}: no horizontal overflow`);
+      assert.ok(result.archive, `${width}: the gallery opens from its shortcut`);
+      const { dialog, filter, pdf, name, month, overflow } = result.archive;
+      assert.equal(month, '2026-11');
+      assert.equal(overflow, false);
+      assert.ok(dialog.x >= 0 && dialog.x + dialog.width <= width);
+      assert.ok(filter.height >= 44 && pdf.height >= 44 && pdf.x + pdf.width <= name.x);
       for (const [button, reference] of [[result.holerites, result.swileGallery],
         [result.trancid, result.swile], [result.trancidGallery, result.swileGallery]]) {
         assert.ok(Math.abs(button.x - reference.x) <= 1, `${width}: ${JSON.stringify(button)}`);

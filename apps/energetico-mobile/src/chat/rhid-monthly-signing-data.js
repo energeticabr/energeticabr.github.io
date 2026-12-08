@@ -64,7 +64,12 @@ export function createRhidMonthlySigningData({tokenProvider,repository:suppliedR
     checked(signal);
     return new Set(files.map(file=>String(file.name||'')));
   }
-  async function loadMonth(month,{signal}={}){
+  async function loadSignedMonths({signal}={}){
+    const rows=await allItems(signal);
+    const months=rows.filter(row=>row?.fields?.STATUS==='ASSINADO').map(row=>String(row.fields.COMPETENCIA||''));
+    return [...new Set(months.filter(month=>monthPattern.test(month)))].sort().reverse();
+  }
+  async function loadMonth(month,{signal,signedOnly=false}={}){
     if(!monthPattern.test(String(month||'')))throw new Error('Competência RHID inválida.');
     const rows=(await allItems(signal)).filter(row=>String(row?.fields?.COMPETENCIA||'')===month);
     const keys=new Set();
@@ -74,10 +79,13 @@ export function createRhidMonthlySigningData({tokenProvider,repository:suppliedR
       const key=recordKey(month,supplierId);
       if(!id||!supplierPattern.test(supplierId)||row.fields.Title!==key||keys.has(key))throw new Error('A lista RHID contém registros ambíguos.');
       keys.add(key);
+      const statusSigned=String(row.fields.STATUS||'')==='ASSINADO';
+      if(signedOnly&&!statusSigned)continue;
       const files=await attachments(id,signal);
       const signedAttachment=files.has(signedName(month,supplierId));
+      if(signedOnly&&!signedAttachment)continue;
       result.push({id,month,supplier:{id:supplierId,name:String(row.fields.FORNECEDOR||'')},
-        original:files.has(originalName(month,supplierId)),signedAttachment,signed:signedAttachment&&String(row.fields.STATUS||'')==='ASSINADO'});
+        original:files.has(originalName(month,supplierId)),signedAttachment,signed:signedAttachment&&statusSigned});
     }
     return result.sort((a,b)=>a.supplier.name.localeCompare(b.supplier.name,'pt-BR'));
   }
@@ -147,12 +155,17 @@ export function createRhidMonthlySigningData({tokenProvider,repository:suppliedR
     if(!current?.signed)throw new Error('O estado assinado não foi confirmado no SharePoint.');
     return current;
   }
-  async function downloadOriginal(record,{signal}={}){
+  async function downloadPdf(record,fileName,{signal}={}){
     const month=String(record?.month||''),supplierId=String(record?.supplier?.id||'');
     if(!monthPattern.test(month)||!supplierPattern.test(supplierId)||!record?.id)throw new Error('Relatório RHID inválido.');
-    const bytes=await repository.downloadAttachment('personal',await list(signal),record.id,originalName(month,supplierId),{signal});
+    const bytes=await repository.downloadAttachment('personal',await list(signal),record.id,fileName(month,supplierId),{signal});
     checked(signal);
     return new Blob([bytes],{type:'application/pdf'});
   }
-  return Object.freeze({loadMonth,saveOriginal,saveOriginals,saveSigned,confirmSigned,downloadOriginal});
+  async function downloadSigned(record,options){
+    if(record?.signed!==true)throw new Error('O PDF assinado não foi confirmado no SharePoint.');
+    return downloadPdf(record,signedName,options);
+  }
+  return Object.freeze({loadMonth,loadSignedMonths,saveOriginal,saveOriginals,saveSigned,confirmSigned,
+    downloadOriginal:(record,options)=>downloadPdf(record,originalName,options),downloadSigned});
 }
