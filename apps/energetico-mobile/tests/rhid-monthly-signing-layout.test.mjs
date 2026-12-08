@@ -22,7 +22,7 @@ test('RHID signing gallery keeps the close and PDF icons on the left and upload 
       const {window} = new JSDOM(stdout);
       const layout = JSON.parse(window.document.documentElement.dataset.layout);
       window.close();
-      const {dialog, close, title, card, name, preview, upload, input} = layout;
+      const {dialog, close, title, card, name, preview, sources, scan, upload, input} = layout;
       const context = JSON.stringify({width, height, ...layout});
 
       assert.ok(dialog.top >= safeTop && dialog.bottom <= height - (safeAreaInsets?.bottom ?? 0) && dialog.right <= width, context);
@@ -31,6 +31,8 @@ test('RHID signing gallery keeps the close and PDF icons on the left and upload 
       assert.ok(layout.previewIcon && preview.width >= 44 && preview.height >= 44 && preview.right <= name.left, context);
       assert.ok(layout.nameColor !== layout.cardColor && name.height >= 28, context);
       assert.match(layout.cardColor, /^rgb\((\d+), \1, \1\)$/, context);
+      assert.ok(sources.left >= card.left && sources.right <= card.right && sources.bottom <= card.bottom, context);
+      assert.ok(scan.height >= 44 && layout.sourceOptionsFit && !layout.sourceOverflow, context);
       assert.ok(upload.left >= card.left && upload.right <= card.right && upload.bottom <= card.bottom, context);
       assert.ok(upload.height >= 44 && input.width >= upload.width - 2 && layout.inputOpacity === '0', context);
       if (upload.bottom <= dialog.bottom) assert.ok(layout.uploadHitTarget, context);

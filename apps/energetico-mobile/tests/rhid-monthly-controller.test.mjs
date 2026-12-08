@@ -49,6 +49,27 @@ test('home RHID flow saves one separate PDF per selected supplier and opens the 
  assert.deepEqual(h.panels[1].opens,[{month}]);
 });
 
+test('pending RHID gallery sends scan requests through the active platform scanner',async t=>{
+ const month=rhidSigningMonth(),record={id:'1',month,supplier:{id:'1',name:'EXEMPLO'},original:true,signed:false};
+ const scannerCalls=[];let galleryOptions;
+ const h=setup(t,{
+  native:{importSharedItems:async()=>[],scanDocument:async options=>{scannerCalls.push(options);return ['escaneado.pdf'];}},
+  rhidMonthlySigningDataFactory:async()=>({loadMonth:async()=>[record]}),
+  rhidMonthlySigningGalleryFactory:async options=>{galleryOptions=options;return {open:async()=>{},destroy(){}};},
+ });
+ await h.controller.start();
+ assert.equal(await h.view.emit('open-rhid-monthly-signing',{value:month}),true);
+ const request=new AbortController();
+ assert.equal(typeof galleryOptions.onScanSigned,'function','the gallery receives a scanner callback');
+ assert.deepEqual(await galleryOptions.onScanSigned(record,{signal:request.signal}),['escaneado.pdf']);
+ assert.equal(scannerCalls.length,1);
+ assert.equal(scannerCalls[0].signal,request.signal);
+ galleryOptions.onClose();
+ assert.equal(galleryOptions.signal.aborted,true);
+ assert.deepEqual(await galleryOptions.onScanSigned(record,{signal:request.signal}),[]);
+ assert.equal(scannerCalls.length,1,'a closed gallery cannot start a new scan');
+});
+
 test('HR opens the signed archive after completion and previews the signed copy', async t => {
  const month = rhidSigningMonth(), record = {id:'1',month,supplier:{id:'1',name:'Exemplo'},original:true,signed:true};
  const pdf = new Blob(['%PDF-assinado'],{type:'application/pdf'});

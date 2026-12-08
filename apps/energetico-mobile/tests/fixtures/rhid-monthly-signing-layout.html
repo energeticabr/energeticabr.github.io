@@ -23,11 +23,14 @@ await view.open('2026-11');
 await document.fonts.ready;
 
 const dialog = document.querySelector('.rhid-signing-dialog');
+dialog.querySelector('[data-rhid-source-toggle]').click();
 const close = dialog.querySelector('[data-rhid-close]');
 const card = dialog.querySelector('li');
 const name = card.querySelector('strong');
 const preview = card.querySelector('[data-rhid-original]');
-const upload = card.querySelector('label');
+const sources = card.querySelector('[data-rhid-sources]');
+const scan = sources.querySelector('[data-rhid-source-scan]');
+const upload = sources.querySelector('label');
 const input = upload.querySelector('input');
 const uploadBox = upload.getBoundingClientRect();
 const box = el => {
@@ -38,10 +41,13 @@ const color = el => getComputedStyle(el).backgroundColor;
 
 document.documentElement.dataset.layout = JSON.stringify({
   dialog: box(dialog), close: box(close), title: box(dialog.querySelector('h2')),
-  card: box(card), name: box(name), preview: box(preview), upload: box(upload), input: box(input),
+  card: box(card), name: box(name), preview: box(preview), sources: box(sources), scan: box(scan), upload: box(upload), input: box(input),
   cardColor: color(card), nameColor: color(name), previewIcon: Boolean(preview.querySelector('svg')),
   inputOpacity: getComputedStyle(input).opacity,
+  sourceOptionsFit: [...sources.querySelectorAll('button,label')].every(option =>
+    option.scrollWidth <= option.clientWidth + 1 && option.scrollHeight <= option.clientHeight + 1),
   uploadHitTarget: document.elementFromPoint(uploadBox.x + uploadBox.width / 2, uploadBox.y + uploadBox.height / 2) === input,
+  sourceOverflow: sources.scrollWidth > sources.clientWidth + 1,
   horizontalOverflow: dialog.scrollWidth > dialog.clientWidth,
 });
 </script>
