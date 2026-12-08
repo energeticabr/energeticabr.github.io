@@ -1,4 +1,5 @@
 import {SHAREPOINT_SITES} from '../../../../portal/config.js';
+import {createSharePointAttachmentTransport} from '../../../../portal/data/attachments.js';
 import {createGraphClient} from '../../../../portal/data/graph-client.js';
 import {createSharePointRepository} from '../../../../portal/data/sharepoint-repository.js';
 
@@ -26,8 +27,12 @@ export function rhidSigningButtonState(month,records){
 }
 
 export function createRhidMonthlySigningData({tokenProvider,repository:suppliedRepository}={}){
-  if(!suppliedRepository&&typeof tokenProvider!=='function')throw new TypeError('Uma sessão Microsoft é necessária.');
-  const repository=suppliedRepository||createSharePointRepository(createGraphClient(tokenProvider),SHAREPOINT_SITES);
+  let repository=suppliedRepository;
+  if(!repository){
+    if(typeof tokenProvider!=='function')throw new TypeError('Uma sessão Microsoft é necessária.');
+    const attachmentTransport=createSharePointAttachmentTransport({tokenProvider,allowedSites:[SHAREPOINT_SITES.personal]});
+    repository=createSharePointRepository(createGraphClient(tokenProvider),SHAREPOINT_SITES,{attachmentTransport});
+  }
   let listId='';
   async function list(signal){
     checked(signal);
@@ -55,7 +60,7 @@ export function createRhidMonthlySigningData({tokenProvider,repository:suppliedR
     throw new Error('A lista RHID excedeu o limite seguro de páginas.');
   }
   async function attachments(id,signal){
-    const files=await repository.listAttachments('personal',await list(signal),id,{signal,requireCollection:true});
+    const files=await repository.listAttachments('personal',await list(signal),id,{signal,requireCollection:true,namesOnly:true});
     checked(signal);
     return new Set(files.map(file=>String(file.name||'')));
   }

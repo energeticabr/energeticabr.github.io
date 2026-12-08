@@ -48,6 +48,52 @@ test('home RHID flow saves one separate PDF per selected supplier and opens the 
  assert.equal(h.panels.length,2);
  assert.deepEqual(h.panels[1].opens,[{month}]);
 });
+
+test('RHID obtains SharePoint permission on demand without prompting from a passive home refresh', async t => {
+ const read = 'https://energeticaltda-my.sharepoint.com/AllSites.Read';
+ const write = 'https://energeticaltda-my.sharepoint.com/AllSites.Write';
+ const month = rhidSigningMonth();
+ const account = {homeAccountId:'rhid-authorization'};
+ const granted = new Set(), requests = [];
+ let rows = [], attempts = 0;
+ const auth = {
+  initialize: async () => account,
+  getToken: async ([scope]) => {
+   if (scope === read) attempts++;
+   if (!granted.has(scope)) throw Object.assign(new Error('Microsoft authorization required'), {code:'AUTH_REQUIRED'});
+   return 'token';
+  },
+  authorize: async ([scope], options) => {
+   assert.equal(options.interaction, 'popup');
+   requests.push(scope);
+   granted.add(scope);
+  },
+ };
+ const h = setup(t, {
+  auth,
+  rhidMonthlySigningDataFactory: async ({tokenProvider}) => ({
+   loadMonth: async () => { await tokenProvider([read]); return rows; },
+   saveOriginals: async ([{report}]) => {
+    await tokenProvider([write]);
+    rows = [{id:'1',month,supplier:report.supplier,original:true,signed:false}];
+   },
+  }),
+  rhidMonthlySigningGalleryFactory: async () => ({open:async () => {},destroy(){}}),
+ });
+ h.view.isRhidSigningHomeVisible = () => true;
+ await h.controller.start();
+ for (let i=0; i<10 && !attempts; i++) await tick();
+ assert.ok(attempts);
+ assert.deepEqual(requests, []);
+ assert.equal(await h.view.emit('open-rhid-monthly-signing', {value:month}), true);
+ assert.deepEqual(requests, [read]);
+
+ const report = buildRhidMonthlyReport({month,supplier:{id:'1',name:'EXEMPLO'},snapshot:{month,rows:[],presentDates:[]}});
+ await h.panels[0].onReport(report);
+ assert.deepEqual(requests, [read, write]);
+ assert.equal(rows[0].original, true);
+});
+
 test('late RHID gallery cannot open after sign-out',async t=>{
  let resolveGallery,opens=0,destroys=0;
  const month=rhidSigningMonth(),rows=[{id:'1',month,supplier:{id:'1',name:'EXEMPLO'},original:true,signed:false}];
