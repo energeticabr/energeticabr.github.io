@@ -7813,9 +7813,14 @@ export function createAppController({
       && galleryContextMatches(store.getState().activeFlow, origin.contexts.at(-1));
     const canRestore = ownsCurrent && origin.contexts.length === 1;
     if (!ownsCurrent) galleryCreationReturn = null;
-    // Back navigates even with files waiting in the tray, but never confirms
-    // an abandonment prompt or retries a pending Home/discard command.
-    const result = await sendText(command.label, command.replyId, { allowAttachmentTrayNavigation: true });
+    // Back keeps ordinary step navigation intact. If leaving this flow offers
+    // the explicit attachment-transfer choice, complete that requested action
+    // without surfacing a second confirmation.
+    const result = await sendText(command.label, command.replyId, {
+      allowAttachmentTrayNavigation: true,
+      autoTransferExit: true,
+      preservePendingFiles: true,
+    });
     if (result && canRestore && galleryCreationReturn === origin && !stopped
       && account === origin.account && sessionRevision === origin.revision
       && !galleryContextMatches(store.getState().activeFlow, origin.contexts[0])) {
@@ -11186,7 +11191,9 @@ export function createAppController({
     const sendingAccount = account;
     const sendingRevision = sessionRevision;
     let retryingAutomaticExit = false;
-    if (behavior.autoDiscardExit === true && pendingAutomaticExit) {
+    if ((behavior.autoDiscardExit === true
+        || (behavior.autoTransferExit === true && pendingAutomaticExit?.replyId === "portal_transfer_draft_discard"))
+      && pendingAutomaticExit) {
       if (pendingAutomaticExit.account === account && pendingAutomaticExit.sessionRevision === sessionRevision) {
         retryingAutomaticExit = true;
         text = pendingAutomaticExit.label;
@@ -11349,12 +11356,23 @@ export function createAppController({
         await paintDiaryCompletion();
         if (stopped || account !== sendingAccount || sessionRevision !== sendingRevision) return false;
       }
-      if (behavior.autoDiscardExit === true && isDraftExitConfirmation(latestAssistantPoll(result.messages))) {
-        const confirmationOptions = latestAssistantPoll(result.messages)?.options || [];
+      const exitConfirmation = latestAssistantPoll(result.messages);
+      const confirmationOptions = exitConfirmation?.options || [];
+      const hasTransferExitOption = confirmationOptions.some(option =>
+        String(option?.reply || option?.id || "").trim() === "portal_transfer_draft_discard");
+      const confirmingTransferExit = behavior.autoTransferExit === true && hasTransferExitOption;
+      if ((behavior.autoDiscardExit === true || confirmingTransferExit) && isDraftExitConfirmation(exitConfirmation)) {
         const discardReplyId = behavior.preserveHomeAttachments === true && homeAttachmentTransferPending
           ? "portal_transfer_draft_discard"
-          : confirmationOptions.some(option => String(option?.reply || option?.id || "").trim() === "portal_transfer_draft_discard")
+          : hasTransferExitOption
             ? "portal_transfer_draft_discard" : "portal_draft_exit_discard";
+        if (confirmingTransferExit) {
+          behavior = { ...behavior, requireMenuResult: true, preservePendingFiles: true };
+          if (previousState.attachments.length) {
+            attachmentTransferPending = true;
+            attachmentTransferCompleted = false;
+          }
+        }
         const confirmingHomeTransfer = behavior.preserveHomeAttachments === true && homeAttachmentTransferPending
           && discardReplyId === "portal_transfer_draft_discard";
         if (confirmingHomeTransfer && !matchesHomeTransferContext(result.activeFlow, pendingHomeExit)) {
@@ -11371,7 +11389,8 @@ export function createAppController({
           label: String(discardOptions[0].label || "SIM, ABANDONAR"),
           replyId: discardReplyId,
           preserveHomeAttachments: behavior.preserveHomeAttachments === true,
-          preservePendingFiles: behavior.preservePendingFiles === true || behavior.preserveHomeAttachments === true,
+          preservePendingFiles: behavior.preservePendingFiles === true || behavior.preserveHomeAttachments === true
+            || confirmingTransferExit,
           ...(confirmingHomeTransfer ? {
             attachmentIds: pendingHomeExit?.attachmentIds, homeTransferReceipt: result.activeFlow.homeAttachmentTransfer,
           } : {}),
@@ -11475,12 +11494,14 @@ export function createAppController({
       if (positioningSignature) invalidateSignaturePlacement({ clearOverride: true });
       attachmentRevision += 1;
       const menuResult = isMenuResult(result);
+      const automaticExitManaged = behavior.autoDiscardExit === true
+        || (behavior.autoTransferExit === true && (automaticExitDiscarded || retryingAutomaticExit));
       if (menuResult && behavior.preserveHomeAttachments === true && homeAttachmentTransferPending
         && !attachmentTransferCompleted && !hasAttachmentTransferConfirmation(result)) {
         throw new Error("A VM não confirmou a transferência dos anexos. Retome a conversa antes de continuar.");
       }
-      if (behavior.autoDiscardExit === true && menuResult) pendingAutomaticExit = null;
-      if (behavior.autoDiscardExit === true && !menuResult && (automaticExitDiscarded || retryingAutomaticExit)) pendingAutomaticExit = null;
+      if (automaticExitManaged && menuResult) pendingAutomaticExit = null;
+      if (automaticExitManaged && !menuResult && (automaticExitDiscarded || retryingAutomaticExit)) pendingAutomaticExit = null;
       const summaryStatus = result.results?.find(item => ["flow_summary", "no_active_flow", "flow_summary_failed"].includes(item.status))?.status;
       if (summaryStatus) {
         const confirmed = store.confirmText(operation, { ...result, readOnlySummary: true });
@@ -11566,7 +11587,7 @@ export function createAppController({
             store.removeAttachment(item.id, { dismissFromSnapshots: true });
           }
         }
-        if (behavior.autoDiscardExit === true && menuResult) {
+        if (automaticExitManaged && menuResult) {
           pendingHomeExit = null;
           store.setDraft("");
           const preservePendingFiles = behavior.preservePendingFiles === true || behavior.preserveHomeAttachments === true;
