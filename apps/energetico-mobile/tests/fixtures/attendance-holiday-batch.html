@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/src/styles.css"></head>
+<body><main id="app"></main><script type="module">
+import { createChatView } from '/src/ui/chat-view.js';
+const view=createChatView(document.querySelector('#app'));
+view.render({sessionStatus:'authenticated',account:{name:'Teste'},draft:'',pendingFiles:[],activeFlow:{id:'attendance_validation'},messages:[{
+  id:'holiday-batch',role:'assistant',type:'poll',presentation:'attendance_multi_select',question:'VALIDAR PRESENÇAS',options:Array.from({length:7},(_,index)=>({
+    id:`pending_attendance_record:${index+1}`,
+    label:`${index+1} - COLABORADOR FICTÍCIO COM NOME COMPRIDO PARA TESTAR A SELEÇÃO EM LOTE`,
+    date:'2026-12-08',rhidBadge:{date:'2026-12-08',status:'absent',label:'AUSENTE'},
+  })),
+}]});
+document.querySelector('[data-action="attendance-holiday-open"]').click();
+document.querySelector('[data-action="attendance-holiday-select-all"]').click();
+await document.fonts.ready;await new Promise(requestAnimationFrame);
+const dialog=document.querySelector('[data-attendance-holiday-dialog] [role="dialog"]');
+const box=dialog.getBoundingClientRect(),list=dialog.querySelector('.chat-attendance-holiday__list').getBoundingClientRect();
+const buttons=[...dialog.querySelectorAll('.chat-confirmation__actions button')].map(button=>{const r=button.getBoundingClientRect();return{left:r.left,right:r.right,height:r.height,bottom:r.bottom};});
+document.documentElement.dataset.layout=JSON.stringify({viewport:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth,
+  left:box.left,right:box.right,top:box.top,bottom:box.bottom,listTop:list.top,listBottom:list.bottom,listScroll:list.height<dialog.querySelector('.chat-attendance-holiday__list').scrollHeight,
+  selected:dialog.querySelectorAll('[data-action="attendance-holiday-toggle"]:checked').length,buttons,
+  title:dialog.querySelector('h2').textContent,selectAll:dialog.querySelector('[data-action="attendance-holiday-select-all"]').textContent});
+</script></body></html>

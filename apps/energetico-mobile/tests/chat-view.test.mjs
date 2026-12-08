@@ -3930,6 +3930,99 @@ test('horários incompletos abrem o popup no checkbox e no botão do fornecedor'
   assert.deepEqual(replies, ['attendance_batch:2266']);
 });
 
+test('FERIADO permite selecionar pessoas em lote e salva a motivação sem pedir justificativa', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const root = dom.window.document.querySelector('#app');
+  const view = createChatView(root);
+  t.after(() => { view.destroy(); dom.window.close(); });
+  const poll = { id: 'holiday-batch', role: 'assistant', type: 'poll', presentation: 'attendance_multi_select',
+    question: 'VALIDAR PRESENÇAS', presenceDateKey: '2026-12-08', options: [
+      { id: 'pending_attendance_record:301', label: '301 - ANA', date: '2026-12-08', rhidBadge: { date: '2026-12-08', status: 'absent', label: 'AUSENTE' } },
+      { id: 'choice:registro_presenca_pendente:302', label: '302 - BRUNO', date: '2026-12-08', rhidBadge: { date: '2026-12-08', status: 'absent', label: 'AUSENTE' } },
+    ] };
+  const saves = [];
+  view.on('attendance-irregularity-save', async payload => { saves.push(payload); return { id: payload.id, date: payload.date, presence: 'AUSENTE' }; });
+  view.render(signedInState({ messages: [poll], activeFlow: { id: 'attendance_validation' } }));
+
+  const holidayButton = root.querySelector('[data-action="attendance-holiday-open"]');
+  assert.ok(holidayButton, 'o botão amarelo FERIADO fica junto de HORÁRIO');
+  assert.ok(holidayButton.compareDocumentPosition(root.querySelector('[data-action="attendance-validation-hours"]'))
+    & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'FERIADO deve ficar à esquerda de HORÁRIO');
+  assert.match(holidayButton.className, /chat-attendance-holiday-button/);
+  holidayButton.click();
+  const dialog = root.querySelector('[data-attendance-holiday-dialog]');
+  assert.ok(dialog, 'o botão abre a seleção de colaboradores');
+  assert.match(dialog.textContent, /301 - ANA/);
+  assert.match(dialog.textContent, /302 - BRUNO/);
+  assert.equal(dialog.querySelector('[data-role="attendance-irregularity-reason"]'), null);
+  dialog.querySelector('[data-action="attendance-holiday-select-all"]').click();
+  const selectedDialog = root.querySelector('[data-attendance-holiday-dialog]');
+  assert.equal(selectedDialog.querySelectorAll('[data-action="attendance-holiday-toggle"]:checked').length, 2);
+  selectedDialog.querySelector('[data-action="attendance-holiday-submit"]').click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(saves, [
+    { id: '301', date: '2026-12-08', explanation: 'FERIADO' },
+    { id: '302', date: '2026-12-08', explanation: 'FERIADO' },
+  ]);
+  assert.equal(root.querySelector('[data-attendance-holiday-dialog]'), null);
+});
+
+test('FERIADO preserva apenas quem falhou para nova tentativa em lote', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const root = dom.window.document.querySelector('#app');
+  const view = createChatView(root);
+  t.after(() => { view.destroy(); dom.window.close(); });
+  const poll = { id: 'holiday-partial', role: 'assistant', type: 'poll', presentation: 'attendance_multi_select',
+    question: 'VALIDAR PRESENÇAS', options: [
+      { id: 'pending_attendance_record:401', label: '401 - ANA', date: '2026-12-08' },
+      { id: 'pending_attendance_record:402', label: '402 - BRUNO', date: '2026-12-08' },
+    ] };
+  const calls = [];
+  let fail = true;
+  view.on('attendance-irregularity-save', async payload => {
+    calls.push(payload.id);
+    if (payload.id === '401' && fail) throw new Error('Sem conexão');
+    return { id: payload.id, date: payload.date, presence: 'AUSENTE' };
+  });
+  view.render(signedInState({ messages: [poll], activeFlow: { id: 'attendance_validation' } }));
+  root.querySelector('[data-action="attendance-holiday-open"]').click();
+  root.querySelector('[data-action="attendance-holiday-select-all"]').click();
+  root.querySelector('[data-action="attendance-holiday-submit"]').click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  let dialog = root.querySelector('[data-attendance-holiday-dialog]');
+  assert.match(dialog.textContent, /401 - ANA: Sem conexão/);
+  assert.deepEqual([...dialog.querySelectorAll('[data-action="attendance-holiday-toggle"]:checked')].map(input => input.dataset.replyId), ['401']);
+  fail = false;
+  dialog.querySelector('[data-action="attendance-holiday-submit"]').click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(calls, ['401', '402', '401']);
+  assert.equal(root.querySelector('[data-attendance-holiday-dialog]'), null);
+});
+
+test('FERIADO altera somente os colaboradores marcados manualmente', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const root = dom.window.document.querySelector('#app');
+  const view = createChatView(root);
+  t.after(() => { view.destroy(); dom.window.close(); });
+  const poll = { id: 'holiday-one', role: 'assistant', type: 'poll', presentation: 'attendance_multi_select',
+    question: 'VALIDAR PRESENÇAS', options: [
+      { id: 'pending_attendance_record:501', label: '501 - ANA', date: '2026-12-08' },
+      { id: 'pending_attendance_record:502', label: '502 - BRUNO', date: '2026-12-08' },
+    ] };
+  const saves = [];
+  view.on('attendance-irregularity-save', async payload => { saves.push(payload); return { ...payload, presence: 'AUSENTE' }; });
+  view.render(signedInState({ messages: [poll], activeFlow: { id: 'attendance_validation' } }));
+  root.querySelector('[data-action="attendance-holiday-open"]').click();
+  root.querySelector('[data-action="attendance-holiday-toggle"][data-reply-id="501"]').click();
+  let dialog = root.querySelector('[data-attendance-holiday-dialog]');
+  assert.deepEqual([...dialog.querySelectorAll('[data-action="attendance-holiday-toggle"]:checked')].map(input => input.dataset.replyId), ['501']);
+  dialog.querySelector('[data-action="attendance-holiday-submit"]').click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(saves, [{ id: '501', date: '2026-12-08', explanation: 'FERIADO' }]);
+  assert.equal(root.querySelector('[data-attendance-holiday-dialog]'), null);
+});
+
 test('botão individual irregular só prossegue após gravação; falha mantém popup', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const root = dom.window.document.querySelector('#app');

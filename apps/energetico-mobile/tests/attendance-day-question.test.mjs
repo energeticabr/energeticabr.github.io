@@ -58,8 +58,10 @@ test('HORÁRIO sits beside Energético and emits the current dated poll identity
   const button=dom.window.document.querySelector('[data-action="attendance-validation-hours"]');
   assert.ok(button);
   assert.equal(button.textContent,'HORÁRIO');
-  assert.equal(button.parentElement.querySelector('strong')?.textContent,'Energético');
-  assert.equal(button.parentElement.nextElementSibling.classList.contains('chat-choice-card'),true);
+  assert.equal(button.closest('.chat-attendance-heading')?.querySelector('strong')?.textContent,'Energético');
+  assert.equal(button.closest('.chat-attendance-heading').nextElementSibling.classList.contains('chat-choice-card'),true);
+  const holiday=dom.window.document.querySelector('[data-action="attendance-holiday-open"]');
+  assert.ok(holiday && (holiday.compareDocumentPosition(button)&dom.window.Node.DOCUMENT_POSITION_FOLLOWING));
   const commands=[];
   view.on('attendance-validation-hours',command=>commands.push(command));
   button.click();
