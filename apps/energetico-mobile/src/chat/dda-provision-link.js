@@ -164,7 +164,7 @@ export function createDdaProvisionLink({
   }
   return options;
  }
- async function loadSettledProvisionDdaIds(rows,signal){
+ async function loadSettledProvisionDdaIds(rows,signal,matchUnpaidByDue){
   const candidates=new Map(),settled=new Set();
   for(const row of rows){
    if(!validId(row.id)||!validId(row.provisionId))continue;
@@ -206,8 +206,9 @@ export function createDdaProvisionLink({
    for(const row of candidates.get(parent)){
     const strict=row.requiresSettledLink;
     const unpaid=group.unpaidDays;
-    const coversDue=strict?group.confirmedDays.has(row.due):group.hasDue;
-    const byDue=row.status==='Pago'&&group.count>1&&row.due&&coversDue;
+    const matchUnpaidInstallment=matchUnpaidByDue&&row.status!=='Pago';
+    const coversDue=strict||matchUnpaidInstallment?group.confirmedDays.has(row.due):group.hasDue;
+    const byDue=(row.status==='Pago'||matchUnpaidInstallment)&&group.count>1&&row.due&&coversDue;
     const duePaid=byDue&&!unpaid.has('')&&!unpaid.has(row.due);
     if(!strict&&byDue){
      if(duePaid)settled.add(row.id);
@@ -264,8 +265,8 @@ export function createDdaProvisionLink({
   for(let offset=0;offset<checks.length;offset+=6)await Promise.all(checks.slice(offset,offset+6).map(checkOrder));
   return posted;
  }
- async function loadSettledDdaIds(rows,{signal}={}){
-  const [provisions,orders]=await Promise.all([loadSettledProvisionDdaIds(rows,signal),loadPostedOrderDdaIds(rows,signal)]);
+ async function loadSettledDdaIds(rows,{signal,matchUnpaidByDue=false}={}){
+  const [provisions,orders]=await Promise.all([loadSettledProvisionDdaIds(rows,signal,matchUnpaidByDue),loadPostedOrderDdaIds(rows,signal)]);
   return new Set([...provisions,...orders]);
  }
  async function save({ddaId,provisionId,signal,sharedLinkETag,expectedLink}){
