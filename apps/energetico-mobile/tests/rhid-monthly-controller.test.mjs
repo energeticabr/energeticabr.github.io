@@ -49,6 +49,32 @@ test('home RHID flow saves one separate PDF per selected supplier and opens the 
  assert.deepEqual(h.panels[1].opens,[{month}]);
 });
 
+test('HR opens the signed archive after completion and previews the signed copy', async t => {
+ const month = rhidSigningMonth(), record = {id:'1',month,supplier:{id:'1',name:'Exemplo'},original:true,signed:true};
+ const pdf = new Blob(['%PDF-assinado'],{type:'application/pdf'});
+ const opens = [], previews = [];
+ let galleryOptions;
+ const h = setup(t,{
+  native:{importSharedItems:async()=>[],previewMedia:async (...args)=>previews.push(args)},
+  rhidMonthlySigningDataFactory:async()=>({loadMonth:async()=>[record],downloadSigned:async(row,{signal})=>{
+   assert.equal(row,record);assert.equal(signal.aborted,false);return pdf;
+  }}),
+  rhidMonthlySigningGalleryFactory:async options=>{
+   galleryOptions=options;return {open:async selected=>opens.push(selected),destroy(){}};
+  },
+ });
+ await h.controller.start();
+ assert.equal(await h.view.emit('open-rhid-monthly-signing',{value:month}),false);
+ assert.equal(await h.view.emit('open-rhid-signed-gallery'),true);
+ assert.equal(galleryOptions.signedOnly,true);
+ assert.deepEqual(opens,[month]);
+ assert.equal(h.panels.length,0);
+ await galleryOptions.onPreviewSigned(record);
+ assert.equal(previews[0][0],pdf);
+ assert.equal(previews[0][1],`rhid-assinado-${month}-1.pdf`);
+ assert.equal(previews[0][2].returnLabel,'Voltar à galeria');
+});
+
 test('RHID obtains SharePoint permission on demand without prompting from a passive home refresh', async t => {
  const read = 'https://energeticaltda-my.sharepoint.com/AllSites.Read';
  const write = 'https://energeticaltda-my.sharepoint.com/AllSites.Write';

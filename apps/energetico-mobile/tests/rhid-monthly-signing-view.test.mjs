@@ -3,6 +3,52 @@ import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {createRhidMonthlySigningView} from '../src/ui/rhid-monthly-signing-view.js';
 
+test('signed archive shows only confirmed PDFs and loads another competency on selection', async t => {
+ const dom = new JSDOM('<main id="app"><button id="archive">Galeria</button></main>');
+ const doc = dom.window.document, inspected = [];
+ const button = doc.querySelector('#archive');
+ button.focus();
+ const view = createRhidMonthlySigningView({
+  document:doc,signedOnly:true,
+  data:{
+   loadSignedMonths:async()=>['2026-11','2026-09'],
+   loadMonth:async (month,{signedOnly})=>{
+    assert.equal(signedOnly,true);
+    return [
+     {id:'1',month,supplier:{name:`Fornecedor ${month}`},signed:true},
+     {id:'2',month,supplier:{name:'Pendente'},signed:false},
+    ];
+   },
+  },
+  onPreviewSigned:async record=>inspected.push(record.month),
+ });
+ t.after(()=>{view.destroy();dom.window.close();});
+ await view.open('2026-12');
+ const dialog = doc.querySelector('[aria-label="Galeria RHID assinados"]');
+ const month = dialog.querySelector('select');
+ assert.equal(month.value,'2026-11');
+ assert.deepEqual([...month.options].map(option=>option.value),['2026-11','2026-09']);
+ assert.equal(dialog.querySelectorAll('li').length,1);
+ assert.equal(dialog.querySelector('[data-rhid-original], [data-rhid-add], input[type="file"]'),null);
+ dialog.querySelector('[data-rhid-preview-signed]').click();
+ await new Promise(resolve=>setImmediate(resolve));
+ month.value = '2026-09';
+ month.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.match(dialog.querySelector('strong').textContent,/2026-09/);
+ assert.equal(dialog.querySelector('select').value,'2026-09');
+ dialog.querySelector('[data-rhid-preview-signed]').click();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(inspected,['2026-11','2026-09']);
+ const pointerClick = () => new dom.window.MouseEvent('click',{bubbles:true,detail:1});
+ view.element.dispatchEvent(pointerClick());
+ assert.equal(view.element.hidden,false,'the click from the opening touch can land on the new backdrop');
+ view.element.dispatchEvent(new dom.window.Event('pointerdown',{bubbles:true}));
+ view.element.dispatchEvent(pointerClick());
+ assert.equal(view.element.hidden,true);
+ assert.equal(doc.activeElement,button);
+});
+
 test('gallery shows each pending supplier and accepts its signed PDF',async t=>{
  const dom=new JSDOM('<main id="app"></main>'),doc=dom.window.document,events=[];
  const records=[{id:'1',month:'2026-12',supplier:{id:'42',name:'Fornecedor Exemplo'},original:true,signed:false}];

@@ -351,13 +351,16 @@ function assistantAvatar() {
   return `<span class="chat-avatar chat-avatar--assistant"><img src="${MASCOT_URL}" alt="Mascote Energético"></span>`;
 }
 
+const RHID_SIGNED_GALLERY_ID = 'action_hr_gallery_rhid_signed';
+
 function hrGalleryAction(option) {
   const identifiers = [option?.id, option?.reply, option?.value].map(value => String(value || ""));
   return identifiers.includes("action_hr_gallery_idfolha")
     || identifiers.includes("action_hr_gallery_folhapgto")
     || identifiers.includes("action_hr_gallery_presencas")
     || identifiers.includes("action_hr_gallery_validar_presencas")
-    || identifiers.includes("action_hr_gallery_funcionarios");
+    || identifiers.includes("action_hr_gallery_funcionarios")
+    || identifiers.includes(RHID_SIGNED_GALLERY_ID);
 }
 
 function isHrPayrollGalleryMenu(message) {
@@ -832,6 +835,9 @@ function pollButton(option, busy, { deleteButton = false, deleteClass = "chat-dr
   }
   if (replyId === 'action_rhid_monthly_signing') {
     return `<button class="chat-choice-button chat-choice-button--danger" type="button" data-action="open-rhid-monthly-signing" data-value="${escapeHtml(option.month)}" aria-label="Abrir relatórios mensais RHID"${disabled ? " disabled" : ""}>${escapeHtml(label)}</button>`;
+  }
+  if (replyId === RHID_SIGNED_GALLERY_ID) {
+    return `<button class="chat-choice-button${galleryClass}" type="button" data-action="open-rhid-signed-gallery" data-reply-id="${RHID_SIGNED_GALLERY_ID}"${galleryAttribute}${disabled ? " disabled" : ""}>${content}</button>`;
   }
   if (replyId.trim().toLowerCase() === "document_signing_draw_signature") {
     return `<button class="chat-choice-button${toneClass}${galleryClass}${launchMenuClass}" type="button" data-action="open-signature-pad" data-label="${escapeHtml(label)}"${galleryAttribute}${disabled ? " disabled" : ""}>${formatChatText(label)}</button>`;
@@ -2012,10 +2018,15 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
   const documentsGallery = isAuditMenu
     ? displayOptions.find(option => draftReplyId(option).trim().toLowerCase() === "action_documents_gallery")
     : null;
-  const hrChoices = isHrGalleryMenu ? Array.from({ length: Math.max(orderedChoiceOptions.length, galleryOptions.length) }, (_, index) => {
+  const rhidReportIndex = isHrGalleryMenu ? orderedChoiceOptions.findIndex(option =>
+    draftReplyId(option).trim().toLowerCase() === 'action_rhid_attendance_report') : -1;
+  const hrGalleryCount = galleryOptions.length + Number(rhidReportIndex >= 0);
+  const hrChoices = isHrGalleryMenu ? Array.from({ length: Math.max(orderedChoiceOptions.length, hrGalleryCount) }, (_, index) => {
     const option = orderedChoiceOptions[index];
-    const sideOptions = index < galleryOptions.length ? [galleryOptions[index]] : [];
-    return `<div class="chat-hr-menu-row"><div class="chat-choice-columns__flow"><div class="chat-choice-list">${option ? pollButton(option, busy) : ""}</div></div><aside class="chat-choice-columns__galleries" aria-label="Galerias de RH">${sideOptions.filter(Boolean).map(gallery => pollButton(gallery, busy, { galleryButton: true })).join("")}</aside></div>`;
+    const gallery = index === rhidReportIndex
+      ? { id: RHID_SIGNED_GALLERY_ID, reply: RHID_SIGNED_GALLERY_ID, label: '📄 GALERIA RHID ASSINADOS' }
+      : galleryOptions[index - Number(rhidReportIndex >= 0 && index > rhidReportIndex)];
+    return `<div class="chat-hr-menu-row"><div class="chat-choice-columns__flow"><div class="chat-choice-list">${option ? pollButton(option, busy) : ""}</div></div><aside class="chat-choice-columns__galleries" aria-label="Galerias de RH">${gallery ? pollButton(gallery, busy, { galleryButton: true }) : ""}</aside></div>`;
   }).join("") : "";
   const payrollAmount = currentPoll && activeFlow?.id === "launch"
     ? choiceOptions.map(option => /^launch_payroll_split:([a-f0-9]{12}):amount:(\d{1,16})$/.exec(draftReplyId(option))).find(Boolean)

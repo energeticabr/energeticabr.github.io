@@ -6628,7 +6628,7 @@ export function createAppController({
     gallery?.destroy?.();
   }
 
-  async function openRhidSigningGallery(month) {
+  async function openRhidSigningGallery(month, { signedOnly = false } = {}) {
     if (!account || stopped) return false;
     if (rhidSigningGallery) return true;
     if (rhidSigningGalleryOpening) return rhidSigningGalleryOpening;
@@ -6639,7 +6639,7 @@ export function createAppController({
       try {
         const data = await signingData(true);
         if (!current()) return false;
-        gallery = await rhidMonthlySigningGalleryFactory({ document: globalThis.document, data, signal: lifetime.signal,
+        gallery = await rhidMonthlySigningGalleryFactory({ document: globalThis.document, data, signal: lifetime.signal, signedOnly,
           onAddSuppliers: async () => {
             if (!current()) return;
             disposeRhidSigningGallery();
@@ -6649,6 +6649,13 @@ export function createAppController({
             if (!current()) return;
             const pdf = await data.downloadOriginal(record, { signal: lifetime.signal });
             if (current()) await showMedia(pdf, `rhid-original-${record.month}-${record.supplier.id}.pdf`, { layout: 'report-pdf', returnLabel: 'Voltar à galeria' });
+          },
+          onPreviewSigned: async (record, { isCurrent = () => true, resolveReturnFocus } = {}) => {
+            if (!current() || !isCurrent()) return;
+            const pdf = await data.downloadSigned(record, { signal: lifetime.signal });
+            if (current() && isCurrent()) {
+              await showMedia(pdf, `rhid-assinado-${record.month}-${record.supplier.id}.pdf`, { layout: 'report-pdf', returnLabel: 'Voltar à galeria', resolveReturnFocus });
+            }
           },
           onChange: rows => {
             if (!current()) return;
@@ -13839,6 +13846,7 @@ export function createAppController({
     }));
     bind("open-rhid-monthly-report", openRhidMonthlyReport);
     bind("open-rhid-monthly-signing", openRhidMonthlySigning);
+    bind("open-rhid-signed-gallery", () => flowBusy() ? false : openRhidSigningGallery(rhidSigningMonth(), { signedOnly:true }));
     bind(RHID_MASCOT_ACTION, openRhidMascotReport);
     bind(PENDING_PAYROLL_LINKS_ACTION, openPendingPayrollLinks);
     bind('rhid-mascot-authorize', authorizeRhidMascotComparison);
