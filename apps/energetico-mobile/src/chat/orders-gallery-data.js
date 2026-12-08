@@ -764,7 +764,8 @@ export function createHrPayrollGalleryData({
     const thirteenth = period === THIRTEENTH_PAYSLIP_PERIOD;
     const rows = await payslipRowsForPeriod(period, { signal, separateThirteenth, filters });
     const readOptions = row => ({ signal, expectedDate: thirteenth ? payrollGalleryDay(row.DATA_PAGAMENTO) : period,
-      ...(thirteenth || separateThirteenth ? { expectedThirteenth: thirteenth } : {}) });
+      ...(thirteenth || separateThirteenth ? { expectedThirteenth: thirteenth } : {}),
+      ...(thirteenth && filters ? { expectedFilters: filters } : {}) });
     progress.step('list');
     const { mergeAttachmentPdf, PDF_COMPOSITION_MAX_BYTES, PDF_COMPOSITION_MAX_PAGES } = await import('../web/append-attachment-pdf.js');
     const entries = [];

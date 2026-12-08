@@ -380,7 +380,7 @@ test('o relatório reúne recibos exclusivos de 13º de várias datas e mantém 
     const bytes = await pdf.save();
     files.set(item.id, { bytes, name: `Holerite-${item.fields.CHAVE}-assinado-${createHash('sha256').update(bytes).digest('hex')}.pdf` });
   }
-  let changeRubricsDuringDownload = false;
+  let updateDuringDownload;
   const repository = {
     async resolveList() { return { status: 'resolved', id: 'holerites' }; },
     async getItemsPage(_site, _list, _query, { cursor }) {
@@ -391,7 +391,7 @@ test('o relatório reúne recibos exclusivos de 13º de várias datas e mantém 
       return [{ name: files.get(id).name }, { name: `Holerite-${items.find(item => item.id === id).fields.CHAVE}.pdf` }];
     },
     async downloadAttachment(_site, _list, id) {
-      if (changeRubricsDuringDownload) diego.fields.RUBRICAS = JSON.stringify([salary]);
+      updateDuringDownload?.();
       return files.get(id).bytes;
     },
   };
@@ -409,7 +409,12 @@ test('o relatório reúne recibos exclusivos de 13º de várias datas e mantém 
   assert.deepEqual(await pages(await data.downloadSignedPayslipsByDate(date, { separateThirteenth: true })), [503]);
   assert.deepEqual(await pages(await data.downloadPayslipsByDate(date, { separateThirteenth: true })), [503]);
 
-  changeRubricsDuringDownload = true;
+  updateDuringDownload = () => { diego.fields.RUBRICAS = JSON.stringify([salary]); };
+  await assert.rejects(data.downloadSignedPayslipsByDate('13-salario', { filters: { search: 'Diego' } }),
+    { code: 'SIGNED_PAYSLIP_PDF_ERROR' });
+
+  diego.fields.RUBRICAS = JSON.stringify([thirteenth]);
+  updateDuringDownload = () => { diego.fields.FORNECEDOR = 'OUTRO FUNCIONÁRIO'; };
   await assert.rejects(data.downloadSignedPayslipsByDate('13-salario', { filters: { search: 'Diego' } }),
     { code: 'SIGNED_PAYSLIP_PDF_ERROR' });
 });

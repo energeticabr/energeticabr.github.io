@@ -181,6 +181,8 @@ test('o relatório abre o grupo de 13º salário como um período com suas vias 
     listSignedPayslips: async () => [{ name: 'assinado.pdf' }],
   });
   t.after(() => { gallery.destroy(); dom.window.close(); });
+  const query = gallery.element.querySelector('input[type="search"]');
+  query.value = 'Ana';
   await gallery.open();
   assert.equal(requests[0].separateThirteenth, true);
   const [thirteenth, normal] = root.querySelectorAll('.hr-payslip-date');
@@ -191,7 +193,10 @@ test('o relatório abre o grupo de 13º salário como um período com suas vias 
   toggle.click();
   assert.match(thirteenth.querySelector('.hr-gallery-card').textContent, /Ana/);
   assert.equal(normal.querySelector('.hr-gallery-card'), null);
+  query.value = '';
+  query.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
   thirteenth.querySelector('[data-action=open-signed-payslip-date]').click();
+  assert.equal(requests[0].filters.search, 'Ana');
   assert.deepEqual(exports, [['13-salario', requests[0].filters]]);
 });
 

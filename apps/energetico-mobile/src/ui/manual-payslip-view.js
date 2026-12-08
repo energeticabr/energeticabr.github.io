@@ -201,7 +201,7 @@ export function createManualPayslipView({ document: doc, host, loadSuppliers, lo
           state.completed.add(completedKey());
           for (const { include } of choices) include.checked = false;
           status.textContent = `Holerite de ${supplier.label} gerado para ${dateLabel(day)}.`;
-          await onSaved?.(result);
+          await onSaved?.(result, selections);
         } catch (error) {
           if (!signal.aborted) {
             status.textContent = error?.message || 'Não foi possível gerar o holerite.';
