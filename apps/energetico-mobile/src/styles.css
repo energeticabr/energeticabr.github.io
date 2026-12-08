@@ -229,6 +229,16 @@ button:disabled { cursor: wait; opacity: .55; }
 .chat-confirmation__actions button { min-height: clamp(50px, 5.5vw, 68px); border-radius: 12px; padding: clamp(10px, 1.2vw, 16px) clamp(14px, 2vw, 26px); font-size: clamp(1rem, 1.8vw, 1.2rem); font-weight: 750; }
 .chat-confirmation__cancel { border: 1px solid #a9c5ce; color: var(--brand); background: white; }
 .chat-confirmation__confirm { border: 1px solid var(--brand); color: white; background: var(--brand); }
+.chat-attendance-holiday .chat-confirmation__actions { margin-top: 16px; }
+.chat-attendance-holiday__select-all { width: 100%; min-height: 44px; margin: 8px 0; border: 1px solid #c69d12; border-radius: 10px; color: #27343a; background: #ffdf70; font-weight: 800; }
+.chat-attendance-holiday__list { display: grid; gap: 8px; max-height: min(48vh, 420px); margin: 8px 0; overflow-y: auto; }
+.chat-attendance-holiday__list label { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 10px; border: 1px solid #d8e2e5; border-radius: 10px; background: #fff; font-weight: 650; }
+.chat-attendance-holiday__list input { width: 20px; height: 20px; flex: 0 0 auto; accent-color: #d5a900; }
+.chat-attendance-heading { flex-wrap: wrap; }
+.chat-attendance-heading__actions { display: flex; gap: 8px; margin-left: auto; }
+.chat-attendance-heading__actions .chat-flow-summary { min-width: 0; padding-inline: clamp(10px, 1.5vw, 18px); }
+.chat-flow-summary.chat-attendance-holiday-button { border-color: #d3a600; color: #27343a; background: #ffdf70; }
+.chat-flow-summary.chat-attendance-holiday-button:hover:not(:disabled) { border-color: #b98f00; background: #f6d353; }
 .chat-attendance-irregularity label { display: block; margin-bottom: 8px; font-weight: 750; color: var(--brand-strong); }
 .chat-attendance-irregularity textarea { display: block; box-sizing: border-box; width: 100%; min-height: 120px; margin-bottom: 18px; padding: 12px; border: 1px solid #8cabb5; border-radius: 12px; background: white; color: #14333e; font: inherit; resize: vertical; }
 .chat-attendance-irregularity__error { color: #a5222a !important; margin: 0 0 14px !important; font-weight: 700; }

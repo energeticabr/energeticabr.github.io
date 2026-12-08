@@ -25,6 +25,9 @@ test('attendance day is bold red and question fits phones and desktop',{timeout:
         assert.equal(layout.hours?.label,'HORÁRIO');
         assert.ok(layout.hours.centers<1 && layout.hours.authorRight<layout.hours.left);
         assert.ok(layout.hours.right<=layout.viewport && layout.hours.bottom<=layout.hours.questionTop);
+        assert.equal(layout.holiday?.label,'FERIADO');
+        assert.equal(layout.holiday?.color,'rgb(255, 223, 112)');
+        assert.ok(layout.holiday.right<=layout.hours.left,'FERIADO fica à esquerda de HORÁRIO');
         assert.equal(layout.bubbleLeft, layout.messageLeft);
         assert.ok(layout.recordRight < layout.deleteLeft && layout.deleteRight <= layout.viewport);
         assert.ok(layout.deleteWidth >= 44 && layout.deleteHeight >= 44);

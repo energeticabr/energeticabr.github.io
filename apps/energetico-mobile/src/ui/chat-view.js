@@ -1713,6 +1713,15 @@ function attendanceSelectionId(option) {
   return String(draftReplyId(option)).match(/^(?:choice:registro_presenca_pendente:|pending_attendance_record:|(?:choice:sincronizar_atividade_fornecedor_presenca:)?supplier_sync_target:)?(\d+)$/)?.[1] || "";
 }
 
+function attendanceHolidayOptions(poll) {
+  if (!poll || isAttendanceSupplierSyncPoll(poll)) return [];
+  return (poll.options || []).flatMap(option => {
+    const id = attendanceSelectionId(option);
+    if (!id || option.disabled) return [];
+    return [{ id, label: String(option.label || option.title || `ID ${id}`) }];
+  });
+}
+
 function isAttendanceSupplierSyncPoll(message) {
   return message?.presentation === "attendance_supplier_sync"
     || (message?.options || []).some(option =>
@@ -2325,7 +2334,7 @@ function renderMessage(message, account, busy, { finalSignedDocument = false, dr
     const rhidReport = (message.detail_table || message.detailTable)?.kind === "rhid_attendance";
     const supplierComparison = Boolean(supplierDefaultsComparisonMarkup(message.detail_table || message.detailTable));
     const attendanceHeader = currentPoll && attendanceHoursCurrent && attendanceValidationDate(message)
-      ? `<div class="chat-attendance-heading"><strong>Energético</strong><button class="chat-flow-summary" type="button" data-action="attendance-validation-hours" data-message-id="${escapeHtml(message.id)}"${busy ? " disabled" : ""}>HORÁRIO</button></div>`
+      ? `<div class="chat-attendance-heading"><strong>Energético</strong><span class="chat-attendance-heading__actions">${isAttendanceSelectionPoll(message) && !isAttendanceSupplierSyncPoll(message) ? `<button class="chat-flow-summary chat-attendance-holiday-button" type="button" data-action="attendance-holiday-open" data-message-id="${escapeHtml(message.id)}"${busy ? " disabled" : ""}>FERIADO</button>` : ''}<button class="chat-flow-summary" type="button" data-action="attendance-validation-hours" data-message-id="${escapeHtml(message.id)}"${busy ? " disabled" : ""}>HORÁRIO</button></span></div>`
       : "<strong>Energético</strong>";
     const initialAreaMenu = isInitialAreaSelectionMenu(message);
     const launchPayment = Boolean(launchPresencePaymentSummary(message, activeFlow));
@@ -2509,6 +2518,23 @@ function attendanceIrregularityMarkup(dialog) {
       <textarea id="attendance-irregularity-reason" data-role="attendance-irregularity-reason" maxlength="4000" rows="4" placeholder="Descreva o motivo da jornada irregular"${dialog.busy ? ' disabled' : ''}>${escapeHtml(dialog.reason || '')}</textarea>
       ${dialog.error ? `<p class="chat-attendance-irregularity__error" role="alert">${escapeHtml(dialog.error)}</p>` : ''}
       <div class="chat-confirmation__actions"><button class="chat-confirmation__cancel" type="button" data-action="attendance-irregularity-cancel"${dialog.busy ? ' disabled' : ''}>Cancelar</button><button class="chat-confirmation__confirm" type="button" data-action="attendance-irregularity-submit"${dialog.busy ? ' disabled' : ''}>${dialog.busy ? 'Salvando…' : 'Submeter'}</button></div>
+    </div>
+  </div>`;
+}
+
+function attendanceHolidayMarkup(dialog) {
+  if (!dialog) return '';
+  const date = dialog.date.split('-').reverse().join('/');
+  const allSelected = dialog.options.length > 0 && dialog.options.every(option => dialog.selectedIds.has(option.id));
+  const disabled = dialog.busy ? ' disabled' : '';
+  return `<div class="chat-confirmation-backdrop" data-popup-backdrop="true" data-popup-close-action="attendance-holiday-cancel" data-attendance-holiday-dialog>
+    <div class="chat-confirmation chat-attendance-holiday" role="dialog" aria-modal="true" aria-labelledby="attendance-holiday-title" tabindex="-1">
+      <h2 id="attendance-holiday-title">A quais colaboradores aplicar o feriado?</h2>
+      <p>${escapeHtml(date)} — selecione quem terá a presença registrada como AUSENTE, com justificativa FERIADO.</p>
+      <button class="chat-attendance-holiday__select-all" type="button" data-action="attendance-holiday-select-all"${disabled}>${allSelected ? 'DESMARCAR TODOS' : 'SELECIONAR TODOS'}</button>
+      <div class="chat-attendance-holiday__list">${dialog.options.map(option => `<label><input type="checkbox" data-action="attendance-holiday-toggle" data-reply-id="${escapeHtml(option.id)}"${dialog.selectedIds.has(option.id) ? ' checked' : ''}${disabled}><span>${escapeHtml(option.label)}</span></label>`).join('')}</div>
+      ${dialog.error ? `<p class="chat-attendance-irregularity__error" role="alert">${escapeHtml(dialog.error)}</p>` : ''}
+      <div class="chat-confirmation__actions"><button class="chat-confirmation__cancel" type="button" data-action="attendance-holiday-cancel"${disabled}>Cancelar</button><button class="chat-confirmation__confirm" type="button" data-action="attendance-holiday-submit"${disabled || !dialog.selectedIds.size ? ' disabled' : ''}>${dialog.busy ? 'Salvando…' : `Aplicar feriado${dialog.selectedIds.size ? ` (${dialog.selectedIds.size})` : ''}`}</button></div>
     </div>
   </div>`;
 }
@@ -3165,7 +3191,7 @@ function chatInteractionBusy(state, rhidReportBusy = false) {
     || rhidReportBusy === true || state.pendingProvisionOpening === true;
 }
 
-export function renderChatMarkup(state = {}, { showSettings = false, allowDemo = false, demo = false, signOutConfirm = false, pendingDocumentDelete = false, attachmentSource = false, datePicker = false, datePickerValue = "", signaturePad = false, signaturePadError = "", signaturePlacement = null, signaturePlacementStampApplied = false, attendanceSelectedIds = [], attendanceExpandedIds = [], attendanceDeletionDialog = null, attendanceIrregularityDialog = null, attendanceIrregularityChecking = false, launchPayrollSelectedIds = [], rhidAttendanceReport = null, rhidAttendanceAdjustment = null, rhidRefresh = null } = {}) {
+export function renderChatMarkup(state = {}, { showSettings = false, allowDemo = false, demo = false, signOutConfirm = false, pendingDocumentDelete = false, attachmentSource = false, datePicker = false, datePickerValue = "", signaturePad = false, signaturePadError = "", signaturePlacement = null, signaturePlacementStampApplied = false, attendanceSelectedIds = [], attendanceExpandedIds = [], attendanceDeletionDialog = null, attendanceIrregularityDialog = null, attendanceHolidayDialog = null, attendanceIrregularityChecking = false, launchPayrollSelectedIds = [], rhidAttendanceReport = null, rhidAttendanceAdjustment = null, rhidRefresh = null } = {}) {
   if (state.sessionStatus !== "authenticated") {
     return renderSignedOut(state.sessionStatus, state.error, showSettings, allowDemo);
   }
@@ -3290,6 +3316,7 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
     ${signOutConfirm ? signOutConfirmationMarkup() : ""}
     ${pendingDocumentDelete ? pendingDocumentDeleteMarkup() : ""}
     ${attendanceIrregularityMarkup(attendanceIrregularityDialog)}
+    ${attendanceHolidayMarkup(attendanceHolidayDialog)}
     ${attendanceDeletionMarkup(attendanceDeletionDialog)}
     ${datePicker && !rhidAttendanceReport?.open ? datePickerMarkup(datePickerValue) : ""}
     ${signaturePad ? signaturePadMarkup(signaturePadError) : ""}
@@ -3428,6 +3455,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   let attendanceOptions = new Map();
   let attendanceSelectionPoll = null;
   let attendanceIrregularityDialog = null;
+  let attendanceHolidayDialog = null;
   let attendanceDeletionDialog = null;
   let attendanceIrregularityPending = null;
   let attendanceIrregularityQueue = [];
@@ -4828,6 +4856,51 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     }
   }
 
+  async function submitAttendanceHoliday() {
+    const dialog = attendanceHolidayDialog;
+    if (!dialog || dialog.busy || !dialog.selectedIds.size) return;
+    const poll = attendanceSelectionPoll;
+    if (!poll || String(poll.id) !== dialog.messageId || attendanceSelectionPollKey !== dialog.pollKey
+      || attendanceValidationDate(poll) !== dialog.date) {
+      attendanceHolidayDialog = null;
+      rerenderAttendance();
+      return;
+    }
+    const save = [...(handlers.get('attendance-irregularity-save') || [])][0];
+    if (!save) {
+      dialog.error = 'O salvamento do feriado não está disponível.';
+      rerenderAttendance();
+      return;
+    }
+    const selected = dialog.options.filter(option => dialog.selectedIds.has(option.id));
+    dialog.busy = true;
+    dialog.error = '';
+    rerenderAttendance();
+    const failures = [];
+    for (const option of selected) {
+      if (attendanceHolidayDialog !== dialog || attendanceSelectionPollKey !== dialog.pollKey) return;
+      const available = attendanceHolidayOptions(attendanceSelectionPoll).some(item => item.id === option.id);
+      if (!available) {
+        failures.push(`${option.label}: não está mais pendente na lista.`);
+        continue;
+      }
+      try {
+        const saved = await save({ id: option.id, date: dialog.date, explanation: 'FERIADO' });
+        if (saved?.presence !== 'AUSENTE') throw new Error('o registro não confirmou AUSENTE');
+        dialog.selectedIds.delete(option.id);
+      } catch (error) {
+        failures.push(`${option.label}: ${String(error?.message || 'não foi possível salvar')}`);
+      }
+    }
+    if (attendanceHolidayDialog !== dialog) return;
+    if (!failures.length) attendanceHolidayDialog = null;
+    else {
+      dialog.busy = false;
+      dialog.error = `Feriado salvo para os demais selecionados. Confira e tente novamente: ${failures.join(' · ')}`;
+    }
+    rerenderAttendance();
+  }
+
   function resizeDraft(draft) {
     if (!draft) return;
     draft.style.height = "auto";
@@ -4970,7 +5043,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     }
     // Checkbox activation can be forwarded from its <label> with the label's
     // coordinates. Let the native change event commit the resulting state.
-    if (event.target?.matches?.('input[data-action="attendance-select-toggle"], input[data-action="attendance-select-all"], input[data-action="launch-payroll-select-toggle"], input[data-action="epi-product-select-toggle"], input[data-action="epi-product-select-all"]')) return;
+    if (event.target?.matches?.('input[data-action="attendance-select-toggle"], input[data-action="attendance-select-all"], input[data-action="attendance-holiday-toggle"], input[data-action="launch-payroll-select-toggle"], input[data-action="epi-product-select-toggle"], input[data-action="epi-product-select-all"]')) return;
     const attachmentSummary = event?.target?.closest?.(".chat-attachments > summary");
     if (attachmentSummary && !event.target.closest("[data-action]")) {
       // Toggle explicitly: the iOS WebView may suppress the native <summary>
@@ -5010,6 +5083,41 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     }
     if (command.type === "send-text") return;
     event.preventDefault?.();
+    if (command.type === 'attendance-holiday-open') {
+      const poll = attendanceSelectionPoll;
+      const date = attendanceValidationDate(poll);
+      if (!poll || !date || !command.messageId || String(poll.id) !== String(command.messageId)
+        || attendanceHolidayDialog || attendanceIrregularityDialog || attendanceIrregularityPending) return;
+      const options = attendanceHolidayOptions(poll);
+      if (!options.length) return;
+      attendanceHolidayDialog = { messageId: String(poll.id), pollKey: attendanceSelectionPollKey, date,
+        options, selectedIds: new Set(), busy: false, error: '' };
+      rerenderAttendance();
+      root.querySelector('[data-attendance-holiday-dialog] [role="dialog"]')?.focus?.();
+      return;
+    }
+    if (command.type === 'attendance-holiday-cancel') {
+      if (!attendanceHolidayDialog || attendanceHolidayDialog.busy) return;
+      const messageId = attendanceHolidayDialog.messageId;
+      attendanceHolidayDialog = null;
+      rerenderAttendance();
+      root.querySelector(`[data-action="attendance-holiday-open"][data-message-id="${messageId}"]`)?.focus?.({ preventScroll: true });
+      return;
+    }
+    if (command.type === 'attendance-holiday-select-all') {
+      const dialog = attendanceHolidayDialog;
+      if (!dialog || dialog.busy) return;
+      if (dialog.options.every(option => dialog.selectedIds.has(option.id))) dialog.selectedIds.clear();
+      else for (const option of dialog.options) dialog.selectedIds.add(option.id);
+      dialog.error = '';
+      rerenderAttendance();
+      root.querySelector('[data-action="attendance-holiday-select-all"]')?.focus?.({ preventScroll: true });
+      return;
+    }
+    if (command.type === 'attendance-holiday-submit') {
+      void submitAttendanceHoliday();
+      return;
+    }
     if (command.type === 'lookup-pending-provision-launch') {
       emit({ ...command, value: root.querySelector('#pending-provision-launch-id')?.value || '' });
       return;
@@ -6166,6 +6274,16 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     if (provisionSelection.change(event)) return;
     if (["rhid-adjustment-time", "rhid-adjustment-reason"].includes(event.target?.dataset?.role)) { input(event); return; }
     const checkbox = event.target;
+    if (checkbox?.matches?.('input[data-action="attendance-holiday-toggle"]') && !checkbox.disabled) {
+      const dialog = attendanceHolidayDialog;
+      const id = String(checkbox.dataset.replyId || '');
+      if (!dialog || dialog.busy || !dialog.options.some(option => option.id === id)) return;
+      if (checkbox.checked) dialog.selectedIds.add(id);
+      else dialog.selectedIds.delete(id);
+      dialog.error = '';
+      rerenderAttendance();
+      return;
+    }
     if (checkbox?.matches?.('input[data-action="epi-product-select-all"]') && !checkbox.disabled) {
       const productIds = [...checkbox.closest(".chat-epi-product-select").querySelectorAll('input[data-action="epi-product-select-toggle"]')]
         .filter(input => !input.disabled)
@@ -6241,6 +6359,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       attachmentGestureSessionKey = sessionKey;
       attachmentSessionRevision++;
       attendanceDeletionDialog = null;
+      attendanceHolidayDialog = null;
     }
     const newestPoll = [...(state.messages || [])].reverse().find(message => message?.role !== "user" && message?.type === "poll");
     if (attendanceDeletionDialog && [...(state.messages || [])].reverse()
@@ -6256,6 +6375,8 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     if (!preserveAttendanceScroll) attendanceInlineScroll = null;
     const isAttendancePoll = isAttendanceSelectionPoll(newestPoll);
     const nextAttendancePollKey = isAttendancePoll ? String(newestPoll.id || newestPoll.question || "") : "";
+    if (attendanceHolidayDialog && (nextAttendancePollKey !== attendanceHolidayDialog.pollKey
+      || attendanceValidationDate(newestPoll) !== attendanceHolidayDialog.date)) attendanceHolidayDialog = null;
     if (rhidAttendanceAdjustment?.presenceId !== undefined
       && (state.sessionStatus !== "authenticated" || !isAttendancePoll
         || String(newestPoll?.id || "") !== String(rhidAttendanceAdjustment.messageId))) rhidAttendanceAdjustment = null;
@@ -6263,6 +6384,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       attendanceSelectedIds.clear();
       attendanceExpandedIds.clear();
       attendanceIrregularityDialog = null;
+      attendanceHolidayDialog = null;
       attendanceDeletionDialog = null;
       attendanceIrregularityPending = null;
       attendanceIrregularityQueue = [];
@@ -6367,6 +6489,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       demo,
       signOutConfirm: signOutConfirmOpen,
       pendingDocumentDelete: Boolean(pendingDocumentDelete),
+      attendanceHolidayDialog,
       attachmentSource: attachmentSourceOpen,
       datePicker: datePickerOpen,
       datePickerValue,
