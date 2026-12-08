@@ -32,15 +32,18 @@ export function createDdaAutoReminder({loadData,canOpen,open,accountId=()=>'',in
    if(key)globalThis.localStorage?.setItem(key,date);
   }catch{/* Keep the in-memory limit if storage is unavailable. */}
  }
- async function check(signal){
+ async function check(signal,startSettlementCheck){
   const {snapshot,provisionLink}=await loadData({signal});
   signal.throwIfAborted();
   const today=ddaTodayKey(new Date(now()));
   const rows=normalizeDdaReportRows(snapshot).filter(row=>row.due===today
    &&(isDdaOpenStatus(row.status)||row.status==='Pago')
    &&(row.requiresSettledLink||row.provisionId||row.orderId||!row.linkReviewed));
+  if(!rows.length)return null;
   if(rows.some(row=>!row.provisionId&&(isDdaOpenStatus(row.status)||(row.requiresSettledLink&&!row.orderId))))return snapshot;
-  const settled=await readSettledDdaIds(rows,provisionLink,signal,{includeUnpaid:true,matchUnpaidByDue:true})??new Set();
+  startSettlementCheck();
+  const settled=await readSettledDdaIds(rows,provisionLink,signal,{includeUnpaid:true,verifyDueInstallment:true})??new Set();
+  if(today!==ddaTodayKey(new Date(now())))return null;
   return rows.some(row=>isDdaOpenStatus(row.status)?!settled.has(row.id):ddaSettlementPending(row,settled))?snapshot:null;
  }
  function refresh(){
@@ -62,10 +65,15 @@ export function createDdaAutoReminder({loadData,canOpen,open,accountId=()=>'',in
   const generation=++revision,active=new AbortController();controller=active;
   const current=()=>generation===revision&&!active.signal.aborted&&interactionId===interaction();
   const work=Promise.resolve().then(async()=>{
-   let timer;
+   let timer,expire;
+   const setDeadline=delay=>{
+    clearTimeout(timer);
+    timer=setTimeout(expire,delay);timer.unref?.();
+   };
    try{
-    const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{active.abort();reject(new Error('DDA_TIMEOUT'));},8000);timer.unref?.();});
-    const eligible=await Promise.race([check(active.signal),timeout]);
+    const timeout=new Promise((_,reject)=>{expire=()=>{active.abort();reject(new Error('DDA_TIMEOUT'));};});
+    setDeadline(8000);
+    const eligible=await Promise.race([check(active.signal,()=>setDeadline(15000)),timeout]);
     clearTimeout(timer);
     if(!current())return false;
     queued=Boolean(eligible)&&!alreadyShownOnWeekend(weekendDate(now()),key);

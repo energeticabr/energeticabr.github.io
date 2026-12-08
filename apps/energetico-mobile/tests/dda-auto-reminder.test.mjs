@@ -75,6 +75,27 @@ test('the reminder checks the linked installment due today and rechecks it befor
  assert.equal(await h.reminder.drain(),false);
  assert.equal(h.reminder.pending,false);
 });
+
+test('a paid installment or paid standalone description settles a DDA only under a valid link',async()=>{
+ const paidChild={id:'1',fields:{DESCRITIVOPROVISAO:'56',DATAPREVISTOPGTO:'2026-10-28',
+  DATAPGTOEFETUADO:'2026-10-28',STATUS:'PAGAMENTO EFETUADO'}};
+ let children=[paidChild],parent={id:'56',fields:{}};
+ const {loadSettledDdaIds}=createDdaProvisionLink({repository:{
+  async resolveList(_site,[name]){return {status:'resolved',id:name};},
+  async getColumns(){return [{name:'DESCRITIVOPROVISAO',text:{}}];},
+  async getItems(){return children;},
+  async getItem(){return parent;},
+ }});
+ const h=setup({loadSettledDdaIds});
+ h.setRows([linked(1,'Agendado')]);
+ assert.equal(await h.reminder.refresh(),false);
+ parent=null;
+ assert.equal(await h.reminder.refresh(),true);
+ h.reminder.reset();
+ children=[];
+ parent={id:'56',fields:{DATAPGTOEFETUADO:'2026-10-28'}};
+ assert.equal(await h.reminder.refresh(),false);
+});
 test('late reads after reset, failures and malformed snapshots never open',async()=>{
  let resolve;const h=setup({loadSnapshot:()=>new Promise(r=>resolve=r)});const request=h.reminder.refresh();await tick();h.reminder.reset();resolve({rows:[row(1)]});await request;assert.equal(h.opened.length,0);
  for(const loadSnapshot of [async()=>{throw Error('private');},async()=>({rows:[row(1)],hasMore:true})]){const h=setup({loadSnapshot});await h.reminder.refresh();assert.equal(h.opened.length,0);}
