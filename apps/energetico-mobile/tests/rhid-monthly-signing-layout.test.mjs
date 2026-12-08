@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {createServer} from 'vite';
+import {JSDOM} from 'jsdom';
+import {runBrowserLayout} from './helpers/browser-layout-runner.mjs';
+
+test('RHID signing gallery keeps the close and PDF icons on the left and upload within the supplier card', {timeout:120_000}, async t => {
+  const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(path => path && existsSync(path));
+  if (!browser) return t.skip('Chrome/Edge unavailable');
+
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const server = await createServer({root, server:{host:'127.0.0.1', port:0}, logLevel:'silent'});
+  try {
+    await server.listen();
+    const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/tests/fixtures/rhid-monthly-signing-layout.html';
+    for (const [width, height, safeTop] of [[320,740,47], [390,844,47], [844,390,0], [1365,900,0]]) {
+      const safeAreaInsets = safeTop ? {top:safeTop, right:0, bottom:34, left:0} : undefined;
+      const {stdout} = await runBrowserLayout(browser, {width, height, url, safeAreaInsets, mobile:Boolean(safeTop)});
+      const {window} = new JSDOM(stdout);
+      const layout = JSON.parse(window.document.documentElement.dataset.layout);
+      window.close();
+      const {dialog, close, title, card, name, preview, upload, input} = layout;
+      const context = JSON.stringify({width, height, ...layout});
+
+      assert.ok(dialog.top >= safeTop && dialog.bottom <= height - (safeAreaInsets?.bottom ?? 0) && dialog.right <= width, context);
+      assert.ok(close.left - dialog.left <= 20 && close.top - dialog.top <= 20, context);
+      assert.ok(close.width >= 44 && close.height >= 44 && close.right <= title.left, context);
+      assert.ok(layout.previewIcon && preview.width >= 44 && preview.height >= 44 && preview.right <= name.left, context);
+      assert.ok(layout.nameColor !== layout.cardColor && name.height >= 28, context);
+      assert.match(layout.cardColor, /^rgb\((\d+), \1, \1\)$/, context);
+      assert.ok(upload.left >= card.left && upload.right <= card.right && upload.bottom <= card.bottom, context);
+      assert.ok(upload.height >= 44 && input.width >= upload.width - 2 && layout.inputOpacity === '0', context);
+      if (upload.bottom <= dialog.bottom) assert.ok(layout.uploadHitTarget, context);
+      assert.equal(layout.horizontalOverflow, false, context);
+    }
+  } finally {
+    await server.close();
+  }
+});
