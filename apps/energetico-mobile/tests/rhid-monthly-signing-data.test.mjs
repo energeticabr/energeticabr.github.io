@@ -33,6 +33,56 @@ function fixture() {
   return {items,files,repository,get creates(){return creates;},get pageReads(){return pageReads;}};
 }
 
+test('recovers a pending RHID row through the authenticated SharePoint attachment API', async t => {
+  const month = '2026-11';
+  const listId = 'a4a17887-9648-4f4a-9f25-3c2128baeaca';
+  const siteId = 'example-site';
+  const host = 'energeticaltda-my.sharepoint.com';
+  const fileName = 'rhid-original-2026-11-42.pdf';
+  const pdf = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+  let uploaded = false;
+  const row = { id: '1', fields: { Title: '2026-11|42', COMPETENCIA: month, FORNECEDOR_ID: '42', FORNECEDOR: 'Fornecedor Exemplo', STATUS: 'PENDENTE' } };
+  t.mock.method(globalThis, 'fetch', async (href, options) => {
+    const url = new URL(href);
+    if (url.hostname === 'graph.microsoft.com') {
+      assert.equal(options.method, 'GET', 'retry must reuse the existing row');
+      assert.equal(options.headers.Authorization, 'Bearer Sites.Read.All');
+      if (url.pathname.startsWith('/v1.0/sites/energeticaltda')) return Response.json({ id: siteId });
+      if (url.pathname === `/v1.0/sites/${siteId}/lists`) {
+        return Response.json({ value: [{ id: listId, displayName: 'RHID RELATORIOS MENSAIS', list: { template: 'genericList' } }] });
+      }
+      assert.equal(url.pathname, `/v1.0/sites/${siteId}/lists/${listId}/items`);
+      return Response.json({ value: [row] });
+    }
+
+    assert.equal(url.hostname, host);
+    const attachmentPath = `/personal/bernardonotini_energeticabr_com/_api/web/lists(guid'${listId}')/items(1)/AttachmentFiles`;
+    if (options.method === 'POST') {
+      assert.equal(url.pathname, `${attachmentPath}/add(FileName='${fileName}')`);
+      assert.equal(options.headers.Authorization, `Bearer https://${host}/AllSites.Write`);
+      assert.equal(new TextDecoder().decode(options.body), '%PDF-1.7');
+      assert.equal(uploaded, false);
+      uploaded = true;
+      return Response.json({ FileName: fileName });
+    }
+    assert.equal(options.headers.Authorization, `Bearer https://${host}/AllSites.Read`);
+    if (url.pathname === `${attachmentPath}('${fileName}')/$value`) return new Response(pdf);
+    assert.equal(url.pathname, attachmentPath);
+    assert.equal(url.searchParams.get('$select'), 'FileName');
+    return Response.json({ value: uploaded ? [{ FileName: fileName }] : [] });
+  });
+
+  const data = createRhidMonthlySigningData({ tokenProvider: async scopes => scopes[0] });
+  const [pending] = await data.loadMonth(month);
+  assert.equal(pending.original, false);
+  assert.deepEqual(rhidSigningButtonState(month, [pending]), { mode: 'generate', pending: 1 });
+  await data.saveOriginal({ month, supplier: pending.supplier }, pdf);
+  const [record] = await data.loadMonth(month);
+  assert.equal(record.id, pending.id);
+  assert.deepEqual(rhidSigningButtonState(month, [record]), { mode: 'gallery', pending: 1 });
+  assert.equal(await (await data.downloadOriginal(record)).text(), '%PDF-1.7');
+});
+
 test('always uses the previous completed month in Sao Paulo, including December 2026',()=>{
   assert.equal(rhidSigningMonth(new Date('2026-12-01T02:59:59Z')),'2026-10');
   assert.equal(rhidSigningMonth(new Date('2026-12-01T03:00:00Z')),'2026-11');
