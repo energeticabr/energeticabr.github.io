@@ -1,11 +1,13 @@
 """Chat allocation by IDFOLHA and rubrica, using the existing FOLHAPGTO journal."""
 
 from contextlib import ExitStack
+from copy import deepcopy
 from secrets import token_hex
 
 SPLIT_PREFIX = "launch_payroll_split"
 SPLIT_KEY = "supplies_split"
 SPLIT_PAGE = 6
+SPLIT_HISTORY_LIMIT = 32
 
 
 def split_action(reply, title):
@@ -31,6 +33,12 @@ def split_type_actions(state, entry, total, actions, shared):
 
 def split_step(draft, phase):
     draft.update(phase=phase, nonce=token_hex(6), page=0)
+
+
+def split_history_snapshot(draft):
+    snapshot = deepcopy(draft)
+    snapshot.pop("back_history", None)
+    return snapshot
 
 
 def split_available_sheets(engine, entry):
@@ -136,6 +144,25 @@ def split_normal_prompt(engine, state, etag, mode):
     return engine._prompt_launch_payroll_type(state, etag)
 
 
+def split_back(engine, state, etag, legacy):
+    pending = state.get("pending_launch_payroll") or {}
+    draft = pending.get(SPLIT_KEY)
+    if not draft:
+        return None
+    if draft.get("write") or draft.get("phase") == "retry":
+        return split_prompt(engine, state, etag, legacy)
+    history = draft.get("back_history")
+    if isinstance(history, list) and history:
+        previous = history.pop()
+        if isinstance(previous, dict):
+            previous["back_history"] = history
+            previous["nonce"] = token_hex(6)
+            pending[SPLIT_KEY] = previous
+            return split_prompt(engine, state, etag, legacy)
+    pending.pop(SPLIT_KEY)
+    return split_normal_prompt(engine, state, etag, draft.get("mode", "type"))
+
+
 def split_start(engine, state, etag, mode, raw, legacy):
     pending = state.get("pending_launch_payroll") or {}
     entries = pending.get("selected_entries") or []
@@ -203,6 +230,10 @@ def split_reply(engine, event, state, etag, legacy, copy_attachment, mode):
     prefix = f"{SPLIT_PREFIX}:{draft['nonce']}:"
     verb, _, value = raw.removeprefix(prefix).partition(":") if raw.startswith(prefix) else ("", "", "")
     phase = draft["phase"]
+    if raw == "navigation_back":
+        return split_back(engine, state, etag, legacy)
+    before = split_history_snapshot(draft)
+    before_nonce = draft.get("nonce")
     if verb == "cancel" and phase != "retry":
         pending.pop(SPLIT_KEY)
         return split_normal_prompt(engine, state, etag, mode)
@@ -234,6 +265,13 @@ def split_reply(engine, event, state, etag, legacy, copy_attachment, mode):
             split_step(draft, "rubric_amount_second")
     elif "_amount_" in phase and (verb in {"amount", "money"} or not event.get("reply_id") and not raw.startswith(SPLIT_PREFIX)):
         split_amount(engine, state, draft, phase, verb, value if verb else raw)
+    if (draft.get("phase") != "retry" and not draft.get("write")
+            and (draft.get("phase") != phase or draft.get("nonce") != before_nonce)):
+        history = draft.get("back_history")
+        if not isinstance(history, list):
+            history = []
+        history.append(before)
+        draft["back_history"] = history[-SPLIT_HISTORY_LIMIT:]
     return split_prompt(engine, state, etag, legacy)
 
 

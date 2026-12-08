@@ -1,12 +1,13 @@
 """Run against the shared worker and chat bridge with synthetic SharePoint rows."""
 from pathlib import Path
 import sys
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "launch-payroll-salary-cap"))
 import test_salary_cap as fixtures
 import payroll_pending as payroll
 from logic import conversation_key
-from workflow import LAUNCH_PAYROLL_SHEET_STAGE
+from workflow import LAUNCH_PAYROLL_SHEET_STAGE, LAUNCH_PAYROLL_TYPE_STAGE
 
 
 class SplitTests(fixtures.SalaryCapTests):
@@ -37,6 +38,21 @@ class SplitTests(fixtures.SalaryCapTests):
                    else self.engine._handle_launch_payroll_type_reply)
         return handler(event, self.state, "etag")
 
+    def navigate_back(self):
+        return self.engine._navigate_back(self.state, "etag")
+
+    def handle_navigation_back(self):
+        key = "split-back-test"
+        self.engine.config["whatsapp"] = {"accept_private_chats": True}
+        self.engine.state_store.save(key, self.state, None)
+        self.engine._save = lambda state, etag: self.engine.state_store.save(key, state, etag)
+        event = {"kind": "text", "reply_id": "navigation_back", "text": "↩️ VOLTAR",
+                 "message_id": str(next(self.ids)), "trusted_portal": True}
+        with patch("workflow.conversation_key", return_value=key):
+            result = self.engine.handle(event)
+        self.state, _ = self.engine.state_store.load(key)
+        return result
+
     def split_sheet(self):
         self.response(label="MAIS DE UM IDFOLHA")
         self.response(label="IDFOLHA 31")
@@ -52,6 +68,111 @@ class SplitTests(fixtures.SalaryCapTests):
         self.response(value="40,05")
         self.response(label="GRATIFICAÇÃO TESTE")
         self.response(label="CONFIRMAR R$ 70,05")
+
+    def test_back_from_split_amount_returns_to_second_sheet_question_and_keeps_first_choice(self):
+        self.setup_sheet()
+        self.response(label="MAIS DE UM IDFOLHA")
+        self.response(label="IDFOLHA 31")
+        self.response(label="IDFOLHA 32")
+        self.assertEqual(self.state["pending_launch_payroll"][payroll.SPLIT_KEY]["phase"], "sheet_amount_first")
+
+        self.navigate_back()
+
+        draft = self.state["pending_launch_payroll"][payroll.SPLIT_KEY]
+        self.assertEqual(draft["phase"], "sheet_second")
+        self.assertEqual([sheet["sheetId"] for sheet in draft["sheets"]], ["31"])
+        self.assertIn("ESCOLHA O SEGUNDO IDFOLHA", self.poll()["question"])
+        self.assertTrue(any("IDFOLHA 32" in row["label"] for row in self.poll()["options"]))
+        self.assertEqual(self.payments(), [])
+
+    def test_back_from_second_split_amount_restores_first_amount_question(self):
+        self.setup_sheet()
+        self.response(label="MAIS DE UM IDFOLHA")
+        self.response(label="IDFOLHA 31")
+        self.response(label="IDFOLHA 32")
+        self.response(value="110,10")
+        self.assertEqual(self.state["pending_launch_payroll"][payroll.SPLIT_KEY]["phase"], "sheet_amount_second")
+
+        self.navigate_back()
+
+        draft = self.state["pending_launch_payroll"][payroll.SPLIT_KEY]
+        self.assertEqual(draft["phase"], "sheet_amount_first")
+        self.assertEqual([sheet["sheetId"] for sheet in draft["sheets"]], ["31", "32"])
+        self.assertNotIn("first_amount", draft)
+        self.assertIn("TOTAL A DIVIDIR", self.poll()["question"])
+        self.assertEqual(self.payments(), [])
+
+    def test_back_from_idfolha_rubric_amount_keeps_the_rubric_choice(self):
+        self.state["stage"] = LAUNCH_PAYROLL_TYPE_STAGE
+        self.state["pending_launch_payroll"]["type_index"] = 0
+        self.engine._prompt_launch_payroll_type(self.state, "etag")
+        self.response(label="MAIS DE UMA RUBRICA")
+        self.response(label="AJUDA DE CUSTO")
+        self.assertEqual(self.state["pending_launch_payroll"][payroll.SPLIT_KEY]["phase"], "rubric_amount_first")
+        self.response(value="40,05")
+        self.assertEqual(self.state["pending_launch_payroll"][payroll.SPLIT_KEY]["phase"], "rubric_second")
+
+        self.navigate_back()
+
+        draft = self.state["pending_launch_payroll"][payroll.SPLIT_KEY]
+        self.assertEqual(draft["phase"], "rubric_amount_first")
+        self.assertEqual(draft["first_rubric"], "AJUDA DE CUSTO")
+        self.assertNotIn("first_amount", draft)
+        self.assertIn("AJUDA DE CUSTO", self.poll()["question"])
+        self.assertEqual(self.payments(), [])
+
+    def test_back_before_first_split_question_restores_normal_sheet_prompt(self):
+        self.setup_sheet()
+        launch_entry = self.state["pending_launch_payroll"]["selected_entries"][0]["item_id"]
+        self.response(label="MAIS DE UM IDFOLHA")
+
+        result = self.navigate_back()
+
+        self.assertEqual(result["status"], "awaiting_launch_payroll_sheet")
+        self.assertNotIn(payroll.SPLIT_KEY, self.state["pending_launch_payroll"])
+        self.assertEqual(self.state["pending_launch_payroll"]["selected_entries"][0]["item_id"], launch_entry)
+        self.assertEqual(self.payments(), [])
+
+    def test_handle_routes_toolbar_back_to_the_previous_split_question(self):
+        self.setup_sheet()
+        self.response(label="MAIS DE UM IDFOLHA")
+        self.response(label="IDFOLHA 31")
+
+        self.handle_navigation_back()
+
+        draft = self.state["pending_launch_payroll"][payroll.SPLIT_KEY]
+        self.assertEqual(draft["phase"], "sheet_first")
+        self.assertEqual(draft["sheets"], [])
+        self.assertIn("ESCOLHA O PRIMEIRO IDFOLHA", self.poll()["question"])
+        self.assertEqual(self.payments(), [])
+
+    def test_back_during_retry_preserves_pending_write(self):
+        self.setup_sheet()
+        self.response(label="MAIS DE UM IDFOLHA")
+        self.response(label="IDFOLHA 31")
+        self.response(label="IDFOLHA 32")
+        draft = self.state["pending_launch_payroll"][payroll.SPLIT_KEY]
+        write = {"payload": {"requestId": "suprimentos-rateio:resume-test", "lines": []}}
+        draft.update(phase="retry", write=write)
+
+        self.handle_navigation_back()
+
+        draft = self.state["pending_launch_payroll"][payroll.SPLIT_KEY]
+        self.assertEqual(draft["phase"], "retry")
+        self.assertEqual(draft["write"], write)
+        self.assertIn("DESEJA CONFERIR NOVAMENTE", self.poll()["question"])
+        self.assertEqual(self.payments(), [])
+
+    def test_restart_choice_still_discards_entire_split_draft(self):
+        self.setup_sheet()
+        self.response(label="MAIS DE UM IDFOLHA")
+        self.response(label="IDFOLHA 31")
+
+        self.response(label="RECOMEÇAR ESCOLHA")
+
+        self.assertNotIn(payroll.SPLIT_KEY, self.state["pending_launch_payroll"])
+        self.assertEqual(self.state["pending_launch_payroll"]["selected_entries"][0]["item_id"], 701)
+        self.assertEqual(self.payments(), [])
 
     def test_rubric_choices_show_full_catalog_without_pages(self):
         self.setup_sheet()
