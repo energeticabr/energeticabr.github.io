@@ -243,7 +243,12 @@ export function createHrPayrollGallery({ document: documentOption,
     const blank = element('button', 'hr-gallery-button hr-blank-payslip-shortcut', 'Gerar em branco');
     blank.type = 'button';
     blank.dataset.action = 'open-blank-payslips';
-    blank.addEventListener('click', () => { if (opened && !destroyed) blankPayslip.open(blank); });
+    blank.addEventListener('click', () => {
+      if (!opened || destroyed) return;
+      rowPreview?.abort();
+      datePreview?.abort();
+      blankPayslip.open(blank);
+    });
     header.append(blank);
   }
   const add = element('button', 'hr-gallery-button hr-gallery-add-payment', '+');

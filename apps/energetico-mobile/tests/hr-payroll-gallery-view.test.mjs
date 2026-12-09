@@ -563,8 +563,14 @@ test('o relatório permite selecionar fornecedores e abrir o PDF em branco mante
   const doc = dom.window.document;
   const suppliers = [{ id: '1', label: 'Ána', branch: 'Matriz' }, { id: '2', label: 'Bruno' }, { id: '3', label: 'Carla' }];
   const exports = [];
+  const rows = [{ id: '11', FORNECEDOR: 'Ana', pdfFileName: 'Holerite-11.pdf' }];
+  let rowSignal;
   const gallery = createHrPayrollGallery({ root: doc.querySelector('main'), gallery: 'HOLERITE', presentation: 'report',
-    request: async kind => ({ ...response(kind), dateGroups: [] }),
+    request: async kind => ({ ...response(kind, 1, rows), dateGroups: [{ date: '2026-11-13', rows }] }),
+    openPayslip: (_row, { signal }) => {
+      rowSignal = signal;
+      return new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+    },
     loadBlankPayslipSuppliers: async () => suppliers,
     openBlankPayslips: async (selected, options) => exports.push([selected.map(({ id }) => id), options]),
   });
@@ -575,8 +581,12 @@ test('o relatório permite selecionar fornecedores e abrir o PDF em branco mante
   assert.equal(shortcut.textContent, 'Gerar em branco');
   assert.equal(shortcut.previousElementSibling.textContent, 'Relatório de Holerites');
   assert.equal(shortcut.nextElementSibling.getAttribute('aria-label'), 'Sincronizar holerites');
+  doc.querySelector('[data-action="toggle-payslip-date"]').click();
+  doc.querySelector('[data-action="open-payslip-pdf"]').click();
+  assert.equal(rowSignal.aborted, false);
   shortcut.click();
   await settle();
+  assert.equal(rowSignal.aborted, true);
   const picker = doc.querySelector('[role="dialog"][aria-label="Gerar holerites em branco"]');
   const [ana, bruno, carla] = picker.querySelectorAll('input[type="checkbox"]');
   const generate = picker.querySelector('[data-action="generate-blank-payslips"]');
