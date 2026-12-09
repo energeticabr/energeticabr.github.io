@@ -64,7 +64,7 @@ const report=decorateReportPrint(decorateReportNavigation(createDdaReportView({d
   ...(refusalMode?{async rejectDda({row}){source.find(item=>item.id===row.id).fields.DDA_RECUSADO=true;return {id:row.id};}}:{}),
   ...(priorityMode||scheduleMode?{async prioritizeDda({row,priorityDate}){
    source.find(item=>item.id===row.id).fields.DATA_PRIOR=priorityDate;
-   return {id:row.id,priorityDate};
+   return {id:row.id,priorityDate:priorityDate??''};
   }}:{}),
   listAttachments:async()=>{window.ddaMirrorClicks++;return [];},downloadAttachment:async()=>null,
   ...((settlementLayout||paymentMode)?{loadItem:async id=>source.find(row=>row.id===id),provisionLink:{loadSettledDdaIds:async()=>new Set()}}:{})
@@ -162,11 +162,29 @@ if(priorityMode){
    clusterBelow:cluster.previousElementSibling.classList.contains('ddr-status-cluster'),
    clusterFits:cluster.scrollWidth<=cluster.clientWidth+1,
    buttonFits:priority().offsetWidth<=priority().parentElement.clientWidth,
+   buttonBackground:getComputedStyle(priority()).backgroundColor,
    clusterBackground:getComputedStyle(cluster).backgroundColor,
    backgrounds:[...new Set([line,...line.cells].filter(cell=>!cell.matches('.ddr-money')).map(cell=>getComputedStyle(cell).backgroundColor))],
    amountBackground:getComputedStyle(line.querySelector('.ddr-money')).backgroundColor,
    otherBackground:getComputedStyle(document.querySelector('[data-dda-id="1"]')).backgroundColor,
   });
+  if(priorityMode==='removed'){
+   priority().click();
+   const removal=document.querySelector('[data-dda-priority-dialog]');
+   const confirm=removal.querySelector('[type="submit"]');
+   state.removalFits=[removal,confirm].every(node=>{
+    const bounds=node.getBoundingClientRect();
+    return bounds.width>0&&bounds.height>0&&bounds.left>=-1&&bounds.top>=-1
+     &&bounds.right<=innerWidth+1&&bounds.bottom<=innerHeight+1;
+   });
+   confirm.click();
+   await new Promise(resolve=>requestAnimationFrame(resolve));
+   const updated=priority().closest('tr');
+   state.removed=!updated.hasAttribute('data-dda-prioritized')
+    &&!updated.querySelector('.ddr-priority-cluster')
+    &&updated.previousElementSibling?.dataset.ddaId==='1'
+    &&getComputedStyle(updated).backgroundColor!==state.backgrounds[0];
+  }
  }
  document.documentElement.dataset.priority=JSON.stringify(state);
 }
