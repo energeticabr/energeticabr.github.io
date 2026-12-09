@@ -241,10 +241,13 @@
 .hr-holerite-report .hr-blank-payslip-shortcut {
   max-width: 105px;
   padding: 5px 9px;
+  color: #123c68;
+  border-color: #315d76;
   font-size: clamp(.75rem, calc(2.3 * var(--report-vw, 1vw)), .875rem);
 }
 .hr-blank-payslip.gallery-record-screen { display: flex; flex-direction: column; gap: 8px; color: #173042; }
 .hr-blank-payslip .gallery-editor-header { margin-bottom: 0; }
+.hr-blank-payslip .hr-gallery-search { flex: 0 0 auto; }
 .hr-blank-payslip .hr-gallery-status { margin: 0; }
 .hr-blank-payslip .hr-gallery-status:empty { display: none; }
 .hr-blank-payslip-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
