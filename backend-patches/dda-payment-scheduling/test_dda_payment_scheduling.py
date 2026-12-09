@@ -43,6 +43,7 @@ class Bank:
         self.started = Event()
         self.outcome = {'status': 'scheduled', 'paymentId': 27}
         self.lookup_result = {'status': 'pending'}
+        self.cancel_result = {'status': 'cancelled', 'paymentId': 27}
         self.can_confirm = True
 
     def __call__(self, operation, payload):
@@ -56,6 +57,11 @@ class Bank:
             if self.release:
                 self.release.wait(4)
             return self.outcome
+        if operation == 'cancel':
+            self.started.set()
+            if self.release:
+                self.release.wait(4)
+            return self.cancel_result
         if operation == 'lookup':
             return self.lookup_result
         raise AssertionError(operation)
@@ -79,6 +85,81 @@ class SchedulingTests(unittest.TestCase):
         with patch.object(self.service, 'verify_microsoft', return_value=None):
             self.call('authenticate', authorization=proof['authorization'], idToken='proof')
         return self.call('quote', itemId=12, key=KEY, date=day, authorization=proof['authorization'])
+
+    def cancel_request(self, quote, *, key=KEY):
+        order_id = quote['quoteId']
+        proof = self.call('challenge', itemId=12, key=key, orderId=order_id)
+        with patch.object(self.service, 'verify_microsoft', return_value=None):
+            self.call('authenticate', authorization=proof['authorization'], idToken='proof')
+        return dict(itemId=12, key=key, orderId=order_id, authorization=proof['authorization'])
+
+    def test_cancellation_targets_the_exact_owned_order_once(self):
+        quote = self.quote()
+        receipt = self.call('confirm', quoteId=quote['quoteId'])
+        self.assertEqual(receipt['orderId'], quote['quoteId'])
+        self.assertEqual(self.call('list')['entries'][0]['orderId'], quote['quoteId'])
+        request = self.cancel_request(quote)
+        with self.assertRaises(PermissionError):
+            self.call('cancel', identity={'oid': 'different-operator'}, **request)
+        with self.assertRaises(PermissionError):
+            self.call('cancel', **{**request, 'orderId': '1' * 32})
+        self.assertEqual(self.call('cancel', **request)['status'], 'cancelled')
+        self.assertEqual(self.call('cancel', **request)['status'], 'cancelled')
+        self.assertEqual(self.call('list')['entries'], [])
+        tombstone = self.call('list', includeCancellations=True)['entries'][0]
+        self.assertEqual(tombstone['status'], 'cancelled')
+        self.assertIn('observedAt', tombstone)
+        self.assertEqual([operation for operation, _ in self.bank.calls], ['quote', 'dispatch', 'cancel'])
+        self.assertEqual(self.bank.calls[-1][1]['paymentId'], 27)
+
+    def test_cancellation_authentication_does_not_authorize_scheduling(self):
+        quote = self.quote()
+        self.call('confirm', quoteId=quote['quoteId'])
+        request = self.cancel_request(quote)
+        with self.assertRaises(PermissionError):
+            self.call('quote', itemId=12, key=KEY, date=DATE, authorization=request['authorization'])
+        regular = self.call('challenge', itemId=12, key=KEY)
+        with patch.object(self.service, 'verify_microsoft', return_value=None):
+            self.call('authenticate', authorization=regular['authorization'], idToken='proof')
+        with self.assertRaises(PermissionError):
+            self.call('cancel', **{**request, 'authorization': regular['authorization']})
+        self.assertEqual([operation for operation, _ in self.bank.calls], ['quote', 'dispatch'])
+
+    def test_pending_cancellation_reconciles_without_resubmitting(self):
+        quote = self.quote()
+        self.call('confirm', quoteId=quote['quoteId'])
+        self.bank.cancel_result = {'status': 'pending'}
+        request = self.cancel_request(quote)
+        self.bank.started.clear()
+        self.bank.release = Event()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(self.call, 'cancel', **request)
+            self.assertTrue(self.bank.started.wait(2))
+            try:
+                self.assertEqual(self.call('cancel', **request)['status'], 'cancel_pending')
+                self.assertEqual(self.call('status', itemId=12, key=KEY, orderId=quote['quoteId'])['status'], 'cancel_pending')
+            finally:
+                self.bank.release.set()
+            self.assertEqual(pending.result()['status'], 'cancel_pending')
+        for outcome in ({'status': 'scheduled', 'paymentId': 27},
+                        {'status': 'cancelled', 'paymentId': 99}):
+            self.bank.lookup_result = outcome
+            self.assertEqual(self.call('status', itemId=12, key=KEY, orderId=quote['quoteId'])['status'], 'cancel_pending')
+        self.bank.lookup_result = {'status': 'cancelled', 'paymentId': 27}
+        self.assertEqual(self.call('status', itemId=12, key=KEY, orderId=quote['quoteId'])['status'], 'cancelled')
+        self.assertEqual([op for op, _ in self.bank.calls].count('cancel'), 1)
+
+    def test_unavailable_permission_leaves_schedule_and_requires_fresh_proof(self):
+        quote = self.quote()
+        self.call('confirm', quoteId=quote['quoteId'])
+        self.bank.cancel_result = {'status': 'cancel_scope_unavailable'}
+        request = self.cancel_request(quote)
+        receipt = self.call('cancel', **request)
+        self.assertEqual(receipt['status'], 'scheduled')
+        self.assertIn('permissão', receipt['message'])
+        self.assertEqual(self.call('list')['entries'][0]['status'], 'scheduled')
+        with self.assertRaises(PermissionError):
+            self.call('cancel', **request)
 
     def test_bank_error_detail_is_stored_without_exposing_it_to_the_client(self):
         self.bank.outcome = {'status': 'pending', 'httpStatus': 422, 'traceId': 'abcdef0123456789',

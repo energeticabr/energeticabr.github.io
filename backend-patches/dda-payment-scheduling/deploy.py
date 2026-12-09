@@ -22,8 +22,9 @@ BASE_ROUTE = '''                if action in {"dda_schedule_list", "dda_schedule
                     from dda_payment_scheduling import handle_portal as schedule_dda_payment
                     return self._send_json(200, schedule_dda_payment(identity, body, bridge_client=self.bridge.engine.sharepoint), cors_origin=origin)
 '''
-ROUTE = BASE_ROUTE.replace('"dda_schedule_status"}',
+AUTH_ROUTE = BASE_ROUTE.replace('"dda_schedule_status"}',
     '"dda_schedule_status", "dda_schedule_challenge", "dda_schedule_authenticate"}')
+ROUTE = AUTH_ROUTE.replace('"dda_schedule_authenticate"}', '"dda_schedule_authenticate", "dda_schedule_cancel"}')
 
 
 def digest(value):
@@ -33,6 +34,8 @@ def digest(value):
 def patch_bridge(source, *, update=False):
     if update and source.count(ROUTE) == 1:
         candidate = source
+    elif update and source.count(AUTH_ROUTE) == 1:
+        candidate = source.replace(AUTH_ROUTE, ROUTE)
     elif update and source.count(BASE_ROUTE) == 1:
         candidate = source.replace(BASE_ROUTE, ROUTE)
     elif not update and source.count(ANCHOR) == 1 and 'dda_schedule_confirm' not in source:

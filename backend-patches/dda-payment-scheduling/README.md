@@ -12,7 +12,8 @@ existente para conferir o boleto enquanto o escopo de inclusão estiver indispon
 
 Para habilitar o envio, configure uma aplicação PJ dedicada no Portal Developers
 Sicoob com os escopos `pagamentos_consulta` e `pagamentos_inclusao` da API
-Cobrança Bancária Pagamentos. O titular da conta deve concluir a autorização que
+Cobrança Bancária Pagamentos. Para cancelar, o mesmo aplicativo também precisa
+do escopo `pagamentos_alteracao`. O titular da conta deve concluir a autorização que
 o Sicoob solicitar. Use o certificado da mesma empresa já instalado no coletor.
 
 Salve os campos `clientId`, `cnpj`, `accountNumber`, `cooperative` e

@@ -1,6 +1,7 @@
 """Authenticated boleto scheduling for the company account."""
 from contextlib import contextmanager, suppress
-from datetime import date, datetime
+from datetime import date, datetime, timezone
+from hashlib import sha256
 import json
 import logging
 from pathlib import Path
@@ -22,6 +23,13 @@ PROVISION_FIELD = 'DESCRITIVOPROVIS_x00c3_O'
 FIELDS = ('Id', 'CHAVE_DDA', 'CNPJ_PAGADOR', 'CODIGO_BARRAS', 'VENCIMENTO', 'STATUS_DDA',
           'SITUACAO', 'PGTO_CONFIRMADO', 'DDA_RECUSADO', 'BLOQUEADO', 'DDA_CICLO_AGENDAMENTO', PROVISION_FIELD)
 RETRYABLE = ('rejected', 'cancelled', 'not_sent')
+CANCELLATION_IN_PROGRESS = ('cancelling', 'cancel_pending')
+CANCELLATION_AUTH_REQUIRED = 'Autentique-se novamente com a Microsoft para cancelar este agendamento.'
+CANCELLATION_FAILURES = {
+    'cancel_scope_unavailable': 'A credencial do Energético ainda precisa da permissão de cancelamento no Sicoob.',
+    'cancel_id_unavailable': 'O Sicoob não informou o identificador deste agendamento para cancelar.',
+    'cancel_not_sent': 'O pedido de cancelamento não foi enviado. Confira o agendamento e tente novamente.',
+}
 BANK_TIMEOUT = 35
 QUOTE_TTL = 300
 AUTH_TTL = 300
@@ -56,8 +64,11 @@ def call_bank(operation, payload):
                 # Drain the pipe after termination in case the submission marker arrived at the deadline.
                 _, stderr = process.communicate()
                 markers = stderr.splitlines()
-                if operation == 'dispatch' and PREFLIGHT_MARKER in markers and SUBMISSION_MARKER not in markers:
-                    return {'status': 'not_sent'}
+                if PREFLIGHT_MARKER in markers and SUBMISSION_MARKER not in markers:
+                    if operation == 'dispatch':
+                        return {'status': 'not_sent'}
+                    if operation == 'cancel':
+                        return {'status': 'cancel_not_sent'}
                 raise
             if process.returncode:
                 raise RuntimeError()
@@ -66,7 +77,7 @@ def call_bank(operation, payload):
             raise ValueError()
         return response
     except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired):
-        if operation in ('dispatch', 'lookup'):
+        if operation in ('dispatch', 'lookup', 'cancel'):
             return {'status': 'pending'}
         raise RuntimeError(BANK_READ_ERROR) from None
 
@@ -298,27 +309,58 @@ class Scheduling:
             database.close()
 
     @staticmethod
-    def public(quote, status):
-        return {'status': status, 'itemId': quote['item'], 'key': quote['item_key'], 'date': quote['day']}
+    def public(quote, status, *, observed_at=None):
+        receipt = {'status': 'cancel_pending' if status == 'cancelling' else status,
+                   'itemId': quote['item'], 'key': quote['item_key'], 'date': quote['day'], 'orderId': quote['id']}
+        if status == 'cancelled' and observed_at is not None:
+            receipt['observedAt'] = datetime.fromtimestamp(observed_at, timezone.utc).isoformat()
+        return receipt
 
     @staticmethod
     def order(database, barcode):
         return database.execute('SELECT * FROM orders WHERE barcode=?', (barcode,)).fetchone()
 
-    def list(self, owner):
+    def list(self, owner, *, include_cancellations=False):
         with self.database() as database:
             rows = database.execute("""
-                SELECT q.*,o.status FROM orders o JOIN quotes q ON q.id=o.quote
-                WHERE q.owner=? AND (o.status IN ('submitting','pending','approval')
-                  OR (o.status='scheduled' AND q.day>=?)) ORDER BY o.changed DESC""",
+                SELECT q.*,o.status,o.changed FROM orders o JOIN quotes q ON q.id=o.quote
+                WHERE q.owner=? AND (o.status IN ('submitting','pending','approval','cancelling','cancel_pending')
+                  OR (o.status IN ('scheduled','cancelled') AND q.day>=?)) ORDER BY o.changed DESC""",
                 (owner, self.today().isoformat())).fetchall()
-        return {'status': 'available', 'entries': [
-            self.public(row, 'pending' if row['status'] == 'submitting' else row['status']) for row in rows]}
+        entries = []
+        for row in rows:
+            status = row['status']
+            if status == 'cancelled' and not include_cancellations:
+                continue
+            if status == 'submitting':
+                status = 'pending'
+            elif status in CANCELLATION_IN_PROGRESS and not include_cancellations:
+                status = 'scheduled'
+            entries.append(self.public(row, status, observed_at=row['changed']))
+        return {'status': 'available', 'entries': entries}
 
-    def challenge(self, owner, item, key):
+    @staticmethod
+    def cancellation_order(database, owner, item, key, order_id):
+        order = database.execute("""SELECT q.*,o.status,o.bank_id,o.changed
+            FROM orders o JOIN quotes q ON q.id=o.quote
+            WHERE q.id=? AND q.owner=? AND q.item=? AND q.item_key=?""", (order_id, owner, item, key)).fetchone()
+        if order is None:
+            raise PermissionError('Agendamento indisponível para cancelamento nesta sessão.')
+        return order
+
+    @staticmethod
+    def cancellation_auth_key(key, order_id):
+        return sha256(f'cancel:{key}:{order_id}'.encode()).hexdigest()
+
+    def challenge(self, owner, item, key, order_id=None):
         auth_id, nonce = uuid.uuid4().hex, uuid.uuid4().hex
         now = self.clock()
         with self.database(write=True) as database:
+            if order_id is not None:
+                order = self.cancellation_order(database, owner, item, key, order_id)
+                if order['status'] != 'scheduled' or valid_day(order['day']) < self.today():
+                    raise ValueError('O agendamento mudou. Consulte a situação do boleto.')
+                key = self.cancellation_auth_key(key, order_id)
             database.execute('DELETE FROM schedule_auth WHERE expires<=?', (now,))
             database.execute("""INSERT INTO schedule_auth (id,nonce,owner,item,item_key,issued,expires)
                 VALUES (?,?,?,?,?,?,?)""", (auth_id, nonce, owner, item, key, now, now + AUTH_TTL))
@@ -450,16 +492,65 @@ class Scheduling:
         self.log_bank_response('dispatch', quote, result)
         return self.finish(quote, result, previous='submitting')
 
-    def status(self, owner, item, key):
+    def cancel(self, owner, item, key, order_id, auth_id):
+        with self.database(write=True) as database:
+            order = self.cancellation_order(database, owner, item, key, order_id)
+            if order['status'] in (*CANCELLATION_IN_PROGRESS, 'cancelled', 'effective'):
+                return self.public(order, order['status'], observed_at=order['changed'])
+            if order['status'] != 'scheduled' or valid_day(order['day']) < self.today():
+                raise ValueError('O agendamento mudou. Consulte a situação do boleto.')
+            try:
+                self.require_authorization(database, auth_id, owner, item, self.cancellation_auth_key(key, order_id))
+            except PermissionError:
+                raise PermissionError(CANCELLATION_AUTH_REQUIRED) from None
+            database.execute('UPDATE schedule_auth SET used=1 WHERE id=?', (auth_id,))
+            claimed_at = self.clock()
+            database.execute("UPDATE orders SET status='cancelling',changed=? WHERE quote=?", (claimed_at, order_id))
+        payload = {**json.loads(order['payload']), 'paymentId': order['bank_id']}
+        result = self.bank('cancel', payload)
+        self.log_bank_response('cancel', order, result)
+        return self.finish_cancellation({**dict(order), 'changed': claimed_at}, result, previous='cancelling')
+
+    def finish_cancellation(self, order, result, *, previous):
+        status = result.get('status')
+        bank_id = result.get('paymentId')
+        message = CANCELLATION_FAILURES.get(status) if previous == 'cancelling' else None
+        if (status in ('cancelled', 'effective', 'rejected')
+                and type(bank_id) is int and bank_id > 0 and order['bank_id'] in (None, bank_id)):
+            remaining = status
+        elif message:
+            remaining = 'scheduled'
+        else:
+            remaining = 'cancel_pending'
+        with self.database(write=True) as database:
+            updated = database.execute("""UPDATE orders
+                SET status=?,changed=?,bank_id=COALESCE(?,bank_id) WHERE quote=? AND status=? AND changed=?""",
+                (remaining, self.clock(), bank_id if remaining == status else None, order['id'], previous, order['changed']))
+            current = self.order(database, order['barcode'])
+        if current['quote'] != order['id']:
+            return self.public(order, remaining, observed_at=self.clock())
+        receipt = self.public(order, current['status'], observed_at=current['changed'])
+        if message and updated.rowcount == 1:
+            receipt['message'] = message
+        return receipt
+
+    def status(self, owner, item, key, order_id=None):
         with self.database() as database:
-            quote = database.execute("""
-                SELECT q.* FROM orders o JOIN quotes q ON q.id=o.quote
-                WHERE q.owner=? AND q.item=? AND q.item_key=? ORDER BY o.changed DESC LIMIT 1""",
-                (owner, item, key)).fetchone()
-            if quote is None:
-                return {'status': 'none', 'itemId': item, 'key': key}
-            order = self.order(database, quote['barcode'])
-        return self.resume(owner, quote['item_key'], order, refresh_scheduled=True)
+            if order_id is not None:
+                quote = self.cancellation_order(database, owner, item, key, order_id)
+                order = {**dict(quote), 'quote': quote['id']}
+            else:
+                quote = database.execute("""
+                    SELECT q.* FROM orders o JOIN quotes q ON q.id=o.quote
+                    WHERE q.owner=? AND q.item=? AND q.item_key=? ORDER BY o.changed DESC LIMIT 1""",
+                    (owner, item, key)).fetchone()
+                if quote is None:
+                    return {'status': 'none', 'itemId': item, 'key': key}
+                order = self.order(database, quote['barcode'])
+        receipt = self.resume(owner, quote['item_key'], order, refresh_scheduled=True)
+        if order_id is None and receipt['status'] == 'cancel_pending':
+            receipt['status'] = 'scheduled'
+        return receipt
 
     def resume(self, owner, key, order, *, refresh_scheduled=False):
         with self.database() as database:
@@ -467,6 +558,16 @@ class Scheduling:
         if prior is None or prior['owner'] != owner or prior['item_key'] != key:
             raise ValueError('Já existe uma ordem para este boleto.')
         state = order['status']
+        if state in CANCELLATION_IN_PROGRESS:
+            if state == 'cancelling' and self.clock() - order['changed'] < BANK_TIMEOUT + 10:
+                return self.public(prior, state)
+            if not refresh_scheduled:
+                return self.public(prior, state)
+            payload = {**json.loads(prior['payload']), 'paymentId': order['bank_id']}
+            result = self.bank('lookup', payload)
+            self.log_bank_response('lookup', prior, result)
+            return self.finish_cancellation(
+                {**dict(prior), 'bank_id': order['bank_id'], 'changed': order['changed']}, result, previous=state)
         if state == 'submitting' and self.clock() - order['changed'] < 45:
             return self.public(prior, 'pending')
         if state in ('pending', 'approval', 'submitting') or (refresh_scheduled and state == 'scheduled'):
@@ -479,7 +580,7 @@ class Scheduling:
                 known = latest['status'] if latest['quote'] == prior['id'] else 'pending'
                 return self.public(prior, 'pending' if known == 'submitting' else known)
             return self.finish(prior, result, previous=state)
-        return self.public(prior, state)
+        return self.public(prior, state, observed_at=order['changed'])
 
     def log_bank_response(self, operation, quote, result):
         http = result.get('httpStatus')
@@ -504,7 +605,7 @@ class Scheduling:
                          json.dumps(safe_codes), json.dumps(details, ensure_ascii=False)))
             except Exception:
                 LOG.exception('Failed to store DDA bank error diagnostics')
-        log = LOG.info if http in (200, 202) and result.get('status') != 'pending' else LOG.warning
+        log = LOG.info if http in (200, 202, 204) and result.get('status') != 'pending' else LOG.warning
         log('DDA bank response operation=%s item=%s http=%s trace=%s codes=%s',
             operation, quote['item'], http, trace, ','.join(safe_codes) or '-')
 
@@ -523,7 +624,8 @@ class Scheduling:
             current = self.order(database, quote['barcode'])
         if current['quote'] != quote['id']:
             return self.public(quote, status)
-        return self.public(quote, 'pending' if current['status'] == 'submitting' else current['status'])
+        return self.public(quote, 'pending' if current['status'] == 'submitting' else current['status'],
+                           observed_at=current['changed'])
 
 
 SERVICE = Scheduling(bank=BankSessions())
@@ -535,8 +637,8 @@ def handle_portal(identity, body, repository=None, *, bridge_client=None, servic
         authorize = Queue().authorize
     owner = authorize(identity)
     action = body.get('action')
-    if action == 'dda_schedule_list' and set(body) == {'action'}:
-        result = service.list(owner)
+    if action == 'dda_schedule_list' and set(body) <= {'action', 'includeCancellations'} and type(body.get('includeCancellations', False)) is bool:
+        result = service.list(owner, include_cancellations=body.get('includeCancellations', False))
     elif (action == 'dda_schedule_authenticate' and set(body) == {'action', 'authorization', 'idToken'}
           and isinstance(body['authorization'], str) and QUOTE.fullmatch(body['authorization'])
           and isinstance(body['idToken'], str) and 1 <= len(body['idToken']) <= 16384):
@@ -544,6 +646,20 @@ def handle_portal(identity, body, repository=None, *, bridge_client=None, servic
     elif (action == 'dda_schedule_confirm' and set(body) == {'action', 'quoteId'}
           and isinstance(body['quoteId'], str) and QUOTE.fullmatch(body['quoteId'])):
         result = service.confirm(owner, repository or sharepoint_repository(bridge_client), body['quoteId'])
+    elif (action in ('dda_schedule_challenge', 'dda_schedule_cancel', 'dda_schedule_status')
+          and set(body) == ({'action', 'itemId', 'key', 'orderId', 'authorization'} if action == 'dda_schedule_cancel'
+                            else {'action', 'itemId', 'key', 'orderId'})
+          and type(body['itemId']) is int and 1 <= body['itemId'] <= 2147483647
+          and isinstance(body['key'], str) and KEY.fullmatch(body['key'])
+          and isinstance(body['orderId'], str) and QUOTE.fullmatch(body['orderId'])):
+        if action == 'dda_schedule_cancel':
+            if not isinstance(body['authorization'], str) or not QUOTE.fullmatch(body['authorization']):
+                raise PermissionError(CANCELLATION_AUTH_REQUIRED)
+            result = service.cancel(owner, body['itemId'], body['key'], body['orderId'], body['authorization'])
+        elif action == 'dda_schedule_challenge':
+            result = service.challenge(owner, body['itemId'], body['key'], body['orderId'])
+        else:
+            result = service.status(owner, body['itemId'], body['key'], body['orderId'])
     elif (action in ('dda_schedule_quote', 'dda_schedule_status', 'dda_schedule_challenge')
           and set(body) == ({'action', 'itemId', 'key', 'date', 'authorization'} if action == 'dda_schedule_quote'
                             else {'action', 'itemId', 'key'})

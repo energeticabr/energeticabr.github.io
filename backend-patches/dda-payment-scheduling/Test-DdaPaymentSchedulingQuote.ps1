@@ -42,7 +42,9 @@ $cases = @(
     @{name='quote renews the dedicated payment client'; operation='quote'; method='GET'; paymentClient=$true; responses=@(401,204); expected=204; scope='pagamentos_consulta pagamentos_inclusao'; retries=1},
     @{name='quote stops after three renewals'; operation='quote'; method='GET'; paymentClient=$false; responses=@(401,401,401,401); expected=401; scope='pagamentos_consulta'; retries=3},
     @{name='quote stops when the bank rate-limits reads'; operation='quote'; method='GET'; paymentClient=$true; responses=@(429); expected=429},
-    @{name='dispatch never retries a payment POST'; operation='dispatch'; method='POST'; paymentClient=$true; responses=@(401); expected=401}
+    @{name='dispatch never retries a payment POST'; operation='dispatch'; method='POST'; paymentClient=$true; responses=@(401); expected=401},
+    @{name='cancel never renews and repeats a DELETE'; operation='cancel'; method='DELETE'; paymentClient=$true; responses=@(401); expected=401},
+    @{name='cancel lookup renews both required scopes'; operation='cancel'; method='GET'; paymentClient=$true; responses=@(401,200); expected=200; scope='pagamentos_consulta pagamentos_alteracao'; retries=1}
 )
 foreach ($case in $cases) {
     $Operation = $case.operation
@@ -72,6 +74,7 @@ foreach ($case in $cases) {
 
 # The transport helper retries a reset. A payment request can already have reached the bank.
 $Operation = 'dispatch'
+$headers.Authorization = 'Bearer original'
 $requests.Clear()
 $renewals.Clear()
 $responses.Enqueue(0)
@@ -82,6 +85,19 @@ try {
 } catch [System.Net.Http.HttpRequestException] {
     Assert-Equal ($requests.ToArray() -join '|') 'POST Bearer original'
     Assert-Equal $renewals.Count 0
+    Assert-Equal $responses.Count 1
+}
+$Operation = 'cancel'
+$headers.Authorization = 'Bearer original'
+$requests.Clear()
+$responses.Clear()
+$responses.Enqueue(0)
+$responses.Enqueue(200)
+try {
+    Invoke-Bank DELETE '/boletos/pagamentos/agendamentos/27' $headers @{numeroConta=1234}
+    throw 'Expected the first cancellation transport error to propagate.'
+} catch [System.Net.Http.HttpRequestException] {
+    Assert-Equal ($requests.ToArray() -join '|') 'DELETE Bearer original'
     Assert-Equal $responses.Count 1
 }
 $receiptFunctions = $ast.FindAll({
@@ -98,6 +114,11 @@ $Operation = 'dispatch'
 $detail = Get-BankOrderOutcome @{StatusCode=422; Content='{"mensagens":[{"codigo":"0001","mensagem":"Motivo detalhado do banco"}]}'; Headers=@{}}
 Assert-Equal $detail.errorDetails[0] 'Motivo detalhado do banco'
 $outcomes = @(
+    @{operation='cancel'; code=204; expected='pending'},
+    @{operation='cancel'; code=409; expected='pending'},
+    @{operation='cancel'; code=202; expected='pending'},
+    @{operation='cancel'; code=403; expected='cancel_scope_unavailable'},
+    @{operation='cancel'; code=500; expected='pending'},
     @{operation='dispatch'; code=204; expected='scheduled'; acknowledged=$true},
     @{operation='dispatch'; code=202; expected='approval'},
     @{operation='dispatch'; code=401; content=$verifiedRejection; expected='not_sent'},

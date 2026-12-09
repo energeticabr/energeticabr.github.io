@@ -856,6 +856,17 @@ test("queda após enviar resposta não provoca segunda gravação automática", 
   assert.equal(calls, 1);
 });
 
+test("queda após envio de cancelamento DDA mantém uma única chamada e o payload da ordem", async () => {
+  const bodies = [];
+  const client = clientWith(async (_url, options) => {
+    bodies.push(JSON.parse(options.body));
+    throw new TypeError('Load failed');
+  }, { retryDelay: async () => {} });
+  const payload = { itemId: 12, key: 'a'.repeat(64), orderId: 'b'.repeat(32), authorization: 'c'.repeat(32) };
+  await assert.rejects(client.scheduleDdaPayment('cancel', payload), error => error.code === 'NETWORK_UNCERTAIN');
+  assert.deepEqual(bodies, [{ ...payload, action: 'dda_schedule_cancel' }]);
+});
+
 test("falha ao ler corpo de resposta também é falha de comunicação, não JSON inválido", async () => {
   const client = clientWith(async () => ({ ok: true, json: async () => { throw new TypeError('Load failed'); } }));
   await assert.rejects(client.sendText({ text: 'Sim' }), error => error.code === 'NETWORK_UNCERTAIN');
