@@ -45,5 +45,6 @@ final class EnergeticoBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(DocumentScannerPlugin())
         bridge?.registerPluginInstance(MicrosoftAuthPlugin())
         bridge?.registerPluginInstance(ShareInboxPlugin())
+        bridge?.registerPluginInstance(DdaDeviceApprovalPlugin())
     }
 }

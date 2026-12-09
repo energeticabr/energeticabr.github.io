@@ -1,20 +1,29 @@
 """Authenticated boleto scheduling for the company account."""
+from base64 import b64decode
 from contextlib import contextmanager, suppress
 from datetime import date, datetime, timezone
 from hashlib import sha256
+from hmac import compare_digest
 import json
 import logging
+import os
 from pathlib import Path
 from queue import Empty, Queue
 import re
 import sqlite3
+import stat
 import subprocess
 from threading import Lock, Thread, Timer
 import time
 import uuid
 from zoneinfo import ZoneInfo
 
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
 ROOT = Path('/var/lib/energetica-whatsapp/dda-payment-scheduling')
+DEVICE_ENROLLMENT = Path('/etc/energetica-dda-device-enrollment.json')
 READER = Path(__file__).with_name('Invoke-DdaPaymentScheduling.ps1')
 KEY = re.compile('[a-f0-9]{64}')
 QUOTE = re.compile('[a-f0-9]{32}')
@@ -37,6 +46,8 @@ MICROSOFT_TENANT = '0c10f511-7ede-4702-a2d9-bedb26937e0e'
 MICROSOFT_APP = '94018e25-f756-4aa6-974e-27b8b43d7fe9'
 MICROSOFT_LOGIN = 'https://login.microsoftonline.com/' + MICROSOFT_TENANT
 AUTH_REQUIRED = 'Autentique-se novamente com a Microsoft para agendar este boleto.'
+DEVICE_REQUIRED = 'Confirme o agendamento no celular autorizado.'
+ENROLLMENT_UNAVAILABLE = 'O cadastro do celular não está disponível para este código e esta conta.'
 PREFLIGHT_MARKER = 'DDA_DISPATCH_PREFLIGHT_V1'
 SUBMISSION_MARKER = 'DDA_DISPATCH_STARTED_V1'
 BANK_READ_ERROR = 'Não foi possível consultar o boleto no Sicoob. Tente novamente.'
@@ -45,6 +56,25 @@ LOG = logging.getLogger(__name__)
 
 def today_in_brasilia():
     return datetime.now(ZoneInfo('America/Sao_Paulo')).date()
+
+
+def valid_public_key_input(value):
+    return isinstance(value, str) and re.fullmatch('[A-Za-z0-9+/]{122}==', value) is not None
+
+
+def verify_device_signature(public_key, signature, message):
+    if not isinstance(signature, str) or not 12 <= len(signature) <= 96:
+        return False
+    try:
+        public_der = b64decode(public_key, validate=True)
+        key = serialization.load_der_public_key(public_der)
+        if (not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(key.curve, ec.SECP256R1)
+                or key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo) != public_der):
+            return False
+        key.verify(b64decode(signature, validate=True), message.encode('ascii'), ec.ECDSA(hashes.SHA256()))
+        return True
+    except (InvalidSignature, UnsupportedAlgorithm, ValueError):
+        return False
 
 
 def bank_command(operation):
@@ -301,6 +331,17 @@ class Scheduling:
                 CREATE TABLE IF NOT EXISTS quote_auth (
                     quote TEXT PRIMARY KEY REFERENCES quotes(id) ON DELETE CASCADE,
                     authorization TEXT NOT NULL)""")
+            database.execute("""
+                CREATE TABLE IF NOT EXISTS quote_device_review (
+                    quote TEXT PRIMARY KEY REFERENCES quotes(id) ON DELETE CASCADE,
+                    beneficiary TEXT NOT NULL)""")
+            database.execute("""
+                CREATE TABLE IF NOT EXISTS payment_device (
+                    slot INTEGER PRIMARY KEY CHECK (slot=1), owner TEXT NOT NULL,
+                    public_key TEXT NOT NULL)""")
+            database.execute("""
+                CREATE TABLE IF NOT EXISTS payment_device_enrollment_used (
+                    code_hash TEXT PRIMARY KEY, consumed REAL NOT NULL)""")
             if write:
                 database.execute('BEGIN IMMEDIATE')
             with database:
@@ -409,6 +450,87 @@ class Scheduling:
             raise PermissionError(AUTH_REQUIRED)
         return approval['expires']
 
+    @staticmethod
+    def read_device_enrollment():
+        try:
+            flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+            with os.fdopen(os.open(DEVICE_ENROLLMENT, flags), 'rb') as source:
+                metadata = os.fstat(source.fileno())
+                if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != 0
+                        or stat.S_IMODE(metadata.st_mode) & ~0o640 or metadata.st_size > 1024):
+                    return None
+                settings = json.loads(source.read(1025).decode('utf-8'))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(settings, dict):
+            return None
+        selector = 'owner' if 'owner' in settings else 'email'
+        if (set(settings) != {selector, 'codeHash', 'expires'}
+                or not isinstance(settings[selector], str) or not settings[selector].strip()
+                or type(settings['expires']) is not int or not isinstance(settings['codeHash'], str)
+                or not KEY.fullmatch(settings['codeHash'])):
+            return None
+        return settings
+
+    def available_device_enrollment(self, database, owner, email):
+        settings = self.read_device_enrollment()
+        if settings is None:
+            return None
+        matches = (settings['owner'] == owner if 'owner' in settings
+                   else bool(email) and settings['email'].strip().lower() == email)
+        if (not matches or settings['expires'] <= self.clock()
+                or database.execute('SELECT 1 FROM payment_device_enrollment_used WHERE code_hash=?',
+                                    (settings['codeHash'],)).fetchone()):
+            return None
+        return settings['codeHash']
+
+    def device_status(self, owner, email, public_key):
+        with self.database() as database:
+            device = database.execute('SELECT owner, public_key FROM payment_device WHERE slot=1').fetchone()
+            if device is not None:
+                if public_key is not None and device['owner'] == owner and compare_digest(device['public_key'], public_key):
+                    return {'status': 'device_authorized'}
+            elif self.available_device_enrollment(database, owner, email) is not None:
+                return {'status': 'device_enrollment_available'}
+        return {'status': 'device_unavailable'}
+
+    def enroll_device(self, owner, email, code, public_key, signature):
+        with self.database(write=True) as database:
+            expected = self.available_device_enrollment(database, owner, email)
+            if (expected is None or not compare_digest(expected, sha256(code.encode('ascii')).hexdigest())
+                    or database.execute('SELECT 1 FROM payment_device WHERE slot=1').fetchone()
+                    or not verify_device_signature(public_key, signature, f'energetico-dda-enroll:v1:{code}')):
+                raise PermissionError(ENROLLMENT_UNAVAILABLE)
+            database.execute('INSERT INTO payment_device (slot, owner, public_key) VALUES (1,?,?)', (owner, public_key))
+            database.execute('INSERT INTO payment_device_enrollment_used (code_hash, consumed) VALUES (?,?)',
+                             (expected, self.clock()))
+        return {'status': 'device_authorized'}
+
+    @staticmethod
+    def require_device_approval(database, owner, quote_id, signature):
+        device = database.execute('SELECT public_key FROM payment_device WHERE slot=1 AND owner=?', (owner,)).fetchone()
+        if device is None or not verify_device_signature(device['public_key'], signature, f'energetico-dda-schedule:v1:{quote_id}'):
+            raise PermissionError(DEVICE_REQUIRED)
+
+    def pending_quote(self, owner, item, key):
+        with self.database() as database:
+            now = self.clock()
+            quote = database.execute('''SELECT q.*, r.beneficiary FROM quotes q
+                JOIN quote_device_review r ON r.quote=q.id
+                JOIN quote_auth qa ON qa.quote=q.id
+                JOIN schedule_auth a ON a.id=qa.authorization AND a.owner=q.owner AND a.item=q.item AND a.item_key=q.item_key
+                LEFT JOIN orders o ON o.barcode=q.barcode
+                WHERE q.owner=? AND q.item=? AND q.item_key=? AND q.expires>? AND q.day>?
+                  AND a.verified=1 AND a.used=0 AND a.expires>?
+                  AND (o.barcode IS NULL OR (o.quote<>q.id AND o.status IN (?,?,?)))
+                ORDER BY q.rowid DESC LIMIT 1''',
+                (owner, item, key, now, self.today().isoformat(), now, *RETRYABLE)).fetchone()
+        if quote is None:
+            return {'status': 'none'}
+        return {'status': 'quoted', 'quoteId': quote['id'], 'date': quote['day'],
+                'amountCents': json.loads(quote['payload'])['amountCents'],
+                'beneficiary': quote['beneficiary'], 'canConfirm': True}
+
     def quote(self, owner, repository, item, key, day, auth_id):
         if valid_day(day) <= self.today():
             raise ValueError('Escolha uma data futura para agendar.')
@@ -455,10 +577,11 @@ class Scheduling:
                 database.execute('INSERT INTO quotes VALUES (?,?,?,?,?,?,?,?)',
                     (quote_id, owner, item, key, barcode, day, min(expires, self.clock() + QUOTE_TTL), json.dumps(payload)))
                 database.execute('INSERT INTO quote_auth VALUES (?,?)', (quote_id, auth_id))
+                database.execute('INSERT INTO quote_device_review VALUES (?,?)', (quote_id, public['beneficiary']))
             public['quoteId'] = quote_id
         return public
 
-    def confirm(self, owner, repository, quote_id):
+    def confirm(self, owner, repository, quote_id, signature):
         with self.database() as database:
             quote = database.execute("""SELECT q.*,a.authorization FROM quotes q JOIN quote_auth a ON a.quote=q.id
                 WHERE q.id=? AND q.owner=?""", (quote_id, owner)).fetchone()
@@ -466,6 +589,8 @@ class Scheduling:
                 raise PermissionError('Conferência DDA indisponível para esta sessão.')
             order = self.order(database, quote['barcode'])
         if order and (order['status'] not in RETRYABLE or order['quote'] == quote_id):
+            with self.database() as database:
+                self.require_device_approval(database, owner, quote_id, signature)
             return self.resume(owner, quote['item_key'], order)
         if quote['expires'] <= self.clock() or valid_day(quote['day']) <= self.today():
             raise ValueError('A conferência expirou. Consulte o boleto novamente.')
@@ -476,10 +601,12 @@ class Scheduling:
         if require_provision(repository, row) != payload.get('provisionId'):
             raise ValueError('Confira o boleto novamente para validar o vínculo com o descritivo de provisão.')
         with self.database(write=True) as database:
+            self.require_device_approval(database, owner, quote_id, signature)
             order = self.order(database, quote['barcode'])
             claimed = not order or (order['status'] in RETRYABLE and order['quote'] != quote_id)
             if claimed:
-                current = database.execute('SELECT expires FROM quotes WHERE id=? AND owner=?', (quote_id, owner)).fetchone()
+                current = database.execute('''SELECT q.expires FROM quotes q JOIN quote_device_review r ON r.quote=q.id
+                    WHERE q.id=? AND q.owner=?''', (quote_id, owner)).fetchone()
                 if current is None or current['expires'] <= self.clock() or valid_day(quote['day']) <= self.today():
                     raise ValueError('A conferência expirou. Consulte o boleto novamente.')
                 self.require_authorization(database, quote['authorization'], owner, quote['item'], quote['item_key'])
@@ -637,15 +764,33 @@ def handle_portal(identity, body, repository=None, *, bridge_client=None, servic
         authorize = Queue().authorize
     owner = authorize(identity)
     action = body.get('action')
+    email = identity.get('email') or identity.get('preferred_username')
+    email = email.strip().lower() if isinstance(email, str) else None
     if action == 'dda_schedule_list' and set(body) <= {'action', 'includeCancellations'} and type(body.get('includeCancellations', False)) is bool:
         result = service.list(owner, include_cancellations=body.get('includeCancellations', False))
+    elif action == 'dda_schedule_device_status' and set(body) <= {'action', 'publicKey'}:
+        public_key = body.get('publicKey')
+        if public_key is not None and not valid_public_key_input(public_key):
+            raise ValueError('Chave do celular inválida.')
+        result = service.device_status(owner, email, public_key)
+    elif (action == 'dda_schedule_device_enroll' and set(body) == {'action', 'code', 'publicKey', 'signature'}
+          and isinstance(body['code'], str) and KEY.fullmatch(body['code']) and valid_public_key_input(body['publicKey'])):
+        result = service.enroll_device(owner, email, body['code'], body['publicKey'], body['signature'])
+    elif (action == 'dda_schedule_pending_quote' and set(body) == {'action', 'itemId', 'key'}
+          and type(body['itemId']) is int and 1 <= body['itemId'] <= 2147483647
+          and isinstance(body['key'], str) and KEY.fullmatch(body['key'])):
+        result = service.pending_quote(owner, body['itemId'], body['key'])
     elif (action == 'dda_schedule_authenticate' and set(body) == {'action', 'authorization', 'idToken'}
           and isinstance(body['authorization'], str) and QUOTE.fullmatch(body['authorization'])
           and isinstance(body['idToken'], str) and 1 <= len(body['idToken']) <= 16384):
         result = service.authenticate(owner, body['authorization'], body['idToken'])
-    elif (action == 'dda_schedule_confirm' and set(body) == {'action', 'quoteId'}
+    elif (action == 'dda_schedule_confirm' and set(body) <= {'action', 'quoteId', 'signature'}
+          and 'quoteId' in body
           and isinstance(body['quoteId'], str) and QUOTE.fullmatch(body['quoteId'])):
-        result = service.confirm(owner, repository or sharepoint_repository(bridge_client), body['quoteId'])
+        signature = body.get('signature')
+        if not isinstance(signature, str) or not 12 <= len(signature) <= 96:
+            raise PermissionError(DEVICE_REQUIRED)
+        result = service.confirm(owner, repository or sharepoint_repository(bridge_client), body['quoteId'], signature)
     elif (action in ('dda_schedule_challenge', 'dda_schedule_cancel', 'dda_schedule_status')
           and set(body) == ({'action', 'itemId', 'key', 'orderId', 'authorization'} if action == 'dda_schedule_cancel'
                             else {'action', 'itemId', 'key', 'orderId'})

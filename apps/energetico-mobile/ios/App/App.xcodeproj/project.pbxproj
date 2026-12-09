@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E70000000000000000000002 /* DdaDeviceApprovalPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000001 /* DdaDeviceApprovalPlugin.swift */; };
         E60000000000000000000002 /* DocumentScannerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E60000000000000000000001 /* DocumentScannerPlugin.swift */; };
         E60000000000000000000004 /* ScanCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = E60000000000000000000003 /* ScanCache.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
@@ -59,6 +60,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		E70000000000000000000001 /* DdaDeviceApprovalPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DdaDeviceApprovalPlugin.swift; sourceTree = "<group>"; };
         E60000000000000000000001 /* DocumentScannerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentScannerPlugin.swift; sourceTree = "<group>"; };
         E60000000000000000000003 /* ScanCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanCache.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -136,6 +138,7 @@
 				E10000000000000000000005 /* MicrosoftAuthPlugin.swift */,
 				E10000000000000000000003 /* EnergeticoBridgeViewController.swift */,
 				E10000000000000000000001 /* DocumentPickerPlugin.swift */,
+				E70000000000000000000001 /* DdaDeviceApprovalPlugin.swift */,
                 E60000000000000000000001 /* DocumentScannerPlugin.swift */,
                 E60000000000000000000003 /* ScanCache.swift */,
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
@@ -288,6 +291,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				E10000000000000000000002 /* DocumentPickerPlugin.swift in Sources */,
+				E70000000000000000000002 /* DdaDeviceApprovalPlugin.swift in Sources */,
                 E60000000000000000000002 /* DocumentScannerPlugin.swift in Sources */,
                 E60000000000000000000004 /* ScanCache.swift in Sources */,
 				E10000000000000000000004 /* EnergeticoBridgeViewController.swift in Sources */,

@@ -49,7 +49,7 @@ function rowControlSelector(element){
  const attribute=ROW_CONTROLS.find(name=>element?.hasAttribute(name));
  return attribute?`[${attribute}="${element.getAttribute(attribute)}"]`:null;
 }
-export function createDdaReportView({document:doc=globalThis.document,data,openMediaCollection,onStartSettlement,syncMonitor,loadLatestUpdate,loadBalance,schedulePayment,copyText,onRowsChange=()=>{},onClose=()=>{},now=()=>new Date()}={}){
+export function createDdaReportView({document:doc=globalThis.document,data,openMediaCollection,onStartSettlement,syncMonitor,loadLatestUpdate,loadBalance,schedulePayment,scheduleDevice,copyText,onRowsChange=()=>{},onClose=()=>{},now=()=>new Date()}={}){
  if(!doc?.body||typeof data?.loadSnapshot!=='function')throw new TypeError('O relatório requer a sessão SharePoint.');
  const make=(tag,cls='',value)=>{const node=doc.createElement(tag);node.className=cls;if(value!==undefined)node.textContent=String(value);return node;};
  const makeSummaryMetric=(icon,label,value,{hint,tone,fitValue=false}={})=>{
@@ -117,7 +117,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   rowsRenderPending=true;renderPendingRows();
  }
  const scheduleDialog=typeof schedulePayment==='function' ? createDdaSchedulingDialog({
-  document:doc,host:root,request:schedulePayment,onClose:resumeDeferredRefresh,onResult:recordSchedule,
+  document:doc,host:root,request:schedulePayment,device:scheduleDevice,onClose:resumeDeferredRefresh,onResult:recordSchedule,
  }) : null;
  const cancelScheduleDialog=createDdaCancelSchedulingDialog({
   document:doc,host:root,request:schedulePayment,onClose:resumeDeferredRefresh,onResult:receipt=>recordSchedule(receipt,true),

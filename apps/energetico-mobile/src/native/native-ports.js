@@ -5,7 +5,7 @@ import { App } from "@capacitor/app";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
 import { validateAttachment } from "../chat/file-policy.js";
-import { Capacitor, DocumentPicker, DocumentScanner, ShareInbox } from "./plugins.js";
+import { Capacitor, DdaDeviceApproval, DocumentPicker, DocumentScanner, ShareInbox } from "./plugins.js";
 import { editDocumentScan } from '../ui/document-scanner.js';
 import { jpegOrientation } from './jpeg-orientation.js';
 
@@ -551,6 +551,7 @@ export function createNativePorts({
   }
 
   return Object.freeze({
+    ddaDeviceApproval: capacitor?.isNativePlatform?.() ? DdaDeviceApproval : undefined,
     async onResume(handler, onBackground) {
       const listener = await app.addListener("appStateChange", event => {
         if (event.isActive) return handler();
