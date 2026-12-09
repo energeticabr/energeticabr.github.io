@@ -132,11 +132,12 @@ def workflow(data):
         "            return self._resend_current_prompt(previous_state, etag)\n"
         "        if cash_checkpoint_pending(previous_state):"
     ))
-    for name in ("_prompt_portal_transfer_exit", "_finish_portal_transfer_exit"):
+    for name, state_name in (("_prompt_portal_transfer_exit", "state"),
+                             ("_finish_portal_transfer_exit", "previous_state")):
         def protect_transfer(method):
             start = method.index(") -> dict:\n") + len(") -> dict:\n")
             return method[:start] + (
-                "        if _supply_payroll_split_frozen(state):\n"
+                f"        if _supply_payroll_split_frozen({state_name}):\n"
                 '            raise ValueError("Retome a conferência do rateio antes de transferir anexos.")\n'
             ) + method[start:]
         text = update_method(text, name, protect_transfer)
