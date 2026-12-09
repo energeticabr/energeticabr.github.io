@@ -97,14 +97,14 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-order-field strong { font-size:1.2em; font-weight:800; }
 .ccr-order-summary .ccr-order-pdf {
   display:grid; justify-items:center; align-content:center; gap:2px; flex:none;
-  width:54px; height:44px; padding:3px; --ccr-pdf-color:var(--ccr-blue);
+  width:60px; height:44px; padding:3px; --ccr-pdf-color:var(--ccr-blue);
   color:var(--ccr-pdf-color); border-color:currentColor;
 }
 .ccr-order-pdf svg { width:24px; height:24px; }
 .ccr-order-summary .ccr-order-pdf--original { --ccr-pdf-color:#a12429; }
 .ccr-order-pdf-badge {
   padding:2px 4px; border-radius:2px; background:var(--ccr-pdf-color); color:#fff;
-  font-size:9px; font-weight:800; line-height:1;
+  font-size:9px; font-weight:800; line-height:1; white-space:nowrap;
 }
 .ccr-order-preview-status { flex-basis:100%; overflow-wrap:anywhere; }
 .ccr-order-preview-status:empty { display:none; }
