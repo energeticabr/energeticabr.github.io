@@ -18,6 +18,7 @@ import { createNfeProposalData } from './nfe-proposal-data.js';
 import { createFinancialMovementEditor } from './financial-movement-editor.js';
 import { createProvisionDescriptionEditor, loadProvisionDescriptionStatusOptions } from "../../../../portal/forms/provision-description-edit.js";
 import { createAcquisitionProgress } from './acquisition-progress.js';
+import { createAssetDepreciationSync } from './asset-depreciation-sync.js';
 import { createWeeklyPayslipRecord, loadWeeklyPayslipLogo } from './weekly-payslip-record.js';
 
 import { fiscalDocumentType, SEFAZ_RETENTION_FIELDS } from "./sefaz-withholding.js";
@@ -612,6 +613,9 @@ export function createRegistrationGalleryData({ kind, ...options } = {}) {
   return Object.freeze({ ...data,
     ...assetReport,
     ...filters,
+    ...(kind === 'asset' ? {
+      syncDepreciation: createAssetDepreciationSync({ repository, assertSession: options.assertSession }),
+    } : {}),
     ...(kind === 'financial_movement' ? { getFilterSource: () => null, orderLink:financialMovementOrderLink() } : {}),
     ...(descriptionEditor ? { loadDescriptionGroup: (id, loadOptions) => loadDescriptionGroupWithProgress({
       repository, siteKey: options.siteKey || 'personal', normalizeItem: normalizeGalleryItem,

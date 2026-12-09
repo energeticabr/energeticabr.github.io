@@ -63,3 +63,27 @@ test('repair planning is idempotent and rejects non-finite totals',async()=>{
  assert.equal(planRepair([o],[{AGRUPAR:'1',field_8:1,field_9:10,Title:'A'}],[]).updates.length,0);
  assert.throws(()=>planRepair([o],[{AGRUPAR:'1',field_8:1,field_9:'broken',Title:'A'}],[]),/amount/i);
 });
+
+test('gallery and monthly schedule enter the same serialized depreciation flow', async () => {
+  const { buildDepreciationSync } = await import('../sync.mjs');
+  const original = await build();
+  const { worker, scheduler } = buildDepreciationSync(original, '2027-01-01T07:00:00');
+  const trigger = worker.triggers.When_request_created;
+  assert.equal(trigger.inputs.host.operationId, 'GetOnNewItems');
+  assert.equal(trigger.runtimeConfiguration.concurrency.runs, 1);
+  assert.equal(scheduler.triggers.Recurrence.recurrence.startTime, '2027-01-01T07:00:00');
+  assert.equal(scheduler.actions.Queue_monthly_run.inputs.parameters.table, trigger.inputs.parameters.table);
+  const loop = worker.actions.Apply_to_each.actions;
+  assert.deepEqual(loop.Ensure_financial, original.actions.Apply_to_each.actions.Ensure_financial);
+  assert.deepEqual(loop.Create_depreciation_record.actions, original.actions.Apply_to_each.actions.Create_depreciation_record.actions);
+  assert.deepEqual(worker.actions.Finalize_order, original.actions.Finalize_order);
+  assert.match(worker.actions.Month_key.inputs, /Get_request.*Created/);
+  assert.match(worker.actions.Eligibility_cutoff.inputs, /Get_request.*Created/);
+  assert.match(worker.actions.Get_items.inputs.parameters.$filter, /Eligibility_cutoff/);
+  assert.match(worker.actions.Classify_result.inputs, /Apply_to_each/);
+  assert.ok(worker.actions.Classify_result.runAfter.Condition_1.includes('Failed'));
+  assert.match(loop.Residual_after_financial.inputs, /Get_existing_history.*VALOR_x0020_RESIDUAL/);
+  assert.match(loop.Update_item.actions.Write_asset_if_current.inputs.parameters['parameters/headers']['IF-MATCH'], /odata.etag/);
+  assert.match(loop.Update_item.expression, /Residual_after_financial/);
+  assert.notEqual(original.actions.Get_items.inputs.parameters.$filter, worker.actions.Get_items.inputs.parameters.$filter);
+});
