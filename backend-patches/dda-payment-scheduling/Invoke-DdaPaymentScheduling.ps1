@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory, Position=0)][ValidateSet('quote','dispatch','lookup')][string]$Operation,
+    [Parameter(Mandatory, Position=0)][ValidateSet('quote','dispatch','lookup','cancel')][string]$Operation,
     [switch]$KeepSession
 )
 
@@ -78,6 +78,10 @@ function Invoke-LimitedBankWebRequest([hashtable]$Options, [string]$PaymentDate)
                 $script:dispatchStarted = $true
                 Write-DispatchMarker 'DDA_DISPATCH_STARTED_V1'
             }
+            if ($Options.Method -eq 'DELETE') {
+                $script:dispatchStarted = $true
+                Write-DispatchMarker 'DDA_DISPATCH_STARTED_V1'
+            }
             $response = Invoke-WebRequest @Options
             return $response
         } finally {
@@ -107,11 +111,13 @@ function Invoke-Bank([string]$Method, [string]$Path, [hashtable]$Headers, [hasht
         $options.Body = $Payment | ConvertTo-Json -Depth 5 -Compress
     }
     # A connection failure after submission leaves the result uncertain.
-    if ($Method -eq 'POST') { return Invoke-LimitedBankWebRequest $options $Payment.date }
+    if ($Method -in 'POST','DELETE') { return Invoke-LimitedBankWebRequest $options $Payment.date }
     $response = Invoke-DdaBankRequest { Invoke-LimitedBankWebRequest $options }
-    # Renew credentials for reads only. A payment POST must be sent at most once.
+    # Renew credentials for reads only. Financial mutations must be sent at most once.
     for ($attempt = 1; $Method -eq 'GET' -and $response.StatusCode -eq 401 -and $attempt -le 3; $attempt++) {
-        $scope = if ($usingPaymentClient -and $Operation -ne 'lookup') {
+        $scope = if ($Operation -eq 'cancel') {
+            'pagamentos_consulta pagamentos_alteracao'
+        } elseif ($usingPaymentClient -and $Operation -ne 'lookup') {
             'pagamentos_consulta pagamentos_inclusao'
         } else { 'pagamentos_consulta' }
         Start-Sleep -Milliseconds (400 * $attempt)
@@ -199,7 +205,14 @@ function Get-BankOrderOutcome($Response) {
     if ($httpStatus -ge 400 -and $Response.Content) {
         try { $body = $Response.Content | ConvertFrom-Json -AsHashtable } catch {}
     }
-    if ($Operation -eq 'dispatch' -and $httpStatus -eq 204) {
+    if ($Operation -eq 'cancel') {
+        $result = if ($httpStatus -in 401,403) {
+            @{status='cancel_scope_unavailable'}
+        } elseif ($httpStatus -eq 429 -and [string]$body.httpCode -ceq '429' -and
+            $body.moreInformation -ceq 'Assembly Rate Limit exceeded') {
+            @{status='cancel_not_sent'}
+        } else { @{status='pending'} }
+    } elseif ($Operation -eq 'dispatch' -and $httpStatus -eq 204) {
         # Sicoob confirms successful processing without a receipt body.
         $result = @{status='scheduled'; bankAcknowledged=$true}
     } elseif ($Operation -eq 'dispatch' -and $httpStatus -eq 401 -and
@@ -254,7 +267,11 @@ function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
                 if ($payments.cnpj -cne $company.cnpj -or [string]$payments.accountNumber -cne $account -or
                     [string]$payments.cooperative -notmatch '^[0-9]{1,4}$' -or -not $payments.clientId -or
                     ($payments.apiVersion -and $payments.apiVersion -cnotin 'v3','v4')) { throw 'DDA_PAYMENT_CONFIGURATION_MISMATCH' }
-                $scopes = if ($Operation -eq 'lookup') { 'pagamentos_consulta' } else { 'pagamentos_consulta pagamentos_inclusao' }
+                $scopes = switch ($Operation) {
+                    'lookup' { 'pagamentos_consulta' }
+                    'cancel' { 'pagamentos_consulta pagamentos_alteracao' }
+                    default { 'pagamentos_consulta pagamentos_inclusao' }
+                }
                 $paymentVersion = if ($payments.apiVersion) { $payments.apiVersion } else { $version }
                 $identity = "$($payments.clientId)|$account|$($payments.cooperative)|$paymentVersion"
                 $configuration = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($identity)))
@@ -275,7 +292,10 @@ function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
             $version = 'v3'
         }
         if ($Operation -eq 'quote' -and -not $headers) { $headers = Get-ScopeHeaders $company.clientId 'pagamentos_consulta' }
-        if (-not $headers) { throw 'DDA_PAYMENT_AUTH_UNAVAILABLE' }
+        if (-not $headers) {
+            if ($Operation -eq 'cancel') { return @{status='cancel_scope_unavailable'} }
+            throw 'DDA_PAYMENT_AUTH_UNAVAILABLE'
+        }
         $api = "https://api.sicoob.com.br/pagamentos/$version"
         if (-not $usingQuotedSession) { Reset-SchedulingBankSession }
 
@@ -300,8 +320,37 @@ function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
                 if (-not $usingPaymentClient -or $inputData.configuration -cne $configuration -or
                     $inputData.orderKey -notmatch '^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$') { throw 'DDA_PAYMENT_AUTH_UNAVAILABLE' }
                 $orderKey = "$($payments.cooperative)-$account-$($inputData.orderKey)"
-                if ($Operation -eq 'lookup') {
-                    Get-BankOrderOutcome (Invoke-Bank GET "/boletos/pagamentos/$orderKey/idempotency/comprovantes" $headers)
+                if ($Operation -in 'lookup','cancel') {
+                    $paymentId = $inputData.paymentId
+                    $hasPaymentId = [string]$paymentId -cmatch '^[1-9][0-9]{0,17}$'
+                    $receiptPath = if ($hasPaymentId) {
+                        "/boletos/pagamentos/$paymentId/comprovantes?numeroConta=$account"
+                    } else {
+                        "/boletos/pagamentos/$orderKey/idempotency/comprovantes"
+                    }
+                    $response = Invoke-Bank GET $receiptPath $headers
+                    if ($Operation -eq 'lookup') { Get-BankOrderOutcome $response; break }
+                    $receipt = Get-ReceiptState $response
+                    if ($hasPaymentId -and $receipt.paymentId -ne $paymentId) {
+                        @{status='cancel_not_sent'}; break
+                    }
+                    if ($receipt.status -in 'cancelled','effective','rejected') { $receipt; break }
+                    if ($receipt.status -ne 'scheduled') { @{status='cancel_id_unavailable'}; break }
+                    $paymentId = $receipt.paymentId
+                    $response = Invoke-Bank DELETE "/boletos/pagamentos/agendamentos/$paymentId" $headers @{numeroConta=[long]$account}
+                    $outcome = Get-BankOrderOutcome $response
+                    if ($outcome.status -eq 'pending') {
+                        try {
+                            $latest = Get-ReceiptState (Invoke-Bank GET "/boletos/pagamentos/$paymentId/comprovantes?numeroConta=$account" $headers)
+                            if ($latest.paymentId -eq $paymentId -and $latest.status -in 'cancelled','effective','rejected') {
+                                $outcome.status = $latest.status
+                                $outcome.paymentId = $latest.paymentId
+                            }
+                        } catch {
+                            # Keep the original mutation response for diagnostics if the receipt is unavailable.
+                        }
+                    }
+                    $outcome
                     break
                 }
                 if (Get-PendingBankOrder) { @{status='not_sent'}; break }
@@ -327,6 +376,7 @@ function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
         return $result
     } catch {
         if ($Operation -eq 'dispatch' -and -not $script:dispatchStarted) { return @{status='not_sent'} }
+        if ($Operation -eq 'cancel' -and -not $script:dispatchStarted) { return @{status='cancel_not_sent'} }
         if ($Operation -ne 'quote') { return @{status='pending'} }
         if ($_.Exception.Message -ceq 'DDA_RATE_LIMITED') { return @{status='rate_limited'} }
         throw
@@ -339,7 +389,7 @@ function Write-SchedulingResult($Result) {
 }
 
 try {
-    if ($Operation -eq 'dispatch' -and -not $KeepSession) {
+    if ($Operation -in 'dispatch','cancel' -and -not $KeepSession) {
         Write-DispatchMarker 'DDA_DISPATCH_PREFLIGHT_V1'
     }
     . (Join-Path $collector 'DdaPlatform.ps1')
@@ -372,7 +422,11 @@ try {
         Write-SchedulingResult @{status='not_sent'}
         exit 0
     }
-    if ($Operation -eq 'lookup') { Write-SchedulingResult @{status='pending'}; exit 0 }
+    if ($Operation -eq 'cancel' -and -not $script:dispatchStarted) {
+        Write-SchedulingResult @{status='cancel_not_sent'}
+        exit 0
+    }
+    if ($Operation -in 'lookup','cancel') { Write-SchedulingResult @{status='pending'}; exit 0 }
     exit 1
 } finally {
     if ($bankSession) { $bankSession.Dispose() }

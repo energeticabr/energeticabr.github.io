@@ -135,7 +135,7 @@ test('the DDA report opens bank scheduling for eligible rows and tracks the resu
   assert.equal(doc.querySelector('.ddr-dialog').inert,true);
   input.value='2099-01-02'; click('Conferir boleto'); await settle();
   assert.match(dialog().querySelector('.dda-payment-summary').textContent,/Fornecedor de teste[\s\S]*12,34[\s\S]*02\/01\/2099/);
-  assert.deepEqual(calls,[['list',{}],['challenge',{itemId:1,key}],['authenticate',{authorization,nonce}],
+  assert.deepEqual(calls,[['list',{includeCancellations:true}],['challenge',{itemId:1,key}],['authenticate',{authorization,nonce}],
    ['quote',{itemId:1,key,date:'2099-01-02',authorization}]]);
   click('Confirmar agendamento'); await settle();
   assert.match(dialog().querySelector('[role="status"]').textContent,/aguarda assinatura/);

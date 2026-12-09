@@ -18,10 +18,12 @@ const paymentMode=new URLSearchParams(location.search).get('payment');
 const refusalMode=new URLSearchParams(location.search).has('refusal');
 const priorityMode=new URLSearchParams(location.search).get('priority');
 const scheduleMode=new URLSearchParams(location.search).has('schedule');
-if(scheduleMode){
+const cancelScheduleMode=new URLSearchParams(location.search).has('cancel-schedule');
+if(scheduleMode||cancelScheduleMode){
  source[1].fields.DESCRITIVOPROVIS_x00c3_O='95';
  await import('/src/ui/registration-gallery.css');
 }
+if(cancelScheduleMode)Object.assign(source[1].fields,{FORNECEDOR:'BETA LOCAÇÕES',SITUACAO:'Agendado',STATUS_DDA:'Agendado'});
 if(settlementLayout){
  Object.assign(source[3].fields,{VENCIMENTO:'2026-10-28',DDA_CICLO_AGENDAMENTO:'PAGO_AGENDADO',DESCRITIVOPROVIS_x00c3_O:'56'});
  source.push({id:'5',fields:{Title:'PAGO SEM VÍNCULO — EXEMPLO',VENCIMENTO:'2026-12-02',SITUACAO:'Pago',VALOR:50,Created:'2026-11-27T13:00:00Z'}});
@@ -38,13 +40,14 @@ source.forEach(row=>row.fields.CODIGO_BARRAS='0019710000000012345123456789012345
 window.ddaBarcodeCopies=[];
 window.ddaPaymentCalls=0;
 let reviewedScheduleDate;
+const scheduledEntry={status:'scheduled',itemId:2,key:source[1].fields.CHAVE_DDA,date:'2026-10-29',orderId:'c'.repeat(32)};
 window.ddaMirrorClicks=0;window.ddaPdfRows=0;
 const syncMode=new URLSearchParams(location.search).get('sync'),syncListeners=new Set();let syncRunning=false,syncStarts=0,snapshotLoads=0;
 const emitSync=running=>{syncRunning=running;for(const fn of syncListeners)fn({running,latest:{status:running?'running':'succeeded'},notice:running?'Consultando o Sicoob e atualizando o SharePoint…':''});};
 const syncMonitor=syncMode?{get running(){return syncRunning;},subscribe(fn){syncListeners.add(fn);fn({running:false,notice:''});return()=>syncListeners.delete(fn);},async start(){syncStarts++;emitSync(true);}}:undefined;
 const report=decorateReportPrint(decorateReportNavigation(createDdaReportView({document,now:()=>new Date('2026-10-28T12:00:00Z'),
- ...(scheduleMode?{async schedulePayment(action,payload){
-  if(action==='list')return {status:'available',entries:[]};
+ ...(scheduleMode||cancelScheduleMode?{async schedulePayment(action,payload){
+  if(action==='list')return {status:'available',entries:cancelScheduleMode?[scheduledEntry]:[]};
   if(action==='challenge')return {status:'challenge',authorization:'e'.repeat(32),nonce:'f'.repeat(32)};
   if(action==='authenticate')return {status:'authorized',authorization:payload.authorization};
   if(action==='quote'){
@@ -53,6 +56,7 @@ const report=decorateReportPrint(decorateReportNavigation(createDdaReportView({d
     date:payload.date,canConfirm:true,quoteId:'a'.repeat(32)};
   }
   if(action==='confirm')return {status:'scheduled',itemId:2,key:source[1].fields.CHAVE_DDA,date:reviewedScheduleDate};
+  if(action==='cancel'&&cancelScheduleMode)return {...scheduledEntry,status:'cancelled'};
   throw new Error('A demonstração do agendamento não consulta o banco.');
  }}:{}),
  copyText:async text=>{window.ddaBarcodeCopies.push(text);},syncMonitor,data:{
@@ -76,6 +80,34 @@ if(!refusalMode&&!new URLSearchParams(location.search).has('standalone')){
 }
 window.ddaReport=report;
 if(new URLSearchParams(location.search).has('report'))await report.open();
+if(cancelScheduleMode){
+ await document.fonts.ready;
+ const trigger=document.querySelector('[data-dda-cancel-schedule="2"]');
+ trigger.scrollIntoView({block:'center',inline:'nearest'});
+ const green=getComputedStyle(trigger);
+ trigger.click();
+ const dialog=document.querySelector('[data-dda-cancel-dialog]');
+ const back=dialog.querySelector('[data-dda-cancel-close]');
+ const confirm=dialog.querySelector('[data-dda-cancel-confirm]');
+ const fits=node=>{
+  const box=node.getBoundingClientRect();
+  return box.width>0&&box.height>0&&box.left>=-1&&box.top>=-1&&box.right<=innerWidth+1&&box.bottom<=innerHeight+1;
+ };
+ const layout={
+  cardFits:trigger.offsetWidth<=trigger.parentElement.clientWidth,
+  green:green.backgroundColor==='rgb(234, 248, 238)'&&green.borderLeftWidth==='4px',
+  popupFits:[dialog,back,confirm].every(fits),
+  backFocused:document.activeElement===back,
+ };
+ confirm.click();
+ await new Promise(resolve=>requestAnimationFrame(resolve));
+ layout.confirmed=dialog.textContent.includes('O Sicoob confirmou o cancelamento');
+ back.click();
+ await new Promise(resolve=>requestAnimationFrame(resolve));
+ layout.closed=!dialog.isConnected;
+ layout.openStatus=document.querySelector('[data-dda-id="2"] .ddr-status-cluster strong').textContent==='Em aberto';
+ document.documentElement.dataset.layout=JSON.stringify(layout);
+}
 if(scheduleMode){
  await document.fonts.ready;
  const trigger=document.querySelector('[data-dda-schedule="2"]');

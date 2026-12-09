@@ -40,3 +40,34 @@ test('DDA gallery and report fit the date, review and green success on narrow an
     await server.close();
   }
 });
+
+test('the AGENDADO card and its cancellation popup fit narrow and wide reports', { timeout: 120_000 }, async t => {
+  const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    '/usr/bin/google-chrome', '/usr/bin/chromium'].find(path => path && existsSync(path));
+  if (!browser) return t.skip('Chrome unavailable');
+  const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
+  const server = await createIsolatedViteServer({ root, logLevel: 'silent',
+    optimizeDeps: { noDiscovery: true, include: ['decimal.js', 'pdf-lib', 'pako', '@capacitor/core'] },
+    server: { host: '127.0.0.1', port: 0, hmr: false, fs: { allow: [resolve(root, '../..')] } } });
+  try {
+    await server.listen();
+    const url = 'http://127.0.0.1:' + server.httpServer.address().port +
+      '/tests/fixtures/dda-report.html?report=1&standalone=1&cancel-schedule=1';
+    for (const [width, height] of [[320, 740], [390, 844], [1280, 589]]) {
+      const { stdout } = await runBrowserLayout(browser, { width, height, url });
+      const dom = new JSDOM(stdout);
+      try {
+        const measured = dom.window.document.documentElement.dataset.layout;
+        assert.ok(measured, 'missing popup measurements at ' + width);
+        assert.deepEqual(JSON.parse(measured), {
+          cardFits: true, green: true, popupFits: true, backFocused: true,
+          confirmed: true, closed: true, openStatus: true,
+        }, 'viewport ' + width);
+      } finally {
+        dom.window.close();
+      }
+    }
+  } finally {
+    await server.close();
+  }
+});
