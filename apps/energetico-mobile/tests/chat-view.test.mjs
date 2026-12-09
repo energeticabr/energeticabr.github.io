@@ -8804,8 +8804,9 @@ test("pendências não exibe rascunhos antigos e confirmação de abandono mant�
     options: [{ id: "portal_transfer_draft_discard", label: "SIM, TRANSFERIR" },
       { id: "portal_transfer_cancel", label: "NÃO, CONTINUAR" }],
   }] }));
-  assert.match(transfer, /data-reply-id="portal_transfer_draft_discard"/);
-  assert.match(transfer, /data-reply-id="portal_transfer_cancel"/);
+  assert.doesNotMatch(transfer, /data-reply-id="portal_transfer_draft_discard"/);
+  assert.doesNotMatch(transfer, /data-reply-id="portal_transfer_cancel"/);
+  assert.match(transfer, /RETORNAR AO MENU PRINCIPAL/);
 });
 
 test("não mostra salvar rascunho dentro das perguntas do fluxo", () => {
@@ -9134,13 +9135,13 @@ test("cada anexo da bandeja encaminha somente o arquivo tocado", () => {
   dom.window.close();
 });
 
-test("bandeja de anexos mostra transferir somente durante um fluxo ativo", () => {
+test("bandeja de anexos não oferece transferência em fluxo nem no menu", () => {
   const markup = renderChatMarkup(signedInState({
     activeFlow: { title: "EFETUAR LANÇAMENTO" },
     attachments: [{ id: "vm-1", fileName: "foto.jpg", size: 20 }],
   }));
-  assert.match(markup, /data-action="transfer-attachments"/);
-  assert.match(markup, />TRANSFERIR</);
+  assert.doesNotMatch(markup, /data-action="transfer-attachments"/);
+  assert.doesNotMatch(markup, />TRANSFERIR</);
   const menuMarkup = renderChatMarkup(signedInState({
     attachments: [{ id: "vm-1", fileName: "foto.jpg", size: 20 }],
   }));
@@ -9155,8 +9156,7 @@ test("bandeja de anexos oferece eliminar todos para anexos novos e preserva os e
   assert.match(creationMarkup, /data-action="delete-all-attachments"/);
   assert.match(creationMarkup, />ELIMINAR</);
   assert.match(creationMarkup, /class="chat-attachments-danger-cluster"><button class="chat-attachments-delete-all"/);
-  assert.ok(creationMarkup.indexOf('data-action="delete-all-attachments"')
-    < creationMarkup.indexOf('data-action="transfer-attachments"'));
+  assert.doesNotMatch(creationMarkup, /data-action="transfer-attachments"/);
 
   const editMarkup = renderChatMarkup(signedInState({
     activeFlow: { title: "EDITAR DIÁRIO", allowBulkAttachmentDelete: true },
