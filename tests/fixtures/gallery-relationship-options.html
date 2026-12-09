@@ -77,6 +77,12 @@
       const rows = Array.from({ length: 25 }, (_, index) => kind === 'lookup'
         ? { id: String(index + 1), fields: { Title: name('FORNECEDOR', index + 1) } }
         : { Id: index + 1, Title: name('PESSOA', index + 1), Email: `pessoa${index + 1}@example.test`, LoginName: `fixture-user-${index + 1}` });
+      const exactId = /^Id eq (\d+)$/.exec(filter)?.[1];
+      if (kind === 'person' && exactId) {
+        call.exactId = Number(exactId);
+        check(call.top === '1', 'Person revalidation must read only the selected ID');
+        return { value: rows.filter(row => row.Id === call.exactId) };
+      }
       if (held?.kind === kind && !filter && !call.page2 && !held.started) {
         const pending = held;
         pending.started = true; pending.signal = options.signal;
@@ -127,6 +133,11 @@
       if (url.pathname.endsWith(`/lists/${supplierId}/columns`)) return { value: [{ name: 'Title', displayName: 'Fornecedor', indexed: true, text: {} }] };
       if (url.pathname.endsWith(`/lists/${sourceId}/items/42`)) return structuredClone(record);
       if (url.pathname.endsWith(`/lists/${supplierId}/items`)) return catalogPage('lookup', rawPath, options);
+      const lookupId = url.pathname.split(`/lists/${supplierId}/items/`)[1];
+      if (lookupId) {
+        calls.push({ kind: 'lookup', exactId: Number(lookupId), filter: '' });
+        return { id: lookupId, fields: { Title: name('FORNECEDOR', lookupId) } };
+      }
       if (/\/sites\/tenant\.sharepoint\.com:/.test(url.pathname)) return { id: 'fixture-site' };
       throw new Error(`Unmocked Graph request: ${method} ${rawPath}`);
     } };
@@ -248,8 +259,8 @@
       same(writes[0].body, { FORNECEDORLookupId: 24, RESPONSAVELLookupId: 25, FORNECEDORESLookupId: [1, 25], RESPONSAVEISLookupId: [1, 25] }, 'Only typed LookupId replacements may be patched');
       check(writes[0].ifMatch === '"relationship-v1"', 'Loaded ETag must survive save');
       check(calls.every(call => !/startswith\([^,]+,''\)/.test(call.filter)), 'Unfiltered browsing must omit empty-prefix predicates');
-      check(calls.some(call => call.kind === 'lookup' && call.term === 'FORNECEDOR 24' && call.top === '20'), 'Graph lookup must revalidate through bounded typed search');
-      check(calls.some(call => call.kind === 'person' && call.term === 'PESSOA 25' && call.top === '20'), 'REST person must revalidate through bounded typed search');
+      check(calls.some(call => call.kind === 'lookup' && call.exactId === 24), 'Graph lookup must revalidate by selected ID');
+      check(calls.some(call => call.kind === 'person' && call.exactId === 25), 'REST person must revalidate by selected ID');
       host.querySelector('[data-gallery-receipt-close]').click();
       await openEditor();
       const preview = await browse(definitions[0]);

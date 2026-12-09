@@ -452,7 +452,7 @@ export function createGalleryRecordData({ repository, siteKey = "personal", list
         if (retainedIds.has(selected)) continue;
         const proof = baseline.relationshipOptions.get(column.name)?.get(selected);
         if (!proof) throw new Error(`Selecione uma opção válida para ${column.label}.`);
-        const options = await repository.searchRelationshipOptions(siteKey, baseline.list.id, relation, proof.label, { limit: 20 });
+        const options = await repository.searchRelationshipOptions(siteKey, baseline.list.id, relation, proof.label, { exactId: selected, signal });
         if (!options.some(option => String(option.id) === selected)) throw new Error(`Selecione uma opção válida para ${column.label}.`);
       }
       return;

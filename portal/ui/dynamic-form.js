@@ -22,7 +22,7 @@ const RELATIONSHIP_LIMIT = 20;
 const POWERAPPS_OPTION_MIN_LENGTH = 1;
 const POWERAPPS_OPTION_LIMIT = 20;
 // 100 catalog pages of at most 100 rows; interactive queries keep their 20-row limit.
-const SELECT_ONLY_OPTION_LIMIT = 10000;
+const CATALOG_OPTION_LIMIT = 10000;
 
 function powerAppsFieldReference(value) {
   const field = String(value || "").trim();
@@ -306,7 +306,7 @@ async function searchPowerAppsOptions(form, column, source, term, requestOptions
     displayFields: Object.freeze([availability.lookup.valueField]),
     searchFields: Object.freeze([availability.lookup.valueField]),
   });
-  const limit = requestOptions?.browse === true ? SELECT_ONLY_OPTION_LIMIT : Number(requestOptions?.limit) || POWERAPPS_OPTION_LIMIT;
+  const limit = requestOptions?.browse === true ? CATALOG_OPTION_LIMIT : Number(requestOptions?.limit) || POWERAPPS_OPTION_LIMIT;
   const lookupOptions = validatedPowerAppsOptions(
     await search(column, lookupSource, "", Object.freeze({}), requestOptions),
     limit,
@@ -499,7 +499,7 @@ export function createRelationshipSearchController(options = {}) {
     const term = String(value || "").trim();
     const token = ++generation;
     const browse = request.browse ?? options.browse;
-    const resultLimit = browse === true ? SELECT_ONLY_OPTION_LIMIT : limit;
+    const resultLimit = browse === true ? CATALOG_OPTION_LIMIT : limit;
     cancel("Pesquisa substituída.");
     if (!term && !allowEmpty) {
       emit({ status: "idle", message: "" });
@@ -597,7 +597,7 @@ export function createPowerAppsOptionSearchController(options = {}) {
     const term = String(value || "").trim();
     const token = ++generation;
     const browse = request.browse ?? options.browse;
-    const resultLimit = browse === true ? SELECT_ONLY_OPTION_LIMIT : limit;
+    const resultLimit = browse === true ? CATALOG_OPTION_LIMIT : limit;
     cancel("Pesquisa substituída.");
     if (!term && !allowEmpty) {
       emit({ status: "idle", message: "" });
