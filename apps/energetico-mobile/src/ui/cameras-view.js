@@ -50,10 +50,11 @@ function mediaSourceFor(window) {
   return window?.ManagedMediaSource ?? window?.MediaSource ?? window?.WebKitMediaSource;
 }
 
-function preferMediaSource(window) {
+function preferMediaSource(window, android) {
   const userAgent = window.navigator.userAgent;
-  // Chromium on Windows can report native HLS support even when its live segment queue stalls.
-  return /\bWindows\b/.test(userAgent) && /\b(?:Chrome|Chromium)\//.test(userAgent)
+  const windowsChromium = /\bWindows\b/.test(userAgent) && /\b(?:Chrome|Chromium)\//.test(userAgent);
+  // Native HLS can advertise support and still stall while loading live segments.
+  return (android || windowsChromium)
     && mediaSourceFor(window)?.isTypeSupported(H264_MIME) === true;
 }
 
@@ -203,7 +204,7 @@ export function createCamerasView(documentRef) {
     }
 
     const android = /\bAndroid\b/i.test(windowRef.navigator.userAgent);
-    const preferMse = preferMediaSource(windowRef);
+    const preferMse = preferMediaSource(windowRef, android);
     const storagePrefix = thumbnailStoragePrefix(accountKey);
     const nameStoragePrefix = cameraNameStoragePrefix(accountKey);
     const legacyNameStoragePrefix = cameraNameStoragePrefix(accountKey, LEGACY_CAMERA_NAME_PREFIX);
@@ -1766,8 +1767,10 @@ export function createCamerasView(documentRef) {
           clearWaiting(item);
           // Silent replacements carry the original no-video deadline until a frame arrives.
           const firstFrameStalled = stalled && !item.played;
-          const decoderStalled = android && stalled && hasPlaybackBuffer(item.video);
-          if (!recordingId && (!network || decoderStalled) && item.codecs.length
+          // Android can reject live segments without reporting an error or filling the buffer.
+          const repeatedStall = item.networkRetries > 0 && windowRef.navigator.onLine !== false;
+          const tryCompatibleCodec = android && stalled && (hasPlaybackBuffer(item.video) || repeatedStall);
+          if (!recordingId && (!network || tryCompatibleCodec) && item.codecs.length
             && /\/(?:h264|hevc)\.m3u8$/.test(new URL(url).pathname)) {
             item.codecs = [];
             reopenLive(url, firstFrameStalled);
