@@ -104,6 +104,8 @@ function protectAssetUpdate(actions, source) {
 
 function trackUnfinishedAssets(actions, failureReceipt) {
   const financialRead = actions.Get_linked_financial.inputs;
+  const historyRead = actions.Apply_to_each.actions.Get_existing_history.inputs;
+  const assetRead = actions.Get_items.inputs;
   const getPending = (top, runAfter) => ({
     type: 'OpenApiConnection',
     inputs: {
@@ -112,13 +114,13 @@ function trackUnfinishedAssets(actions, failureReceipt) {
     },
     runAfter,
   });
-  actions.Get_pending_financial = {
+  actions.Get_pending_candidates = {
     ...getPending(5000, { Verify_assets_complete: ['Succeeded'] }),
     runtimeConfiguration: { paginationPolicy: { minimumItemCount: 5000 } },
   };
   actions.Verify_pending_complete = {
     type: 'If',
-    expression: "@less(length(body('Get_pending_financial')?['value']), 5000)",
+    expression: "@less(length(body('Get_pending_candidates')?['value']), 5000)",
     actions: {},
     else: {
       actions: {
@@ -130,7 +132,51 @@ function trackUnfinishedAssets(actions, failureReceipt) {
         },
       },
     },
-    runAfter: { Get_pending_financial: ['Succeeded'] },
+    runAfter: { Get_pending_candidates: ['Succeeded'] },
+  };
+  const pending = "items('Reconcile_pending')";
+  const pendingKey = `split(${pending}?['DEPRECIACAOCHAVE'], '|')`;
+  const matchedHistory = "body('Read_pending_history')?['value']";
+  const advanceDate = `addToTime(concat(first(${pendingKey}), '-01T03:00:00Z'), 1, 'Month')`;
+  const actualDate = "body('Read_pending_asset')?['DATADEPRECIA_x00c7__x00c3_O']";
+  const actualResidual = CURRENT_RESIDUAL.replace(ASSET, "body('Read_pending_asset')");
+  const expectedResidual = `float(first(${matchedHistory})?['VALOR_x0020_RESIDUAL'])`;
+  const read = (inputs, operationId, parameters, runAfter) => ({
+    type: 'OpenApiConnection',
+    inputs: {
+      ...inputs,
+      host: { ...inputs.host, operationId },
+      parameters: { dataset: inputs.parameters.dataset, table: inputs.parameters.table, ...parameters },
+    },
+    runAfter,
+  });
+
+  // The update may have committed even when the last connector call did not return.
+  actions.Reconcile_pending = {
+    type: 'Foreach',
+    foreach: "@body('Get_pending_candidates')?['value']",
+    runtimeConfiguration: { concurrency: { repetitions: 1 } },
+    actions: {
+      Read_pending_history: read(historyRead, 'GetItems', { $filter: `IDLANCAMENTO eq @{${pending}?['ID']}`, $top: 2 }, {}),
+      Read_pending_asset: read(assetRead, 'GetItem', { id: `@int(last(${pendingKey}))` }, {}),
+      Confirm_applied_asset: {
+        type: 'If',
+        expression: `@if(and(equals(length(${matchedHistory}), 1), not(empty(${actualDate}))), and(equals(ticks(${actualDate}), ticks(${advanceDate})), equals(${actualResidual}, ${expectedResidual})), false)`,
+        actions: {
+          Recover_application_receipt: read(financialRead, 'PatchItem', {
+            id: `@int(${pending}?['ID'])`,
+            [`item/${APPLICATION_FIELD}`]: 'APLICADA',
+          }, {}),
+        },
+        else: { actions: {} },
+        runAfter: { Read_pending_history: ['Succeeded'], Read_pending_asset: ['Succeeded'] },
+      },
+    },
+    runAfter: { Verify_pending_complete: ['Succeeded'] },
+  };
+  actions.Get_pending_financial = {
+    ...getPending(5000, { Reconcile_pending: ['Succeeded', 'Failed', 'TimedOut'] }),
+    runtimeConfiguration: { paginationPolicy: { minimumItemCount: 5000 } },
   };
   actions.Previous_pending = {
     type: 'Query',
@@ -138,7 +184,7 @@ function trackUnfinishedAssets(actions, failureReceipt) {
       from: "@body('Get_pending_financial')?['value']",
       where: "@not(startsWith(item()?['DEPRECIACAOCHAVE'], concat(outputs('Month_key'), '|')))",
     },
-    runAfter: { Verify_pending_complete: ['Succeeded'] },
+    runAfter: { Get_pending_financial: ['Succeeded'] },
   };
   actions.Previous_pending_assets = {
     type: 'Select',

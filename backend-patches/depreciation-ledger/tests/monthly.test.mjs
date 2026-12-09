@@ -85,6 +85,9 @@ test('gallery and monthly schedule enter the same serialized depreciation flow',
   assert.ok(worker.actions.Get_unapplied_financial.runAfter.Condition_1.includes('Failed'));
   assert.match(worker.actions.Classify_result.inputs, /Get_unapplied_financial/);
   assert.match(worker.actions.Eligible_assets.inputs.where, /Previous_pending_assets/);
+  const applied = worker.actions.Reconcile_pending.actions.Confirm_applied_asset;
+  assert.match(applied.expression, /DATADEPRECIA.*VALORRESIDUAL.*VALOR_x0020_RESIDUAL/);
+  assert.equal(applied.actions.Recover_application_receipt.inputs.parameters['item/DEPRECIACAOAPLICACAO'], 'APLICADA');
   assert.match(loop.Residual_after_financial.inputs, /Get_existing_history.*VALOR_x0020_RESIDUAL/);
   assert.match(loop.Update_item.actions.Write_asset_if_current.inputs.parameters['parameters/headers']['IF-MATCH'], /odata.etag/);
   assert.match(loop.Update_item.expression, /Residual_after_financial/);
