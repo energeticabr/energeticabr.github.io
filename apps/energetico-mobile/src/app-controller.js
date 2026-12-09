@@ -7,6 +7,7 @@ import { createDdaAutoReminder } from './chat/dda-auto-reminder.js';
 import { hasDdaMenuAlert, normalizeDdaReportRows } from './chat/dda-report-model.js';
 import { DDA_REFUSED_STATUS } from './chat/dda-bank-status.js';
 import { refreshDdaBank } from './chat/dda-bank-refresh.js';
+import { createDdaDeviceScheduler } from './chat/dda-device-approval.js';
 import { loadDdaPaymentLaunchFiles, waitForDdaPaymentLaunch, reconcileDdaLaunchAttachments } from './chat/dda-payment-launch.js';
 import { createDdaSyncSession } from './ui/dda-sync-session.js';
 import { createSicoobSyncSession } from './ui/sicoob-sync-session.js';
@@ -10911,19 +10912,21 @@ export function createAppController({
             ...(sourceKind === 'dda' ? {
               syncMonitor: ensureFinancialSync('dda'),
               ...(typeof client.scheduleDdaPayment === 'function' ? {
-                schedulePayment: async (operation, payload, options) => {
-                  assertSession();
-                  if (operation === 'authenticate') {
-                    if (typeof auth.reauthenticate !== 'function') throw new Error('Atualize o aplicativo para autenticar este agendamento.');
-                    const idToken = await auth.reauthenticate(payload.nonce);
-                    options?.signal?.throwIfAborted();
-                    assertSession();
-                    payload = { authorization: payload.authorization, idToken };
-                  }
-                  const result = await client.scheduleDdaPayment(operation, payload, options);
-                  assertSession();
-                  return result;
-                },
+                scheduleDevice: native.ddaDeviceApproval ? 'native' : 'desktop',
+                schedulePayment: createDdaDeviceScheduler({
+                  approval: native.ddaDeviceApproval,
+                  assertSession,
+                  request: async (operation, payload, options) => {
+                    if (operation === 'authenticate') {
+                      if (typeof auth.reauthenticate !== 'function') throw new Error('Atualize o aplicativo para autenticar este agendamento.');
+                      const idToken = await auth.reauthenticate(payload.nonce);
+                      options?.signal?.throwIfAborted();
+                      assertSession();
+                      payload = { authorization: payload.authorization, idToken };
+                    }
+                    return client.scheduleDdaPayment(operation, payload, options);
+                  },
+                }),
               } : {}),
             } : {}),
             ...(!isDdaReport && sourceKind === 'dda' ? {

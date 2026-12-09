@@ -36,7 +36,7 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<!-- The app uses only Apple-platform encryption (HTTPS/MSAL transport). -->
+	<!-- The app uses Apple-platform cryptography for HTTPS, MSAL and Secure Enclave signatures. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSApplicationQueriesSchemes</key>
@@ -46,6 +46,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>O Energético usa a câmera para tirar fotos que você decidir anexar à conversa.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>O Energético usa o Face ID para cadastrar este iPhone e autorizar agendamentos de boletos.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>O Energético usa o microfone para transcrever respostas e atividades que você decidir registrar.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

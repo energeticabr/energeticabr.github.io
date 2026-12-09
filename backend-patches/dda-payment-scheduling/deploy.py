@@ -24,7 +24,9 @@ BASE_ROUTE = '''                if action in {"dda_schedule_list", "dda_schedule
 '''
 AUTH_ROUTE = BASE_ROUTE.replace('"dda_schedule_status"}',
     '"dda_schedule_status", "dda_schedule_challenge", "dda_schedule_authenticate"}')
-ROUTE = AUTH_ROUTE.replace('"dda_schedule_authenticate"}', '"dda_schedule_authenticate", "dda_schedule_cancel"}')
+CANCEL_ROUTE = AUTH_ROUTE.replace('"dda_schedule_authenticate"}', '"dda_schedule_authenticate", "dda_schedule_cancel"}')
+ROUTE = CANCEL_ROUTE.replace('"dda_schedule_cancel"}', '"dda_schedule_cancel", "dda_schedule_device_status", '
+    '"dda_schedule_device_enroll", "dda_schedule_pending_quote"}')
 
 
 def digest(value):
@@ -34,6 +36,8 @@ def digest(value):
 def patch_bridge(source, *, update=False):
     if update and source.count(ROUTE) == 1:
         candidate = source
+    elif update and source.count(CANCEL_ROUTE) == 1:
+        candidate = source.replace(CANCEL_ROUTE, ROUTE)
     elif update and source.count(AUTH_ROUTE) == 1:
         candidate = source.replace(AUTH_ROUTE, ROUTE)
     elif update and source.count(BASE_ROUTE) == 1:
