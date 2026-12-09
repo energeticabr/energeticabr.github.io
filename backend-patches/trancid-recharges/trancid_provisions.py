@@ -97,7 +97,8 @@ def supplier_choices(source, store, links=None):
         matches = by_name.get(name, [])
         supplier_id = matches[0] if len(matches) == 1 and name_counts[name] == 1 else None
         link = links.get(card['id'])
-        if name not in name_counts and link and key(link['card_name']) == name:
+        if link and key(link['card_name']) == name:
+            supplier_id = None
             registered_name = key(link['supplier_name'])
             if name_counts.get(registered_name) == 1 and by_name.get(registered_name) == [link['supplier_id']]:
                 supplier_id = link['supplier_id']

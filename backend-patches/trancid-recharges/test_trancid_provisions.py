@@ -89,6 +89,9 @@ class ProvisionTests(unittest.TestCase):
         with self.service.connect() as db:
             db.execute('INSERT INTO trancid_provision_supplier_links VALUES (?, ?, ?, ?)',
                        (card['id'], 'Colaborador do cartão', 72, 'Outra Pessoa'))
+        self.store.suppliers.return_value.append(
+            {'Id': 73, 'Title': 'Colaborador do cartão', 'FILIAL': 'C', 'PROFISSAO': 'PEDREIRO'},
+        )
 
         prepared = prepare(self.service, 'owner', self.identifier, self.store)
         self.assertEqual([card['supplierId'] for card in prepared['cards']], [71, 72])
