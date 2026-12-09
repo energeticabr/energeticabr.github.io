@@ -27,6 +27,7 @@ GALLERY_DOCUMENT_DELAY = 60 * 60
 GALLERY_ORDER_VISIBILITY_GRACE = 15 * 60
 BLOCKING_ORDER = """(state='sending' OR
                      (state='created' AND COALESCE(status, '') NOT IN ('CANCELED', 'CREATION_ERROR')))"""
+DUPLICATE_ORDER_MESSAGE = 'Já existe um envio idêntico na empresa. Confira os pedidos na Dash RH.'
 ORIGINS = {
     'production': 'https://corporate-gateway.swile.com.br',
     'staging': 'https://corporate-gateway-staging.swile.com.br',
@@ -276,6 +277,29 @@ def order_fingerprints(amounts, payment):
                  for dates in (current, previous))
 
 
+def order_amounts(items):
+    if not isinstance(items, list) or not 1 <= len(items) <= 1000:
+        raise SwileError('Informe os valores de pelo menos um colaborador.')
+    amounts = {}
+    for row in items:
+        identifier, amount = (row.get('employeeId'), row.get('amountCents')) if isinstance(row, dict) else (None, None)
+        if type(identifier) is not int or identifier <= 0 or identifier in amounts:
+            raise SwileError('Há um colaborador inválido ou duplicado no pedido.')
+        if type(amount) is not int or not 1 <= amount <= 999999999:
+            raise SwileError('Informe valores positivos em reais, com até duas casas decimais.')
+        amounts[identifier] = amount
+    return amounts
+
+
+def duplicate_order(db, owner, fingerprints, *, identifier='', split_key=None, order_number=None):
+    placeholders = ','.join('?' for _ in fingerprints)
+    return db.execute(f"""SELECT 1 FROM orders WHERE id<>? AND {BLOCKING_ORDER}
+        AND (fingerprint IN ({placeholders}) OR json_extract(payload, '$.reservedFingerprint') IN ({placeholders}))
+        AND (? IS NULL OR owner<>? OR COALESCE(json_extract(payload, '$.splitKey'), '')<>?
+             OR json_extract(payload, '$.orderNumber')=?)
+        LIMIT 1""", (identifier, *fingerprints, *fingerprints, split_key, owner, split_key, order_number)).fetchone()
+
+
 def breakdown_matches(summary, expected):
     orders = summary.get('orders') or []
     lists = [order.get('employees') for order in orders if isinstance(order, dict)]
@@ -367,23 +391,27 @@ class Service:
             result['receipt'] = self.receipt(row)
         return result
 
-    def preview(self, owner, body):
+    def preview_split(self, owner, body):
+        if body.get('paymentMethod') != 'BANK_SLIP' or body.get('source') == 'meal':
+            raise SwileError('As duas linhas da recarga direta precisam ser pagas por boletos separados.')
+        payment = request_dates(body, self.clock())
+        amounts = [order_amounts(body.get(field)) for field in ('items', 'additionalItems')]
+        # Keep the pair stable across refreshes while distinguishing identical
+        # allocations in its two positions from unrelated duplicate orders.
+        fingerprints = [order_fingerprints(group, payment) for group in amounts]
+        split_key = hashlib.sha256(''.join(current for current, _ in fingerprints).encode()).hexdigest()
+        return {'orders': [self.preview(owner, body, amounts=group, split_key=split_key, order_number=number,
+                                        paired_fingerprints=fingerprints[1] if number == 1 else ())
+                           for number, group in enumerate(amounts, start=1)]}
+
+    def preview(self, owner, body, *, amounts=None, split_key=None, order_number=None, paired_fingerprints=()):
         now = self.clock()
         payment = request_dates(body, now)
         if 'creditTime' not in payment:
             payment['creditTime'] = suggested_credit_time(payment, now)
         provider_dates(payment, now)
-        items = body.get('items')
-        if not isinstance(items, list) or not 1 <= len(items) <= 1000:
-            raise SwileError('Informe os valores de pelo menos um colaborador.')
-        amounts = {}
-        for row in items:
-            identifier, amount = (row.get('employeeId'), row.get('amountCents')) if isinstance(row, dict) else (None, None)
-            if type(identifier) is not int or identifier <= 0 or identifier in amounts:
-                raise SwileError('Há um colaborador inválido ou duplicado no pedido.')
-            if type(amount) is not int or not 1 <= amount <= 999999999:
-                raise SwileError('Informe valores positivos em reais, com até duas casas decimais.')
-            amounts[identifier] = amount
+        if amounts is None:
+            amounts = order_amounts(body.get('items'))
         fingerprint, old_fingerprint = order_fingerprints(amounts, payment)
         source = 'meal' if body.get('source') == 'meal' else 'direct'
         query = f"""SELECT * FROM orders WHERE owner=?
@@ -392,11 +420,21 @@ class Service:
                          AND json_extract(payload, '$.payerDocument') IS NOT NULL
                          AND json_extract(payload, '$.source')=?
                          AND json_extract(payload, '$.creditTime')=?))
+                    AND (? IS NULL OR (json_extract(payload, '$.splitKey')=?
+                                       AND json_extract(payload, '$.orderNumber')=?))
+                    AND (state<>'ready' OR ? IS NOT NULL OR json_extract(payload, '$.splitKey') IS NULL)
                     ORDER BY (state='ready'), created DESC LIMIT 1"""
         cutoff = self.clock() - PREVIEW_TTL
-        query_args = (owner, fingerprint, old_fingerprint, fingerprint, cutoff, source, payment['creditTime'])
+        query_args = (owner, fingerprint, old_fingerprint, fingerprint, cutoff, source, payment['creditTime'],
+                      split_key, split_key, order_number, split_key)
+
+        def find_existing(db):
+            if split_key and duplicate_order(db, owner, (fingerprint, old_fingerprint), split_key=split_key):
+                raise SwileError(DUPLICATE_ORDER_MESSAGE, 409)
+            return db.execute(query, query_args).fetchone()
+
         with self.db() as db:
-            if (existing := db.execute(query, query_args).fetchone()):
+            if (existing := find_existing(db)):
                 return self.preview_result(existing)
         directory = {record['id']: record for record in self.directory()}
         if not amounts.keys() <= directory.keys():
@@ -421,12 +459,16 @@ class Service:
                    'totalEmployees': len(amounts), 'payer': summary.get('payerName') or summary.get('payerDocument'),
                    'items': [{'name': directory[key]['name'], 'amountCents': amount} for key, amount in amounts.items()]}
         saved = {**payment, 'payerDocument': payer_document, 'source': source, 'amounts': amounts}
+        if split_key:
+            saved.update(splitKey=split_key, orderNumber=order_number)
+        if paired_fingerprints:
+            saved['pairedFingerprints'] = paired_fingerprints
         if source == 'direct':
             saved['provisionPeople'] = [{'name': directory[key]['name'], 'document': directory[key]['document'],
                                          'amountCents': amount} for key, amount in amounts.items()]
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
-            if (existing := db.execute(query, query_args).fetchone()):
+            if (existing := find_existing(db)):
                 return self.preview_result(existing)
             db.execute("DELETE FROM orders WHERE state IN ('ready','rejected') AND created<=?", (cutoff,))
             db.execute("INSERT INTO orders VALUES (?, ?, ?, ?, ?, ?, ?, 'ready', NULL, NULL)",
@@ -440,6 +482,7 @@ class Service:
         if not isinstance(invoice_text, str) or len(invoice_text) > 255:
             raise SwileError('A descrição na nota fiscal deve ter até 255 caracteres.')
         invoice_text = invoice_text.strip()
+        first_code = None
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
             row = db.execute('SELECT * FROM orders WHERE id=? AND owner=?', (identifier, owner)).fetchone()
@@ -452,19 +495,36 @@ class Service:
             saved = json.loads(row['payload'])
             if 'amounts' not in saved:
                 raise SwileError('Gere um novo resumo para conferir o vencimento antes de enviar o pedido.')
+            split_key = saved.get('splitKey')
+            order_number = saved.get('orderNumber')
+            if order_number == 2:
+                first_code = self.split_first_code(db, owner, split_key)
+                if not first_code:
+                    raise SwileError('Aguarde a confirmação do primeiro pedido para enviar o segundo.', 409)
             now = self.clock()
             payment = request_dates(saved, now)
             dates = provider_dates(payment, now)
             if saved.get('dueDate') != payment['dueDate']:
                 raise SwileError('Gere um novo resumo para conferir o vencimento antes de enviar o pedido.')
             fingerprints = order_fingerprints({int(key): val for key, val in saved['amounts'].items()}, payment)
-            duplicate = db.execute(f'SELECT 1 FROM orders WHERE fingerprint IN (?, ?) AND id<>? AND {BLOCKING_ORDER} LIMIT 1',
-                                   (*fingerprints, identifier)).fetchone()
-            if duplicate:
-                raise SwileError('Já existe um envio idêntico na empresa. Confira os pedidos na Dash RH.', 409)
+            paired = saved.get('pairedFingerprints', [])
+            if duplicate_order(db, owner, (*fingerprints, *paired), identifier=identifier,
+                               split_key=split_key, order_number=order_number):
+                raise SwileError(DUPLICATE_ORDER_MESSAGE, 409)
             if invoice_text and not saved.get('payerDocument'):
                 raise SwileError('Gere um novo resumo para incluir a descrição na nota fiscal.')
             saved['submittedAt'] = now
+            if paired:
+                second = db.execute(f"""SELECT 1 FROM orders WHERE owner=?
+                    AND json_extract(payload, '$.splitKey')=?
+                    AND json_extract(payload, '$.orderNumber')=2
+                    AND ({BLOCKING_ORDER} OR (state='ready' AND created>?
+                         AND json_extract(payload, '$.creditTime')=?)) LIMIT 1""",
+                                    (owner, split_key, now - PREVIEW_TTL, saved['creditTime'])).fetchone()
+                if not second:
+                    raise SwileError('Atualize o resumo do segundo pedido antes de enviar o primeiro.')
+                # Reserve both amounts in this transaction before contacting Swile.
+                saved['reservedFingerprint'] = paired[0]
             db.execute("UPDATE orders SET state='sending', payload=? WHERE id=?", (json.dumps(saved), identifier))
             db.execute('INSERT INTO gallery_order_refresh (reference, documents_due) VALUES (?, ?)',
                        (identifier, self.clock() + GALLERY_DOCUMENT_DELAY))
@@ -486,7 +546,8 @@ class Service:
             self.signal_gallery_refresh()
             return self.receipt(row)
         code, status = result.get('orderGroupCode'), result.get('status')
-        if not isinstance(code, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', code) or not isinstance(status, str):
+        if (not isinstance(code, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', code)
+                or not isinstance(status, str) or code == first_code):
             self.signal_gallery_refresh()
             return self.receipt(row)
         with self.db() as db:
@@ -495,6 +556,14 @@ class Service:
                        (self.clock() + GALLERY_DOCUMENT_DELAY, identifier))
         self.signal_gallery_refresh()
         return self.receipt(dict(row, code=code, status=status))
+
+    def split_first_code(self, db, owner, split_key):
+        first = db.execute(f"""SELECT code FROM orders WHERE owner=? AND code IS NOT NULL
+            AND status<>'PROCESSING_CANCEL' AND {BLOCKING_ORDER}
+            AND json_extract(payload, '$.splitKey')=?
+            AND json_extract(payload, '$.orderNumber')=1 ORDER BY created DESC LIMIT 1""",
+                           (owner, split_key)).fetchone()
+        return first['code'] if first else None
 
     def weekly_submission(self):
         now = self.clock()
@@ -567,6 +636,11 @@ class Service:
     def reconcile(self, row, receipt):
         # The listing returns group codes but only the status route echoes
         # externalId. Query the period when this saved preview could be sent.
+        saved = json.loads(row['payload'])
+        first_code = None
+        if saved.get('orderNumber') == 2:
+            with self.db() as db:
+                first_code = self.split_first_code(db, row['owner'], saved['splitKey'])
         start = datetime.fromtimestamp(row['created'] - 60, timezone.utc)
         end = start + timedelta(seconds=PREVIEW_TTL + 360)
         tried = 0
@@ -578,7 +652,7 @@ class Service:
             })
             for group in groups.get('orderGroups') or []:
                 code = group.get('groupCode')
-                if (not isinstance(code, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', code)
+                if (not isinstance(code, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', code) or code == first_code
                         or group.get('totalEmployees') not in (None, receipt['totalEmployees'])
                         or cents(group.get('valueCredit')) != receipt['creditCents']):
                     continue
@@ -595,7 +669,7 @@ class Service:
     def orders(self, owner, reference=None):
         with self.db() as db:
             rows = db.execute("""SELECT * FROM orders WHERE owner=? AND state IN ('sending','created')
-                                ORDER BY created DESC LIMIT 30""", (owner,)).fetchall()
+                                ORDER BY (id=?) DESC, created DESC LIMIT 30""", (owner, reference)).fetchall()
             jobs = {job['reference']: dict(job) for job in db.execute("""SELECT p.reference,p.state,p.parent,p.error
                     FROM swile_provisions p JOIN orders o ON o.id=p.reference WHERE o.owner=?""", (owner,))}
         result = []
@@ -804,7 +878,7 @@ def handle_portal(identity, body):
         if action == 'swile_directory':
             value = service.directory(public=True)
         elif action == 'swile_preview':
-            value = service.preview(owner, body)
+            value = service.preview_split(owner, body) if 'additionalItems' in body else service.preview(owner, body)
         elif action == 'swile_confirm':
             value = service.confirm(owner, body.get('id'), body.get('invoiceText', ''))
         elif action == 'swile_provision':

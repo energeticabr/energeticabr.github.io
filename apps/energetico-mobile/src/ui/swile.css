@@ -93,6 +93,15 @@
 .swile-person strong, .swile-person small { display: block; overflow-wrap: anywhere; }
 .swile-person small { color: #525c6d; margin-top: .15rem; }
 .swile-person input { width: 100%; text-align: end; }
+.swile-person-group { border-bottom: 1px solid #e7eaf0; }
+.swile-person-group .swile-person {
+  grid-template-columns: auto minmax(0, 1fr) clamp(5.25rem, 28%, 8rem);
+  gap: .5rem;
+  border-bottom: 0;
+}
+.swile-person-group .swile-person-extra { padding-top: 0; }
+.swile-person-extra[hidden] { display: none; }
+.swile-dialog button.swile-line-toggle { width: 2.75rem; min-height: 2.75rem; padding: 0; }
 .swile-rows { max-height: min(42dvh, 21rem); overflow: auto; padding: 0 .2rem; }
 .swile-dates, .swile-footer { margin-top: .95rem; }
 .swile-dates label, .swile-credit-field { display: grid; gap: .25rem; flex: 1 1 8rem; min-width: 0; }

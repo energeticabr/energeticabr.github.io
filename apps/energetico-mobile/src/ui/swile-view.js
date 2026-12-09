@@ -187,7 +187,10 @@ export function openSwileView({ document: doc, request, gallery = false, preview
   invoiceText.value = mealItems ? '' : DEFAULT_INVOICE_TEXT;
   const invoiceField = field('Descrição na nota fiscal', invoiceText);
   invoiceField.className = 'swile-invoice-description';
+  const secondInvoice = invoiceText.cloneNode();
+  secondInvoice.value = DEFAULT_INVOICE_TEXT;
   const amountOverrides = new Map();
+  const extraAmounts = new Map();
   const search = make('input', '', 'swile-search');
   search.type = 'search';
   search.placeholder = 'Buscar por nome, grupo ou filial';
@@ -209,6 +212,7 @@ export function openSwileView({ document: doc, request, gallery = false, preview
     unit.value = '';
     quantity.value = '';
     amountOverrides.clear();
+    extraAmounts.clear();
     calculatedAmount();
     showPeople();
   });
@@ -441,17 +445,35 @@ export function openSwileView({ document: doc, request, gallery = false, preview
     return cents == null ? '' : amountText(cents);
   }
 
-  function orderItems() {
+  function orderItems(additional = false) {
     if (mealItems) return people.map(({ id, amountCents }) => ({ employeeId:id, amountCents }));
     return people.flatMap(row => {
-      const value = amountFor(row).trim();
+      const value = (additional ? extraAmounts.get(row.id) || '' : amountFor(row)).trim();
       return value && !isZeroAmount(value) ? [{ employeeId: row.id, amountCents: parseSwileAmount(value) }] : [];
     });
   }
 
   function updateTotal() {
-    const values = orderItems().map(item => item.amountCents).filter(value => value !== null);
-    total.textContent = `${values.length} ${values.length === 1 ? 'colaborador' : 'colaboradores'} · ${rechargeReais(values.reduce((sum, value) => sum + value, 0))}`;
+    const additional = mealItems ? [] : orderItems(true);
+    const values = [...orderItems(), ...additional].filter(item => item.amountCents !== null);
+    const count = new Set(values.map(item => item.employeeId)).size;
+    const sum = values.reduce((result, item) => result + item.amountCents, 0);
+    total.textContent = `${count} ${count === 1 ? 'colaborador' : 'colaboradores'} · ${rechargeReais(sum)}${additional.length ? ' · 2 pedidos' : ''}`;
+    payment.querySelector('[value="PIX"]').disabled = Boolean(additional.length);
+    if (additional.length && payment.value !== 'BANK_SLIP') {
+      payment.value = 'BANK_SLIP';
+      updateDates();
+    }
+  }
+
+  function amountInput(label, value) {
+    const input = make('input');
+    input.type = 'text';
+    input.inputMode = 'decimal';
+    input.autocomplete = 'off';
+    input.setAttribute('aria-label', label);
+    input.value = value;
+    return input;
   }
 
   function showPeople() {
@@ -461,27 +483,58 @@ export function openSwileView({ document: doc, request, gallery = false, preview
     const visible = people.filter(row => normalize([row.name, row.group, row.branch].filter(Boolean).join(' ')).includes(query));
     if (!visible.length) rows.append(make('p', query ? 'Nenhum colaborador encontrado.' : 'Nenhum colaborador elegível para Multibenefícios.'));
     for (const row of visible) {
-      const item = make('label', '', 'swile-person');
+      const item = make(mealItems ? 'label' : 'div', '', 'swile-person');
       const label = make('div');
       const details = [row.branch, row.group].filter(Boolean);
       if (row.hasActiveCard === true) details.push('Cartão físico ativo');
       if (row.hasActiveCard === false) details.push('Sem cartão físico ativo');
       if (row.registrationPending) details.push('Cadastro em análise');
       label.append(make('strong', row.name), make('small', details.join(' · ')));
-      const input = make('input');
-      input.type = 'text';
-      input.inputMode = 'decimal';
-      input.autocomplete = 'off';
-      input.setAttribute('aria-label', `Valor em reais para ${row.name}`);
-      input.value = amountFor(row);
+      const input = amountInput(`Valor em reais para ${row.name}`, amountFor(row));
       input.readOnly = Boolean(mealItems);
-      if (!mealItems) input.addEventListener('input', () => {
+      item.append(label, input);
+      if (mealItems) {
+        rows.append(item);
+        continue;
+      }
+      input.addEventListener('input', () => {
         amountOverrides.set(row.id, input.value);
         input.removeAttribute('aria-invalid');
         updateTotal();
       });
-      item.append(label, input);
-      rows.append(item);
+      const group = make('div', '', 'swile-person-group');
+      const additional = make('div', '', 'swile-person swile-person-extra');
+      additional.id = `swile-second-line-${row.id}`;
+      const extraInput = amountInput(`Valor em reais para ${row.name} no segundo pedido`, extraAmounts.get(row.id) || '');
+      extraInput.addEventListener('input', () => {
+        extraAmounts.set(row.id, extraInput.value);
+        updateTotal();
+      });
+      const add = button('+', () => {
+        extraAmounts.set(row.id, extraInput.value);
+        additional.hidden = false;
+        add.setAttribute('aria-expanded', 'true');
+        extraInput.focus();
+      });
+      add.className = 'swile-line-toggle';
+      add.setAttribute('aria-label', `Adicionar segunda linha para ${row.name}`);
+      add.setAttribute('aria-controls', additional.id);
+      add.setAttribute('aria-expanded', String(extraAmounts.has(row.id)));
+      const remove = button('−', () => {
+        extraAmounts.delete(row.id);
+        extraInput.value = '';
+        additional.hidden = true;
+        add.setAttribute('aria-expanded', 'false');
+        add.focus();
+        updateTotal();
+      });
+      remove.className = 'swile-line-toggle';
+      remove.setAttribute('aria-label', `Remover segunda linha de ${row.name}`);
+      additional.hidden = !extraAmounts.has(row.id);
+      additional.append(remove, make('small', '2ª linha'), extraInput);
+      item.prepend(add);
+      group.append(item, additional);
+      rows.append(group);
     }
     updateTotal();
   }
@@ -527,16 +580,22 @@ export function openSwileView({ document: doc, request, gallery = false, preview
     return run(async () => {
       if (!mealItems && calculatedAmount() === null) throw new Error('Confira o valor unitário e a quantidade. Use um valor a partir de zero e uma quantidade inteira.');
       const items = orderItems();
-      const invalid = items.find(item => item.amountCents === null);
+      const additionalItems = mealItems ? [] : orderItems(true);
+      const invalid = [...items, ...additionalItems].find(item => item.amountCents === null);
       if (invalid) throw new Error(`Confira o valor informado para ${people.find(row => row.id === invalid.employeeId)?.name || 'o colaborador'}.`);
-      if (!items.length) throw new Error('Informe o valor de pelo menos um colaborador.');
+      if (!items.length) throw new Error(additionalItems.length ? 'Informe um valor na primeira linha para formar o primeiro pedido.' : 'Informe o valor de pelo menos um colaborador.');
       if (!payment.value) throw new Error('Informe a forma de pagamento.');
       hideCalendar();
       updateDates();
       if (!creditTime.value) throw new Error('Informe o horário de crédito.');
-      const result = await request('preview', { items, creditDate, creditTime: creditTime.value, paymentMethod: payment.value,
+      const requestBody = { items, creditDate, creditTime: creditTime.value, paymentMethod: payment.value,
         ...(payment.value === 'BANK_SLIP' ? { dueDate: paymentDeadline(creditDate, payment.value) } : {}),
-        ...(mealItems ? { source: 'meal' } : {}) }, { signal });
+        ...(additionalItems.length ? { additionalItems } : {}),
+        ...(mealItems ? { source: 'meal' } : {}) };
+      if (additionalItems.length) {
+        return reviewSplit(requestBody);
+      }
+      const result = await request('preview', requestBody, { signal });
       if (signal.aborted) return;
       if (mealItems) {
         const amountsByName = rows => JSON.stringify(rows.map(row => [employeeName(row.name), row.amountCents]).sort());
@@ -552,10 +611,9 @@ export function openSwileView({ document: doc, request, gallery = false, preview
     });
   }
 
-  function showPreview(preview) {
-    refresh.hidden = true;
+  function previewDetails(preview, heading) {
     const details = make('div', '', 'swile-summary');
-    details.append(make('h3', 'Conferir pedido'),
+    details.append(make('h3', heading),
       make('p', `${preview.totalEmployees} ${preview.totalEmployees === 1 ? 'colaborador' : 'colaboradores'} · crédito em ${scheduleLabel(preview)}`),
       make('p', preview.paymentMethod === 'PIX'
         ? `Pix com prazo previsto em ${dateLabel(preview.dueDate || paymentDeadline(preview.creditDate, 'PIX'))}`
@@ -568,7 +626,106 @@ export function openSwileView({ document: doc, request, gallery = false, preview
       list.append(row);
     }
     details.append(list, make('p', `Total em créditos · ${rechargeReais(preview.creditCents)}`),
-      make('strong', `Total a pagar · ${rechargeReais(preview.paymentCents)}`), invoiceField);
+      make('strong', `Total a pagar · ${rechargeReais(preview.paymentCents)}`));
+    return details;
+  }
+
+  async function reviewSplit(requestBody, priorReceipts = []) {
+    const result = await request('preview', requestBody, { signal });
+    if (signal.aborted) return;
+    if (!Array.isArray(result.orders) || result.orders.length !== 2
+        || !result.orders.every(order => order.id && order.paymentMethod === 'BANK_SLIP'
+          && (order.receipt || (order.creditTime === requestBody.creditTime && order.creditDate === requestBody.creditDate)))
+        || result.orders[0].id === result.orders[1].id
+        || priorReceipts.some((receipt, index) => receipt && result.orders[index].receipt?.reference !== receipt.reference)) {
+      throw new Error('A Swile não confirmou os dois resumos separados. Gere um novo resumo.');
+    }
+    showSplitPreview(result.orders, requestBody);
+  }
+
+  function showSplitPreview(previews, requestBody) {
+    refresh.hidden = true;
+    const receipts = previews.map(preview => preview.receipt);
+    const descriptions = [invoiceText, secondInvoice];
+    let started = receipts.some(Boolean);
+    let refreshSummary = false;
+    const confirmed = receipt => Boolean(receipt?.orderCode)
+      && !['CANCELED', 'CREATION_ERROR', 'PROCESSING_CANCEL'].includes(receipt.status);
+
+    async function checkReceipt(index) {
+      const previous = receipts[index];
+      const orders = await request('orders', { reference: previous.reference }, { signal });
+      receipts[index] = orders.find(order => order.reference === previous.reference) || previous;
+    }
+
+    function render() {
+      const blocks = previews.map((preview, index) => {
+        const heading = `Pedido ${index + 1}`;
+        const receipt = receipts[index];
+        if (receipt) {
+          const block = receiptDetails(receipt);
+          block.prepend(make('h3', heading));
+          if (receipt.orderCode) block.append(button('Atualizar status', () => run(async () => {
+            await checkReceipt(index);
+            if (!signal.aborted) render();
+          })));
+          return block;
+        }
+        const block = previewDetails(preview, heading);
+        const description = field('Descrição na nota fiscal', descriptions[index]);
+        description.className = 'swile-invoice-description';
+        block.append(description);
+        return block;
+      });
+      const actions = make('div', '', 'swile-actions');
+      if (receipts.every(confirmed)) {
+        actions.append(button('Voltar para recargas', showForm));
+      } else {
+        if (!started) actions.append(button('Editar valores', showForm));
+        if (refreshSummary) actions.append(button('Atualizar resumos', () => run(() => reviewSplit(requestBody, receipts)), true));
+        else actions.append(button(started ? 'Retomar envio dos pedidos' : 'Enviar 2 pedidos à Swile', send, true));
+      }
+      content.replaceChildren(...blocks, actions);
+    }
+
+    function send() {
+      return run(async () => {
+        started = true;
+        try {
+          for (const [index, preview] of previews.entries()) {
+            if (confirmed(receipts[index])) continue;
+            if (receipts[index]) {
+              await checkReceipt(index);
+            } else {
+              receipts[index] = await request('confirm', { id: preview.id, invoiceText: descriptions[index].value.trim() });
+            }
+            if (signal.aborted) return;
+            if (!confirmed(receipts[index])) {
+              if (receipts[index]?.orderCode) {
+                refreshSummary = true;
+                throw new Error(`Confira o status do pedido ${index + 1} na Swile e atualize os resumos.`);
+              }
+              throw new Error(`Aguardando confirmação do pedido ${index + 1}. Use “Retomar envio dos pedidos” para consultar a mesma referência.`);
+            }
+          }
+          resetRecharge();
+        } catch (error) {
+          refreshSummary ||= [400, 404, 422].includes(error.status);
+          throw error;
+        } finally {
+          if (!signal.aborted) render();
+        }
+      });
+    }
+
+    if (receipts.every(confirmed)) resetRecharge();
+    render();
+  }
+
+  function showPreview(preview) {
+    refresh.hidden = true;
+    const details = previewDetails(preview, 'Conferir pedido');
+    details.append(invoiceField);
     const actions = make('div', '', 'swile-actions');
     const edit = button(mealItems ? 'Editar data e pagamento' : 'Editar valores', showForm);
     const send = button('Enviar pedido à Swile', () => run(async () => {
@@ -635,13 +792,19 @@ export function openSwileView({ document: doc, request, gallery = false, preview
     }
   }
 
-  function showReceipt(order) {
-    if (mealItems) mealOrderHandled = true;
-    refresh.hidden = true;
+  function resetRecharge() {
     amountOverrides.clear();
+    extraAmounts.clear();
     automaticCredit = true;
     automaticTime = true;
     invoiceText.value = mealItems ? '' : DEFAULT_INVOICE_TEXT;
+    secondInvoice.value = DEFAULT_INVOICE_TEXT;
+  }
+
+  function showReceipt(order) {
+    if (mealItems) mealOrderHandled = true;
+    refresh.hidden = true;
+    resetRecharge();
     const actions = make('div', '', 'swile-actions');
     actions.append(mealItems ? button('Voltar ao lançamento', close) : button('Voltar para recargas', showForm),
       button('Consultar pedidos', () => showOrders(order.reference)));
