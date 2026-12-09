@@ -3625,6 +3625,8 @@ const canonicalGalleryChildren = [
     'fixed_asset_product_registration', 'register_fixed_asset_item', '➕ CADASTRAR ITEM IMOBILIZADO', 'financial_catalog_registered'],
   ['fixed asset group', 'action_asset_product_gallery', 'fixed_asset_product_registration', 'grupo_produto_imobilizado',
     'fixed_asset_group_registration', 'financial_catalog_create', '➕ CADASTRAR GRUPO IMOBILIZADO', 'financial_catalog_registered'],
+  ['fixed asset function', 'action_asset_product_gallery', 'fixed_asset_product_registration', 'funcao_produto_imobilizado',
+    'fixed_asset_function_registration', 'financial_catalog_create', '➕ CADASTRAR FUNÇÃO DO IMOBILIZADO', 'financial_catalog_registered', 'asset_function_review_5a8f01d72c40b3eae58db719_confirm_yes'],
   ['movement institution', 'action_financial_movement_gallery', 'financial_movement', 'instituicao_movimentacao',
     'institution_registration', 'financial_catalog_create', '➕ CADASTRAR INSTITUIÇÃO', 'financial_catalog_registered'],
   ['movement investment', 'action_financial_movement_gallery', 'financial_movement', 'descricao_movimentacao',
@@ -3634,18 +3636,18 @@ const canonicalGalleryChildren = [
   ['demonstrative activity', 'action_stage_demonstrative_gallery', 'construction_stage_demonstrative_create', 'atividade_demonstrativo_etapa',
     'hr_activity_registration', 'NOVO_DEMONSTRATIVO_ETAPA_ATIVIDADE', '➕ CRIAR NOVO DEMONSTRATIVO ETAPA', 'embedded_demonstrative_activity_registered'],
 ];
-for (const [name, galleryId, parentId, step, childId, replyId, label, marker] of canonicalGalleryChildren) {
+for (const [name, galleryId, parentId, step, childId, replyId, label, marker, confirmReply = 'confirm_yes'] of canonicalGalleryChildren) {
   for (const path of ['back', 'registered', 'wrong-step', 'different-context']) {
     test(`canonical gallery child ${name}: ${path}`, async t => {
       const root = { id: parentId, title: name, contextId: `${name}-parent` };
       const option = { id: `choice:${path === 'wrong-step' ? 'unrelated_step' : step}:${replyId}`, reply: replyId, label };
       const h = await embeddedGalleryReturnHarness(t, { root, galleryId, initialOptions: [option] });
       const child = { id: childId, title: 'CADASTRO AUXILIAR', contextId: `${name}-child` };
-      await h.reply(replyId, child, [{ id: 'confirm_yes', reply: 'confirm_yes', label: 'CONFIRMAR' }]);
+      await h.reply(replyId, child, [{ id: confirmReply, reply: confirmReply, label: 'CONFIRMAR' }]);
       assert.equal(h.opened, 1);
       if (path === 'registered') {
         const updatedParent = { ...root, contextId: `${name}-updated-parent` };
-        await h.reply('confirm_yes', updatedParent, [], [{ status: 'awaiting_field', [marker]: true }]);
+        await h.reply(confirmReply, updatedParent, [], [{ status: 'awaiting_confirmation', [marker]: true }]);
         assert.equal(h.opened, 1, 'registered child returns to the parent form');
         assert.equal(h.store.getState().activeFlow.contextId, updatedParent.contextId);
       } else {
