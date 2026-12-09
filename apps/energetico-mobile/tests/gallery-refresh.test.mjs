@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { galleryOptions } from './helpers/gallery-create-cases.mjs';
+import { createAssetDepreciationSync, DEPRECIATION_REQUEST_LIST } from '../src/chat/asset-depreciation-sync.js';
 import { refreshCases, refreshRow, snapshot, filterControl } from './helpers/gallery-refresh-cases.mjs';
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -247,3 +248,53 @@ for (const outcome of ['removed', 'error', 'detached']) {
     }
   });
 }
+
+test('GALERIA DE IMOBILIZADO sends one request on manual sync and reloads after the receipt', async t => {
+  const entry = { name: 'asset', root: '.rg-overlay' };
+  const { createRegistrationGallery } = await import('../src/ui/registration-gallery-view.js');
+  entry.factory = options => createRegistrationGallery({ ...options, kind: 'asset' });
+  const receipt = deferred();
+  let requests = 0;
+  const ctx = await setup(t, entry, { data: {
+    syncDepreciation: async () => { requests++; return receipt.promise; },
+  } });
+  t.after(() => receipt.resolve('empty'));
+  const button = refresh(ctx);
+  const reads = ctx.state.calls.length;
+
+  assert.equal(requests, 0, 'opening the gallery does not trigger depreciation');
+  button.click();
+  forceClick(ctx, button);
+  assert.equal(requests, 1);
+  assert.equal(ctx.state.calls.length, reads);
+  assert.match(ctx.root.textContent, /depreciação em andamento/i);
+
+  ctx.state.rows = [refreshRow(entry, '902', 'SINTETICO NOVO')];
+  receipt.resolve('empty');
+  await settle();
+  await settle();
+  assert.equal(ctx.state.calls.length, reads + 1);
+  assert.equal(ctx.state.calls.at(-1).refresh, true);
+  assert.match(ctx.root.textContent, /Nenhum imobilizado.*depreciação/i);
+  assert.equal(button.disabled, false);
+});
+
+test('depreciation sync resumes the same SharePoint request after waiting for a receipt', async () => {
+  const submissions = [];
+  let title = 'SOLICITADA';
+  const repository = {
+    async createItem(site, list, fields) {
+      submissions.push({ site, list, fields });
+      return { id: '17' };
+    },
+    async getItem(site, list, id) {
+      assert.deepEqual([site, list, id], ['personal', DEPRECIATION_REQUEST_LIST, '17']);
+      return { id, fields: { Title: title } };
+    },
+  };
+  const sync = createAssetDepreciationSync({ repository, maxWait: 0 });
+  assert.equal(await sync(), 'pending');
+  title = 'CONCLUIDA';
+  assert.equal(await sync(), 'completed');
+  assert.deepEqual(submissions, [{ site: 'personal', list: DEPRECIATION_REQUEST_LIST, fields: { Title: 'SOLICITADA' } }]);
+});

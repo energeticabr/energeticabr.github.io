@@ -492,7 +492,42 @@ export function createRegistrationGallery({ document: doc = globalThis.document,
   if (fiscalNotice) { fiscalNotice.hidden=true; fiscalNotice.dataset.sefazSyncProgress=''; fiscalNotice.setAttribute('role','status'); header.after(fiscalNotice); }
   const movementNotice = kind === 'financial_movement' && syncMonitor ? el('p', 'rg-source-notice') : null;
   if (movementNotice) { movementNotice.hidden=true; movementNotice.setAttribute('role','status'); header.after(movementNotice); }
+  const depreciationNotice = kind === 'asset' && typeof data.syncDepreciation === 'function'
+    ? el('p', 'rg-source-notice') : null;
+  const depreciationController = depreciationNotice ? new AbortController() : null;
+  if (depreciationNotice) {
+    depreciationNotice.hidden = true;
+    depreciationNotice.setAttribute('role', 'status');
+    header.after(depreciationNotice);
+  }
+
+  async function refreshDepreciation() {
+    depreciationNotice.hidden = false;
+    depreciationNotice.textContent = 'Verificação de depreciação em andamento…';
+    try {
+      const status = await data.syncDepreciation({ signal: depreciationController.signal });
+      if (destroyed) return;
+      if (status === 'pending') {
+        depreciationNotice.textContent = 'Solicitação recebida. Toque em sincronizar para verificar o andamento.';
+        return;
+      }
+      const loaded = root.hidden || await load({ refresh: true, preserveRowsOnError: true });
+      if (destroyed) return;
+      const message = {
+        completed: 'Depreciação concluída.',
+        empty: 'Nenhum imobilizado com depreciação pendente para a data de hoje.',
+        failed: 'O fluxo de depreciação não concluiu. Sincronize novamente para tentar retomar.',
+      }[status];
+      depreciationNotice.textContent = message + (loaded === false ? ' A galeria ainda exibe a última leitura disponível.' : '');
+    } catch {
+      if (destroyed) return;
+      depreciationNotice.textContent = 'Não foi possível confirmar a solicitação de depreciação. Tente sincronizar novamente.';
+      if (!root.hidden) await load({ refresh: true, preserveRowsOnError: true });
+    }
+  }
+
   async function manualRefresh() {
+    if (depreciationNotice) return refreshDepreciation();
     if (movementNotice) {
       try { await syncMonitor.start(); }
       catch { movementNotice.hidden=false; movementNotice.textContent='Não foi possível iniciar a sincronização. Tente novamente.'; }
@@ -543,6 +578,10 @@ export function createRegistrationGallery({ document: doc = globalThis.document,
   const refreshShortcut = attachGalleryRefreshButton({ document: doc, root, container: createShortcut.toolbar, header, button: refresh,
     onRefresh: manualRefresh,
     isAvailable: () => !destroyed && !attachmentLoading && !pendingMutations && !syncMonitor?.running });
+  if (depreciationNotice) {
+    refresh.title = 'Sincronizar e processar depreciações pendentes';
+    refresh.setAttribute('aria-label', refresh.title);
+  }
   let movementWasRunning=Boolean(syncMonitor?.running);
   const unsubscribeMovements=movementNotice?syncMonitor.subscribe(state=>{
     if(destroyed)return;
@@ -1473,6 +1512,6 @@ export function createRegistrationGallery({ document: doc = globalThis.document,
       if(returnPending)returnedForManual=true;showBankNotice();await load();showBankNotice();
     },
     close: hide,
-    destroy() { searchBinding.destroy(); provisionController?.abort(); provisionController = null; unsubscribeMovements?.(); unsubscribeFiscal?.(); unsubscribeBank?.(); paymentConfirmation?.destroy(); scheduleDialog?.close(); clearPendingBankReceipts(); bankReceipt?.destroy(); bankController?.abort(); stopDdaClock(); loadController?.abort(); assetReport?.destroy(); descriptionDetail?.destroy(); loadingScreen.destroy(); createShortcut.destroy(); refreshShortcut.destroy(); recordActions.destroy(); searchableFilters.destroy(); destroyed = true; request += 1; filterEpoch += 1; attachmentCountQueue = []; root.remove(); },
+    destroy() { searchBinding.destroy(); provisionController?.abort(); provisionController = null; unsubscribeMovements?.(); unsubscribeFiscal?.(); unsubscribeBank?.(); paymentConfirmation?.destroy(); scheduleDialog?.close(); clearPendingBankReceipts(); bankReceipt?.destroy(); bankController?.abort(); depreciationController?.abort(); stopDdaClock(); loadController?.abort(); assetReport?.destroy(); descriptionDetail?.destroy(); loadingScreen.destroy(); createShortcut.destroy(); refreshShortcut.destroy(); recordActions.destroy(); searchableFilters.destroy(); destroyed = true; request += 1; filterEpoch += 1; attachmentCountQueue = []; root.remove(); },
   };
 }
