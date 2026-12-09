@@ -108,7 +108,12 @@ try {
       const fields=[...header.querySelectorAll('.ccr-order-field')];
       layout.orderFields=fields.map(field=>[field.querySelector('span').textContent,field.querySelector('strong').textContent]);
       layout.orderFieldsFit=fields.every(field=>field.scrollWidth===field.clientWidth) && header.scrollWidth===header.clientWidth;
-      layout.pdfBadges=[original,measurement].map(button=>button.querySelector('.ccr-order-pdf-badge').textContent);
+      const badges=[original,measurement].map(button=>button.querySelector('.ccr-order-pdf-badge'));
+      layout.pdfBadges=badges.map(badge=>badge.textContent);
+      layout.pdfBadgesFit=badges.every(badge=>{
+        const text=document.createRange();text.selectNodeContents(badge);
+        return text.getClientRects().length===1 && badge.offsetWidth<=badge.parentElement.clientWidth;
+      });
       layout.launchesBeforeDescription=Boolean(order.querySelector('.ccr-launches').compareDocumentPosition(order.querySelector('textarea')) & Node.DOCUMENT_POSITION_FOLLOWING);
       layout.pdfIconsFit=original.offsetWidth>=36 && measurement.offsetWidth>=36 &&
         original.offsetTop===measurement.offsetTop && measurement.offsetTop<=name.offsetTop &&
