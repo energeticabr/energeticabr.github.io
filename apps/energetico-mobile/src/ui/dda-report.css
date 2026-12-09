@@ -479,6 +479,11 @@ button.ddr-link-cluster:focus-visible { outline:2px solid #105367; outline-offse
   border-color: #c98748;
   overflow-wrap: anywhere;
 }
+.ddr-table tr[data-dda-prioritized] .ddr-prioritize {
+  background: #a01e30;
+  border-color: #a01e30;
+  color: #fff;
+}
 .ddr-overlay .ddr-priority-date {
   box-sizing: border-box;
   width: 100%;

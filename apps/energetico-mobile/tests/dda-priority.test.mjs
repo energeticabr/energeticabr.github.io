@@ -54,6 +54,12 @@ test('priority saves only the date, checks the item version, and reconciles retr
   assert.deepEqual(writes, [{ patch: { DATA_PRIOR: '2026-11-24T12:00:00Z' }, eTag: '"3"' }]);
   await assert.rejects(save({ ...options, priorityDate: '2026-11-30' }), /Atualize o relatório/);
   assert.equal(writes.length, 1);
+  const remove = { row: { ...selected, priorityDate: options.priorityDate }, priorityDate: null };
+  await assert.rejects(save({ ...remove, row: { ...selected, priorityDate: '2026-11-30' } }), /Atualize o relatório/);
+  assert.equal(writes.length, 1);
+  assert.deepEqual(await save(remove), { id: '2', priorityDate: '' });
+  assert.deepEqual(await save(remove), { id: '2', priorityDate: '' });
+  assert.deepEqual(writes.slice(1), [{ patch: { DATA_PRIOR: null }, eTag: '"3"' }]);
   assert.equal(live.fields.VENCIMENTO, '2027-01-04');
 });
 
@@ -76,7 +82,7 @@ test('priority cannot be newly assigned after settlement or refusal on the serve
   }
 });
 
-test('scheduled DDAs do not offer priority, while open DDAs still do', async t => {
+test('scheduled DDAs can remove an existing priority but cannot gain a new one', async t => {
   const source = [row(1, '2026-11-25'), row(2, '2026-11-25'), row(3, '2026-11-25')];
   source[0].fields.STATUS_DDA = 'Agendado';
   source[0].fields.DATA_PRIOR = '2026-11-24';
@@ -93,13 +99,14 @@ test('scheduled DDAs do not offer priority, while open DDAs still do', async t =
   for (const id of ['1', '2']) {
     const line = doc.querySelector(`[data-dda-id="${id}"]`);
     assert.equal(line.querySelector('.ddr-schedule-cluster strong').textContent, 'AGENDADO');
-    assert.equal(line.querySelector('[data-dda-prioritize]'), null);
   }
   assert.ok(doc.querySelector('[data-dda-id="1"] .ddr-priority-cluster'));
+  assert.equal(doc.querySelector('[data-dda-prioritize="1"]').textContent, 'Não priorizar');
+  assert.equal(doc.querySelector('[data-dda-prioritize="2"]'), null);
   assert.ok(doc.querySelector('[data-dda-prioritize="3"]'));
 });
 
-test('priority dialog requires a date and saves, reloads and edits the priority below the bank status', async t => {
+test('priority requires a date and stays visible until removal is confirmed and saved', async t => {
   const source = [row(1, '2026-11-25'), row(2, '2027-01-04')];
   const dom = new JSDOM('<body><main id="app"></main></body>');
   const doc = dom.window.document;
@@ -111,7 +118,7 @@ test('priority dialog requires a date and saves, reloads and edits the priority 
       writes.push(priorityDate);
       if (fail) throw new Error('indisponível');
       source.find(item => item.id === selected.id).fields.DATA_PRIOR = priorityDate;
-      return { id: selected.id, priorityDate };
+      return { id: selected.id, priorityDate: priorityDate ?? '' };
     },
   } });
   t.after(() => { view.destroy(); dom.window.close(); });
@@ -153,10 +160,33 @@ test('priority dialog requires a date and saves, reloads and edits the priority 
   view.close();
   await view.open();
   assert.deepEqual(ids(), ['2', '1']);
+  assert.equal(priority().textContent, 'Não priorizar');
   priority().click();
-  assert.equal(date().value, '2026-11-24');
-  date().value = '2026-11-30';
+  assert.equal(dialog().getAttribute('aria-label'), 'Tem certeza que deseja retirar a prioridade?');
+  assert.equal(date(), null);
+  assert.equal(save().textContent, 'Sim');
+  dialog().querySelector('button[aria-label="Não"]').click();
+  assert.equal(dialog(), null);
+  assert.equal(doc.activeElement, priority());
+  assert.equal(writes.length, 2);
+  assert.deepEqual(ids(), ['2', '1']);
+  priority().click();
+  fail = true;
   save().click();
   await tick();
+  assert.ok(dialog().querySelector('[role=alert]'));
+  assert.ok(doc.querySelector('[data-dda-id="2"][data-dda-prioritized] .ddr-priority-cluster'));
+  fail = false;
+  save().click();
+  await tick();
+  assert.equal(dialog(), null);
+  assert.deepEqual(writes.slice(2), [null, null]);
+  assert.equal(priority().textContent, 'PRIORIZAR');
+  assert.equal(doc.activeElement, priority());
+  assert.equal(doc.querySelector('[data-dda-prioritized], .ddr-priority-cluster'), null);
+  assert.deepEqual(ids(), ['1', '2']);
+  view.close();
+  await view.open();
+  assert.equal(priority().textContent, 'PRIORIZAR');
   assert.deepEqual(ids(), ['1', '2']);
 });

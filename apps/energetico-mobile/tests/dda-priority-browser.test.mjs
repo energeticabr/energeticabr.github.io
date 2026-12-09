@@ -20,7 +20,7 @@ test('DDA priority dialog and row highlight fit on mobile and Windows', { timeou
   try {
     await server.listen();
     const capture = process.env.DDA_PRIORITY_CAPTURE_DIR;
-    for (const [width, height, mode] of [[320, 740, 'saved'], [390, 844, 'dialog'], [844, 390, 'saved'], [1365, 900, 'saved']]) {
+    for (const [width, height, mode] of [[320, 740, 'saved'], [390, 844, 'dialog'], [844, 390, 'removed'], [1365, 900, 'saved']]) {
       const url = `http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/dda-report.html?standalone&report&layout&priority=${mode}`;
       const result = await runBrowserLayout(browser, { width, height, url, captureScreenshot: Boolean(capture) });
       const dom = new JSDOM(result.stdout);
@@ -28,14 +28,16 @@ test('DDA priority dialog and row highlight fit on mobile and Windows', { timeou
         const state = JSON.parse(dom.window.document.documentElement.dataset.priority);
         const context = JSON.stringify({ width, state });
         assert.ok(state.dialogFits && state.dateFocused, context);
-        if (mode === 'saved') {
+        if (mode !== 'dialog') {
           assert.ok(state.first && state.clusterBelow && state.clusterFits && state.buttonFits, context);
           assert.match(state.due, /^29\/10\/2026/);
           assert.equal(state.clusterBackground, 'rgb(255, 233, 236)', context);
+          assert.equal(state.buttonBackground, 'rgb(160, 30, 48)', context);
           assert.deepEqual(state.backgrounds, ['rgb(255, 213, 158)'], context);
           assert.equal(state.amountBackground, 'rgb(255, 240, 219)', context);
           assert.notEqual(state.otherBackground, state.backgrounds[0], context);
         }
+        if (mode === 'removed') assert.ok(state.removalFits && state.removed, context);
         if (capture) {
           mkdirSync(capture, { recursive: true });
           writeFileSync(join(capture, `dda-prioridade-${width}-${mode}.png`), result.screenshot);

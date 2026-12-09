@@ -307,19 +307,23 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   });
  }
  function askPriority(row,trigger){
-  const input=make('input','ddr-priority-date');
-  input.type='date';input.required=true;input.max='9999-12-31';input.value=row.priorityDate;
-  input.setAttribute('aria-label','Data de priorização');
+  const removing=Boolean(row.priorityDate);
+  const input=removing?null:make('input','ddr-priority-date');
+  if(input){
+   input.type='date';input.required=true;input.max='9999-12-31';
+   input.setAttribute('aria-label','Data de priorização');
+  }
   askDdaDecision(row,trigger,{
-   question:'Qual a data de priorização?',
+   question:removing?'Tem certeza que deseja retirar a prioridade?':'Qual a data de priorização?',
    marker:'ddaPriorityDialog',
-   input,cancelLabel:'Cancelar',submitLabel:'Salvar',
-   errorMessage:'Não foi possível confirmar a priorização. Tente novamente ou atualize o relatório.',
+   input,cancelLabel:removing?'Não':'Cancelar',submitLabel:removing?'Sim':'Salvar',
+   errorMessage:removing?'Não foi possível retirar a prioridade. Tente novamente ou atualize o relatório.'
+    :'Não foi possível confirmar a priorização. Tente novamente ou atualize o relatório.',
    async save(signal){
-    const priorityDate=input.value;
+    const priorityDate=input?input.value:null;
     const receipt=await data.prioritizeDda({row,priorityDate,signal});
-    if(receipt?.id!==row.id||receipt.priorityDate!==priorityDate)throw new Error('Confirmação inválida.');
-    return {priorityDate};
+    if(receipt?.id!==row.id||receipt.priorityDate!==(priorityDate??''))throw new Error('Confirmação inválida.');
+    return {priorityDate:receipt.priorityDate};
    },
   });
  }
@@ -585,8 +589,9 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
     priority.append(make('strong','','DATA PRIOR'),day);
     status.append(priority);
    }
-   if(!printAll&&!scheduled&&row.key&&canPrioritizeDda(displayed.status)&&typeof data.prioritizeDda==='function'){
-    const prioritize=button('Priorizar DDA '+row.id,'PRIORIZAR');
+   if(!printAll&&row.key&&(row.priorityDate||(!scheduled&&canPrioritizeDda(displayed.status)))&&typeof data.prioritizeDda==='function'){
+    const action=row.priorityDate?'Não priorizar':'Priorizar';
+    const prioritize=button(action+' DDA '+row.id,row.priorityDate?action:'PRIORIZAR');
     prioritize.className='ddr-prioritize';prioritize.dataset.ddaPrioritize=row.id;
     prioritize.addEventListener('click',()=>askPriority(row,prioritize));
     status.append(prioritize);
