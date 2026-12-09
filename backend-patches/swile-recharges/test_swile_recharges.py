@@ -38,8 +38,9 @@ class Gateway:
                  'status': 'INACTIVE', 'document': '44444444444'},
             ]}
         if path == 'order/summary':
-            return {'summaryId': 'SUM1', 'valueCredit': 225.05, 'valuePayment': 226.05,
-                    'totalEmployees': 1, 'payerName': 'Matriz', 'payerDocument': '12345678000190',
+            credit = round(sum(employee['cardValues'][0]['value'] for employee in data['data']), 2)
+            return {'summaryId': f'SUM{len(self.calls)}', 'valueCredit': credit, 'valuePayment': round(credit + 1, 2),
+                    'totalEmployees': len(data['data']), 'payerName': 'Matriz', 'payerDocument': '12345678000190',
                     'orders': self.summary_orders}
         if path == 'order/create':
             self.external_id = data['externalId']
@@ -153,6 +154,66 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(receipt, again.confirm('user-a', preview['id']))
         self.assertEqual('WAITING_PAYMENT', again.orders('user-a')[0]['status'])
         self.assertEqual(1, sum(path == 'order/create' for path, _, _ in self.gateway.calls))
+
+    def test_split_boleto_keeps_identical_lines_in_distinct_orders_and_reuses_receipts(self):
+        body = {**self.data, 'paymentMethod': 'BANK_SLIP', 'additionalItems': self.data['items']}
+        with patch('swile_recharges.configured_service', return_value=self.service):
+            status, response = handle_portal({'oid': 'user-a'}, {**body, 'action': 'swile_preview'})
+        self.assertEqual(200, status)
+        first, second = response['swile']['orders']
+        self.assertNotEqual(first['id'], second['id'])
+        with self.assertRaisesRegex(SwileError, 'primeiro pedido'):
+            self.service.confirm('user-a', second['id'])
+        with patch.object(self.gateway, 'request', side_effect=lambda path, *, data: {
+                'orderGroupCode': 'G' + data['externalId'], 'status': 'WAITING_PAYMENT',
+        }) as request:
+            one = self.service.confirm('user-a', first['id'], 'Nota 1')
+            two = self.service.confirm('user-a', second['id'], 'Nota 2')
+            self.assertEqual(one, self.service.confirm('user-a', first['id'], 'Nota 1'))
+            self.assertEqual(two, self.service.confirm('user-a', second['id'], 'Nota 2'))
+        self.assertNotEqual(one['orderCode'], two['orderCode'])
+        self.assertEqual(['Nota 1', 'Nota 2'], [
+            call.kwargs['data']['benefitPaymentInfo'][0]['invoiceText'] for call in request.call_args_list
+        ])
+        self.assertTrue(all('dueDate' in call.kwargs['data'] for call in request.call_args_list))
+        recovered = self.service.preview_split('user-a', body)
+        self.assertEqual([one, two], [order['receipt'] for order in recovered['orders']])
+        with self.assertRaisesRegex(SwileError, 'envio idêntico'):
+            self.service.preview_split('user-b', body)
+
+    def test_confirming_first_line_reserves_second_line_against_an_independent_sender(self):
+        second_items = [{'employeeId': 11, 'amountCents': 10005}]
+        body = {**self.data, 'paymentMethod': 'BANK_SLIP', 'additionalItems': second_items}
+        standalone = self.service.preview('user-b', {**body, 'items': second_items})
+        first, second = self.service.preview_split('user-a', body)['orders']
+        self.service.confirm('user-a', first['id'])
+        with self.assertRaisesRegex(SwileError, 'envio idêntico'):
+            self.service.confirm('user-b', standalone['id'])
+        self.service.confirm('user-a', second['id'])
+        self.assertEqual([first['id'], second['id']], [data['externalId']
+                         for path, data, _ in self.gateway.calls if path == 'order/create'])
+
+    def test_first_line_is_not_sent_if_second_line_was_confirmed_independently_after_review(self):
+        second_items = [{'employeeId': 11, 'amountCents': 10005}]
+        body = {**self.data, 'paymentMethod': 'BANK_SLIP', 'additionalItems': second_items}
+        first, _ = self.service.preview_split('user-a', body)['orders']
+        standalone = self.service.preview('user-b', {**body, 'items': second_items})
+        self.service.confirm('user-b', standalone['id'])
+        with self.assertRaisesRegex(SwileError, 'envio idêntico'):
+            self.service.confirm('user-a', first['id'])
+        self.assertEqual([standalone['id']], [data['externalId']
+                         for path, data, _ in self.gateway.calls if path == 'order/create'])
+
+    def test_same_provider_group_code_does_not_confirm_the_second_line(self):
+        body = {**self.data, 'paymentMethod': 'BANK_SLIP', 'additionalItems': self.data['items']}
+        first, second = self.service.preview_split('user-a', body)['orders']
+        self.assertEqual('SWO123', self.service.confirm('user-a', first['id'])['orderCode'])
+        receipt = self.service.confirm('user-a', second['id'])
+        self.assertIsNone(receipt['orderCode'])
+        self.assertEqual('UNCONFIRMED', receipt['status'])
+        self.assertIsNone(self.service.orders('user-a', second['id'])[0]['orderCode'])
+        self.assertEqual(receipt, self.service.confirm('user-a', second['id']))
+        self.assertEqual(2, sum(path == 'order/create' for path, _, _ in self.gateway.calls))
 
     def test_weekly_reminder_waits_for_full_provider_approval_and_reopens_next_monday(self):
         self.now = datetime(2026, 11, 16, 13, tzinfo=timezone.utc).timestamp()

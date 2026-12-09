@@ -4,6 +4,75 @@ import { JSDOM } from 'jsdom';
 import { openSwileView, parseSwileAmount } from '../src/ui/swile-view.js';
 import { createChatClient } from '../src/chat/chat-client.js';
 
+test('Swile groups the same employees by line and resumes the second boleto without resending the first', async t => {
+  const { window } = new JSDOM('<body></body>'), { document } = window;
+  const confirmations = [];
+  const requests = [];
+  let instant = new Date('2026-11-18T23:55:00Z');
+  let firstReceipt;
+  let submitted;
+  const view = openSwileView({ document, now: () => instant, request: async (operation, body) => {
+    if (operation === 'directory') return [{ id:1, name:'Ana' }, { id:2, name:'Edgar' }];
+    if (operation === 'preview') {
+      submitted = body;
+      requests.push(body);
+      const orders = [body.items, body.additionalItems].map((items, index) => ({
+        ...body, id: String(index + 1), items: items.map(item => ({ ...item, name: item.employeeId === 1 ? 'Ana' : 'Edgar' })),
+        totalEmployees: items.length, creditCents: items.reduce((total, item) => total + item.amountCents, 0), paymentCents: 50000,
+      }));
+      if (firstReceipt) orders[0].receipt = firstReceipt;
+      return { orders };
+    }
+    if (operation === 'confirm') {
+      confirmations.push(body.id);
+      if (confirmations.length === 2) throw new Error('Falha temporária');
+      if (confirmations.length === 3) throw Object.assign(new Error('Resumo expirado'), { status: 400 });
+      const receipt = { reference: body.id, orderCode: 'G' + body.id, status: 'WAITING_PAYMENT', creditCents: 22500 };
+      if (body.id === '1') firstReceipt = receipt;
+      return receipt;
+    }
+    assert.fail(operation);
+  } });
+  t.after(() => { view.close(); window.close(); });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const edit = (node, value) => {
+    node.value = value;
+    node.dispatchEvent(new window.Event('input', { bubbles: true }));
+  };
+  const byLabel = label => document.querySelector(`[aria-label="${label}"]`);
+  const click = text => [...document.querySelectorAll('button')].find(button => button.textContent === text).click();
+  await settle();
+  byLabel('Adicionar segunda linha para Ana').click();
+  const extra = byLabel('Valor em reais para Ana no segundo pedido');
+  assert.equal(document.activeElement, extra);
+  assert.equal(extra.value, '');
+  edit(extra, '225');
+  edit(byLabel('Buscar colaboradores'), 'Edgar');
+  byLabel('Adicionar segunda linha para Edgar').click();
+  edit(byLabel('Buscar colaboradores'), '');
+  assert.equal(byLabel('Valor em reais para Ana no segundo pedido').value, '225');
+  assert.equal(document.querySelector('select').value, 'BANK_SLIP');
+  click('Conferir pedido');
+  await settle();
+  assert.deepEqual(submitted.items, [{ employeeId: 1, amountCents: 22500 }, { employeeId: 2, amountCents: 22500 }]);
+  assert.deepEqual(submitted.additionalItems, [{ employeeId: 1, amountCents: 22500 }]);
+  assert.deepEqual([...document.querySelectorAll('.swile-summary h3')].map(heading => heading.textContent), ['Pedido 1', 'Pedido 2']);
+  click('Enviar 2 pedidos à Swile');
+  await settle();
+  assert.match(document.body.textContent, /G1/);
+  click('Retomar envio dos pedidos');
+  await settle();
+  instant = new Date('2026-11-19T00:20:00Z');
+  click('Atualizar resumos');
+  await settle();
+  assert.deepEqual(requests[0], requests[1]);
+  click('Retomar envio dos pedidos');
+  await settle();
+  assert.deepEqual(confirmations, ['1', '2', '2', '2']);
+  assert.match(document.body.textContent, /G1/);
+  assert.match(document.body.textContent, /G2/);
+});
+
 test('Swile recalculates linked employees across search and refresh while preserving individual and zero values', async t => {
   const { window } = new JSDOM('<body></body>'), { document } = window;
   const calls = [];
