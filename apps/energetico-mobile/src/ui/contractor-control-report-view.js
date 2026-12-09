@@ -622,25 +622,25 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     previewStatus.setAttribute('role','status');
     previewStatus.setAttribute('data-report-screen-only','');
     if (data.previewOrderOriginalPdfs) identity.append(orderPdfButton(data.previewOrderOriginalPdfs,{
-      className:'ccr-order-pdf--original',label:'Abrir PDFs do pedido',icon:PDF_ATTACHMENT_ICON,
+      className:'ccr-order-pdf--original',label:'Abrir PDFs do pedido',badge:'PEDIDO',icon:PDF_ATTACHMENT_ICON,
       empty:'Nenhum PDF anexado ao pedido.',error:'Não foi possível abrir os PDFs do pedido.',
     },contractId,order.id,previewStatus));
     if (data.previewOrderMeasurementPdfs) identity.append(orderPdfButton(data.previewOrderMeasurementPdfs,{
-      className:'ccr-order-pdf--measurement',label:'Abrir PDFs da medição',icon:MEASUREMENT_PDF_ICON,
+      className:'ccr-order-pdf--measurement',label:'Abrir PDFs da medição',badge:'MEDIÇÃO',icon:MEASUREMENT_PDF_ICON,
       empty:'Nenhum detalhamento ou PDF anexado à medição.',error:'Não foi possível abrir os PDFs da medição.',
     },contractId,order.id,previewStatus));
     identity.append(make('strong','',`Pedido ${order.id}`));
+    const date = make('span','ccr-order-field ccr-order-field--date');
+    date.append(make('span','ccr-order-field-label','Data'),make('strong','',formatReportDate(order.date)));
+    const total = make('span','ccr-order-field ccr-order-field--total');
+    total.append(make('span','ccr-order-field-label','Valor'),make('strong','',formatReportMoney(order.total)));
     const empty = !order.launches.length && order.excludedLaunchIds?.length;
-    header.append(make('span','ccr-plus ccr-disclosure-icon'),identity,
-      make('span','',formatReportDate(order.date)),
-      make('span','',formatReportMoney(order.total)),
+    header.append(make('span','ccr-plus ccr-disclosure-icon'),identity,date,total,
       make('span',order.description || empty ? '' : 'ccr-measurement-pending',
         empty ? 'Sem lançamentos na medição' : order.description ? 'Medição detalhada' : 'Detalhamento pendente'),previewStatus);
     panel.append(header);
     const body = make('div','ccr-order-body');
     body.append(make('p','ccr-order-status',`Status do pedido: ${order.status}`));
-    if (order.description) body.append(make('p','ccr-measurement-description',order.description));
-    if (typeof data.saveOrderMeasurement === 'function') body.append(renderMeasurementForm(order,contractId,draft));
     body.append(renderLinkedLaunches(order.launches,`LANÇAMENTOS DO PEDIDO ${order.id}`,false,'Nenhum lançamento vinculado a esta medição.',
       typeof data.unlinkOrderLaunch === 'function' ? (tr,row)=>{
         const cell=tr.cells[0], control=button('ccr-plus ccr-unlink',`Desvincular lançamento ${row.id} da medição`,'−');
@@ -651,6 +651,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         cellContent.append(control,make('span','',cell.textContent));
         cell.replaceChildren(cellContent);
       } : undefined));
+    if (order.description) body.append(make('p','ccr-measurement-description',order.description));
+    if (typeof data.saveOrderMeasurement === 'function') body.append(renderMeasurementForm(order,contractId,draft));
     if (data.uploadOrderMeasurementPdfs) body.append(renderMeasurementPdfs(order.id,contractId));
     panel.append(body);
     return panel;
@@ -660,6 +662,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const preview=button(`ccr-action ccr-order-pdf ${config.className}`,config.label);
     preview.title=config.label;
     preview.innerHTML=config.icon;
+    preview.append(make('span','ccr-order-pdf-badge',config.badge));
     preview.setAttribute('data-report-screen-only','');
     preview.addEventListener('click',async event=>{
       event.preventDefault();

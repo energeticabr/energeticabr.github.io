@@ -85,10 +85,27 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-order-summary::-webkit-details-marker { display:none; }
 .ccr-order-identity { display:inline-flex; align-items:center; flex-wrap:wrap; gap:6px; max-width:100%; }
 .ccr-order-identity strong { overflow-wrap:anywhere; }
-.ccr-order-summary .ccr-order-pdf { display:grid; place-items:center; flex:none; width:36px; height:36px; padding:3px; }
+.ccr-order-field {
+  display:grid; gap:2px; box-sizing:border-box; min-width:0; max-width:100%;
+  padding:5px 9px; border:1px solid var(--ccr-border); border-left:3px solid var(--ccr-blue);
+  border-radius:5px; background:#fff; color:var(--ccr-ink); line-height:1.15;
+  font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+.ccr-order-field--date { background:var(--ccr-blue-light); }
+.ccr-order-field--total { border-color:#91bd9e; border-left-color:var(--ccr-green); background:#e1f3e7; color:var(--ccr-green); }
+.ccr-order-field-label { font-size:.85em; font-weight:700; }
+.ccr-order-field strong { font-size:1.2em; font-weight:800; }
+.ccr-order-summary .ccr-order-pdf {
+  display:grid; justify-items:center; align-content:center; gap:2px; flex:none;
+  width:54px; height:44px; padding:3px; --ccr-pdf-color:var(--ccr-blue);
+  color:var(--ccr-pdf-color); border-color:currentColor;
+}
 .ccr-order-pdf svg { width:24px; height:24px; }
-.ccr-order-summary .ccr-order-pdf--original { color:#a12429; border-color:currentColor; }
-.ccr-order-summary .ccr-order-pdf--measurement { color:var(--ccr-blue); border-color:currentColor; }
+.ccr-order-summary .ccr-order-pdf--original { --ccr-pdf-color:#a12429; }
+.ccr-order-pdf-badge {
+  padding:2px 4px; border-radius:2px; background:var(--ccr-pdf-color); color:#fff;
+  font-size:9px; font-weight:800; line-height:1;
+}
 .ccr-order-preview-status { flex-basis:100%; overflow-wrap:anywhere; }
 .ccr-order-preview-status:empty { display:none; }
 .ccr-order-body { padding:8px; }
