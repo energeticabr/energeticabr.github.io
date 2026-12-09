@@ -859,6 +859,27 @@ export function createHrPayrollGalleryData({
     return sheetData ||= import('./payroll-sheet-create-data.js').then(({ createPayrollSheetCreateData }) =>
       createPayrollSheetCreateData({ repository, siteKey: SITE_KEY, now, assertSession, attempts: sheetCreationAttempts }));
   }
+  let blankPayslipCatalog;
+  async function loadBlankPayslipSuppliers(options) {
+    const catalog = await (blankPayslipCatalog ||= import('./supplier-payroll-data.js').then(({ createSupplierPayrollData }) =>
+      createSupplierPayrollData({ repository, assertSession })));
+    const suppliers = await catalog.loadSuppliers(options);
+    return [...new Map(suppliers.map(({ id, label, branch }) => [id, { id, label, branch }])).values()];
+  }
+  async function downloadBlankPayslips(suppliers, { signal, onProgress } = {}) {
+    if (!suppliers.length) throw new Error('Selecione pelo menos um fornecedor.');
+    const progress = createAcquisitionProgress({ signal, onProgress }, ['logo', 'pdf'], assertSession);
+    progress.check();
+    const [{ buildBlankSupplierHoleritesPdf }, logoBytes] = await Promise.all([
+      import('./supplier-holerite-pdf.js'), loadHoleriteLogo({ signal }),
+    ]);
+    progress.step('logo');
+    const bytes = await buildBlankSupplierHoleritesPdf(suppliers, { logoBytes, signal,
+      onPage: count => progress.units('pdf', count, suppliers.length, 'holerites'),
+    });
+    progress.step('pdf');
+    return asBlob(bytes, 'application/pdf');
+  }
   let manualPayslipData;
   async function manualPayslips() {
     return manualPayslipData ||= import('./manual-payslip-data.js').then(({ createManualPayslipData }) =>
@@ -869,6 +890,7 @@ export function createHrPayrollGalleryData({
   return Object.freeze({ loadPage, loadFilteredPage, ...payslips, downloadPayslipsByDate, downloadSignedPayslipsByDate, loadPaymentsForPayrollId, loadEditor, saveEditor,
     invalidateRelatedReports: () => { filterSnapshots.delete('FOLHAPGTO'); listRequests.delete('FOLHAPGTO'); },
     loadPaymentOptions: async options => (await payments()).loadOptions(options),
+    loadBlankPayslipSuppliers, downloadBlankPayslips,
     loadPayslipSuppliers: async options => (await manualPayslips()).loadSuppliers(options),
     loadPayslipPayments: async (id, options) => (await manualPayslips()).loadPayments(id, options),
     async createPayslip(draft, options) {

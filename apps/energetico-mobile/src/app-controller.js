@@ -7943,6 +7943,21 @@ export function createAppController({
           panel = await hrPayrollGalleryFactory({
             gallery, presentation,
             ...(isPayslip ? {
+              ...(isReport && typeof data.loadBlankPayslipSuppliers === 'function' && typeof data.downloadBlankPayslips === 'function' ? {
+                loadBlankPayslipSuppliers: async options => {
+                  assertSession();
+                  const suppliers = await data.loadBlankPayslipSuppliers(options);
+                  assertSession();
+                  return suppliers;
+                },
+                openBlankPayslips: (suppliers, options) => {
+                  if (typeof native.previewMedia !== 'function') throw new Error('O visualizador de PDFs não está disponível.');
+                  return previewPayslip(sourceOptions => data.downloadBlankPayslips(suppliers, sourceOptions), 'Holerites-em-branco.pdf', {
+                    ...options,
+                    loadErrorMessage: 'Não foi possível preparar os holerites em branco. Volte à seleção de fornecedores e tente novamente.',
+                  });
+                },
+              } : {}),
               ...(['loadPayslipSuppliers', 'loadPayslipPayments', 'createPayslip'].every(name => typeof data[name] === 'function') ? {
                 loadPayslipSuppliers: async options => {
                   await galleryToken(['Sites.ReadWrite.All']);

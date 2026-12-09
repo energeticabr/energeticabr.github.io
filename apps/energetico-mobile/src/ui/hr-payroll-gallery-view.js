@@ -12,6 +12,7 @@ import { isThirteenthPayslip, payrollFilterOptions, validatePayrollFilters,
   THIRTEENTH_PAYSLIP_LABEL, THIRTEENTH_PAYSLIP_PERIOD } from '../chat/payroll-gallery-filters.js';
 import { createWeeklyPayslipActions } from './weekly-payslip-actions.js';
 import { createManualPayslipView } from './manual-payslip-view.js';
+import { createBlankPayslipView } from './blank-payslip-view.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 import { createGalleryAttachmentCounts } from './gallery-attachment-counts.js';
 import { addReportCloseControl } from './report-close-control.js';
@@ -60,7 +61,7 @@ function displayValue(field, value) {
 export function createHrPayrollGallery({ document: documentOption,
   root: mountRootOption, gallery, presentation, request, requestReport, invalidateRelatedReports, loadEditor, saveEditor, deleteItem, loadPaymentOptions, savePayment, onClose, onHome, onCreate, getReceiptAttachments, readReceiptAttachment, openPayslip, closePayslip, openDatePayslips,
   openDateSignedPayslips, pickSignedPayslip, listSignedPayslips, uploadSignedPayslips, openSignedPayslip, loadPayslipEditor, savePayslipEditor,
-  loadPayslipSuppliers, loadPayslipPayments, createPayslip } = {}) {
+  loadPayslipSuppliers, loadPayslipPayments, createPayslip, loadBlankPayslipSuppliers, openBlankPayslips } = {}) {
   const documentRef = documentOption || mountRootOption?.ownerDocument || globalThis.document;
   const mountRoot = mountRootOption || documentRef?.body;
   const config = GALLERIES[gallery];
@@ -235,6 +236,21 @@ export function createHrPayrollGallery({ document: documentOption,
         return loadPage(1, { refresh: true, quiet: true });
       },
     }) : null;
+  const blankPayslip = isReport && typeof loadBlankPayslipSuppliers === 'function' && typeof openBlankPayslips === 'function'
+    ? createBlankPayslipView({ document: doc, host: root, loadSuppliers: loadBlankPayslipSuppliers, openPdf: openBlankPayslips })
+    : null;
+  if (blankPayslip) {
+    const blank = element('button', 'hr-gallery-button hr-blank-payslip-shortcut', 'Gerar em branco');
+    blank.type = 'button';
+    blank.dataset.action = 'open-blank-payslips';
+    blank.addEventListener('click', () => {
+      if (!opened || destroyed) return;
+      rowPreview?.abort();
+      datePreview?.abort();
+      blankPayslip.open(blank);
+    });
+    header.append(blank);
+  }
   const add = element('button', 'hr-gallery-button hr-gallery-add-payment', '+');
   const createShortcut = isPayslip && !manualPayslip ? null : attachGalleryCreateShortcut({ document: doc, root, toolbar, filterToggle: toggle, button: add,
     className: gallery === 'FOLHAPGTO' ? 'hr-gallery-button hr-gallery-add-payment' : 'hr-gallery-button',
@@ -658,6 +674,7 @@ export function createHrPayrollGallery({ document: documentOption,
     autoFilters.cancelPending();
     paymentComposer?.close();
     manualPayslip?.close();
+    blankPayslip?.close({ restoreFocus: false });
     opened = false;
     session += 1;
     busy = false;
@@ -690,7 +707,7 @@ export function createHrPayrollGallery({ document: documentOption,
   const refreshTimer = gallery === 'FOLHAPGTO' ? doc.defaultView?.setInterval(refreshSource, 15000) : null;
 
   return Object.freeze({
-    ...(backdrop ? { element: backdrop, canNavigate: () => !payslipActions?.isWriting() && !manualPayslip?.isOpen() } : {}),
+    ...(backdrop ? { element: backdrop, canNavigate: () => !payslipActions?.isWriting() && !manualPayslip?.isOpen() && !blankPayslip?.isOpen() } : {}),
     async open() {
       if (destroyed) return false;
       opened = true;
@@ -738,6 +755,7 @@ export function createHrPayrollGallery({ document: documentOption,
       autoFilters.destroy();
       paymentComposer?.close();
       manualPayslip?.close(true);
+      blankPayslip?.close({ restoreFocus: false });
       destroyed = true;
       opened = false;
       session += 1;

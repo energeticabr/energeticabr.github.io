@@ -16,14 +16,31 @@ function displayText(value, font) {
   }).join("");
 }
 
-export async function buildSupplierHoleritePdf({ supplier, date, week, lines, total }, { logoBytes }) {
+export function buildSupplierHoleritePdf(payslip, options) {
+  return buildHoleriteDocument([payslip], options);
+}
+
+export function buildBlankSupplierHoleritesPdf(suppliers, options) {
+  return buildHoleriteDocument(suppliers.map(supplier => ({ supplier, blank: true })), options);
+}
+
+async function buildHoleriteDocument(payslips, { logoBytes, signal, onPage }) {
+  signal?.throwIfAborted();
   const document = await PDFDocument.create();
-  document.setTitle("Holerite semanal");
+  document.setTitle(payslips[0]?.blank ? "Holerites em branco" : "Holerite semanal");
   const regular = await document.embedFont(StandardFonts.Helvetica);
   const bold = await document.embedFont(StandardFonts.HelveticaBold);
   const logo = await document.embedPng(logoBytes);
   const logoSize = logo.scaleToFit(88, 30);
-  const page = document.addPage([595, 842]);
+  for (const [index, payslip] of payslips.entries()) {
+    signal?.throwIfAborted();
+    drawHoleritePage(document.addPage([595, 842]), payslip, { regular, bold, logo, logoSize });
+    onPage?.(index + 1);
+  }
+  return document.save();
+}
+
+function drawHoleritePage(page, { supplier, date, week, lines = [], total, blank }, { regular, bold, logo, logoSize }) {
   const margin = 30;
   const right = 565;
   function text(value, x, y, { size = 10, width, font = regular, color = ink } = {}) {
@@ -44,8 +61,18 @@ export async function buildSupplierHoleritePdf({ supplier, date, week, lines, to
     text(caption, 382, top + 2, { width: 183, font: bold, size: 9 });
     text(supplier.label, margin, top - 23, { font: bold, size: 13, width: right - margin });
     text(supplier.branch, margin, top - 38, { width: right - margin, size: 9 });
-    text("Semana " + dateLabel(week.start) + " a " + dateLabel(week.end), margin, top - 53, { size: 9 });
-    text("Data da folha  " + dateLabel(date), 382, top - 53, { size: 9 });
+    const dates = top - 53;
+    if (blank) {
+      text("Semana", margin, dates, { size: 9 });
+      line(67, 145, dates - 2);
+      text("a", 150, dates, { size: 9 });
+      line(160, 238, dates - 2);
+      text("Data da folha", 382, dates, { size: 9 });
+      line(443, right, dates - 2);
+    } else {
+      text("Semana " + dateLabel(week.start) + " a " + dateLabel(week.end), margin, dates, { size: 9 });
+      text("Data da folha  " + dateLabel(date), 382, dates, { size: 9 });
+    }
 
     const columns = [37, 195, 245, 333, 421];
     const widths = [151, 44, 81, 81, 137];
@@ -62,8 +89,19 @@ export async function buildSupplierHoleritePdf({ supplier, date, week, lines, to
       if (entry.freight) text("Frete " + money(entry.freight), columns[0] + 83, y, { size: 8, width: 68 });
       line(margin, right, y - 5);
     });
-    const totals = head - 22 - lines.length * 17;
-    text("Total  " + money(total), margin, totals, { size: 11, font: bold, width: 174 });
+    if (blank) {
+      const rowCount = 8, spacing = 23;
+      const tableBottom = head - 6 - rowCount * spacing;
+      for (let row = 0; row <= rowCount; row++) line(margin, right, head - 6 - row * spacing);
+      for (const x of [margin, ...columns.slice(1).map(column => column - 7), right]) {
+        page.drawLine({ start: { x, y: head - 6 }, end: { x, y: tableBottom }, thickness: 0.6, color: rule });
+      }
+      text("Total", margin, tableBottom - 24, { size: 11, font: bold });
+      line(65, 174, tableBottom - 25);
+    } else {
+      const totals = head - 22 - lines.length * 17;
+      text("Total  " + money(total), margin, totals, { size: 11, font: bold, width: 174 });
+    }
 
     const signature = top - 348;
     line(margin, 271, signature, ink);
@@ -74,5 +112,4 @@ export async function buildSupplierHoleritePdf({ supplier, date, week, lines, to
   copy(802, "1ª VIA — EMPRESA");
   page.drawLine({ start: { x: margin, y: 421 }, end: { x: right, y: 421 }, thickness: 0.7, dashArray: [4, 4], color: rule });
   copy(396, "2ª VIA — FUNCIONÁRIO");
-  return document.save();
 }

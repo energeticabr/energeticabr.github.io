@@ -231,10 +231,34 @@
   box-shadow: none;
   border-bottom: 1px solid #c5d6df;
 }
+.hr-holerite-report .hr-gallery-header:has(.hr-blank-payslip-shortcut) {
+  grid-template-columns: auto minmax(0, 1fr) auto 44px 44px;
+}
 .hr-holerite-report-logo { display: block; width: clamp(58px, calc(11 * var(--report-vw, 1vw)), 108px); height: auto; }
 .hr-holerite-report .hr-gallery-title { text-align: end; font-size: clamp(.94rem, calc(2.3 * var(--report-vw, 1vw)), 1.2rem); }
-.hr-holerite-report .gallery-refresh-button { grid-column: 3; width: 44px; height: 44px; }
-.hr-holerite-report button.report-close-control { grid-column: 4; }
+.hr-holerite-report .gallery-refresh-button { grid-column: -3; width: 44px; height: 44px; }
+.hr-holerite-report button.report-close-control { grid-column: -2; }
+.hr-holerite-report .hr-blank-payslip-shortcut {
+  max-width: 105px;
+  padding: 5px 9px;
+  color: #123c68;
+  border-color: #315d76;
+  font-size: clamp(.75rem, calc(2.3 * var(--report-vw, 1vw)), .875rem);
+}
+.hr-blank-payslip.gallery-record-screen { display: flex; flex-direction: column; gap: 8px; color: #173042; }
+.hr-blank-payslip .gallery-editor-header { margin-bottom: 0; }
+.hr-blank-payslip .hr-gallery-search { flex: 0 0 auto; }
+.hr-blank-payslip .hr-gallery-status { margin: 0; }
+.hr-blank-payslip .hr-gallery-status:empty { display: none; }
+.hr-blank-payslip-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.hr-blank-payslip-supplier {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 7px;
+  border-bottom: 1px solid #e0e9ed; cursor: pointer; overflow-wrap: anywhere;
+}
+.hr-blank-payslip-supplier input { flex: 0 0 20px; width: 20px; height: 20px; }
+.hr-blank-payslip-supplier small { display: block; color: #526b78; }
+.hr-blank-payslip-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.hr-blank-payslip-footer .hr-gallery-button { flex-shrink: 0; }
 .hr-holerite-report[data-gallery-loading="true"] > .hr-gallery-content { display: none; }
 .hr-holerite-report > .gallery-loading-screen { position: static; flex: 1; min-height: 0; }
 .hr-holerite-report .gallery-record-overlay { position: absolute; }

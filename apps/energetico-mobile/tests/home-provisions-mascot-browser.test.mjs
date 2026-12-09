@@ -131,15 +131,50 @@ assert.deepEqual(shortcuts.map(s=>s.action),['open-pending-provisions','open-sic
         const date = overlay.parentElement.dataset.signedPdfDate;
         const compact = overlay.offsetWidth <= 880 && overlay.offsetHeight <= 720 && getComputedStyle(overlay).fontSize === '14px';
         const menu = document.querySelector('#app'), wasInert = menu.hasAttribute('inert');
+        const blank = overlay.querySelector('[data-action=open-blank-payslips]');
+        const blankRect = blank.getBoundingClientRect(), rotated = overlay.parentElement.dataset.reportPortrait === 'true';
+        const axis = rotated ? 'top' : 'left';
+        const blankInHeader = overlay.querySelector('h1').getBoundingClientRect()[axis] < blankRect[axis]
+          && blankRect[axis] < overlay.querySelector('.gallery-refresh-button').getBoundingClientRect()[axis];
+        const blankTextColor = getComputedStyle(blank).color;
+        const blankReachable = document.elementFromPoint(blankRect.x + blankRect.width / 2, blankRect.y + blankRect.height / 2) === blank;
+        blank.click();
+        await Promise.resolve();
+        const picker = overlay.querySelector('.hr-blank-payslip');
+        const list = picker.querySelector('.hr-blank-payslip-list');
+        const pickerFits = list.scrollWidth <= list.clientWidth + 1 && picker.scrollWidth <= picker.clientWidth + 1;
+        const generate = picker.querySelector('[data-action=generate-blank-payslips]');
+        const choices = list.querySelectorAll('input');
+        choices[0].click();
+        choices[1].click();
+        generate.click();
+        let preview;
+        for (let i = 0; i < 100; i++) {
+          preview = document.querySelector('.attachment-preview-dialog[open]');
+          if (preview?.querySelectorAll('.attachment-preview-pdf-page canvas').length === 2
+            && preview.querySelector('.attachment-preview-pdf')?.getAttribute('aria-busy') === 'false' && !generate.disabled) break;
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        const canForward = preview?.querySelector('[data-preview-action=export]:enabled')?.textContent.includes('ENCAMINHAR');
+        if (canForward) preview.querySelector('[data-preview-action=export]').click();
+        const forwardedBlank = overlay.parentElement.dataset.forwardedPayslip;
+        const blankPages = preview?.querySelectorAll('.attachment-preview-pdf-page').length;
+        const blankRendered = Boolean(preview?.querySelector('canvas'));
+        preview?.querySelector('.attachment-preview-close').click();
+        const blankRefocused = document.activeElement === generate;
+        const pickerBack = picker.querySelector('.gallery-editor-back');
+        pickerBack.click();
+        const blankReturn = !picker.isConnected && document.activeElement === blank;
         const close = overlay.querySelector('.report-close-control'), rect = close.getBoundingClientRect();
         const closeReachable = document.elementFromPoint(rect.x + 22, rect.y + 22) === close;
         close.click();
-        return { title, wasInert, closeReachable, count, collapsed, colors, overflow, compact, signedAtRight, signedReachable, green, date, closed: !overlay.isConnected,
+        return { title, wasInert, closeReachable, count, collapsed, colors, overflow, compact, signedAtRight, signedReachable, green, date, blankInHeader, blankTextColor, blankReachable, pickerFits, canForward, forwardedBlank, blankPages, blankRendered, blankRefocused, blankReturn, closed: !overlay.isConnected,
           menuRestored: !menu.hasAttribute('inert') && menu.contains(document.activeElement) };
       })()`, true);
       assert.deepEqual(payslip, { title: 'Relatório de Holerites', wasInert: true, closeReachable: true, count: '1/2 (50%) enviados · 1 pendente', collapsed: 'false',
         colors: ['rgb(214, 239, 220)', 'rgb(251, 225, 226)'], overflow: false, compact: true,
-        signedAtRight: true, signedReachable: true, green: 'rgb(32, 102, 56)', date: '2026-11-13', closed: true, menuRestored: true });
+        signedAtRight: true, signedReachable: true, green: 'rgb(32, 102, 56)', date: '2026-11-13',
+        blankInHeader: true, blankTextColor: 'rgb(18, 60, 104)', blankReachable: true, pickerFits: true, canForward: true, forwardedBlank: 'Holerites-em-branco.pdf application/pdf', blankPages: 2, blankRendered: true, blankRefocused: true, blankReturn: true, closed: true, menuRestored: true });
       const ganttShortcut = await evaluate(`(() => {
         const button = document.querySelector('[data-action=open-stage-gantt]');
         const r = button.getBoundingClientRect(), holerite = button.previousElementSibling.getBoundingClientRect();
