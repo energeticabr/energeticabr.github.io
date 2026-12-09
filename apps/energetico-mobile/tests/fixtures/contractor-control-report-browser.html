@@ -42,6 +42,7 @@ try {
       measurements:[{id:'51',supplier:'Ana',contract:id,status:'ATIVO',statusTone:'success'}]};},
     ...(expanded?{async loadMeasurementSummaries(){return {1:measurement()};},
       async loadPendingPayments(){return {pending:linked?[]:[launch],linkedByContract:{}};},async linkLaunch(){linked=true;},
+      async saveOrderMeasurement(){},
       async unlinkOrderLaunch(_contract,_order,id){excluded=id;},
       async uploadOrderMeasurementPdfs(){return 0;},
       async previewOrderOriginalPdfs(contract,order){pdfCalls.push(['pedido',contract,order]);return false;},
@@ -104,6 +105,11 @@ try {
       const order=remove.closest('.ccr-order'),header=order.querySelector('summary');
       const [original,measurement]=header.querySelectorAll('.ccr-order-pdf');
       const name=header.querySelector('strong');
+      const fields=[...header.querySelectorAll('.ccr-order-field')];
+      layout.orderFields=fields.map(field=>[field.querySelector('span').textContent,field.querySelector('strong').textContent]);
+      layout.orderFieldsFit=fields.every(field=>field.scrollWidth===field.clientWidth) && header.scrollWidth===header.clientWidth;
+      layout.pdfBadges=[original,measurement].map(button=>button.querySelector('.ccr-order-pdf-badge').textContent);
+      layout.launchesBeforeDescription=Boolean(order.querySelector('.ccr-launches').compareDocumentPosition(order.querySelector('textarea')) & Node.DOCUMENT_POSITION_FOLLOWING);
       layout.pdfIconsFit=original.offsetWidth>=36 && measurement.offsetWidth>=36 &&
         original.offsetTop===measurement.offsetTop && measurement.offsetTop<=name.offsetTop &&
         original.offsetLeft+original.offsetWidth<=measurement.offsetLeft &&
