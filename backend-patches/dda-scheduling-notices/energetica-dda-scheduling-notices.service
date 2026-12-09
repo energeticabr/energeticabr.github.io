@@ -1,0 +1,16 @@
+[Unit]
+Description=Energética - avisos de agendamentos de boleto DDA confirmados pelo aplicativo
+After=energetica-whatsmeow.service
+
+[Service]
+Type=oneshot
+User=energetica-whatsapp
+Group=energetica-whatsapp
+ExecStart=/opt/energetica-whatsapp/.venv/bin/python -B /opt/energetica-whatsapp/dda-scheduling-notices/notify.py
+TimeoutStartSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/energetica-whatsapp/dda-payment-scheduling /var/lib/energetica-whatsapp/whatsmeow
