@@ -6,7 +6,7 @@ import {
   permissionMaskValue,
   permissionMaskSignature,
 } from "../security/sharepoint-permissions.js";
-import { normalizeSearchText, odataSearchPrefix, startsWithSearchText } from "../core/search-text.js";
+import { matchesSearchTerms, normalizeSearchText, odataSearchPrefix, startsWithSearchText } from "../core/search-text.js";
 
 function normalizeName(value) {
   return String(value || "")
@@ -90,11 +90,34 @@ function relationshipListId(value) {
 
 function relationshipOption(value, label, secondary = "") {
   const id = Number(value);
-  const title = String(label || "").trim();
+  const title = String(label ?? "").trim();
   if (!Number.isInteger(id) || id < 1 || !title) {
     throw new TypeError("A relação retornou uma opção sem ID ou nome válido.");
   }
   return Object.freeze({ id, label: title, secondary: String(secondary || "").trim() });
+}
+
+async function readOptionCatalog(options, siteKey, path, read) {
+  const { catalogCache, signal } = options;
+  throwIfAborted(signal);
+  const key = JSON.stringify([siteKey, path]);
+  if (catalogCache?.has(key)) return catalogCache.get(key);
+  const rows = await read();
+  throwIfAborted(signal);
+  if (catalogCache) {
+    // A field can visit several dependent scopes in one editor session.
+    if (catalogCache.size >= 4) catalogCache.delete(catalogCache.keys().next().value);
+    catalogCache.set(key, rows);
+  }
+  return rows;
+}
+
+function optionMatchesTerms(terms, ...values) {
+  return !terms.length || matchesSearchTerms(normalizeSearchText(values.join('\0')), terms);
+}
+
+function optionValueIsBlank(value) {
+  return value == null || typeof value === 'string' && !value.trim();
 }
 
 function powerAppsFieldReference(value) {
@@ -1135,9 +1158,16 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
   }
 
   async function searchRelationshipOptions(siteKey, sourceListId, relation = {}, termValue, options = {}) {
-    const term = relationshipTerm(termValue, { allowEmpty: true });
-    const limit = relationshipLimit(options.limit);
-    const browse = options.browse === true && !term;
+    const exactId = options.exactId === undefined ? null : restItemNumber(options.exactId);
+    const term = exactId ? '' : relationshipTerm(termValue, { allowEmpty: true });
+    const limit = exactId ? 1 : relationshipLimit(options.limit);
+    const browse = !exactId && options.browse === true;
+    const terms = browse ? normalizeSearchText(term).split(' ').filter(Boolean) : [];
+    const matchingOptions = (rows, read) => Object.freeze(rows.flatMap(row => {
+      const [id, label, secondary] = read(row);
+      if (optionValueIsBlank(label) || !optionMatchesTerms(terms, label, secondary)) return [];
+      return [relationshipOption(id, label, secondary)];
+    }));
     const pageSize = browse ? MAX_GRAPH_BATCH_SIZE : limit;
     if (relation?.resolvable !== true || relation?.multiple === true) {
       throw new Error("Esta relação não pode ser resolvida com segurança pelos metadados SharePoint.");
@@ -1148,8 +1178,13 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
       const displayField = graphFieldName(relation.displayField);
       const relatedColumns = await getColumns(siteKey, relatedListId, { signal: options.signal });
       const displayColumn = relatedColumns.find(column => column?.name === displayField);
-      if (!displayColumn || displayColumn.indexed !== true) {
+      if (!displayColumn || !browse && !exactId && displayColumn.indexed !== true) {
         throw new Error(`O campo ${displayField} da lista relacionada precisa estar indexado no SharePoint para permitir pesquisa segura.`);
+      }
+      if (exactId) {
+        const item = await getItem(siteKey, relatedListId, exactId, '', { restrictedFields: [displayField], signal: options.signal });
+        const label = item?.fields?.[displayField];
+        return Object.freeze(Number(item?.id) === exactId && !optionValueIsBlank(label) ? [relationshipOption(item.id, label)] : []);
       }
       const config = getSiteConfig(siteKey);
       if (siteTransport(config, "read") === "rest") {
@@ -1157,9 +1192,15 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
         const collectionPath = restItemsCollectionPath(relatedListId);
         const parameters = restItemsQuery({
           "$top": String(pageSize),
-          ...(term ? { "$filter": odataSearchPrefix(displayField, term) } : {}),
+          ...(term && !browse ? { "$filter": odataSearchPrefix(displayField, term) } : {}),
         }, { fields: [displayField] });
-        if (browse) return Object.freeze((await getAllRestCollection(config, `${collectionPath}?${parameters}`, {method:'GET',permission:'read',signal:options.signal}, 'As opções relacionadas', pageSize)).map(canonicalRestItem).map(item => relationshipOption(item.id,item.fields[displayField])));
+        if (browse) {
+          const path = `${collectionPath}?${parameters}`;
+          const rows = await readOptionCatalog(options, siteKey, path, () => getAllRestCollection(
+            config, path, { method: 'GET', permission: 'read', signal: options.signal }, 'As opções relacionadas', pageSize,
+          ));
+          return matchingOptions(rows.map(canonicalRestItem), item => [item.id, item.fields[displayField]]);
+        }
         const payload = await restTransport.request(config, `${collectionPath}?${parameters}`, {
           method: "GET",
           permission: "read",
@@ -1174,10 +1215,13 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
       const parameters = new URLSearchParams();
       parameters.set("$select", "id");
       parameters.set("$expand", `fields($select=${displayField})`);
-      if (term) parameters.set("$filter", odataSearchPrefix(`fields/${displayField}`, term));
+      if (term && !browse) parameters.set("$filter", odataSearchPrefix(`fields/${displayField}`, term));
       parameters.set("$top", String(pageSize));
       const path = `/sites/${site.id}/lists/${encodeURIComponent(relatedListId)}/items?${parameters}`;
-      if (browse) return Object.freeze((await getPaged(path,{...options,pageLimit:pageSize})).map(item=>relationshipOption(item?.id,item?.fields?.[displayField])));
+      if (browse) {
+        const rows = await readOptionCatalog(options, siteKey, path, () => getPaged(path, { signal: options.signal, pageLimit: pageSize }));
+        return matchingOptions(rows, item => [item?.id, item?.fields?.[displayField]]);
+      }
       const payload = await graph.request(path, { method: "GET", signal: options.signal });
       const items = boundedGraphItems(payload, limit);
       if (term && validatedItemsNextLink(payload?.["@odata.nextLink"], site.id, relatedListId)) {
@@ -1195,10 +1239,17 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
       const config = getSiteConfig(siteKey);
       const parameters = new URLSearchParams();
       parameters.set("$select", "Id,Title,Email,LoginName");
-      if (term) parameters.set("$filter", [odataSearchPrefix("Title", term), odataSearchPrefix("Email", term)].join(" or "));
+      if (exactId) parameters.set('$filter', `Id eq ${exactId}`);
+      else if (term && !browse) parameters.set("$filter", [odataSearchPrefix("Title", term), odataSearchPrefix("Email", term)].join(" or "));
       parameters.set("$orderby", "Title asc");
       parameters.set("$top", String(pageSize));
-      if (browse) return Object.freeze((await getAllRestCollection(config, `/_api/web/siteusers?${parameters}`, {method:'GET',signal:options.signal}, 'As opções de pessoas', pageSize)).map(user=>relationshipOption(user?.Id??user?.id,user?.Title??user?.title,user?.Email??user?.email)));
+      if (browse) {
+        const path = `/_api/web/siteusers?${parameters}`;
+        const rows = await readOptionCatalog(options, siteKey, path, () => getAllRestCollection(
+          config, path, { method: 'GET', signal: options.signal }, 'As opções de pessoas', pageSize,
+        ));
+        return matchingOptions(rows, user => [user?.Id ?? user?.id, user?.Title ?? user?.title, user?.Email ?? user?.email]);
+      }
       const payload = await restTransport.request(config, `/_api/web/siteusers?${parameters}`, { method: "GET", signal: options.signal });
       validatedRestNextLink(restNextLink(payload), config, "/_api/web/siteusers");
       const values = restCollection(payload);
@@ -1269,7 +1320,8 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
     const term = exact ? String(termValue).trim() : relationshipTerm(termValue, { allowEmpty: true });
     if (exact && (!term || term.length > MAX_OPTION_VALUE_LENGTH || /[\u0000-\u001f]/.test(term))) throw new RangeError(`O valor da opção deve conter entre 1 e ${MAX_OPTION_VALUE_LENGTH} caracteres válidos.`);
     const limit = relationshipLimit(options.limit);
-    const browse = options.browse === true && !term;
+    const browse = options.browse === true && !exact;
+    const terms = browse ? normalizeSearchText(term).split(' ').filter(Boolean) : [];
     const pageSize = browse ? MAX_GRAPH_BATCH_SIZE : limit;
     const dependencies = source.dependencies.flatMap(dependency => {
       const value = powerAppsDependencyValue(dependencyValues, dependency);
@@ -1308,6 +1360,9 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
         : descriptor.parts.filter(part => part.kind === "field" || part.kind === "field-fallback").map(part => part.field)
     )).filter(field => field.column?.text || field.column?.choice).map(field => [field.name, field])).values()];
     const configuredSearchFields = searchableFields(searchDescriptors);
+    const catalogSearchFields = configuredSearchFields.filter(({ column }) => (
+      column.text && !column.text.allowMultipleLines || column.choice && !column.choice.allowMultipleValues
+    ));
     const displaySearchFields = searchableFields(displayDescriptors);
     // Alguns artefatos do Power Apps apontam SearchFields para um campo que o
     // SharePoint não permite indexar. Mantemos o mesmo valor e rótulo, mas
@@ -1338,7 +1393,7 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
     const identity = valueDescriptor.kind === 'field' ? valueDescriptor.field.name === 'ID'
       : valueDescriptor.parts[0]?.kind === 'field' && valueDescriptor.parts[0].field.name === 'ID'
         && (valueDescriptor.parts.length === 1 || valueDescriptor.parts[1]?.kind === 'literal' && valueDescriptor.parts[1].value.length > 0);
-    let identityId = identity ? canonicalId(term) : '';
+    let identityId = identity && !browse ? canonicalId(term) : '';
     if (exact && identity && !identityId && valueDescriptor.kind === 'computed') {
       const prefix = /^([1-9]\d{0,14})/.exec(term)?.[1];
       if (prefix && term.startsWith(prefix + valueDescriptor.parts[1]?.value)) identityId = canonicalId(prefix);
@@ -1350,7 +1405,7 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
     ].map(value => { const id = canonicalId(value); if (!id) throw new RangeError('O ID da origem Power Apps não é válido.'); return id; });
     const directId = scopeIds[0] || identityId;
     if (scopeIds.some(id => id !== directId) || identityId && directId !== identityId) return Object.freeze([]);
-    if (term && !exact && !directId && !searchFields.length) {
+    if (term && !browse && !exact && !directId && !searchFields.length) {
       if (identity) return Object.freeze([]);
       throw new Error("Os SearchFields comprovados pelo Power Apps não são textuais nos metadados SharePoint.");
     }
@@ -1373,7 +1428,7 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
       ...displayDescriptors.flatMap(descriptor => descriptor.kind === "field"
         ? [descriptor.field.name]
         : descriptor.parts.filter(part => part.kind === "field" || part.kind === "field-fallback").map(part => part.field.name)),
-      ...searchFields.map(field => field.name),
+      ...(browse ? catalogSearchFields : searchFields).map(field => field.name),
       ...additionalFields.map(field => field.name),
       ...(directId ? [...dependencyFields.map(field => field.target.name), ...fixedFilters.map(field => field.target.name),
         ...fixedFilterGroups.flatMap(group => group.map(field => field.target.name))] : []),
@@ -1386,7 +1441,7 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
     const fieldExpression = name => usesRestOptions ? name : `fields/${name}`;
     const exactField = exact && valueDescriptor.kind === 'field' ? valueDescriptor.field : null;
     if (exactField && !directId && exactField.column?.indexed !== true) throw new Error(`O campo ${exactField.name} precisa estar indexado para validar a opção.`);
-    const search = exactField && !directId ? `${fieldExpression(exactField.name)} eq ${metadataScalarLiteral(exactField, term)}` : (term && !exact ? searchFields : [])
+    const search = exactField && !directId ? `${fieldExpression(exactField.name)} eq ${metadataScalarLiteral(exactField, term)}` : (term && !exact && !browse ? searchFields : [])
       .map(field => odataSearchPrefix(fieldExpression(field.name), term))
       .join(" or ");
     const fixedFilterExpression = filter => filter.operator === "starts-with"
@@ -1415,7 +1470,10 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
     } else if (usesRestOptions) {
       const collectionPath = `/_api/web/lists(guid'${listGuid(relatedList.id)}')/items`;
       if (browse) {
-        items = await getAllRestCollection(config, `${collectionPath}?${parameters}`, {method:'GET',permission:'read',signal:options.signal}, 'As opções Power Apps', pageSize);
+        const path = `${collectionPath}?${parameters}`;
+        items = await readOptionCatalog(options, siteKey, path, () => getAllRestCollection(
+          config, path, { method: 'GET', permission: 'read', signal: options.signal }, 'As opções Power Apps', pageSize,
+        ));
       } else {
       const payload = await restTransport.request(config, `${collectionPath}?${parameters}`, {
         method: "GET",
@@ -1431,7 +1489,7 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
     } else {
       const site = await getSite(siteKey, options);
       const path = `/sites/${site.id}/lists/${encodeURIComponent(relatedList.id)}/items?${parameters}`;
-      if (browse) items = await getPaged(path,{...options,pageLimit:pageSize});
+      if (browse) items = await readOptionCatalog(options, siteKey, path, () => getPaged(path, { signal: options.signal, pageLimit: pageSize }));
       else {
       const payload = await graph.request(path, { method: "GET", signal: options.signal });
       items = boundedGraphItems(payload, limit);
@@ -1457,7 +1515,7 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
       if (directId && (!dependencyFields.every(field => matches(field.target, field.value))
         || !fixedFilters.every(field => matches(field.target, field.value, field.operator))
         || fixedFilterGroups.length && !fixedFilterGroups.some(group => group.every(field => matches(field.target, field.value, field.operator))))) continue;
-      if (directId && term && !exact && !identityId
+      if (directId && term && !exact && !browse && !identityId
         && !searchFields.some(field => startsWithSearchText(normalizeSearchText(fields[field.name]), normalizeSearchText(term)))) continue;
       const readDescriptor = descriptor => descriptor.kind === 'field' ? fields[descriptor.field.name]
         : descriptor.parts.map(part => {
@@ -1471,16 +1529,18 @@ export function createSharePointRepository(graph, siteConfig, { attachmentTransp
           return part.kind === 'field-fallback' && !value.trim() ? part.value : value;
         }).join('');
       const rawValue = readDescriptor(valueDescriptor);
+      if (browse && optionValueIsBlank(rawValue)) continue;
       const value = ["string", "number", "boolean"].includes(typeof rawValue) ? String(rawValue).trim() : "";
       if (!value) {
-        throw new TypeError(`A origem Power Apps retornou ${valueField.name} sem um valor escalar válido.`);
+        throw new TypeError(`A origem Power Apps retornou ${source.valueField} sem um valor escalar válido.`);
       }
       if (seen.has(value)) continue;
-      seen.add(value);
       const label = displayDescriptors
         .map(readDescriptor)
         .map(candidate => String(candidate ?? "").trim())
         .find(Boolean) || value;
+      if (terms.length && !optionMatchesTerms(terms, label, value, ...catalogSearchFields.map(field => fields[field.name]))) continue;
+      seen.add(value);
       const data = Object.freeze(Object.fromEntries(additionalFields.map(field => [
         field.name,
         fields?.[field.name],

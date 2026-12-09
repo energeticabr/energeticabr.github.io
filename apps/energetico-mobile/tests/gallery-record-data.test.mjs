@@ -218,14 +218,15 @@ test("dependent options are rechecked against changed parents even when the chil
 
 test("native relationships validate selected IDs using labels returned by the trusted search", async () => {
   const f = fixture({ columns: [{ name: "FORNECEDOR", lookup: { listId: "suppliers", columnName: "Title" } }], fields: { FORNECEDORLookupId: 1 } });
-  f.repository.searchRelationshipOptions = async (site, list, relation, term) => {
-    f.searches.push({ site, list, relation, term });
+  f.repository.searchRelationshipOptions = async (site, list, relation, term, options) => {
+    f.searches.push({ site, list, relation, term, exactId: options?.exactId });
     return term.startsWith("Rela") ? [{ id: 3, label: "Relacionada", secondary: "" }] : [];
   };
   const data = createHrPayrollGalleryData(f), context = await data.loadEditor("IDFOLHA", "2"), column = context.columns[0];
   await context.relationshipSearch(column, "Rela");
   await data.saveEditor(context, { FORNECEDORLookupId: 3 });
   assert.equal(f.searches.at(-1).term, "Relacionada");
+  assert.equal(f.searches.at(-1).exactId, '3');
   assert.deepEqual(f.writes[0].values, { FORNECEDORLookupId: 3 });
 });
 

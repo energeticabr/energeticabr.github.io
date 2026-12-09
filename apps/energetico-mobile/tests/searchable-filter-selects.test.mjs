@@ -21,6 +21,8 @@ test('searchable filter keeps both option labels for equivalent input', t => {
     ['aço 6.3', ['Aço 6.3', 'Aço 6,3']],
     ['8mm', ['Aço 8 MM', 'Aço 8MM']],
     ['8 mm', ['Aço 8 MM', 'Aço 8MM']],
+    ['mm', ['Aço 8 MM', 'Aço 8MM']],
+    ['8', ['Aço 8 MM', 'Aço 8MM', 'Aço 8 CM']],
   ]) {
     search.value = query;
     search.dispatchEvent(new dom.window.Event('input', { bubbles: true }));

@@ -22,7 +22,7 @@ const RELATIONSHIP_LIMIT = 20;
 const POWERAPPS_OPTION_MIN_LENGTH = 1;
 const POWERAPPS_OPTION_LIMIT = 20;
 // 100 catalog pages of at most 100 rows; interactive queries keep their 20-row limit.
-const SELECT_ONLY_OPTION_LIMIT = 10000;
+const CATALOG_OPTION_LIMIT = 10000;
 
 function powerAppsFieldReference(value) {
   const field = String(value || "").trim();
@@ -306,7 +306,7 @@ async function searchPowerAppsOptions(form, column, source, term, requestOptions
     displayFields: Object.freeze([availability.lookup.valueField]),
     searchFields: Object.freeze([availability.lookup.valueField]),
   });
-  const limit = requestOptions?.browse === true ? SELECT_ONLY_OPTION_LIMIT : Number(requestOptions?.limit) || POWERAPPS_OPTION_LIMIT;
+  const limit = requestOptions?.browse === true ? CATALOG_OPTION_LIMIT : Number(requestOptions?.limit) || POWERAPPS_OPTION_LIMIT;
   const lookupOptions = validatedPowerAppsOptions(
     await search(column, lookupSource, "", Object.freeze({}), requestOptions),
     limit,
@@ -478,6 +478,7 @@ export function createRelationshipSearchController(options = {}) {
   const minLength = Math.max(1, Math.min(10, Number(options.minLength ?? RELATIONSHIP_MIN_LENGTH) || RELATIONSHIP_MIN_LENGTH));
   const allowEmpty = options.allowEmpty === true;
   const limit = Math.max(1, Math.min(RELATIONSHIP_LIMIT, Number(options.limit ?? RELATIONSHIP_LIMIT) || RELATIONSHIP_LIMIT));
+  const catalogCache = new Map();
   let timer;
   let activeController;
   let generation = 0;
@@ -498,7 +499,7 @@ export function createRelationshipSearchController(options = {}) {
     const term = String(value || "").trim();
     const token = ++generation;
     const browse = request.browse ?? options.browse;
-    const resultLimit = browse === true ? SELECT_ONLY_OPTION_LIMIT : limit;
+    const resultLimit = browse === true ? CATALOG_OPTION_LIMIT : limit;
     cancel("Pesquisa substituída.");
     if (!term && !allowEmpty) {
       emit({ status: "idle", message: "" });
@@ -515,7 +516,7 @@ export function createRelationshipSearchController(options = {}) {
       const controller = new AbortController();
       activeController = controller;
       try {
-        const results = validatedRelationshipOptions(await options.search(term, { signal: controller.signal, limit, ...(browse ? {browse:true} : {}) }), resultLimit);
+        const results = validatedRelationshipOptions(await options.search(term, { signal: controller.signal, limit, ...(browse ? { browse: true, catalogCache } : {}) }), resultLimit);
         if (disposed || token !== generation || controller.signal.aborted) return;
         activeController = undefined;
         emit({ status: results.length ? "ready" : "empty", options: results, message: results.length ? `${results.length} opção(ões) encontrada(s).` : "Nenhuma opção encontrada." });
@@ -575,6 +576,7 @@ export function createPowerAppsOptionSearchController(options = {}) {
   const minLength = Math.max(1, Math.min(10, Number(options.minLength ?? POWERAPPS_OPTION_MIN_LENGTH) || POWERAPPS_OPTION_MIN_LENGTH));
   const allowEmpty = options.allowEmpty === true;
   const limit = Math.max(1, Math.min(POWERAPPS_OPTION_LIMIT, Number(options.limit ?? POWERAPPS_OPTION_LIMIT) || POWERAPPS_OPTION_LIMIT));
+  const catalogCache = new Map();
   let timer;
   let activeController;
   let generation = 0;
@@ -595,7 +597,7 @@ export function createPowerAppsOptionSearchController(options = {}) {
     const term = String(value || "").trim();
     const token = ++generation;
     const browse = request.browse ?? options.browse;
-    const resultLimit = browse === true ? SELECT_ONLY_OPTION_LIMIT : limit;
+    const resultLimit = browse === true ? CATALOG_OPTION_LIMIT : limit;
     cancel("Pesquisa substituída.");
     if (!term && !allowEmpty) {
       emit({ status: "idle", message: "" });
@@ -612,7 +614,7 @@ export function createPowerAppsOptionSearchController(options = {}) {
       const controller = new AbortController();
       activeController = controller;
       try {
-        const results = validatedPowerAppsOptions(await options.search(term, { signal: controller.signal, limit, ...(browse ? {browse:true} : {}) }), resultLimit);
+        const results = validatedPowerAppsOptions(await options.search(term, { signal: controller.signal, limit, ...(browse ? { browse: true, catalogCache } : {}) }), resultLimit);
         if (disposed || token !== generation || controller.signal.aborted) return;
         activeController = undefined;
         emit({
@@ -1004,6 +1006,7 @@ function bindChoiceSelectors(form, columns, options = {}) {
           debounceMs: options.powerAppsOptionDebounceMs,
           minLength: POWERAPPS_OPTION_MIN_LENGTH,
           allowEmpty: true,
+          browse: options.mode === "edit",
           limit: POWERAPPS_OPTION_LIMIT,
           search: (term, requestOptions) => searchPowerAppsOptions(
             form,
@@ -1026,14 +1029,13 @@ function bindChoiceSelectors(form, columns, options = {}) {
         });
         const onRemoteInput = event => {
           if (!refreshing && !selectionOnly) {
-            const term = event?.target?.value;
-            searchController.input(term, { browse: options.mode === "edit" && !String(term || "").trim() });
+            searchController.input(event?.target?.value);
           }
         };
         const onRemoteOpen = () => {
           if (refreshing) return;
           const term = selectionOnly || control.input.value === selectedOption?.label ? "" : control.input.value;
-          searchController.input(term, { browse: options.mode === "edit" && !term });
+          searchController.input(term);
         };
         control.input.addEventListener("input", onRemoteInput);
         control.input.addEventListener("focus", onRemoteOpen);
@@ -1297,6 +1299,7 @@ function bindRelationshipSelectors(form, columns, options = {}) {
         debounceMs: options.relationshipDebounceMs,
         minLength: RELATIONSHIP_MIN_LENGTH,
         allowEmpty: true,
+        browse: options.mode === "edit",
         limit: RELATIONSHIP_LIMIT,
         search: (term, requestOptions) => {
           const searchColumn = multiple
@@ -1320,14 +1323,13 @@ function bindRelationshipSelectors(form, columns, options = {}) {
       });
       const onInput = event => {
         if (!refreshing && !selectionOnly) {
-          const term = event?.target?.value;
-          controller.input(term, { browse: options.mode === "edit" && !String(term || "").trim() });
+          controller.input(event?.target?.value);
         }
       };
       const onOpen = () => {
         if (refreshing) return;
         const term = control.input.value === selectedProof?.label ? "" : control.input.value;
-        controller.input(term, { browse: options.mode === "edit" && !term });
+        controller.input(term);
       };
       const onKeyDown = event => {
         if (!selectionOnly && multiple && event?.key === "Backspace" && !control.input.value && selectedOptions.length) {
@@ -1427,6 +1429,7 @@ function bindRelationshipSelectors(form, columns, options = {}) {
       debounceMs: options.relationshipDebounceMs,
       minLength: RELATIONSHIP_MIN_LENGTH,
       allowEmpty: true,
+      browse: options.mode === "edit",
       limit: RELATIONSHIP_LIMIT,
       search: (term, requestOptions) => options.relationshipSearch(column, term, requestOptions),
       onState(state) {
@@ -1446,7 +1449,7 @@ function bindRelationshipSelectors(form, columns, options = {}) {
     };
     const onOpen = () => {
       const term = input.value === selectedProof?.label ? "" : input.value;
-      controller.input(term, { browse: options.mode === "edit" && !term });
+      controller.input(term);
     };
     const onListClick = event => {
       const option = event?.target?.closest?.("[data-relation-option]");
