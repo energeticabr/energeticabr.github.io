@@ -6650,17 +6650,19 @@ export function createAppController({
             disposeRhidSigningGallery();
             await openRhidMonthlyReport({ value: month, signing: true });
           },
-          onDownloadAll: async records => {
+          onDownloadAll: async (records, { resolveReturnFocus } = {}) => {
             if (!current()) return;
+            if (!native.previewMedia) throw new Error('O visualizador de PDF está indisponível.');
             const pdf = await data.downloadExistingPdfs(records, { signal: lifetime.signal });
             if (!current()) return;
-            await native.exportMedia(pdf, `relatorios-rhid-${month}.pdf`, { download: true, signal: lifetime.signal });
-            if (!current()) return;
+            await native.previewMedia(pdf, `relatorios-rhid-${month}.pdf`, {
+              layout: 'report-pdf', returnLabel: 'Voltar à galeria', resolveReturnFocus,
+            });
           },
-          onPreviewOriginal: async record => {
-            if (!current()) return;
+          onPreviewOriginal: async (record, { isCurrent = () => true } = {}) => {
+            if (!current() || !isCurrent()) return;
             const pdf = await data.downloadOriginal(record, { signal: lifetime.signal });
-            if (current()) await showMedia(pdf, `rhid-original-${record.month}-${record.supplier.id}.pdf`, { layout: 'report-pdf', returnLabel: 'Voltar à galeria' });
+            if (current() && isCurrent()) await showMedia(pdf, `rhid-original-${record.month}-${record.supplier.id}.pdf`, { layout: 'report-pdf', returnLabel: 'Voltar à galeria' });
           },
           onPreviewSigned: async (record, { isCurrent = () => true, resolveReturnFocus } = {}) => {
             if (!current() || !isCurrent()) return;

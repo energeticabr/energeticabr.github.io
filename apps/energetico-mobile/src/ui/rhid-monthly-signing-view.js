@@ -8,6 +8,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   element.append(dialog);doc.body.append(element);
   let month='',months=[],rows=[],busy=false,openingSigned=false,destroyed=false,returnFocus=null,app=null,oldInert=false,oldOverflow='',sourceChooserId='';
   let backdropPressed=false;
+  let previewRevision=0;
   const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   function renderSupplier(row){
     const id=escape(row.id), name=escape(row.supplier.name);
@@ -51,7 +52,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
       <h2>${signedOnly?'Galeria RHID assinados':`Relatórios RHID • ${escape(month)}`}</h2>
       ${signedOnly?'':`<div class="rhid-signing-header-actions">
         <button type="button" data-rhid-add${busy?' disabled':''}>Adicionar fornecedores</button>
-        <button type="button" data-rhid-download-all aria-label="Baixar todos os PDFs existentes da galeria" title="Inclui apenas PDFs já disponíveis"${busy||!hasExistingPdfs||typeof onDownloadAll!=='function'?' disabled':''}>Baixar todos</button>
+        <button type="button" data-rhid-download-all aria-label="Baixar todos os PDFs em um único arquivo" title="Abre os PDFs disponíveis em um único arquivo"${busy||!hasExistingPdfs||typeof onDownloadAll!=='function'?' disabled':''}>Baixar todos</button>
       </div>`}
     </header>
       ${signedOnly?archiveFilter():'<p class="rhid-signing-intro">Abra o PDF de cada fornecedor, recolha a assinatura e envie o documento assinado.</p>'}
@@ -71,13 +72,16 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   }
   async function downloadAll(){
     if(busy||signal?.aborted||!rows.some(row=>row.original===true||row.signedAttachment===true))return;
-    busy=true;sourceChooserId='';render('Baixando e organizando os PDFs existentes…');
+    previewRevision++;
+    busy=true;sourceChooserId='';render('Preparando o PDF com todos os relatórios disponíveis…');
     let failure='';
     try{
-      await onDownloadAll(rows.slice());
+      await onDownloadAll(rows.slice(), {
+        resolveReturnFocus: () => element.hidden ? null : dialog.querySelector('[data-rhid-download-all]:enabled') || dialog,
+      });
       signal?.throwIfAborted();
     }catch(error){
-      if(!signal?.aborted)failure=error?.message||'Não foi possível baixar os PDFs da galeria.';
+      if(!signal?.aborted)failure=error?.message||'Não foi possível abrir o PDF com os relatórios da galeria.';
     }finally{
       busy=false;
       if(!signal?.aborted&&!element.hidden)render(failure,Boolean(failure));
@@ -145,11 +149,12 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
     const trigger=event.target.closest('[data-rhid-original], [data-rhid-preview-signed]');if(!trigger||busy)return;
     const record=rows.find(row=>row.id===(signedOnly?trigger.dataset.rhidPreviewSigned:trigger.dataset.rhidOriginal));
     if(!record||openingSigned)return;
-    const isCurrent=()=>!signal?.aborted&&!element.hidden&&rows.includes(record);
+    const revision=++previewRevision;
+    const isCurrent=()=>revision===previewRevision&&!signal?.aborted&&!element.hidden&&rows.includes(record);
     openingSigned=signedOnly;
     const preview=signedOnly
       ?onPreviewSigned(record,{isCurrent,resolveReturnFocus:()=>isCurrent()&&trigger.isConnected?trigger:null})
-      :onPreviewOriginal(record);
+      :onPreviewOriginal(record,{isCurrent});
     void Promise.resolve(preview).catch(error=>{
       if(isCurrent())render(error?.message||'Não foi possível abrir o PDF.',true);
     }).finally(()=>{openingSigned=false;});
