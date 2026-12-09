@@ -142,7 +142,12 @@ test('removing an in-flight attachment never restores it or retries its obsolete
   let finish, downloads = 0;
   h.client.fetchMedia = () => { downloads++; return new Promise(resolve => { finish = resolve; }); };
   await h.controller.start(); t.mock.timers.tick(100); await settle();
-  receipts.splice(0); await h.controller.refreshAttachments();
+  h.client.deleteAttachment = async id => {
+    assert.equal(id, 'removed');
+    receipts.splice(0);
+    return { status: 'processed', attachments: [] };
+  };
+  await h.emit('remove-attachment', { fileId: 'removed' });
   finish(new Blob(['old'], { type: 'image/jpeg' })); await settle();
   t.mock.timers.tick(1000); await settle();
   assert.deepEqual(h.store.getState().attachments, []); assert.equal(downloads, 1);
@@ -182,3 +187,12 @@ for (const id of ['construction_stage_registration', 'construction_stage_demonst
     assert.equal(h.store.getState().messages.at(-1).question, 'ESCOLHA O NÍVEL DE COMPRESSÃO');
   });
 }
+
+test('a snapshot that omits an unposted attachment cannot silently discard it', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const receipts = [attachment('unposted')], h = harness(t, receipts);
+  await h.controller.start();
+  receipts.splice(0);
+  await h.controller.refreshAttachments();
+  assert.deepEqual(h.store.getState().attachments.map(item => item.id), ['unposted']);
+});
