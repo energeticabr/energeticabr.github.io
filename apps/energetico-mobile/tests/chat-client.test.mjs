@@ -920,17 +920,7 @@ test("envia texto autenticado e exige confirmação estruturada", async () => {
   assert.equal(result.messages[0].text, "Certo");
 });
 
-test("casinha envia somente navegação sem contrato de transferência", async () => {
-  let request;
-  const client = clientWith(async (url, options) => {
-    request = { url, ...options };
-    return jsonResponse({ status: "processed", messages: [] });
-  });
-  await client.sendText({ replyId: "portal_confirm_main_menu", homeAttachmentIds: ["a".repeat(64)], expectedContextId: "original-context" });
-  assert.deepEqual(JSON.parse(request.body), {
-    messageId: "message-id", text: "", replyId: "portal_confirm_main_menu",
-  });
-});
+
 
 test('erro de anexo indisponível preserva somente IDs de arquivo válidos enviados pela VM', async () => {
   const id = 'a'.repeat(64);
@@ -1218,4 +1208,36 @@ test('consultas de provisões e saldo renovam token rejeitado uma única vez', a
     assert.deepEqual(requests, ['Bearer old', 'Bearer fresh']);
     assert.deepEqual(tokens, [false, true]);
   }
+});
+
+test('saída preserva somente IDs novos e confirma o recibo antes de voltar ao menu', async () => {
+  const bodies = [];
+  let messageSequence = 0;
+  const receipt = { requestId: 'safe-exit', contextId: 'source', attachmentIds: ['green'] };
+  const client = clientWith(async (_url, options) => {
+    const body = JSON.parse(options.body); bodies.push(body);
+    if (bodies.length === 1) return jsonResponse({ status: 'processed', messages: [], activeFlow: { homeAttachmentTransfer: receipt } });
+    return jsonResponse({ status: 'processed', messages: [], activeFlow: null, attachmentsTransferred: true });
+  }, { randomUUID: () => `exit-${++messageSequence}` });
+  const result = await client.sendText({ replyId: 'portal_confirm_main_menu', homeAttachmentIds: ['green'], expectedContextId: 'source' });
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[0].action, 'home_attachment_transfer');
+  assert.deepEqual(bodies[0].attachmentIds, ['green']);
+  assert.equal(bodies[0].expectedContextId, 'source');
+  assert.equal(bodies[1].operation, 'confirm');
+  assert.deepEqual(bodies[1].homeTransferReceipt, receipt);
+
+  assert.notEqual(bodies[0].messageId, bodies[1].messageId);
+  assert.equal(result.preserveTransferredAttachmentTray, true);
+  assert.ok(bodies.every(body => !body.replyId && !body.text));
+});
+
+for (const response of [
+  { activeFlow: { homeAttachmentTransfer: { requestId: 'wrong', contextId: 'other', attachmentIds: ['green'] } } },
+  { activeFlow: null, attachments: [] },
+]) test('sem confirmação de preservação não envia descarte nem confirma recibo inválido', async () => {
+  const bodies = [];
+  const client = clientWith(async (_url, options) => { bodies.push(JSON.parse(options.body)); return jsonResponse({ status: 'processed', messages: [], ...response }); });
+  await assert.rejects(client.sendText({ replyId: 'portal_confirm_main_menu', homeAttachmentIds: ['green'], expectedContextId: 'source' }), /preservação dos anexos/);
+  assert.equal(bodies.length, 1);
 });

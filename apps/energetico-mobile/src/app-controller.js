@@ -4255,7 +4255,7 @@ export function createAppController({
     const preserveTray = unsubmittedUserAttachments(tray.attachments).length > 0
       || tray.pendingFiles.some(file => file.hideFromAttachmentTray !== true);
     if (preserveTray) {
-      // Leave the previous flow before opening settlement; never carry its files.
+      // Preserve the tray on the server before switching to settlement.
       const returned = await returnToMainMenu() && await waitForResponseTransition();
       if (!returned || stopped || account !== targetAccount || sessionRevision !== targetRevision) return null;
       poll = currentAssistantPoll();
@@ -5059,7 +5059,7 @@ export function createAppController({
       // Discard the previous form preview, but keep the authoritative tray
       // when the VM retained unsubmitted files for the next flow.
       cancelAttachmentReminder();
-      if (result.preserveTransferredAttachmentTray !== true) store.syncAttachments([]);
+      if (hasCompletedSubmission(result)) store.syncAttachments([]);
       recoveryVerified = true;
       recoveryPreview = null;
       recoveryReference = null;
@@ -5113,7 +5113,7 @@ export function createAppController({
       olderReferences = [];
       // A successful submission consumes the staged files. Do not keep an
       // attachment from the completed post in the tray after reopening.
-      if (result.preserveTransferredAttachmentTray !== true) store.syncAttachments([]);
+      if (hasCompletedSubmission(result)) store.syncAttachments([]);
       return;
     }
     if (result.returned_to_main_menu === true) {
@@ -5801,14 +5801,13 @@ export function createAppController({
     if (!account || stopped || flowBusy()) return false;
     cancelMascotOrientationTransition();
     const flow = store.getState().activeFlow;
-    // Home always abandons the current flow. It must never stage attachments
-    // for transfer or depend on a transfer receipt from the VM.
+    // Leaving a form never authorizes deletion of its unsubmitted files.
     if (!pendingAutomaticExit) {
       pendingHomeExit = { account, sessionRevision, flowId: String(flow?.id || ""), contextId: String(flow?.contextId || "") };
     }
     const revision = sessionRevision;
     const returning = sendText("", PORTAL_MAIN_MENU_CONFIRM_ID, {
-      autoDiscardExit: true, requireMenuResult: true,
+      autoDiscardExit: true, requireMenuResult: true, preservePendingFiles: true,
     });
     void returning.then(sent => {
       if (sent && revision === sessionRevision) {
@@ -6092,7 +6091,10 @@ export function createAppController({
       if (!currentConversation()) return false;
       let result = preparePresenceResult(resumed);
       if (result.legacyTransferPrompt) {
-        result = preparePresenceResult(await withTimeout(client.sendText({ text: "", replyId: PORTAL_MAIN_MENU_CONFIRM_ID }, genericProgress?.options), followupTimeoutMs, "A VM ainda não confirmou o retorno ao menu. Retome a conversa."));
+        const fresh = unsubmittedUserAttachments(store.getState().attachments);
+        result = preparePresenceResult(await withTimeout(client.sendText({ text: "", replyId: PORTAL_MAIN_MENU_CONFIRM_ID,
+          ...(fresh.length ? { homeAttachmentIds: fresh.map(item => item.id), expectedContextId: String(previousFlow?.contextId || '') } : {}),
+        }, genericProgress?.options), followupTimeoutMs, "A VM ainda não confirmou o retorno ao menu. Retome a conversa."));
         if (!currentConversation()) return false;
         if (isDraftExitConfirmation(latestAssistantPoll(result.messages))) {
           result = preparePresenceResult(await withTimeout(client.sendText({ text: "SIM, ABANDONAR", replyId: "portal_draft_exit_discard" }, genericProgress?.options), followupTimeoutMs, "A VM ainda não confirmou o retorno ao menu. Retome a conversa."));
@@ -6116,7 +6118,6 @@ export function createAppController({
       }
       if (!currentConversation()) return false;
       const hadPendingAutomaticExit = Boolean(pendingAutomaticExit);
-      const preservePendingFiles = pendingAutomaticExit?.preservePendingFiles === true;
       reconcilePendingAutomaticExit(result);
       recoverHomeExitIntent(result);
       let automaticExitCompleted = false;
@@ -6124,6 +6125,10 @@ export function createAppController({
         result = preparePresenceResult(await withTimeout(client.sendText({
           text: pendingAutomaticExit.label,
           replyId: pendingAutomaticExit.replyId,
+          ...(unsubmittedUserAttachments(store.getState().attachments).length ? {
+            homeAttachmentIds: unsubmittedUserAttachments(store.getState().attachments).map(item => item.id),
+            expectedContextId: String(previousFlow?.contextId || ''),
+          } : {}),
         }, genericProgress?.options), followupTimeoutMs, 'A VM ainda não confirmou o retorno ao menu. Retome a conversa para conferir a etapa atual.'));
         if (!currentConversation()) return false;
         if (!isMenuResult(result)) throw new Error("A VM não confirmou o retorno ao menu principal. Tente novamente.");
@@ -6135,7 +6140,8 @@ export function createAppController({
       // authoritative menu state so the old header cannot become resumable.
       const menuResult = isMenuResult(result);
       let ingestedResult = menuResult
-        ? { ...result, activeFlow: null, resetConversation: true, attachments: [] }
+        ? { ...result, activeFlow: null, resetConversation: true,
+          attachments: hasCompletedSubmission(result) ? [] : unsubmittedUserAttachments(result.attachments || []) }
         : result;
       if (menuResult) {
         clearLegacyDocumentLineSelection();
@@ -6163,7 +6169,7 @@ export function createAppController({
       if (menuResult && (hadPendingAutomaticExit || automaticExitCompleted || pendingHomeExit)) {
         store.setDraft("");
         for (const file of store.getState().pendingFiles) {
-          if (!preservePendingFiles || file.hideFromAttachmentTray === true) store.discardFile(file.id);
+          if (file.hideFromAttachmentTray === true) store.discardFile(file.id);
         }
         pendingHomeExit = null;
       }
@@ -11237,6 +11243,12 @@ export function createAppController({
           },
         } : {}),
         ...(replyId ? { replyId } : {}),
+        ...([PORTAL_MAIN_MENU_CONFIRM_ID, 'abandon_construction_diary', 'diary_partial_save_no',
+          'portal_draft_exit_discard', 'portal_draft_exit_save'].includes(replyId)
+          && unsubmittedUserAttachments(previousState.attachments).length ? {
+            homeAttachmentIds: unsubmittedUserAttachments(previousState.attachments).map(item => item.id),
+            expectedContextId: String(previousState.activeFlow?.contextId || ''),
+          } : {}),
       }, genericProgress?.options), behavior.cancelSignal));
       remoteResponseReceived = true;
       if (stopped || account !== sendingAccount || sessionRevision !== sendingRevision) return false;
@@ -11393,7 +11405,7 @@ export function createAppController({
         }
         return confirmed && (behavior.requireMenuResult !== true || menuResult);
       }
-      const preserveInactivityAttachment = (behavior.preserveAttachmentTray === true || result.started_new_flow_with_inactivity_attachment === true)
+      const preserveInactivityAttachment = (result.preserveTransferredAttachmentTray === true || behavior.preserveAttachmentTray === true || result.started_new_flow_with_inactivity_attachment === true)
         && Array.isArray(result.attachments) && result.attachments.length > 0
         && !hasCompletedSubmission(result);
       const effectiveResult = menuResult
@@ -11435,9 +11447,8 @@ export function createAppController({
         if (automaticExitManaged && menuResult) {
           pendingHomeExit = null;
           store.setDraft("");
-          const preservePendingFiles = behavior.preservePendingFiles === true;
           for (const file of store.getState().pendingFiles) {
-            if (!preservePendingFiles || file.hideFromAttachmentTray === true) store.discardFile(file.id);
+            if (file.hideFromAttachmentTray === true) store.discardFile(file.id);
           }
         }
         if (epiQuantityAnswer && epiQuantityProduct && !isEpiQuantityQuestion(latestAssistantPoll(effectiveResult.messages))) {
@@ -12408,11 +12419,9 @@ export function createAppController({
     if (!force && flowBusy()) return false;
     const lastMessage = state.messages.at?.(-1) || state.messages[state.messages.length - 1];
     const lastMessageText = lastMessage?.question || lastMessage?.prompt || lastMessage?.text || "";
-    if (!state.activeFlow && !state.attachments.length && isMainMenuPrompt(lastMessageText)) {
-      // Attachment snapshots belong to the active flow. Once the VM has
-      // returned the main menu, a delayed foreground/page restore must not
-      // bring back files consumed by the completed post.
-      store.syncAttachments([]);
+    if (!force && !state.activeFlow && isMainMenuPrompt(lastMessageText)) {
+      // Menu navigation does not consume unsubmitted files. Posting responses
+      // already reconcile the tray; foreground events must not clear it.
       return true;
     }
     if (snapshotPending) return snapshotPending;
@@ -12422,7 +12431,8 @@ export function createAppController({
       try {
         const attachments = await client.getAttachments();
         if (stopped || account !== snapshotAccount || attachmentRevision !== revision) return false;
-        const synced = store.syncAttachments(attachments);
+        const synced = store.syncAttachments(force ? attachments
+          : reconcileDdaLaunchAttachments(unsubmittedUserAttachments(store.getState().attachments), attachments).attachments);
         hydrateMediaPreviews();
         return synced;
       } catch (error) {
