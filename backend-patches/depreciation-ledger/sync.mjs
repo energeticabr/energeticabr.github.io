@@ -6,6 +6,7 @@ import { DEPRECIATION_REQUEST_LIST, DEPRECIATION_REQUEST_TITLE } from '../../app
 const SCHEDULED = 'AGENDADA';
 const PENDING = `or(equals(triggerBody()?['Title'], '${DEPRECIATION_REQUEST_TITLE}'), equals(triggerBody()?['Title'], '${SCHEDULED}'))`;
 const TERMINAL = ['Succeeded', 'Failed', 'TimedOut', 'Skipped'];
+const APPLICATION_FIELD = 'DEPRECIACAOAPLICACAO';
 const ASSET = "items('Apply_to_each')";
 const CURRENT_RESIDUAL = `float(replace(replace(string(${ASSET}?['VALORRESIDUAL']), '.', ''), ',', '.'))`;
 const FINANCIAL_AMOUNT = "float(outputs('Create_item')?['body/field_9'])";
@@ -74,6 +75,82 @@ function protectAssetUpdate(actions, source) {
     },
     runAfter: originalUpdate.runAfter,
   };
+
+  const createFinancial = loop.Ensure_financial.actions.Create_new_financial;
+  createFinancial.inputs.parameters[`item/${APPLICATION_FIELD}`] = 'PENDENTE';
+  loop.Update_item.actions.Mark_financial_applied = {
+    type: 'If',
+    expression: `@equals(outputs('Create_item')?['body/${APPLICATION_FIELD}'], 'PENDENTE')`,
+    actions: {
+      Save_financial_application: {
+        type: 'OpenApiConnection',
+        inputs: {
+          host: { ...source.host, operationId: 'PatchItem' },
+          authentication: source.authentication,
+          parameters: {
+            dataset: createFinancial.inputs.parameters.dataset,
+            table: createFinancial.inputs.parameters.table,
+            id: "@int(outputs('Create_item')?['body/ID'])",
+            [`item/${APPLICATION_FIELD}`]: 'APLICADA',
+          },
+        },
+        runAfter: {},
+      },
+    },
+    else: { actions: {} },
+    runAfter: { Write_asset_if_current: ['Succeeded'] },
+  };
+}
+
+function trackUnfinishedAssets(actions, failureReceipt) {
+  const financialRead = actions.Get_linked_financial.inputs;
+  const getPending = (top, runAfter) => ({
+    type: 'OpenApiConnection',
+    inputs: {
+      ...financialRead,
+      parameters: { ...financialRead.parameters, $filter: `${APPLICATION_FIELD} eq 'PENDENTE'`, $top: top },
+    },
+    runAfter,
+  });
+  actions.Get_pending_financial = {
+    ...getPending(5000, { Verify_assets_complete: ['Succeeded'] }),
+    runtimeConfiguration: { paginationPolicy: { minimumItemCount: 5000 } },
+  };
+  actions.Verify_pending_complete = {
+    type: 'If',
+    expression: "@less(length(body('Get_pending_financial')?['value']), 5000)",
+    actions: {},
+    else: {
+      actions: {
+        Save_pending_collection_failure: failureReceipt,
+        Reject_truncated_pending: {
+          type: 'Terminate',
+          inputs: { runStatus: 'Failed', runError: { code: 'IncompletePendingCollection', message: 'Pending depreciation collection reached the page limit.' } },
+          runAfter: { Save_pending_collection_failure: TERMINAL },
+        },
+      },
+    },
+    runAfter: { Get_pending_financial: ['Succeeded'] },
+  };
+  actions.Previous_pending = {
+    type: 'Query',
+    inputs: {
+      from: "@body('Get_pending_financial')?['value']",
+      where: "@not(startsWith(item()?['DEPRECIACAOCHAVE'], concat(outputs('Month_key'), '|')))",
+    },
+    runAfter: { Verify_pending_complete: ['Succeeded'] },
+  };
+  actions.Previous_pending_assets = {
+    type: 'Select',
+    inputs: { from: "@body('Previous_pending')", select: "@last(split(item()?['DEPRECIACAOCHAVE'], '|'))" },
+    runAfter: { Previous_pending: ['Succeeded'] },
+  };
+  const eligible = actions.Eligible_assets;
+  eligible.runAfter = { Previous_pending_assets: ['Succeeded'] };
+  eligible.inputs.where = `@and(not(contains(body('Previous_pending_assets'), string(item()?['ID']))), ${eligible.inputs.where.slice(1)})`;
+
+  // An edited asset can fall outside the next eligibility filter while its prior write is incomplete.
+  actions.Get_unapplied_financial = getPending(1, { Condition_1: TERMINAL, Apply_to_each: TERMINAL });
 }
 
 export function buildDepreciationSync(definition, nextMonthlyStart, list = DEPRECIATION_REQUEST_LIST) {
@@ -128,10 +205,11 @@ export function buildDepreciationSync(definition, nextMonthlyStart, list = DEPRE
   actions.Get_items.runAfter = { Eligibility_cutoff: ['Succeeded'] };
   actions.Get_items.inputs.parameters.$filter = "DEPRECIAR eq 'SIM' and DATADEPRECIA_x00c7__x00c3_O le '@{outputs('Eligibility_cutoff')}'";
   protectAssetUpdate(actions, source);
+  trackUnfinishedAssets(actions, mark('FALHOU'));
   actions.Classify_result = {
     type: 'Compose',
-    inputs: "@if(and(equals(actions('Condition_1')?['status'], 'Succeeded'), equals(actions('Apply_to_each')?['status'], 'Succeeded'), equals(variables('AssetConflicts'), 0)), if(empty(body('Eligible_assets')), 'SEM_ITENS', 'CONCLUIDA'), 'FALHOU')",
-    runAfter: { Condition_1: TERMINAL, Apply_to_each: TERMINAL },
+    inputs: "@if(and(equals(actions('Condition_1')?['status'], 'Succeeded'), equals(actions('Apply_to_each')?['status'], 'Succeeded'), equals(variables('AssetConflicts'), 0), equals(actions('Get_unapplied_financial')?['status'], 'Succeeded'), empty(body('Get_unapplied_financial')?['value'])), if(empty(body('Eligible_assets')), 'SEM_ITENS', 'CONCLUIDA'), 'FALHOU')",
+    runAfter: { Get_unapplied_financial: TERMINAL },
   };
   actions.Save_receipt = mark("@outputs('Classify_result')", { Classify_result: ['Succeeded'] });
   actions.Fail_incomplete_run = {
@@ -152,8 +230,9 @@ export function buildDepreciationSync(definition, nextMonthlyStart, list = DEPRE
     ['Verify_linked_complete', 'Reject_truncated_financial'],
   ]) {
     const rejected = actions[check].else.actions;
-    rejected.Save_collection_failure = mark('FALHOU');
-    rejected[terminate].runAfter = { Save_collection_failure: TERMINAL };
+    const receipt = `Save_${terminate}_receipt`;
+    rejected[receipt] = mark('FALHOU');
+    rejected[terminate].runAfter = { [receipt]: TERMINAL };
   }
 
   const scheduledTrigger = structuredClone(recurrence);
