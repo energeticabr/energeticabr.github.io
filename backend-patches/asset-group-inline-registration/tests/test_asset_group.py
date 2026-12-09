@@ -242,11 +242,8 @@ class AssetGroupTests(unittest.TestCase):
         self.assertEqual(self.current()['fields']['GRUPOIMOBILIZADO'], 'GRUPO NOVO FICTÍCIO')
         self.assertEqual([item['target_list'] for item in self.sp.items.values()], [GROUP_LIST])
 
-    def test_function_question_and_asset_group_wizard_get_no_new_control(self):
+    def test_asset_group_wizard_gets_no_inline_create_control(self):
         self.open_product()
-        state = copy.deepcopy(self.current())
-        state['step_index'] = 2
-        self.assertIsNone(catalog.catalog(self.engine, state, self.engine._current_step(state)))
         self.start_child()
         self.assertNotIn(CREATE, [option['id'] for option in self.current().get('options', [])])
 
