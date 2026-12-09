@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import test_trancid_recharges
 from trancid_portal_adapter import PortalError, parse_boleto_terms
-from trancid_provisions import prepare, register
+from trancid_provisions import build_plan, prepare, register, supplier_links
 from trancid_recharges import GatewayError
 
 
@@ -82,6 +82,53 @@ class ProvisionTests(unittest.TestCase):
         self.assertIsNone(prepared['cards'][0]['supplierId'])
         self.assertIn(71, prepared['cards'][0]['suggestedIds'])
         self.assertNotIn(73, {entry['id'] for entry in prepared['suppliers']})
+
+    def test_verified_card_link_resolves_preview_and_registration(self):
+        prepared = prepare(self.service, 'owner', self.identifier, self.store)
+        card = prepared['cards'][1]
+        with self.service.connect() as db:
+            db.execute('INSERT INTO trancid_provision_supplier_links VALUES (?, ?, ?, ?)',
+                       (card['id'], 'Colaborador do cartão', 72, 'Outra Pessoa'))
+
+        prepared = prepare(self.service, 'owner', self.identifier, self.store)
+        self.assertEqual([card['supplierId'] for card in prepared['cards']], [71, 72])
+        self.assertEqual(prepared['suppliers'], [])
+        with self.assertRaises(GatewayError):
+            register(self.service, 'owner', self.identifier, prepared['dueDate'], {card['id']: 71}, self.store)
+        self.store.ensure.assert_not_called()
+        result = register(self.service, 'owner', self.identifier, prepared['dueDate'], {}, self.store)
+        self.assertEqual(result['lineCount'], 2)
+        self.assertEqual(self.records['trancid:789805:72'][1]['FORNECEDOR'], 'Outra Pessoa')
+        with self.service.connect() as db:
+            links = supplier_links(db)
+        source = {'cards': prepared['cards'], 'totalCents': 11110, 'requestDate': '2026-11-26'}
+        self.assertEqual(build_plan(source, '789805', prepared['dueDate'], {card['id']: 72}, self.store, links),
+                         build_plan(source, '789805', prepared['dueDate'], {}, self.store, links))
+
+    def test_card_link_requires_the_same_card_holder_and_unique_eligible_supplier(self):
+        prepared = prepare(self.service, 'owner', self.identifier, self.store)
+        card = prepared['cards'][1]
+        for card_id, card_name, supplier_id, supplier_name in (
+            ('f' * 64, card['name'], 72, 'Outra Pessoa'),
+            (card['id'], 'Titular anterior', 72, 'Outra Pessoa'),
+            (card['id'], card['name'], 71, 'Outra Pessoa'),
+            (card['id'], card['name'], 72, 'Cadastro anterior'),
+        ):
+            with self.subTest(card_id=card_id, card_name=card_name, supplier_id=supplier_id, supplier_name=supplier_name):
+                with self.service.connect() as db:
+                    db.execute('DELETE FROM trancid_provision_supplier_links')
+                    db.execute('INSERT INTO trancid_provision_supplier_links VALUES (?, ?, ?, ?)',
+                               (card_id, card_name, supplier_id, supplier_name))
+                prepared = prepare(self.service, 'owner', self.identifier, self.store)
+                self.assertIsNone(prepared['cards'][1]['supplierId'])
+
+        with self.service.connect() as db:
+            db.execute('UPDATE trancid_provision_supplier_links SET supplier_name = ?', ('Outra Pessoa',))
+        self.store.suppliers.return_value.append(
+            {'Id': 73, 'Title': 'Outra Pessoa', 'FILIAL': '', 'PROFISSAO': 'PEDREIRO'},
+        )
+        prepared = prepare(self.service, 'owner', self.identifier, self.store)
+        self.assertIsNone(prepared['cards'][1]['supplierId'])
 
     def test_partial_write_resumes_with_the_edited_due_date_and_groups_cards_by_supplier(self):
         prepared = prepare(self.service, 'owner', self.identifier, self.store)

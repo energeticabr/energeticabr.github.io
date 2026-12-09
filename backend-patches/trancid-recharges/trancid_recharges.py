@@ -79,6 +79,10 @@ class Service:
             db.execute('''CREATE TABLE IF NOT EXISTS trancid_provisions (
                 order_code TEXT PRIMARY KEY, source TEXT NOT NULL, plan TEXT, parent_id INTEGER
             )''')
+            db.execute('''CREATE TABLE IF NOT EXISTS trancid_provision_supplier_links (
+                card_id TEXT PRIMARY KEY NOT NULL, card_name TEXT NOT NULL,
+                supplier_id INTEGER NOT NULL CHECK (supplier_id > 0), supplier_name TEXT NOT NULL
+            )''')
             db.execute("""CREATE TABLE IF NOT EXISTS load_reports (
                 month TEXT PRIMARY KEY, checked REAL NOT NULL,
                 stale INTEGER NOT NULL DEFAULT 0, rows_json TEXT NOT NULL
