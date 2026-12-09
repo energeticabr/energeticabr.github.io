@@ -1122,3 +1122,47 @@ test("usa Graph Sites.Read.All para listar itens pela origem SharePoint configur
   assert.ok(requestedScopes.length > 0);
   assert.ok(requestedScopes.every(scopes => scopes.includes("Sites.Read.All")));
 });
+
+test('exporta uma página em branco por empreiteiro ativo, mesmo sem folha cadastrada', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const supplier = (id, CADASTRO, STATUS = 'ATIVO', EMPREITEIRO = 'SIM', FILIAL = '') =>
+    ({ id, fields: { CADASTRO, STATUS, EMPREITEIRO, FILIAL } });
+  const data = galleryData.createHrPayrollGalleryData({
+    loadHoleriteLogo: () => readFile(new URL('../../../assets/logo-energetica-oficial.png', import.meta.url)),
+    repository: {
+      async resolveList(_site, aliases) {
+        assert.deepEqual(aliases, ['FORNECEDORES']);
+        return { id: 'suppliers' };
+      },
+      async getColumns(_site, list) {
+        assert.equal(list, 'suppliers');
+        return ['CADASTRO', 'STATUS', 'EMPREITEIRO', 'FILIAL'].map(name => ({ name }));
+      },
+      async getItemsPage(_site, list, _query, { cursor }) {
+        assert.equal(list, 'suppliers');
+        return cursor
+          ? { items: [supplier('4', 'Bruno'), supplier('5', 'Carla')], hasMore: false }
+          : { items: [supplier('1', 'Ána', ' ativo ', 'Sim', 'Matriz'),
+            supplier('2', 'Inativo', 'INATIVO'), supplier('3', 'Comum', 'ATIVO', 'NÃO')],
+            hasMore: true, nextLink: 'page-2' };
+      },
+    },
+  });
+  const suppliers = await data.loadBlankPayslipSuppliers();
+  assert.deepEqual(suppliers.map(({ id }) => id), ['1', '4', '5']);
+  const file = await data.downloadBlankPayslips([suppliers[0], suppliers[2]]);
+  assert.equal(file.type, 'application/pdf');
+  const loading = getDocument({ data: new Uint8Array(await file.arrayBuffer()), useSystemFonts: true });
+  const pdf = await loading.promise;
+  try {
+    assert.equal(pdf.numPages, 2);
+    for (const [index, name] of ['Ána', 'Carla'].entries()) {
+      const text = (await (await pdf.getPage(index + 1)).getTextContent()).items.map(({ str }) => str).join(' ');
+      assert.equal(text.split(name).length, 3);
+      assert.match(text, /1ª VIA.*2ª VIA/i);
+      assert.match(text, /Semana.*Data da folha.*Rubrica.*Valor unitário.*Total/i);
+      assert.doesNotMatch(text, /\b\d{2}\/\d{2}\/\d{4}\b|R\$|\d+,\d{2}|Bruno/);
+    }
+  } finally { await loading.destroy(); }
+});

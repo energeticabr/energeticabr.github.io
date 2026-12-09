@@ -3044,6 +3044,43 @@ test('PDF do holerite abre a via assinada mais recente e inclui as demais vias e
   assert.deepEqual(downloads.at(-1), ['modelo', '10']);
 });
 
+test('PDF em branco usa o visualizador do relatório e mantém o mesmo sinal até fechar', async t => {
+  let options, viewer, loaded;
+  const suppliers = [{ id: '1', label: 'Ana' }];
+  const h = makeHarness({
+    hrPayrollGalleryDataFactory: async () => ({
+      async loadPage() { return { rows: [] }; },
+      async downloadPayslip() { assert.fail('Use o PDF em branco.'); },
+      async loadBlankPayslipSuppliers() { return suppliers; },
+      async downloadBlankPayslips(selected, { signal }) {
+        loaded = { selected, signal };
+        return new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+      },
+    }),
+    hrPayrollGalleryFactory: async value => { options = value; return { async open() {}, destroy() {} }; },
+  });
+  h.native.previewMedia = async (source, name, settings) => {
+    viewer = settings;
+    assert.equal(name, 'Holerites-em-branco.pdf');
+    assert.equal((await source({})).type, 'application/pdf');
+  };
+  h.native.closePreview = () => viewer.onClose();
+  h.native.exportMedia = () => assert.fail('Encaminhar exige ação do usuário no visualizador.');
+  t.after(() => h.controller.stop());
+  await h.controller.start();
+  await h.view.emit('open-holerite-report');
+  assert.deepEqual(await options.loadBlankPayslipSuppliers(), suppliers);
+  const request = new AbortController();
+  const resolveReturnFocus = () => null;
+  await options.openBlankPayslips(suppliers, { signal: request.signal, resolveReturnFocus });
+  assert.deepEqual(loaded.selected, suppliers);
+  assert.equal(viewer.layout, 'payslip-report-pdf');
+  assert.equal(viewer.resolveReturnFocus, resolveReturnFocus);
+  assert.equal(loaded.signal.aborted, false);
+  request.abort();
+  assert.equal(loaded.signal.aborted, true);
+});
+
 test("PDF da data abre o consolidado no visualizador sem chamar a exportação", async t => {
   let options;
   let receivedSignal, viewer, previewOptions;

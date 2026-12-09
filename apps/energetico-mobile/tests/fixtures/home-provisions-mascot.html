@@ -35,6 +35,7 @@ import '/src/ui/task-association-report.css';
 import { createTaskAssociationReportView } from '/src/ui/task-association-report-view.js';
 import '/src/ui/gallery-record-actions.css';
 import '/src/ui/hr-payroll-gallery.css';
+import '/src/web/attachment-preview.css';
 import { createHrPayrollGallery } from '/src/ui/hr-payroll-gallery-view.js';
 import '/src/ui/dda-report.css';
 import { createSicoobTransactionReportView } from '/src/ui/sicoob-transaction-report-view.js';
@@ -69,6 +70,25 @@ view.on('open-holerite-report', () => {
     request: async () => ({ gallery: 'HOLERITE', page: 1, rows, dateGroups: [{ date: '2026-11-13', rows }] }),
     listSignedPayslips: async row => row.id === '1' ? [{ name: 'via-assinada.pdf' }] : [],
     openDatePayslips: async () => {},
+    loadBlankPayslipSuppliers: async () => [
+      { id: '1', label: 'Ana', branch: 'Matriz' },
+      { id: '2', label: 'Bruno' },
+      { id: '3', label: 'Carla' },
+    ],
+    openBlankPayslips: async (suppliers, options) => {
+      const [{ createAttachmentPreview }, { buildBlankSupplierHoleritesPdf }] = await Promise.all([
+        import('/src/web/attachment-preview.js'), import('/src/chat/supplier-holerite-pdf.js'),
+      ]);
+      const preview = createAttachmentPreview({ canEmbedPdf: () => false,
+        exportMedia: async (file, name) => { gallery.element.dataset.forwardedPayslip = name + ' ' + file.type; },
+      });
+      const close = () => preview.destroy();
+      await preview.open(async ({ signal }) => {
+        const logoBytes = await fetch(new URL('../../../../assets/logo-energetica-oficial.png', import.meta.url), { signal })
+          .then(response => response.arrayBuffer());
+        return new Blob([await buildBlankSupplierHoleritesPdf(suppliers, { logoBytes, signal })], { type: 'application/pdf' });
+      }, 'Holerites-em-branco.pdf', { ...options, layout: 'payslip-report-pdf', onClose: () => queueMicrotask(close) });
+    },
     openDateSignedPayslips: async date => { gallery.element.dataset.signedPdfDate = date; },
     onClose: () => gallery.destroy(),
   }), { action: 'open-holerite-report' });

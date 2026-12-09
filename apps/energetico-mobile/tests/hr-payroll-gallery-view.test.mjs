@@ -557,3 +557,44 @@ test("galeria FOLHAPGTO não ganha o botão de relatório de IDFOLHA", async () 
   gallery.destroy();
   dom.window.close();
 });
+
+test('o relatório permite selecionar fornecedores e abrir o PDF em branco mantendo a seleção', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const doc = dom.window.document;
+  const suppliers = [{ id: '1', label: 'Ána', branch: 'Matriz' }, { id: '2', label: 'Bruno' }, { id: '3', label: 'Carla' }];
+  const exports = [];
+  const gallery = createHrPayrollGallery({ root: doc.querySelector('main'), gallery: 'HOLERITE', presentation: 'report',
+    request: async kind => ({ ...response(kind), dateGroups: [] }),
+    loadBlankPayslipSuppliers: async () => suppliers,
+    openBlankPayslips: async (selected, options) => exports.push([selected.map(({ id }) => id), options]),
+  });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await gallery.open();
+  const shortcut = doc.querySelector('[data-action="open-blank-payslips"]');
+  assert.equal(shortcut.textContent, 'Gerar em branco');
+  assert.equal(shortcut.previousElementSibling.textContent, 'Relatório de Holerites');
+  assert.equal(shortcut.nextElementSibling.getAttribute('aria-label'), 'Sincronizar holerites');
+  shortcut.click();
+  await settle();
+  const picker = doc.querySelector('[role="dialog"][aria-label="Gerar holerites em branco"]');
+  const [ana, bruno, carla] = picker.querySelectorAll('input[type="checkbox"]');
+  const generate = picker.querySelector('[data-action="generate-blank-payslips"]');
+  assert.equal(generate.disabled, true);
+  ana.click();
+  const search = picker.querySelector('input[type="search"]');
+  search.value = 'Carla';
+  search.dispatchEvent(new dom.window.Event('input'));
+  assert.ok(ana.closest('[hidden]'));
+  assert.ok(bruno.closest('[hidden]'));
+  carla.click();
+  generate.click();
+  await settle();
+  assert.deepEqual(exports.map(([ids]) => ids), [['1', '3']]);
+  assert.equal(exports[0][1].resolveReturnFocus(), generate);
+  assert.equal(ana.checked && carla.checked, true);
+  picker.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(picker.isConnected, false);
+  assert.equal(exports[0][1].signal.aborted, true);
+  assert.equal(doc.activeElement, shortcut);
+});
