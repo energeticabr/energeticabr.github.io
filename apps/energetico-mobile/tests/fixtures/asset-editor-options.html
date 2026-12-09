@@ -113,17 +113,16 @@
         ), `${catalog.field}: filter must use the resolved internal name`);
         if (exact) { call.term=exact[2]; call.exact=true; return { value:rows.filter(row=>row.fields[catalog.value]===exact[2]) }; }
         if (prefixes.length) {
-          const term = prefixes[0][2];
-          call.term = term;
-          if (held && held.field === catalog.field && held.term === term && !held.started) {
-            held.started = true;
-            held.signal = options.signal;
-            const pending = held;
-            await new Promise(resolve => { pending.release = resolve; });
-            // Deliberately ignore abort, like an already-completing transport.
-            pending.completed = true;
-          }
+          call.term = prefixes[0][2];
           return { value: rows.filter(row => prefixes.some(prefix => row.fields[catalog.value].startsWith(prefix[2]))) };
+        }
+        if (held?.field === catalog.field && !call.page2 && !held.started) {
+          held.started = true;
+          held.signal = options.signal;
+          const pending = held;
+          await new Promise(resolve => { pending.release = resolve; });
+          // Deliberately ignore abort, like an already-completing transport.
+          pending.completed = true;
         }
         if (call.page2) return { value: rows.slice(20) };
         return { value: rows.slice(0, 20), '@odata.nextLink': `https://graph.microsoft.com/v1.0/sites/fixture-site/lists/${list.id}/items?$skiptoken=page2` };
@@ -186,7 +185,7 @@
       const control = await browse(field, record.fields[field]);
       // Keep the second-page match directly readable in the screenshot; the
       // full unfiltered 25-option browse was asserted immediately above.
-      await filtered(control, 'OPÇÃO 25', 1);
+      await filtered(control, '25', 1);
       control.wrapper.scrollIntoView({ block: 'start' });
       await frames();
       const rect = control.listbox.getBoundingClientRect();
@@ -200,8 +199,20 @@
     }
 
     try {
+      held = { field: catalogs[0].field };
       await openEditor();
       // Opening and cancelling an untouched form must not write anything.
+      const initial = controls(catalogs[0].field);
+      initial.input.focus(); initial.input.click();
+      await until(() => held.started, 'obsolete catalog request started');
+      await filtered(initial, '25', 1);
+      same(labels(initial), ['OPÇÃO 25'], 'Newer fragment query wins');
+      check(held.signal.aborted, 'Superseded request must be aborted');
+      held.release();
+      await until(() => held.completed, 'stale transport completed');
+      await frames();
+      same(labels(initial), ['OPÇÃO 25'], 'Late stale response must not replace current results');
+      initial.input.blur();
       const untouched = await browse(catalogs[0].field, 'ATUAL');
       untouched.input.blur();
       check(untouched.input.value === 'ATUAL' && untouched.native.value === 'ATUAL', 'Blur restores the original label');
@@ -211,17 +222,15 @@
 
       for (const catalog of catalogs) {
         const control = await browse(catalog.field, 'ATUAL');
-        await filtered(control, 'OPÇÃO 25', 1);
+        await filtered(control, '25', 1);
         same(labels(control), ['OPÇÃO 25'], `${catalog.field}: typed search`);
         check(control.native.value === 'ATUAL', `${catalog.field}: searching must not commit`);
         await filtered(control, 'SEM RESULTADO FICTÍCIO', 0);
         same(labels(control), [], `${catalog.field}: zero results`);
         check(control.listbox.hidden && control.input.getAttribute('aria-expanded') === 'false', 'Zero results closes listbox');
-        // Clear the query using an ordinary input event, not a fabricated
-        // controller state; this must initiate a fresh unfiltered browse.
         const beforeReload = calls.filter(call => call.list === catalog.list && call.page2).length;
         await filtered(control, '', 25);
-        check(calls.filter(call => call.list === catalog.list && call.page2).length > beforeReload, `${catalog.field}: clearing reloads page two`);
+        check(calls.filter(call => call.list === catalog.list && call.page2).length === beforeReload, `${catalog.field}: clearing reuses the catalog`);
         check(labels(control).includes('OPÇÃO 25'), `${catalog.field}: cleared browse includes second page`);
         choose(control, 'OPÇÃO 25');
         checks.push({ field: catalog.field, browse: true, secondPage: true, labelClearedValuePreserved: true, typedMatch: true, zeroResult: true, clearReload: true, replacement: true });
@@ -241,21 +250,6 @@
         choose(control, choices[1]);
         checks.push({ field, alternatives: choices, labelClearedValuePreserved: true, typedMatch: true, zeroResult: true, clearReload: true, replacement: true });
       }
-      // Resolve an obsolete query after a newer one. The Graph double ignores
-      // cancellation so the production request generation guard is exercised.
-      const staleControl = await browse(catalogs[0].field, 'OPÇÃO 25');
-      held = { field: catalogs[0].field, term: 'OPÇÃO 01' };
-      type(staleControl, held.term);
-      await until(() => held.started, 'stale query started');
-      await filtered(staleControl, 'OPÇÃO 25', 1);
-      const latestLabels = labels(staleControl);
-      check(latestLabels.includes('OPÇÃO 25') && !latestLabels.includes('OPÇÃO 01'), 'Latest query must exclude the obsolete match');
-      check(held.signal.aborted, 'Superseded request must be aborted');
-      held.release();
-      await until(() => held.completed, 'stale transport completed');
-      await frames();
-      same(labels(staleControl), latestLabels, 'Late stale response must not replace current results');
-      choose(staleControl, 'OPÇÃO 25');
       const staleGeneration = true;
       check(writes.length === 0 && submitCount === 0, 'Interactions must not persist before submit');
       const expectedPatch = Object.fromEntries([
@@ -274,7 +268,7 @@
       check(calls.every(call => !/startswith\([^,]+,''\)/.test(call.filter)), 'Empty browsing must omit startswith entirely');
       for (const catalog of catalogs) {
         check(calls.some(call => call.list === catalog.list && call.page2), `${catalog.field}: actual second page requested`);
-        check(calls.some(call => call.list === catalog.list && call.term === 'OPÇÃO 25' && call.top === '20'), `${catalog.field}: bounded typed search/revalidation`);
+        check(calls.some(call => call.list === catalog.list && call.exact && call.term === 'OPÇÃO 25' && call.top === '20'), `${catalog.field}: exact save revalidation`);
       }
       host.querySelector('[data-gallery-receipt-close]').click();
       document.querySelector('#fixture-proof').textContent = '8 SELETORES OK · 1 PATCH SIMULADO · 0 GRAVAÇÕES REAIS';

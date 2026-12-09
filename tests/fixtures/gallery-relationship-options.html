@@ -77,6 +77,13 @@
       const rows = Array.from({ length: 25 }, (_, index) => kind === 'lookup'
         ? { id: String(index + 1), fields: { Title: name('FORNECEDOR', index + 1) } }
         : { Id: index + 1, Title: name('PESSOA', index + 1), Email: `pessoa${index + 1}@example.test`, LoginName: `fixture-user-${index + 1}` });
+      if (held?.kind === kind && !filter && !call.page2 && !held.started) {
+        const pending = held;
+        pending.started = true; pending.signal = options.signal;
+        await new Promise(resolve => { pending.release = resolve; });
+        // Ignore abort to exercise production generation protection.
+        pending.completed = true;
+      }
       // Emulate the diagnosed SharePoint behavior, never JS startsWith('').
       if (/startswith\([^,]+,''\)/.test(filter)) return { value: [] };
       if (filter) {
@@ -86,13 +93,6 @@
         };
         const expected = kind === 'lookup' ? group('fields/Title') : [group('Title'), group('Email')].join(' or ');
         check(term && filter === expected, 'Unexpected relationship predicate');
-        if (held?.kind === kind && held.term === term && !held.started) {
-          const pending = held;
-          pending.started = true; pending.signal = options.signal;
-          await new Promise(resolve => { pending.release = resolve; });
-          // Ignore abort to exercise production generation protection.
-          pending.completed = true;
-        }
         return { value: rows.filter(row => prefixes.some(prefix =>
           (kind === 'lookup' ? row.fields.Title : row[prefix[1]]).startsWith(prefix[2]))) };
       }
@@ -195,9 +195,21 @@
     }
 
     try {
+      held = { kind: 'lookup' };
       await openEditor();
       // A genuinely cold open must browse instead of filtering by the current
       // label. Cancelling that untouched context cannot reach persistence.
+      const initial = controls(definitions[0].field);
+      initial.input.focus(); initial.input.click();
+      await until(() => held.started, 'obsolete catalog request started');
+      await search(initial, '24', 1);
+      same(labels(initial), ['FORNECEDOR 24'], 'Newer fragment query wins');
+      check(held.signal.aborted, 'Previous request must be aborted');
+      held.release();
+      await until(() => held.completed, 'obsolete transport completed');
+      await frames();
+      same(labels(initial), ['FORNECEDOR 24'], 'Late obsolete catalog must be ignored');
+      initial.input.blur();
       const cold = await browse(definitions[0]);
       check(cold.native.value === '1', 'Cold open retains the initial lookup ID');
       cold.input.blur();
@@ -208,33 +220,24 @@
       for (const definition of definitions) {
         const control = await browse(definition);
         if (definition.multiple) check(control.listbox.getAttribute('aria-multiselectable') === 'true', 'Multiple relation must keep native multi behavior');
-        await search(control, name(definition.prefix, 25), 1);
-        same(labels(control), [name(definition.prefix, 25)], `${definition.field}: typed complete query`);
+        await search(control, '25', 1);
+        same(labels(control), [name(definition.prefix, 25)], `${definition.field}: typed fragment matches the second page`);
         await rejectUnselectedQuery(control);
         await search(control, 'NENHUMA CORRESPONDÊNCIA', 0);
         same(labels(control), [], `${definition.field}: zero results`);
         check(control.listbox.hidden, 'Zero results closes options');
         const pageCount = calls.filter(call => call.kind === definition.kind && call.page2).length;
         await search(control, '', 25);
-        check(calls.filter(call => call.kind === definition.kind && call.page2).length > pageCount, `${definition.field}: clearing reloads the second page`);
+        check(calls.filter(call => call.kind === definition.kind && call.page2).length === pageCount, `${definition.field}: clearing reuses the catalog`);
         choose(control, name(definition.prefix, 25));
         same(control.native.value, definition.multiple ? '[1,25]' : '25', `${definition.field}: replacement/addition commits IDs`);
         if (definition.multiple) check(control.input.value === '', 'Multi selection clears the query after adding a chip');
         else check(control.input.value === name(definition.prefix, 25), 'Single selection commits its label');
         checks.push({ field: definition.field, kind: definition.kind, multiple: definition.multiple, secondPage: true, clearLabelPreserveIds: true, typedMatch: true, invalidSubmitBlocked: true, zeroResult: true, clearReload: true, replacement: true });
       }
-      const staleControl = await browse(definitions[0]);
-      held = { kind: 'lookup', term: 'FORNECEDOR 02' };
-      type(staleControl, held.term);
-      await until(() => held.started, 'obsolete query started');
-      await search(staleControl, 'FORNECEDOR 24', 1);
-      same(labels(staleControl), ['FORNECEDOR 24'], 'Newer query wins');
-      check(held.signal.aborted, 'Previous request must be aborted');
-      held.release();
-      await until(() => held.completed, 'obsolete transport completed');
-      await frames();
-      same(labels(staleControl), ['FORNECEDOR 24'], 'Late obsolete query must be ignored');
-      choose(staleControl, 'FORNECEDOR 24');
+      const supplier = await browse(definitions[0]);
+      await search(supplier, '24', 1);
+      choose(supplier, 'FORNECEDOR 24');
       check(submitCount === 0 && writes.length === 0, 'All interactions remain read only until valid submit');
       host.querySelector('[data-form-save]').click();
       await until(() => document.querySelector('[data-edit-review]'), 'relationship edit review opens');

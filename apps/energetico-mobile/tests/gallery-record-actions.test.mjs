@@ -627,7 +627,7 @@ for (const name of ['TIPODOCUMENTO','TIPOHOMOLOGACAO','PESSOARELACIONADA','ETAPA
   await new Promise(r=>setTimeout(r,340));
   assert.equal(input.value,'certidao');
   assert.equal(calls.at(-1).term,'certidao');
-  assert.notEqual(calls.at(-1).browse,true,'typing uses bounded server search, not an unfiltered full browse');
+  assert.equal(calls.at(-1).browse,true,'typing searches the complete authorized catalog');
   const option=[...ctx.document.querySelectorAll('[role=option]')].find(option=>option.textContent===target);
   assert.ok(option,'a result absent from the initially displayed options must be selectable');
   option.click();

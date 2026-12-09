@@ -58,6 +58,81 @@ for(const kind of ['lookup','person']) test(`select-only ${kind} follows authori
     'Opening a lookup or person selector must not issue startswith(field, empty)');
 });
 
+for (const term of ['mm', '8', 'aCo 8,0 mm']) test(`edit catalog searches every Graph page by fragment ${term}`, async () => {
+  const next = `https://graph.microsoft.com/v1.0/sites/company-site/lists/${lookupListId}/items?$skiptoken=edit`;
+  const products = Array.from({ length: 26 }, (_, i) => ({
+    id: String(i + 1), fields: { Title: `VERGALHÃO DE AÇO 8.0MM TIPO ${i + 1}` },
+  }));
+  const graph = graphResponseSequence([
+    { id: 'company-site' },
+    { value: [{ id: lookupListId, displayName: 'PRODUTOS', list: { template: 'genericList' } }] },
+    { value: ['Title', 'STATUS', 'FILIAL'].map(name => ({ name, indexed: true, text: {} })) },
+    { value: [{ id: '40', fields: { Title: 'AREIA' } }, ...products.slice(0, 19)], '@odata.nextLink': next },
+    { value: products.slice(19) },
+  ]);
+  const repository = createSharePointRepository(graph, { company: site });
+  const source = { kind: 'dependent', listName: 'PRODUTOS', valueField: 'Title',
+    dependsOn: [{ fieldName: 'FILIAL', targetField: 'FILIAL' }],
+    fixedFilters: [{ fieldName: 'STATUS', operator: 'eq', value: 'ATIVO' }],
+  };
+  const options = { browse: true, catalogCache: new Map() };
+  const results = await repository.searchPowerAppsOptions('company', source, term, { FILIAL: 'OBRA TESTE' }, options);
+  assert.deepEqual(results.map(option => option.label), products.map(item => item.fields.Title));
+  const firstPage = graph.calls.find(([path]) => path.includes('/items?'))[0];
+  assert.equal(new URL(firstPage, 'https://graph.microsoft.com').searchParams.get('$filter'),
+    "fields/FILIAL eq 'OBRA TESTE' and fields/STATUS eq 'ATIVO'");
+  assert.equal(graph.calls.at(-1)[0], next);
+  const refined = await repository.searchPowerAppsOptions('company', source, 'TIPO 26', { FILIAL: 'OBRA TESTE' }, options);
+  assert.deepEqual(refined.map(option => option.label), [products.at(-1).fields.Title]);
+  assert.equal(graph.calls.filter(([path]) => path.includes('/items?')).length, 2, 'retyping uses the loaded pages');
+});
+
+test('edit people search accepts a fragment of email on a later REST page', async () => {
+  const next = `https://${personalSite.host}${personalSite.path}/_api/web/siteusers?$skiptoken=edit`;
+  const first = { Id: 1, Title: 'ANA PESSOA', Email: 'ana@example.test' };
+  const second = { Id: 2, Title: 'OUTRA PESSOA', Email: 'outra8@example.test' };
+  const repository = createSharePointRepository(graphResponseSequence([]), { personal: personalSite }, {
+    restTransport: { async request(_config, path) {
+      if (path === next) return { value: [second] };
+      assert.equal(new URL(path, next).searchParams.has('$filter'), false);
+      return { value: [first], 'odata.nextLink': next };
+    } },
+  });
+  const results = await repository.searchRelationshipOptions('personal', sourceListId, {
+    kind: 'person', resolvable: true, principalType: 'peopleOnly',
+  }, '8@example', { browse: true });
+  assert.deepEqual(results.map(option => option.id), [2]);
+});
+
+test('edit product search keeps personal REST catalogs separate by supplier', async () => {
+  const collection = `/_api/web/lists(guid'${lookupListId}')/items`;
+  const next = `https://${personalSite.host}${personalSite.path}${collection}?$skiptoken=products`;
+  const calls = [];
+  const repository = createSharePointRepository(graphResponseSequence([]), { personal: personalSite }, {
+    restTransport: { async request(_config, path) {
+      if (path.startsWith('/_api/web/lists?')) return { value: [{ Id: lookupListId, Title: 'PRODUTOS', BaseTemplate: 100 }] };
+      if (path.includes('/fields?')) return { value: ['Title', 'Fabricante', 'Descricao'].map(InternalName => ({
+        InternalName, Title: InternalName, TypeAsString: 'Text', Indexed: InternalName !== 'Descricao',
+      })) };
+      calls.push(new URL(path, next).searchParams.get('$filter'));
+      if (path === next) return { value: [{ ID: 2, Title: 'VERGALHÃO 8MM', Descricao: 'REFORÇO' }] };
+      if (calls.at(-1) === "Fabricante eq 'A'") return { value: [{ ID: 1, Title: 'VERGALHÃO 20MM' }], 'odata.nextLink': next };
+      return { value: [{ ID: 3, Title: 'CHAPA 10MM' }] };
+    } },
+  });
+  const source = { kind: 'dependent', listName: 'PRODUTOS', valueField: 'Title', searchFields: ['Descricao'],
+    dependsOn: [{ fieldName: 'FORNECEDOR', targetField: 'Fabricante' }],
+  };
+  const options = { browse: true, catalogCache: new Map() };
+  const search = async (term, supplier) => (await repository.searchPowerAppsOptions('personal', source, term,
+    { FORNECEDOR: supplier }, options)).map(option => option.value);
+  assert.deepEqual(await search('mm', 'A'), ['VERGALHÃO 20MM', 'VERGALHÃO 8MM']);
+  assert.deepEqual(await search('8', 'A'), ['VERGALHÃO 8MM']);
+  assert.deepEqual(await search('reforco', 'A'), ['VERGALHÃO 8MM']);
+  assert.deepEqual(await search('mm', 'B'), ['CHAPA 10MM']);
+  assert.deepEqual(calls, ["Fabricante eq 'A'", null, "Fabricante eq 'B'"]);
+});
+
 function graphResponseSequence(responses) {
   const calls = [];
   return {
