@@ -70,7 +70,11 @@ def source_from_portal(service, order, code):
                       for card in report]}
 
 
-def supplier_choices(source, store):
+def supplier_links(db):
+    return {row['card_id']: row for row in db.execute('SELECT * FROM trancid_provision_supplier_links')}
+
+
+def supplier_choices(source, store, links=None):
     def key(value):
         return ' '.join(normalize(value).split())
 
@@ -86,16 +90,24 @@ def supplier_choices(source, store):
     by_name = {}
     for supplier in suppliers:
         by_name.setdefault(key(supplier['name']), []).append(supplier['id'])
+    links = links or {}
     cards = []
     for card in source['cards']:
         name = key(card['name'])
         matches = by_name.get(name, [])
-        if len(matches) == 1 and name_counts[name] == 1:
-            cards.append({**card, 'supplierId': matches[0]})
-        else:
+        supplier_id = matches[0] if len(matches) == 1 and name_counts[name] == 1 else None
+        link = links.get(card['id'])
+        if link and key(link['card_name']) == name:
+            supplier_id = None
+            registered_name = key(link['supplier_name'])
+            if name_counts.get(registered_name) == 1 and by_name.get(registered_name) == [link['supplier_id']]:
+                supplier_id = link['supplier_id']
+        if supplier_id is None:
             similar = get_close_matches(name, by_name, n=3, cutoff=0.68)
             cards.append({**card, 'supplierId': None,
                           'suggestedIds': [ident for candidate in similar for ident in by_name[candidate]]})
+        else:
+            cards.append({**card, 'supplierId': supplier_id})
     return cards, suppliers
 
 
@@ -109,6 +121,7 @@ def prepare(service, owner, identifier, store=None):
     with service.connect() as db:
         order, code = confirmed_order(db, owner, identifier)
         saved = db.execute('SELECT * FROM trancid_provisions WHERE order_code=?', (code,)).fetchone()
+        links = supplier_links(db)
     if not saved:
         source = source_from_portal(service, order, code)
         with service.connect() as db:
@@ -118,18 +131,22 @@ def prepare(service, owner, identifier, store=None):
     source = json.loads(saved['source'])
     if saved['plan']:
         return result(saved, source, code)
-    cards, suppliers = supplier_choices(source, store or load_store())
+    cards, suppliers = supplier_choices(source, store or load_store(), links)
     return {'orderCode': code, 'dueDate': source['boletoDueDate'], 'totalCents': source['totalCents'],
             'locked': False, 'cards': cards,
             'suppliers': suppliers if any(card['supplierId'] is None for card in cards) else []}
 
 
-def build_plan(source, code, due, selection, store):
-    cards, suppliers = supplier_choices(source, store)
+def build_plan(source, code, due, selection, store, links=None):
+    cards, suppliers = supplier_choices(source, store, links)
     available = {supplier['id']: supplier for supplier in suppliers}
-    unresolved = {card['id'] for card in cards if card['supplierId'] is None}
-    if set(selection) != unresolved or any(type(ident) is not int or ident not in available
-                                           for ident in selection.values()):
+    automatic = {card['id']: card['supplierId'] for card in cards}
+    unresolved = {card_id for card_id, ident in automatic.items() if ident is None}
+    if not unresolved.issubset(selection) or any(
+        type(ident) is not int or ident not in available
+        or (card_id not in unresolved and automatic.get(card_id) != ident)
+        for card_id, ident in selection.items()
+    ):
         raise GatewayError('Selecione um fornecedor cadastrado para cada cartão sem vínculo confirmado.')
     grouped = {}
     for card in cards:
@@ -169,6 +186,7 @@ def register(service, owner, identifier, due, selection, store=None):
     with service.connect() as db:
         order, code = confirmed_order(db, owner, identifier)
         saved = db.execute('SELECT * FROM trancid_provisions WHERE order_code=?', (code,)).fetchone()
+        links = supplier_links(db) if saved and not saved['plan'] else None
     if not saved:
         raise GatewayError('Abra a conferência do descritivo antes de cadastrar.', 409)
     source = json.loads(saved['source'])
@@ -177,7 +195,7 @@ def register(service, owner, identifier, due, selection, store=None):
     store = store or load_store()
     store.verify_keys()
     if not saved['plan']:
-        candidate = build_plan(source, code, due, selection, store)
+        candidate = build_plan(source, code, due, selection, store, links)
         with service.portal() as portal:
             checked_order(portal, code, order['credit'])
         with service.connect() as db:
