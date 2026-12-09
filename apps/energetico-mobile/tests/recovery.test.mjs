@@ -280,7 +280,7 @@ test('reopening a completed session at the main menu clears stale recovery and p
   const h = harness({
     recovery,
     sendText: async p => p.replyId === 'input_continue'
-      ? { ...response(menuFlow), attachments: [staleAttachment] }
+      ? { ...response(menuFlow), results: [{ status: 'completed' }], attachments: [staleAttachment] }
       : response(),
     getAttachments: async () => [staleAttachment],
     native: {
@@ -318,6 +318,7 @@ test('reopening a menu clears a stale flow echoed by the resume response', async
     sendText: async p => p.replyId === 'input_continue'
       ? {
         status: 'processed',
+        results: [{ status: 'completed' }],
         // This is the stale metadata shown in the screenshot: the menu body
         // was returned while the previous flow remained in activeFlow.
         activeFlow: flow,
@@ -386,6 +387,7 @@ test('posting a flow that returns the main menu clears its launches and attachme
   const h = harness({ recovery, sendText: async p => posting && p.replyId !== 'input_continue'
     ? {
       status: 'processed',
+      results: [{ status: 'completed' }],
       activeFlow: postedFlow,
       messages: [{ type: 'poll', question: '📦 SUPRIMENTOS\nQUAL FLUXO VOCÊ DESEJA INICIAR?', options: [] }],
       attachments: [postedAttachment],
@@ -405,7 +407,7 @@ test('posting a flow that returns the main menu clears its launches and attachme
   h.controller.stop();
 });
 
-test('a reset response clears a posted attachment even when it omits a completion status', async () => {
+test('a reset response without confirmed posting preserves an unsubmitted attachment', async () => {
   const recovery = memoryRecovery();
   const h = harness({
     recovery,
@@ -415,7 +417,7 @@ test('a reset response clears a posted attachment even when it omits a completio
         ...response(null),
         resetConversation: true,
         attachments: [{ id: 'posted', fileName: 'postado.pdf', mediaUrl: '/api/portal-media/posted' }],
-        messages: [{ type: 'text', text: 'Postagem concluída.' }],
+        messages: [{ type: 'text', text: 'Novo fluxo iniciado.' }],
       },
   });
   await h.controller.start();
@@ -423,7 +425,7 @@ test('a reset response clears a posted attachment even when it omits a completio
   h.store.setDraft('confirmar');
 
   assert.equal(await h.controller.sendText(), true);
-  assert.deepEqual(h.store.getState().attachments, []);
+  assert.deepEqual(h.store.getState().attachments.map(item => item.id), ['posted']);
   h.controller.stop();
 });
 
