@@ -15,7 +15,7 @@ const formatDay = day => day.split('-').reverse().join('/');
 const tomorrow = () => new Date(Date.parse(ddaTodayKey() + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
 const validAuthorization = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 
-export function createDdaSchedulingDialog({ document: doc, host, request, onResult, onClose }) {
+export function createDdaSchedulingDialog({ document: doc, host, request, device, onResult, onClose }) {
   let current = null;
   const make = (tag, className, text) => {
     const element = doc.createElement(tag);
@@ -71,6 +71,16 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
       if (suggestedDay >= input.min) input.value = suggestedDay;
     }
     label.append(input);
+    const enrollmentLabel = make('label', 'dda-schedule-date', 'Código de cadastro');
+    enrollmentLabel.hidden = true;
+    const enrollmentCode = make('input', '');
+    enrollmentCode.type = 'password';
+    enrollmentCode.autocomplete = 'off';
+    enrollmentCode.spellcheck = false;
+    enrollmentCode.required = true;
+    enrollmentCode.pattern = '[a-fA-F0-9]{64}';
+    enrollmentCode.maxLength = 64;
+    enrollmentLabel.append(enrollmentCode);
     const summary = make('p', 'dda-payment-summary');
     summary.hidden = true;
     const feedback = make('p', 'dda-payment-feedback');
@@ -80,6 +90,7 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     cancel.addEventListener('click', () => close(entry.authenticating));
     const next = button('Conferir boleto', 'data-dda-schedule-next');
     const signIn = button('Autenticar na Microsoft', 'data-dda-schedule-sign-in');
+    const enroll = button('Cadastrar este celular', 'data-dda-device-enroll');
     const confirm = button('Confirmar agendamento', 'data-dda-schedule-confirm');
     confirm.classList.add('dda-payment-yes');
     const change = button('Alterar data');
@@ -88,7 +99,7 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     finish.classList.add('dda-payment-yes');
     finish.addEventListener('click', () => close());
     actions.append(cancel);
-    dialog.append(title, label, summary, feedback, actions);
+    dialog.append(title, label, enrollmentLabel, summary, feedback, actions);
     overlay.append(dialog);
     const background = [...host.children].map(node => [node, node.inert === true]);
     for (const [node] of background) node.inert = true;
@@ -97,9 +108,14 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     let quoteId = null;
     let authorization = null;
     let challenge = null;
+    let mobileAuthorized = false;
+    let awaitingPhone = false;
+    let approvalReason = '';
 
     function clearReview() {
       quoteId = null;
+      awaitingPhone = false;
+      approvalReason = '';
       feedback.textContent = '';
       feedback.setAttribute('role', 'status');
       summary.hidden = true;
@@ -112,8 +128,37 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     function showAuthentication() {
       title.textContent = 'Autenticação Microsoft';
       label.hidden = true;
+      enrollmentLabel.hidden = true;
       summary.hidden = true;
       actions.replaceChildren(cancel, signIn);
+    }
+
+    function startAuthentication() {
+      showAuthentication();
+      authenticate();
+    }
+
+    function showQuote(result, day) {
+      if (result.status !== 'quoted' || result.date !== day || !/^\d{4}-\d{2}-\d{2}$/.test(day)
+        || !Number.isSafeInteger(result.amountCents) || result.amountCents <= 0
+        || typeof result.beneficiary !== 'string' || !result.beneficiary.trim()) {
+        throw new Error('O Sicoob retornou uma conferência incompleta.');
+      }
+      label.hidden = true;
+      const amount = formatAmount.format(result.amountCents / 100);
+      const formattedDate = formatDay(day);
+      summary.textContent = result.beneficiary + '\n' + amount + ' · ' + formattedDate;
+      summary.hidden = false;
+      const promptBeneficiary = result.beneficiary.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').slice(0, 120);
+      approvalReason = promptBeneficiary + ' · ' + amount + ' · ' + formattedDate;
+      quoteId = result.canConfirm && validAuthorization(result.quoteId) ? result.quoteId : null;
+      awaitingPhone = Boolean(quoteId && (device === 'desktop' || (device === 'native' && !mobileAuthorized)));
+      title.textContent = awaitingPhone ? 'Aguardando aprovação no celular' : 'Agendar pagamento';
+      feedback.textContent = awaitingPhone
+        ? 'Abra este mesmo boleto no aplicativo do celular autorizado para aprovar.'
+        : quoteId ? '' : 'O Sicoob ainda precisa liberar a inclusão de pagamentos para esta conta.';
+      actions.replaceChildren(cancel, change, ...(quoteId ? [awaitingPhone ? check : confirm] : []));
+      if (mobileAuthorized && quoteId) confirm.focus();
     }
 
     function showResult(result) {
@@ -148,7 +193,7 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
       if (entry.busy || current !== entry) return;
       entry.busy = true;
       entry.authenticating = action === 'authenticate';
-      const locked = [input, ...(entry.authenticating ? [] : [cancel]), signIn, next, change, confirm, check]
+      const locked = [input, enrollmentCode, ...(entry.authenticating ? [] : [cancel]), signIn, enroll, next, change, confirm, check]
         .filter(control => !control.disabled);
       for (const control of locked) control.disabled = true;
       feedback.setAttribute('role', 'status');
@@ -158,8 +203,9 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
       entry.abort.signal.addEventListener('abort', stop, { once: true });
       try {
         const deadline = new Promise((_, reject) => {
-          entry.timeout = setTimeout(() => { stop(); reject(new Error('Tempo de consulta excedido.')); },
-            entry.authenticating ? 300_000 : 45_000);
+          const timeout = entry.authenticating || action === 'device_enroll' ? 300_000
+            : action === 'confirm' && device === 'native' ? 90_000 : 45_000;
+          entry.timeout = setTimeout(() => { stop(); reject(new Error('Tempo de consulta excedido.')); }, timeout);
         });
         const result = await Promise.race([request(action, payload, { signal: requestController.signal }), deadline]);
         if (current === entry && !host.hidden) apply(result);
@@ -191,6 +237,38 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
           (dialog.querySelector('button:not(:disabled)') || dialog).focus();
         }
       }
+    }
+
+    function loadPendingQuote() {
+      void run('pending_quote', { itemId, key }, 'Buscando conferência pendente…', result => {
+        if (result.status === 'none') {
+          queueMicrotask(() => { if (current === entry) startAuthentication(); });
+          return;
+        }
+        input.value = result.date;
+        showQuote(result, input.value);
+      });
+    }
+
+    function checkDevice() {
+      title.textContent = 'Agendar pagamento';
+      label.hidden = true;
+      actions.replaceChildren(cancel);
+      void run('device_status', {}, 'Verificando autorização deste celular…', result => {
+        if (result.status === 'device_authorized') {
+          mobileAuthorized = true;
+          queueMicrotask(() => { if (current === entry) loadPendingQuote(); });
+        } else if (result.status === 'device_enrollment_available') {
+          title.textContent = 'Cadastrar celular para agendamentos';
+          enrollmentLabel.hidden = false;
+          feedback.textContent = 'Digite o código de cadastro e confirme com a biometria do aparelho.';
+          actions.replaceChildren(cancel, enroll);
+        } else if (result.status === 'device_unavailable') {
+          queueMicrotask(() => { if (current === entry) startAuthentication(); });
+        } else {
+          throw new Error('O servidor não confirmou a autorização deste celular.');
+        }
+      });
     }
 
     function authenticate() {
@@ -230,30 +308,43 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
     }
 
     signIn.addEventListener('click', authenticate);
+    enroll.addEventListener('click', () => {
+      if (!enrollmentCode.reportValidity()) return;
+      const code = enrollmentCode.value.toLowerCase();
+      enrollmentCode.value = '';
+      void run('device_enroll', { code }, 'Aguardando confirmação biométrica…', result => {
+        if (result.status !== 'device_authorized') throw new Error('O servidor não confirmou o cadastro do celular.');
+        enrollmentLabel.hidden = true;
+        mobileAuthorized = true;
+        queueMicrotask(() => { if (current === entry) loadPendingQuote(); });
+      });
+    });
     next.addEventListener('click', () => {
       if (!authorization || !futureDay()) return;
       const day = input.value;
-      void run('quote', { itemId, key, date: day, authorization }, 'Consultando boleto no Sicoob…', result => {
-        if (result.status !== 'quoted' || result.date !== day || !Number.isSafeInteger(result.amountCents)
-          || result.amountCents <= 0 || typeof result.beneficiary !== 'string' || !result.beneficiary.trim()) {
-          throw new Error('O Sicoob retornou uma conferência incompleta.');
-        }
-        label.hidden = true;
-        summary.textContent = result.beneficiary + '\n' + formatAmount.format(result.amountCents / 100) + ' · ' + formatDay(day);
-        summary.hidden = false;
-        quoteId = result.canConfirm && /^[a-f0-9]{32}$/.test(result.quoteId || '') ? result.quoteId : null;
-        feedback.textContent = quoteId ? '' : 'O Sicoob ainda precisa liberar a inclusão de pagamentos para esta conta.';
-        actions.replaceChildren(cancel, change, ...(quoteId ? [confirm] : []));
-      });
+      void run('quote', { itemId, key, date: day, authorization }, 'Consultando boleto no Sicoob…', result => showQuote(result, day));
     });
     confirm.addEventListener('click', () => {
-      if (quoteId && futureDay()) void run('confirm', { quoteId }, 'Enviando agendamento ao Sicoob…', showResult);
+      if (quoteId && !awaitingPhone && futureDay()) {
+        const payload = device === 'native' ? { quoteId, reason: approvalReason } : { quoteId };
+        void run('confirm', payload, device === 'native'
+          ? 'Aguardando aprovação biométrica…' : 'Enviando agendamento ao Sicoob…', showResult);
+      }
     });
     function checkStatus() {
-      void run('status', { itemId, key }, 'Consultando situação no Sicoob…', showResult);
+      void run('status', { itemId, key }, 'Consultando situação no Sicoob…', result => {
+        if (awaitingPhone && result.status === 'none') {
+          feedback.textContent = 'Abra este mesmo boleto no aplicativo do celular autorizado para aprovar.';
+          return;
+        }
+        showResult(result);
+      });
     }
     check.addEventListener('click', checkStatus);
-    change.addEventListener('click', clearReview);
+    change.addEventListener('click', () => {
+      clearReview();
+      if (!authorization) startAuthentication();
+    });
     overlay.addEventListener('keydown', event => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -279,9 +370,9 @@ export function createDdaSchedulingDialog({ document: doc, host, request, onResu
       showResult(existing);
       (check.isConnected ? check : actions.firstElementChild).focus();
     } else {
-      showAuthentication();
       dialog.focus();
-      authenticate();
+      if (device === 'native') checkDevice();
+      else startAuthentication();
     }
   }
 

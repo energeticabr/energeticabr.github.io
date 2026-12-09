@@ -61,6 +61,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(MicrosoftAuthPlugin.class);
+        registerPlugin(DdaDeviceApprovalPlugin.class);
         registerPlugin(DocumentPickerPlugin.class);
         registerPlugin(DocumentScannerPlugin.class);
         registerPlugin(ShareInboxPlugin.class);

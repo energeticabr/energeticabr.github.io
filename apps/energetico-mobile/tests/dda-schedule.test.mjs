@@ -23,16 +23,88 @@ const rows = [
     CODIGO_BARRAS: '2'.repeat(44) } },
 ];
 
-async function gallery(t, schedulePayment) {
+async function gallery(t, schedulePayment, scheduleDevice) {
   const dom = new JSDOM('<body></body>');
   const view = createRegistrationGallery({ document: dom.window.document, kind: 'dda',
-    data: { loadSnapshot: async () => ({ rows }) }, schedulePayment });
+    data: { loadSnapshot: async () => ({ rows }) }, schedulePayment, scheduleDevice });
   t.after(() => { view.destroy(); dom.window.close(); });
   await view.open();
   return dom.window.document;
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test('desktop prepares a quote and the authorized phone resumes and approves that quote', async t => {
+  const quoteId = 'c'.repeat(32);
+  const calls = [];
+  let pending;
+  const request = withMicrosoft(async (operation, body) => {
+    calls.push([operation, body]);
+    if (operation === 'list') return { status: 'available', entries: [] };
+    if (operation === 'device_status') return { status: 'device_authorized' };
+    if (operation === 'pending_quote') return pending;
+    if (operation === 'quote') return pending = {
+      status: 'quoted', date: body.date, amountCents: 53042,
+      beneficiary: 'Fornecedor de teste', quoteId, canConfirm: true,
+    };
+    if (operation === 'confirm') return { status: 'scheduled', itemId, key, date };
+    if (operation === 'status') return { status: 'none', itemId, key };
+    throw new Error('Unexpected action: ' + operation);
+  });
+  const desktop = await gallery(t, request, 'desktop');
+  desktop.querySelector('[data-dda-schedule]').click();
+  await flush();
+  const desktopDialog = desktop.querySelector('[data-dda-schedule-dialog]');
+  desktopDialog.querySelector('input[type=date]').value = date;
+  desktopDialog.querySelector('[data-dda-schedule-next]').click();
+  await flush();
+  assert.match(desktopDialog.textContent, /Aguardando aprovação no celular/);
+  assert.equal(desktopDialog.querySelector('[data-dda-schedule-confirm]'), null);
+  [...desktopDialog.querySelectorAll('button')].find(node => node.textContent === 'Consultar situação').click();
+  await flush();
+  assert.match(desktopDialog.textContent, /Abra este mesmo boleto/);
+
+  const phone = await gallery(t, request, 'native');
+  phone.querySelector('[data-dda-schedule]').click();
+  await flush();
+  const phoneDialog = phone.querySelector('[data-dda-schedule-dialog]');
+  assert.match(phoneDialog.querySelector('.dda-payment-summary').textContent, /Fornecedor de teste/);
+  phoneDialog.querySelector('[data-dda-schedule-confirm]').click();
+  await flush();
+  assert.match(phoneDialog.textContent, /Agendamento confirmado pelo Sicoob/);
+  assert.equal(calls.filter(([operation]) => operation === 'quote').length, 1);
+  const confirms = calls.filter(([operation]) => operation === 'confirm');
+  assert.equal(confirms.length, 1);
+  assert.equal(confirms[0][1].quoteId, quoteId);
+  assert.match(confirms[0][1].reason, /Fornecedor de teste · R\$\s530,42 · 15\/08\/2090/);
+});
+
+test('the enrollment action is offered on the phone and consumes the entered code', async t => {
+  const code = 'e'.repeat(64);
+  const calls = [];
+  const phone = await gallery(t, withMicrosoft(async (operation, body) => {
+    calls.push([operation, body]);
+    if (operation === 'list') return { status: 'available', entries: [] };
+    if (operation === 'device_status') return { status: 'device_enrollment_available' };
+    if (operation === 'device_enroll') return { status: 'device_authorized' };
+    if (operation === 'pending_quote') return { status: 'none' };
+    throw new Error('Unexpected action: ' + operation);
+  }), 'native');
+  phone.querySelector('[data-dda-schedule]').click();
+  await flush();
+  const dialog = phone.querySelector('[data-dda-schedule-dialog]');
+  const field = dialog.querySelector('input[type=password]');
+  assert.equal(field.closest('label').hidden, false);
+  field.value = code.toUpperCase();
+  dialog.querySelector('[data-dda-device-enroll]').click();
+  await flush();
+  assert.equal(field.value, '');
+  assert.deepEqual(calls.slice(1), [
+    ['device_status', {}], ['device_enroll', { code }], ['pending_quote', { itemId, key }],
+  ]);
+  assert.match(dialog.textContent, /Data do pagamento/);
+  assert.ok(dialog.querySelector('[data-dda-schedule-next]'));
+});
 
 for (const surface of ['gallery', 'report']) {
   test(`only a valid provision link enables a new DDA schedule in the ${surface}`, async t => {

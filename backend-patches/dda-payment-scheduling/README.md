@@ -7,6 +7,39 @@ no **token de ID**. O servidor exige essa declaração, a mesma conta corporativ
 e o desafio exclusivo do boleto. A autorização expira em cinco minutos e é
 consumida no primeiro envio da ordem.
 
+O servidor exige também a aprovação do celular cadastrado para enviar a ordem.
+O usuário pode conferir o boleto no Windows e abrir o mesmo boleto no app
+com a mesma conta até a conferência expirar. O app mostra beneficiário, valor
+e data e pede biometria para assinar o identificador daquela conferência.
+A instalação aceita um único aparelho para toda a integração. Sem um aparelho
+cadastrado, o servidor bloqueia novos envios. Consulte ordens anteriores
+pelas ações de situação e acompanhamento.
+
+### Cadastrar e trocar o celular
+
+1. Confirme a conta Microsoft do responsável na lista privada de operadores
+   DDA. Gere um código aleatório de 32 bytes e use a representação hexadecimal
+   minúscula como código de cadastro.
+2. Grave `/etc/energetica-dda-device-enrollment.json` atomicamente com dono
+   `root`, grupo `energetica-whatsapp` e modo `0640`. O JSON deve conter
+   `codeHash` com o SHA-256 hexadecimal do texto do código, `expires` com o
+   horário de expiração em segundos Unix inteiros e um seletor da conta.
+   Use `owner` com o `oid` ou `email` com o endereço da conta autenticada.
+   Após o cadastro, o aparelho fica vinculado ao `oid` da conta.
+3. Entregue o código pelo canal privado do titular para uso no aparelho
+   autorizado. A pessoa abre um boleto agendável no app, seleciona o cadastro
+   do celular e confirma com biometria. Use um novo código se ele expirar antes
+   do cadastro. Remova o arquivo de cadastro assim que o aparelho estiver
+   vinculado.
+
+O cadastro e o registro de consumo do código são gravados juntos em
+`orders.sqlite3`. Para revogar um aparelho, remova o arquivo de cadastro e
+execute `DELETE FROM payment_device WHERE slot=1` nesse banco dentro de uma
+transação `BEGIN IMMEDIATE`. Preserve `payment_device_enrollment_used` e o
+histórico de ordens. A revogação bloqueia novas confirmações. As ordens já
+registradas continuam disponíveis para conciliação. Para cadastrar o aparelho
+substituto, gere um novo código e repita o procedimento.
+
 O banco recebe a ordem pelo servidor. A galeria usa a credencial de consulta
 existente para conferir o boleto enquanto o escopo de inclusão estiver indisponível.
 

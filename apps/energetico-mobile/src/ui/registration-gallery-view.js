@@ -168,7 +168,7 @@ function knownAttachmentCount(row) {
   return null;
 }
 
-export function createRegistrationGallery({ document: doc = globalThis.document, kind, data, onHome, onCreate, openMediaCollection, refreshBank, syncMonitor, confirmPayment, schedulePayment, onStartLaunch, onStartProvision, descriptionTimeoutMs = 30_000 } = {}) {
+export function createRegistrationGallery({ document: doc = globalThis.document, kind, data, onHome, onCreate, openMediaCollection, refreshBank, syncMonitor, confirmPayment, schedulePayment, scheduleDevice, onStartLaunch, onStartProvision, descriptionTimeoutMs = 30_000 } = {}) {
   const model = REGISTRATION_GALLERY_MODELS[kind];
   let parentNavigation = null;
   if (!model || !doc?.body || typeof data?.loadSnapshot !== "function") {
@@ -406,7 +406,7 @@ export function createRegistrationGallery({ document: doc = globalThis.document,
   let scheduleRevision = 0;
   const scheduleEntries = new Map();
   const scheduleDialog = kind === 'dda' && typeof schedulePayment === 'function'
-    ? createDdaSchedulingDialog({ document: doc, host: root, request: schedulePayment, onResult: receipt => {
+    ? createDdaSchedulingDialog({ document: doc, host: root, request: schedulePayment, device: scheduleDevice, onResult: receipt => {
       scheduleRevision++;
       const id = String(receipt.itemId);
       if (['none', 'rejected', 'cancelled', 'not_sent'].includes(receipt.status)) scheduleEntries.delete(id);
