@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -26,7 +27,7 @@ class SchedulingNoticeTests(unittest.TestCase):
             db.execute("""INSERT INTO quotes VALUES
                 (:id,:owner,:item,:item_key,:barcode,:day,0,:payload)""",
                 {**self.quote, 'payload': json.dumps(payload)})
-        with sqlite3.connect(self.gateway) as db:
+        with closing(sqlite3.connect(self.gateway)) as db, db:
             db.execute('CREATE TABLE gateway_outbox(id INTEGER PRIMARY KEY, message BLOB, created_at INTEGER)')
             db.execute('CREATE TABLE gateway_completion_messages(completion_id TEXT, chat_id TEXT, message_id TEXT)')
 
@@ -39,7 +40,7 @@ class SchedulingNoticeTests(unittest.TestCase):
         return self.scheduling.finish(self.quote, {'status': status, **details}, previous=previous)
 
     def outgoing(self):
-        with sqlite3.connect(self.gateway) as db:
+        with closing(sqlite3.connect(self.gateway)) as db:
             return [json.loads(row[0]) for row in db.execute('SELECT message FROM gateway_outbox')]
 
     def test_confirmed_api_schedule_is_captured_once_even_if_cancelled_before_delivery(self):
@@ -77,19 +78,19 @@ class SchedulingNoticeTests(unittest.TestCase):
         self.finish('submitting', 'approval')
         self.assertEqual(collect(self.orders, self.gateway, self.group)['new'], 0)
         self.finish('approval', 'scheduled', paymentId=27)
-        with sqlite3.connect(self.gateway) as db:
+        with closing(sqlite3.connect(self.gateway)) as db, db:
             db.execute('ALTER TABLE gateway_outbox RENAME TO unavailable')
         with self.assertRaises(sqlite3.OperationalError):
             collect(self.orders, self.gateway, self.group)
-        with sqlite3.connect(self.gateway) as db:
+        with closing(sqlite3.connect(self.gateway)) as db, db:
             db.execute('ALTER TABLE unavailable RENAME TO gateway_outbox')
         # Interrupt acknowledgment after the gateway commit to exercise a retry.
-        with sqlite3.connect(self.orders) as db:
+        with closing(sqlite3.connect(self.orders)) as db, db:
             db.execute("""CREATE TRIGGER interrupt_ack BEFORE DELETE ON dda_scheduling_events
                 BEGIN SELECT RAISE(ABORT, 'interrupted'); END""")
         with self.assertRaises(sqlite3.IntegrityError):
             collect(self.orders, self.gateway, self.group)
-        with sqlite3.connect(self.orders) as db:
+        with closing(sqlite3.connect(self.orders)) as db, db:
             db.execute('DROP TRIGGER interrupt_ack')
         self.assertEqual(collect(self.orders, self.gateway, self.group)['new'], 0)
         self.assertEqual(len(self.outgoing()), 1)
@@ -106,12 +107,12 @@ class SchedulingNoticeTests(unittest.TestCase):
         collect(self.orders, self.gateway, self.group)
         self.assertEqual(check(self.orders, self.gateway)['queued'], 1)
         completion = self.outgoing()[0]['completionId']
-        with sqlite3.connect(self.gateway) as db:
-            db.execute('DELETE FROM gateway_outbox')
+        with closing(sqlite3.connect(self.gateway)) as db, db:
+            db.execute('UPDATE gateway_outbox SET message=?', (json.dumps({'type': 'text'}),))
             db.execute('INSERT INTO gateway_completion_messages VALUES (?,?,?)',
                        (completion, '000@g.us', 'wrong-group'))
         self.assertEqual(check(self.orders, self.gateway)['unconfirmed'], 1)
-        with sqlite3.connect(self.gateway) as db:
+        with closing(sqlite3.connect(self.gateway)) as db, db:
             db.execute('UPDATE gateway_completion_messages SET chat_id=?,message_id=?',
                        (self.group, 'whatsapp-message-id'))
         self.assertEqual(check(self.orders, self.gateway),

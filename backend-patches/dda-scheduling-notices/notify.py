@@ -120,7 +120,12 @@ def check(orders, gateway):
                 CASE WHEN c.message_id<>'' THEN 'sent' WHEN o.id IS NOT NULL THEN 'queued' ELSE 'unconfirmed' END,
                 count(*)
                 FROM dda_scheduling_notice_delivery d
-                LEFT JOIN gateway_outbox o ON o.id=d.outbox_id
+                LEFT JOIN gateway_outbox o ON o.id=d.outbox_id AND CASE
+                    WHEN json_valid(CAST(o.message AS TEXT)) THEN
+                        json_extract(CAST(o.message AS TEXT), '$.completionId')=d.completion_id
+                        AND json_extract(CAST(o.message AS TEXT), '$.conversation_id')=d.chat_id
+                        AND json_extract(CAST(o.message AS TEXT), '$.group_id')=d.chat_id
+                    ELSE 0 END
                 LEFT JOIN gateway_completion_messages c ON c.completion_id=d.completion_id AND c.chat_id=d.chat_id
                 GROUP BY 1""")
             result.update(counts)
