@@ -251,11 +251,19 @@
   padding: 9px 0; border-top: 1px solid #e0e9ed;
 }
 .hr-manual-payslip-select-payment { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 44px; }
-.hr-manual-payslip-select-payment input { width: 20px; height: 20px; flex: 0 0 20px; }
+.hr-manual-payslip-item-select { display: grid; place-items: center; flex: 0 0 44px; min-height: 44px; }
+.hr-manual-payslip-item-select input,
+.hr-manual-payslip-select-payment > input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 20px; }
 .hr-manual-payslip-select-payment small { display: block; margin-top: 4px; color: #506774; }
-.hr-manual-payslip-payment select, .hr-manual-payslip-date input {
+.hr-manual-payslip-payment select, .hr-manual-payslip-date input, .hr-manual-payslip-item-fields input {
   min-width: 0; min-height: 44px; padding: 7px; border: 1px solid #aec2ca; border-radius: 8px;
   color: #173042; background: #fff; font: inherit;
+}
+.hr-manual-payslip-item-fields { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.hr-manual-payslip-item-fields input { width: 100%; font-size: max(16px, 1em); }
+.hr-manual-payslip-item-fields small { grid-column: 1 / -1; margin-top: 0; }
+@media (min-width: 700px) {
+  .hr-manual-payslip-item-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 10rem); }
 }
 .hr-manual-payslip-payment select:disabled { color: #566d7a; background: #f2f6f8; }
 .hr-manual-payslip-footer { display: flex; justify-content: flex-end; gap: 12px; align-items: center; margin-top: 10px; }

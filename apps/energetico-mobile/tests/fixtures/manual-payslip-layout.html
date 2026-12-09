@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Criar holerite</title>
+</head>
+<body>
+<main id="app"></main>
+<script>
+window.addEventListener('error', event => {
+  document.documentElement.dataset.layout = JSON.stringify({ error: event.message || event.target.src });
+}, true);
+window.addEventListener('unhandledrejection', event => {
+  document.documentElement.dataset.layout = JSON.stringify({ error: String(event.reason) });
+});
+</script>
+<script type="module">
+import '../../src/styles.css';
+import '../../src/ui/gallery-record-actions.css';
+import '../../src/ui/hr-payroll-gallery.css';
+import { createHrPayrollGallery } from '../../src/ui/hr-payroll-gallery-view.js';
+
+const root = document.querySelector('#app');
+const presentation = new URLSearchParams(location.search).get('presentation');
+const gallery = createHrPayrollGallery({
+  root, gallery: 'HOLERITE', presentation,
+  request: async () => ({ rows: [], dateGroups: [], hasMore: false }),
+  loadPayslipSuppliers: async () => [{ id: '1', label: 'Funcionário de teste' }],
+  loadPayslipPayments: async () => [],
+  createPayslip: () => { throw new Error('A prévia não grava holerites'); },
+});
+await gallery.open();
+document.querySelector('[data-action="create-manual-payslip"]').click();
+await new Promise(requestAnimationFrame);
+const card = document.querySelector('.hr-manual-payslip-supplier');
+card.querySelector('summary').click();
+card.querySelector('button[aria-label="Adicionar item ao holerite"]').click();
+const amounts = [...card.querySelectorAll('input[aria-label="Valor do item"]')];
+const amount = amounts[1];
+amount.focus();
+amount.value = '12345.67';
+amount.dispatchEvent(new Event('input', { bubbles: true }));
+amount.scrollIntoView({ block: 'nearest' });
+await new Promise(requestAnimationFrame);
+
+const measurements = amounts.map(input => {
+  const row = input.closest('.hr-manual-payslip-payment');
+  const bounds = input.getBoundingClientRect(), rowBounds = row.getBoundingClientRect();
+  return {
+    width: bounds.width,
+    height: bounds.height,
+    fontSize: parseFloat(getComputedStyle(input).fontSize),
+    withinRow: bounds.left >= rowBounds.left && bounds.right <= rowBounds.right,
+  };
+});
+const focused = document.activeElement === amount;
+const checkbox = card.querySelectorAll('input[type="checkbox"]')[1];
+const checkboxWasClear = !checkbox.checked;
+const label = checkbox.labels[0];
+const target = label?.getBoundingClientRect();
+label?.click();
+amount.focus({ preventScroll: true });
+const bounds = amount.getBoundingClientRect();
+document.documentElement.dataset.layout = JSON.stringify({
+  measurements,
+  value: amount.value,
+  focused,
+  visible: bounds.top >= 0 && bounds.bottom <= innerHeight,
+  inputMode: amount.inputMode,
+  includeTarget: target ? { width: target.width, height: target.height } : null,
+  canSelectItem: checkboxWasClear && checkbox.checked,
+  total: card.querySelector('output').value,
+});
+</script>
+</body>
+</html>
