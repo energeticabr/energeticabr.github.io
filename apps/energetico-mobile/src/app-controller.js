@@ -574,6 +574,7 @@ const GALLERY_CREATION_ACTIONS = Object.freeze({
 });
 const DOCUMENT_SIGNING_REOPEN_LAST_ID = "document_signing_reopen_last";
 const GALLERY_EMBEDDED_REGISTRATIONS = [
+  [['register_fixed_asset_item'], ['fixed_asset_registration'], 'fixed_asset_product_registration', ['item_imobilizado']],
   [['financial_catalog_create'], ['fixed_asset_product_registration'], 'fixed_asset_group_registration', ['grupo_produto_imobilizado']],
   [['financial_catalog_create'], ['fixed_asset_product_registration'], 'fixed_asset_function_registration', ['funcao_produto_imobilizado']],
   [['register_supplier', 'NOVO_FORNECEDOR', 'payment_supplier_registration', 'new_quotation_supplier_registration'],
