@@ -114,18 +114,23 @@ export function createManualPayslipView({ document: doc, host, loadSuppliers, lo
       state.cards.push(sync);
       function addCustom(recommended = false) {
         const line = el('div', 'hr-manual-payslip-payment');
-        const label = el('label', 'hr-manual-payslip-select-payment');
+        const fields = el('div', 'hr-manual-payslip-select-payment');
         const include = el('input'); include.type = 'checkbox';
+        include.setAttribute('aria-label', 'Incluir item manual no holerite');
         const description = el('input'); description.type = 'text'; description.maxLength = 255;
         description.placeholder = 'Descrição do item';
         description.setAttribute('aria-label', 'Descrição do item');
         description.value = recommended ? 'VALE TRANSPORTE' : '';
         const amount = el('input'); amount.type = 'number'; amount.min = '0.01'; amount.step = '0.01';
+        amount.inputMode = 'decimal';
         amount.placeholder = 'Valor em reais'; amount.setAttribute('aria-label', 'Valor do item');
         amount.value = recommended ? '55.00' : '';
         const day = el('small');
-        const inputs = el('span'); inputs.append(description, amount, day);
-        label.append(include, inputs);
+        const inputs = el('div', 'hr-manual-payslip-item-fields');
+        inputs.append(description, amount, day);
+        const selectItem = el('label', 'hr-manual-payslip-item-select');
+        selectItem.append(include);
+        fields.append(selectItem, inputs);
         const rubric = el('select'); rubric.setAttribute('aria-label', 'Rubrica do item');
         rubric.append(new doc.defaultView.Option('Selecione a rubrica', ''));
         for (const item of WEEKLY_PAYSLIP_RUBRICS) rubric.append(new doc.defaultView.Option(item.label, item.id));
@@ -133,7 +138,7 @@ export function createManualPayslipView({ document: doc, host, loadSuppliers, lo
         const payment = { id: `manual:${doc.defaultView.crypto.randomUUID()}`, paidDate: date.value, cents: 0 };
         choices.push({ payment, include, rubric, manual: true, description, amount, day });
         for (const control of [include, description, amount, rubric]) control.addEventListener('input', sync);
-        line.append(label, rubric); manual.append(line); sync();
+        line.append(fields, rubric); manual.append(line); sync();
       }
       addManual.addEventListener('click', () => addCustom());
       addCustom(true);
