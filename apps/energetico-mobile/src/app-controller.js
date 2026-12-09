@@ -451,7 +451,6 @@ function newUploadMessageId() {
 }
 
 const PORTAL_MAIN_MENU_CONFIRM_ID = "portal_confirm_main_menu";
-const PORTAL_TRANSFER_ATTACHMENTS_ID = "portal_transfer_attachments";
 const LAUNCH_GALLERY_ID = "action_launch_gallery";
 const ORDERS_GALLERY_ID = "action_orders_gallery";
 const TASKS_GALLERY_ID = "action_tasks_gallery";
@@ -818,29 +817,6 @@ function isMenuResult(result) {
     || (!isAttachmentStagingSubmenu(result?.activeFlow) && (hasMenuPrompt || isMainMenuPrompt(responsePrompt)));
 }
 
-function hasAttachmentTransferPrompt(messages = []) {
-  return (Array.isArray(messages) ? messages : []).some(message => (
-    normalizedChoiceText(message?.question || message?.prompt || message?.text || message?.caption)
-      .includes("transferir anexos para o menu principal")
-  ));
-}
-
-function hasAttachmentTransferConfirmation(result = {}) {
-  if (result.portal_transfer_decision === "transfer") return true;
-  if (result.attachmentsTransferred === true || result.attachments_transferred === true) return true;
-  const resultFlags = Array.isArray(result.results) ? result.results : [];
-  if (resultFlags.some(item => item?.attachmentsTransferred === true || item?.attachments_transferred === true
-    || item?.portal_transfer_decision === "transfer")) return true;
-  const messages = Array.isArray(result.messages) ? result.messages : [];
-  const confirmationText = normalizedChoiceText([
-    result.message,
-    result.question,
-    result.prompt,
-    ...messages.map(message => message?.question || message?.prompt || message?.text || message?.caption),
-  ].filter(Boolean).join(" "));
-  return /\banexos?\s+(?:foram\s+)?transferid[oa]s?\b/.test(confirmationText);
-}
-
 function hasCompletedSubmission(result = {}) {
   return (Array.isArray(result.results) ? result.results : []).some(item => {
     const status = String(item?.status || "").trim().toLowerCase();
@@ -1153,12 +1129,7 @@ export function createAppController({
       : AUTH_SIGN_IN_TIMEOUT_MS;
 
   let account = null;
-  let attachmentTransferPending = false;
-  let attachmentTransferCompleted = false;
-  let homeAttachmentTransferPending = false;
   let pendingHomeExit = null;
-  let homeAttachmentSelection = [];
-  let unavailableAttachmentRecovery = null;
   let finishingFlow = false;
   // Render an actionable login immediately. Session restoration is silent and
   // must never leave the first screen disabled while a native bridge responds.
@@ -4284,8 +4255,7 @@ export function createAppController({
     const preserveTray = unsubmittedUserAttachments(tray.attachments).length > 0
       || tray.pendingFiles.some(file => file.hideFromAttachmentTray !== true);
     if (preserveTray) {
-      // Use the existing scoped transfer, even if the popup was opened over a menu.
-      // Local files stay queued; uploaded files move only after VM confirmation.
+      // Leave the previous flow before opening settlement; never carry its files.
       const returned = await returnToMainMenu() && await waitForResponseTransition();
       if (!returned || stopped || account !== targetAccount || sessionRevision !== targetRevision) return null;
       poll = currentAssistantPoll();
@@ -5368,84 +5338,6 @@ export function createAppController({
     return target ? store.removeAttachment(target.id) : false;
   }
 
-  function rememberUnavailableAttachmentSelection(error, selectedIds, previousState) {
-    if (!Array.isArray(selectedIds) || !selectedIds.length) return;
-    const unavailable = error?.code === "ATTACHMENT_UNAVAILABLE"
-      || (error?.status === 422
-        && /^Um anexo selecionado não está mais disponível(?: ou já foi submetido)?\.$/u.test(String(error?.message || "")));
-    if (!unavailable) return;
-    const selected = previousState.attachments.filter(item => selectedIds.includes(item.id));
-    if (!selected.length) return;
-    unavailableAttachmentRecovery = {
-      account, sessionRevision, flowId: String(previousState.activeFlow?.id || ""),
-      contextId: String(previousState.activeFlow?.contextId || ""), selected,
-      rejectedIds: (error.unavailableAttachmentIds || []).filter(id => selected.some(item => item.id === id)),
-    };
-  }
-
-  async function dismissUnavailableAttachmentSelection() {
-    const recovery = unavailableAttachmentRecovery;
-    if (!recovery) return;
-    const current = () => !stopped && recovery.account === account && recovery.sessionRevision === sessionRevision
-      && recovery.flowId === String(store.getState().activeFlow?.id || "")
-      && recovery.contextId === String(store.getState().activeFlow?.contextId || "");
-    if (!current()) { unavailableAttachmentRecovery = null; return; }
-    // Cancel the rejected navigation even if legacy reconciliation fails.
-    // A fresh snapshot may prove which references to detach, never whether
-    // the user authorized replaying a stale transfer or discarding a draft.
-    pendingHomeExit = null;
-    pendingAutomaticExit = null;
-    attachmentTransferPending = false;
-    attachmentTransferCompleted = false;
-    homeAttachmentTransferPending = false;
-    homeAttachmentSelection = [];
-    let rejectedIds = recovery.rejectedIds;
-    const renewals = new Map();
-    if (!rejectedIds.length) {
-      // Older VMs report only a generic error. Never infer a missing file
-      // from that text or its filename; reconcile an authenticated snapshot.
-      if (typeof client.getAttachments !== "function") return;
-      let snapshot;
-      try {
-        snapshot = await withTimeout(client.getAttachments(), 15_000, "A consulta de anexos demorou demais.");
-      } catch { return; }
-      if (!current() || !Array.isArray(snapshot)) return;
-      const retainedIds = new Set(recovery.selected
-        .filter(selected => snapshot.some(item => item?.id === selected.id && item?.mediaUrl))
-        .map(item => item.id));
-      const unmatched = recovery.selected.filter(selected => !retainedIds.has(selected.id));
-      const sameFile = (left, right) => Boolean(left?.fileName)
-        && left.fileName === right.fileName && left.mimeType === right.mimeType
-        && Number(left.size) === Number(right.size);
-      rejectedIds = recovery.selected.filter(selected => {
-        const exact = snapshot.find(item => item?.id === selected.id && item?.mediaUrl);
-        if (exact) return exact.existing === true || exact.readOnly === true || exact.origin === "existing";
-        // A VM may renew an ID while keeping the file. Retain it if the
-        // fresh snapshot confirms a unique, transferable replacement.
-        const matches = snapshot.filter(item => item?.id && item?.mediaUrl
-          && !retainedIds.has(item.id) && sameFile(item, selected));
-        if (matches.length === 1 && unsubmittedUserAttachments(matches).length === 1
-          && unmatched.filter(item => sameFile(item, selected)).length === 1) {
-          renewals.set(selected.id, matches[0]);
-          return true;
-        }
-        // An ambiguous replacement is not proof that a file disappeared.
-        // Keep it for the authoritative resume snapshot rather than guessing.
-        return !matches.length || unsubmittedUserAttachments(matches).length === 0;
-      }).map(item => item.id);
-    }
-    if (!current()) return;
-    attachmentRevision += 1;
-    const reconciled = store.getState().attachments
-      .map(item => renewals.get(item.id) || item)
-      .filter(item => !rejectedIds.includes(item.id));
-    for (const id of rejectedIds) store.removeAttachment(id, { dismissFromSnapshots: true });
-    if (renewals.size) store.syncAttachments([...new Map(reconciled.map(item => [item.id, item])).values()]);
-    // The rejected transfer never started. Resume this flow without replaying
-    // stale Home selection or abandoning the draft on the user's behalf.
-    unavailableAttachmentRecovery = null;
-  }
-
   function pendingAttachmentGuard() {
     const pending = store.getState().pendingFiles;
     if (!pending.length) return null;
@@ -5877,9 +5769,17 @@ export function createAppController({
   function preparePresenceResult(result) {
     const scoped = scopePresenceResult(result, lastPresenceValidationDate);
     const source = attendanceIrregularitySource;
-    if (!source?.deletedIds.size || source.owner !== account || source.revision !== sessionRevision
-      || !Array.isArray(scoped.messages)) return scoped;
-    return { ...scoped, messages: scoped.messages.map(message => withoutDeletedAttendance(message, source.deletedIds)) };
+    const isLegacyTransferPrompt = message => message?.options?.some(option =>
+      /^portal_transfer_/.test(String(option.reply || option.id || "")));
+    return {
+      ...scoped,
+      legacyTransferPrompt: scoped.messages?.some(isLegacyTransferPrompt),
+      messages: (scoped.messages || []).map(message => isLegacyTransferPrompt(message)
+        ? { type: "poll", question: "RETORNAR AO MENU PRINCIPAL",
+          options: [{ id: "navigation_main_menu", label: "IR PARA O MENU" }] }
+        : source?.deletedIds.size && source.owner === account && source.revision === sessionRevision
+          ? withoutDeletedAttendance(message, source.deletedIds) : message),
+    };
   }
 
   function setSessionError(error, fallback) {
@@ -5901,21 +5801,14 @@ export function createAppController({
     if (!account || stopped || flowBusy()) return false;
     cancelMascotOrientationTransition();
     const flow = store.getState().activeFlow;
-    const eligible = unsubmittedUserAttachments(store.getState().attachments);
+    // Home always abandons the current flow. It must never stage attachments
+    // for transfer or depend on a transfer receipt from the VM.
     if (!pendingAutomaticExit) {
-      homeAttachmentSelection = eligible;
-      pendingHomeExit = { account, sessionRevision, flowId: String(flow?.id || ""), contextId: String(flow?.contextId || ""), attachmentIds: eligible.map(item => item.id) };
-    }
-    const hasUnsubmittedAttachments = eligible.length > 0;
-    if (hasUnsubmittedAttachments) {
-      attachmentTransferPending = true;
-      homeAttachmentTransferPending = true;
-      if (!pendingAutomaticExit) attachmentTransferCompleted = false;
+      pendingHomeExit = { account, sessionRevision, flowId: String(flow?.id || ""), contextId: String(flow?.contextId || "") };
     }
     const revision = sessionRevision;
-    const returning = sendText("", hasUnsubmittedAttachments ? PORTAL_TRANSFER_ATTACHMENTS_ID : PORTAL_MAIN_MENU_CONFIRM_ID, {
-      autoDiscardExit: true, requireMenuResult: true, preserveHomeAttachments: true,
-      ...(hasUnsubmittedAttachments ? { homeAttachmentIds: pendingHomeExit.attachmentIds, expectedContextId: pendingHomeExit.contextId } : {}),
+    const returning = sendText("", PORTAL_MAIN_MENU_CONFIRM_ID, {
+      autoDiscardExit: true, requireMenuResult: true,
     });
     void returning.then(sent => {
       if (sent && revision === sessionRevision) {
@@ -5933,39 +5826,18 @@ export function createAppController({
     return items.filter(item => item?.existing !== true && item?.readOnly !== true && item?.origin !== "existing");
   }
 
-  function transferredAttachmentSnapshot(result, previous = store.getState().attachments) {
-    const items = Array.isArray(result.attachments) && result.attachments.length ? result.attachments : previous;
-    if (!homeAttachmentTransferPending) return items;
-    return unsubmittedUserAttachments(items).filter(item => homeAttachmentSelection.some(selected =>
-      selected.id === item.id || (selected.fileName === item.fileName
-        && selected.mimeType === item.mimeType && selected.size === item.size)));
-  }
-
-  function matchesHomeTransferContext(flow, intent) {
-    const receipt = flow?.homeAttachmentTransfer;
-    return Boolean(receipt?.requestId && receipt.contextId === intent.contextId
-      && (!intent.homeTransferReceipt || receipt.requestId === intent.homeTransferReceipt.requestId)
-      && Array.isArray(receipt.attachmentIds)
-      && receipt.attachmentIds.length === intent.attachmentIds?.length
-      && receipt.attachmentIds.every((id, index) => id === intent.attachmentIds[index]));
-  }
-
   function reconcilePendingAutomaticExit(result) {
     if (!pendingAutomaticExit) return;
     const flow = result?.activeFlow;
     const poll = latestAssistantPoll(result?.messages);
     const discard = (poll?.options || []).find(option =>
       String(option?.reply || option?.id || "").trim() === pendingAutomaticExit.replyId);
-    const hasHomeTransferReceipt = pendingAutomaticExit.replyId === "portal_transfer_draft_discard"
-      && Boolean(pendingAutomaticExit.homeTransferReceipt);
     if (pendingAutomaticExit.account !== account
       || pendingAutomaticExit.sessionRevision !== sessionRevision
       || !isDraftExitConfirmation(poll)
       || !discard
       || String(flow?.id || "") !== pendingAutomaticExit.flowId
-      || (hasHomeTransferReceipt
-        ? !matchesHomeTransferContext(flow, pendingAutomaticExit)
-        : String(flow?.contextId || "") !== pendingAutomaticExit.contextId)) {
+      || String(flow?.contextId || "") !== pendingAutomaticExit.contextId) {
       pendingAutomaticExit = null;
       return;
     }
@@ -5977,15 +5849,12 @@ export function createAppController({
       || pendingHomeExit.sessionRevision !== sessionRevision) return;
     const flow = result?.activeFlow;
     if (String(flow?.id || "") !== pendingHomeExit.flowId
-      || (homeAttachmentTransferPending
-        ? !matchesHomeTransferContext(flow, pendingHomeExit)
-        : String(flow?.contextId || "") !== pendingHomeExit.contextId)) return;
-    const replyId = homeAttachmentTransferPending ? "portal_transfer_draft_discard" : "portal_draft_exit_discard";
+      || String(flow?.contextId || "") !== pendingHomeExit.contextId) return;
+    const replyId = "portal_draft_exit_discard";
     const options = (latestAssistantPoll(result?.messages)?.options || []).filter(option =>
       String(option?.reply || option?.id || "").trim() === replyId);
     if (options.length !== 1) return;
-    pendingAutomaticExit = { ...pendingHomeExit, replyId, label: String(options[0].label || "SIM, ABANDONAR"), preserveHomeAttachments: true,
-      ...(homeAttachmentTransferPending ? { homeTransferReceipt: flow.homeAttachmentTransfer } : {}) };
+    pendingAutomaticExit = { ...pendingHomeExit, replyId, label: String(options[0].label || "SIM, ABANDONAR"), preservePendingFiles: false };
   }
 
   async function openPowerBiDashboard() {
@@ -6208,7 +6077,6 @@ export function createAppController({
     resuming = true;
     render();
     try {
-      if (dismissUnavailableAttachments) await dismissUnavailableAttachmentSelection();
       if (!currentConversation()) return false;
       attachmentRevision += 1;
       let paymentProvisionAutoReplyError = null;
@@ -6223,6 +6091,14 @@ export function createAppController({
       });
       if (!currentConversation()) return false;
       let result = preparePresenceResult(resumed);
+      if (result.legacyTransferPrompt) {
+        result = preparePresenceResult(await withTimeout(client.sendText({ text: "", replyId: PORTAL_MAIN_MENU_CONFIRM_ID }, genericProgress?.options), followupTimeoutMs, "A VM ainda não confirmou o retorno ao menu. Retome a conversa."));
+        if (!currentConversation()) return false;
+        if (isDraftExitConfirmation(latestAssistantPoll(result.messages))) {
+          result = preparePresenceResult(await withTimeout(client.sendText({ text: "SIM, ABANDONAR", replyId: "portal_draft_exit_discard" }, genericProgress?.options), followupTimeoutMs, "A VM ainda não confirmou o retorno ao menu. Retome a conversa."));
+          if (!currentConversation()) return false;
+        }
+      }
       const blankPaymentFormOption = paymentProvisionBlankFormOption(
         result,
         result.activeFlow || store.getState().activeFlow,
@@ -6240,8 +6116,7 @@ export function createAppController({
       }
       if (!currentConversation()) return false;
       const hadPendingAutomaticExit = Boolean(pendingAutomaticExit);
-      const preservePendingFiles = pendingAutomaticExit?.preservePendingFiles === true
-        || pendingAutomaticExit?.preserveHomeAttachments === true || Boolean(pendingHomeExit);
+      const preservePendingFiles = pendingAutomaticExit?.preservePendingFiles === true;
       reconcilePendingAutomaticExit(result);
       recoverHomeExitIntent(result);
       let automaticExitCompleted = false;
@@ -6249,7 +6124,6 @@ export function createAppController({
         result = preparePresenceResult(await withTimeout(client.sendText({
           text: pendingAutomaticExit.label,
           replyId: pendingAutomaticExit.replyId,
-          ...(pendingAutomaticExit.homeTransferReceipt ? { homeTransferReceipt: pendingAutomaticExit.homeTransferReceipt } : {}),
         }, genericProgress?.options), followupTimeoutMs, 'A VM ainda não confirmou o retorno ao menu. Retome a conversa para conferir a etapa atual.'));
         if (!currentConversation()) return false;
         if (!isMenuResult(result)) throw new Error("A VM não confirmou o retorno ao menu principal. Tente novamente.");
@@ -6260,25 +6134,8 @@ export function createAppController({
       // accidentally echo the previous flow metadata. Treat that response as
       // authoritative menu state so the old header cannot become resumable.
       const menuResult = isMenuResult(result);
-      // Startup restoration requires the actual VM menu stage, not only menu
-      // text paired with stale metadata/attachments from a completed flow.
-      const authoritativeMenuAttachments = !result.activeFlow && (
-        result.stage === "choosing_group" || result.results?.some(item => item?.stage === "choosing_group")
-      ) ? unsubmittedUserAttachments(result.attachments || []) : [];
-      if (menuResult && !hasCompletedSubmission(result) && authoritativeMenuAttachments.length && !attachmentTransferPending) {
-        attachmentTransferPending = true;
-        homeAttachmentTransferPending = true;
-        homeAttachmentSelection = authoritativeMenuAttachments;
-      }
-      const preserveTransferredAttachments = menuResult && attachmentTransferPending
-        && !hasCompletedSubmission(result)
-        && (attachmentTransferCompleted || hasAttachmentTransferConfirmation(result)
-          || authoritativeMenuAttachments.length > 0);
-      if (preserveTransferredAttachments) attachmentTransferCompleted = true;
       let ingestedResult = menuResult
-        ? { ...result, activeFlow: null, resetConversation: true,
-          attachments: preserveTransferredAttachments ? transferredAttachmentSnapshot(result) : [],
-          ...(preserveTransferredAttachments ? { preserveTransferredAttachmentTray: true } : {}), }
+        ? { ...result, activeFlow: null, resetConversation: true, attachments: [] }
         : result;
       if (menuResult) {
         clearLegacyDocumentLineSelection();
@@ -6310,12 +6167,7 @@ export function createAppController({
         }
         pendingHomeExit = null;
       }
-      if (!menuResult && isDifferentActiveFlow(previousFlow, result.activeFlow)) {
-        attachmentTransferPending = false;
-        attachmentTransferCompleted = false;
-        homeAttachmentTransferPending = false;
-        pendingHomeExit = null;
-      }
+      if (!menuResult && isDifferentActiveFlow(previousFlow, result.activeFlow)) pendingHomeExit = null;
       recoveryUncertain = Boolean(paymentProvisionAutoReplyError);
       if (paymentProvisionAutoReplyError) {
         sessionError = "Não foi possível confirmar o avanço automático da provisão. Toque em Retomar conversa para sincronizar antes de continuar.";
@@ -7868,12 +7720,10 @@ export function createAppController({
       && galleryContextMatches(store.getState().activeFlow, origin.contexts.at(-1));
     const canRestore = ownsCurrent && origin.contexts.length === 1;
     if (!ownsCurrent) galleryCreationReturn = null;
-    // Back keeps ordinary step navigation intact. If leaving this flow offers
-    // the explicit attachment-transfer choice, complete that requested action
-    // without surfacing a second confirmation.
+    // Back keeps step navigation; leaving the flow abandons it directly.
     const result = await sendText(command.label, command.replyId, {
       allowAttachmentTrayNavigation: true,
-      autoTransferExit: true,
+      exitLegacyTransfer: true,
       preservePendingFiles: true,
     });
     if (result && canRestore && galleryCreationReturn === origin && !stopped
@@ -11246,9 +11096,7 @@ export function createAppController({
     const sendingAccount = account;
     const sendingRevision = sessionRevision;
     let retryingAutomaticExit = false;
-    if ((behavior.autoDiscardExit === true
-        || (behavior.autoTransferExit === true && pendingAutomaticExit?.replyId === "portal_transfer_draft_discard"))
-      && pendingAutomaticExit) {
+    if (behavior.autoDiscardExit === true && pendingAutomaticExit) {
       if (pendingAutomaticExit.account === account && pendingAutomaticExit.sessionRevision === sessionRevision) {
         retryingAutomaticExit = true;
         text = pendingAutomaticExit.label;
@@ -11348,7 +11196,6 @@ export function createAppController({
       currentAssistantPollSnapshot = null;
       operation = store.beginText(submissionText, {
         allowEmpty: replyId === PORTAL_MAIN_MENU_CONFIRM_ID
-          || replyId === PORTAL_TRANSFER_ATTACHMENTS_ID
           || replyId === EPI_ORDER_BLANK_REPLY_ID
           || replyId === EPI_SUPPLIER_DOCUMENT_BLANK_REPLY_ID
           || /^description_review_parent_(?:begin:[1-9]\d*:(?:[1-9]\d*(?:,[1-9]\d*)*)?|refresh:[1-9]\d*:[a-f0-9]{32})$/i.test(String(replyId || ''))
@@ -11388,10 +11235,6 @@ export function createAppController({
           },
         } : {}),
         ...(replyId ? { replyId } : {}),
-        ...(!retryingAutomaticExit && behavior.homeAttachmentIds ? {
-          homeAttachmentIds: behavior.homeAttachmentIds, expectedContextId: behavior.expectedContextId,
-        } : {}),
-        ...(retryingAutomaticExit && pendingAutomaticExit?.homeTransferReceipt ? { homeTransferReceipt: pendingAutomaticExit.homeTransferReceipt } : {}),
       }, genericProgress?.options), behavior.cancelSignal));
       remoteResponseReceived = true;
       if (stopped || account !== sendingAccount || sessionRevision !== sendingRevision) return false;
@@ -11411,28 +11254,13 @@ export function createAppController({
         await paintDiaryCompletion();
         if (stopped || account !== sendingAccount || sessionRevision !== sendingRevision) return false;
       }
-      const exitConfirmation = latestAssistantPoll(result.messages);
-      const confirmationOptions = exitConfirmation?.options || [];
-      const hasTransferExitOption = confirmationOptions.some(option =>
-        String(option?.reply || option?.id || "").trim() === "portal_transfer_draft_discard");
-      const confirmingTransferExit = behavior.autoTransferExit === true && hasTransferExitOption;
-      if ((behavior.autoDiscardExit === true || confirmingTransferExit) && isDraftExitConfirmation(exitConfirmation)) {
-        const discardReplyId = behavior.preserveHomeAttachments === true && homeAttachmentTransferPending
-          ? "portal_transfer_draft_discard"
-          : hasTransferExitOption
-            ? "portal_transfer_draft_discard" : "portal_draft_exit_discard";
-        if (confirmingTransferExit) {
-          behavior = { ...behavior, requireMenuResult: true, preservePendingFiles: true };
-          if (previousState.attachments.length) {
-            attachmentTransferPending = true;
-            attachmentTransferCompleted = false;
-          }
-        }
-        const confirmingHomeTransfer = behavior.preserveHomeAttachments === true && homeAttachmentTransferPending
-          && discardReplyId === "portal_transfer_draft_discard";
-        if (confirmingHomeTransfer && !matchesHomeTransferContext(result.activeFlow, pendingHomeExit)) {
-          throw new Error("A VM não confirmou a seleção dos anexos. Retome a conversa antes de continuar.");
-        }
+      if ((behavior.autoDiscardExit === true || behavior.exitLegacyTransfer === true) && result.legacyTransferPrompt) {
+        behavior = { ...behavior, autoDiscardExit: true };
+        result = preparePresenceResult(await client.sendText({ text: "", replyId: PORTAL_MAIN_MENU_CONFIRM_ID }, genericProgress?.options));
+        if (stopped || account !== sendingAccount || sessionRevision !== sendingRevision) return false;
+      }
+      if (behavior.autoDiscardExit === true && isDraftExitConfirmation(latestAssistantPoll(result.messages))) {
+        const discardReplyId = "portal_draft_exit_discard";
         const discardOptions = (latestAssistantPoll(result.messages)?.options || []).filter(option =>
           String(option?.reply || option?.id || "").trim() === discardReplyId);
         if (discardOptions.length !== 1) throw new Error("Não foi possível abandonar o fluxo. Tente novamente.");
@@ -11443,18 +11271,12 @@ export function createAppController({
           contextId: String(previousState.activeFlow?.contextId || ""),
           label: String(discardOptions[0].label || "SIM, ABANDONAR"),
           replyId: discardReplyId,
-          preserveHomeAttachments: behavior.preserveHomeAttachments === true,
-          preservePendingFiles: behavior.preservePendingFiles === true || behavior.preserveHomeAttachments === true
-            || confirmingTransferExit,
-          ...(confirmingHomeTransfer ? {
-            attachmentIds: pendingHomeExit?.attachmentIds, homeTransferReceipt: result.activeFlow.homeAttachmentTransfer,
-          } : {}),
+          preservePendingFiles: behavior.preservePendingFiles === true,
         };
         automaticExitDiscarded = true;
         result = preparePresenceResult(await client.sendText({
           text: pendingAutomaticExit.label,
           replyId: pendingAutomaticExit.replyId,
-          ...(pendingAutomaticExit.homeTransferReceipt ? { homeTransferReceipt: pendingAutomaticExit.homeTransferReceipt } : {}),
         }, genericProgress?.options));
         if (stopped || account !== sendingAccount || sessionRevision !== sendingRevision) return false;
       }
@@ -11549,14 +11371,9 @@ export function createAppController({
       if (positioningSignature) invalidateSignaturePlacement({ clearOverride: true });
       attachmentRevision += 1;
       const menuResult = isMenuResult(result);
-      const automaticExitManaged = behavior.autoDiscardExit === true
-        || (behavior.autoTransferExit === true && (automaticExitDiscarded || retryingAutomaticExit));
-      if (menuResult && behavior.preserveHomeAttachments === true && homeAttachmentTransferPending
-        && !attachmentTransferCompleted && !hasAttachmentTransferConfirmation(result)) {
-        throw new Error("A VM não confirmou a transferência dos anexos. Retome a conversa antes de continuar.");
-      }
-      if (automaticExitManaged && menuResult) pendingAutomaticExit = null;
-      if (automaticExitManaged && !menuResult && (automaticExitDiscarded || retryingAutomaticExit)) pendingAutomaticExit = null;
+      const automaticExitManaged = behavior.autoDiscardExit === true;
+      if (behavior.autoDiscardExit === true && menuResult) pendingAutomaticExit = null;
+      if (behavior.autoDiscardExit === true && !menuResult && (automaticExitDiscarded || retryingAutomaticExit)) pendingAutomaticExit = null;
       const summaryStatus = result.results?.find(item => ["flow_summary", "no_active_flow", "flow_summary_failed"].includes(item.status))?.status;
       if (summaryStatus) {
         const confirmed = store.confirmText(operation, { ...result, readOnlySummary: true });
@@ -11574,43 +11391,14 @@ export function createAppController({
         }
         return confirmed && (behavior.requireMenuResult !== true || menuResult);
       }
-      const transferPromptWasActive = attachmentTransferPending
-        && hasAttachmentTransferPrompt(previousState.messages);
-      const transferConfirmedInResponse = attachmentTransferPending
-        && hasAttachmentTransferConfirmation(result);
-      const transferPromptCancelled = transferPromptWasActive
-        && !transferConfirmedInResponse
-        && !hasAttachmentTransferPrompt(result.messages);
-      const preserveTransferredAttachments = (
-        behavior.preserveAttachmentTray === true
-        || (attachmentTransferPending && previousState.attachments.length > 0
-          && (transferConfirmedInResponse || attachmentTransferCompleted))
-        || (result.started_new_flow_with_inactivity_attachment === true
-          && Array.isArray(result.attachments) && result.attachments.length > 0)
-      ) && !hasCompletedSubmission(result);
-      const enteredNextTransferredFlow = attachmentTransferPending
-        && attachmentTransferCompleted
-        && !menuResult
-        && isDifferentActiveFlow(previousState.activeFlow, result.activeFlow);
-      const transferAttachmentSnapshot = behavior.preserveAttachmentTray === true
-        ? result.attachments : transferredAttachmentSnapshot(result, previousState.attachments);
+      const preserveInactivityAttachment = (behavior.preserveAttachmentTray === true || result.started_new_flow_with_inactivity_attachment === true)
+        && Array.isArray(result.attachments) && result.attachments.length > 0
+        && !hasCompletedSubmission(result);
       const effectiveResult = menuResult
-        ? {
-          ...result,
-          activeFlow: null,
-          resetConversation: true,
-          attachments: preserveTransferredAttachments ? transferAttachmentSnapshot : [],
-          ...(preserveTransferredAttachments ? { preserveTransferredAttachmentTray: true } : {}),
-        }
-        : transferConfirmedInResponse
-          ? {
-            ...result,
-            attachments: transferAttachmentSnapshot,
-            preserveTransferredAttachmentTray: true,
-          }
-          : enteredNextTransferredFlow && (!Array.isArray(result.attachments) || !result.attachments.length)
-            ? { ...result, attachments: transferAttachmentSnapshot }
-          : result;
+        ? { ...result, activeFlow: null, resetConversation: true,
+          attachments: preserveInactivityAttachment ? result.attachments : [],
+          ...(preserveInactivityAttachment ? { preserveTransferredAttachmentTray: true } : {}) }
+        : result;
       if (menuResult) {
         lastPresenceValidationDate = "";
         clearLegacyDocumentLineSelection();
@@ -11645,7 +11433,7 @@ export function createAppController({
         if (automaticExitManaged && menuResult) {
           pendingHomeExit = null;
           store.setDraft("");
-          const preservePendingFiles = behavior.preservePendingFiles === true || behavior.preserveHomeAttachments === true;
+          const preservePendingFiles = behavior.preservePendingFiles === true;
           for (const file of store.getState().pendingFiles) {
             if (!preservePendingFiles || file.hideFromAttachmentTray === true) store.discardFile(file.id);
           }
@@ -11678,18 +11466,6 @@ export function createAppController({
         syncEpiDeliverySnapshot(effectiveResult.activeFlow);
         if (epiAdvanceError) sessionError = errorMessage(epiAdvanceError, "Não foi possível avançar para o próximo EPI.");
         rememberCurrentAssistantPoll(effectiveResult, staged?.nextMessages || effectiveResult.messages);
-        if (transferPromptCancelled) {
-          attachmentTransferPending = false;
-          attachmentTransferCompleted = false;
-          homeAttachmentTransferPending = false;
-        } else if (transferConfirmedInResponse
-          && !isDifferentActiveFlow(previousState.activeFlow, result.activeFlow)) {
-          attachmentTransferCompleted = true;
-        } else if (enteredNextTransferredFlow || transferConfirmedInResponse) {
-          attachmentTransferPending = false;
-          attachmentTransferCompleted = false;
-          homeAttachmentTransferPending = false;
-        }
         hydrateMediaPreviews();
         reconcileSavedFlow(effectiveResult, previousState);
         recoveryUncertain = Boolean(paymentProvisionAutoReplyError);
@@ -11724,7 +11500,6 @@ export function createAppController({
       if (operation && store.getState().activeText?.id === operation.id
         && (error?.code === "NETWORK_UNCERTAIN" || automaticExitDiscarded || retryingAutomaticExit)) recoveryUncertain = true;
       if (!stopped && account === sendingAccount && sessionRevision === sendingRevision) {
-        rememberUnavailableAttachmentSelection(error, behavior.homeAttachmentIds, previousState);
       }
       if (operation) store.failText(operation, error);
       else setSessionError(error, "Não foi possível enviar a mensagem.");
@@ -12590,12 +12365,7 @@ export function createAppController({
     lastPresenceValidationDate = "";
     clearLegacyDocumentLineSelection();
     clearEpiProductSelection();
-    attachmentTransferPending = false;
-    attachmentTransferCompleted = false;
-    homeAttachmentTransferPending = false;
     pendingHomeExit = null;
-    homeAttachmentSelection = [];
-    unavailableAttachmentRecovery = null;
     signaturePlacementEditPending = false;
     invalidateSignaturePlacement({ clearOverride: true });
     account = null;
@@ -13416,6 +13186,11 @@ export function createAppController({
       persistRecovery(); render();
     });
     bind("send-text", () => {
+      const text = store.getState().draft;
+      const command = String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+      if (/^(?:(?:ir|va|vai|voltar|volte|retornar|retorne)(?: para| ao)? |quero (?:ir|voltar)(?: para| ao)? )?(?:o )?menu(?: principal| inicial)?[.!]?$/i.test(command)) {
+        return returnToMainMenu();
+      }
       const filter = latestDatabaseFilter(store.getState().messages);
       if (filter?.message.acceptsCustomText === true) cancelDatabaseFilter();
       return sendText(store.getState().draft,
@@ -13569,7 +13344,7 @@ export function createAppController({
       if (command.replyId?.startsWith("attachment_compression_")) {
         return chooseAttachmentCompression(command.replyId);
       }
-      if (command.replyId === "navigation_main_menu") {
+      if (command.replyId === "navigation_main_menu" || /^portal_transfer_/.test(String(command.replyId || ""))) {
         rhidAttendanceReportPreviousSnapshot = null;
         const revision = sessionRevision, interaction = ddaReminderInteraction;
         const returning = returnToMainMenu();
@@ -13621,21 +13396,7 @@ export function createAppController({
       if (typeof globalThis.confirm === "function" && !globalThis.confirm(`${command.label}? Esta linha será retirada do lançamento em andamento.`)) return;
       return sendText(command.label, command.replyId);
     });
-    bind("transfer-attachments", async () => {
-      if (flowBusy()) return;
-      const previousPending = attachmentTransferPending;
-      const previousCompleted = attachmentTransferCompleted;
-      attachmentTransferPending = store.getState().attachments.length > 0;
-      attachmentTransferCompleted = false;
-      const sent = await sendText("", PORTAL_TRANSFER_ATTACHMENTS_ID, {
-        autoDiscardExit: true, preservePendingFiles: true,
-      });
-      if (!sent) {
-        attachmentTransferPending = previousPending;
-        attachmentTransferCompleted = previousCompleted;
-      }
-      return sent;
-    });
+    bind("transfer-attachments", returnToMainMenu);
     bind("capture-photo", capturePhotoOrScan);
     bind("pick-photos", () => queueSelectedFiles(() => native.pickPhotos()));
     bind("pick-document-files", () => queueSelectedFiles(() => native.pickDocuments()));
