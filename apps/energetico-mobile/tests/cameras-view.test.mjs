@@ -11,6 +11,7 @@ function loadVideoMetadata(video, width, height) {
   video.dispatchEvent(new video.ownerDocument.defaultView.Event('loadedmetadata'));
 }
 function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, android = false, windowsChrome = false,
+  supportsMediaSource = windowsChrome,
   cameraList, timerControl, catalog, startError, waitForStart, visualService, tagService, addCamera, deleteCamera, listYooseeCameras, importYooseeCamera, renewLive, playbackIsGone, moveCamera } = {}) {
   const dom = new JSDOM('<button>Menu</button>', { url: 'https://example.com' });
   t.after(() => dom.window.close());
@@ -18,8 +19,8 @@ function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, 
   if (android) Object.defineProperty(dom.window.navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0' });
   if (windowsChrome) {
     Object.defineProperty(dom.window.navigator, 'userAgent', { value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0' });
-    dom.window.MediaSource = { isTypeSupported: mime => mime.includes('avc1') };
   }
+  if (supportsMediaSource) dom.window.MediaSource = { isTypeSupported: mime => mime.includes('avc1') };
   if (storage) Object.defineProperty(dom.window, 'localStorage', { value: storage });
   if (timerControl) {
     dom.window.setInterval = (callback, delay) => { timerControl.callback = callback; timerControl.delay = delay; return 41; };
@@ -58,35 +59,38 @@ function setup(t, { useGrid = false, accountKey, storage, supportsHevc = false, 
   return { document, starts, grids, moves, searches, archives, view };
 }
 
-test('usa o HLS.js e os codecs do MediaSource na grade do Chrome no Windows', async t => {
-  const hlsStub = `export default class Hls {
-    static isSupported() { return true; }
-    static Events = { ERROR: 'error', MANIFEST_PARSED: 'manifest' };
-    on() {}
-    loadSource(url) { this.url = url; }
-    attachMedia(video) { video.dataset.testHlsSource = this.url; }
-    destroy() {}
-  }`;
-  const hlsUrl = 'data:text/javascript,' + encodeURIComponent(hlsStub);
-  const hooks = registerHooks({
-    resolve(specifier, context, nextResolve) {
-      return specifier === 'hls.js' ? { url: hlsUrl, shortCircuit: true } : nextResolve(specifier, context);
-    },
-  });
-  t.after(() => hooks.deregister());
-  await import('hls.js');
-  const { document, starts } = setup(t, { useGrid: true, supportsHevc: true, windowsChrome: true });
-  await flush();
-  document.querySelector('[data-camera-grid]').click();
-  document.querySelector('[data-camera-select="site-1"]').click();
-  document.querySelector('[data-camera-select="site-2"]').click();
-  document.querySelector('[data-camera-open-grid]').click();
-  await flush();
+for (const platform of ['Windows', 'Android']) {
+  test(`usa o HLS.js e os codecs do MediaSource na grade ao vivo no ${platform}`, async t => {
+    const hlsStub = `export default class Hls {
+      static isSupported() { return true; }
+      static Events = { ERROR: 'error', MANIFEST_PARSED: 'manifest' };
+      on() {}
+      loadSource(url) { this.url = url; }
+      attachMedia(video) { video.dataset.testHlsSource = this.url; }
+      destroy() {}
+    }`;
+    const hlsUrl = 'data:text/javascript,' + encodeURIComponent(hlsStub);
+    const hooks = registerHooks({
+      resolve(specifier, context, nextResolve) {
+        return specifier === 'hls.js' ? { url: hlsUrl, shortCircuit: true } : nextResolve(specifier, context);
+      },
+    });
+    t.after(() => hooks.deregister());
+    await import('hls.js');
+    const { document, starts } = setup(t, { useGrid: true, supportsHevc: true, supportsMediaSource: true,
+      windowsChrome: platform === 'Windows', android: platform === 'Android' });
+    await flush();
+    document.querySelector('[data-camera-grid]').click();
+    document.querySelector('[data-camera-select="site-1"]').click();
+    document.querySelector('[data-camera-select="site-2"]').click();
+    document.querySelector('[data-camera-open-grid]').click();
+    await flush();
 
-  assert.deepEqual(starts.map(({ codecs }) => codecs), [['h264'], ['h264']]);
-  assert.deepEqual([...document.querySelectorAll('video')].map(video => video.dataset.testHlsSource),
-    ['https://video.example/index.m3u8', 'https://video.example/index.m3u8']);
-});
+    assert.deepEqual(starts.map(({ codecs }) => codecs), [['h264'], ['h264']]);
+    assert.deepEqual([...document.querySelectorAll('video')].map(video => video.dataset.testHlsSource),
+      ['https://video.example/index.m3u8', 'https://video.example/index.m3u8']);
+  });
+}
 
 test('usa o HLS nativo se a biblioteca de reprodução não carregar no Chrome', async t => {
   const hooks = registerHooks({
@@ -2037,6 +2041,24 @@ for (const buffered of [false, true]) {
     assert.deepEqual(grids.map(grid => grid.ids), [['site-1', 'site-2', 'site-3', 'site-4'], ['site-1']]);
     assert.deepEqual(starts.at(-1).codecs, buffered ? [] : ['h264', 'hevc']);
     assert.equal(grids.at(-1).previousUrl, previousUrl);
+    if (!buffered) {
+      const [retryId, retryDeadline] = [...timers].find(([, { delay }]) => delay === 20_000);
+      timers.delete(retryId);
+      retryDeadline.callback();
+      await flush();
+      const delayedRetry = [...timers].find(([, { delay }]) => delay === 4_000);
+      if (delayedRetry) {
+        const [delayId, { callback }] = delayedRetry;
+        timers.delete(delayId);
+        callback();
+        await flush();
+      }
+      assert.deepEqual(grids.at(-1).ids, ['site-1']);
+      assert.equal(grids.at(-1).previousUrl, previousUrl);
+      assert.deepEqual(starts.filter(({ id }) => id === 'site-1').map(({ codecs }) => codecs),
+        [['h264', 'hevc'], ['h264', 'hevc'], []]);
+      assert.match(stalled.src, /index\.m3u8$/);
+    }
     assert.ok(starts.filter(start => start.id !== 'site-1').every(start => !start.signal.aborted));
     stalled.dispatchEvent(new window.Event('playing'));
     assert.equal(document.querySelectorAll('.cameras-player__tile-live:not([hidden])').length, 4);
