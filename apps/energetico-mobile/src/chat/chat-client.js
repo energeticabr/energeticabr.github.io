@@ -285,15 +285,14 @@ export function createChatClient({
     };
   }
 
-  async function sendText({ text = "", replyId, omitText = false, homeAttachmentIds, expectedContextId, homeTransferReceipt,
+  async function sendText({ text = "", replyId, omitText = false,
     onProgress, onOperationProgress: defaultOperationProgress, progressSignal: defaultProgressSignal } = {},
   { onOperationProgress = defaultOperationProgress, progressSignal = defaultProgressSignal } = {}) {
     const messageId = newMessageId();
     const operation = operationMonitor(onOperationProgress, progressSignal, messageId);
     let progress;
     try {
-    const resumeControl = replyId === 'input_continue' && !String(text || '').trim()
-      && !homeAttachmentIds && !homeTransferReceipt;
+    const resumeControl = replyId === 'input_continue' && !String(text || '').trim();
     const token = await (resumeControl ? cancellableToken(tokenProvider, progressSignal) : acquireToken(tokenProvider));
     operation?.prepared();
     const blankEpiReply = EMPTY_EPI_REPLY_IDS.has(String(replyId || ""));
@@ -303,16 +302,6 @@ export function createChatClient({
       ...(typeof onProgress === "function" ? { trackDiaryEvidence: true } : {}),
       ...(!(blankEpiReply || omitText) ? { text: String(text || "").trim() } : {}),
       ...(replyId ? { replyId: String(replyId) } : {}),
-      ...(Array.isArray(homeAttachmentIds) ? {
-        action: "home_attachment_transfer",
-        attachmentIds: [...homeAttachmentIds],
-        expectedContextId: String(expectedContextId || ""),
-      } : {}),
-      ...(homeTransferReceipt ? {
-        action: "home_attachment_transfer", operation: "confirm",
-        homeTransferReceipt: { requestId: homeTransferReceipt.requestId,
-          contextId: homeTransferReceipt.contextId, attachmentIds: [...homeTransferReceipt.attachmentIds] },
-      } : {}),
     };
     progress = typeof onProgress === "function" ? startDiaryProgress({
       onProgress, signal: progressSignal,
