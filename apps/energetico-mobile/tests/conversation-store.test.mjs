@@ -173,7 +173,7 @@ test("reset confirmado limpa conversa mas preserva anexos pendentes", () => {
   assert.equal(store.getState().pendingFiles.length, 1);
 });
 
-test("abandono do diário limpa anexos confirmados antes de mostrar o menu", () => {
+test("abandono do diário preserva anexos novos antes de mostrar o menu", () => {
   const store = createConversationStore();
   const attachment = {
     id: "diary-photo",
@@ -191,7 +191,7 @@ test("abandono do diário limpa anexos confirmados antes de mostrar o menu", () 
     resetConversation: true,
     attachments: [],
   });
-  assert.deepEqual(store.getState().attachments, []);
+  assert.deepEqual(store.getState().attachments, [attachment]);
 });
 
 test("deduplica itens importados pelo identificador estável da caixa compartilhada", () => {
@@ -521,3 +521,17 @@ test("substitui a mensagem RHID navegada sem duplicar o relatório e preserva se
   assert.equal(store.getState().messages[0].detail_table.reportDate, "2026-09-24");
   assert.equal(store.replaceMessage("inexistente", { type: "text", text: "Ignorar" }), false);
 });
+
+for (const includeSnapshot of [true, false]) {
+  test(`troca de fluxo com reset preserva novos e retira vinculados (snapshot=${includeSnapshot})`, () => {
+    const store = createConversationStore();
+    const fresh = { id: 'new', fileName: 'novo.pdf', mediaUrl: '/media/new' };
+    store.syncAttachments([fresh, { id: 'old', mediaUrl: '/media/old', existing: true }]);
+    store.ingestRemoteMessages([], { resetConversation: true,
+      activeFlow: { id: 'launch', title: 'LANÇAMENTO' }, ...(includeSnapshot ? { attachments: [] } : {}) });
+    assert.deepEqual(store.getState().attachments.map(item => item.id), ['new']);
+    store.confirmText(store.beginText('Postar'), { resetConversation: true,
+      results: [{ status: 'launch_completed' }], attachments: [fresh] });
+    assert.deepEqual(store.getState().attachments, []);
+  });
+}

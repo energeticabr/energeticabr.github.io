@@ -164,8 +164,15 @@ export function createConversationStore({
   }
 
   function nextAttachments(result = {}, uploadedItem) {
-    if (result.status === "construction_diary_abandoned") return [];
-    if (result.results?.some(item => item?.status === "awaiting_next_construction_diary")) return [];
+    const posted = result.results?.some(item => {
+      const status = String(item?.status || "").toLowerCase();
+      return status === "completed" || status.endsWith("_completed")
+        || status === "document_signed" || status === "awaiting_next_construction_diary";
+    });
+    if (posted && result.preserveTransferredAttachmentTray !== true) return [];
+    const retained = result.resetConversation === true
+      ? state.attachments.filter(item => item.existing !== true && item.readOnly !== true && item.origin !== "existing")
+      : state.attachments;
     const activeFlow = Object.hasOwn(result, "activeFlow") ? result.activeFlow : state.activeFlow;
     const switchedToRegistration = Boolean(
       state.activeFlow?.id
@@ -184,9 +191,9 @@ export function createConversationStore({
       // serializam como vazia) ao reapresentar a pergunta seguinte. Não
       // descarte a lista local nesse caso: o snapshot explícito continua
       // sendo usado por syncAttachments e pelas ações de excluir/compactar.
-      if (!result.attachments.length && result.resetConversation !== true) {
+      if (!result.attachments.length) {
         return [
-          ...visibleAttachments(state.attachments, activeFlow, uploadedItem),
+          ...visibleAttachments(retained, activeFlow, uploadedItem),
           ...(uploadedItem && uploadedItem.hideFromAttachmentTray !== true ? [{
             id: uploadedItem.id,
             fileName: uploadedItem.file.name,
@@ -210,7 +217,7 @@ export function createConversationStore({
         }));
     }
     return [
-      ...(result.resetConversation === true ? [] : visibleAttachments(state.attachments, activeFlow, uploadedItem)),
+      ...visibleAttachments(retained, activeFlow, uploadedItem),
       ...(uploadedItem && uploadedItem.hideFromAttachmentTray !== true ? [{
         id: uploadedItem.id,
         fileName: uploadedItem.file.name,

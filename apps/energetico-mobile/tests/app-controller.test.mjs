@@ -93,18 +93,20 @@ async function settlementTrayHarness(t, { uploaded = true, queued = true, transf
   return { ...h, calls, fresh };
 }
 
-test('check da baixa abre o menu sem transferir comprovantes do fluxo anterior', async t => {
+test('check da baixa preserva comprovantes e fila ao sair do fluxo anterior', async t => {
   const h=await settlementTrayHarness(t);
   assert.equal(await h.view.emit('settle-pending-provision', { paymentId: '46' }), true, JSON.stringify({error:h.view.renders.at(-1).error,calls:h.calls,state:h.store.getState()}));
+  assert.deepEqual(h.calls[0].homeAttachmentIds, [h.fresh.id]);
+  assert.equal(h.calls[0].expectedContextId, 'source-context');
   assert.deepEqual(h.calls.map(c=>c.replyId), ['portal_confirm_main_menu','group_pending','pending_payment_settlement','provision_description:46']);
-  assert.deepEqual(h.store.getState().attachments.map(a=>a.id), []);
-  assert.deepEqual(h.store.getState().pendingFiles.map(f=>f.file.name), []);
+  assert.deepEqual(h.store.getState().attachments.map(a=>a.id), [h.fresh.id]);
+  assert.deepEqual(h.store.getState().pendingFiles.map(f=>f.file.name), ['local.pdf']);
 });
 
-test('check da baixa descarta a fila do fluxo abandonado', async t => {
+test('check da baixa preserva a fila do fluxo abandonado', async t => {
   const h=await settlementTrayHarness(t,{uploaded:false});
   assert.equal(await h.view.emit('settle-pending-provision', {paymentId:'46'}),true, JSON.stringify({error:h.view.renders.at(-1).error,calls:h.calls}));
-  assert.deepEqual(h.store.getState().pendingFiles.map(f=>f.file.name),[]);
+  assert.deepEqual(h.store.getState().pendingFiles.map(f=>f.file.name),['local.pdf']);
 });
 
 test('check da baixa preserva bandeja quando a saída falha e não escolhe provisão', async t => {
@@ -115,11 +117,11 @@ test('check da baixa preserva bandeja quando a saída falha e não escolhe provi
   assert.deepEqual(h.calls.map(c=>c.replyId),['portal_confirm_main_menu']);
 });
 
-test('check da baixa não herda comprovantes da bandeja anterior', async t => {
+test('check da baixa mantém comprovantes ainda não postados do menu', async t => {
   const h=await settlementTrayHarness(t,{fromMenu:true});
   assert.equal(await h.view.emit('settle-pending-provision',{paymentId:'46'}),true);
-  assert.deepEqual(h.store.getState().attachments.map(a=>a.id),[]);
-  assert.deepEqual(h.store.getState().pendingFiles.map(f=>f.file.name),[]);
+  assert.deepEqual(h.store.getState().attachments.map(a=>a.id),[h.fresh.id]);
+  assert.deepEqual(h.store.getState().pendingFiles.map(f=>f.file.name),['local.pdf']);
   assert.equal(h.calls[0].replyId,'portal_confirm_main_menu');
 });
 
@@ -4988,7 +4990,7 @@ test('novo dia após esgotar presenças de Pendências não herda o filtro anter
   assert.deepEqual(payloads.map(p => p.replyId), ['present', 'pending_attendance_date:1']);
 });
 
-test("cancelar a transferência permite que uma saída por voltar limpe os anexos", async t => {
+test("cancelar a transferência e voltar preserva anexos não postados", async t => {
   const h = makeHarness({ historyMode: "current-step" });
   t.after(() => h.controller.stop());
   await h.controller.start();
@@ -5046,8 +5048,8 @@ test("cancelar a transferência permite que uma saída por voltar limpe os anexo
   await h.view.emit("select-reply", { replyId: "cancel-transfer", label: "CANCELAR" });
   await h.view.emit("select-reply", { replyId: "navigation_back", label: "VOLTAR" });
 
-  assert.deepEqual(h.store.getState().attachments, []);
-  assert.doesNotMatch(renderChatMarkup(h.view.renders.at(-1)), /Anexos \(/);
+  assert.deepEqual(h.store.getState().attachments, [attachment]);
+  assert.match(renderChatMarkup(h.view.renders.at(-1)), /Anexos \(/);
 });
 
 
@@ -9293,11 +9295,11 @@ test('casinha sai mesmo com anexo ainda na fila e sem conferir anexos do formul�
   assert.equal(await h.view.emit('select-reply', { replyId: 'navigation_main_menu', label: '🏠 RETORNAR AO MENU INICIAL' }), true);
   assert.deepEqual(calls.slice(before), ['portal_confirm_main_menu']);
   assert.equal(h.store.getState().activeFlow, null);
-  assert.deepEqual(h.store.getState().pendingFiles.map(item => item.file.name), []);
+  assert.deepEqual(h.store.getState().pendingFiles.map(item => item.file.name), ['novo.pdf']);
   assert.deepEqual(h.store.getState().attachments, []);
 });
 
-test('reabrir app no menu não carrega anexos do fluxo anterior', async t => {
+test('reabrir app no menu restaura somente anexos ainda não postados', async t => {
   const h = makeHarness({ historyMode: 'current-step' });
   t.after(() => h.controller.stop());
   h.client.sendText = async () => ({
@@ -9309,12 +9311,12 @@ test('reabrir app no menu não carrega anexos do fluxo anterior', async t => {
     ],
   });
   await h.controller.start();
-  assert.deepEqual(h.store.getState().attachments.map(item => item.fileName), []);
+  assert.deepEqual(h.store.getState().attachments.map(item => item.fileName), ['pendente.pdf']);
 });
 
 for (const trigger of ['home', 'text', 'legacy-transfer']) {
   for (const screen of ['form', 'transfer', 'error']) {
-    test(`menu abandona ${screen} via ${trigger} sem transferir nem gravar anexos`, async t => {
+    test(`menu abandona ${screen} via ${trigger} sem gravar e preserva arquivos pendentes`, async t => {
       const h = makeHarness({ historyMode: 'current-step' });
       t.after(() => h.controller.stop());
       await h.controller.start();
@@ -9352,7 +9354,7 @@ for (const trigger of ['home', 'text', 'legacy-transfer']) {
       assert.equal(h.store.getState().activeFlow, null);
       assert.equal(h.store.getState().draft, '');
       assert.deepEqual(h.store.getState().attachments, []);
-      assert.deepEqual(h.store.getState().pendingFiles, []);
+      assert.deepEqual(h.store.getState().pendingFiles.map(item => item.file.name), ['local.txt']);
       assert.match(h.store.getState().messages.at(-1).question, /QUAL ÁREA/);
     });
   }
@@ -9425,7 +9427,7 @@ test('retomar conversa no menu elimina descarte antigo antes da próxima casinha
   assert.equal(await h.view.emit('retry-session'), true);
   assert.equal(h.store.getState().activeFlow, null);
   assert.equal(h.store.getState().draft, '');
-  assert.deepEqual(h.store.getState().pendingFiles.map(item => item.file.name), []);
+  assert.deepEqual(h.store.getState().pendingFiles.map(item => item.file.name), ['comprovante.pdf']);
   assert.equal(await h.view.emit('select-reply', { replyId: 'navigation_main_menu', label: '🏠 RETORNAR AO MENU INICIAL' }), true);
   assert.deepEqual(calls.slice(before), ['portal_confirm_main_menu', 'portal_draft_exit_discard', 'input_continue', 'portal_confirm_main_menu']);
 });
@@ -13178,4 +13180,15 @@ test('galeria encaminha renovação forçada pedida pela consulta Microsoft', as
   await h.view.emit('select-reply', { replyId: 'action_provision_description_gallery' });
   assert.equal(await provider(['Sites.Read.All'], { forceRefresh: true }), 'renovado');
   assert.deepEqual(calls.at(-1), { scopes: ['Sites.Read.All'], options: { forceRefresh: true } });
+});
+
+test('voltar ao app no menu mantém os anexos verdes', async t => {
+  const h = makeHarness(); t.after(() => h.controller.stop());
+  await h.controller.start();
+  h.store.ingestRemoteMessages([{ type: 'poll', question: 'QUAL ÁREA VOCÊ DESEJA ACESSAR?', options: [] }], {
+    activeFlow: null, attachments: [{ id: 'green', fileName: 'novo.pdf', mediaUrl: '/media/green' }],
+  });
+  h.client.getAttachments = async () => [];
+  await h.controller.refreshAttachments();
+  assert.deepEqual(h.store.getState().attachments.map(item => item.id), ['green']);
 });

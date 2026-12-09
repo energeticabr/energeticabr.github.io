@@ -285,7 +285,7 @@ export function createChatClient({
     };
   }
 
-  async function sendText({ text = "", replyId, omitText = false,
+  async function sendText({ text = "", replyId, omitText = false, homeAttachmentIds, expectedContextId,
     onProgress, onOperationProgress: defaultOperationProgress, progressSignal: defaultProgressSignal } = {},
   { onOperationProgress = defaultOperationProgress, progressSignal = defaultProgressSignal } = {}) {
     const messageId = newMessageId();
@@ -303,6 +303,12 @@ export function createChatClient({
       ...(!(blankEpiReply || omitText) ? { text: String(text || "").trim() } : {}),
       ...(replyId ? { replyId: String(replyId) } : {}),
     };
+    const preservingTray = Array.isArray(homeAttachmentIds) && homeAttachmentIds.length > 0;
+    if (preservingTray) {
+      Object.assign(payload, { action: 'home_attachment_transfer', attachmentIds: [...homeAttachmentIds], expectedContextId });
+      delete payload.text;
+      delete payload.replyId;
+    }
     progress = typeof onProgress === "function" ? startDiaryProgress({
       onProgress, signal: progressSignal,
       read: signal => getDiaryAttachmentProgress(payload.messageId, { signal }),
@@ -319,7 +325,27 @@ export function createChatClient({
       credentials: "omit",
       ...(resumeControl && progressSignal ? { signal: progressSignal } : {}),
       }, response => parsePortalResponse(response, "O canal do Energético", { allowRecovery: true, resumeControl }));
-      const result = await (resumeControl ? retryResumeAuthentication(send, token, progressSignal) : send(token));
+      let result = await (resumeControl ? retryResumeAuthentication(send, token, progressSignal) : send(token));
+      if (preservingTray) {
+        const receipt = result.activeFlow?.homeAttachmentTransfer;
+        if (receipt) {
+          if (!receipt.requestId || receipt.contextId !== expectedContextId
+            || !Array.isArray(receipt.attachmentIds) || receipt.attachmentIds.length !== homeAttachmentIds.length
+            || receipt.attachmentIds.some((id, index) => id !== homeAttachmentIds[index])) {
+            throw new Error('A VM não confirmou a preservação dos anexos. A saída foi bloqueada.');
+          }
+          Object.assign(payload, { messageId: newMessageId(), operation: 'confirm', homeTransferReceipt: receipt });
+          delete payload.attachmentIds;
+          delete payload.expectedContextId;
+          result = await send(token);
+        }
+        const confirmed = result.attachmentsTransferred === true || result.attachments_transferred === true
+          || result.portal_transfer_decision === 'transfer'
+          || result.results?.some(item => item.portal_transfer_decision === 'transfer'
+            || item.attachmentsTransferred === true || item.attachments_transferred === true);
+        if (!confirmed) throw new Error('A VM não confirmou a preservação dos anexos. Retome a conversa antes de continuar.');
+        result = { ...result, preserveTransferredAttachmentTray: true };
+      }
       if (result.status === "processed" && !result.error
           && !result.results?.some(item => /error|fail|paused|invalid|unavailable|reupload/i.test(String(item?.status || "")))
           && result.diaryEvidenceProgress?.requestId === payload.messageId) progress?.complete(result.diaryEvidenceProgress);
