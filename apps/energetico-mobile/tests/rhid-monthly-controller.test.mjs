@@ -10,6 +10,7 @@ import {signPdfAttachment} from '../src/web/pdf-signing.js';
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {JSDOM} from 'jsdom';
 import {createChatView} from '../src/ui/chat-view.js';
+import {createRhidMonthlySigningView} from '../src/ui/rhid-monthly-signing-view.js';
 import {rhidSigningMonth} from '../src/chat/rhid-monthly-signing-data.js';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const companyLogo=readFileSync(new URL('../../../assets/logo-energetica-oficial.png',import.meta.url));
@@ -47,6 +48,60 @@ test('home RHID flow saves one separate PDF per selected supplier and opens the 
  await galleryActions.onAddSuppliers();
  assert.equal(h.panels.length,2);
  assert.deepEqual(h.panels[1].opens,[{month}]);
+});
+
+test('Baixar todos abre o PDF consolidado no visualizador e mantém a galeria disponível', async t => {
+ const dom = new JSDOM('<main id="app"></main>');
+ const document = dom.window.document;
+ const month = rhidSigningMonth();
+ const records = ['1', '2'].map(id => ({
+  id, month, supplier: {id, name: `Fornecedor ${id}`}, original: true, signed: false,
+ }));
+ const pdf = new Blob(['%PDF-consolidado'], {type: 'application/pdf'});
+ const original = Promise.withResolvers();
+ const downloads = [], previews = [], exports = [];
+ const h = setup(t, {
+  native: {
+   importSharedItems: async () => [],
+   previewMedia: async (...args) => { previews.push(args); },
+   exportMedia: async (...args) => { exports.push(args); },
+  },
+  rhidMonthlySigningDataFactory: async () => ({
+   loadMonth: async () => records,
+   saveSigned: async () => {},
+   downloadOriginal: () => original.promise,
+   downloadExistingPdfs: async (rows, {signal}) => {
+    assert.equal(signal.aborted, false);
+    downloads.push(rows);
+    return pdf;
+   },
+  }),
+  rhidMonthlySigningGalleryFactory: async options => createRhidMonthlySigningView({...options, document}),
+ });
+ t.after(() => dom.window.close());
+
+ await h.controller.start();
+ assert.equal(await h.view.emit('open-rhid-monthly-signing', {value: month}), true);
+ const downloadButton = () => document.querySelector('[data-rhid-download-all]');
+ document.querySelector('[data-rhid-original]').click();
+ downloadButton().click();
+ await tick();
+
+ assert.deepEqual(downloads, [records]);
+ assert.equal(previews.length, 1);
+ const [[source, name, options]] = previews;
+ assert.equal(source, pdf);
+ assert.equal(name, `relatorios-rhid-${month}.pdf`);
+ assert.equal(options.layout, 'report-pdf');
+ assert.equal(options.returnLabel, 'Voltar à galeria');
+ assert.deepEqual(exports, []);
+ assert.equal(document.querySelector('.rhid-signing-overlay').hidden, false);
+ assert.equal(downloadButton().disabled, false);
+ assert.equal(options.resolveReturnFocus(), downloadButton());
+
+ original.resolve(new Blob(['%PDF-individual'], {type: 'application/pdf'}));
+ await tick();
+ assert.equal(previews.length, 1, 'a late individual PDF must not replace the consolidated preview');
 });
 
 test('pending RHID gallery sends scan requests through the active platform scanner',async t=>{
