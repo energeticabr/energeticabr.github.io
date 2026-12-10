@@ -591,6 +591,76 @@ test('an unchanged link is idempotent even when another DDA uses that provision'
  assert.equal(state.writes.length,0);
 });
 
+test('revalida a vinculação quando a sincronização muda somente a versão do DDA',async()=>{
+ const {state,api}=repository(),getItem=api.getItem,update=api.updateItem;
+ let version='"v1"';
+ api.getItem=async(site,list,...args)=>{
+  const item=await getItem(site,list,...args);
+  return list==='dda'?{...item,eTag:version}:item;
+ };
+ const attempted=[];
+ api.updateItem=async(site,list,id,fields,options)=>{
+  attempted.push(options.eTag);
+  if(options.eTag==='"v1"'){
+   version='"v2"';
+   throw Object.assign(new Error('Atualização concorrente'),{status:412});
+  }
+  return update(site,list,id,fields,options);
+ };
+ const service=createDdaProvisionLink({repository:api});
+ const request={ddaId:'31',provisionId:'2',expectedLink:{provisionId:'',orderId:''}};
+ assert.deepEqual(await service.save(request),{ddaId:'31',provisionId:'2'});
+ assert.deepEqual(attempted,['"v1"','"v2"']);
+ assert.equal(state.writes.length,1);
+});
+
+test('informa o vínculo concorrente e preserva a troca de outro operador',async()=>{
+ const {state,api}=repository(),getItem=api.getItem;
+ api.getItem=async(site,list,...args)=>{
+  const item=await getItem(site,list,...args);
+  return list==='dda'&&state.linked?{...item,eTag:'"v2"'}:item;
+ };
+ let writes=0;
+ api.updateItem=async()=>{
+  writes++;
+  state.linked='3';
+  throw Object.assign(new Error('Atualização concorrente'),{status:412});
+ };
+ const service=createDdaProvisionLink({repository:api});
+ await assert.rejects(service.save({ddaId:'31',provisionId:'2',expectedLink:{provisionId:'',orderId:''}}),
+  error=>error.linkSnapshot?.provisionId==='3');
+ assert.equal(writes,1);
+ assert.equal(state.linked,'3');
+});
+
+test('confirma por releitura um vínculo gravado antes de perder a resposta do SharePoint',async()=>{
+ const {state,api}=repository(),update=api.updateItem;
+ api.updateItem=async(...args)=>{
+  await update(...args);
+  throw new TypeError('Failed to fetch');
+ };
+ const service=createDdaProvisionLink({repository:api});
+ assert.deepEqual(await service.save({ddaId:'31',provisionId:'2'}),{ddaId:'31',provisionId:'2'});
+ assert.equal(state.writes.length,1);
+});
+
+test('preserva a confirmação de provisão compartilhada se mudar apenas a versão do DDA',async()=>{
+ const {state,api}=repository(),getItem=api.getItem;
+ let version='"v1"';
+ api.getItem=async(site,list,...args)=>{
+  const item=await getItem(site,list,...args);
+  return list==='dda'?{...item,eTag:version}:item;
+ };
+ state.ddaRows=[{id:'77',fields:{[DDA_PROVISION_FIELD]:'2'}}];
+ const service=createDdaProvisionLink({repository:api});
+ const request={ddaId:'31',provisionId:'2',expectedLink:{provisionId:'',orderId:''}};
+ const confirmation=await service.save(request);
+ assert.equal(confirmation.requiresSharedConfirmation,true);
+ version='"v2"';
+ assert.deepEqual(await service.save({...request,sharedLinkETag:confirmation.eTag}),{ddaId:'31',provisionId:'2'});
+ assert.equal(state.writes[0].options.eTag,'"v2"');
+});
+
 test('confirming the shared link cannot overwrite an edit made while the popup was open',async()=>{
  const {state,api}=repository(),getItem=api.getItem;
  let changed=false;
