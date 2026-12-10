@@ -279,32 +279,56 @@ export function createDdaProvisionLink({
   if(target?.fields?.STATUS===PROVISION_FISCAL_DRAFT_STATUS)throw new Error('A proposta de provisão ainda está em gravação. Atualize as opções.');
   if(!target?.fields)throw new Error('O descritivo está indisponível. Atualize as opções.');
   const useDirectTransport=directRepository!==repository;
-  const current=await directRepository.getItem(siteKey,dda.id,ddaId,'?$expand=fields',{
-   signal,...(useDirectTransport&&{includeVersion:true,restrictedFields:ddaLinkFields}),
-  });
-  const eTag=itemVersion(current);
-  if(!current?.fields||!eTag||eTag==='*')throw new Error('Não foi possível verificar a versão atual do DDA.');
-  const previousOrder=linkValue(current.fields,DDA_ORDER_FIELD);
-  if(!previousOrder&&linkValue(current.fields,DDA_PROVISION_FIELD)===String(provisionId))return {ddaId:String(ddaId),provisionId:String(provisionId)};
-  if(sharedLinkETag&&eTag!==sharedLinkETag)throw new Error('O DDA foi alterado durante a confirmação do vínculo.');
-  verifyExpectedLink(current.fields,expectedLink);
-  if(!sharedLinkETag){
+  const receipt={ddaId:String(ddaId),provisionId:String(provisionId)};
+  const matches=item=>hasItemIdentity(item,receipt.ddaId)
+   &&linkValue(item.fields,DDA_PROVISION_FIELD)===receipt.provisionId&&!linkValue(item.fields,DDA_ORDER_FIELD);
+  async function readCurrent(){
+   active(signal);
+   const item=await directRepository.getItem(siteKey,dda.id,ddaId,'?$expand=fields',{
+    signal,...(useDirectTransport&&{includeVersion:true,restrictedFields:ddaLinkFields}),
+   });
+   active(signal);
+   const eTag=itemVersion(item);
+   if(!hasItemIdentity(item,receipt.ddaId)||!eTag||eTag==='*')throw new Error('Não foi possível verificar a versão atual do DDA.');
+   return {item,eTag};
+  }
+  async function isShared(){
    // Read all pages with only the link column, independently of the report filters.
    const items=await directRepository.getItems(siteKey,dda.id,`?$select=id&$expand=fields($select=${DDA_PROVISION_FIELD})`,{signal});
    if(!Array.isArray(items)||items.some(item=>!hasItemIdentity(item)))throw new Error('Consulta de vínculos DDA incompleta.');
-   const shared=items.some(item=>String(item.id)!==String(ddaId)
-    &&String(item.fields[DDA_PROVISION_FIELD]??'').trim()===String(provisionId));
-   if(shared)return {requiresSharedConfirmation:true,eTag};
+   return items.some(item=>String(item.id)!==receipt.ddaId
+    &&linkValue(item.fields,DDA_PROVISION_FIELD)===receipt.provisionId);
   }
-  assertSession();signal?.throwIfAborted();
-  const updates={[DDA_PROVISION_FIELD]:String(provisionId)};
-  if(previousOrder)updates[DDA_ORDER_FIELD]=null;
-  const saved=await directRepository.updateItem(siteKey,dda.id,ddaId,updates,
-   {eTag,signal,...((previousOrder||useDirectTransport)&&{readbackFields:ddaLinkFields})});assertSession();
-  if(linkValue(saved?.fields,DDA_PROVISION_FIELD)!==String(provisionId)||linkValue(saved?.fields,DDA_ORDER_FIELD)){
-   throw new Error('O vínculo não foi confirmado no SharePoint.');
+
+  let current=await readCurrent();
+  if(matches(current.item))return receipt;
+  if(sharedLinkETag&&current.eTag!==sharedLinkETag&&!expectedLink)throw new Error('O DDA foi alterado durante a confirmação do vínculo.');
+  verifyExpectedLink(current.item.fields,expectedLink);
+  const original={provisionId:linkValue(current.item.fields,DDA_PROVISION_FIELD),orderId:linkValue(current.item.fields,DDA_ORDER_FIELD)};
+  const updates={[DDA_PROVISION_FIELD]:receipt.provisionId};
+  if(original.orderId)updates[DDA_ORDER_FIELD]=null;
+  for(let attempt=0;;attempt++){
+   if(!sharedLinkETag&&await isShared())return {requiresSharedConfirmation:true,eTag:current.eTag};
+   active(signal);
+   let saved, failure;
+   try{
+    saved=await directRepository.updateItem(siteKey,dda.id,ddaId,updates,{
+     eTag:current.eTag,signal,...((original.orderId||useDirectTransport)&&{readbackFields:ddaLinkFields}),
+    });
+   }catch(error){failure=error;}
+   active(signal);
+   if(matches(saved))return receipt;
+
+   // Confirm an uncertain response before considering another write.
+   const latest=await readCurrent();
+   if(matches(latest.item))return receipt;
+   verifyExpectedLink(latest.item.fields,original);
+   const versionConflict=Number(failure?.status)===412||failure?.code==='concurrent_change';
+   if(attempt||!versionConflict||latest.eTag===current.eTag){
+    throw failure??new Error('O vínculo não foi confirmado no SharePoint.');
+   }
+   current=latest;
   }
-  return {ddaId:String(ddaId),provisionId:String(provisionId)};
  }
 
  async function removeProvision({ddaId:rawDdaId,expectedLink,signal}){
