@@ -6,6 +6,7 @@ import {bindReportLandscape} from './report-landscape.js';
 import {addReportCloseControl} from './report-close-control.js';
 import {addDdaReportBarcode} from './dda-report-barcode.js';
 import {createDdaProvisionPicker} from './dda-provision-picker.js';
+import {provisionDescriptionIcon} from './provision-description-card.js';
 import {createDdaSchedulingDialog} from './dda-scheduling-dialog.js';
 import {createDdaCancelSchedulingDialog} from './dda-cancel-scheduling-dialog.js';
 import {PDF_ATTACHMENT_ICON} from './report-pdf-attachment-icon.js';
@@ -18,7 +19,7 @@ const money=value=>value==null?'Não disponível':new Intl.NumberFormat('pt-BR',
 const date=value=>value?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4):'Não informado';
 const weekday=new Intl.DateTimeFormat('pt-BR',{weekday:'long',timeZone:'UTC'});
 const daysSince=(day,today)=>Math.round((Date.parse(`${today}T00:00:00Z`)-Date.parse(`${day}T00:00:00Z`))/86400000);
-const ROW_CONTROLS=['data-dda-pdf','data-dda-provision-check','data-dda-provision-pencil','data-dda-settle-provision','data-dda-toggle-barcode','data-dda-copy-barcode','data-dda-unlinked-review','data-dda-refuse','data-dda-prioritize','data-dda-schedule','data-dda-cancel-schedule'];
+const ROW_CONTROLS=['data-dda-pdf','data-dda-provision-check','data-dda-provision-pencil','data-dda-provision-unlink','data-dda-settle-provision','data-dda-toggle-barcode','data-dda-copy-barcode','data-dda-unlinked-review','data-dda-refuse','data-dda-prioritize','data-dda-schedule','data-dda-cancel-schedule'];
 const scheduleEnded=entry=>entry?.status==='cancelled'||entry?.status==='rejected';
 const metricIcons = {
  bank: 'm2 8 10-5 10 5H2Zm2 11h16M2 22h20M6 11v6m6-6v6m6-6v6',
@@ -187,7 +188,10 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
  function showNotice(message=''){notice.textContent=message;notice.hidden=!message;}
  function syncRefreshButton(){refresh.disabled=startingBank||bankRunning||root.getAttribute('aria-busy')==='true';}
  function replacementControl(trigger){
-  const selector=rowControlSelector(trigger),replacement=selector&&content.querySelector(selector);
+  const selector=rowControlSelector(trigger);
+  const unlinkId=trigger?.dataset.ddaProvisionUnlink;
+  const replacement=(selector&&content.querySelector(selector))
+   ||(unlinkId&&content.querySelector(`[data-dda-provision-pencil="${unlinkId}"]`));
   return replacement&&!replacement.disabled?replacement:panel;
  }
  function reportPosition(){return [content.scrollTop,content.scrollLeft,doc.activeElement];}
@@ -294,6 +298,19 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    },
   });
  }
+ function askRemoveProvision(row,trigger){
+  askDdaDecision(row,trigger,{
+   question:`Deseja mesmo retirar o vínculo com a provisão de pagamento ID ${row.provisionId}?`,
+   marker:'ddaProvisionUnlinkDialog',
+   errorMessage:'Não foi possível confirmar a retirada do vínculo. Atualize o relatório e confira a vinculação.',
+   async save(signal){
+    const receipt=await data.provisionLink.removeProvision({ddaId:row.id,expectedLink:row.linkSnapshot,signal});
+    if(receipt?.ddaId!==row.id||receipt.provisionId!=='')throw new Error('Confirmação inválida.');
+    const linkSnapshot=Object.freeze({...row.linkSnapshot,provisionId:''});
+    return {provisionId:'',orderId:row.orderId,linkSnapshot};
+   },
+  });
+ }
  function askRefusal(row,trigger){
   askDdaDecision(row,trigger,{
    question:'Deseja recusar esse boleto?',
@@ -358,6 +375,11 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
     if(decisionDialog!==entry)return;
     if(change.status===DDA_REFUSED_STATUS)expandedBarcodes.delete(row.id);
     rows=rows.map(item=>item.id===row.id?Object.freeze({...item,...change}):item);
+    if(change.linkSnapshot){
+     settlementVerified=false;
+     settledDdaIds.delete(row.id);
+     void recheckSettlement();
+    }
     renderKeepingPosition();closeDecisionDialog();onRowsChange(rows,{id:row.id,...change});
    }catch{
     if(decisionDialog!==entry)return;
@@ -635,7 +657,18 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    pencil.dataset.linkState=linked?'linked':'missing';
    pencil.disabled=printAll||refused||!data.provisionLink||!Number.isSafeInteger(Number(row.id))||Number(row.id)<=0;
    pencil.addEventListener('click',()=>{if(destroyed||root.hidden||root.getAttribute('aria-busy')==='true')return;void provisionPicker.show(row,pencil);});
-   link.append(pencil);
+   const linkActions=make('div','ddr-link-actions');
+   linkActions.dataset.reportScreenOnly='';
+   linkActions.append(pencil);
+   if(!printAll&&row.provisionId&&typeof data.provisionLink?.removeProvision==='function'&&Number.isSafeInteger(Number(row.id))&&Number(row.id)>0){
+    const unlink=button(`Retirar vínculo com a provisão de pagamento ID ${row.provisionId} do DDA ${row.id}`,'');
+    unlink.className='ddr-provision-unlink';
+    unlink.dataset.ddaProvisionUnlink=row.id;
+    unlink.append(provisionDescriptionIcon(doc,'trash'));
+    unlink.addEventListener('click',()=>askRemoveProvision(row,unlink));
+    linkActions.append(unlink);
+   }
+   link.append(linkActions);
    if(!refused&&linkState==='missing'&&((!row.paidBySchedule&&displayed.schedule.state==='scheduled')||pendingSettlement)){
     line.classList.add('ddr-scheduled-unlinked');
     link.append(make('span','ddr-link-warning','ATENÇÃO'));

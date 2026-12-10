@@ -26,6 +26,7 @@ test('DDA link review follows landscape and keeps cancel and submit usable',{tim
    assert.equal(state.writesBefore,0);
    assert.deepEqual(state.beforePencil,{inColumn:true,below:true,background:'rgb(181, 31, 51)'});
    assert.deepEqual(state.afterPencil,{inColumn:true,below:true,background:'rgb(255, 182, 96)'});
+   assert.deepEqual(state.unlinkLayout,{rightOfPencil:true,background:'rgb(181, 31, 51)',reachable:true,choicesReachable:true,cancelled:true},JSON.stringify({width,height,...state.unlinkGeometry}));
    if(duplicate){
     assert.equal(state.duplicateFits,true);
     assert.equal(state.duplicateNo,true);

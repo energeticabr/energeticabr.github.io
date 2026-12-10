@@ -3,7 +3,7 @@ import '../../src/styles.css';
 import '../../src/ui/payment-ledger.css';
 import '../../src/ui/dda-report.css';
 import {createDdaReportView} from '../../src/ui/dda-report-view.js';
-let writes=0,dateWrites=0;
+let writes=0,dateWrites=0,removals=0;
 const duplicate=new URLSearchParams(location.search).has('duplicate');
 const nameFallback=new URLSearchParams(location.search).has('fallback');
 const alignDue=new URLSearchParams(location.search).has('alignDue');
@@ -24,13 +24,14 @@ const view=createDdaReportView({document,data:{
    {id:'47',supplier:'FORNECEDOR FICTÍCIO',amount:359.99,dueDates:['2026-11-04']},
   ],
   saveOrder:async()=>({ddaId:'28',orderId:'44'}),
+  removeProvision:async()=>{removals++;return {ddaId:'28',provisionId:''};},
   ...(alignDue?{prepareDueAdjustment:async()=>({provisionId:'44',childId:'101',childDue:'2026-11-05',parentDue:'2026-11-05',due:'2026-11-04'}),adjustDue:async()=>{dateWrites++;}}:{}),
  }
 }});
 await view.open();
 function pencilLayout(){
  const pencil=document.querySelector('[data-dda-provision-pencil]');
- const badge=pencil.previousElementSibling;
+ const badge=pencil.closest('td').querySelector('.ddr-link-cluster');
  return {inColumn:pencil.closest('td')?.classList.contains('ddr-link'),
   below:pencil.offsetTop>=badge.offsetTop+badge.offsetHeight,
   background:getComputedStyle(pencil).backgroundColor};
@@ -135,11 +136,31 @@ const afterPencil=pencilLayout();
 const confirmed=writes===1&&!view.element.hidden&&!document.querySelector('.dda-provision-dialog')
  &&document.querySelector('.ddr-link-cluster').textContent==='ID 44'
  &&document.activeElement===document.querySelector('[data-dda-provision-pencil]');
+const pencil=document.querySelector('[data-dda-provision-pencil]'),trash=document.querySelector('[data-dda-provision-unlink]');
+trash.scrollIntoView({block:'nearest',inline:'nearest'});await frame();
+const trashRect=trash.getBoundingClientRect();
+const unlinkLayout={
+ rightOfPencil:trash.offsetTop===pencil.offsetTop&&trash.offsetLeft>=pencil.offsetLeft+pencil.offsetWidth,
+ background:getComputedStyle(trash).backgroundColor,
+ reachable:document.elementFromPoint(trashRect.x+trashRect.width/2,trashRect.y+trashRect.height/2)?.closest('button')===trash,
+};
+trash.click();await frame();
+const unlinkDialog=document.querySelector('[data-dda-provision-unlink-dialog]');
+const unlinkChoices=[...unlinkDialog.querySelectorAll('button')];
+unlinkLayout.choicesReachable=unlinkChoices.every(button=>{
+ const r=button.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===button;
+});
+unlinkChoices[0].click();await frame();
+unlinkLayout.cancelled=removals===0&&document.activeElement===trash&&!unlinkDialog.isConnected;
+const unlinkGeometry={trash:trashRect.toJSON(),pencil:pencil.getBoundingClientRect().toJSON(),
+ offsets:[pencil.offsetLeft,pencil.offsetTop,pencil.offsetWidth,pencil.offsetHeight,trash.offsetLeft,trash.offsetTop,trash.offsetWidth,trash.offsetHeight],
+ hit:document.elementFromPoint(trashRect.x+trashRect.width/2,trashRect.y+trashRect.height/2)?.outerHTML.slice(0,180),
+ content:document.querySelector('.ddr-content').getBoundingClientRect().toJSON()};
 // Leave the real confirmation open for the captured visual check.
 view.close();await view.open();
 document.querySelector('[data-dda-provision-pencil]').click();await frame();
 document.querySelector('input[type=radio]').click();
 const capturedReview=await review();
 if(duplicate){capturedReview.querySelector('[data-edit-review-submit]').click();await frame();}
-document.documentElement.dataset.layout=JSON.stringify({pickerMatch,pickerFits,pickerOverflows,pickerFiltersFit,orderFiltersFit,orderRanking,pickerSubmitReachable,filterWidths,pickerGeometry,chipColors,fits,hit,transform,dimensions,bounds:{left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom},focusInside,writesBefore,cancelled,confirmed,beforePencil,afterPencil,duplicateFits,duplicateNo,duplicateTransform,dueReview});
+document.documentElement.dataset.layout=JSON.stringify({pickerMatch,pickerFits,pickerOverflows,pickerFiltersFit,orderFiltersFit,orderRanking,pickerSubmitReachable,filterWidths,pickerGeometry,chipColors,fits,hit,transform,dimensions,bounds:{left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom},focusInside,writesBefore,cancelled,confirmed,beforePencil,afterPencil,duplicateFits,duplicateNo,duplicateTransform,dueReview,unlinkLayout,unlinkGeometry});
 </script></body></html>

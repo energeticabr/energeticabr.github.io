@@ -15,7 +15,7 @@ function repository(){
   getColumns:async(_site,list)=>list==='children'?[{name:'DESCRITIVOPROVISAO',text:{}}]:[{name:DDA_PROVISION_FIELD,readOnly:false}],
   getItems:async(_site,list)=>list==='dda'?state.ddaRows:list==='children'?state.children:state.items,
   getItem:async(_site,list,id)=>list==='provision'?state.items.find(item=>item.id===String(id)):{id:String(id),eTag:'"version-1"',fields:{[DDA_PROVISION_FIELD]:state.linked}},
-  updateItem:async(_site,list,id,fields,options)=>{state.writes.push({list,id,fields,options});state.linked=fields[DDA_PROVISION_FIELD];return {fields:{[DDA_PROVISION_FIELD]:state.linked}};},
+  updateItem:async(_site,list,id,fields,options)=>{state.writes.push({list,id,fields,options});state.linked=fields[DDA_PROVISION_FIELD];return {id:String(id),fields:{[DDA_PROVISION_FIELD]:state.linked}};},
  };return {state,api};
 }
 
@@ -430,6 +430,71 @@ test('saves only the provision ID with a version check and confirms SharePoint r
  assert.deepEqual(state.writes,[{list:'dda',id:'31',fields:{[DDA_PROVISION_FIELD]:'2'},options:{eTag:'"version-1"',signal:undefined}}]);
  await service.save({ddaId:'31',provisionId:'2'});assert.equal(state.writes.length,1);
 });
+test('unlinking clears only the provision field and a retry does not write again',async()=>{
+ const {api,state}=repository();
+ const dda={id:'31',eTag:'"version-1"',fields:{[DDA_PROVISION_FIELD]:'2',IDPEDIDO:'46',SITUACAO:'Em aberto'}};
+ api.getItem=async()=>structuredClone(dda);
+ api.updateItem=async(_site,list,id,fields,options)=>{
+  state.writes.push({list,id,fields,options});
+  Object.assign(dda.fields,fields);
+  return structuredClone(dda);
+ };
+ const service=createDdaProvisionLink({repository:api});
+ const request={ddaId:'31',expectedLink:{provisionId:'2',orderId:'46'}};
+ assert.deepEqual(await service.removeProvision(request),{ddaId:'31',provisionId:''});
+ assert.deepEqual(dda.fields,{[DDA_PROVISION_FIELD]:null,IDPEDIDO:'46',SITUACAO:'Em aberto'});
+ assert.deepEqual(await service.removeProvision(request),{ddaId:'31',provisionId:''});
+ assert.deepEqual(state.writes.map(({list,id,fields,options})=>[list,id,fields,options.eTag]),[
+  ['dda','31',{[DDA_PROVISION_FIELD]:null},'"version-1"'],
+ ]);
+});
+
+test('unlinking refuses a different live provision and reports an unconfirmed write',async()=>{
+ const {api,state}=repository();
+ state.linked='2';
+ const service=createDdaProvisionLink({repository:api});
+ await assert.rejects(()=>service.removeProvision({ddaId:'31',expectedLink:{provisionId:'1',orderId:''}}),/mudou/);
+ assert.equal(state.writes.length,0);
+ api.updateItem=async()=>({id:'31',fields:{}});
+ await assert.rejects(()=>service.removeProvision({ddaId:'31',expectedLink:{provisionId:'2',orderId:''}}),/não foi confirmada/);
+});
+
+test('the DDA trash confirms the indicated provision, clears its badge and returns focus to the pencil',async t=>{
+ const dom=new JSDOM('<body><main id="app"></main></body>'),doc=dom.window.document,{state,api}=repository();
+ state.linked='2';
+ const service=createDdaProvisionLink({repository:api}),changes=[];
+ const row=(id,fields)=>({id,fields:{FORNECEDOR:'FORNECEDOR FICTÍCIO',SITUACAO:'Em aberto',...fields}});
+ const view=createDdaReportView({document:doc,data:{loadSnapshot:async()=>({rows:[
+  row('31',{[DDA_PROVISION_FIELD]:state.linked}),row('32',{IDPEDIDO:'46'}),row('33',{}),
+ ]}),provisionLink:service},onRowsChange:(_rows,change)=>{if(change)changes.push(change);}});
+ t.after(()=>{view.destroy();dom.window.close();});await view.open();
+ const pencil=()=>doc.querySelector('[data-dda-provision-pencil="31"]');
+ const trash=()=>doc.querySelector('[data-dda-provision-unlink="31"]');
+ assert.ok(trash(),'a linked provision must offer removal');
+ assert.equal(pencil().nextElementSibling,trash());
+ assert.equal(doc.querySelectorAll('[data-dda-provision-unlink]').length,1);
+ const dialog=()=>doc.querySelector('[data-dda-provision-unlink-dialog]');
+ trash().click();
+ assert.match(dialog().querySelector('h2').textContent,/retirar o vínculo com a provisão de pagamento ID 2/i);
+ assert.deepEqual([...dialog().querySelectorAll('button')].map(button=>button.textContent),['Não','Sim']);
+ assert.equal(state.writes.length,0);
+ dialog().querySelector('button[type="button"]').click();
+ assert.equal(dialog(),null);
+ assert.equal(state.writes.length,0);
+ assert.equal(doc.activeElement,trash());
+ trash().click();
+ const confirm=dialog().querySelector('button[type="submit"]');
+ confirm.click();confirm.click();await tick();
+ assert.equal(state.writes.length,1);
+ assert.equal(state.linked,null);
+ assert.equal(dialog(),null);
+ assert.equal(trash(),null);
+ assert.equal(doc.querySelector('[data-dda-id="31"] .ddr-link-cluster').textContent,'N/A');
+ assert.equal(pencil().dataset.linkState,'missing');
+ assert.equal(doc.activeElement,pencil());
+ assert.deepEqual(changes,[{id:'31',provisionId:'',orderId:'',linkSnapshot:{provisionId:'',orderId:''}}]);
+});
+
 test('report pencil opens picker above report, stars likely option, links selected ID and keeps report open',async t=>{
  const dom=new JSDOM('<body><main id="app"></main></body>'),doc=dom.window.document,{state,api}=repository();
  const service=createDdaProvisionLink({repository:api});
@@ -462,7 +527,7 @@ test('report pencil opens picker above report, stars likely option, links select
  doc.querySelector('[data-edit-review-submit]').click();await tick();await tick();
  assert.equal(state.linked,'1');assert.equal(view.element.hidden,false);assert.equal(doc.querySelector('[data-dda-id="31"] .ddr-link-cluster').textContent,'ID 1');
  assert.equal(doc.querySelector('[data-dda-id="31"] .ddr-link-cluster').dataset.linkState,'linked');
- assert.equal(doc.querySelector('.ddr-link-cluster + [data-dda-provision-pencil="31"]')?.dataset.linkState,'linked');
+ assert.equal(doc.querySelector('.ddr-link [data-dda-provision-pencil="31"]')?.dataset.linkState,'linked');
 });
 test('saved and invalid provision identifiers render in their own column after reopening',async t=>{
  const dom=new JSDOM('<body><main id="app"></main></body>'),doc=dom.window.document;
