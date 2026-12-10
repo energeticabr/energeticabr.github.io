@@ -186,3 +186,70 @@ try {
     Remove-Item -LiteralPath $paymentRatePath
 }
 Write-Output "$($cases.Count + 3 + $outcomes.Count) testes de transporte e resposta do agendamento DDA passaram."
+
+$invokeScheduling = $ast.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Invoke-SchedulingOperation'
+}, $false)
+. ([scriptblock]::Create($invokeScheduling.Extent.Text))
+
+function Read-PrivateJson($Path) {
+    if ($Path -like '*sharepoint-bank-credentials.dpapi') {
+        return @{clientId='dda-reader'; cnpj='01234567000123'; accountNumber='1234'}
+    }
+    return @{clientId='revoked-client'; cnpj='01234567000123'; accountNumber='1234'; cooperative='123'; apiVersion='v4'}
+}
+function Get-CompanyClientCertificate($Cnpj) { [IO.MemoryStream]::new() }
+function Get-ScopeHeaders($Client, $Scope) {
+    $script:requestedScopes.Add("$Client $Scope")
+    if ($Client -eq 'dda-reader' -and $Scope -eq 'pagamentos_consulta') {
+        return @{client_id=$Client}
+    }
+}
+function Invoke-Bank($Method, $Path, $Headers) {
+    $script:lookupRequests.Add("$Method $api$Path $($Headers.client_id)")
+    $receipt = @{
+        numeroLinhaDigitavel='1' * 47; dataPagamento='2026-12-31'; valorPagamento=100
+        situacaoPagamento='Agendado'; idPagamento=27
+    }
+    return @{StatusCode=200; Content=(@{resultado=$receipt} | ConvertTo-Json -Compress); Headers=@{}}
+}
+
+$env:DDA_PRIVATE_ROOT = [IO.Path]::GetTempPath()
+$requestedScopes = [Collections.Generic.List[string]]::new()
+$lookupRequests = [Collections.Generic.List[string]]::new()
+$configurationHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+    [Text.Encoding]::UTF8.GetBytes('revoked-client|1234|123|v4')))
+$lookupOrder = @{
+    barcode='1' * 44; company='01234567000123'; date='2026-12-31'; due='2026-12-31'
+    configuration=$configurationHash; orderKey='00000000-0000-0000-0000-000000000027'; paymentId=27
+    amountCents=10000
+}
+try {
+    $result = Invoke-SchedulingOperation lookup $lookupOrder
+    Assert-Equal ($lookupRequests -join '|') 'GET https://api.sicoob.com.br/pagamentos/v4/boletos/pagamentos/27/comprovantes?numeroConta=1234 dda-reader'
+    Assert-Equal ($requestedScopes -join '|') 'revoked-client pagamentos_consulta|dda-reader pagamentos_consulta'
+    Assert-Equal $result.status 'scheduled'
+    Assert-Equal $result.paymentId 27
+
+    $lookupRequests.Clear()
+    $requestedScopes.Clear()
+    $lookupOrder.Remove('paymentId')
+    $null = Invoke-SchedulingOperation lookup $lookupOrder
+    Assert-Equal ($lookupRequests -join '|') 'GET https://api.sicoob.com.br/pagamentos/v4/boletos/pagamentos/123-1234-00000000-0000-0000-0000-000000000027/idempotency/comprovantes dda-reader'
+
+    $lookupRequests.Clear()
+    $lookupOrder.configuration = 'unexpected'
+    $null = Invoke-SchedulingOperation lookup $lookupOrder
+    Assert-Equal $lookupRequests.Count 0
+    $lookupOrder.configuration = $configurationHash
+
+    $requestedScopes.Clear()
+    Assert-Equal (Invoke-SchedulingOperation dispatch $lookupOrder).status 'not_sent'
+    Assert-Equal (Invoke-SchedulingOperation cancel $lookupOrder).status 'cancel_scope_unavailable'
+    Assert-Equal ($requestedScopes -join '|') 'revoked-client pagamentos_consulta pagamentos_inclusao|revoked-client pagamentos_consulta pagamentos_alteracao'
+    Assert-Equal $lookupRequests.Count 0
+} finally {
+    if ($script:certificate) { $script:certificate.Dispose() }
+}
+Write-Output 'Consulta de ordens antigas validada com a credencial DDA somente leitura.'

@@ -260,6 +260,7 @@ function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
         $headers = $null
         $usingPaymentClient = $false
         $usingQuotedSession = $false
+        $configuration = $null
         $version = 'v3'
         try {
             $payments = Read-PrivateJson (Join-Path $env:DDA_PRIVATE_ROOT 'sicoob-payments-credentials.dpapi')
@@ -292,6 +293,12 @@ function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
             $version = 'v3'
         }
         if ($Operation -eq 'quote' -and -not $headers) { $headers = Get-ScopeHeaders $company.clientId 'pagamentos_consulta' }
+        if ($Operation -eq 'lookup' -and -not $headers -and $configuration -and
+            $inputData.configuration -ceq $configuration) {
+            # Historical orders keep their original version and idempotency key.
+            $headers = Get-ScopeHeaders $company.clientId 'pagamentos_consulta'
+            $version = $paymentVersion
+        }
         if (-not $headers) {
             if ($Operation -eq 'cancel') { return @{status='cancel_scope_unavailable'} }
             throw 'DDA_PAYMENT_AUTH_UNAVAILABLE'
@@ -317,7 +324,8 @@ function Invoke-SchedulingOperation([string]$Operation, [hashtable]$inputData) {
                 $quoted
             }
             default {
-                if (-not $usingPaymentClient -or $inputData.configuration -cne $configuration -or
+                if (($Operation -ne 'lookup' -and -not $usingPaymentClient) -or
+                    -not $configuration -or $inputData.configuration -cne $configuration -or
                     $inputData.orderKey -notmatch '^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$') { throw 'DDA_PAYMENT_AUTH_UNAVAILABLE' }
                 $orderKey = "$($payments.cooperative)-$account-$($inputData.orderKey)"
                 if ($Operation -in 'lookup','cancel') {
