@@ -307,6 +307,39 @@ export function createDdaProvisionLink({
   return {ddaId:String(ddaId),provisionId:String(provisionId)};
  }
 
+ async function removeProvision({ddaId:rawDdaId,expectedLink,signal}){
+  if(!validId(rawDdaId)||!validId(expectedLink?.provisionId))throw new RangeError('ID de vínculo inválido.');
+  const ddaId=String(rawDdaId);
+  active(signal);
+  const dda=await directRepository.resolveList(siteKey,['DDAS SICOOB'],{signal});
+  active(signal);
+  if(dda?.status!=='resolved'||!dda.id)throw new Error('Lista DDA indisponível.');
+  const current=await directRepository.getItem(siteKey,dda.id,ddaId,undefined,{
+   signal,includeVersion:true,restrictedFields:ddaLinkFields,
+  });
+  active(signal);
+  const eTag=itemVersion(current);
+  if(!hasItemIdentity(current,ddaId)||!Object.hasOwn(current.fields,DDA_PROVISION_FIELD)||!eTag||eTag==='*'){
+   throw new Error('Não foi possível verificar a versão atual do DDA.');
+  }
+  const cleared={...expectedLink,provisionId:''};
+  const receipt={ddaId,provisionId:''};
+  if(!linkValue(current.fields,DDA_PROVISION_FIELD)){
+   verifyExpectedLink(current.fields,cleared);
+   return receipt;
+  }
+  verifyExpectedLink(current.fields,expectedLink);
+  const saved=await directRepository.updateItem(siteKey,dda.id,ddaId,{[DDA_PROVISION_FIELD]:null},{
+   eTag,signal,readbackFields:ddaLinkFields,
+  });
+  active(signal);
+  if(!hasItemIdentity(saved,ddaId)||!Object.hasOwn(saved.fields,DDA_PROVISION_FIELD)||linkValue(saved.fields,DDA_PROVISION_FIELD)){
+   throw new Error('A retirada do vínculo não foi confirmada no SharePoint.');
+  }
+  verifyExpectedLink(saved.fields,cleared);
+  return receipt;
+ }
+
  async function saveOrder({ddaId:rawDdaId,orderId:rawOrderId,expectedLink,signal}){
   if(!validId(rawDdaId)||!validId(rawOrderId)||!expectedLink)throw new RangeError('ID de vínculo inválido.');
   const ddaId=String(rawDdaId),orderId=String(rawOrderId);
@@ -464,5 +497,5 @@ export function createDdaProvisionLink({
   }
  }
 
- return Object.freeze({loadOptions,loadOrderOptions,loadSettledDdaIds,save,saveOrder,prepareDueAdjustment,adjustDue});
+ return Object.freeze({loadOptions,loadOrderOptions,loadSettledDdaIds,save,saveOrder,removeProvision,prepareDueAdjustment,adjustDue});
 }
