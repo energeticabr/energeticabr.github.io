@@ -447,11 +447,29 @@ async def serve(root, devices, socket_path):
 
 
 def subscribe(device_id, socket_path):
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-        connection.connect(socket_path)
-        connection.sendall(f"{device_id}\n".encode("ascii"))
-        with connection.makefile("rb") as stream:
-            shutil.copyfileobj(stream, sys.stdout.buffer, 16384)
+    request = f"{device_id}\n".encode("ascii")
+    output = sys.stdout.buffer
+    while True:
+        received_video = False
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.connect(socket_path)
+            connection.sendall(request)
+            while True:
+                try:
+                    packet = connection.recv(16384)
+                except ConnectionResetError:
+                    if not received_video:
+                        raise
+                    break
+                if not packet:
+                    break
+                output.write(packet)
+                received_video = True
+        if not received_video:
+            return
+        # A slow subscriber can be dropped without stopping the shared camera source.
+        output.flush()
+        time.sleep(1)
 
 
 def main():
