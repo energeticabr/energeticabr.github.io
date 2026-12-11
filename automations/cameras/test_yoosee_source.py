@@ -4,15 +4,35 @@ import secrets
 import tempfile
 import time
 import unittest
+from contextlib import nullcontext
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
-from yoosee_source import Hub, load_credentials, load_yoosee_catalog, parse_request, remember_video, sdk_input
+from yoosee_source import Hub, load_credentials, load_yoosee_catalog, parse_request, remember_video, sdk_input, subscribe
 
 
 class LoginUnavailable(Exception):
     pass
+
+
+class YooseeSubscriberTest(unittest.TestCase):
+    def test_reopens_each_ended_socket_without_closing_the_video_output(self):
+        sockets = [Mock() for _ in range(3)]
+        for connection, reads in zip(sockets, ([b"first", b""], [b"second", ConnectionResetError()], [b""])):
+            connection.recv.side_effect = reads
+            connection.makefile.return_value = nullcontext(SimpleNamespace(read=connection.recv))
+        output = BytesIO()
+        with patch("yoosee_source.socket.socket", side_effect=[nullcontext(c) for c in sockets]) as connect, \
+                patch("yoosee_source.time.sleep") as wait, patch("yoosee_source.sys.stdout", SimpleNamespace(buffer=output)):
+            subscribe(123, "camera.sock")
+        self.assertEqual(output.getvalue(), b"firstsecond")
+        self.assertEqual(connect.call_count, 3)
+        self.assertEqual(wait.call_count, 2)
+        for connection in sockets:
+            connection.connect.assert_called_once_with("camera.sock")
+            connection.sendall.assert_called_once_with(b"123\n")
 
 
 def make_hub(device):
