@@ -33,7 +33,7 @@ assert.deepEqual([...root.querySelectorAll('.chat-main-payment-ledger-shortcut')
  view.render({...state,activeText:{id:'busy'}});assert.equal(root.querySelector('[data-action=open-attendance-summary]').disabled,true);
  assert.equal(new JSDOM(renderChatMarkup({...state,activeFlow:'flow'})).window.document.querySelector('[data-action=open-attendance-summary]'),null);
 });
-test('attendance summary shows registry cards and presence-only indicators and daily detail',async t=>{
+test('attendance summary shows the daily detail directly after the attendance indicators',async t=>{
  const {view,root}=setup(t);await view.open();
  assert.equal(root.querySelector('[name=supplierStatus]').value,'ATIVO');
  assert.equal(root.querySelector('[data-date-display=startDate]').value,'21/09/2026');
@@ -42,8 +42,13 @@ test('attendance summary shows registry cards and presence-only indicators and d
  assert.equal(root.querySelector('[data-metric=present]').textContent,'2');
  assert.equal(root.querySelector('[data-metric=absent]').textContent,'1');
  assert.equal(root.querySelectorAll('[data-metric]').length,3);
- assert.equal(root.querySelectorAll('.as-profession').length,2);
- assert.match(root.querySelector('.as-professions').textContent,/PEDREIRO.*Alfa.*SERVENTE.*Beta/s);
+ const [heading,metrics,dailyTitle,dailyTable]=root.querySelector('.as-content').children;
+ assert.ok(heading.matches('.as-heading'));
+ assert.ok(metrics.matches('.as-metrics'));
+ assert.equal(dailyTitle.textContent,'PRESENÇAS POR DIA E FILIAL');
+ assert.equal(dailyTable,root.querySelector('.as-daily'));
+ assert.equal(root.querySelector('.as-content').childElementCount,4);
+ assert.match(dailyTable.querySelector('.as-daily-professions').textContent,/PEDREIRO: 1/);
  assert.equal(root.querySelectorAll('.as-daily thead th').length,6);
  assert.doesNotMatch(root.textContent,/IDPGTO|PENDENTE PGTO|APROVADO PGTO|R\$/);
  assert.ok(root.querySelector('.as-duplicate'));
@@ -55,7 +60,7 @@ test('portrait waits for rotation, outside closes, Escape and focus restore work
  let calls=0;const {view,root,dom,rotate}=setup(t,async()=>{calls++;return snapshot;},true);
  const trigger=dom.window.document.querySelector('button');trigger.focus();await view.open();assert.equal(calls,1);
  assert.equal(root.querySelector('.pl-orientation').hidden,true);rotate(false);await new Promise(r=>setImmediate(r));assert.equal(calls,1);
- root.querySelector('.as-profession').click();assert.equal(root.hidden,false);
+ root.querySelector('.as-daily').click();assert.equal(root.hidden,false);
  root.click();assert.equal(root.hidden,true);assert.equal(dom.window.document.activeElement,trigger);
  await view.open();root.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
  assert.equal(root.hidden,true);assert.equal(dom.window.document.body.style.overflow,'');
@@ -72,66 +77,9 @@ test('invalid typed/reversed dates suppress totals until corrected and permit cl
 });
 test('untrusted labels stay text and failed/closed loads cannot show stale results',async t=>{
  const unsafe=setup(t,async()=>({complete:true,presences:[{...rows[0],supplier:'<img onerror=alert(1)>'}],suppliers:[{id:'1',name:'<img onerror=alert(1)>',status:'ATIVO'}]}));
- await unsafe.view.open();assert.match(unsafe.root.querySelector('.as-provider').textContent,/<img onerror=alert\(1\)>/);
- assert.equal(unsafe.root.querySelectorAll('.as-provider img').length,0);
+ await unsafe.view.open();assert.match(unsafe.root.querySelector('.as-daily .as-person').textContent,/<img onerror=alert\(1\)>/);
+ assert.equal(unsafe.root.querySelectorAll('.as-daily img').length,0);
  const failed=setup(t,async()=>{throw Error('network');});await failed.view.open();assert.equal(failed.root.querySelectorAll('[data-metric]').length,0);
  let finish,signal;const pending=setup(t,o=>{signal=o.signal;return new Promise(r=>finish=r);});const p=pending.view.open();pending.view.close();
  assert.equal(signal.aborted,true);finish(snapshot);await p;assert.equal(pending.root.querySelectorAll('[data-metric]').length,0);
-});
-
-test('supplier edit reads the current catalog, saves the chosen links and updates just the supplier card', async t=>{
- const dom=new JSDOM('<main id="app"></main>');
- let saved, finishSave;
- const pendingSave=new Promise(resolve=>{finishSave=resolve;});
- const registered={id:'1',name:'Alfa',status:'ATIVO',profession:'PEDREIRO',branch:'004 - XAVANTE',stage:'3',activity:'ARMAÇÃO'};
- const stages=[{id:'3',stage:'ESTRUTURA',branch:registered.branch,status:'ATIVIDADE INICIADA'},
-  {id:'8',stage:'FUNDAÇÃO',branch:registered.branch,status:'ATIVIDADE INICIADA'}];
- const data={
-  async loadSnapshot(){return {...snapshot, stages, suppliers:[registered]};},
-  async loadSupplierEditor(id){assert.equal(id,'1');return {supplier:registered,eTag:'"version-1"',stages,
-   activities:[{stage:'ESTRUTURA',activity:'ARMAÇÃO'},{stage:'FUNDAÇÃO',activity:'CONCRETAGEM'}]};},
-  async saveSupplierLinks(editor, links){saved={editor,links};await pendingSave;return {...registered,...links};}
- };
- const view=createAttendanceSummaryReportView({document:dom.window.document,data,now:()=>new Date('2026-10-05T12:00:00Z')});
- t.after(()=>{view.destroy();dom.window.close();});
- await view.open();
- const root=view.element;
- const card=root.querySelector('.as-provider');
- assert.match(card.textContent,/Alfa.*ESTRUTURA.*ARMAÇÃO/s);
- const clusters=[...card.querySelectorAll('.as-provider-links > .as-provider-link')];
- assert.deepEqual(clusters.map(cluster=>cluster.querySelector('dt').textContent),['Descritivo etapa','Atividade executada']);
- assert.deepEqual(clusters.map(cluster=>cluster.querySelector('dd').textContent),['#3 · ESTRUTURA','ARMAÇÃO']);
- card.querySelector('button').click();
- await new Promise(resolve=>setImmediate(resolve));
- const stage=root.querySelector('[data-attendance-link=stage]');
- const activity=root.querySelector('[data-attendance-link=activity]');
- assert.deepEqual([...activity.options].map(option=>option.value),['','ARMAÇÃO']);
- const stageTrigger=root.querySelector('[role=combobox][aria-label="Descritivo etapa"]');
- stageTrigger.click();
- const popup=root.querySelector('.sfs-popup-layer .sfs-popup:not([hidden])');
- const search=popup.querySelector('input');
- search.focus();
- search.value='fundacao';
- search.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
- assert.deepEqual([...popup.querySelectorAll('[role=option]')].map(option=>option.textContent),['#8 · FUNDAÇÃO']);
- search.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
- assert.equal(popup.hidden,true);
- assert.equal(dom.window.document.activeElement,stageTrigger);
- stage.value='8';stage.dispatchEvent(new dom.window.Event('change'));
- assert.deepEqual([...activity.options].map(option=>option.value),['','CONCRETAGEM']);
- activity.value='CONCRETAGEM';
- const form=root.querySelector('form.as-provider-editor');
- form.dispatchEvent(new dom.window.Event('submit',{cancelable:true,bubbles:true}));
- assert.equal(root.querySelector('.report-close-control').disabled,true);
- assert.equal(form.querySelectorAll('.sfs-trigger:disabled').length,2);
- root.click();
- assert.equal(root.hidden,false);
- finishSave();
- await new Promise(resolve=>setImmediate(resolve));
- assert.equal(root.querySelector('.report-close-control').disabled,false);
- assert.equal(root.querySelector('.sfs-popup-layer'),null);
- assert.deepEqual(saved.links,{stage:'8',activity:'CONCRETAGEM'});
- assert.equal(saved.editor.eTag,'"version-1"');
- assert.match(root.querySelector('.as-provider').textContent,/Alfa.*FUNDAÇÃO.*CONCRETAGEM/s);
- assert.equal(root.querySelector('[data-metric=present]').textContent,'2');
 });

@@ -1,6 +1,6 @@
 import { bindReportLandscape } from './report-landscape.js';
 import { addReportCloseControl } from './report-close-control.js';
-import {attendanceActivityOptions, attendanceStageLabel, buildAttendanceSummary} from '../chat/attendance-summary-model.js';
+import {buildAttendanceSummary} from '../chat/attendance-summary-model.js';
 import {formatReportDate} from '../chat/contractor-report-model.js';
 import {bindSearchableFilterSelects} from './searchable-filter-selects.js';
 
@@ -42,134 +42,13 @@ export function createAttendanceSummaryReportView({document:doc=globalThis.docum
   const holder=make('label','pl-filter'),select=make('select');select.name=name;select.setAttribute('aria-label',label);holder.append(make('span','pl-filter-label',label),select);filters.append(holder);controls.set(name,select);
  }
  const notice=make('p','pl-notice');notice.hidden=true;notice.setAttribute('role','status');
- const content=make('div','pl-table-scroll as-content');content.tabIndex=0;content.setAttribute('role','region');content.setAttribute('aria-label','Resumo por profissão e detalhamento diário');
+ const content=make('div','pl-table-scroll as-content');content.tabIndex=0;content.setAttribute('role','region');content.setAttribute('aria-label','Resumo e detalhamento diário de presenças');
  report.append(filters,notice,content);panel.append(warning,report);root.append(panel);doc.body.append(root);
  let snapshot=null,controller=null,revision=0,pickers=null,destroyed=false,returnFocus=null,oldOverflow='',app=null,oldInert=false;
- let editing=null;
  const landscape = bindReportLandscape(root);
- const requestClose=()=>{if(!editing?.saving)close();};
- const closeControl=addReportCloseControl({root, toolbar:filters, onClose:requestClose});
+ addReportCloseControl({root, toolbar:filters, onClose:close});
  const showNotice=text=>{notice.textContent=text;notice.hidden=!text;};
  const selected=()=>Object.fromEntries([...controls].map(([name,node])=>[name,node.value]));
- function endEditing(restoreFocus=false){
-  if(!editing)return;
-  const {abort,form,trigger,lockedControls,pickers}=editing;
-  for(const control of lockedControls)control.disabled=false;
-  editing=null;
-  abort.abort();
-  pickers?.destroy();
-  form.remove();
-  trigger.disabled=false;
-  trigger.setAttribute('aria-expanded','false');
-  if(restoreFocus)trigger.focus();
- }
- function fillLinkOptions(select,options,current){
-  select.replaceChildren(Object.assign(make('option','','Sem vínculo'),{value:''}));
-  if(current&&!options.has(current))options.set(current,current);
-  for(const [value,text] of options)select.append(Object.assign(make('option','',text),{value}));
-  select.value=current;
- }
- function linkSelect(form,name,label){
-  const wrapper=make('label','as-editor-field');
-  const select=make('select');select.dataset.attendanceLink=name;
-  select.setAttribute('aria-label',label);
-  wrapper.append(make('span','',label),select);form.append(wrapper);
-  return select;
- }
- async function editSupplier(provider,card,trigger){
-  if(editing?.saving)return;
-  endEditing();
-  const form=make('form','as-provider-editor'),status=make('p','as-edit-status','Carregando cadastro…');
-  const cancel=button('as-edit-button','Cancelar');
-  const abort=new AbortController();
-  const edit={abort,form,trigger,pickers:null,saving:false,lockedControls:[]};
-  editing=edit;
-  form.dataset.reportScreenOnly='';
-  trigger.disabled=true;
-  trigger.setAttribute('aria-expanded','true');
-  status.setAttribute('role','status');
-  cancel.addEventListener('click',()=>endEditing(true));
-  form.append(status,cancel);card.append(form);cancel.focus({preventScroll:true});
-  try{
-   const source=await data.loadSupplierEditor(provider.id,{signal:abort.signal});
-   if(editing!==edit)return;
-   const {supplier,activities,stages}=source;
-   const stageOptions=new Map([...stages].sort((a,b)=>Number(b.id)-Number(a.id)).map(row=>[row.id,attendanceStageLabel(row)]));
-   const stage=linkSelect(form,'stage','Descritivo etapa');
-   const activity=linkSelect(form,'activity','Atividade executada');
-   fillLinkOptions(stage,stageOptions,supplier.stage||'');
-   const updateActivities=(value)=>{
-    const stageName=stages.find(row=>row.id===stage.value)?.stage;
-    const allowed=attendanceActivityOptions(activities,stageName);
-    fillLinkOptions(activity,new Map(allowed.map(name=>[name,name])),
-     allowed.includes(value)||stage.value===supplier.stage?value:'');
-   };
-   updateActivities(supplier.activity||'');
-   edit.pickers=bindSearchableFilterSelects(form,{report:true,popupHost:panel});
-   stage.addEventListener('change',()=>updateActivities(activity.value));
-   const actions=make('div','as-edit-actions'),save=make('button','as-edit-button as-edit-button--save','Salvar');
-   save.type='submit';actions.append(cancel,save);
-   status.textContent='';form.append(status,actions);cancel.focus({preventScroll:true});
-   form.addEventListener('submit',async event=>{
-    event.preventDefault();
-    if(editing!==edit||edit.saving||save.disabled)return;
-    const links={stage:stage.value,activity:activity.value};
-    if(links.stage===supplier.stage&&links.activity===supplier.activity){endEditing(true);return;}
-    edit.saving=true;
-    const decoratedControls=panel.querySelectorAll('.report-navigation-arrow,[data-action="print-report-pdf"],.sfs-trigger');
-    edit.lockedControls=[stage,activity,cancel,refresh,closeControl,...controls.values(),...displays.values(),...decoratedControls]
-     .filter(control=>!control.disabled);
-    for(const control of edit.lockedControls)control.disabled=true;
-    save.disabled=true;
-    status.textContent='Salvando cadastro…';
-    try{
-     const saved=await data.saveSupplierLinks(source,links,{signal:abort.signal});
-     if(editing!==edit)return;
-     const stagesById=new Map((snapshot.stages||[]).map(stage=>[stage.id,stage]));
-     for(const stage of stages)stagesById.set(stage.id,stage);
-     snapshot={...snapshot,stages:[...stagesById.values()],suppliers:snapshot.suppliers.map(row=>row.id===saved.id?saved:row)};
-     const scrollTop=content.scrollTop;
-     render();content.scrollTop=scrollTop;
-     [...content.querySelectorAll('[data-supplier-edit]')].find(control=>control.dataset.supplierEdit===saved.id)?.focus({preventScroll:true});
-     showNotice('Cadastro do fornecedor atualizado.');
-    }catch(error){
-     if(editing!==edit)return;
-     status.textContent=error?.status===412?'O cadastro mudou no SharePoint. Cancele e abra a edição novamente.'
-      :error?.code==='ATTENDANCE_CATALOG_CHANGED'?'Os vínculos disponíveis mudaram. Cancele e abra a edição novamente.'
-      :'Não foi possível confirmar o salvamento. Confira o cadastro ao reabrir a edição.';
-    }finally{
-     if(editing===edit){
-      edit.saving=false;
-      for(const control of edit.lockedControls)control.disabled=false;
-      edit.lockedControls=[];
-     }
-    }
-   });
-  }catch{
-   if(editing===edit)status.textContent='Não foi possível carregar o cadastro. Cancele e tente novamente.';
-  }
- }
- function providerCard(provider){
-  const card=make('section','as-provider');
-  if(provider.assignmentHue!==null)card.style.setProperty('--as-assignment-hue',provider.assignmentHue);
-  card.classList.toggle('as-provider--assigned',provider.assignmentHue!==null);
-  card.append(make('h4','',provider.name));
-  const details=make('dl','as-provider-links');
-  for(const [label,value] of [['Descritivo etapa',provider.stageLabel],['Atividade executada',provider.activity]]){
-   const link=make('div','as-provider-link');
-   link.append(make('dt','',label),make('dd','',value||'Sem vínculo'));details.append(link);
-  }
-  card.append(details);
-  if(provider.id&&typeof data.loadSupplierEditor==='function'&&typeof data.saveSupplierLinks==='function'){
-   const edit=button('as-edit-button','✎ Editar');
-   edit.dataset.supplierEdit=provider.id;
-   edit.dataset.reportScreenOnly='';
-   edit.setAttribute('aria-label',`Editar cadastro de ${provider.name}`);
-   edit.setAttribute('aria-expanded','false');
-   edit.addEventListener('click',()=>void editSupplier(provider,card,edit));card.append(edit);
-  }
-  return card;
- }
  function people(td,rows,empty,highlightDuplicates=false){
   if(!rows.length){td.append(make('span','as-empty',empty));return;}
   for(const row of rows){
@@ -180,7 +59,7 @@ export function createAttendanceSummaryReportView({document:doc=globalThis.docum
   }
  }
  function render(){
-  endEditing();content.replaceChildren();showNotice('');if(!snapshot)return;
+  content.replaceChildren();showNotice('');if(!snapshot)return;
   if([...displays.values()].some(input=>!input.checkValidity())){showNotice('Data inválida. Use dd/mm/yyyy.');return;}
   const values=selected();
   if(values.startDate&&values.endDate&&values.startDate>values.endDate){showNotice('A data inicial não pode ser posterior à data final.');return;}
@@ -189,16 +68,6 @@ export function createAttendanceSummaryReportView({document:doc=globalThis.docum
   const metrics=make('div','as-metrics');
   for(const [key,label] of METRICS){const card=make('div',`as-metric as-metric--${key}`),value=make('strong','',String(result.summary[key]));value.dataset.metric=key;card.append(make('span','',label),value);metrics.append(card);}
   content.append(metrics);
-  const professions=make('section','as-professions');professions.append(make('h2','','👷 CADASTRO ATUAL DOS FORNECEDORES POR PROFISSÃO'));
-  const grid=make('div','as-profession-grid');professions.append(grid);content.append(professions);
-  if(!result.professions.length)grid.append(make('p','as-empty','NENHUM FORNECEDOR CORRESPONDE AOS FILTROS DE CADASTRO'));
-  for(const profession of result.professions){
-   const card=make('article','as-profession'),count=profession.providers.length;
-   card.append(make('h3','',`${profession.emoji||''} ${profession.name}`),
-    make('p','as-count-label',`${count} ${count===1?'FORNECEDOR':'FORNECEDORES'}`));
-   for(const provider of profession.providers)card.append(providerCard(provider));
-   grid.append(card);
-  }
   content.append(make('h2','as-daily-title','PRESENÇAS POR DIA E FILIAL'));
   const table=make('table','as-daily'),cols=make('colgroup');for(const width of [11,15,19,21,19,15]){const col=make('col');col.style.width=`${width}%`;cols.append(col);}
   const head=make('thead'),titles=make('tr');for(const label of ['📅 DATA','🏢 FILIAL','⚠ PENDENTES','✅ PRESENTES','❌ AUSENTES','👷 QTD POR PROFISSÃO (somente presentes)']){const th=make('th','',label);th.scope='col';titles.append(th);}head.append(titles);
@@ -230,8 +99,8 @@ export function createAttendanceSummaryReportView({document:doc=globalThis.docum
   pickers=bindSearchableFilterSelects(filters,{placement:'below',report:true});
  }
  async function load(){
-  if(root.hidden||destroyed||editing?.saving)return;
-  endEditing();pickers?.close();controller?.abort();const current=++revision,active=new AbortController();controller=active;snapshot=null;content.replaceChildren();showNotice('Carregando presenças e fornecedores do SharePoint…');report.setAttribute('aria-busy','true');refresh.disabled=true;
+  if(root.hidden||destroyed)return;
+  pickers?.close();controller?.abort();const current=++revision,active=new AbortController();controller=active;snapshot=null;content.replaceChildren();showNotice('Carregando presenças e fornecedores do SharePoint…');report.setAttribute('aria-busy','true');refresh.disabled=true;
   try{
    const result=await data.loadSnapshot({signal:active.signal});
    if(active.signal.aborted||current!==revision||root.hidden||destroyed)return;
@@ -241,10 +110,10 @@ export function createAttendanceSummaryReportView({document:doc=globalThis.docum
   finally{if(current===revision){report.setAttribute('aria-busy','false');refresh.disabled=false;}}
  }
  function orientationChanged() { landscape.update(); }
- function close(){if(root.hidden)return;endEditing();controller?.abort();revision++;snapshot=null;pickers?.close();content.replaceChildren();root.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;returnFocus?.focus?.();returnFocus=null;}
- root.addEventListener('click',e=>{if(e.target===root)requestClose();});
+ function close(){if(root.hidden)return;controller?.abort();revision++;snapshot=null;pickers?.close();content.replaceChildren();root.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;returnFocus?.focus?.();returnFocus=null;}
+ root.addEventListener('click',e=>{if(e.target===root)close();});
  root.addEventListener('keydown',e=>{
-  if(root.hidden)return;if(e.key==='Escape'){e.preventDefault();if(editing){if(!editing.saving)endEditing(true);}else close();return;}if(e.key!=='Tab')return;
+  if(root.hidden)return;if(e.key==='Escape'){e.preventDefault();close();return;}if(e.key!=='Tab')return;
   const nodes=[...panel.querySelectorAll('button,input,select,[tabindex="0"]')].filter(n=>!n.disabled&&!n.closest('[hidden]')&&n.tabIndex>=0),first=nodes[0],last=nodes.at(-1);
   if(e.shiftKey&&(doc.activeElement===first||doc.activeElement===panel)){e.preventDefault();last?.focus();}else if(!e.shiftKey&&(doc.activeElement===last||doc.activeElement===panel)){e.preventDefault();first?.focus();}
  });

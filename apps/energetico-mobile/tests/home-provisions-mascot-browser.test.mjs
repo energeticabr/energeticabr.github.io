@@ -568,8 +568,8 @@ assert.deepEqual(shortcuts.map(s=>s.action),['open-pending-provisions','open-sic
       await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:2,y:2,button:'left',clickCount:1},sessionId);
       assert.equal(await evaluate(`document.querySelector('.ov-overlay').hidden`),true,'clique fora fecha validação');
       await evaluate(`document.querySelector('[data-action=open-attendance-summary]').click()`);
-      let attendanceReady=false;for(let n=0;n<80&&!attendanceReady;n++){attendanceReady=await evaluate(`document.querySelectorAll('.as-profession').length===4`);if(!attendanceReady)await delay(100);}
-      assert.ok(attendanceReady,'segundo mascote da direita abre resumo por profissão');
+      let attendanceReady=false;for(let n=0;n<80&&!attendanceReady;n++){attendanceReady=await evaluate(`Boolean(document.querySelector('.as-overlay:not([hidden]) .as-daily tbody tr[data-date]'))`);if(!attendanceReady)await delay(100);}
+      assert.ok(attendanceReady,'segundo mascote da direita abre a tabela diária de presenças');
       const attendanceFit=await evaluate(`(()=>{const c=document.querySelector('.as-content'),f=[...document.querySelectorAll('.as-filters>.pl-filter,.as-filters>.pl-dates')].map(n=>n.getBoundingClientRect()),p=document.querySelector('.as-dialog').getBoundingClientRect();return {aligned:f.every(r=>Math.abs(r.top-f[0].top)<1),fits:c.scrollWidth<=c.clientWidth+1,columns:document.querySelector('.as-daily thead tr').children.length,cards:document.querySelectorAll('.as-metric').length,fullHeight:p.top<=1&&p.bottom>=innerHeight-1,status:document.querySelector('.as-filters [name=supplierStatus]').value};})()`);
       assert.ok(attendanceFit.aligned&&attendanceFit.fits&&attendanceFit.fullHeight,JSON.stringify(attendanceFit));
       assert.equal(attendanceFit.cards,3);assert.equal(attendanceFit.columns,6);assert.equal(attendanceFit.status,'ATIVO');
