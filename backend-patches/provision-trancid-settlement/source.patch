@@ -1,0 +1,80 @@
+--- a/worker/provision_description_settlement.py
++++ b/worker/provision_description_settlement.py
+@@ -215,17 +215,23 @@
+         if len(branches) != 1 or next(iter(branches)) != _text(group['parent'].get('FILIAL')).casefold():
+             raise RuntimeError('Um único pedido exige a mesma filial em todas as linhas e no descritivo.')
+         suppliers = {_text(row.get('FORNECEDOR')).casefold() for row in group['original_children']}
+-        declared_diversos = _text(group['parent'].get('FORNECEDOR')).casefold() == 'diversos'
+-        declared_swile = _text(group['parent'].get('FORNECEDOR')).casefold() == 'swile'
+-        if len(suppliers) > 1 and not (declared_diversos or declared_swile):
++        parent_supplier = _text(group['parent'].get('FORNECEDOR'))
++        provider = parent_supplier.casefold()
++        grouped_provider = provider in {'swile', 'trancid'}
++        if len(suppliers) > 1 and provider != 'diversos' and not grouped_provider:
+             raise RuntimeError('O descritivo de fornecedores diferentes precisa indicar fornecedor DIVERSOS.')
+         common = _common(group['common'])
+         fields = entries[0]['fields']
+-        supplier = ('DIVERSOS' if declared_diversos else
+-                    _text(group['parent']['FORNECEDOR']) if declared_swile else fields['FORNECEDOR'])
+-        prior = ((group.get('journal') or {}).get('order_intent') or {}).get('fields') or {}
+-        if len(suppliers) == 1 and _text(prior.get('FORNECEDOR')).casefold() in suppliers:
+-            supplier = prior['FORNECEDOR']  # Preserve a previously frozen homogeneous order.
++        supplier = ('DIVERSOS' if provider == 'diversos' else
++                    parent_supplier if grouped_provider else fields['FORNECEDOR'])
++        token = f"WA-BAIXA-PEDIDO-DESCRITIVO-{group['parent_id']}"
++        journal = group.get('journal') or {}
++        prior = (journal.get('order_intent') or {}).get('fields') or {}
++        frozen_plan = next((plan.get('fields') or {} for plan in journal.get('order_plan', [])
++                            if plan.get('token') == token), {})
++        prior_supplier = (prior or (frozen_plan if provider == 'trancid' else {})).get('FORNECEDOR')
++        if len(suppliers) == 1 and _text(prior_supplier).casefold() in suppliers:
++            supplier = prior_supplier  # Preserve a previously frozen homogeneous order.
+         selected_ids = {str(e['fields']['ID PROVISÃO']) for e in entries}
+         paid = [row for row in group['original_children'] if str(row['Id']) not in selected_ids and _paid(row)]
+         total = _sum(provision_line_total({**fields, 'FRETE': fields.get('FRETE') or '0'})
+@@ -235,19 +241,19 @@
+                  'STATUS': 'PENDENTE AUDITORIA', 'FORMAPGTO': common['FORMAPGTO'], 'NOTA FISCAL': 'PENDENTE'}
+         if common['OBS']:
+             order['OBS'] = common['OBS']
+-        token = f"WA-BAIXA-PEDIDO-DESCRITIVO-{group['parent_id']}"
+         existing = self._description_existing_order(group, token)
+         if existing:
+             live = existing['fields']
++            if (provider == 'trancid' and not (prior or frozen_plan) and len(suppliers) == 1
++                    and _text(live.get('FORNECEDOR')).casefold() in suppliers):
++                order['FORNECEDOR'] = live['FORNECEDOR']  # Reuse a verified legacy order.
+             if any(_text(live.get(key)) != _text(order[key]) for key in ('FILIAL', 'FORNECEDOR')):
+                 raise RuntimeError('O fornecedor/filial do pedido existente não corresponde ao descritivo.')
+             if _date(live.get('DATA PEDIDO')) is None:
+                 raise RuntimeError('A data original do pedido não foi confirmada.')
+             order = {**copy.deepcopy(live), 'VALORTOTAL': _canonical(total)}
+             # SharePoint reads DateTime as ISO; keep the frozen order plan date-only.
+-            frozen = prior or next((plan.get('fields') or {}
+-                for plan in (group.get('journal') or {}).get('order_plan', [])
+-                if plan.get('token') == token), {})
++            frozen = prior or frozen_plan
+             frozen_date = frozen.get('DATA PEDIDO')
+             order['DATA PEDIDO'] = (frozen_date if _same('DATA PEDIDO', live['DATA PEDIDO'], frozen_date)
+                                     else _date(live['DATA PEDIDO']).isoformat())
+--- a/worker/provision_parent_fanout.py
++++ b/worker/provision_parent_fanout.py
+@@ -75,7 +75,7 @@
+     if any(text(live.get(key)) != text(row.get(key)) for key in ('FILIAL',)):
+         return False
+     return (text(live.get('FORNECEDOR')) == text(row.get('FORNECEDOR')) or
+-            (text(live.get('FORNECEDOR')).casefold() in {'diversos', 'swile'}
++            (text(live.get('FORNECEDOR')).casefold() in {'diversos', 'swile', 'trancid'}
+              and text(parent_owner.get('FORNECEDOR')).casefold() == text(live.get('FORNECEDOR')).casefold()
+              and text(row.get('FILIAL')) == text(parent_owner.get('FILIAL'))))
+ 
+--- a/worker/payroll_row_attachments.py
++++ b/worker/payroll_row_attachments.py
+@@ -195,7 +195,7 @@
+     if parent is not None:
+         live_order, _ = client.get_item_fields_with_etag(order_id, tuple(order_fields), target_list=ORDER)
+         if (_text(live_order.get('FORNECEDOR')).casefold() == 'diversos'
+-                or (_text(live_order.get('FORNECEDOR')).casefold() == 'swile'
++                or (_text(live_order.get('FORNECEDOR')).casefold() in {'swile', 'trancid'}
+                     and _text(live_order.get('FORNECEDOR')) != _text(source.get('FORNECEDOR')))):
+             parent_owner, parent_version = client.get_item_fields_with_etag(
+                 item_id(parent), tuple(order_fields), target_list='DESCRITIVOPROVISAO')
