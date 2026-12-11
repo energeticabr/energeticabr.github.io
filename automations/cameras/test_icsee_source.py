@@ -107,7 +107,7 @@ core.legacy_api.RpsLiveChain = SimpleNamespace(run=lambda *args, **kwargs: None)
 core.service = module("xmplayer.core.service")
 core.service.MonitorCaptureError = RuntimeError
 module("xmplayer.config")
-module("xmplayer.config.loader").load_monitor_config = SimpleNamespace
+module("xmplayer.config.loader").load_monitor_config = lambda: SimpleNamespace(max_frames=1024)
 module("xmplayer.media")
 module("xmplayer.media.live_hevc").LiveXStreamHevcAssembler = SimpleNamespace
 
@@ -122,9 +122,10 @@ core.ptz = module("xmplayer.core.ptz")
 core.ptz.PtzCommandQueue = Queue
 core.ptz.build_opptz_payload = lambda command, session_id, *, channel=0: channel
 
-def end_source(*args, **kwargs):
+def end_source(config, **kwargs):
     assert received.wait(3)
     assert core.ptz.build_opptz_payload("DirectionUp", 1) == 2
+    assert config.max_frames == icsee_source.LIVE_TRANSPORT_FRAME_LIMIT
     print(",".join(directions), file=sys.stderr, flush=True)
     time.sleep(0.1)
 core.service.run_monitor_live_stream = end_source
@@ -178,16 +179,18 @@ icsee_source.main()
         with self.assertRaises(ValueError):
             discover_device_status("AB12345678", client)
 
-    def test_preview_reopens_once_after_the_source_ends(self):
+    def test_live_reopens_after_each_capture_that_produced_video(self):
         for first in ("finished", CaptureError()):
             with self.subTest(first=first):
-                play = Mock(side_effect=[first, "reconnected"])
+                play = Mock(side_effect=[first, "another_capture_ended", "no_video"])
+                can_reconnect = Mock(side_effect=[True, True, False])
                 stop = Mock()
                 stop.is_set.return_value = False
                 stop.wait.return_value = False
-                result = run_live_source(play, stop, can_reconnect=lambda: True, capture_error=CaptureError)
-                self.assertEqual(result, "reconnected")
-                self.assertEqual(play.call_count, 2)
+                result = run_live_source(play, stop, can_reconnect=can_reconnect, capture_error=CaptureError)
+                self.assertEqual(result, "no_video")
+                self.assertEqual(play.call_count, 3)
+                self.assertEqual(stop.wait.call_count, 2)
 
     def test_stop_and_single_view_preserve_the_first_result(self):
         for preview in (False, True):
