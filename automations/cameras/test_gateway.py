@@ -948,6 +948,10 @@ class CameraGatewayTest(unittest.TestCase):
                     command = spawn.call_args.args[0]
                     self.assertEqual(command[command.index("-vf") + 1], f"crop=iw:ih/2:0:{top},setsar=1")
                     self.assertEqual(command[command.index("-c:v") + 1], "libx264")
+                    if operation == "live":
+                        self.assertEqual(command[command.index("-tune") + 1], "zerolatency")
+                    else:
+                        self.assertNotIn("-tune", command)
                     self.assertEqual(command[-1], "index.m3u8")
 
     def test_lens_views_share_a_live_capture_and_close_it_after_the_last_view(self):
