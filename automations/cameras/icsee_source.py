@@ -8,6 +8,7 @@ import os
 import ssl
 import sys
 import threading
+import time
 import urllib.request
 from datetime import datetime, timedelta
 from functools import partial
@@ -16,6 +17,7 @@ from urllib.parse import urlsplit
 
 LIVE_RELAY_CONNECT_SECONDS = 5
 LIVE_FIRST_VIDEO_SECONDS = 22
+LIVE_MEDIA_STALL_SECONDS = 12
 LIVE_TRANSPORT_FRAME_LIMIT = 2**31 - 1
 
 
@@ -166,15 +168,24 @@ def run_live_source(attempt, stop, *, can_reconnect, capture_error, startup_fail
             return result
 
 
-def run_guarded_live_attempt(run, forward, *, first_video_timeout=None):
+def run_guarded_live_attempt(run, forward, *, first_video_timeout=None, media_stall_timeout=None):
     stopped = threading.Event()
     lock = threading.Lock()
-    received_video = False
+    last_video_at = None
 
     def expire_startup():
         with lock:
-            if not received_video:
+            if last_video_at is None:
                 stopped.set()
+
+    def watch_video():
+        remaining = media_stall_timeout
+        while not stopped.wait(remaining):
+            with lock:
+                remaining = media_stall_timeout - (time.monotonic() - last_video_at)
+                if remaining <= 0:
+                    stopped.set()
+                    return
 
     timer = None
     if first_video_timeout is not None:
@@ -183,15 +194,19 @@ def run_guarded_live_attempt(run, forward, *, first_video_timeout=None):
         timer.start()
 
     def receive(data, key):
-        nonlocal received_video
+        nonlocal last_video_at
         with lock:
             if stopped.is_set():
                 return False
             forwarded = forward(data, key)
-            if forwarded and not received_video:
-                received_video = True
-                if timer is not None:
-                    timer.cancel()
+            if forwarded:
+                first_video = last_video_at is None
+                last_video_at = time.monotonic()
+                if first_video:
+                    if timer is not None:
+                        timer.cancel()
+                    if media_stall_timeout is not None:
+                        threading.Thread(target=watch_video, daemon=True).start()
             return forwarded
 
     try:
@@ -378,8 +393,12 @@ def main():
                     return run_guarded_live_attempt(
                         play, lambda data, key: forward_video(assembler, data, key),
                         first_video_timeout=timeout,
+                        # Recover the source before the gateway replaces a stalled HLS session.
+                        media_stall_timeout=LIVE_MEDIA_STALL_SECONDS if recover_startup else None,
                     )
                 except service.MonitorCancelled as error:
+                    if sent_video:
+                        return None
                     raise LiveStartupError("The camera did not send its first video packet") from error
 
             def startup_failed(result):
