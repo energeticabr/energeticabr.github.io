@@ -1489,6 +1489,11 @@ def handler_for(gateway):
     return Handler
 
 
+class CameraHTTPServer(ThreadingHTTPServer):
+    # A grid can request several HLS resources per camera at the same time.
+    request_queue_size = 128
+
+
 if __name__ == "__main__":
     config = json.loads(Path(os.environ["ENERGETICO_CAMERA_CONFIG"]).read_text(encoding="utf-8"))
     status_path = os.environ.get("ENERGETICO_CAMERA_STATUS_DB",
@@ -1498,5 +1503,5 @@ if __name__ == "__main__":
     gateway.start_status_monitor()
     threading.Thread(target=gateway.reap, daemon=True).start()
     threading.Thread(target=gateway.watch_camera_layouts, daemon=True).start()
-    with ThreadingHTTPServer(("127.0.0.1", int(config.get("port", 8872))), handler_for(gateway)) as server:
+    with CameraHTTPServer(("127.0.0.1", int(config.get("port", 8872))), handler_for(gateway)) as server:
         server.serve_forever()
