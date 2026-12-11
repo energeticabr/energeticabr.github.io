@@ -386,9 +386,10 @@ test('menu de escolha de fluxo para anexos mantém os mascotes clicáveis e a ba
   const home = { id: 'home', role: 'assistant', type: 'poll', question: returnedHomeQuestion, options: returnedHomeOptions };
   const menu = { ...home, id: 'attachment-flow-menu',
     question: '📎 1 ANEXO(S) RECEBIDO(S), DESEJA UTILIZAR ELES EM QUAL FLUXO?',
-    options: [...returnedHomeOptions, { id: 'navigation_back', label: '↩️ RETORNAR À PERGUNTA ANTERIOR' }],
+    options: [...returnedHomeOptions, { id: 'action_powerbi_dashboard', label: '📊 POWER BI' },
+      { id: 'navigation_back', label: '↩️ RETORNAR À PERGUNTA ANTERIOR' }],
   };
-  const state = signedInState({ messages: [home, menu], attachments: [{
+  const state = signedInState({ messages: [home, menu], rhidMonthlySigning: null, attachments: [{
     id: 'received-test', fileName: 'Anexo de teste.pdf', mimeType: 'application/pdf', mediaUrl: '/test.pdf',
   }] });
   view.render(state);
@@ -406,9 +407,18 @@ test('menu de escolha de fluxo para anexos mantém os mascotes clicáveis e a ba
   shortcuts.forEach(button => (button.querySelector('img') || button).click());
   assert.deepEqual(opened, returnedHomeActions);
   assert.deepEqual(selected, []);
+  const camera = root.querySelector('[data-reply-id="action_cameras"]');
+  assert.equal(camera?.textContent, '📷 CÂMERAS');
+  camera.click();
   root.querySelectorAll('.chat-transcript [data-reply-id="group_supplies"]').item(1).click();
-  assert.deepEqual(selected, ['group_supplies']);
+  assert.deepEqual(selected, ['action_cameras', 'group_supplies']);
 
+  view.render({ ...state, weeklyRechargeReminders: { Trancid: true } });
+  assert.equal(root.querySelector('[data-reply-id="action_hr_trancid_reminder"]')?.textContent, 'Trancid');
+  assert.equal(root.querySelector('[data-reply-id="action_hr_swile_reminder"]'), null);
+  view.render({ ...state, weeklyRechargeReminders: { Swile: true } });
+  assert.equal(root.querySelector('[data-reply-id="action_hr_trancid_reminder"]'), null);
+  assert.equal(root.querySelector('[data-reply-id="action_hr_swile_reminder"]')?.textContent, 'Swile');
   view.render({ ...state, messages: [{ ...menu, options: [{ id: 'confirm', label: 'CONFIRMAR' }] }] });
   assert.equal(root.querySelector('.chat-transcript button[data-action^="open-"]'), null);
 });
@@ -5027,12 +5037,13 @@ test("seletor de fluxo para anexos retira as áreas transferidas mesmo com IDs l
       { id: "group_finance", label: "💵 FINANCEIRO" },
       { id: "personal_expenses", label: "💰 GASTOS PESSOAIS" },
       { id: "action_powerbi_dashboard", label: "📊 POWER BI" },
+      { id: "action_cameras", label: "CÂMERAS" },
     ],
   }] }));
   const dom = new JSDOM(markup);
   t.after(() => dom.window.close());
   const replies = [...dom.window.document.querySelectorAll(".chat-choice-list > .chat-choice-button")];
-  assert.deepEqual(replies.map(button => button.dataset.replyId), ["group_finance", "action_powerbi_dashboard"]);
+  assert.deepEqual(replies.map(button => button.dataset.replyId), ["group_finance", "action_powerbi_dashboard", "action_cameras"]);
 });
 
 test("painel Power BI usa token Microsoft no SDK e renova o token sem autenticação automática no iframe", async () => {

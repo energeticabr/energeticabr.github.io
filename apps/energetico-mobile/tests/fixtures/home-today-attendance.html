@@ -12,9 +12,13 @@ const options=[
   ['start_pending_construction_diary','📔 COMEÇAR DIÁRIO DE OBRAS (13/10/2026)'],
   ['start_today_pending_attendance','👷 PRESENÇAS (10)'],
 ].map(([id,label])=>({id,reply:id,label,...(id==='start_today_pending_attendance'?{tone:'danger'}:{})}));
+const withAttachment = new URLSearchParams(location.search).has('attachment');
+const question = withAttachment
+  ? '📎 1 ANEXO(S) RECEBIDO(S), DESEJA UTILIZAR ELES EM QUAL FLUXO?'
+  : 'QUAL ÁREA VOCÊ DESEJA ACESSAR?';
 view.render({sessionStatus:'authenticated',account:{name:'Teste'},draft:'',pendingFiles:[],
   weeklyRechargeReminders:{Trancid:true,Swile:true},messages:[
-  {id:'home',role:'assistant',type:'poll',question:'QUAL ÁREA VOCÊ DESEJA ACESSAR?',options}
+  {id:'home',role:'assistant',type:'poll',question,options}
 ]});
 await document.fonts.ready;
 await new Promise(requestAnimationFrame);
@@ -28,6 +32,7 @@ const box=button.getBoundingClientRect(), range=document.createRange();
 const choiceList=button.parentElement.getBoundingClientRect();
 range.selectNodeContents(button);
 document.documentElement.dataset.layout=JSON.stringify({
+  question:document.querySelector('.chat-choice-card > p')?.textContent,
   text:button.textContent,height:box.height,background:getComputedStyle(button).backgroundColor,
   left:box.left,right:box.right,bottom:box.bottom,diaryTop:diary.getBoundingClientRect().top,
   choicesLeft:choiceList.left,choicesRight:choiceList.right,

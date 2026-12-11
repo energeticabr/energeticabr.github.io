@@ -5,17 +5,19 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { JSDOM } from 'jsdom';
 import { runBrowserLayout } from './helpers/browser-layout-runner.mjs';
-test('attendance and its recharge reminders fit above diary on phones and desktop',{timeout:90000},async t=>{
+test('attendance and its recharge reminders fit above diary on phones and desktop',{timeout:120000},async t=>{
   const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&existsSync(p));
   if(!browser)return t.skip('Chrome unavailable');
   const server=await createServer({root:fileURLToPath(new URL('..',import.meta.url)),server:{host:'127.0.0.1',port:0},logLevel:'silent'});
   try{
     await server.listen();
-    for(const width of [320,390,1280]){
-      const {stdout}=await runBrowserLayout(browser,{width,height:844,url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/home-today-attendance.html`});
+    for (const [width, withAttachment] of [[320, false], [390, false], [1280, false], [320, true], [390, true], [1280, true]]) {
+      const query = withAttachment ? '?attachment' : '';
+      const {stdout}=await runBrowserLayout(browser,{width,height:844,url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/home-today-attendance.html${query}`});
       const dom=new JSDOM(stdout);
       try{
         const l=JSON.parse(dom.window.document.documentElement.dataset.layout);
+        if (withAttachment) assert.match(l.question, /ANEXO\(S\) RECEBIDO\(S\)/);
         assert.equal(l.text,'👷 PRESENÇAS (10)');
         assert.equal(l.background,'rgb(165, 39, 39)');
         assert.ok(l.height>=44);
