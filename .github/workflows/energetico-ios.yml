@@ -384,10 +384,17 @@ jobs:
           node scripts/distribution-signing.mjs "$RUNNER_TEMP/energetico-signing.json"
       - name: Allocate TestFlight build number
         id: release_version
-        run: node scripts/release-version.mjs ios >> "$GITHUB_OUTPUT"
+        working-directory: apps/energetico-mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(xcodebuild -project ios/App/App.xcodeproj -target App -configuration Release -showBuildSettings |
+            awk '$1 == "MARKETING_VERSION" && $2 == "=" { print $3 }' | sort -u)"
+          node scripts/attach-testflight-build.mjs next-build "$version" >> "$GITHUB_OUTPUT"
       - name: Arquivar e validar IPA do TestFlight
         env:
           ENERGETICO_BUILD_NUMBER: ${{ steps.release_version.outputs.build }}
+          ENERGETICO_MARKETING_VERSION: ${{ steps.release_version.outputs.version }}
         working-directory: apps/energetico-mobile
         shell: bash
         run: |
@@ -450,7 +457,7 @@ jobs:
           assert sdk and int(sdk.group(1)) >= 27, 'The exported IPA must use the iOS 27 SDK or later'
           print(f"SDK do IPA exportado: {info['DTSDKName']}")
           assert bundle == 'br.com.energetica.energetico', 'Unexpected exported bundle identifier'
-          assert isinstance(version, str) and re.fullmatch(r'[0-9]+(?:\.[0-9]+){0,2}', version), 'Invalid exported marketing version'
+          assert version == os.environ['ENERGETICO_MARKETING_VERSION'], 'Exported marketing version must match the version checked in App Store Connect'
           assert isinstance(build, str) and build == os.environ['ENERGETICO_BUILD_NUMBER'], 'Exported build must equal the allocated release number'
           archived_infos = list(pathlib.Path('build/Energetico.xcarchive/Products/Applications').glob('*.app/Info.plist'))
           assert len(archived_infos) == 1, 'Expected exactly one archived application Info.plist'
@@ -495,6 +502,7 @@ jobs:
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           APPLE_API_PRIVATE_KEY_B64: ${{ secrets.APPLE_API_PRIVATE_KEY_B64 }}
           APP_STORE_BUILD: ${{ steps.release_version.outputs.build }}
+          APP_STORE_VERSION: ${{ steps.release_version.outputs.version }}
           TESTFLIGHT_MAX_ATTEMPTS: 40
           TESTFLIGHT_POLL_MS: 30000
         run: node scripts/attach-testflight-build.mjs
@@ -509,6 +517,7 @@ jobs:
       APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
       APPLE_API_PRIVATE_KEY_B64: ${{ secrets.APPLE_API_PRIVATE_KEY_B64 }}
       APP_STORE_BUILD: ${{ inputs.app_store_build }}
+      APP_STORE_VERSION: ${{ inputs.app_store_version }}
       TESTFLIGHT_MAX_ATTEMPTS: 40
       TESTFLIGHT_POLL_MS: 30000
     steps:

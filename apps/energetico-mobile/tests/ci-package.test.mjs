@@ -156,7 +156,7 @@ test("associacao do TestFlight escolhe a build ENERGETICO mais recente e o grupo
   ]).id, "internal");
 });
 
-test("associacao do TestFlight confirma o vínculo após timeout da Apple", async () => {
+test("associacao do TestFlight confirma a build da versão exata após timeout da Apple", async () => {
   let groupReads = 0;
   const build = {
     id: "build-301",
@@ -164,7 +164,14 @@ test("associacao do TestFlight confirma o vínculo após timeout da Apple", asyn
   };
   const client = {
     async request(method, path) {
-      if (method === "GET" && path.startsWith("/v1/builds?")) return { data: [build] };
+      if (method === "GET" && path.startsWith("/v1/builds?")) {
+        const filters = new URL(path, "https://example.test").searchParams;
+        assert.equal(filters.get("filter[app]"), "6809887853");
+        assert.equal(filters.get("filter[version]"), "301");
+        assert.equal(filters.get("filter[preReleaseVersion.version]"), "1.0");
+        assert.equal(filters.get("filter[preReleaseVersion.platform]"), "IOS");
+        return { data: [build] };
+      }
       if (method === "GET" && path.endsWith("/buildBetaDetail")) {
         return { data: { attributes: { internalBuildState: "READY_FOR_BETA_TESTING" } } };
       }
@@ -182,7 +189,7 @@ test("associacao do TestFlight confirma o vínculo após timeout da Apple", asyn
     },
   };
 
-  const result = await attachLatestTestFlightBuild(client);
+  const result = await attachLatestTestFlightBuild(client, { buildNumber: "301", version: "1.0" });
 
   assert.equal(result.status, "ATTACHED_AFTER_TIMEOUT");
   assert.equal(result.build, "301");

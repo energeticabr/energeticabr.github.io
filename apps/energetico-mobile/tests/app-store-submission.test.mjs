@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID, verify } from 'node:crypto';
+import * as testFlight from '../scripts/attach-testflight-build.mjs';
 
 // Removing the read-only default, identity guard, or completeness gate must fail these tests.
 const modulePath = new URL('../scripts/app-store-submission.mjs', import.meta.url);
@@ -12,6 +13,30 @@ const api = await import(modulePath).catch(error => {
 test('submission automation exposes a preflight and bounded submission entry point', () => {
   assert.equal(typeof api.validateSubmission, 'function');
   assert.equal(typeof api.runSubmission, 'function');
+});
+
+test('TestFlight chooses an integer above every upload in the current iOS version', async () => {
+  const builds = (...versions) => versions.map(version => ({ attributes: { version, expired: true } }));
+  for (const [versions, highest, build] of [
+    [['3999', '4000.99.98'], '4000.99.98', '4001'],
+    [['4000.99.98', '4001.18.74'], '4001.18.74', '4002'],
+    [['4001.18.74', '9999'], '9999', '10000'],
+  ]) {
+    const client = { async request(method, path) {
+      assert.equal(method, 'GET');
+      if (path.startsWith('/v1/preReleaseVersions?')) {
+        const params = new URL(path, 'https://example.test').searchParams;
+        assert.equal(params.get('filter[app]'), '6809887853');
+        assert.equal(params.get('filter[platform]'), 'IOS');
+        assert.equal(params.get('filter[version]'), '1.0');
+        return { data: [{ id: 'train', attributes: { version: '1.0', platform: 'IOS' } }] };
+      }
+      assert.ok(path.startsWith('/v1/preReleaseVersions/train/builds?'));
+      if (path.endsWith('cursor=next')) return { data: builds(versions[1]) };
+      return { data: builds(versions[0]), links: { next: '/v1/preReleaseVersions/train/builds?cursor=next' } };
+    }};
+    assert.deepEqual(await testFlight.readNextTestFlightBuild(client, '1.0'), { highest, build });
+  }
 });
 
 function ready() {
