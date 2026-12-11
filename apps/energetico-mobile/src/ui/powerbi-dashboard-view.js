@@ -1,3 +1,4 @@
+import { bindReportLandscape } from "./report-landscape.js";
 import { applyScreenNavigation } from "./screen-navigation.js";
 export const POWERBI_REPORT_ID = "188c0311-65d4-40f8-9bb9-02090f44a0fb";
 export const POWERBI_EMBED_URL = `https://app.powerbi.com/reportEmbed?reportId=${POWERBI_REPORT_ID}`;
@@ -35,6 +36,7 @@ export function createPowerBiDashboardView({
   }
 
   let dialog = null;
+  let landscape = null;
   let returnFocus = null;
   let powerBiClient = suppliedPowerBiClient;
   let report = null;
@@ -58,6 +60,8 @@ export function createPowerBiDashboardView({
     current.removeEventListener("click", handleClick);
     documentRef.removeEventListener?.("keydown", handleKeydown);
     current.remove();
+    landscape?.destroy();
+    landscape = null;
     returnFocus?.focus?.();
     returnFocus = null;
     return true;
@@ -142,6 +146,7 @@ export function createPowerBiDashboardView({
     returnFocus = documentRef.activeElement;
     dialog = documentRef.createElement("section");
     dialog.className = "powerbi-dashboard";
+    dialog.toggleAttribute("data-iphone", documentRef.defaultView.navigator.userAgent.includes("iPhone"));
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-label", "Painel Power BI ENERGÉTICA");
@@ -214,6 +219,7 @@ export function createPowerBiDashboardView({
     dialog.addEventListener("click", handleClick);
     documentRef.addEventListener?.("keydown", handleKeydown);
     host.append(dialog);
+    landscape = bindReportLandscape(dialog);
     closeButton.focus?.();
 
     const currentDialog = dialog;

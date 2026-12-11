@@ -72,6 +72,8 @@ test('new mobile fields gain readable focus text without shrinking existing larg
 test('Power BI changes report zoom without enabling app page zoom while switching tabs', async t => {
   const dom = new JSDOM('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><button>Menu</button>');
   const doc = dom.window.document;
+  dom.window.innerWidth = 390;
+  dom.window.innerHeight = 844;
   const stop = installAppZoomGuard(doc);
   const viewport = doc.querySelector('meta[name="viewport"]');
   let iframe;
@@ -104,6 +106,9 @@ test('Power BI changes report zoom without enabling app page zoom while switchin
   t.after(() => { report.destroy(); stop(); dom.window.close(); });
   const appViewport = viewport.content;
   await report.open({ accessToken: 'test', getAccessToken: async () => 'test' });
+  const dashboard = doc.querySelector('.powerbi-dashboard');
+  assert.equal(dashboard.dataset.reportPortrait, 'true');
+  assert.equal(dashboard.style.getPropertyValue('--report-width'), '844px');
   assert.equal(viewport.content, appViewport, 'opening the report must keep the app viewport at 1×');
   events.get('loaded')();
   doc.querySelector('[data-powerbi-zoom="in"]').click();
@@ -111,6 +116,10 @@ test('Power BI changes report zoom without enabling app page zoom while switchin
   assert.equal(zoomRequest, 0.25);
 
   iframe.contentDocument.body.textContent = 'Provisão Pgto';
+  dom.window.innerWidth = 844;
+  dom.window.innerHeight = 390;
+  dom.window.dispatchEvent(new dom.window.Event('resize'));
+  assert.equal(dashboard.dataset.reportPortrait, 'false');
   assert.equal(doc.querySelector('.powerbi-dashboard iframe'), iframe);
   assert.equal(iframe.contentDocument.body.textContent, 'Provisão Pgto');
   assert.equal(viewport.content, appViewport);
@@ -125,6 +134,10 @@ test('Power BI changes report zoom without enabling app page zoom while switchin
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(zoom, 0.12);
   report.close();
+  dom.window.innerWidth = 390;
+  dom.window.innerHeight = 844;
+  dom.window.dispatchEvent(new dom.window.Event('resize'));
+  assert.equal(dashboard.dataset.reportPortrait, 'false', 'closing removes the orientation listener');
   assert.match(viewport.content, /initial-scale=1/);
   assert.match(viewport.content, /maximum-scale=1/);
   assert.equal(doc.querySelector('.powerbi-dashboard'), null);

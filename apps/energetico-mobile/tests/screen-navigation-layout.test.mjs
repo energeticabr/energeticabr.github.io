@@ -67,7 +67,14 @@ test('navigation pairs stay left and the batch post action follows payroll total
         }
         const layout=await evaluate(`(() => {
           const nav=document.querySelector('.screen-navigation'),header=nav.parentElement,title=nav.nextElementSibling;
-          const box=n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+          const dashboard=header.closest('.powerbi-dashboard');
+          const rotated=dashboard?.dataset.reportPortrait==='true';
+          const box=n=>{
+            const r=n.getBoundingClientRect();
+            return rotated
+              ? {left:r.top,right:r.bottom,top:innerWidth-r.right,bottom:innerWidth-r.left,width:r.height,height:r.width}
+              : {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};
+          };
           const buttons=[...nav.children];
           const footer=document.querySelector('.supplier-payroll-footer');
           const identity=document.querySelector('.supplier-payroll-identity-table');
@@ -75,6 +82,7 @@ test('navigation pairs stay left and the batch post action follows payroll total
           const post=document.querySelector('[data-payroll-post]');
           const batchTotal=document.querySelector('[data-payroll-batch-total]');
           return {nav:box(nav),header:box(header),title:box(title),buttons:buttons.map(box),
+            dashboard:dashboard ? {rotated, transform:getComputedStyle(dashboard).transform, frame:box(dashboard.querySelector('.powerbi-dashboard__frame-wrap'))} : null,
             icons:buttons.map(b=>getComputedStyle(b,'::before').content),
             color:buttons.map(b=>getComputedStyle(b).backgroundColor),
             radius:buttons.map(b=>getComputedStyle(b).borderRadius),
@@ -85,9 +93,16 @@ test('navigation pairs stay left and the batch post action follows payroll total
             post:post ? box(post):null,
             batchTotal:batchTotal ? box(batchTotal):null};
         })()`);
+        const logicalWidth = screen === 'powerbi' ? Math.max(width,height) : width;
+        if(screen==='powerbi') {
+          assert.equal(layout.dashboard.rotated,height>width,'Power BI must open in landscape on a portrait viewport');
+          assert.equal(layout.dashboard.transform,height>width ? 'matrix(0, 1, -1, 0, 0, 0)' : 'none');
+          const frame=layout.dashboard.frame;
+          assert.ok(frame.width>frame.height && frame.bottom<=Math.min(width,height)+1,JSON.stringify(frame));
+        }
         assert.ok(layout.nav.left >= layout.header.left && layout.nav.right <= layout.title.left, screen+' navigation/title overlap: '+JSON.stringify(layout));
         assert.ok(layout.buttons[0].right <= layout.buttons[1].left && layout.buttons[0].top === layout.buttons[1].top,screen+' not side by side');
-        assert.ok(layout.title.right <= width+1 && layout.buttons.every(b=>b.width>=44 && b.height>=44),screen+' viewport/touch target');
+        assert.ok(layout.title.right <= logicalWidth+1 && layout.buttons.every(b=>b.width>=44 && b.height>=44),screen+' viewport/touch target');
         assert.deepEqual(layout.icons,['"↩️"','"🏠"']);
         assert.deepEqual(layout.color,['rgb(255, 255, 255)','rgb(255, 255, 255)']);
         if(screen.startsWith('payroll')) {
