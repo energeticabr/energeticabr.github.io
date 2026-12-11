@@ -24,8 +24,9 @@ test('DDA link review follows landscape and keeps cancel and submit usable',{tim
    const orange=['rgb(255, 237, 213)','rgb(215, 121, 41)'],green=['rgb(234, 248, 238)','rgb(83, 167, 118)'];
    assert.deepEqual(state.chipColors,nameFallback?[orange,orange]:[orange,orange,green,green]);
    assert.equal(state.writesBefore,0);
-   assert.deepEqual(state.beforePencil,{inColumn:true,below:true,background:'rgb(181, 31, 51)'});
+   assert.deepEqual(state.beforePencil,{inColumn:true,below:false,background:'rgb(181, 31, 51)'});
    assert.deepEqual(state.afterPencil,{inColumn:true,below:true,background:'rgb(255, 182, 96)'});
+   assert.deepEqual(state.reviewLayout,{below:true,fits:true,hiddenAfterLink:true,restoredAfterUnlink:true});
    assert.deepEqual(state.unlinkLayout,{rightOfPencil:true,background:'rgb(181, 31, 51)',reachable:true,choicesReachable:true,cancelled:true},JSON.stringify({width,height,...state.unlinkGeometry}));
    if(duplicate){
     assert.equal(state.duplicateFits,true);

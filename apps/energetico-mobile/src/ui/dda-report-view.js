@@ -638,21 +638,26 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    const link=make('td','ddr-link');
    const linked=row.provisionId||row.orderId;
    const linkConflict=row.provisionId&&row.orderId;
-   const regularized=row.linkReviewed&&!row.requiresSettledLink;
+   const reviewable=canReviewDdaUnlinked(displayed);
+   const regularized=row.linkReviewed&&(!row.requiresSettledLink||reviewable);
    const linkState=linked?'linked':regularized?'regularized':'missing';
-   const canReview=!printAll&&canReviewDdaUnlinked(displayed)&&typeof data.unlinkedReview?.save==='function';
+   const canReview=!printAll&&reviewable&&Number.isSafeInteger(itemId)&&itemId>0&&typeof data.unlinkedReview?.save==='function';
    const linkLabel=linkConflict?`Descritivo ID ${row.provisionId} · Pedido ID ${row.orderId}`
     :row.provisionId?`ID ${row.provisionId}`:row.orderId?`Pedido ID ${row.orderId}`:regularized?'SEM VINCULAÇÃO':'N/A';
-   const linkCluster=make(canReview?'button':'span','ddr-link-cluster',linkLabel);
+   const linkCluster=canReview?button(
+    (regularized?'Reverter indicação de sem vinculação do DDA ':'Indicar sem vinculação para o DDA ')+row.id,
+    regularized?linkLabel:'Indicar sem vinculação',
+   ):make('span','',linkLabel);
+   linkCluster.className='ddr-link-cluster';
    linkCluster.dataset.linkState=linkState;
    linkCluster.title=linkConflict?'Confirme qual vínculo deve ficar antes de dar baixa.'
     :row.provisionId?`Descritivo provisão vinculado: ID ${row.provisionId}`
     :row.orderId?`Pedido vinculado: ID ${row.orderId}`:regularized?'Ausência de vinculação regularizada':'Nenhum vínculo registrado';
    if(canReview){
-    linkCluster.type='button';linkCluster.dataset.ddaUnlinkedReview=row.id;
+    linkCluster.dataset.ddaUnlinkedReview=row.id;
+    linkCluster.dataset.reportScreenOnly='';
     linkCluster.addEventListener('click',()=>askUnlinkedReview(row,linkCluster));
-   }
-   link.append(linkCluster);
+   }else link.append(linkCluster);
    const pencil=button('Vincular DDA '+row.id,'✎');pencil.className='ddr-provision-pencil';pencil.dataset.ddaProvisionPencil=row.id;
    pencil.dataset.linkState=linked?'linked':'missing';
    pencil.disabled=printAll||refused||!data.provisionLink||!Number.isSafeInteger(Number(row.id))||Number(row.id)<=0;
@@ -669,6 +674,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
     linkActions.append(unlink);
    }
    link.append(linkActions);
+   if(canReview)link.append(linkCluster);
    if(!refused&&linkState==='missing'&&((!row.paidBySchedule&&displayed.schedule.state==='scheduled')||pendingSettlement)){
     line.classList.add('ddr-scheduled-unlinked');
     link.append(make('span','ddr-link-warning','ATENÇÃO'));

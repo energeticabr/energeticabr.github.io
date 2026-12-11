@@ -131,7 +131,18 @@
   -webkit-print-color-adjust: exact;
 }
 .ddr-scheduled-unlinked .ddr-due-date { color: #71101e; }
-button.ddr-link-cluster { font-family:inherit; font-size:inherit; line-height:1.2; white-space:normal; cursor:pointer; }
+.ddr-table button.ddr-link-cluster {
+  display:flex;
+  min-height:44px;
+  margin-top:5px;
+  padding-inline:4px;
+  font:inherit;
+  font-weight:800;
+  line-height:1.2;
+  text-align:center;
+  white-space:normal;
+  cursor:pointer;
+}
 .ddr-table .ddr-link-cluster[data-link-state="regularized"] {
   font-size: 10px;
   line-height: 1.2;

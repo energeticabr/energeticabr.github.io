@@ -80,7 +80,7 @@ export function normalizeDdaReportRows(snapshot){
  return Object.freeze(normalized.map(row=>Object.freeze({...row,supplierDdaCount:row.supplierCnpj?counts.get(row.supplierCnpj):null})));
 }
 export function canReviewDdaUnlinked(row){
- return !row.requiresSettledLink&&!row.provisionId&&!row.orderId&&!row.paidManually&&isDdaOpenStatus(row.status);
+ return !row.provisionId&&!row.orderId&&!row.paidManually&&isDdaOpenStatus(row.status);
 }
 export function hasDdaMenuAlert(rows,now=new Date()){
  const today=ddaTodayKey(now);
