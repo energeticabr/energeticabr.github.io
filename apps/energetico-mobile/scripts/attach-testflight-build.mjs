@@ -24,6 +24,25 @@ async function list(client, path) {
   return result;
 }
 
+export async function readNextTestFlightBuild(client, version) {
+  if (!/^\d+(?:\.\d+){0,2}$/.test(version)) throw new Error('Invalid iOS marketing version.');
+  const filter = new URLSearchParams({ 'filter[app]': APP_ID, 'filter[platform]': 'IOS', 'filter[version]': version });
+  const trains = await list(client, `/v1/preReleaseVersions?${filter}`);
+  if (trains.length > 1 || trains.some(train => !train.id || attr(train).version !== version || attr(train).platform !== 'IOS')) {
+    throw new Error('App Store Connect returned an unexpected iOS version.');
+  }
+  const builds = trains.length
+    ? await list(client, `/v1/preReleaseVersions/${encodeURIComponent(trains[0].id)}/builds?limit=200&fields[builds]=version`)
+    : [];
+  const versions = builds.map(build => attr(build).version);
+  if (versions.some(value => typeof value !== 'string' || !/^\d+(?:\.\d+){0,2}$/.test(value))) {
+    throw new Error('App Store Connect returned an invalid build number.');
+  }
+  const highest = versions.sort(new Intl.Collator('en', { numeric: true }).compare).at(-1) ?? null;
+  const major = highest ? BigInt(highest.split('.')[0]) : 0n;
+  return { highest, build: String((major < 4000n ? 4000n : major) + 1n) };
+}
+
 export function chooseLatestBuild(builds, buildNumber = BUILD_NUMBER) {
   return builds
     .filter(build => attr(build).expired !== true && (!buildNumber || String(attr(build).version) === String(buildNumber)))
@@ -129,8 +148,16 @@ export async function attachLatestTestFlightBuild(client) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const result = await attachLatestTestFlightBuild(createAppleClient());
-    console.log(JSON.stringify(result));
+    const client = createAppleClient();
+    if (process.argv[2] === 'next-build') {
+      const version = process.argv[3];
+      const { highest, build } = await readNextTestFlightBuild(client, version);
+      console.error(`Maior build da versão ${version} no App Store Connect: ${highest ?? 'nenhuma'}.`);
+      console.log(`build=${build}`);
+      console.log(`version=${version}`);
+    } else {
+      console.log(JSON.stringify(await attachLatestTestFlightBuild(client)));
+    }
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

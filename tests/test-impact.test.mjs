@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { releaseNumbers } from '../scripts/release-version.mjs';
+import { androidReleaseNumber } from '../scripts/release-version.mjs';
 import { planTests, recordCiEvidence, releaseTargets } from '../scripts/impact-tests.mjs';
 
 const app = 'apps/energetico-mobile/';
@@ -105,10 +105,9 @@ test('includes template imports and routes production dependencies shared with t
   }
 });
 
-test('build numbers continue above the legacy store releases and use valid components', () => {
+test('Android build numbers continue above the legacy Play releases', () => {
   const epoch = Date.UTC(2026, 11, 6);
-  assert.deepEqual(releaseNumbers(epoch), { android: 10_000, ios: '4000.0.1' });
-  assert.deepEqual(releaseNumbers(epoch + 3_000_000), { android: 13_000, ios: '4000.1.2' });
-  assert.match(releaseNumbers().ios, /^\d{1,4}\.\d{1,2}\.\d{1,2}$/);
-  assert.throws(() => releaseNumbers(epoch - 1), /Invalid release timestamp/);
+  assert.equal(androidReleaseNumber(epoch), 10_000);
+  assert.equal(androidReleaseNumber(epoch + 3_000_000), 13_000);
+  assert.throws(() => androidReleaseNumber(epoch - 1), /Invalid release timestamp/);
 });
