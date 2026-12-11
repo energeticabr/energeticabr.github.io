@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 LIVE_RELAY_CONNECT_SECONDS = 5
 LIVE_FIRST_VIDEO_SECONDS = 22
+LIVE_TRANSPORT_FRAME_LIMIT = 2**31 - 1
 
 
 class LiveStartupError(OSError):
@@ -145,23 +146,24 @@ def install_transport(api, pins, *, live=False):
 
 
 def run_live_source(attempt, stop, *, can_reconnect, capture_error, startup_failed=None):
-    try:
-        result = attempt()
-    except LiveStartupError:
-        if startup_failed is None or stop.is_set():
-            raise
-        result = None
-        reconnect = True
-    except capture_error:
-        if not can_reconnect() or stop.is_set():
-            raise
-        result = None
-        reconnect = True
-    else:
-        reconnect = can_reconnect() or (startup_failed is not None and startup_failed(result))
-    if reconnect and not stop.wait(2):
-        return attempt()
-    return result
+    while True:
+        try:
+            result = attempt()
+        except LiveStartupError:
+            if startup_failed is None or stop.is_set():
+                raise
+            result = None
+        except capture_error:
+            if not can_reconnect() or stop.is_set():
+                raise
+            result = None
+        else:
+            if not (can_reconnect() or (startup_failed is not None and startup_failed(result))):
+                return result
+        # Only retry a capture that had video, except for the initial startup retry.
+        startup_failed = None
+        if stop.wait(2):
+            return result
 
 
 def run_guarded_live_attempt(run, forward, *, first_video_timeout=None):
@@ -274,6 +276,9 @@ def main():
     config.device_username = settings["username"]
     config.device_password = settings["password"]
     config.attempts = 1
+    if recover_startup:
+        # The SDK counts every transport message, including valid live media, against this limit.
+        config.max_frames = max(config.max_frames, LIVE_TRANSPORT_FRAME_LIMIT)
     service._save_relay_cache_server = lambda *_args, **_kwargs: None
     run = legacy_api.RpsLiveChain.run
 
@@ -365,8 +370,9 @@ def main():
             first_attempt_timeout = LIVE_FIRST_VIDEO_SECONDS if recover_startup else None
 
             def attempt_live():
-                nonlocal first_attempt_timeout
+                nonlocal first_attempt_timeout, sent_video
                 timeout, first_attempt_timeout = first_attempt_timeout, None
+                sent_video = False
                 assembler = LiveXStreamHevcAssembler(track_timestamps=True)
                 try:
                     return run_guarded_live_attempt(
