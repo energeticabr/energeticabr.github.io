@@ -186,8 +186,8 @@ class Stream:
             else:
                 filters = f"fps={fps},scale={width}:-2"
                 keyframes = ["-g", str(round(fps * segment_seconds))]
-            # PTZ needs current frames, so disable x264 lookahead and B-frame reordering.
-            tune = ["-tune", "zerolatency"] if low_delay else []
+            # Keep PTZ responsive and avoid buffering full-resolution frames for both live lenses.
+            tune = ["-tune", "zerolatency"] if low_delay or (lens and self.mode == "live") else []
             video = ["-vf", filters, "-c:v", "libx264",
                      "-preset", "veryfast" if lens else "ultrafast", *tune, "-threads", "1", "-pix_fmt", "yuv420p",
                      *bitrate, *keyframes, "-sc_threshold", "0"]
