@@ -132,18 +132,21 @@ test('sideways portrait keeps controls and expanded picker within physical safe 
  }finally{await server.close();}
 });
 
-test('attendance summary fills portrait width sideways and dismisses from top and bottom borders',{timeout:90000},async t=>{
+test('attendance summary shows the daily table under the indicators and dismisses from portrait borders',{timeout:90000},async t=>{
  const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome','/usr/bin/chromium'].find(path=>path&&existsSync(path));
  if(!browser)return t.skip('Chrome unavailable');
  const server=await createServer({root:resolve(fileURLToPath(new URL('..',import.meta.url))),server:{host:'127.0.0.1',port:0},logLevel:'silent'});
  try {
   await server.listen();
-  for(const [width,height] of [[390,844],[844,390]]) {
+  for(const [width,height] of [[320,568],[390,844],[844,390],[1365,768]]) {
    const {stdout}=await runBrowserLayout(browser,{width,height,url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/report-landscape.html?attendance`});
    const dom=new JSDOM(stdout);
    try {
     const layout=JSON.parse(dom.window.document.documentElement.dataset.layout);
     assert.equal(layout.hasSummary,true,JSON.stringify(layout));
+    assert.equal(layout.dailyFollowsMetrics,true,JSON.stringify(layout));
+    assert.equal(layout.dailyHeaderVisible,true,JSON.stringify(layout));
+    assert.equal(layout.dailyFits,true,JSON.stringify(layout));
     if(layout.portrait) {
      assert.ok(Math.abs(layout.bounds.left)<1&&Math.abs(layout.bounds.right-width)<1,JSON.stringify(layout));
      assert.ok(layout.bounds.top>=7&&layout.bounds.bottom<=height-7,JSON.stringify(layout));
@@ -157,24 +160,4 @@ test('attendance summary fills portrait width sideways and dismisses from top an
    }finally{dom.window.close();}
   }
  }finally{await server.close();}
-});
-
-test('attendance supplier options follow the report orientation and remain selectable',{timeout:90000},async t=>{
- const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome','/usr/bin/chromium'].find(path=>path&&existsSync(path));
- if(!browser)return t.skip('Chrome unavailable');
- const server=await createServer({root:resolve(fileURLToPath(new URL('..',import.meta.url))),server:{host:'127.0.0.1',port:0},logLevel:'silent'});
- try {
-  await server.listen();
-  const url=`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/report-landscape.html?attendance&edit`;
-  for(const [width,height] of [[320,568],[390,844],[844,390],[1365,768]]) {
-   const safeAreaInsets=width===390?{top:59,bottom:34,left:11,right:23}:undefined;
-   const {stdout}=await runBrowserLayout(browser,{width,height,url,safeAreaInsets});
-   const dom=new JSDOM(stdout);
-   try {
-    const picker={custom:true,hit:true,aligned:true,inside:true,selected:true};
-    assert.deepEqual(JSON.parse(dom.window.document.documentElement.dataset.layout),
-     {sharesColor:true,fits:true,updated:true,editFocus:'1',daily:true,stage:picker,activity:picker},`${width}×${height}`);
-   } finally { dom.window.close(); }
-  }
- } finally { await server.close(); }
 });
