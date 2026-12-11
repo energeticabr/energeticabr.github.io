@@ -2491,6 +2491,8 @@ function attendanceDeletionMarkup(dialog) {
   </div>`;
 }
 
+const ATTENDANCE_NOTHING_TO_REPORT = 'NADA A APONTAR';
+
 function attendanceIrregularityMarkup(dialog) {
   if (!dialog) return '';
   if (dialog.readFailed) return `<div class="chat-confirmation-backdrop" data-popup-backdrop="true" data-popup-close-action="attendance-irregularity-cancel" data-attendance-irregularity-dialog>
@@ -2502,15 +2504,23 @@ function attendanceIrregularityMarkup(dialog) {
     </div>
   </div>`;
   const date = dialog.date.split('-').reverse().join('/');
-  const detail = dialog.irregularity.missingPunches?.length
-    ? `Horários não preenchidos: ${dialog.irregularity.missingPunches.join(', ')} em ${date}. Justifique antes de selecionar.`
-    : `${dialog.irregularity.duration} em ${date}. Jornada esperada: ${dialog.irregularity.limit}.`;
+  const { missingPunches, duration, limit, direction, completePunches } = dialog.irregularity;
+  const detail = missingPunches
+    ? `Horários não preenchidos: ${missingPunches.join(', ')} em ${date}. Justifique antes de selecionar.`
+    : `${duration} em ${date}. Jornada esperada: ${limit}.`;
+  const diagnosis = missingPunches
+    ? missingPunches.map(slot => `<strong class="chat-attendance-irregularity__missing">HORÁRIO ${escapeHtml(slot)} NÃO APONTADO</strong>`).join('')
+    : `<strong>HORÁRIO A ${direction === 'above' ? 'MAIOR' : 'MENOR'} QUE O APONTADO</strong>`;
+  const disabled = dialog.busy ? ' disabled' : '';
+  const reason = dialog.nothingToReport ? ATTENDANCE_NOTHING_TO_REPORT : dialog.reason;
   return `<div class="chat-confirmation-backdrop" data-popup-backdrop="true" data-popup-close-action="attendance-irregularity-cancel" data-attendance-irregularity-dialog>
     <div class="chat-confirmation chat-attendance-irregularity" role="dialog" aria-modal="true" aria-labelledby="attendance-irregularity-title">
       <h2 id="attendance-irregularity-title">Por que ocorreu essa irregularidade?</h2>
-      <p>${escapeHtml(dialog.label)} — ${escapeHtml(detail)}</p>
+      <p class="chat-attendance-irregularity__summary">${escapeHtml(dialog.label)} — ${escapeHtml(detail)}</p>
+      <p class="chat-attendance-irregularity__diagnosis">${diagnosis}</p>
+      ${completePunches ? `<label class="chat-attendance-irregularity__preset"><input type="checkbox" data-role="attendance-irregularity-preset"${dialog.nothingToReport ? ' checked' : ''}${disabled}>${ATTENDANCE_NOTHING_TO_REPORT}</label>` : ''}
       <label for="attendance-irregularity-reason">Justificativa</label>
-      <textarea id="attendance-irregularity-reason" data-role="attendance-irregularity-reason" maxlength="4000" rows="4" placeholder="Descreva o motivo da jornada irregular"${dialog.busy ? ' disabled' : ''}>${escapeHtml(dialog.reason || '')}</textarea>
+      <textarea id="attendance-irregularity-reason" data-role="attendance-irregularity-reason" maxlength="4000" rows="4" placeholder="Descreva o motivo da jornada irregular"${dialog.nothingToReport ? ' readonly' : ''}${disabled}>${escapeHtml(reason || '')}</textarea>
       ${dialog.error ? `<p class="chat-attendance-irregularity__error" role="alert">${escapeHtml(dialog.error)}</p>` : ''}
       <div class="chat-confirmation__actions"><button class="chat-confirmation__cancel" type="button" data-action="attendance-irregularity-cancel"${dialog.busy ? ' disabled' : ''}>Cancelar</button><button class="chat-confirmation__confirm" type="button" data-action="attendance-irregularity-submit"${dialog.busy ? ' disabled' : ''}>${dialog.busy ? 'Salvando…' : 'Submeter'}</button></div>
     </div>
@@ -4774,10 +4784,11 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       attendanceIrregularityDialog = {
         id, date: match.irregularity.date, irregularity: match.irregularity,
         label: String(match.option.label || match.option.title || id),
-        replyId: draftReplyId(match.option), mode, reason: '', error, readFailed: Boolean(error), busy: false, pollKey,
+        replyId: draftReplyId(match.option), mode, reason: '', nothingToReport: false, error, readFailed: Boolean(error), busy: false, pollKey,
       };
       rerenderAttendance();
-      root.querySelector('[data-role="attendance-irregularity-reason"]')?.focus?.();
+      const focusRole = match.irregularity.completePunches ? 'attendance-irregularity-preset' : 'attendance-irregularity-reason';
+      root.querySelector(`[data-role="${focusRole}"]`)?.focus?.();
     };
     const read = [...(handlers.get('attendance-irregularity-read') || [])][0];
     if (!read) { showDialog(); return true; }
@@ -4820,7 +4831,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       rerenderAttendance();
       return;
     }
-    dialog.reason = reason;
+    if (!dialog.nothingToReport) dialog.reason = reason;
     dialog.error = '';
     const holidayChanges = isAttendanceHolidayReason(reason)
       ? [{ name: 'PRESENCA', label: 'Presença', before: 'PENDENTE', after: 'AUSENTE' },
@@ -5762,7 +5773,9 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       }
     }
     if (event.target?.dataset?.role === 'attendance-irregularity-reason') {
-      if (attendanceIrregularityDialog) attendanceIrregularityDialog.reason = event.target.value;
+      if (attendanceIrregularityDialog && !attendanceIrregularityDialog.nothingToReport) {
+        attendanceIrregularityDialog.reason = event.target.value;
+      }
       return;
     }
     if (event.target?.dataset?.role === "draft") {
@@ -6271,6 +6284,17 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     if (provisionSelection.change(event)) return;
     if (["rhid-adjustment-time", "rhid-adjustment-reason"].includes(event.target?.dataset?.role)) { input(event); return; }
     const checkbox = event.target;
+    if (checkbox?.matches?.('input[data-role="attendance-irregularity-preset"]')) {
+      const dialog = attendanceIrregularityDialog;
+      if (!dialog?.irregularity.completePunches || dialog.busy || checkbox.disabled) return;
+      const reason = checkbox.closest('.chat-attendance-irregularity').querySelector('[data-role="attendance-irregularity-reason"]');
+      if (checkbox.checked) dialog.reason = reason.value;
+      dialog.nothingToReport = checkbox.checked;
+      reason.value = checkbox.checked ? ATTENDANCE_NOTHING_TO_REPORT : dialog.reason;
+      reason.readOnly = checkbox.checked;
+      customEditReview?.highlight();
+      return;
+    }
     if (checkbox?.matches?.('input[data-action="attendance-holiday-toggle"]') && !checkbox.disabled) {
       const dialog = attendanceHolidayDialog;
       const id = String(checkbox.dataset.replyId || '');

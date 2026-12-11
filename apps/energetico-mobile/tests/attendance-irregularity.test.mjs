@@ -10,9 +10,9 @@ for (const date of ['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15']) {
       assert.equal(attendanceIrregularity({ date, minutes }), null, `${minutes} minutos dentro da tolerância`);
     }
     assert.deepEqual(attendanceIrregularity({ date, minutes: 509 }),
-      { date, minutes: 509, limit: '8h30 a 9h30', duration: '8h29' });
+      { date, minutes: 509, limit: '8h30 a 9h30', duration: '8h29', direction: 'below', completePunches: false });
     assert.deepEqual(attendanceIrregularity({ date, minutes: 571 }),
-      { date, minutes: 571, limit: '8h30 a 9h30', duration: '9h31' });
+      { date, minutes: 571, limit: '8h30 a 9h30', duration: '9h31', direction: 'above', completePunches: false });
   });
 }
 
@@ -22,9 +22,9 @@ test('sexta aceita inclusive 7h30 e 8h30 e o exemplo de 8h22 sem justificativa',
     assert.equal(attendanceIrregularity({ date, minutes }), null, `${minutes} minutos dentro da tolerância`);
   }
   assert.deepEqual(attendanceIrregularity({ date, minutes: 449 }),
-    { date, minutes: 449, limit: '7h30 a 8h30', duration: '7h29' });
+    { date, minutes: 449, limit: '7h30 a 8h30', duration: '7h29', direction: 'below', completePunches: false });
   assert.deepEqual(attendanceIrregularity({ date, minutes: 511 }),
-    { date, minutes: 511, limit: '7h30 a 8h30', duration: '8h31' });
+    { date, minutes: 511, limit: '7h30 a 8h30', duration: '8h31', direction: 'above', completePunches: false });
 });
 
 test('fim de semana e jornadas desconhecidas não disparam', () => {
@@ -40,14 +40,14 @@ test('uma batida isolada exige justificativa pelos três horários faltantes', (
       DATA_REFERENCIA: date, BATIDAS_RHID: '06:52' }],
   });
   assert.equal(badge.status, 'inconsistent');
-  assert.deepEqual(attendanceIrregularity(badge)?.missingPunches, ['S1', 'E2', 'S2']);
+  assert.deepEqual(attendanceIrregularity(badge)?.missingPunches, ['S1', 'H2', 'S2']);
 });
 
 test('horários em branco exigem justificativa mesmo com minutos dentro da faixa', () => {
   assert.deepEqual(attendanceIrregularity({ date: '2026-10-16', minutes: 460, status: 'present',
-    punches: { entry1: '07:00', exit1: '14:40', entry2: null, exit2: null } })?.missingPunches, ['E2', 'S2']);
+    punches: { entry1: '07:00', exit1: '14:40', entry2: null, exit2: null } })?.missingPunches, ['H2', 'S2']);
   assert.deepEqual(attendanceIrregularity({ date: '2026-10-16', status: 'absent' })?.missingPunches,
-    ['E1', 'S1', 'E2', 'S2']);
+    ['H1', 'S1', 'H2', 'S2']);
   assert.equal(attendanceIrregularity({ date: '2026-10-16', status: 'unavailable' }), null);
 });
 
@@ -83,7 +83,7 @@ for (const explanation of ['FERIADO', 'feriado', '  FeRiAdO  ']) {
   });
 }
 
-for (const explanation of ['Não foi feriado', 'Feriado trabalhado', 'Véspera de feriado', 'Saída autorizada.']) {
+for (const explanation of ['Não foi feriado', 'Feriado trabalhado', 'Véspera de feriado', 'Saída autorizada.', 'NADA A APONTAR']) {
   test(`justificativa ${JSON.stringify(explanation)} não altera presença nem motivação`, async () => {
     let saved;
     const repository = {
