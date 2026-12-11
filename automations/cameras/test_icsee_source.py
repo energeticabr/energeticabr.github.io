@@ -239,6 +239,18 @@ icsee_source.main()
         run_guarded_live_attempt(play, forward, first_video_timeout=0.02)
         forward.assert_called_once_with(b"metadata", "key")
 
+    def test_live_attempt_releases_a_connection_that_stops_sending_video(self):
+        forward = Mock(side_effect=[True, False])
+
+        def play(receive, stopped):
+            self.assertTrue(receive(b"first frame", "key"))
+            self.assertFalse(receive(b"non-video traffic", "key"))
+            self.assertTrue(stopped.wait(1))
+            self.assertFalse(receive(b"late frame", "key"))
+
+        run_guarded_live_attempt(play, forward, media_stall_timeout=0.05)
+        self.assertEqual(forward.call_count, 2)
+
     def test_first_video_cancels_the_startup_deadline(self):
         forward = Mock(return_value=True)
 
