@@ -1465,6 +1465,10 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 }
 
 .powerbi-dashboard {
+  --powerbi-camera-inset: 0px;
+  --powerbi-padding-top: 8px;
+  --powerbi-padding-side: 10px;
+  --powerbi-padding-bottom: 8px;
   position: fixed;
   z-index: 2147483000;
   inset: 0;
@@ -1476,9 +1480,17 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
-  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  padding: max(var(--powerbi-padding-top), env(safe-area-inset-top))
+    max(var(--powerbi-padding-side), var(--powerbi-camera-inset), env(safe-area-inset-right))
+    max(var(--powerbi-padding-bottom), env(safe-area-inset-bottom))
+    max(var(--powerbi-padding-side), var(--powerbi-camera-inset), env(safe-area-inset-left));
   color: #173042;
   background: #eef5f7;
+}
+.powerbi-dashboard[data-iphone] { --powerbi-camera-inset: 68px; }
+.powerbi-dashboard[data-report-portrait="true"] {
+  padding: max(8px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left)) max(10px, var(--powerbi-camera-inset), env(safe-area-inset-top)) !important;
 }
 .powerbi-dashboard__header {
   display: flex;
@@ -1521,7 +1533,7 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 .powerbi-dashboard__report iframe { display: block; width: 100%; height: 100%; min-height: 0; border: 0; background: #fff; }
 
 @media (min-width: 760px) {
-  .powerbi-dashboard { padding: 12px 16px 14px; }
+  .powerbi-dashboard { --powerbi-padding-top: 12px; --powerbi-padding-side: 16px; --powerbi-padding-bottom: 14px; }
   .powerbi-dashboard__header { max-width: 1600px; width: 100%; margin-inline: auto; }
   .powerbi-dashboard__hint { max-width: 1600px; width: 100%; margin-inline: auto; }
   .powerbi-dashboard__zoom { max-width: 1600px; width: 100%; margin-inline: auto; }
