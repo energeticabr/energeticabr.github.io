@@ -1,18 +1,19 @@
 import http.client
 import json
 import secrets
+import socket
 import sqlite3
+import sys
 import threading
 import tempfile
 import unittest
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-from http.server import ThreadingHTTPServer
 
 from camera_enrollment import VideoSample, shows_stacked_views
 from camera_status import CameraStatusStore
-from gateway import CATALOG, MEDIA, Gateway, PlaybackError, Stream, handler_for
+from gateway import CATALOG, MAX_STREAMS, MEDIA, CameraHTTPServer, Gateway, PlaybackError, Stream, handler_for
 
 
 def camera_sample(*, two_views=True):
@@ -176,6 +177,16 @@ class PhysicalCameraStatusTest(unittest.TestCase):
                 )
 
 
+class CameraHTTPServerTest(unittest.TestCase):
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux TCP accept queue")
+    def test_queues_a_full_grid_media_burst_before_accepting(self):
+        # A grid can request a playlist, init file, and segment per channel
+        # while the gateway is temporarily waiting for CPU time.
+        with CameraHTTPServer(("127.0.0.1", 0), handler_for(None)) as server, ExitStack() as clients:
+            for _ in range(3 * MAX_STREAMS):
+                clients.enter_context(socket.create_connection(server.server_address, timeout=0.25))
+
+
 class CameraGatewayTest(unittest.TestCase):
     def setUp(self):
         self.start_gateway([{
@@ -194,7 +205,7 @@ class CameraGatewayTest(unittest.TestCase):
         gateway = Gateway(config, identity=lambda token: {"id": token, "userType": "Member"},
                           status_store=status_store, **({"enrollment_path": enrollment_path} if enrollment_path else {}))
         self.gateway = gateway
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(gateway))
+        self.server = CameraHTTPServer(("127.0.0.1", 0), handler_for(gateway))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.addCleanup(self.server.server_close)
