@@ -5,6 +5,7 @@ const APP_ID = '6809887853';
 const BUNDLE_ID = 'br.com.energetica.energetico';
 const GROUP_NAME = 'ENERGETICO Validacao';
 const BUILD_NUMBER = process.env.APP_STORE_BUILD || '';
+const MARKETING_VERSION = process.env.APP_STORE_VERSION || '';
 const MAX_ATTEMPTS = Number(process.env.TESTFLIGHT_MAX_ATTEMPTS || 40);
 const POLL_MS = Number(process.env.TESTFLIGHT_POLL_MS || 30_000);
 
@@ -54,20 +55,22 @@ export function chooseInternalGroup(groups, name = GROUP_NAME) {
     || groups.find(group => attr(group).name === name);
 }
 
-async function findLatestBuild(client) {
-  // App Store Connect uses `version` for the numeric build number (for example,
-  // 256), not for the marketing version (for example, 1.0). The app filter and
-  // upload ordering are therefore the reliable selectors for the latest upload.
-  const builds = await list(client, `/v1/builds?filter[app]=${APP_ID}&sort=-uploadedDate`);
-  const build = chooseLatestBuild(builds);
-  return build;
+async function findLatestBuild(client, { buildNumber, version }) {
+  const filters = new URLSearchParams({ 'filter[app]': APP_ID, sort: '-uploadedDate' });
+  if (buildNumber) filters.set('filter[version]', buildNumber);
+  if (version) {
+    filters.set('filter[preReleaseVersion.platform]', 'IOS');
+    filters.set('filter[preReleaseVersion.version]', version);
+  }
+  const builds = await list(client, `/v1/builds?${filters}`);
+  return chooseLatestBuild(builds, buildNumber);
 }
 
-async function waitForComplete(client) {
+async function waitForComplete(client, selectors) {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-    const build = await findLatestBuild(client);
+    const build = await findLatestBuild(client, selectors);
     if (!build) {
-      console.log(`Build ${BUILD_NUMBER || 'mais recente'} ainda não apareceu na Apple; tentativa ${attempt}/${MAX_ATTEMPTS}.`);
+      console.log(`Build ${selectors.buildNumber || 'mais recente'} ainda não apareceu na Apple; tentativa ${attempt}/${MAX_ATTEMPTS}.`);
       if (attempt < MAX_ATTEMPTS) await sleep(POLL_MS);
       continue;
     }
@@ -110,8 +113,8 @@ async function buildHasGroup(client, build, group) {
   return false;
 }
 
-export async function attachLatestTestFlightBuild(client) {
-  const build = await waitForComplete(client);
+export async function attachLatestTestFlightBuild(client, { buildNumber = BUILD_NUMBER, version = MARKETING_VERSION } = {}) {
+  const build = await waitForComplete(client, { buildNumber, version });
   const groups = await list(client, `/v1/betaGroups?filter[app]=${APP_ID}`);
   const group = chooseInternalGroup(groups);
   if (!group) throw new Error(`Grupo interno ${GROUP_NAME} não encontrado; nenhuma associação foi feita.`);
