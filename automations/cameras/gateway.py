@@ -188,8 +188,10 @@ class Stream:
                 keyframes = ["-g", str(round(fps * segment_seconds))]
             # Keep PTZ responsive and avoid buffering full-resolution frames for both live lenses.
             tune = ["-tune", "zerolatency"] if low_delay or (lens and self.mode == "live") else []
+            # Both live lenses must encode in real time with the other cameras in the grid.
+            preset = "veryfast" if lens and self.mode != "live" else "ultrafast"
             video = ["-vf", filters, "-c:v", "libx264",
-                     "-preset", "veryfast" if lens else "ultrafast", *tune, "-threads", "1", "-pix_fmt", "yuv420p",
+                     "-preset", preset, *tune, "-threads", "1", "-pix_fmt", "yuv420p",
                      *bitrate, *keyframes, "-sc_threshold", "0"]
         fmp4 = self.direct and entry["format"] == "hevc"
         container = ["-tag:v", "hvc1", "-hls_segment_type", "fmp4",

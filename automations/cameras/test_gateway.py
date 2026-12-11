@@ -949,8 +949,10 @@ class CameraGatewayTest(unittest.TestCase):
                     self.assertEqual(command[command.index("-vf") + 1], f"crop=iw:ih/2:0:{top},setsar=1")
                     self.assertEqual(command[command.index("-c:v") + 1], "libx264")
                     if operation == "live":
+                        self.assertEqual(command[command.index("-preset") + 1], "ultrafast")
                         self.assertEqual(command[command.index("-tune") + 1], "zerolatency")
                     else:
+                        self.assertEqual(command[command.index("-preset") + 1], "veryfast")
                         self.assertNotIn("-tune", command)
                     self.assertEqual(command[-1], "index.m3u8")
 
