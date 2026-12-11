@@ -241,6 +241,22 @@ button:disabled { cursor: wait; opacity: .55; }
 .chat-flow-summary.chat-attendance-holiday-button:hover:not(:disabled) { border-color: #b98f00; background: #f6d353; }
 .chat-attendance-irregularity label { display: block; margin-bottom: 8px; font-weight: 750; color: var(--brand-strong); }
 .chat-attendance-irregularity textarea { display: block; box-sizing: border-box; width: 100%; min-height: 120px; margin-bottom: 18px; padding: 12px; border: 1px solid #8cabb5; border-radius: 12px; background: white; color: #14333e; font: inherit; resize: vertical; }
+.chat-confirmation .chat-attendance-irregularity__summary { margin-bottom: 8px; }
+.chat-confirmation .chat-attendance-irregularity__diagnosis { margin: 0 0 12px; color: var(--brand-strong); }
+.chat-attendance-irregularity__diagnosis strong { display: block; font-weight: 800; }
+.chat-attendance-irregularity__missing { color: #a5222a; }
+.chat-attendance-irregularity label.chat-attendance-irregularity__preset {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  border: 1px solid #a9c5ce;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.chat-attendance-irregularity__preset input { width: 20px; height: 20px; flex: 0 0 auto; margin: 0; accent-color: var(--brand); }
 .chat-attendance-irregularity__error { color: #a5222a !important; margin: 0 0 14px !important; font-weight: 700; }
 .chat-pending-construction-diaries .chat-confirmation__actions { grid-template-columns: minmax(0, 1fr); }
 .chat-diary-visit-date { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

@@ -3792,7 +3792,10 @@ test('presença com jornada irregular exige justificativa antes de entrar no lot
   t.after(() => { view.destroy(); dom.window.close(); });
   const poll = { id: 'irregular-day', role: 'assistant', type: 'poll', presentation: 'attendance_multi_select',
     question: 'VALIDAR PRESENÇAS', options: [
-      { id: 'pending_attendance_record:2249', label: '2249 - LUIZ', rhidBadge: { date: '2026-10-12', minutes: 509, status: 'inconsistent', label: '8h29' } },
+      { id: 'pending_attendance_record:2249', label: '2249 - LUIZ', rhidBadge: {
+        date: '2026-10-12', minutes: 509, status: 'inconsistent', label: '8h29',
+        punches: { entry1: '07:00', exit1: '12:00', entry2: '13:00', exit2: '16:29' },
+      } },
       { id: 'pending_attendance_record:2250', label: '2250 - ANA', rhidBadge: { date: '2026-10-12', minutes: 510, status: 'present', label: '8h30' } },
     ] };
   const state = signedInState({ messages: [poll] });
@@ -3808,7 +3811,20 @@ test('presença com jornada irregular exige justificativa antes de entrar no lot
   assert.equal(root.querySelector('[data-attendance-irregularity-dialog]'), null);
   assert.equal(root.querySelector('input[data-reply-id="2249"]').checked, false);
   root.querySelector('input[data-reply-id="2249"]').click();
-  root.querySelector('[data-role="attendance-irregularity-reason"]').value = 'Saída antecipada autorizada.';
+  const diagnosis = root.querySelector('.chat-attendance-irregularity__summary + .chat-attendance-irregularity__diagnosis strong');
+  const preset = root.querySelector('[data-role="attendance-irregularity-preset"]');
+  const reason = root.querySelector('[data-role="attendance-irregularity-reason"]');
+  assert.equal(diagnosis.textContent, 'HORÁRIO A MENOR QUE O APONTADO');
+  assert.equal(preset.labels[0].textContent, 'NADA A APONTAR');
+  assert.equal(preset.checked, false);
+  reason.value = 'Saída antecipada autorizada.';
+  preset.click();
+  assert.equal(reason.value, 'NADA A APONTAR');
+  assert.equal(reason.readOnly, true);
+  assert.deepEqual(saves, []);
+  preset.click();
+  assert.equal(reason.value, 'Saída antecipada autorizada.');
+  assert.equal(reason.readOnly, false);
   root.querySelector('[data-action="attendance-irregularity-submit"]').click(); await confirmPendingEdit(root);
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.deepEqual(saves.map(({ id, date, explanation }) => ({ id, date, explanation })),
@@ -3911,7 +3927,7 @@ test('horários incompletos abrem o popup no checkbox e no botão do fornecedor'
   const poll = { id: 'missing-punches', role: 'assistant', type: 'poll', presentation: 'attendance_multi_select',
     question: 'VALIDAR PRESENÇAS', options: [
       { id: 'pending_attendance_record:2266', label: '2266 - HELISON ROSA LUIS', rhidBadge: {
-        date: '2026-10-16', status: 'inconsistent', label: 'INCONSISTENTE',
+        date: '2026-10-16', minutes: 511, status: 'inconsistent', label: 'INCONSISTENTE',
         punches: { entry1: '06:52', exit1: null, entry2: null, exit2: null },
       } },
     ] };
@@ -3920,7 +3936,14 @@ test('horários incompletos abrem o popup no checkbox e no botão do fornecedor'
   view.on('select-reply', payload => replies.push(payload.replyId));
   view.render(signedInState({ messages: [poll] }));
   root.querySelector('input[data-reply-id="2266"]').click();
-  assert.match(root.querySelector('[data-attendance-irregularity-dialog]').textContent, /S1.*E2.*S2/s);
+  const missing = root.querySelectorAll('.chat-attendance-irregularity__summary + .chat-attendance-irregularity__diagnosis strong.chat-attendance-irregularity__missing');
+  assert.deepEqual([...missing].map(item => item.textContent), [
+    'HORÁRIO S1 NÃO APONTADO', 'HORÁRIO H2 NÃO APONTADO', 'HORÁRIO S2 NÃO APONTADO',
+  ]);
+  assert.equal(root.querySelector('[data-role="attendance-irregularity-preset"]'), null);
+  root.querySelector('[data-action="attendance-irregularity-submit"]').click();
+  assert.match(root.querySelector('[data-attendance-irregularity-dialog]').textContent, /Digite o motivo/);
+  assert.deepEqual(saves, []);
   assert.equal(root.querySelector('input[data-reply-id="2266"]').checked, false);
   root.querySelector('[data-action="attendance-irregularity-cancel"]').click();
   assert.equal(root.querySelector('input[data-reply-id="2266"]').checked, false);
@@ -4040,24 +4063,34 @@ test('botão individual irregular só prossegue após gravação; falha mantém 
   t.after(() => { view.destroy(); dom.window.close(); });
   const state = signedInState({ messages: [{ id: 'fri', role: 'assistant', type: 'poll', presentation: 'attendance_multi_select',
     question: 'VALIDAR PRESENÇAS', options: [{ id: 'pending_attendance_record:30', label: '30 - JOÃO',
-      rhidBadge: { date: '2026-10-16', minutes: 511, status: 'present', label: '8h31' } }] }] });
+      rhidBadge: { date: '2026-10-16', minutes: 511, status: 'present', label: '8h31',
+        punches: { entry1: '07:00', exit1: '12:00', entry2: '13:00', exit2: '16:31' } } }] }] });
   const replies = [];
   let fail = true;
-  view.on('attendance-irregularity-save', async () => { if (fail) throw new Error('Sem conexão'); });
+  const saves = [];
+  view.on('attendance-irregularity-save', async payload => {
+    saves.push(payload);
+    if (fail) throw new Error('Sem conexão');
+  });
   view.on('select-reply', payload => replies.push(payload.replyId));
   view.render(state);
   root.querySelector('.chat-attendance-select__row button').click();
   assert.deepEqual(replies, []);
   assert.match(root.querySelector('[data-attendance-irregularity-dialog]').textContent, /Jornada esperada: 7h30 a 8h30/);
-  root.querySelector('[data-role="attendance-irregularity-reason"]').value = 'Compensação.';
+  assert.equal(root.querySelector('.chat-attendance-irregularity__diagnosis strong').textContent,
+    'HORÁRIO A MAIOR QUE O APONTADO');
+  root.querySelector('[data-role="attendance-irregularity-preset"]').click();
   root.querySelector('[data-action="attendance-irregularity-submit"]').click(); await confirmPendingEdit(root);
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.match(root.querySelector('[data-attendance-irregularity-dialog]').textContent, /Sem conexão/);
+  assert.equal(root.querySelector('[data-role="attendance-irregularity-preset"]').checked, true);
+  assert.equal(root.querySelector('[data-role="attendance-irregularity-reason"]').value, 'NADA A APONTAR');
   assert.deepEqual(replies, []);
   fail = false;
   root.querySelector('[data-action="attendance-irregularity-submit"]').click(); await confirmPendingEdit(root);
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.deepEqual(replies, ['pending_attendance_record:30']);
+  assert.deepEqual(saves, Array.from({ length: 2 }, () => ({ id: '30', date: '2026-10-16', explanation: 'NADA A APONTAR' })));
 });
 
 test('selecionar todos solicita cada justificativa e cancelar não marca o próximo irregular', async t => {
