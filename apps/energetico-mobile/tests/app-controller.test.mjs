@@ -3947,6 +3947,12 @@ test('main menu weekly recharge buttons open the matching form and disappear ind
   };
   h.store.ingestRemoteMessages([poll], { activeFlow: null });
   await tick();
+  assert.ok(extract('swile'));
+  assert.ok(extract('trancid'));
+  const confirmedAttachment = { id: 'attachment-1', fileName: 'pendente.pdf', mediaUrl: '/api/portal-media/attachment-1' };
+  h.store.syncAttachments([confirmedAttachment]);
+  h.store.ingestRemoteMessages([{ ...poll, question: '📎 1 ANEXO(S) RECEBIDO(S), DESEJA UTILIZAR ELES EM QUAL FLUXO?' }], { activeFlow: null });
+  const callsBefore = h.chatCalls.length;
   const swile = extract('swile'), trancid = extract('trancid');
   assert.equal(swile?.textContent, 'Swile');
   assert.equal(trancid?.textContent, 'Trancid');
@@ -3963,6 +3969,8 @@ test('main menu weekly recharge buttons open the matching form and disappear ind
   assert.equal(await h.view.emit('select-reply', { replyId: trancid.dataset.replyId }), true);
   await tick();
   assert.match(dom.window.document.querySelector('.trancid-recharge-dialog').textContent, /Pessoa do transporte/);
+  assert.deepEqual(h.store.getState().attachments.map(item => item.id), [confirmedAttachment.id]);
+  assert.equal(h.chatCalls.length, callsBefore);
   swileSubmitted = true;
   await h.controller.handleForeground();
   await tick();

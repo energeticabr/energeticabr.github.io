@@ -28,6 +28,7 @@ import { signatureDocumentLayout as documentSignatureLayout } from "../web/signa
 import { normalizeSignaturePixels, renderSignatureStrokes, signatureOutputSize } from "../web/signature-image.js";
 import { isDatabaseRegistrationOption, isSupplierGroupingDatabaseFilter, latestDatabaseFilter, supportsFullNameDatabaseFilter } from "../chat/database-filter.js";
 import { isActiveDateQuestion, isDateQuestion } from "../chat/date-input.js";
+import { isRootAreaQuestion } from "../chat/area-menu.js";
 import { orderEffectivePaymentDateOptions } from "../chat/launch-payment-date-options.js";
 import { LAUNCH_ATTACHMENT_CONTINUE_ID, attachmentFinishOption, isDiaryAttachmentPrompt, isDocumentAttachmentPrompt, withDocumentAttachmentPrompt, withLaunchAttachmentPrompt } from "../chat/attachment-finish.js";
 import { isRhidAttendanceDayFinalized, isRhidAttendanceRowDiscrepant, isRhidAttendanceRowWithoutPunches, isValidRhidReportDate, suggestedRhidAdjustmentTime, summarizeRhidAttendance } from "../chat/rhid-attendance-table.js";
@@ -408,7 +409,7 @@ function isPersonalExpensesArea(option) {
     || areaMenuLabel(option) === "gastos pessoais";
 }
 
-function energeticAreaOptions(options, includeCameras) {
+function energeticAreaOptions(options) {
   const hasPowerBi = options.some(option => draftReplyId(option).trim().toLowerCase() === "action_powerbi_dashboard");
   // Preserve Power BI for the same menu responses, replacing the retired area in place.
   const powerBiIndex = hasPowerBi ? -1 : options.findIndex(isPersonalExpensesArea);
@@ -416,9 +417,7 @@ function energeticAreaOptions(options, includeCameras) {
     if (draftReplyId(option).trim().toLowerCase() === "action_cameras") return [];
     if (index === powerBiIndex || draftReplyId(option).trim().toLowerCase() === "action_powerbi_dashboard") {
       const powerBi = index === powerBiIndex ? powerBiDashboardOption() : option;
-      return includeCameras
-        ? [powerBi, { id: "action_cameras", reply: "action_cameras", label: "📷 CÂMERAS" }]
-        : [powerBi];
+      return [powerBi, { id: "action_cameras", reply: "action_cameras", label: "📷 CÂMERAS" }];
     }
     if (isPersonalExpensesArea(option)
       || draftReplyId(option).trim().toLowerCase() === "group_nb_participacoes"
@@ -427,13 +426,8 @@ function energeticAreaOptions(options, includeCameras) {
   });
 }
 
-function isAttachmentAreaQuestion(question) {
-  return /DESEJA\s+UTILIZAR\s+ELES\s+EM\s+QUAL\s+FLUXO/i.test(question);
-}
-
 function draftMenuOptions(message) {
   const question = String(message?.question || message?.prompt || message?.text || "");
-  const isMainAreaMenu = /QUAL\s+(?:ÁREA|AREA)[\s\S]*DESEJA\s+ACESSAR/i.test(question);
   const options = Array.isArray(message?.options)
     ? message.options.map(option => ({ ...option })).filter(option => !isInlineDraftSaveOption(option)
       && String(option?.reply || option?.id || "").trim().toLowerCase() !== "action_contractor_reports")
@@ -441,7 +435,7 @@ function draftMenuOptions(message) {
   // LOG DE AÇÕES belongs to the Auditoria e Documentos submenu. Filter it
   // from the root area chooser even if an older VM response still includes
   // the legacy option there; do not synthesize it into the root menu.
-  const isRootAreaMenu = isMainAreaMenu || isAttachmentAreaQuestion(question);
+  const isRootAreaMenu = isRootAreaQuestion(question);
   const hasPendingDiaryList = options.some(option => draftReplyId(option).trim().toLowerCase() === "start_pending_construction_diary");
   const menuOptions = isRootAreaMenu
     ? options
@@ -462,7 +456,7 @@ function draftMenuOptions(message) {
         return option;
       })
     : options;
-  if (!/RASCUNHOS?/i.test(question)) return isRootAreaMenu ? energeticAreaOptions(menuOptions, isMainAreaMenu) : menuOptions;
+  if (!/RASCUNHOS?/i.test(question)) return isRootAreaMenu ? energeticAreaOptions(menuOptions) : menuOptions;
 
   const deleteIds = new Set(menuOptions
     .map(option => String(option.reply || option.id || ""))
@@ -960,8 +954,7 @@ function hasInitialAreaMenuHeading(message) {
 
 function isInitialAreaSelectionMenu(message) {
   return hasInitialAreaMenuHeading(message)
-    || ((isAutomaticMainMenuMessage(message)
-        || (message?.type === "poll" && isAttachmentAreaQuestion(message.question || message.prompt || message.text)))
+    || (message?.type === "poll" && isRootAreaQuestion(message.question || message.prompt || message.text)
       && Array.isArray(message.options)
       && message.options.some(option => /^group_/i.test(draftReplyId(option).trim())));
 }
@@ -1826,7 +1819,7 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
     paymentProvisionProductOptions(message,
       allOptions.filter(option => !auditLogRow(option) && !navigationOptionKind(option)), activeFlow, currentPoll),
   ).filter(option => !RETIRED_HR_ACTIONS.has(draftReplyId(option).trim().toLowerCase()));
-  if (currentPoll && !activeFlow && isAutomaticMainMenuMessage(message)) {
+  if (currentPoll && !activeFlow && isRootAreaQuestion(message.question || message.prompt || message.text)) {
     const reminders = [
       { id: 'action_hr_trancid_reminder', label: 'Trancid', tone: 'danger' },
       { id: 'action_hr_swile_reminder', label: 'Swile', tone: 'danger' },
@@ -4592,6 +4585,8 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       && lastState.account?.name === state.account?.name
       && lastState.account?.username === state.account?.username
       && lastState.account?.homeAccountId === state.account?.homeAccountId
+      && lastState.weeklyRechargeReminders?.Trancid === state.weeklyRechargeReminders?.Trancid
+      && lastState.weeklyRechargeReminders?.Swile === state.weeklyRechargeReminders?.Swile
        && (!state.recoveryReference || Boolean(lastState.draft) === Boolean(state.draft))
        && [
          "messages", "attachments", "pendingFiles", "activeText", "activeFlow", "resuming", "diaryAttachmentProgress", "attachmentUploadProgress", "operationProgress", "rhidMascot",
