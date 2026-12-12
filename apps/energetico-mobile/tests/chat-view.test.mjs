@@ -23,6 +23,28 @@ async function confirmPendingEdit(root) {
   await Promise.resolve(); await Promise.resolve();
 }
 
+test("pop-up de conclusão informa o total e a ausência de pendências em todas as datas", () => {
+  const dom = new JSDOM('<main></main>');
+  const root = dom.window.document.querySelector('main');
+  const view = createChatView(root);
+  try {
+    view.render(signedInState({ attendanceCompletionCount: 10 }));
+    const dialog = root.querySelector('[data-attendance-completion-dialog] [role="dialog"]');
+    assert.match(dialog.querySelector('h2').textContent, /10 PRESENÇAS SUBMETIDAS/);
+    assert.equal(dialog.querySelector('p').textContent, 'NÃO HÁ MAIS PRESENÇAS PENDENTES EM NENHUMA DATA.');
+    assert.equal(dom.window.document.activeElement, dialog);
+    assert.equal(root.querySelector('.chat-composer').hasAttribute('inert'), true);
+    view.render(signedInState({ attendanceCompletionCount: 1 }));
+    assert.match(root.querySelector('[data-attendance-completion-dialog] h2').textContent, /1 PRESENÇA SUBMETIDA/);
+    view.render(signedInState());
+    assert.equal(root.querySelector('[data-attendance-completion-dialog]'), null);
+    assert.equal(root.querySelector('.chat-composer').hasAttribute('inert'), false);
+  } finally {
+    view.destroy();
+    dom.window.close();
+  }
+});
+
 function signedInState(overrides = {}) {
   return {
     sessionStatus: "authenticated",

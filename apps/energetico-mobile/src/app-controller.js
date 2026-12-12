@@ -1287,6 +1287,7 @@ export function createAppController({
   const idleWaiters = new Set();
   let completionMenuTimer = null;
   let completionMenuRevision = 0;
+  let attendanceCompletionCount = null;
   let responseTransitionTimer = null;
   let responseTransitionRevision = 0;
   const responseTransitionWaiters = new Set();
@@ -5167,6 +5168,7 @@ export function createAppController({
     completionMenuRevision += 1;
     if (completionMenuTimer !== null) clearTimeout(completionMenuTimer);
     completionMenuTimer = null;
+    attendanceCompletionCount = null;
   }
 
   function cancelResponseTransition() {
@@ -5237,10 +5239,17 @@ export function createAppController({
     cancelCompletionMenu();
     const revision = completionMenuRevision;
     const menuAccount = account;
+    const count = result.results?.find(item => item.status === "pending_attendance_completed")?.attendance_submitted_count;
+    const showAttendanceCompletion = Number.isSafeInteger(count) && count > 0;
+    if (showAttendanceCompletion) attendanceCompletionCount = count;
     const stillCurrent = () => !stopped && account === menuAccount
       && revision === completionMenuRevision && !flowBusy() && !store.getState().draft.trim();
     completionMenuTimer = setTimeout(async () => {
       completionMenuTimer = null;
+      if (showAttendanceCompletion) {
+        attendanceCompletionCount = null;
+        render();
+      }
       if (!stillCurrent()) return;
       try {
         const menu = await client.getCompletionMenu(completionId);
@@ -5254,9 +5263,12 @@ export function createAppController({
         cancelAttachmentReminder();
         hydrateMediaPreviews();
       } catch {
-        if (stillCurrent()) setSessionError(new Error("O cadastro continua confirmado, mas não foi possível carregar o menu principal. Toque em Retomar conversa."));
+        if (stillCurrent()) setSessionError(new Error(showAttendanceCompletion
+          ? "As presenças foram submetidas, mas não foi possível carregar o menu principal. Toque em Retomar conversa."
+          : "O cadastro continua confirmado, mas não foi possível carregar o menu principal. Toque em Retomar conversa."));
       }
-    }, delaySeconds * 1000);
+    }, showAttendanceCompletion ? 1500 : delaySeconds * 1000);
+    if (showAttendanceCompletion) render();
   }
 
   function flowBusy({ allowUncertainRecovery = false } = {}) {
@@ -5672,6 +5684,7 @@ export function createAppController({
       },
       rhidMonthlySigning: rhidSigningState,
       rhidMascot: rhidMascot ? { ...rhidMascot } : null,
+      attendanceCompletionCount,
       diaryAttachmentProgress,
       attachmentUploadProgress,
       operationProgress,
