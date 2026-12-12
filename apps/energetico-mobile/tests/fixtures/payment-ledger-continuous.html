@@ -14,6 +14,10 @@ async function checkAttachments(){
   const pdf=await PDFDocument.create();
   pdf.addPage([595,842]).drawText('Comprovante fictício', {x:42,y:760,size:30});
   const blob=new Blob([await pdf.save()],{type:'application/pdf'});
+  const canvas=document.createElement('canvas');
+  canvas.width=64; canvas.height=32;
+  const photo=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg'));
+  const image={fileName:'Comprovante.jpg',mimeType:'image/jpeg',source:async()=>photo};
   const preview=createAttachmentPreview({canEmbedPdf:()=>false,exportMedia(){}});
   const orderPdf='20261119-181055_COMPROVANTE_DE_PAGAMENTO_SICOOB_2026_19_11_14_33_33_PIX.pdf';
   const base={paymentDate:'2026-10-02',supplier:'Alfa',branch:'Xavante',product:'SERVIÇO',account:'CAIXA',unit:1,quantity:1,freight:0,total:1};
@@ -21,12 +25,13 @@ async function checkAttachments(){
     async loadPaymentsSnapshot(){return {launches:[
       {...base,id:'3851',order:'569',hasAttachments:true},
       {...base,id:'3875',order:'578',hasAttachments:false},
-      {...base,id:'1234567',order:'1234567',hasAttachments:true},
+      {...base,id:'1234567',order:'1234567',hasAttachments:false},
     ]};},
-    async listPaymentLedgerPdfs(kind,id){
-      if(id==='578')return [];
-      const names=id==='569'?[orderPdf]:[`${kind}-${id}.pdf`, `${kind}-aditivo.pdf`];
-      return names.map(fileName=>({fileName,source:async()=>blob}));
+    async listPaymentLedgerAttachments(kind,id){
+      if(id==='578'||id==='3875')return [];
+      if(id==='1234567')return [image];
+      const file={fileName:id==='569'?orderPdf:`${kind}-${id}.pdf`,source:async()=>blob};
+      return kind==='launch'?[file,image]:[file];
     },
   }}),{action:'open-payment-ledger'});
   await view.open();
@@ -41,8 +46,8 @@ async function checkAttachments(){
   }
   const order=await waitFor(()=>root.querySelector('td[data-column=order] .pl-pdf-attachment'));
   const launch=await waitFor(()=>root.querySelector('td[data-column=id] .pl-pdf-attachment'));
-  const otherOrder=await waitFor(()=>root.querySelector('[aria-label="Abrir PDFs do pedido 1234567"]'));
-  const otherLaunch=await waitFor(()=>root.querySelector('[aria-label="Abrir PDFs do lançamento 1234567"]'));
+  const otherOrder=await waitFor(()=>root.querySelector('[aria-label="Abrir anexos do pedido 1234567"]'));
+  const otherLaunch=await waitFor(()=>root.querySelector('[aria-label="Abrir anexos do lançamento 1234567"]'));
   const geometry=control=>{
     const r=control.getBoundingClientRect(),c=control.closest('td').getBoundingClientRect();
     const n=control.previousElementSibling;
@@ -60,6 +65,8 @@ async function checkAttachments(){
   const nav=next.parentElement,back=dialog.querySelector('.attachment-preview-back');
   const visiblePdf=name=>waitFor(()=>dialog.open&&title.textContent===name&&dialog.querySelector('.attachment-preview-content canvas')
     &&dialog.querySelector('.attachment-preview-status').textContent.includes('100%'));
+  const visibleImage=()=>waitFor(()=>dialog.open&&title.textContent===image.fileName
+    &&dialog.querySelector('.attachment-preview-image')?.naturalWidth===canvas.width);
   function measure(){
     const viewport=dialog.querySelector('.attachment-preview-pdf-viewport'),bounds=dialog.getBoundingClientRect();
     const footer=dialog.querySelector('.attachment-preview-footer');
@@ -85,10 +92,15 @@ async function checkAttachments(){
   launch.click();await visiblePdf('launch-3851.pdf');
   result.launchPdf=measure();
   result.firstLaunchPdf=!nav.hidden&&previous.disabled&&!next.disabled;
-  next.click();await visiblePdf('launch-aditivo.pdf');
-  result.secondLaunchPdf=!previous.disabled&&next.disabled;
+  next.click();await visibleImage();
+  result.mixedCollection=!previous.disabled&&next.disabled;
   previous.click();await visiblePdf('launch-3851.pdf');
   close.click();result.launchFocus=!dialog.open&&!root.hidden&&document.activeElement===launch;
+  for(const control of [otherOrder,otherLaunch]){
+    control.click();await visibleImage();
+    close.click();
+    if(dialog.open||document.activeElement!==control)throw Error('O foco não retornou ao anexo da linha.');
+  }
   return result;
 }
 try {

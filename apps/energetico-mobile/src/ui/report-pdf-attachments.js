@@ -1,8 +1,8 @@
 import { createGalleryAttachmentCounts } from './gallery-attachment-counts.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 
-export function createReportPdfAttachments({ root, scroll, retryButton, loadPdfs, openMediaCollection, previewLayout, getSignal, showNotice }) {
-  if (typeof loadPdfs !== 'function' || typeof openMediaCollection !== 'function') return null;
+export function createReportPdfAttachments({ root, scroll, retryButton, loadFiles, openMediaCollection, previewLayout, getSignal, showNotice, attachmentLabel = 'PDFs' }) {
+  if (typeof loadFiles !== 'function' || typeof openMediaCollection !== 'function') return null;
   const doc = root.ownerDocument;
   const cells = new Map(), targets = new WeakMap(), failures = new Map();
   let interactiveTarget;
@@ -11,7 +11,7 @@ export function createReportPdfAttachments({ root, scroll, retryButton, loadPdfs
       const interactive = interactiveTarget === target.id;
       if (interactive) interactiveTarget = undefined;
       try {
-        return await loadPdfs(target.kind, target.itemId, { signal, interactive });
+        return await loadFiles(target.kind, target.itemId, { signal, interactive });
       } catch (error) {
         if (!signal.aborted) failures.set(target.id, { target, needsConsent: error?.code === 'AUTH_REQUIRED' });
         throw error;
@@ -40,7 +40,7 @@ export function createReportPdfAttachments({ root, scroll, retryButton, loadPdfs
     control.type = 'button';
     control.className = 'pl-pdf-attachment';
     control.innerHTML = PDF_ATTACHMENT_ICON;
-    control.title = `Abrir PDFs do ${label}`;
+    control.title = `Abrir ${attachmentLabel} do ${label}`;
     control.setAttribute('aria-label', control.title);
     let opening = false;
     control.addEventListener('click', async () => {
@@ -53,7 +53,7 @@ export function createReportPdfAttachments({ root, scroll, retryButton, loadPdfs
           resolveReturnFocus: () => root.hidden ? null : control.isConnected ? control : scroll,
         });
       } catch {
-        if (!signal.aborted) showNotice(`Não foi possível abrir os PDFs do ${label}.`);
+        if (!signal.aborted) showNotice(`Não foi possível abrir os ${attachmentLabel} do ${label}.`);
       } finally { opening = false; }
     });
     const content = doc.createElement('span');

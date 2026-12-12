@@ -8374,7 +8374,7 @@ export function createAppController({
     const reportId = validation ? ORDER_VALIDATION_REPORT_ID : provision ? PROVISION_REPORT_ID : management ? MANAGEMENT_REPORT_ID : PAYMENT_LEDGER_ID;
     const method = validation ? 'loadOrderValidationSnapshot' : provision ? 'loadProvisionReportSnapshot' : management ? 'loadSnapshot' : 'loadPaymentsSnapshot';
     const ledger = method === 'loadPaymentsSnapshot';
-    const opensReportPdfs = ledger || validation;
+    const opensReportAttachments = ledger || validation;
     const reportsAccount = account;
     const reportsRevision = sessionRevision;
     const openingRevision = spendingReportsRevision;
@@ -8398,7 +8398,7 @@ export function createAppController({
             return auth.getToken(scopes).then(token => { assertRequest(); return token; }).catch(async error => {
               assertRequest();
               if (!interactive || error?.code !== 'AUTH_REQUIRED' || typeof auth.authorize !== 'function') throw error;
-              const attachmentPopup = opensReportPdfs && scopes?.some(scope => scope.endsWith('/AllSites.Read'));
+              const attachmentPopup = opensReportAttachments && scopes?.some(scope => scope.endsWith('/AllSites.Read'));
               await auth.authorize(scopes, { resumeAction: reportId, ...(attachmentPopup ? { interaction: 'popup' } : {}) });
               assertRequest(); const token = await auth.getToken(scopes); assertRequest(); return token;
             });
@@ -8423,11 +8423,16 @@ export function createAppController({
               assertQuery();
               throw error;
             }
-          }, ...(ledger ? { listPaymentLedgerPdfs: source.listPaymentLedgerPdfs } : {}),
-          ...(validation && typeof source.listPaymentLedgerPdfs === 'function' ? {
+          }, ...(ledger && typeof source.listPaymentLedgerAttachments === 'function' ? {
+            async listPaymentLedgerAttachments(kind, id, options) {
+              assertSession();
+              return source.listPaymentLedgerAttachments(kind, id, options);
+            },
+          } : {}),
+          ...(validation && typeof source.listOrderPdfs === 'function' ? {
             async listOrderPdfs(id, options) {
               assertSession();
-              return source.listPaymentLedgerPdfs('order', id, options);
+              return source.listOrderPdfs(id, options);
             },
           } : {}), ...(provision ? {
             listProvisionReportAttachments: source.listProvisionReportAttachments,
@@ -8490,7 +8495,7 @@ export function createAppController({
               assertSession();
               return startProvisionSettlement(id, sourceKind, { closeSourceReport: () => report?.close?.() });
             } } : {}),
-            ...(opensReportPdfs || provision ? { openMediaCollection: (items, options) => openGalleryMedia(items, assertSession, options) } : {}),
+            ...(opensReportAttachments || provision ? { openMediaCollection: (items, options) => openGalleryMedia(items, assertSession, options) } : {}),
           }), action);
           if (openingRevision !== spendingReportsRevision || stopped || account !== reportsAccount || sessionRevision !== reportsRevision
             || (validation && (flowBusy() || store.getState().activeFlow))) { panel.destroy?.(); return false; }

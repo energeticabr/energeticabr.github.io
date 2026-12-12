@@ -34,7 +34,7 @@ export function createOrderValidationReportView({document:doc=globalThis.documen
   const showNotice=text=>{notice.textContent=text;notice.hidden=!text;};
   const pdfAttachments=createReportPdfAttachments({
     root,scroll:content,retryButton:retryPdfs,openMediaCollection,showNotice,getSignal:()=>controller?.signal,
-    loadPdfs:typeof data.listOrderPdfs==='function'?(_kind,id,options)=>data.listOrderPdfs(id,options):undefined,
+    loadFiles:typeof data.listOrderPdfs==='function'?(_kind,id,options)=>data.listOrderPdfs(id,options):undefined,
   });
   const selected=()=>Object.fromEntries([...controls].map(([name,node])=>[name,node.value]));
   const cell=(tr,column,text,className='')=>{const td=make('td',className,String(text??'').trim()||'-');td.dataset.column=column;tr.append(td);return td;};
