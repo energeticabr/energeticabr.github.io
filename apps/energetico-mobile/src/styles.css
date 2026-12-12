@@ -1484,80 +1484,75 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 }
 
 .powerbi-dashboard {
-  --powerbi-camera-inset: 0px;
-  --powerbi-padding-top: 8px;
-  --powerbi-padding-side: 10px;
-  --powerbi-padding-bottom: 8px;
   position: fixed;
   z-index: 2147483000;
   inset: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
   box-sizing: border-box;
   width: 100%;
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
-  padding: max(var(--powerbi-padding-top), env(safe-area-inset-top))
-    max(var(--powerbi-padding-side), var(--powerbi-camera-inset), env(safe-area-inset-right))
-    max(var(--powerbi-padding-bottom), env(safe-area-inset-bottom))
-    max(var(--powerbi-padding-side), var(--powerbi-camera-inset), env(safe-area-inset-left));
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
   color: #173042;
   background: #eef5f7;
 }
-.powerbi-dashboard[data-iphone] { --powerbi-camera-inset: 68px; }
 .powerbi-dashboard[data-report-portrait="true"] {
-  padding: max(8px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
-    max(8px, env(safe-area-inset-left)) max(10px, var(--powerbi-camera-inset), env(safe-area-inset-top)) !important;
+  padding: env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left) env(safe-area-inset-top) !important;
 }
 .powerbi-dashboard__header {
-  display: flex;
+  position: relative;
   flex: 0 0 auto;
-  align-items: center;
-  gap: 10px;
   min-width: 0;
-  padding: 4px 2px;
+  padding: 2px 6px;
 }
-.powerbi-dashboard__back,
-.powerbi-dashboard__home,
 .powerbi-dashboard__direct-link {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  min-height: 42px;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding: 0 8px;
   border: 1px solid #b7ccd2;
-  border-radius: 12px;
+  border-radius: 8px;
   color: #07566b;
   background: #fff;
   text-decoration: none;
-  font: inherit;
+  font-size: 12px;
   font-weight: 750;
+  white-space: nowrap;
 }
-.powerbi-dashboard__back { width: 42px; font-size: 30px; line-height: 1; }
-.powerbi-dashboard__home { width: 42px; font-size: 17px; line-height: 1; }
-.powerbi-dashboard__direct-link { padding: 0 10px; font-size: 12px; }
-.powerbi-dashboard__heading { flex: 1 1 auto; min-width: 0; }
-.powerbi-dashboard__heading h1 { margin: 0; color: #173042; font-size: clamp(15px, 3.5vw, 20px); line-height: 1.2; }
+.powerbi-dashboard__heading h1 { margin: 0; font-size: 16px; line-height: 1.2; white-space: nowrap; }
 .powerbi-dashboard__hint { flex: 0 0 auto; margin: 0; padding: 3px 4px; color: #526b73; font-size: 11px; line-height: 1.3; }
-.powerbi-dashboard__zoom:not([hidden]) { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.powerbi-dashboard__zoom:not([hidden]) { display: flex; align-items: center; gap: 4px; }
 .powerbi-dashboard__zoom button { min-width: 44px; min-height: 44px; padding: 0 10px; border: 1px solid #cbdde1; border-radius: 8px; background: #fff; color: #173042; cursor: pointer; font-size: 14px; }
 .powerbi-dashboard__zoom button[data-powerbi-zoom="in"],
 .powerbi-dashboard__zoom button[data-powerbi-zoom="out"] { font-size: 20px; }
-.powerbi-dashboard__zoom-status { color: #526b73; font-size: 11px; line-height: 1.3; }
+.powerbi-dashboard__zoom-status {
+  position: absolute;
+  z-index: 1;
+  inset: 100% 6px auto;
+  width: fit-content;
+  max-width: calc(100% - 12px);
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: 6px 8px;
+  border: 1px solid #cbdde1;
+  border-radius: 6px;
+  color: #173042;
+  background: #fff;
+  font-size: 12px;
+  line-height: 1.3;
+}
 .powerbi-dashboard__zoom-status:empty { display: none; }
-.powerbi-dashboard__frame-wrap { flex: 1 1 0; min-height: 0; overflow: hidden; border: 1px solid #cbdde1; border-radius: 12px; background: #fff; }
+.powerbi-dashboard__frame-wrap { flex: 1 1 0; min-height: 0; overflow: hidden; border-top: 1px solid #cbdde1; background: #fff; }
 .powerbi-dashboard__report,
 .powerbi-dashboard__report iframe { display: block; width: 100%; height: 100%; min-height: 0; border: 0; background: #fff; }
-
-@media (min-width: 760px) {
-  .powerbi-dashboard { --powerbi-padding-top: 12px; --powerbi-padding-side: 16px; --powerbi-padding-bottom: 14px; }
-  .powerbi-dashboard__header { max-width: 1600px; width: 100%; margin-inline: auto; }
-  .powerbi-dashboard__hint { max-width: 1600px; width: 100%; margin-inline: auto; }
-  .powerbi-dashboard__zoom { max-width: 1600px; width: 100%; margin-inline: auto; }
-  .powerbi-dashboard__frame-wrap { max-width: 1600px; width: 100%; margin-inline: auto; }
-}
 
 .chat-pending-construction-diary__actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .chat-pending-construction-diary__fill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid #bad3e6; border-radius: 10px; background: #fff; color: #135580; font: inherit; font-weight: 600; cursor: pointer; }
@@ -1607,14 +1602,11 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
   white-space: nowrap;
 }
 .screen-navigation-header .screen-navigation-title { min-width: 0; overflow-wrap: anywhere; }
-.powerbi-dashboard__header.screen-navigation-header { grid-template-columns: auto minmax(0, 1fr) auto; }
 @media (max-width: 480px) {
   .screen-navigation-header.screen-navigation-header { gap: 8px; }
-  .powerbi-dashboard__header.screen-navigation-header { gap: 6px; }
-  .powerbi-dashboard__header.screen-navigation-header .screen-navigation button.screen-nav-button { width: 44px; height: 44px; }
-  .powerbi-dashboard__heading h1 { font-size: clamp(13px, 3.5vw, 17px); white-space: nowrap; }
-  .powerbi-dashboard__header.screen-navigation-header .powerbi-dashboard__direct-link { max-width: clamp(88px, calc(100vw - 250px), 128px); min-height: 44px; box-sizing: border-box; padding: 6px 8px; font-size: clamp(11px, 3vw, 12px); line-height: 1.2; text-align: center; }
 }
+.powerbi-dashboard__header.screen-navigation-header { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.powerbi-dashboard__header.screen-navigation-header .screen-navigation button.screen-nav-button { width: 44px; height: 44px; }
 
 .chat-message--external-cargos { display: grid; grid-template-columns: 44px minmax(0, 640px) 44px; gap: 8px; align-items: start; }
 .chat-message--external-cargos .chat-bubble { grid-column: 2; grid-row: 1; width: 100%; max-width: 640px; box-sizing: border-box; }

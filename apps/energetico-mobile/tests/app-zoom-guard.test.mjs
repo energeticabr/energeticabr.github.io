@@ -84,7 +84,7 @@ test('Power BI changes report zoom without enabling app page zoom while switchin
   const report = createPowerBiDashboardView({
     documentRef: doc,
     powerBiClient: {
-      models: { TokenType: { Aad: 0 }, LayoutType: { Custom: 1 }, DisplayOption: { FitToPage: 0 } },
+      models: { TokenType: { Aad: 0 }, PageNavigationPosition: { Bottom: 0 }, LayoutType: { Custom: 1 }, DisplayOption: { FitToPage: 0 } },
       embed(container) {
         iframe = doc.createElement('iframe');
         container.append(iframe);

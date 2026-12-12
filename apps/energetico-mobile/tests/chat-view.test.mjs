@@ -5154,7 +5154,7 @@ test("painel Power BI usa token Microsoft no SDK e renova o token sem autentica�
   const embeds = [];
   const eventHandlers = new Map();
   const powerBiClient = {
-    models: { TokenType: { Aad: 0 } },
+    models: { TokenType: { Aad: 0 }, PageNavigationPosition: { Bottom: 0 } },
     embed(element, config) {
       embeds.push({ element, config });
       return { on(event, handler) { eventHandlers.set(event, handler); }, off() {} };
@@ -5173,6 +5173,10 @@ test("painel Power BI usa token Microsoft no SDK e renova o token sem autentica�
   assert.equal(embeds[0].config.id, POWERBI_REPORT_ID);
   assert.equal(embeds[0].config.accessToken, "token-inicial");
   assert.equal(embeds[0].config.tokenType, 0);
+  assert.deepEqual(embeds[0].config.settings.panes, {
+    filters: { visible: true, expanded: false },
+    pageNavigation: { visible: true, position: 0 },
+  });
   assert.match(embeds[0].config.embedUrl, /^https:\/\/app\.powerbi\.com\/reportEmbed\?/);
   assert.match(embeds[0].config.embedUrl, new RegExp(`reportId=${POWERBI_REPORT_ID}`));
   assert.doesNotMatch(embeds[0].config.embedUrl, /autoAuth=true/);
@@ -5190,7 +5194,7 @@ test("cabeçalho do Power BI oferece retorno ao menu principal sem subtítulo ou
   let homeCalls = 0;
   const eventHandlers = new Map();
   const powerBiClient = {
-    models: { TokenType: { Aad: 0 } },
+    models: { TokenType: { Aad: 0 }, PageNavigationPosition: { Bottom: 0 } },
     embed() { return { on(event, handler) { eventHandlers.set(event, handler); }, off() {} }; },
     reset() {},
   };
@@ -5212,6 +5216,7 @@ test("cabeçalho do Power BI oferece retorno ao menu principal sem subtítulo ou
   assert.deepEqual([...dialog.querySelector(".powerbi-dashboard__header").children].map(element => element.className), [
     "screen-navigation",
     "powerbi-dashboard__heading screen-navigation-title",
+    "powerbi-dashboard__zoom",
     "powerbi-dashboard__direct-link",
   ]);
   assert.deepEqual([...dialog.querySelector(".screen-navigation").children].map(button => button.dataset.navigationIcon), ["↩️", "🏠"]);
@@ -5219,7 +5224,9 @@ test("cabeçalho do Power BI oferece retorno ao menu principal sem subtítulo ou
   assert.equal(dialog.querySelector(".powerbi-dashboard__heading h1")?.textContent, "📊 POWER BI");
   assert.equal(dialog.querySelector(".powerbi-dashboard__direct-link")?.textContent, "Abrir no Power BI");
 
+  assert.equal(dialog.querySelector(".powerbi-dashboard__zoom").hidden, true);
   eventHandlers.get("loaded")?.();
+  assert.equal(dialog.querySelector(".powerbi-dashboard__zoom").hidden, false);
   assert.equal(dialog.querySelector(".powerbi-dashboard__hint")?.hidden, true);
   dialog.querySelector("[data-powerbi-home]").click();
   assert.equal(homeCalls, 1);
