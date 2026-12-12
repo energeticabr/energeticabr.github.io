@@ -22,6 +22,12 @@ await report.open();
 await document.fonts.ready;
 await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
 const state={overflow:document.documentElement.scrollWidth>innerWidth+1,rows:[],issued:[]};
+const filterRow=document.querySelector('.ddr-filter-row');
+state.filters=[...filterRow.querySelectorAll('select,input')].map(control=>({
+ name:control.name,top:control.offsetTop,height:control.offsetHeight,
+ fits:control.offsetWidth>0&&control.offsetWidth<=control.parentElement.clientWidth,
+}));
+state.filterRowFits=filterRow.scrollWidth<=filterRow.clientWidth+1;
 state.linkRows=[...document.querySelectorAll('[data-dda-id]')].map(row=>{
  const link=row.querySelector('.ddr-link-cluster'),warning=row.querySelector('.ddr-link-warning'),
   create=row.querySelector('[data-dda-report-create-provision]');

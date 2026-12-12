@@ -82,6 +82,9 @@ export function normalizeDdaReportRows(snapshot){
 export function canReviewDdaUnlinked(row){
  return !row.provisionId&&!row.orderId&&!row.paidManually&&isDdaOpenStatus(row.status);
 }
+export function isDdaUnlinkedRegularized(row){
+ return row.linkReviewed&&(!row.requiresSettledLink||canReviewDdaUnlinked(row));
+}
 export function hasDdaMenuAlert(rows,now=new Date()){
  const today=ddaTodayKey(now);
  return rows.some(row=>{
@@ -103,7 +106,7 @@ export function forecastDdaBalance(balanceCents,payments){
  }
  return null;
 }
-export function buildDdaReport(rows,{status='Em aberto',bank='',search='',settledDdaIds}={},now=new Date()){
+export function buildDdaReport(rows,{status='Em aberto',bank='',linkage='',search='',settledDdaIds}={},now=new Date()){
  const query=normalizeSearchText(search),today=ddaTodayKey(now);
  const seventhDay=new Date(Date.parse(today+'T12:00:00Z')+7*86400000).toISOString().slice(0,10);
  const openFilter=status==='Em aberto'||status==='Não pagos';
@@ -112,8 +115,15 @@ export function buildDdaReport(rows,{status='Em aberto',bank='',search='',settle
   : !status||(openFilter?isDdaOpenStatus(row.status):row.status===status);
  const awaitingClosure=row=>openFilter&&row.status!==DDA_REFUSED_STATUS&&
   (ddaSettlementPending(row,settledDdaIds)||(status==='Em aberto'&&row.requiresSettledLink&&row.status!=='Pago'));
+ const matchesLinkage=row=>{
+  if(!linkage)return true;
+  if(linkage==='linked')return Boolean(row.provisionId);
+  if(row.provisionId||row.orderId)return false;
+  return linkage===(isDdaUnlinkedRegularized(row)?'regularized':'pending');
+ };
  const sortingDate=row=>row.priorityDate||row.due||'9999';
- const filtered=rows.filter(row=>(matchesStatus(row)||awaitingClosure(row))&&(!bank||row.bank===bank)&&(!query||includesSearchText(normalizeSearchText([row.id,row.supplier,row.document,row.bank].join(' ')),query)))
+ const filtered=rows.filter(row=>(matchesStatus(row)||awaitingClosure(row))&&(!bank||row.bank===bank)&&matchesLinkage(row)
+  &&(!query||includesSearchText(normalizeSearchText([row.id,row.supplier,row.document,row.bank].join(' ')),query)))
   .sort((a,b)=>sortingDate(a).localeCompare(sortingDate(b))||Number(a.id)-Number(b.id));
  const inStatus=filtered.filter(matchesStatus);
  const missingAmounts=inStatus.filter(row=>row.amount==null).length;
