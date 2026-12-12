@@ -130,10 +130,49 @@ test('Power BI changes report zoom without enabling app page zoom while switchin
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(zoom, 1.25, 'the report can also be enlarged on a large desktop viewport');
 
+  const controls = dashboard.querySelector('.powerbi-dashboard__zoom');
+  function pinchEvent(type, ...coordinates) {
+    const event = new dom.window.Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'touches', {
+      value: coordinates.map(clientX => ({ target: controls, clientX, clientY: 0 })),
+    });
+    controls.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+  assert.equal(pinchEvent('touchstart', 0), false, 'single-finger input remains available');
+  assert.equal(pinchEvent('touchstart', 0, 50), true);
+  pinchEvent('touchmove', 0, 65);
+  pinchEvent('touchmove', 0, 100);
+  assert.equal(zoom, 1.25, 'hold the current zoom while the fingers move');
+  pinchEvent('touchend', 0);
+  pinchEvent('touchend');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(zoom, 1.5625, 'one pinch has exactly the same effect as pressing + once');
+
+  pinchEvent('touchstart', 0, 100);
+  pinchEvent('touchmove', 0, 50);
+  pinchEvent('touchcancel');
+  pinchEvent('touchend');
+  assert.equal(zoom, 1.5625);
+  pinchEvent('touchstart', 0, 100);
+  pinchEvent('touchmove', 0, 40);
+  pinchEvent('touchend');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(zoom, 1.25, 'pinching inward applies the same step as −');
+  const trackpad = new dom.window.WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -10 });
+  controls.dispatchEvent(trackpad);
+  controls.dispatchEvent(trackpad);
+  assert.equal(trackpad.defaultPrevented, true);
+  await new Promise(resolve => setTimeout(resolve, 190));
+  assert.equal(zoom, 1.5625, 'a trackpad gesture applies a single report zoom step');
+  assert.equal(doc.querySelector('.powerbi-dashboard iframe'), iframe);
+  assert.equal(viewport.content, appViewport);
+
   doc.querySelector('[data-powerbi-zoom="fit"]').click();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(zoom, 0.12);
   report.close();
+  assert.equal(pinchEvent('touchstart', 0, 50), false, 'closing removes the gesture listeners');
   dom.window.innerWidth = 390;
   dom.window.innerHeight = 844;
   dom.window.dispatchEvent(new dom.window.Event('resize'));
