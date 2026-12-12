@@ -159,7 +159,10 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
       const selected=await onScanSigned(record,{signal});
       const files=Array.isArray(selected)?selected:selected?[selected]:[];
       if(files.length>1)throw new Error('Escaneie um PDF por fornecedor.');
-      return files[0];
+      const [file]=files;
+      if(file?.type!=='image/jpeg')return file;
+      const {mergeAttachmentPdf}=await import('../web/append-attachment-pdf.js');
+      return mergeAttachmentPdf([{blob:file,name:file.name}],file.name,{signal});
     },`Escaneando PDF assinado de ${record.supplier.name}…`);
   }
   function close(){

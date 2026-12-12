@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
+import {PDFDocument} from 'pdf-lib';
+import {createNativePorts} from '../src/native/native-ports.js';
 import {createRhidMonthlySigningView} from '../src/ui/rhid-monthly-signing-view.js';
+import {scannedPages} from './helpers/scanned-pages.mjs';
 
 test('pending PDF attachment offers scanning and the file gallery',async t=>{
  const dom=new JSDOM('<main id="app"></main>'),doc=dom.window.document,events=[];
@@ -27,6 +30,53 @@ test('pending PDF attachment offers scanning and the file gallery',async t=>{
  doc.querySelector('[data-rhid-submit="1"]').click();
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(events,[['scan','1'],['save','1','escaneado.pdf']]);
+});
+
+test('a single page from the native scanner can be previewed and submitted as a PDF', {timeout:5000}, async t => {
+ const dom = new JSDOM('<main id="app"></main>');
+ const doc = dom.window.document;
+ const fixture = await scannedPages([[[80,120,'red',6]]]);
+ const native = createNativePorts(fixture);
+ const record = {id:'1',month:'2026-12',supplier:{id:'42',name:'Fornecedor Exemplo'},original:true,signed:false};
+ const submitted = [];
+ const previewed = [];
+ const view = createRhidMonthlySigningView({
+  document:doc,
+  data:{loadMonth:async()=>[record],saveSigned:async (row,file)=>submitted.push([row,file])},
+  onScanSigned:()=>native.scanDocument(),
+  onPreviewDraft:async file=>previewed.push(file),
+ });
+ t.after(()=>{view.destroy();dom.window.close();});
+ await view.open(record.month);
+ doc.querySelector('[data-rhid-source-toggle="1"]').click();
+ const scanFinished = new Promise(resolve => {
+  const observer = new dom.window.MutationObserver(() => {
+   if (doc.querySelector('[data-rhid-draft="1"], [role="alert"]')) {
+    observer.disconnect();
+    resolve();
+   }
+  });
+  t.after(()=>observer.disconnect());
+  observer.observe(view.element, {childList:true,subtree:true});
+ });
+ doc.querySelector('[data-rhid-source-scan="1"]').click();
+ await scanFinished;
+ assert.equal(doc.querySelector('[role="alert"]')?.textContent, undefined);
+ assert.deepEqual(submitted, []);
+
+ const preview = doc.querySelector('[data-rhid-draft-preview="1"]');
+ assert.match(preview.textContent, /documento-1\.pdf/);
+ preview.click();
+ const [pdfFile] = previewed;
+ assert.equal(pdfFile.type, 'application/pdf');
+ const pdf = await PDFDocument.load(await pdfFile.arrayBuffer());
+ assert.equal(pdf.getPageCount(), 1);
+ const page = pdf.getPage(0);
+ assert.equal(page.getWidth()/page.getHeight(), 120/80, 'preserve the visible orientation of the scan');
+
+ doc.querySelector('[data-rhid-submit="1"]').click();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(submitted, [[record,pdfFile]]);
 });
 
 test('signed archive shows only confirmed PDFs and loads another competency on selection', async t => {
