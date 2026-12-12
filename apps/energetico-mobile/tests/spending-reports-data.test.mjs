@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { buildSpendingReport9 } from "../src/chat/spending-reports-model.js";
 
 const { createSpendingReportsData } = await import("../src/chat/spending-reports-data.js").catch(() => ({}));
+const familyListId = "feca3842-1b1c-43fc-b378-b6bd3c731ec9";
 
 function fixture(overrides = {}) {
   const calls = [];
@@ -18,7 +19,7 @@ function fixture(overrides = {}) {
         FORNECEDOR: "VIVO", PRODUTO: "INTERNET", DATAPGTOPREVISTO: "2026-10-04", PGTOAGENDADO: "PENDENTE",
         VALORTOTAL: "89,99", FILIAL: "004 - EDIFÍCIO XAVANTE" } }], hasMore: false, nextLink: "" };
       if (list === "CADASTROPRODUTO") return { items: [{ id: "3", fields: { field_1: "Cimento", field_2: "Material", GERADESEMBOLSO: "SIM" } }], hasMore: false, nextLink: "" };
-      if (list === "CADASTROSUBFAMÍLIA" || list === "CADASTRO FAMÍLIA_1") return { items: [], hasMore: false };
+      if (list === "CADASTROSUBFAMÍLIA" || list === familyListId) return { items: [], hasMore: false };
       if (options.pageNumber === 1) return { items: [{ id: "1", fields: { field_9: 10, field_8: 2 } }], hasMore: true, nextLink: "next" };
       return { items: [{ id: "2", fields: { field_9: 30, field_8: 1 } }], hasMore: false, nextLink: "" };
     }, ...overrides,
@@ -166,7 +167,7 @@ test("relatório 9 carrega a hierarquia cadastrada sem descartar registros hist�
     if (list === "CADASTROSUBFAMÍLIA") return options.cursor
       ? { items: [{ fields: { field_1: "Aglomerantes", Title: "Materiais básicos", STATUS: "INATIVO" } }], hasMore: false }
       : { items: [], hasMore: true, nextLink: "next-subfamily" };
-    if (list === "CADASTRO FAMÍLIA_1") return {
+    if (list === familyListId) return {
       items: [{ fields: { field_1: "Materiais básicos", Title: "Insumos" } }], hasMore: false,
     };
     return readPage(site, list, query, options);
@@ -178,7 +179,7 @@ test("relatório 9 carrega a hierarquia cadastrada sem descartar registros hist�
   assert.deepEqual(snapshot.productFamilies, [{ family: "Materiais básicos", group: "Insumos" }]);
 
   const resolve = repository.resolveList;
-  repository.resolveList = (site, aliases) => aliases[0] === "CADASTRO FAMÍLIA_1"
+  repository.resolveList = (site, aliases) => aliases[0] === familyListId
     ? { status: "missing" } : resolve(site, aliases);
   const degraded = await data.loadSnapshot({ reportNumber: 9 });
   assert.equal(degraded.productFamilies, null);

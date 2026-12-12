@@ -18,6 +18,8 @@ const SITE = "personal";
 const MAX_PAGES = 100;
 const PREFER = "HonorNonIndexedQueriesWarningMayFailRandomly";
 const PAYMENT_LEDGER_LISTS = Object.freeze({ order: 'NOTASPENDENTES', launch: 'LANCAMENTOS' });
+// The family catalog with a group column shares its display name with a legacy list.
+const PRODUCT_FAMILY_LIST_ID = "feca3842-1b1c-43fc-b378-b6bd3c731ec9";
 const PROVISION_LISTS = {
   description: ['DESCRITIVOPROVISAO'],
   provision: ['PROVISÃO PGTOS', 'PROVISAO PGTOS', 'PROVISAO PAGAMENTOS'],
@@ -134,7 +136,7 @@ export function createSpendingReportsData({
       allItems(provisionList, signal, '', true),
       loadProductCatalog(["CADASTROSUBFAMÍLIA", "CADASTROSUBFAMILIA", "CADASTRO SUBFAMÍLIA", "CADASTRO SUBFAMILIA"],
         normalizeSpendingSubfamily, signal),
-      loadProductCatalog(["CADASTRO FAMÍLIA_1", "CADASTRO FAMILIA_1"], normalizeSpendingFamily, signal),
+      loadProductCatalog([PRODUCT_FAMILY_LIST_ID], normalizeSpendingFamily, signal),
     ]);
     abortIfNeeded(signal);
     if (![launchColumns, productColumns, provisionColumns].every(Array.isArray)) throw new Error("O SharePoint retornou colunas inválidas.");
