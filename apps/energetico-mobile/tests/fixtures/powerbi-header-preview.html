@@ -6,13 +6,13 @@ import { createPowerBiDashboardView } from '/src/ui/powerbi-dashboard-view.js';
 const preview = createPowerBiDashboardView({
   documentRef: document,
   powerBiClient: {
-    models: { TokenType: { Aad: 0 } },
+    models: { TokenType: { Aad: 0 }, PageNavigationPosition: { Bottom: 0 } },
     embed(container) {
       const note = document.createElement('p');
       note.textContent = 'Área do relatório — prévia de layout';
       note.style.cssText = 'padding:16px;color:#526b73;font:14px system-ui';
       container.append(note);
-      return { on() {}, off() {} };
+      return { on(event, handler) { if (event === 'loaded') handler(); }, off() {} };
     },
     reset() {},
   },

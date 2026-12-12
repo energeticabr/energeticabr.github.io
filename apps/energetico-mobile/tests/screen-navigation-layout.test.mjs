@@ -46,7 +46,9 @@ test('navigation pairs stay left and the batch post action follows payroll total
       assert.ok(!response.exceptionDetails, JSON.stringify(response.exceptionDetails)); return response.result.value;
     };
     for (const screen of ['launches','orders','tasks','payments','recurring','registration','hr','hrreport','payroll','payroll-stage','payroll-summary','payroll-summary-long','powerbi']) {
-      for (const [width, height] of [[320,740],[390,844],[1365,768],[844,390]]) {
+      const sizes = [[320,740],[390,844],[1365,768],[844,390]];
+      if (screen === 'powerbi') sizes.push([568,320],[1920,1080]);
+      for (const [width, height] of sizes) {
         await send('Emulation.setDeviceMetricsOverride', {width,height,deviceScaleFactor:1,mobile:false},sessionId);
         const query = '?screen='+screen+'&w='+width;
         await send('Page.navigate', {url:'http://127.0.0.1:'+server.httpServer.address().port+'/tests/fixtures/screen-navigation-responsive.html'+query},sessionId);
@@ -82,7 +84,14 @@ test('navigation pairs stay left and the batch post action follows payroll total
           const post=document.querySelector('[data-payroll-post]');
           const batchTotal=document.querySelector('[data-payroll-batch-total]');
           return {nav:box(nav),header:box(header),title:box(title),buttons:buttons.map(box),
-            dashboard:dashboard ? {rotated, transform:getComputedStyle(dashboard).transform, frame:box(dashboard.querySelector('.powerbi-dashboard__frame-wrap'))} : null,
+            dashboard:dashboard ? {
+              rotated, transform:getComputedStyle(dashboard).transform,
+              frame:box(dashboard.querySelector('.powerbi-dashboard__frame-wrap')),
+              iframe:box(dashboard.querySelector('iframe')),
+              zoom:box(dashboard.querySelector('.powerbi-dashboard__zoom')),
+              zoomButtons:[...dashboard.querySelectorAll('[data-powerbi-zoom]')].map(box),
+              directLink:box(dashboard.querySelector('.powerbi-dashboard__direct-link')),
+            } : null,
             icons:buttons.map(b=>getComputedStyle(b,'::before').content),
             color:buttons.map(b=>getComputedStyle(b).backgroundColor),
             radius:buttons.map(b=>getComputedStyle(b).borderRadius),
@@ -95,10 +104,18 @@ test('navigation pairs stay left and the batch post action follows payroll total
         })()`);
         const logicalWidth = screen === 'powerbi' ? Math.max(width,height) : width;
         if(screen==='powerbi') {
-          assert.equal(layout.dashboard.rotated,height>width,'Power BI must open in landscape on a portrait viewport');
-          assert.equal(layout.dashboard.transform,height>width ? 'matrix(0, 1, -1, 0, 0, 0)' : 'none');
-          const frame=layout.dashboard.frame;
-          assert.ok(frame.width>frame.height && frame.bottom<=Math.min(width,height)+1,JSON.stringify(frame));
+          const {rotated, transform, frame, iframe, zoom, zoomButtons, directLink} = layout.dashboard;
+          assert.equal(rotated,height>width,'Power BI must open in landscape on a portrait viewport');
+          assert.equal(transform,rotated ? 'matrix(0, 1, -1, 0, 0, 0)' : 'none');
+          assert.ok(layout.header.height <= 48 && layout.header.bottom === frame.top, JSON.stringify(layout));
+          assert.ok(layout.title.right <= zoom.left && zoom.right <= directLink.left, JSON.stringify(layout));
+          assert.equal(zoom.top, layout.buttons[0].top);
+          assert.equal(directLink.top, zoom.top);
+          assert.ok(zoomButtons.every(button => button.width >= 44 && button.height >= 44));
+          assert.equal(frame.width, logicalWidth);
+          assert.equal(frame.bottom, Math.min(width,height));
+          assert.equal(iframe.width, frame.width);
+          assert.equal(iframe.bottom, frame.bottom);
         }
         assert.ok(layout.nav.left >= layout.header.left && layout.nav.right <= layout.title.left, screen+' navigation/title overlap: '+JSON.stringify(layout));
         assert.ok(layout.buttons[0].right <= layout.buttons[1].left && layout.buttons[0].top === layout.buttons[1].top,screen+' not side by side');

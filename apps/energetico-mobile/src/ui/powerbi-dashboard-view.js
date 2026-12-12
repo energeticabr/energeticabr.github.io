@@ -146,7 +146,6 @@ export function createPowerBiDashboardView({
     returnFocus = documentRef.activeElement;
     dialog = documentRef.createElement("section");
     dialog.className = "powerbi-dashboard";
-    dialog.toggleAttribute("data-iphone", documentRef.defaultView.navigator.userAgent.includes("iPhone"));
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-label", "Painel Power BI ENERGÉTICA");
@@ -213,9 +212,9 @@ export function createPowerBiDashboardView({
     reportContainer.setAttribute("aria-label", "Relatório Power BI ENERGÉTICA com todas as abas");
     frameWrap.append(reportContainer);
     applyScreenNavigation({ header, back: closeButton, home: homeButton, title: heading });
-    header.append(directLink);
+    header.append(zoomControls, directLink);
     onHomeAction = typeof onHome === "function" ? onHome : null;
-    dialog.append(header, hint, zoomControls, frameWrap);
+    dialog.append(header, hint, frameWrap);
     dialog.addEventListener("click", handleClick);
     documentRef.addEventListener?.("keydown", handleKeydown);
     host.append(dialog);
@@ -233,6 +232,12 @@ export function createPowerBiDashboardView({
         embedUrl: POWERBI_EMBED_URL,
         accessToken,
         tokenType: powerBiClient.models.TokenType.Aad,
+        settings: {
+          panes: {
+            filters: { visible: true, expanded: false },
+            pageNavigation: { visible: true, position: powerBiClient.models.PageNavigationPosition.Bottom },
+          },
+        },
         eventHooks: {
           accessTokenProvider: async () => {
             const token = String(await getAccessToken() || "").trim();

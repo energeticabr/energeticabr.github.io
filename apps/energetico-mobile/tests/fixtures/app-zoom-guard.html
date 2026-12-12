@@ -11,7 +11,7 @@ let reportZoom = 0.4;
 window.zoomReport = createPowerBiDashboardView({
   documentRef: document,
   powerBiClient: {
-    models: { TokenType: { Aad: 0 }, LayoutType: { Custom: 1 }, DisplayOption: { FitToPage: 0 } },
+    models: { TokenType: { Aad: 0 }, PageNavigationPosition: { Bottom: 0 }, LayoutType: { Custom: 1 }, DisplayOption: { FitToPage: 0 } },
     embed(container) {
       embedCount++;
       const iframe = document.createElement('iframe');

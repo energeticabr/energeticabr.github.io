@@ -50,7 +50,17 @@ const factories = {
  'payroll-stage': () => createSupplierPayrollView({...options,data:payrollData}),
  'payroll-summary': () => createSupplierPayrollView({...options,data:payrollData}),
  'payroll-summary-long': () => createSupplierPayrollView({...options,data:payrollData}),
- powerbi: () => createPowerBiDashboardView({...options,powerBiClient:{models:{TokenType:{Aad:0}},embed:()=>({on(){},off(){}}),reset(){}}}),
+ powerbi: () => createPowerBiDashboardView({
+  ...options,
+  powerBiClient: {
+   models: {TokenType:{Aad:0}, PageNavigationPosition:{Bottom:0}},
+   embed(container) {
+    container.append(document.createElement('iframe'));
+    return {on(event, handler) { if (event === 'loaded') handler(); }, off() {}};
+   },
+   reset() {},
+  },
+ }),
 };
 const view = factories[name]();
 await view.open(name === 'hrreport' ? {id:'1'} : name === 'powerbi' ? {accessToken:'fixture',getAccessToken:async()=>'fixture',onHome(){}} : undefined);
