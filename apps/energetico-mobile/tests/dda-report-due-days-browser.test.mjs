@@ -23,6 +23,11 @@ test('DDA date, nominal amount and linkage clusters fit on phones, desktop and p
    try{
     const state=JSON.parse(dom.window.document.documentElement.dataset.dueDays);
     assert.equal(state.overflow,false,JSON.stringify({width,state}));
+    if(mediaType==='screen'){
+     assert.deepEqual(state.filters.map(filter=>filter.name),['status','bank','linkage','search']);
+     assert.ok(state.filterRowFits&&state.filters.every(filter=>filter.fits&&filter.height>=40
+      &&filter.top===state.filters[0].top),JSON.stringify({width,filters:state.filters}));
+    }
     assert.deepEqual(state.linkRows.filter(row=>row.warning).map(row=>row.id),['2']);
     const unlinked=state.linkRows.find(row=>row.id==='2');
     assert.equal(unlinked.link,'Indicar sem vinculação');
