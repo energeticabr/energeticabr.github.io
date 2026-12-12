@@ -23,7 +23,10 @@
     return { period: periodFor(year, index),
       paid: value, forecast, total: value + forecast };
   });
-  const rank = [{ name: 'CONCRETO USINADO', total: 97500, percentage: 24.7 }];
+  const rank = [{
+    name: 'CONCRETO USINADO PARA A ESTRUTURA DOS PAVIMENTOS SUPERIORES E PARA A EXECUÇÃO DAS FUNDAÇÕES DO EDIFÍCIO PRINCIPAL',
+    total: 97500, percentage: 24.7,
+  }];
   const annualTotals = months => Object.fromEntries(['total', 'paid', 'forecast'].map(field =>
     [field, months.reduce((sum, month) => sum + month[field], 0)]));
   const dashboard = createManagementExpenseTypeDashboardView({ root });
@@ -60,6 +63,16 @@
     box.x + box.width <= next.x || next.x + next.width <= box.x ||
     box.y + box.height <= next.y || next.y + next.height <= box.y));
   const rankSize = parseFloat(getComputedStyle(root.querySelector('.gm-dashboard-rank-value')).fontSize);
+  const rankLayout = [...root.querySelectorAll('.gm-dashboard-rank-row')].map(row => {
+    const name = row.querySelector('.gm-dashboard-rank-name');
+    const value = row.querySelector('.gm-dashboard-rank-value');
+    const share = row.querySelector('.gm-dashboard-rank-share');
+    return {
+      twoLines: Math.round(name.clientHeight / parseFloat(getComputedStyle(name).lineHeight)) === 2,
+      fits: row.scrollWidth <= row.clientWidth && value.offsetTop >= name.offsetTop + name.offsetHeight
+        && value.offsetLeft + value.offsetWidth <= share.offsetLeft,
+    };
+  });
   const valueHeight = Math.min(...labels.map(labelSize));
   const monthHeight = Math.min(...monthsLabels.map(labelSize));
   const lastLabel = labels.find(label => label.textContent.includes('137,2'))?.textContent;
@@ -138,7 +151,7 @@
     selectedBounds.top >= visibleBounds.top - 1 && selectedBounds.bottom <= visibleBounds.bottom + 1;
 
   document.documentElement.dataset.layout = JSON.stringify({
-    coverage: drawnWidth / cardWidth, valueHeight, monthHeight, noOverlap, rankSize,
+    coverage: drawnWidth / cardWidth, valueHeight, monthHeight, noOverlap, rankSize, rankLayout,
     lastLabel, detail: detail.textContent, detailVisible, resized: drawnWidth - resized, months: monthsLabels.length,
     equalMonthLabels, sharedColor, differentMonthColors, paidOnlyColor, totalOnlyColor,
     yearFits, switchedYear, yearRetainedFocus, selectedRankVisible,

@@ -66,8 +66,23 @@ export function normalizeSpendingLaunch(item, columns = []) {
 
 export function normalizeSpendingProduct(item, columns = []) {
   const get = (...aliases) => valueFor(item, columns, aliases);
-  return Object.freeze({ product: get("PRODUTO"), expenseType: get("TIPODESPESA", "TIPO DE DESPESA"),
+  return Object.freeze({ product: get("PRODUTO", "field_1"), subfamily: get("SUBFAMÍLIA", "Title"),
+    expenseType: get("TIPODESPESA", "TIPO DE DESPESA"),
     disbursement: normalizeDisbursement(get("GERADESEMBOLSO")) });
+}
+
+export function normalizeSpendingSubfamily(item, columns) {
+  return Object.freeze({
+    subfamily: valueFor(item, columns, ["SUBFAMÍLIAS CADASTRADAS", "SUBFAMÍLIA", "field_1"]),
+    family: valueFor(item, columns, ["FAMÍLIA", "Title"]),
+  });
+}
+
+export function normalizeSpendingFamily(item, columns) {
+  return Object.freeze({
+    family: valueFor(item, columns, ["FAMÍLIA", "field_1"]),
+    group: valueFor(item, columns, ["GRUPO", "Title"]),
+  });
 }
 
 export function normalizeSpendingRecurrence(item, columns = []) {
@@ -152,8 +167,8 @@ function groupRows(rows, nameOf, keyOf = name => name) {
 
 const sumTotals = rows => completeSum(rows, "total");
 
-function grouped(rows, field, whole, limit = Infinity, totalFor = sumTotals) {
-  return groupRows(rows, row => row[field]).map(([name, values]) => {
+function grouped(rows, field, whole, limit = Infinity, totalFor = sumTotals, nameOf = row => row[field]) {
+  return groupRows(rows, nameOf).map(([name, values]) => {
     const total = totalFor(values);
     return Object.freeze({ name, count: values.length, quantity: completeSum(values, "quantity"), total,
       percentage: percentage(total, whole), rows: Object.freeze(values) });
@@ -347,7 +362,7 @@ export function buildManagementRankingLaunchMonths(rows) {
 }
 
 export function buildManagementExpenseTypeDashboard(snapshot, filters = {},
-  { branch, expenseType, now = new Date(), year = now.getFullYear(), chartFilter } = {}) {
+  { branch, expenseType, now = new Date(), year = now.getFullYear(), chartFilter, productLevel } = {}) {
   const productTypes = new Map();
   for (const row of snapshot?.productTypes || []) {
     const product = scalar(row.product).toLocaleLowerCase("pt-BR");
@@ -359,27 +374,63 @@ export function buildManagementExpenseTypeDashboard(snapshot, filters = {},
   // must not silently truncate the annual trend or its category shares.
   const rows = selectedExpenses(snapshot, { ...filters, year: "", month: "", branch: "", product: "", supplier: "", stage: "", order: "" })
     .filter(row => equals(scalar(row.branch) || "-", branch) && equals(typeFor(row), expenseType));
-  return Object.freeze({ branch, expenseType, ...buildManagementSpendingDashboard(rows, year, chartFilter) });
+  return Object.freeze({ branch, expenseType, ...buildManagementSpendingDashboard(rows, snapshot, { year, chartFilter, productLevel }) });
 }
 
 export function buildManagementRankingDashboard(snapshot, filters = {},
-  { branch, field, name, now = new Date(), year = now.getFullYear(), chartFilter }) {
+  { branch, field, name, now = new Date(), year = now.getFullYear(), chartFilter, productLevel }) {
   const rows = selectedExpenses(snapshot, { ...filters, year: "", month: "", branch: "", [field]: "" })
     .filter(row => (scalar(row.branch) || "-") === branch && (scalar(row[field]) || "-") === name);
-  return Object.freeze({ branch, field, name, ...buildManagementSpendingDashboard(rows, year, chartFilter, field) });
+  return Object.freeze({ branch, field, name, ...buildManagementSpendingDashboard(rows, snapshot, { year, chartFilter, productLevel, selectedField: field }) });
 }
 
 export function buildManagementBranchDashboard(snapshot, filters = {},
-  { branch, exactBranch = false, now = new Date(), year = now.getFullYear(), chartFilter } = {}) {
+  { branch, exactBranch = false, now = new Date(), year = now.getFullYear(), chartFilter, productLevel } = {}) {
   const rows = selectedExpenses(snapshot, { ...filters, year: "", month: "", branch: "" })
     .filter(row => {
       const name = scalar(row.branch) || "-";
       return exactBranch ? name === branch : equals(name, branch);
     });
-  return Object.freeze({ branch, field: "branch", name: branch, ...buildManagementSpendingDashboard(rows, year, chartFilter, "branch") });
+  return Object.freeze({ branch, field: "branch", name: branch, ...buildManagementSpendingDashboard(rows, snapshot, { year, chartFilter, productLevel, selectedField: "branch" }) });
 }
 
-function buildManagementSpendingDashboard(rows, year, chartFilter, selectedField) {
+const unclassifiedProduct = { subfamily: "Sem subfamília", family: "Sem família", group: "Sem grupo" };
+const catalogKey = name => scalar(name).toLocaleLowerCase("pt-BR");
+
+function catalogParents(entries, child, parent) {
+  const names = new Map();
+  const labels = new Map();
+  for (const row of entries || []) {
+    const name = catalogKey(row[child]);
+    const value = scalar(row[parent]);
+    if (!name || !value) continue;
+    const labelKey = catalogKey(value);
+    if (!labels.has(labelKey)) labels.set(labelKey, value);
+    if (!names.has(name)) names.set(name, labels.get(labelKey));
+    else if (!equals(names.get(name), value)) names.set(name, "");
+  }
+  return name => names.get(catalogKey(name)) || "";
+}
+
+function buildManagementSpendingDashboard(rows, snapshot, { year, chartFilter, selectedField, productLevel = "product" }) {
+  const productRankingUnavailable = (productLevel === "family" || productLevel === "group") && snapshot?.productSubfamilies === null
+    || productLevel === "group" && snapshot?.productFamilies === null;
+  let productParentOf;
+  if (!productRankingUnavailable && productLevel !== "product") {
+    const subfamilyOf = catalogParents(snapshot?.productTypes, "product", "subfamily");
+    productParentOf = subfamilyOf;
+    if (productLevel !== "subfamily") {
+      const familyOf = catalogParents(snapshot?.productSubfamilies, "subfamily", "family");
+      productParentOf = product => familyOf(subfamilyOf(product));
+      if (productLevel === "group") {
+        const groupOf = catalogParents(snapshot?.productFamilies, "family", "group");
+        productParentOf = product => groupOf(familyOf(subfamilyOf(product)));
+      }
+    }
+  }
+  const rankingName = (row, field) => productParentOf && field === productLevel
+    ? productParentOf(row.product) || unclassifiedProduct[field]
+    : scalar(row[field]) || "-";
   const availableYears = new Set();
   const yearRows = [];
   const filteredRows = [];
@@ -398,7 +449,7 @@ function buildManagementSpendingDashboard(rows, year, chartFilter, selectedField
     yearRows.push(row);
     const matches = !chartFilter || (monthSelected
       ? date.slice(0, 7) === chartFilter.value
-      : (scalar(row[chartFilter.field]) || "-") === chartFilter.value);
+      : rankingName(row, chartFilter.field) === chartFilter.value);
     if (matches) filteredRows.push(row);
     if (matches || monthSelected) monthRows.push(row);
   }
@@ -410,8 +461,9 @@ function buildManagementSpendingDashboard(rows, year, chartFilter, selectedField
     ...paymentAmounts(filteredRows), total: sumTotals(filteredRows),
   };
   const breakdown = field => {
-    if (field !== chartFilter?.field) return Object.freeze(grouped(filteredRows, field, total, 8, totalFor));
-    const annual = grouped(yearRows, field, totalFor(yearRows), Infinity, totalFor);
+    const nameOf = row => rankingName(row, field);
+    if (field !== chartFilter?.field) return Object.freeze(grouped(filteredRows, field, total, 8, totalFor, nameOf));
+    const annual = grouped(yearRows, field, totalFor(yearRows), Infinity, totalFor, nameOf);
     const items = annual.slice(0, 8);
     // A month or another ranking can reveal a category outside the annual top eight.
     const selectedRank = annual.findIndex(item => item.name === chartFilter.value);
@@ -421,7 +473,8 @@ function buildManagementSpendingDashboard(rows, year, chartFilter, selectedField
     return Object.freeze(items);
   };
   const years = Object.freeze([...availableYears].sort((a, b) => b - a));
-  return { year, years, total, paid, forecast, months: Object.freeze(months), products: breakdown("product"),
+  return { year, years, total, paid, forecast, months: Object.freeze(months),
+    products: productRankingUnavailable ? null : breakdown(productLevel),
     ...(selectedField === "supplier" ? {} : { suppliers: breakdown("supplier") }),
     ...(selectedField === "stage" ? {} : { stages: breakdown("stage") }) };
 }

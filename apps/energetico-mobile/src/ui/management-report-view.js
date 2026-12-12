@@ -93,7 +93,9 @@ export function createManagementReportView({document:doc=globalThis.document,dat
     if(root.hidden||!snapshot||destroyed)return;
     reportPosition={top:content.scrollTop,left:content.scrollLeft};
     const source=snapshot, filters=selected(), openedAt=now();
-    spendingDashboard.open((year,chartFilter)=>buildDashboard(source,filters,{...group,now:openedAt,year,chartFilter}),button);
+    spendingDashboard.open((year,chartFilter,productLevel)=>buildDashboard(source,filters,{
+      ...group,now:openedAt,year,chartFilter,productLevel,
+    }),button);
   }
   function branchDashboardCell(tr,branch,{span=1,exactBranch=false}={}) {
     const td=cell(tr,'branch',branch,span,span>1?'gm-branch':'');

@@ -93,6 +93,83 @@ test('o nome da filial abre sua análise anual a partir do acumulado e dos ranki
   assert.equal(loads, 1);
 });
 
+test('as setas do dashboard percorrem a hierarquia e agregam todo o período com os filtros do gráfico', async t => {
+  const launch = { ...row, paymentDate: '2026-10-05' };
+  const { view, root, dom } = setup(t, async () => ({
+    launches: [
+      launch,
+      { ...launch, id: '2', product: 'Argamassa', supplier: 'Beta', total: 40 },
+      { ...launch, id: '3', product: 'Areia', total: 35 },
+      { ...launch, id: '4', product: 'Cadastro antigo', total: 5 },
+      { ...launch, id: '5', paymentDate: '2024-10-05', total: 80 },
+    ],
+    provisions: [{ ...launch, id: '6', product: 'Tijolo', paymentDate: '', dueDate: '2026-10-20', total: 20 }],
+    productTypes: [
+      { product: 'CIMENTO', subfamily: 'Aglomerantes' },
+      { product: 'Argamassa', subfamily: 'aglomerantes' },
+      { product: 'Areia', subfamily: 'Agregados' },
+      { product: 'Tijolo', subfamily: 'Blocos' },
+    ],
+    productSubfamilies: [
+      { subfamily: 'Aglomerantes', family: 'Materiais básicos' },
+      { subfamily: 'Agregados', family: 'Materiais básicos' },
+      { subfamily: 'Blocos', family: 'Alvenaria' },
+    ],
+    productFamilies: [{ family: 'Materiais básicos', group: 'Insumos' }, { family: 'Alvenaria', group: 'Insumos' }],
+  }));
+  await view.open();
+  const trigger = root.querySelector('[data-section=branches] .gm-branch-link');
+  trigger.click();
+  const dashboard = root.querySelector('.gm-expense-dashboard');
+  const card = () => dashboard.querySelector('.gm-expense-dashboard-ranking.is-products');
+  const arrow = direction => card().querySelector(`[data-direction="${direction}"]`);
+  const names = () => [...card().querySelectorAll('.gm-dashboard-rank-name')].map(node => node.textContent);
+  const amounts = () => [...card().querySelectorAll('.gm-dashboard-rank-value')].map(node => node.textContent.replace(/\s/g, ''));
+  const title = () => card().querySelector('h3').textContent;
+
+  assert.equal(title(), 'Principais produtos');
+  assert.equal(arrow(-1).disabled, true);
+  assert.equal(arrow(1).disabled, false);
+  arrow(1).click();
+  assert.equal(title(), 'Principais subfamílias');
+  assert.deepEqual(names(), ['Aglomerantes', 'Agregados', 'Blocos', 'Sem subfamília']);
+  assert.deepEqual(amounts(), ['R$65,00', 'R$35,00', 'R$20,00', 'R$5,00']);
+  assert.equal(dom.window.document.activeElement, arrow(1));
+  arrow(1).click();
+  assert.equal(title(), 'Principais famílias');
+  assert.deepEqual(amounts(), ['R$100,00', 'R$20,00', 'R$5,00']);
+  arrow(1).click();
+  assert.equal(title(), 'Principais grupos');
+  assert.deepEqual(names(), ['Insumos', 'Sem grupo']);
+  assert.deepEqual(amounts(), ['R$120,00', 'R$5,00']);
+  assert.equal(arrow(1).disabled, true);
+  assert.equal(dom.window.document.activeElement, arrow(-1));
+  card().querySelector('[data-chart-option="group:Insumos"]').click();
+  const total = () => dashboard.querySelector('.gm-expense-dashboard-metric.is-total strong').textContent.replace(/\s/g, '');
+  assert.equal(total(), 'R$120,00');
+  arrow(-1).click();
+  assert.equal(title(), 'Principais famílias');
+  assert.equal(total(), 'R$125,00');
+
+  dashboard.querySelector('[data-chart-option="supplier:Beta"]').click();
+  arrow(-1).click();
+  assert.equal(title(), 'Principais subfamílias');
+  assert.equal(total(), 'R$40,00');
+  assert.deepEqual(names(), ['Aglomerantes']);
+  const year = dashboard.querySelector('[name=analysis-year]');
+  year.value = '2024';
+  year.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(title(), 'Principais subfamílias');
+  assert.deepEqual(amounts(), ['R$80,00']);
+  arrow(-1).click();
+  assert.equal(title(), 'Principais produtos');
+  assert.equal(dom.window.document.activeElement, arrow(1));
+  arrow(1).click();
+  dashboard.querySelector('.gm-expense-dashboard-close').click();
+  trigger.click();
+  assert.equal(title(), 'Principais produtos');
+});
+
 test('management cancellation and partial data never expose stale definitive totals',async t=>{
   let finish,signal;const {view,root}=setup(t,options=>{signal=options.signal;return new Promise(r=>finish=r);});
   const opening=view.open();view.close();assert.equal(signal.aborted,true);finish({launches:[row],provisions:[],productTypes:[]});await opening;

@@ -18,6 +18,7 @@ function fixture(overrides = {}) {
         FORNECEDOR: "VIVO", PRODUTO: "INTERNET", DATAPGTOPREVISTO: "2026-10-04", PGTOAGENDADO: "PENDENTE",
         VALORTOTAL: "89,99", FILIAL: "004 - EDIFÍCIO XAVANTE" } }], hasMore: false, nextLink: "" };
       if (list === "CADASTROPRODUTO") return { items: [{ id: "3", fields: { field_1: "Cimento", field_2: "Material", GERADESEMBOLSO: "SIM" } }], hasMore: false, nextLink: "" };
+      if (list === "CADASTROSUBFAMÍLIA" || list === "CADASTRO FAMÍLIA_1") return { items: [], hasMore: false };
       if (options.pageNumber === 1) return { items: [{ id: "1", fields: { field_9: 10, field_8: 2 } }], hasMore: true, nextLink: "next" };
       return { items: [{ id: "2", fields: { field_9: 30, field_8: 1 } }], hasMore: false, nextLink: "" };
     }, ...overrides,
@@ -153,6 +154,36 @@ test("relatório 9 falha se a Provisão Pgto estiver indisponível", async () =>
     return name === "PROVISÃO PGTOS" ? { status: "missing" } : { status: "resolved", id: name };
   } });
   await assert.rejects(createSpendingReportsData({ repository }).loadSnapshot({ reportNumber: 9 }), /PROVISÃO PGTOS.*não está disponível/);
+});
+
+test("relatório 9 carrega a hierarquia cadastrada sem descartar registros históricos", async () => {
+  const { repository } = fixture();
+  const readPage = repository.getItemsPage;
+  repository.getItemsPage = async (site, list, query, options) => {
+    if (list === "CADASTROPRODUTO") return {
+      items: [{ fields: { field_1: "Cimento", Title: "Aglomerantes" } }], hasMore: false,
+    };
+    if (list === "CADASTROSUBFAMÍLIA") return options.cursor
+      ? { items: [{ fields: { field_1: "Aglomerantes", Title: "Materiais básicos", STATUS: "INATIVO" } }], hasMore: false }
+      : { items: [], hasMore: true, nextLink: "next-subfamily" };
+    if (list === "CADASTRO FAMÍLIA_1") return {
+      items: [{ fields: { field_1: "Materiais básicos", Title: "Insumos" } }], hasMore: false,
+    };
+    return readPage(site, list, query, options);
+  };
+  const data = createSpendingReportsData({ repository });
+  const snapshot = await data.loadSnapshot({ reportNumber: 9 });
+  assert.equal(snapshot.productTypes[0].subfamily, "Aglomerantes");
+  assert.deepEqual(snapshot.productSubfamilies, [{ subfamily: "Aglomerantes", family: "Materiais básicos" }]);
+  assert.deepEqual(snapshot.productFamilies, [{ family: "Materiais básicos", group: "Insumos" }]);
+
+  const resolve = repository.resolveList;
+  repository.resolveList = (site, aliases) => aliases[0] === "CADASTRO FAMÍLIA_1"
+    ? { status: "missing" } : resolve(site, aliases);
+  const degraded = await data.loadSnapshot({ reportNumber: 9 });
+  assert.equal(degraded.productFamilies, null);
+  assert.deepEqual(degraded.productSubfamilies, snapshot.productSubfamilies);
+  assert.deepEqual(degraded.launches, snapshot.launches);
 });
 
 test("relatório 10 carrega recorrências e provisões vinculáveis sem consultar LANCAMENTOS", async () => {
