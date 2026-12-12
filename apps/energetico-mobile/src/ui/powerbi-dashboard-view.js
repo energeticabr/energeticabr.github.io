@@ -8,6 +8,13 @@ export const POWERBI_REPORT_URL = `https://app.powerbi.com/groups/me/reports/${P
 const MIN_REPORT_ZOOM = 0.25;
 const MAX_REPORT_ZOOM = 2;
 const REPORT_ZOOM_STEP = 1.25;
+const PINCH_ZOOM_INTERVAL_MS = 50;
+const PINCH_ZOOM_THRESHOLD = 0.0075;
+
+function validReportZoom(value) {
+  if (!Number.isFinite(value) || value <= 0) throw new Error("Escala inválida do relatório.");
+  return value;
+}
 
 async function createPowerBiClient() {
   const sdkModule = await import("powerbi-client");
@@ -44,6 +51,9 @@ export function createPowerBiDashboardView({
   let reportContainer = null;
   let zoomControls = null;
   let stopPinch = null;
+  const queuedPinches = new Set();
+  let pinchWork = Promise.resolve();
+  let waitingPinch = null;
   let openRevision = 0;
   let onHomeAction = null;
 
@@ -54,6 +64,10 @@ export function createPowerBiDashboardView({
     openRevision += 1;
     stopPinch?.();
     stopPinch = null;
+    for (const gesture of queuedPinches) gesture.cancel();
+    queuedPinches.clear();
+    pinchWork = Promise.resolve();
+    waitingPinch = null;
     zoomControls = null;
     report?.off?.("loaded", handleLoaded);
     report?.off?.("error", handleError);
@@ -104,9 +118,9 @@ export function createPowerBiDashboardView({
         });
         return;
       }
-      const currentZoom = await currentReport.getZoom();
+      const zoomValue = await currentReport.getZoom();
       if (report !== currentReport) return;
-      if (!Number.isFinite(currentZoom) || currentZoom <= 0) throw new Error("Escala inválida do relatório.");
+      const currentZoom = validReportZoom(zoomValue);
       const nextZoom = action === "in"
         ? Math.min(MAX_REPORT_ZOOM, Math.max(MIN_REPORT_ZOOM, currentZoom * REPORT_ZOOM_STEP))
         : Math.max(MIN_REPORT_ZOOM, currentZoom / REPORT_ZOOM_STEP);
@@ -120,6 +134,79 @@ export function createPowerBiDashboardView({
     }
   }
 
+  function beginReportPinch() {
+    const controls = zoomControls;
+    const currentReport = report;
+    if (!currentReport || !controls || controls.hidden) return null;
+    if (controls.hasAttribute("aria-busy") && !queuedPinches.size) return null;
+
+    let scale = 1;
+    let finished = false;
+    let cancelled = false;
+    let wake = null;
+    const gesture = {
+      update(value) {
+        if (finished || !Number.isFinite(value) || value < 0) return;
+        scale = value;
+        wake?.();
+      },
+      finish() {
+        finished = true;
+        wake?.();
+      },
+      cancel() {
+        cancelled = true;
+        gesture.finish();
+      },
+    };
+    // A slow embed may still be settling the previous gesture. Keep only the
+    // newest gesture that has yet to reach the SDK.
+    waitingPinch?.cancel();
+    waitingPinch = gesture;
+    queuedPinches.add(gesture);
+    controls.setAttribute("aria-busy", "true");
+    const status = controls.querySelector('[role="status"]');
+    status.textContent = "";
+    const isCurrent = () => !cancelled && zoomControls === controls && report === currentReport;
+
+    pinchWork = pinchWork.then(async () => {
+      if (waitingPinch === gesture) waitingPinch = null;
+      if (!isCurrent()) return;
+      const initialZoom = validReportZoom(await currentReport.getZoom());
+      let appliedZoom = initialZoom;
+      while (isCurrent()) {
+        const currentScale = scale;
+        const isFinal = finished;
+        const desired = initialZoom * currentScale;
+        const target = Math.min(MAX_REPORT_ZOOM, Math.max(MIN_REPORT_ZOOM, desired));
+        // Fit to page can start below the SDK's minimum on very small viewports.
+        const outsideRange = appliedZoom < MIN_REPORT_ZOOM && desired < MIN_REPORT_ZOOM
+          || appliedZoom > MAX_REPORT_ZOOM && desired > MAX_REPORT_ZOOM;
+        const threshold = isFinal ? 0.00001 : PINCH_ZOOM_THRESHOLD;
+        if (!outsideRange && Math.abs(target / appliedZoom - 1) >= threshold) {
+          // Apply only the latest sample after the prior SDK call and the
+          // minimum interval. The last sample still settles after touch-up.
+          await Promise.all([
+            currentReport.setZoom(target),
+            new Promise(resolve => documentRef.defaultView.setTimeout(resolve, PINCH_ZOOM_INTERVAL_MS)),
+          ]);
+          appliedZoom = target;
+        }
+        if (isFinal) return;
+        if (isCurrent() && scale === currentScale && !finished) {
+          await new Promise(resolve => { wake = resolve; });
+          wake = null;
+        }
+      }
+    }).catch(() => {
+      if (isCurrent()) status.textContent = "Não foi possível alterar o zoom do relatório. Tente novamente.";
+    }).finally(() => {
+      queuedPinches.delete(gesture);
+      if (controls === zoomControls && !queuedPinches.size) controls.removeAttribute("aria-busy");
+    });
+    return gesture;
+  }
+
   function handleKeydown(event) {
     if (event.key === "Escape") close();
   }
@@ -130,7 +217,7 @@ export function createPowerBiDashboardView({
     hint.textContent = "";
     hint.hidden = true;
     zoomControls.hidden = false;
-    stopPinch ??= bindPowerBiPinch(reportContainer, zoomControls, changeReportZoom);
+    stopPinch ??= bindPowerBiPinch(reportContainer, zoomControls, beginReportPinch);
   }
 
   function handleError(event) {

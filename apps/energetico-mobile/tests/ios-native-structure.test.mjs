@@ -74,6 +74,8 @@ test("iOS mantém o controle de zoom do WKWebView do Capacitor na tela Power BI"
   const pinch = await readFile(new URL("PowerBiPinchPlugin.swift", appUrl), "utf8");
   assert.match(controller, /registerPluginInstance\(PowerBiPinchPlugin\(\)\)/);
   assert.match(project, /PowerBiPinchPlugin\.swift in Sources/);
-  assert.match(pinch, /gesture.state == \.ended/);
+  assert.match(pinch, /case \.began:\s*phase = "start"/);
+  assert.match(pinch, /case \.changed:[\s\S]*?phase = "change"/);
+  assert.match(pinch, /case \.ended:\s*phase = "end"/);
   assert.doesNotMatch(pinch, /setZoomScale|maximumZoomScale|minimumZoomScale/);
 });

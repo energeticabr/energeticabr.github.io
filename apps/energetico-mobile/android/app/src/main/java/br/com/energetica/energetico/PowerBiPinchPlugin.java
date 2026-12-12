@@ -12,10 +12,12 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "PowerBiPinch")
 public class PowerBiPinchPlugin extends Plugin {
+    private static final long SAMPLE_INTERVAL_MS = 32;
     private String session;
     private RectF region;
     private boolean startedInReport;
     private double initialSpan;
+    private long lastSampleTime;
 
     @PluginMethod
     public void setRegion(PluginCall call) {
@@ -34,10 +36,9 @@ public class PowerBiPinchPlugin extends Plugin {
             return;
         }
         getActivity().runOnUiThread(() -> {
+            cancelPinch();
             session = nextSession;
             region = next;
-            startedInReport = false;
-            initialSpan = 0;
             getBridge().getWebView().setOnTouchListener((view, event) -> {
                 observeTouch((WebView) view, event);
                 // Leave normal scrolling, taps and report filters to the WebView.
@@ -52,11 +53,10 @@ public class PowerBiPinchPlugin extends Plugin {
         String previousSession = call.getString("session");
         getActivity().runOnUiThread(() -> {
             if (previousSession != null && previousSession.equals(session)) {
+                cancelPinch();
                 getBridge().getWebView().setOnTouchListener(null);
                 session = null;
                 region = null;
-                startedInReport = false;
-                initialSpan = 0;
             }
             call.resolve();
         });
@@ -70,30 +70,54 @@ public class PowerBiPinchPlugin extends Plugin {
     private void observeTouch(WebView view, MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                cancelPinch();
                 startedInReport = insideReport(view, event, 0);
-                initialSpan = 0;
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
-                startedInReport = startedInReport && event.getPointerCount() == 2
-                    && insideReport(view, event, 0) && insideReport(view, event, 1);
-                initialSpan = startedInReport ? span(event) : 0;
+                if (!startedInReport || event.getPointerCount() != 2
+                    || !insideReport(view, event, 0) || !insideReport(view, event, 1)) {
+                    cancelPinch();
+                    break;
+                }
+                initialSpan = span(event);
+                lastSampleTime = event.getEventTime();
+                if (initialSpan > 0) emitPinch("start", 1);
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (initialSpan > 0 && event.getPointerCount() == 2
+                    && event.getEventTime() - lastSampleTime >= SAMPLE_INTERVAL_MS) {
+                    lastSampleTime = event.getEventTime();
+                    emitPinch("change", span(event) / initialSpan);
+                }
                 break;
             case MotionEvent.ACTION_POINTER_UP:
                 if (event.getPointerCount() == 2 && initialSpan > 0) {
-                    JSObject data = new JSObject();
-                    data.put("session", session);
-                    data.put("scale", span(event) / initialSpan);
-                    notifyListeners("pinch", data);
+                    emitPinch("end", span(event) / initialSpan);
+                    initialSpan = 0;
                 }
-                // End on the first finger lifted and emit at most once per sequence.
+                cancelPinch();
+                break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                startedInReport = false;
-                initialSpan = 0;
+                cancelPinch();
                 break;
             default:
                 break;
         }
+    }
+
+    private void cancelPinch() {
+        if (initialSpan > 0) emitPinch("cancel", 1);
+        initialSpan = 0;
+        startedInReport = false;
+    }
+
+    private void emitPinch(String phase, double scale) {
+        JSObject data = new JSObject();
+        data.put("session", session);
+        data.put("phase", phase);
+        data.put("scale", scale);
+        notifyListeners("pinch", data);
     }
 
     private static double span(MotionEvent event) {

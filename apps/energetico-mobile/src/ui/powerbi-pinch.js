@@ -1,21 +1,15 @@
 let nextSession = 0;
-const PINCH_THRESHOLD = 1.12;
-
-export function bindPowerBiPinch(report, controls, changeZoom) {
+export function bindPowerBiPinch(report, controls, beginPinch) {
   const win = report.ownerDocument.defaultView;
   const session = `${Date.now()}-${++nextSession}`;
   let startDistance = 0;
-  let scale = 1;
-  let wheelDelta = 0;
+  let touchGesture = null;
+  let nativeGesture = null;
+  let wheelGesture = null;
+  let wheelLogScale = 0;
   let wheelTimer;
   let stopped = false;
   let stopNative = () => {};
-
-  function finishPinch(finalScale) {
-    if (stopped || !Number.isFinite(finalScale) || finalScale < 0) return;
-    if (finalScale >= PINCH_THRESHOLD) void changeZoom("in");
-    if (finalScale <= 1 / PINCH_THRESHOLD) void changeZoom("out");
-  }
 
   function distance(touches) {
     const [first, second] = Array.from(touches);
@@ -24,38 +18,52 @@ export function bindPowerBiPinch(report, controls, changeZoom) {
 
   function start(event) {
     const touches = Array.from(event.touches);
-    startDistance = 0;
+    cancel();
     if (touches.length !== 2 || !touches.every(touch => controls.contains(touch.target))) return;
     event.preventDefault();
     startDistance = distance(touches);
-    scale = 1;
+    if (startDistance > 0) touchGesture = beginPinch();
   }
 
   function move(event) {
-    if (!startDistance || event.touches.length !== 2) return;
+    if (!touchGesture) return;
+    if (event.touches.length !== 2) {
+      cancel();
+      return;
+    }
     event.preventDefault();
-    scale = distance(event.touches) / startDistance;
+    touchGesture.update(distance(event.touches) / startDistance);
   }
 
   function cancel() {
-    startDistance = 0;
+    touchGesture?.cancel();
+    touchGesture = null;
   }
 
   function end(event) {
-    if (!startDistance) return;
+    if (!touchGesture) return;
     event.preventDefault();
-    cancel();
-    finishPinch(scale);
+    const finalTouches = [...Array.from(event.touches), ...Array.from(event.changedTouches ?? [])];
+    if (finalTouches.length === 2) touchGesture.update(distance(finalTouches) / startDistance);
+    touchGesture.finish();
+    touchGesture = null;
   }
 
   function wheel(event) {
     if (!event.ctrlKey || !event.deltaY) return;
     event.preventDefault();
-    wheelDelta += event.deltaY;
+    if (!wheelGesture) {
+      wheelGesture = beginPinch();
+      wheelLogScale = 0;
+      if (!wheelGesture) return;
+    }
+    const deltaInPixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? win.innerHeight : 1);
+    wheelLogScale = Math.max(-4, Math.min(4, wheelLogScale - deltaInPixels / 110));
+    wheelGesture.update(Math.exp(wheelLogScale));
     win.clearTimeout(wheelTimer);
     wheelTimer = win.setTimeout(() => {
-      if (wheelDelta) void changeZoom(wheelDelta < 0 ? "in" : "out");
-      wheelDelta = 0;
+      wheelGesture?.finish();
+      wheelGesture = null;
     }, 160);
   }
 
@@ -71,7 +79,21 @@ export function bindPowerBiPinch(report, controls, changeZoom) {
     const { PowerBiPinch } = await import("../native/plugins.js");
     if (stopped) return;
     const listener = await PowerBiPinch.addListener("pinch", event => {
-      if (event.session === session) finishPinch(event.scale);
+      if (stopped || event.session !== session) return;
+      if (event.phase === "start") {
+        nativeGesture?.cancel();
+        nativeGesture = beginPinch();
+      }
+      if (event.phase === "cancel") {
+        nativeGesture?.cancel();
+        nativeGesture = null;
+        return;
+      }
+      nativeGesture?.update(event.scale);
+      if (event.phase === "end") {
+        nativeGesture?.finish();
+        nativeGesture = null;
+      }
     });
     if (stopped) {
       await listener.remove();
@@ -88,6 +110,8 @@ export function bindPowerBiPinch(report, controls, changeZoom) {
       const region = edges.join(",");
       if (region === lastRegion) return;
       lastRegion = region;
+      nativeGesture?.cancel();
+      nativeGesture = null;
       void PowerBiPinch.setRegion({ session, edges }).catch(() => {});
     }
     const observer = new win.ResizeObserver(updateRegion);
@@ -106,6 +130,9 @@ export function bindPowerBiPinch(report, controls, changeZoom) {
   return () => {
     stopped = true;
     win.clearTimeout(wheelTimer);
+    cancel();
+    wheelGesture?.cancel();
+    nativeGesture?.cancel();
     stopNative();
     for (const [event, listener] of Object.entries(listeners)) {
       controls.removeEventListener(event, listener);
