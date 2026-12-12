@@ -2,7 +2,7 @@
 import unittest
 
 import test_workflow as fixtures
-from dda_provision_start import DOCUMENT, LINK_FIELDS, SOURCE, STAGE, _supplier_choice
+from dda_provision_start import DOCUMENT, LINK_FIELDS, PAYMENT_STAGE, SOURCE, _supplier_choice
 
 
 KEY = "a" * 64
@@ -29,7 +29,7 @@ class DdaProvisionTests(unittest.TestCase):
             "filial_pagamento": [{"id": 4, "title": "⭐ 004 - OBRA · PADRÃO DO FORNECEDOR",
                                   "value": "004 - OBRA", "recommended": True}],
             "imovel_pagamento": [{"id": 100, "title": "CASA", "value": "CASA"}],
-            STAGE: [{"id": 8, "title": "FUNDAÇÃO", "value": "FUNDAÇÃO"},
+            PAYMENT_STAGE: [{"id": 8, "title": "FUNDAÇÃO", "value": "FUNDAÇÃO"},
                     {"id": 9, "title": "ESTRUTURA", "value": "ESTRUTURA"}],
             "dda_recent_supplier_stages": [
                 {"id": 29, "value": "ESTRUTURA", "source_values": {"Created": "2026-10-20T00:00:00Z"}},
@@ -70,14 +70,14 @@ class DdaProvisionTests(unittest.TestCase):
         self.assertEqual(self.open_dda()["status"], "dda_provision_flow_busy")
         self.assertEqual(self.select("fornecedor_pagamento", 3)["field"], "filial_pagamento")
         self.assertTrue(self.state["options"][0]["recommended"])
-        self.assertEqual(self.select("filial_pagamento", 4)["field"], "imovel_pagamento")
-        self.assertEqual(self.select("imovel_pagamento", 100)["field"], STAGE)
+        self.assertEqual(self.select("filial_pagamento", 4)["field"], PAYMENT_STAGE)
         self.assertEqual(self.state["options"][0]["id"], 9)
         self.assertTrue(self.state["options"][0]["recommended"])
         history = [context for step, context in self.sp.option_calls if step == "dda_recent_supplier_stages"]
         self.assertTrue(all(ctx["FORNECEDOR"] == "FORNECEDOR CERTO" and ctx["FILIAL"] == "004 - OBRA"
                             for ctx in history), history)
-        self.assertEqual(self.select(STAGE, 9)["field"], "produto_pagamento")
+        self.assertEqual(self.select(PAYMENT_STAGE, 9)["field"], "imovel_pagamento")
+        self.assertEqual(self.select("imovel_pagamento", 100)["field"], "produto_pagamento")
         self.assertEqual(self.select("produto_pagamento", 120)["field"], "quantidade_pagamento")
         self.reply(text="1")
         self.reply(text="100")
