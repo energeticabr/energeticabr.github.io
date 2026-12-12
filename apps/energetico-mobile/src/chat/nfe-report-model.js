@@ -22,7 +22,7 @@ function attachmentName(value) {
   } catch { return ''; }
 }
 const nfeKey = /^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$/;
-const nfseKey = /^[0-9]{50}$/;
+const nfseKey = /^[0-9]{9}[A-Z0-9]{14}[0-9]{22}[A-Z0-9]{4}[0-9]$/;
 
 export function rankNfeOrderOptions(options, { supplier, total }) {
   const wanted = registrationNumber(total);

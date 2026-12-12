@@ -10,6 +10,8 @@ $uri=Get-OfficialNfsePdfUri $config $doc.key
 Assert-True ($uri -ceq ('https://adn.producaorestrita.nfse.gov.br/danfse/'+$doc.key)) 'DANFSe usa servico oficial separado no ambiente configurado'
 $production=[pscustomobject]@{companyCnpj=$config.companyCnpj;environment='1'}
 Assert-True ((Get-OfficialNfsePdfUri $production $doc.key) -ceq ('https://adn.nfse.gov.br/danfse/'+$doc.key)) 'DANFSe producao usa dominio oficial fixo'
+$newKey=$doc.key.Substring(0,45)+'A2XZ'+$doc.key.Substring(49)
+Assert-True ((Get-OfficialNfsePdfUri $production $newKey) -ceq ('https://adn.nfse.gov.br/danfse/'+$newKey)) 'DANFSe preserva as letras da chave NT 009'
 Assert-Fails {Get-OfficialNfsePdfUri $config ($doc.key+'?url=https://evil.invalid')} 'DANFSE_KEY_INVALID' 'Chave nao aceita injecao na URI'
 Assert-Fails {Get-OfficialNfsePdfUri ([pscustomobject]@{companyCnpj=$config.companyCnpj;environment='3'}) $doc.key} 'DANFSE_CONFIG_INVALID' 'Ambiente desconhecido bloqueado'
 $script:bytes=[Text.Encoding]::ASCII.GetBytes("%PDF-1.4`nSYNTHETIC TRANSPORT TEST ONLY`n%%EOF`n")

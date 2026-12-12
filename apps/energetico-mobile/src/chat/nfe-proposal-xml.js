@@ -243,7 +243,7 @@ export function parseNfeProposalXml(xml, row, DOMParser, { provision = false } =
   if (!isNfe && !isNfse) throw new Error('O tipo do XML fiscal não corresponde ao da nota selecionada.');
 
   const info = isNfe ? child(root.localName === 'NFe' ? root : child(root, 'NFe'), 'infNFe') : child(root, 'infNFSe');
-  const keyPattern = isNfe ? /^\d{6}[A-Z0-9]{12}\d{26}$/ : /^\d{50}$/;
+  const keyPattern = isNfe ? /^\d{6}[A-Z0-9]{12}\d{26}$/ : /^[0-9]{9}[A-Z0-9]{14}[0-9]{22}[A-Z0-9]{4}[0-9]$/;
   const protocol = isNfe ? child(child(root, 'protNFe'), 'infProt') : null;
   if (!keyPattern.test(row.key) || info?.getAttribute('Id') !== `${isNfe ? 'NFe' : 'NFS'}${row.key}`
       || (protocol && value(protocol, 'chNFe') !== row.key)) {

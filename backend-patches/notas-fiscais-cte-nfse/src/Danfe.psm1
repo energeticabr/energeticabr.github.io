@@ -2,7 +2,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 
 function Get-OfficialNfsePdfUri($Config,[string]$Key){
-    if($Key -cnotmatch '^\d{50}$'){throw 'DANFSE_KEY_INVALID'}
+    if($Key -cnotmatch '^[0-9]{9}[A-Z0-9]{14}[0-9]{22}[A-Z0-9]{4}[0-9]\z'){throw 'DANFSE_KEY_INVALID'}
     if($Config.companyCnpj -cnotmatch '^\d{14}$' -or [string]$Config.environment -cnotin @('1','2')){throw 'DANFSE_CONFIG_INVALID'}
     # Fixed government endpoints: never allow callers or HTTP redirects to choose a host.
     $hostName='adn.nfse.gov.br'
@@ -97,7 +97,7 @@ function Invoke-OfficialNfsePdfTransport($Config,[string]$Uri){
     if($PSVersionTable.PSVersion.Major -lt 7){throw 'DANFE_POWERSHELL7_REQUIRED'}
     $parsed=[uri]$Uri
     if($parsed.Scheme -cne 'https' -or $parsed.Host -cnotin @('adn.nfse.gov.br','adn.producaorestrita.nfse.gov.br') -or
-        $parsed.Port -ne 443 -or $parsed.UserInfo -or $parsed.Query -or $parsed.Fragment -or $parsed.AbsolutePath -cnotmatch '^/danfse/\d{50}$'){throw 'DANFSE_URI_UNTRUSTED'}
+        $parsed.Port -ne 443 -or $parsed.UserInfo -or $parsed.Query -or $parsed.Fragment -or $parsed.AbsolutePath -cnotmatch '^/danfse/[0-9]{9}[A-Z0-9]{14}[0-9]{22}[A-Z0-9]{4}[0-9]\z'){throw 'DANFSE_URI_UNTRUSTED'}
     Import-Module (Join-Path $PSScriptRoot 'Sefaz.psm1') -DisableNameChecking -Scope Local
     # Private key remains in the Windows certificate store, never exported.
     $certificate=Get-CompanyCertificate $Config

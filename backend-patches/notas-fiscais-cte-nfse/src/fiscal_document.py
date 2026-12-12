@@ -13,7 +13,8 @@ from defusedxml import ElementTree as ET
 
 COMPANY = '38626750000146'
 KEY44 = r'[0-9]{6}[A-Z0-9]{12}[0-9]{26}'
-KEY_PATTERN = rf'(?:{KEY44}|[0-9]{{50}})'
+NFSE_KEY_PATTERN = r'[0-9]{9}[A-Z0-9]{14}[0-9]{22}[A-Z0-9]{4}[0-9]'
+KEY_PATTERN = rf'(?:{KEY44}|{NFSE_KEY_PATTERN})'
 MAX_XML = 1_125_000
 
 
