@@ -1,5 +1,6 @@
 import { bindReportLandscape } from "./report-landscape.js";
 import { applyScreenNavigation } from "./screen-navigation.js";
+import { bindPowerBiPinch } from "./powerbi-pinch.js";
 export const POWERBI_REPORT_ID = "188c0311-65d4-40f8-9bb9-02090f44a0fb";
 export const POWERBI_EMBED_URL = `https://app.powerbi.com/reportEmbed?reportId=${POWERBI_REPORT_ID}`;
 export const POWERBI_REPORT_URL = `https://app.powerbi.com/groups/me/reports/${POWERBI_REPORT_ID}?experience=power-bi`;
@@ -41,6 +42,8 @@ export function createPowerBiDashboardView({
   let powerBiClient = suppliedPowerBiClient;
   let report = null;
   let reportContainer = null;
+  let zoomControls = null;
+  let stopPinch = null;
   let openRevision = 0;
   let onHomeAction = null;
 
@@ -49,6 +52,9 @@ export function createPowerBiDashboardView({
     const current = dialog;
     dialog = null;
     openRevision += 1;
+    stopPinch?.();
+    stopPinch = null;
+    zoomControls = null;
     report?.off?.("loaded", handleLoaded);
     report?.off?.("error", handleError);
     report = null;
@@ -79,18 +85,17 @@ export function createPowerBiDashboardView({
       return;
     }
     const zoomButton = event.target?.closest?.("[data-powerbi-zoom]");
-    if (zoomButton) void changeReportZoom(zoomButton);
+    if (zoomButton) void changeReportZoom(zoomButton.dataset.powerbiZoom);
   }
 
-  async function changeReportZoom(button) {
-    const controls = button.parentElement;
+  async function changeReportZoom(action) {
+    const controls = zoomControls;
     const currentReport = report;
-    if (!currentReport || controls.hidden || controls.hasAttribute("aria-busy")) return;
+    if (!currentReport || !controls || controls.hidden || controls.hasAttribute("aria-busy")) return;
     const status = controls.querySelector('[role="status"]');
     controls.setAttribute("aria-busy", "true");
     status.textContent = "";
     try {
-      const { powerbiZoom: action } = button.dataset;
       if (action === "fit") {
         const { LayoutType, DisplayOption } = powerBiClient.models;
         await currentReport.updateSettings({
@@ -124,7 +129,8 @@ export function createPowerBiDashboardView({
     const hint = dialog.querySelector(".powerbi-dashboard__hint");
     hint.textContent = "";
     hint.hidden = true;
-    dialog.querySelector(".powerbi-dashboard__zoom").hidden = false;
+    zoomControls.hidden = false;
+    stopPinch ??= bindPowerBiPinch(reportContainer, zoomControls, changeReportZoom);
   }
 
   function handleError(event) {
@@ -182,7 +188,7 @@ export function createPowerBiDashboardView({
     hint.setAttribute("role", "status");
     hint.hidden = true;
 
-    const zoomControls = documentRef.createElement("div");
+    zoomControls = documentRef.createElement("div");
     zoomControls.className = "powerbi-dashboard__zoom";
     zoomControls.setAttribute("role", "group");
     zoomControls.setAttribute("aria-label", "Zoom do relatório");

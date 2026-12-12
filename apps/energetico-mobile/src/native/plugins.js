@@ -6,3 +6,4 @@ export const DocumentPicker = registerPlugin("DocumentPicker");
 export const DocumentScanner = registerPlugin("DocumentScanner");
 export const ShareInbox = registerPlugin("ShareInbox");
 export const DdaDeviceApproval = registerPlugin("DdaDeviceApproval");
+export const PowerBiPinch = registerPlugin("PowerBiPinch");

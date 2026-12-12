@@ -65,6 +65,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DocumentPickerPlugin.class);
         registerPlugin(DocumentScannerPlugin.class);
         registerPlugin(ShareInboxPlugin.class);
+        registerPlugin(PowerBiPinchPlugin.class);
         super.onCreate(savedInstanceState);
         // Reports still rotate the native keyboard. Switch directly between
         // their landscape surface and portrait HOME, without a spinning window.

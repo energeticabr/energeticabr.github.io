@@ -61,6 +61,10 @@ test("Android mantém a ampliação do WebView desativada na tela Power BI", asy
 
   assert.doesNotMatch(activity, /PowerBiZoomPlugin|setBuiltInZoomControls\(true\)/);
   await assert.rejects(readFile(pluginPath), { code: "ENOENT" });
+  const pinch = await readFile(new URL("app/src/main/java/br/com/energetica/energetico/PowerBiPinchPlugin.java", android), "utf8");
+  assert.match(activity, /registerPlugin\(PowerBiPinchPlugin\.class\)/);
+  assert.match(pinch, /ACTION_POINTER_UP:[\s\S]*?notifyListeners\("pinch"/);
+  assert.doesNotMatch(pinch, /setBuiltInZoomControls|setSupportZoom/);
 });
 
 test("iOS fixa a autorização incremental na conta já autenticada", async () => {
