@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the DDA collection retry deadline
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
