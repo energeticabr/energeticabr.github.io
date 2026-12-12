@@ -69,6 +69,28 @@ test('confirma cadastro imediatamente e exibe menu real da VM só após 3 segund
   assert.equal(h.requests.length, 3, 'não repete cadastro nem consulta automaticamente de novo');
 });
 
+test('aviso de fornecedor sem cargo abre o menu principal após 1,5 segundo', async t => {
+  const h = await setup(t);
+  const notice = 'O fornecedor em questão não tem cargo atribuído em folha pagamento. '
+    + 'Caso necessário realize a atribuição e depois vincule esse pagamento a folha.';
+  h.client.sendText = async () => ({
+    ...completed(),
+    deferredMenu: { completionId: 'batch-1:completion', delaySeconds: 1.5 },
+    messages: [{ type: 'text', text: notice }],
+  });
+
+  await h.controller.sendText('SIM', 'confirm_yes');
+  assert.equal(h.root.querySelector('.chat-message p').textContent, notice);
+  assert.equal(h.root.querySelector('[data-reply-id="group_supplies"]'), null);
+  await h.tick(1499);
+  assert.equal(h.root.querySelector('.chat-message p').textContent, notice);
+  assert.equal(h.requests.some(item => item.completionId), false);
+  await h.tick(1);
+  assert.ok(h.root.querySelector('[data-reply-id="group_supplies"]'));
+  assert.ok(!h.root.textContent.includes(notice));
+  assert.deepEqual(h.requests.filter(item => item.completionId), [{ completionId: 'batch-1:completion' }]);
+});
+
 test('conclusão recebida após anexo também agenda o menu', async t => {
   const h = await setup(t);
   h.store.queueFiles([{ name: 'foto.jpg', type: 'image/jpeg', size: 4 }]);
