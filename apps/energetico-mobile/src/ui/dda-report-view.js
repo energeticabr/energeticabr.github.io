@@ -1,4 +1,4 @@
-import {normalizeDdaReportRows,buildDdaReport,ddaSettlementPending,readSettledDdaIds,canReviewDdaUnlinked,totalDdaAmount,forecastDdaBalance} from '../chat/dda-report-model.js';
+import {normalizeDdaReportRows,buildDdaReport,ddaSettlementPending,readSettledDdaIds,canReviewDdaUnlinked,isDdaUnlinkedRegularized,totalDdaAmount,forecastDdaBalance} from '../chat/dda-report-model.js';
 import {DDA_REFUSED_STATUS,canPrioritizeDda,isDdaOpenStatus} from '../chat/dda-bank-status.js';
 import {registrationDateKey} from '../chat/registration-gallery-data.js';
 import {ddaDueTone,ddaTodayKey} from './dda-card.js';
@@ -74,10 +74,19 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
  logo.src=LOGO;logo.alt='Energética Construtora';
  const refresh=button('Atualizar DDAs','⟳');refresh.className='pl-refresh';header.append(logo,refresh,title);toolbar.append(header,filters);
  const controls={};
- for(const [name,label,tag] of [['status','Situação','select'],['bank','Banco','select'],['search','Pesquisar fornecedor, documento ou ID','input']]){
+ const option=(label,value)=>Object.assign(make('option','',label),{value});
+ for(const [name,label,tag] of [
+  ['status','Situação','select'],
+  ['bank','Banco','select'],
+  ['linkage','Vinculação','select'],
+  ['search','Pesquisar fornecedor, documento ou ID','input'],
+ ]){
   const holder=make('label','ddr-filter'),control=make(tag);control.name=name;control.setAttribute('aria-label',label);if(tag==='input'){control.type='search';control.placeholder='Fornecedor, documento ou ID';}
   holder.append(make('span','',label),control);filters.append(holder);controls[name]=control;
  }
+ controls.linkage.append(option('\u00a0',''),option('VINCULADOS','linked'),
+  option('PENDENTE VINCULAÇÃO','pending'),option('SEM VINCULAÇÃO','regularized'));
+ controls.linkage.options[0].setAttribute('aria-label','Sem filtro de vinculação');
  const content=make('div','pl-table-scroll ddr-content');content.tabIndex=0;content.setAttribute('role','region');content.setAttribute('aria-label','DDAs da empresa');
  const notice=make('p','ddr-notice');notice.setAttribute('role','status');notice.hidden=true;
  report.append(toolbar,notice,content);panel.append(report);root.append(panel);doc.body.append(root);
@@ -136,7 +145,6 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   onRowsChange(rows,change);
  }});
  const selected=()=>Object.fromEntries(Object.entries(controls).map(([key,node])=>[key,node.value]));
- const option=(label,value)=>Object.assign(make('option','',label),{value});
  function recordedSchedule(row){
   const receipt=scheduleReceipts.get(row.id),entry=scheduleEntries.get(row.id);
   if(receipt?.key===row.key&&receipt.status==='effective')return receipt;
@@ -661,7 +669,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    const linked=row.provisionId||row.orderId;
    const linkConflict=row.provisionId&&row.orderId;
    const reviewable=canReviewDdaUnlinked(displayed);
-   const regularized=row.linkReviewed&&(!row.requiresSettledLink||reviewable);
+   const regularized=isDdaUnlinkedRegularized(displayed);
    const linkState=linked?'linked':regularized?'regularized':'missing';
    const canReview=!printAll&&reviewable&&Number.isSafeInteger(itemId)&&itemId>0&&typeof data.unlinkedReview?.save==='function';
    const linkLabel=linkConflict?`Descritivo ID ${row.provisionId} · Pedido ID ${row.orderId}`
@@ -837,7 +845,8 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
  }
  function close(){if(root.hidden)return;lastUpdate.close();balanceMetric?.clear();expandedBarcodes.clear();reloadPending=false;pdfRequest=null;provisionRequest?.abort();provisionRequest=null;content.inert=false;closeSettlementDialog();closeDecisionDialog();scheduleDialog?.close();cancelScheduleDialog.close();schedulingAllowed=false;scheduleEntries.clear();provisionPicker.close();controller?.abort();cancelSettlement();revision++;rows=null;printAll=false;content.replaceChildren();showNotice();root.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;const target=returnFocus?.isConnected?returnFocus:doc.querySelector('[data-action="open-dda-report"]')||app;target?.focus?.();returnFocus=null;onClose();}
  const filter=()=>{filterRevision++;printAll=false;page=1;if(rows){render();content.scrollTop=0;}showNotice();};
- controls.status.addEventListener('change',filter);controls.bank.addEventListener('change',filter);controls.search.addEventListener('input',filter);refresh.addEventListener('click',()=>void manualRefresh());
+ for(const control of [controls.status,controls.bank,controls.linkage])control.addEventListener('change',filter);
+ controls.search.addEventListener('input',filter);refresh.addEventListener('click',()=>void manualRefresh());
  const unsubscribeBank=syncMonitor?.subscribe(state=>{
   if(destroyed)return;
   const active=Boolean(state.sourceRunning??state.running),finished=sourceRunning&&!active;
@@ -859,7 +868,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   if(app)app.inert=true;
   const initialStatus=automatic?'Não pagos':'Em aberto';
   controls.status.replaceChildren(option(initialStatus,initialStatus));
-  controls.bank.replaceChildren(option('Todas',''));controls.search.value='';page=1;
+  controls.bank.replaceChildren(option('Todas',''));controls.linkage.value='';controls.search.value='';page=1;
   root.hidden=false;
   if(!initialSnapshot)lastUpdate.open();
   onShown?.();
