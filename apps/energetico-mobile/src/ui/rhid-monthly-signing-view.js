@@ -1,7 +1,7 @@
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 
 export function createRhidMonthlySigningView({document:doc=globalThis.document,data,signal,signedOnly=false,
-  onPreviewOriginal=async()=>{},onPreviewSigned=async()=>{},onAddSuppliers=async()=>{},onDownloadAll=null,onScanSigned=async()=>[],onChange=()=>{},onClose=()=>{}}={}){
+  onPreviewOriginal=async()=>{},onPreviewSigned=async()=>{},onPreviewDraft=async()=>{},onAddSuppliers=async()=>{},onDownloadAll=null,onScanSigned=async()=>[],onChange=()=>{},onClose=()=>{}}={}){
   if(!doc?.body||typeof data?.loadMonth!=='function'||typeof (signedOnly?data.loadSignedMonths:data.saveSigned)!=='function')throw new TypeError('Galeria RHID indisponível.');
   const element=doc.createElement('div');element.className='rhid-signing-overlay';element.hidden=true;
   const dialog=doc.createElement('section');dialog.className='rhid-signing-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',signedOnly?'Galeria RHID assinados':'Relatórios RHID para assinatura');dialog.tabIndex=-1;
@@ -9,6 +9,8 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   let month='',months=[],rows=[],busy=false,openingSigned=false,destroyed=false,returnFocus=null,app=null,oldInert=false,oldOverflow='',sourceChooserId='';
   let backdropPressed=false;
   let previewRevision=0;
+  const drafts=new Map();
+  let attachmentError=null;
   const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   function renderSupplier(row){
     const id=escape(row.id), name=escape(row.supplier.name);
@@ -18,8 +20,16 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
     const status=row.signed?'PDF assinado recebido':row.signedAttachment?'PDF recebido; confirme o registro'
       :row.original?'PDF original pendente de assinatura':'PDF original ainda não disponível';
     const showingSources=sourceChooserId===String(row.id);
+    const draft=drafts.get(row.id);
     const attachmentAction=row.signed?'':row.signedAttachment
       ?`<button type="button" class="rhid-signing-action" data-rhid-confirm="${id}"${busy?' disabled':''}>Confirmar recebimento</button>`
+      :draft?`<section class="rhid-signing-draft" aria-label="PDF selecionado de ${name}" data-rhid-draft="${id}">
+        <button type="button" class="rhid-signing-draft-file" data-rhid-draft-preview="${id}"${disabled}>${PDF_ATTACHMENT_ICON}${escape(draft.name)}</button>
+        <div class="rhid-signing-draft-actions">
+          <button type="button" class="rhid-signing-action" data-rhid-submit="${id}"${disabled}>Submeter</button>
+          <button type="button" class="rhid-signing-action" data-rhid-draft-cancel="${id}"${disabled}>Cancelar</button>
+        </div>
+      </section>`
       :`<div class="rhid-signing-attachment"><button type="button" class="rhid-signing-action" data-rhid-source-toggle="${id}" aria-expanded="${showingSources}" aria-controls="rhid-signing-sources-${id}"${disabled}>Anexar PDF assinado</button>
         <div class="rhid-signing-sources" id="rhid-signing-sources-${id}" role="group" aria-label="Origem do PDF assinado de ${name}" data-rhid-sources="${id}"${showingSources?'':' hidden'}>
           <button type="button" data-rhid-source-scan="${id}"${disabled}>Escanear</button>
@@ -32,6 +42,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
         <strong>${name}</strong>
         <span>${status}</span>
         ${attachmentAction}
+        ${attachmentError?.id===row.id?`<p role="alert" class="rhid-signing-notice">${escape(attachmentError.message)}</p>`:''}
       </div>
     </li>`;
   }
@@ -41,6 +52,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
     return `<div class="rhid-monthly-form"><label>Competência<select data-rhid-signed-month${busy?' disabled':''}>${choices}</select></label></div>`;
   }
   function render(message='',error=false){
+    const scrollTop=dialog.scrollTop;
     const pending=rows.filter(row=>!row.signed);
     const hasExistingPdfs=rows.some(row=>row.original===true||row.signedAttachment===true);
     const status=signedOnly
@@ -59,11 +71,14 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
       ${message?`<p role="${error?'alert':'status'}" class="rhid-signing-notice">${escape(message)}</p>`:''}
       ${status}
       <ul>${rows.map(renderSupplier).join('')}</ul>`;
+    dialog.scrollTop=scrollTop;
   }
   async function loadRows(){
     const loaded=await data.loadMonth(month,signedOnly?{signal,signedOnly:true}:{signal});
     signal?.throwIfAborted();
     rows=signedOnly?loaded.filter(row=>row.signed===true):loaded;
+    const pendingIds=new Set(rows.filter(row=>row.original&&!row.signed&&!row.signedAttachment).map(row=>row.id));
+    for(const id of drafts.keys())if(!pendingIds.has(id))drafts.delete(id);
     if(!signedOnly)onChange(rows);
   }
   async function refresh(){
@@ -88,40 +103,68 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
     }
   }
   async function saveSigned(record,file){
-    if(busy||signal?.aborted)return;
-    if(file.type!=='application/pdf'||!file.name.toLowerCase().endsWith('.pdf')){render('Selecione um PDF assinado.',true);return;}
-    busy=true;sourceChooserId='';render(`Enviando PDF assinado de ${record.supplier.name}…`);
+    if(busy||signal?.aborted||element.hidden)return;
+    busy=true;sourceChooserId='';attachmentError=null;
+    render(`Enviando PDF assinado de ${record.supplier.name}…`);
     let failure='';
     try{
       await data.saveSigned(record,file,{signal});
       signal?.throwIfAborted();
-      await refresh();
+      drafts.delete(record.id);
+      await loadRows();
     }catch(error){
       if(!signal?.aborted)failure=error?.message||'Não foi possível enviar o PDF assinado.';
     }finally{
       busy=false;
-      if(!signal?.aborted&&!element.hidden)render(failure,Boolean(failure));
+      if(!signal?.aborted&&!element.hidden){
+        if(failure)attachmentError={id:record.id,message:failure};
+        render();
+        if(failure)focusSupplierControl('data-rhid-submit',record.id);
+      }
     }
   }
-  async function scanSigned(record){
-    if(busy||signal?.aborted)return;
-    sourceChooserId='';busy=true;render(`Escaneando PDF assinado de ${record.supplier.name}…`);
-    let failure='',uploadStarted=false;
+  function focusSupplierControl(attribute,id){
+    [...dialog.querySelectorAll(`[${attribute}]:enabled`)].find(node=>node.getAttribute(attribute)===id)?.focus({preventScroll:true});
+  }
+  async function stageSigned(record,selectFile,readingMessage){
+    if(busy||signal?.aborted||element.hidden)return;
+    attachmentError=null;busy=true;render(readingMessage);
+    const revision=++previewRevision;
     try{
-      const selected=await onScanSigned(record,{signal});
+      const file=await selectFile();
+      if(!file)return;
+      const header=await file.slice(0,1024).text();
+      if(!/%PDF-\d\.\d/.test(header))throw new Error('Selecione um arquivo PDF válido.');
       signal?.throwIfAborted();
-      if(element.hidden)return;
+      if(revision!==previewRevision||element.hidden||!rows.includes(record))return;
+      const name=file.name||'assinado.pdf';
+      const pdfName=/\.pdf$/i.test(name)?name:`${name}.pdf`;
+      drafts.set(record.id,file.type==='application/pdf'&&file.name===pdfName
+        ?file:new File([file],pdfName,{type:'application/pdf',lastModified:file.lastModified}));
+      sourceChooserId='';
+    }catch(error){
+      if(!signal?.aborted&&revision===previewRevision){
+        attachmentError={id:record.id,message:error?.message||'Não foi possível ler o PDF assinado.'};
+      }
+    }finally{
+      busy=false;
+      if(!signal?.aborted&&!element.hidden){
+        render();
+        focusSupplierControl(drafts.has(record.id)?'data-rhid-draft-preview':'data-rhid-source-toggle',record.id);
+      }
+    }
+  }
+  function scanSigned(record){
+    return stageSigned(record,async()=>{
+      const selected=await onScanSigned(record,{signal});
       const files=Array.isArray(selected)?selected:selected?[selected]:[];
       if(files.length>1)throw new Error('Escaneie um PDF por fornecedor.');
-      if(files.length){uploadStarted=true;busy=false;await saveSigned(record,files[0]);}
-    }catch(error){
-      if(!signal?.aborted)failure=error?.message||'Não foi possível escanear o PDF assinado.';
-    }finally{
-      if(!uploadStarted){busy=false;if(!signal?.aborted&&!element.hidden)render(failure,Boolean(failure));}
-    }
+      return files[0];
+    },`Escaneando PDF assinado de ${record.supplier.name}…`);
   }
   function close(){
     if(element.hidden)return;
+    previewRevision++;drafts.clear();attachmentError=null;sourceChooserId='';
     backdropPressed=false;element.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;
     onClose();returnFocus?.focus?.({preventScroll:true});returnFocus=null;
   }
@@ -130,13 +173,37 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
     if(event.target.closest('[data-rhid-add]')){if(!busy)void Promise.resolve(onAddSuppliers()).catch(error=>render(error?.message||'Não foi possível adicionar fornecedores.',true));return;}
     if(event.target.closest('[data-rhid-download-all]')){void downloadAll();return;}
     const toggle=event.target.closest('[data-rhid-source-toggle]');
-    if(toggle){if(busy)return;const id=toggle.dataset.rhidSourceToggle;sourceChooserId=sourceChooserId===id?'':id;render();const focusable=sourceChooserId
-      ?[...dialog.querySelectorAll('[data-rhid-source-scan]')].find(node=>node.dataset.rhidSourceScan===sourceChooserId)
-      :[...dialog.querySelectorAll('[data-rhid-source-toggle]')].find(node=>node.dataset.rhidSourceToggle===id);focusable?.focus?.({preventScroll:true});return;}
+    if(toggle){if(busy)return;const id=toggle.dataset.rhidSourceToggle;attachmentError=null;sourceChooserId=sourceChooserId===id?'':id;render();
+      focusSupplierControl(sourceChooserId?'data-rhid-source-scan':'data-rhid-source-toggle',id);return;}
     const cancelSource=event.target.closest('[data-rhid-source-cancel]');
-    if(cancelSource){if(busy)return;const id=cancelSource.dataset.rhidSourceCancel;sourceChooserId='';render();[...dialog.querySelectorAll('[data-rhid-source-toggle]')].find(node=>node.dataset.rhidSourceToggle===id)?.focus?.({preventScroll:true});return;}
+    if(cancelSource){if(busy)return;const id=cancelSource.dataset.rhidSourceCancel;attachmentError=null;sourceChooserId='';render();focusSupplierControl('data-rhid-source-toggle',id);return;}
     const scan=event.target.closest('[data-rhid-source-scan]');
     if(scan){if(busy)return;const record=rows.find(row=>row.id===scan.dataset.rhidSourceScan);if(record)void scanSigned(record);return;}
+    const cancelDraft=event.target.closest('[data-rhid-draft-cancel]');
+    if(cancelDraft){
+      if(busy)return;
+      const id=cancelDraft.dataset.rhidDraftCancel;
+      drafts.delete(id);attachmentError=null;render();focusSupplierControl('data-rhid-source-toggle',id);return;
+    }
+    const submit=event.target.closest('[data-rhid-submit]');
+    if(submit){
+      const id=submit.dataset.rhidSubmit,file=drafts.get(id),record=rows.find(row=>row.id===id);
+      if(file&&record?.original&&!record.signed&&!record.signedAttachment)void saveSigned(record,file);
+      return;
+    }
+    const previewDraft=event.target.closest('[data-rhid-draft-preview]');
+    if(previewDraft){
+      const id=previewDraft.dataset.rhidDraftPreview,file=drafts.get(id);
+      if(busy||!file||signal?.aborted)return;
+      const isCurrent=()=>!element.hidden&&!signal?.aborted&&drafts.get(id)===file;
+      void onPreviewDraft(file,{resolveReturnFocus:()=>isCurrent()&&previewDraft.isConnected?previewDraft:null}).catch(error=>{
+        if(isCurrent()){
+          attachmentError={id,message:error?.message||'Não foi possível abrir o PDF.'};
+          render();
+        }
+      });
+      return;
+    }
     const confirm=event.target.closest('[data-rhid-confirm]');
     if(confirm){
       if(busy)return;
@@ -177,7 +244,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
     const input=event.target.closest('[data-rhid-signed]');if(!input||busy)return;
     const file=input.files?.[0],record=rows.find(row=>row.id===input.dataset.rhidSigned);
     if(!record||!file)return;
-    void saveSigned(record,file);
+    void stageSigned(record,()=>file,`Lendo PDF assinado de ${record.supplier.name}…`);
   });
   element.addEventListener('pointerdown',event=>{backdropPressed=event.target===element;});
   element.addEventListener('pointercancel',()=>{backdropPressed=false;});

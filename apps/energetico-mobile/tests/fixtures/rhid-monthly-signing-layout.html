@@ -39,7 +39,7 @@ const box = el => {
 };
 const color = el => getComputedStyle(el).backgroundColor;
 
-document.documentElement.dataset.layout = JSON.stringify({
+const layout = {
   dialog: box(dialog), close: box(close), title: box(dialog.querySelector('h2')),
   card: box(card), name: box(name), preview: box(preview), sources: box(sources), scan: box(scan), upload: box(upload), input: box(input),
   cardColor: color(card), nameColor: color(name), previewIcon: Boolean(preview.querySelector('svg')),
@@ -49,7 +49,24 @@ document.documentElement.dataset.layout = JSON.stringify({
   uploadHitTarget: document.elementFromPoint(uploadBox.x + uploadBox.width / 2, uploadBox.y + uploadBox.height / 2) === input,
   sourceOverflow: sources.scrollWidth > sources.clientWidth + 1,
   horizontalOverflow: dialog.scrollWidth > dialog.clientWidth,
+};
+const draftReady = new Promise(resolve => {
+  const observer = new MutationObserver(() => {
+    const draft = dialog.querySelector('[data-rhid-draft="1"]');
+    if (draft) { observer.disconnect(); resolve(draft); }
+  });
+  observer.observe(dialog, {childList:true, subtree:true});
 });
+const files = new DataTransfer();
+files.items.add(new File(['%PDF-1.7'], 'relatorio-rhid-assinado-com-nome-muito-longo-para-conferir-a-quebra-de-linha.pdf'));
+input.files = files.files;
+input.dispatchEvent(new Event('change', {bubbles:true}));
+const draft = await draftReady;
+layout.draft = box(draft);
+layout.draftCard = box(draft.closest('li'));
+layout.draftButtons = [...draft.querySelectorAll('button')].map(box);
+layout.draftOverflow = draft.scrollWidth > draft.clientWidth + 1 || dialog.scrollWidth > dialog.clientWidth;
+document.documentElement.dataset.layout = JSON.stringify(layout);
 </script>
 </body>
 </html>
