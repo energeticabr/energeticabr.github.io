@@ -113,7 +113,7 @@ export function decorateSefazInvoiceCard({document: doc, card, container, pdfRai
     card.setAttribute('aria-label', 'Nota fiscal cancelada');
   }
   const key = take('CHAVE_ACESSO')?.querySelector('dd'), text = key?.textContent;
-  if (key && /^(?:[0-9]{6}[A-Z0-9]{12}[0-9]{26}|[0-9]{50})$/.test(text)) {
+  if (key && /^(?:[0-9]{6}[A-Z0-9]{12}[0-9]{26}|[0-9]{9}[A-Z0-9]{14}[0-9]{22}[A-Z0-9]{4}[0-9])$/.test(text)) {
     const button = el('button', 'rg-sefaz-copy'); button.type = 'button'; button.setAttribute('aria-label', 'Copiar chave de acesso'); button.append(icon(doc, 'copy'));
     button.addEventListener('click', async () => {
       try { const clipboard = doc.defaultView?.navigator?.clipboard; if (!clipboard?.writeText) throw new Error('Unavailable'); await clipboard.writeText(text); button.setAttribute('aria-label', 'Chave de acesso copiada'); button.dataset.copied = 'true'; }

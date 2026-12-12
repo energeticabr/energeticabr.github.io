@@ -70,7 +70,7 @@ function ConvertFrom-NfseXml([string]$Text,[string]$Nsu,[string]$CompanyCnpj){
         $inf=$root.SelectSingleNode("./*[local-name()='infNFSe']")
         if($null -eq $inf){throw 'NFS-e sem infNFSe.'}
         $id=$inf.GetAttribute('Id')
-        if($id -cnotmatch '^NFS\d{50}$'){throw 'Chave NFS-e nacional invalida.'}
+        if($id -cnotmatch '^NFS[0-9]{9}[A-Z0-9]{14}[0-9]{22}[A-Z0-9]{4}[0-9]\z'){throw 'Chave NFS-e nacional invalida.'}
         $key=$id.Substring(3)
         $dps=$inf.SelectSingleNode("./*[local-name()='DPS']/*[local-name()='infDPS']")
         $prest=$dps.SelectSingleNode("./*[local-name()='prest']")
@@ -167,7 +167,7 @@ function ConvertFrom-NfseXml([string]$Text,[string]$Nsu,[string]$CompanyCnpj){
         $request=$inf.SelectSingleNode("./*[local-name()='pedRegEvento']/*[local-name()='infPedReg']")
         $key=Get-NfseXmlValue $request "./*[local-name()='chNFSe']"
         $id=$inf.GetAttribute('Id')
-        if($id -cnotmatch '^EVT\d{59}$' -or $id.Substring(3,50) -cne $key){throw 'Chave e identificador do evento NFS-e divergentes.'}
+        if($id -cnotmatch '^EVT[0-9]{9}[A-Z0-9]{14}[0-9]{22}[A-Z0-9]{4}[0-9][0-9]{9}\z' -or $id.Substring(3,50) -cne $key){throw 'Chave e identificador do evento NFS-e divergentes.'}
         $type=$id.Substring(53,6)
         $details=$request.SelectSingleNode("./*[local-name()='e"+$type+"']")
         if($null -eq $details){throw 'Tipo do evento nao corresponde ao identificador.'}
@@ -176,7 +176,7 @@ function ConvertFrom-NfseXml([string]$Text,[string]$Nsu,[string]$CompanyCnpj){
         if(-not $f.Contains('DATA_EVENTO')){throw 'Evento NFS-e sem data de registro.'}
         if($type -in @('101101','105102','105104','305101')){$f.SITUACAO='CANCELADA'}
     }else{throw "Documento NFS-e nao suportado: $kind. Cursor deve ser preservado."}
-    if($key -cnotmatch '^\d{50}$'){throw 'Chave NFS-e nacional invalida.'}
+    if($key -cnotmatch '^[0-9]{9}[A-Z0-9]{14}[0-9]{22}[A-Z0-9]{4}[0-9]\z'){throw 'Chave NFS-e nacional invalida.'}
     $f.CHAVE_ACESSO=$key
     $bytes=[Text.Encoding]::UTF8.GetBytes($Text)
     $hash=[Security.Cryptography.SHA256]::Create()

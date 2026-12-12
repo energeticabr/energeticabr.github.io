@@ -131,3 +131,10 @@ test('requires a matching fiscal XML with unambiguous lines and emission', () =>
   assert.throws(() => parse(nfe.replace('<qCom>2.0000</qCom>', '<qCom>2.0000</qCom><qCom>3.0000</qCom>')), /qCom.*ambíguo/i);
   assert.throws(() => parse(nfe, { ...row, date:'2026-11-07' }), /emissão/i);
 });
+
+test('accepts the original XML of legacy and NT 009 service invoices', () => {
+  const newKey = serviceRow.key.slice(0, 45) + 'A2XZ' + serviceRow.key.slice(49);
+  const newXml = service.replace(serviceRow.key, newKey).replace('versao="1.01"', 'versao="1.02"');
+  assert.deepEqual(parse(newXml, { ...serviceRow, key:newKey }), parse(service, serviceRow));
+  assert.throws(() => parse(newXml, serviceRow));
+});

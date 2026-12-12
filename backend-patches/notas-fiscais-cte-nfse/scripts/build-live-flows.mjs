@@ -14,10 +14,10 @@ receiving.triggers={manual:{type:'Request',kind:'Button',inputs:{
     documents:{type:'array',maxItems:10,items:{type:'object',required:['id','nsu','key','kind','fields','xmlBase64','fileName','sha256'],properties:{
       id:{type:'string',minLength:32,maxLength:36,pattern:'^[0-9]{15,19}-[0-9a-f]{16}$'},
       nsu:{type:'string',minLength:15,maxLength:19,pattern:'^[0-9]{15,19}$'},
-      key:{type:'string',minLength:44,maxLength:50,pattern:'^(?:[0-9]{6}[A-Z0-9]{12}[0-9]{26}|[0-9]{50})$'},
+      key:{type:'string',minLength:44,maxLength:50,pattern:'^(?:[0-9]{6}[A-Z0-9]{12}[0-9]{26}|[0-9]{9}[A-Z0-9]{14}[0-9]{22}[A-Z0-9]{4}[0-9])$'},
       kind:{type:'string',enum:fiscalDocumentKinds},
       fields:{type:'object'},xmlBase64:{type:'string',maxLength:1500000},
-      fileName:{type:'string',minLength:81,maxLength:91,pattern:'^(?:[0-9]{6}[A-Z0-9]{12}[0-9]{26}|[0-9]{50})-[0-9]{15,19}-[0-9a-f]{16}\\.xml$'},
+      fileName:{type:'string',minLength:81,maxLength:91,pattern:'^(?:[0-9]{6}[A-Z0-9]{12}[0-9]{26}|[0-9]{9}[A-Z0-9]{14}[0-9]{22}[A-Z0-9]{4}[0-9])-[0-9]{15,19}-[0-9a-f]{16}\\.xml$'},
       sha256:{type:'string',minLength:64,maxLength:64,pattern:'^[0-9a-f]{64}$'},
       danfe:danfeSchema,
     }}},

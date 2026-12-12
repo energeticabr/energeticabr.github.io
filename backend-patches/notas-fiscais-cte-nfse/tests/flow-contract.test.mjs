@@ -151,3 +151,22 @@ test('evento sem fornecedor deixa campo pendente em vez de usar chave',()=>{
   assert.equal(evaluate(fields.Title,context),null);
   assert.equal(evaluate(fields.DESCONTOS,context),null);
 });
+
+test('receiver accepts legacy and NT 009 keys and rejects letters outside their official positions', () => {
+  const receiver = JSON.parse(fs.readFileSync(path.join(root, 'powerautomate/03-Receber-NFe.definition.json')));
+  const check = receiver.actions.Documentos.actions.Conferir_identidade.inputs.content;
+  const nsu = '000000000000082';
+  const sha256 = 'a'.repeat(64);
+  const id = nsu + '-' + sha256.slice(0, 16);
+  const validate = (key, kind = 'NFSe') => evaluate(check, { items:{ Documentos:{
+    key, id, nsu, sha256, kind, fileName:key + '-' + id + '.xml',
+    fields:{ CHAVE_ACESSO:key, ULTIMO_NSU:nsu, STATUS_IMPORTACAO:kind === 'evento' ? 'EVENTO_SEM_XML' : 'XML_COMPLETO' },
+  } } });
+  const numeric = '3'.repeat(50);
+  const current = numeric.slice(0,45) + 'A2XZ' + numeric.slice(49);
+  assert.deepEqual(validate(numeric), {valido:true});
+  assert.deepEqual(validate(current), {valido:true});
+  assert.deepEqual(validate(current, 'evento'), {valido:true});
+  assert.deepEqual(validate('X' + current.slice(1)), {});
+  assert.deepEqual(validate(current.slice(0,49) + 'Z'), {});
+});

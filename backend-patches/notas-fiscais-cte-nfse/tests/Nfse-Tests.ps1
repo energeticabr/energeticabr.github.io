@@ -5,7 +5,7 @@ $script:passed=0
 function Equal($Actual,$Expected,$Name){if($Actual -cne $Expected){throw "$Name : expected [$Expected], actual [$Actual]"};$script:passed++}
 function Throws([scriptblock]$Action,[string]$Pattern,[string]$Name){$caught=$false;try{& $Action|Out-Null}catch{if($_.Exception.Message -notmatch $Pattern){throw};$caught=$true};Equal $caught $true $Name}
 $company='38626750000146'
-# National key is 50 digits. All XMLs below are synthetic parser fixtures, not fiscal documents.
+# Use synthetic fixtures for the legacy numeric and NT 009 NFS-e keys.
 $key='35503081212345678000123000000000123261000000000111'
 Equal $key.Length 50 'fixture national key length'
 $fixture=@'
@@ -60,11 +60,11 @@ foreach($retCode in @('0','1','2','3','4','5','6','7','8','9')){
 $socialFed='<piscofins><vPis>1.82</vPis><vCofins>8.40</vCofins><tpRetPisCofins>3</tpRetPisCofins></piscofins><vRetCSLL>13.02</vRetCSLL>'
 $socialXml=$none.Replace('<tribFed></tribFed>','<tribFed>'+$socialFed+'</tribFed>').Replace('<vServ>1000.00</vServ>','<vServ>280.00</vServ>').Replace('<vLiq>763.50</vLiq>','<vTotalRet>13.02</vTotalRet><vLiq>266.98</vLiq>')
 $social=Parse $socialXml
-Equal $social.fields.CONTRIB_SOCIAIS_RETIDAS ([decimal]13.02) 'social aggregate is preserved once without adding own-debit PIS or COFINS'
-Equal $social.fields.TOTAL_RETIDO ([decimal]13.02) 'explicit vTotalRet is the authoritative declared total'
-Equal $social.fields.PIS ([decimal]1.82) 'own PIS amount remains separate'
-Equal $social.fields.COFINS ([decimal]8.40) 'own COFINS amount remains separate'
-Equal $social.fields.VALOR_LIQUIDO ([decimal]266.98) 'net remains XML literal without another deduction'
+Equal $social.fields.CONTRIB_SOCIAIS_RETIDAS ([decimal]::Parse('13.02',[Globalization.CultureInfo]::InvariantCulture)) 'social aggregate is preserved once without adding own-debit PIS or COFINS'
+Equal $social.fields.TOTAL_RETIDO ([decimal]::Parse('13.02',[Globalization.CultureInfo]::InvariantCulture)) 'explicit vTotalRet is the authoritative declared total'
+Equal $social.fields.PIS ([decimal]::Parse('1.82',[Globalization.CultureInfo]::InvariantCulture)) 'own PIS amount remains separate'
+Equal $social.fields.COFINS ([decimal]::Parse('8.40',[Globalization.CultureInfo]::InvariantCulture)) 'own COFINS amount remains separate'
+Equal $social.fields.VALOR_LIQUIDO ([decimal]::Parse('266.98',[Globalization.CultureInfo]::InvariantCulture)) 'net remains XML literal without another deduction'
 foreach($component in @('PIS_RETIDO','COFINS_RETIDA','CSLL_RETIDA')){Equal $social.fields.Contains($component) $false ('no invented individual social withholding '+$component)}
 Equal (Parse ($socialXml.Replace('<vTotalRet>13.02</vTotalRet>',''))).fields.Contains('TOTAL_RETIDO') $false 'missing total retained is never inferred from gross net or component sums'
 Equal (Parse ($socialXml.Replace('<vTotalRet>13.02</vTotalRet>','<vTotalRet>0.00</vTotalRet>'))).fields.TOTAL_RETIDO ([decimal]0) 'explicit zero total is preserved'
@@ -107,6 +107,17 @@ Equal $replacementBatch.lastNsu '000000000000008' 'replacement invoice does not 
 Equal $replacementBatch.documents.Count 2 'normal and replacement invoices both stay in the batch'
 Equal $replacementBatch.documents[1].fields.SITUACAO 'AUTORIZADA' 'the new replacement invoice is authorized'
 Equal $replacementBatch.documents[1].fields.STATUS_IMPORTACAO 'XML_COMPLETO' 'replacement imports its complete XML'
+$alphanumericKey=$key.Substring(0,45)+'Q2AZ'+$key.Substring(49)
+$alphanumeric=@{}+$item
+$alphanumeric.NSU=9
+$alphanumeric.ChaveAcesso=$alphanumericKey
+$alphanumeric.ArquivoXml=Zip ($none.Replace($key,$alphanumericKey).Replace('versao="1.01"','versao="1.02"'))
+$mixed=ConvertFrom-NfseDistributionResponse (Response @($item,$alphanumeric)) $company
+Equal $mixed.documents[1].key $alphanumericKey 'NT 009 key remains intact in a mixed distribution batch'
+Equal $mixed.lastNsu '000000000000009' 'mixed batch advances through alphanumeric NFS-e'
+Equal (Parse ($event.Replace($key,$alphanumericKey))).key $alphanumericKey 'events can reference alphanumeric NFS-e'
+$invalidPosition='X'+$alphanumericKey.Substring(1)
+Throws {Parse ($none.Replace($key,$invalidPosition))} 'Chave' 'letters remain invalid in the municipality segment'
 $empty=ConvertFrom-NfseDistributionResponse (Response @() 'NENHUM_DOCUMENTO_LOCALIZADO') $company
 Equal $empty.lastNsu $null 'empty response cannot manufacture cursor zero'
 Equal $empty.hasMore $false 'empty terminates current sweep'

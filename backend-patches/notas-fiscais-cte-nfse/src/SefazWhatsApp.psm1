@@ -27,7 +27,7 @@ function Write-SefazNotificationJson([string]$Path,$Value){
 }
 
 function Get-SefazNotificationBlockPath([string]$Root,[string]$Key){
-    if($Key -cnotmatch '^(?:\d{6}[A-Z0-9]{12}\d{26}|\d{50})$'){throw 'WHATSAPP_DOCUMENT_INVALID'}
+    if($Key -cnotmatch '^(?:\d{6}[A-Z0-9]{12}\d{26}|[0-9]{9}[A-Z0-9]{14}[0-9]{22}[A-Z0-9]{4}[0-9])\z'){throw 'WHATSAPP_DOCUMENT_INVALID'}
     return Join-Path (Join-Path $Root 'fiscal-blocks') ($Key+'.json')
 }
 
@@ -71,7 +71,7 @@ function Save-SefazWhatsAppNotification([object[]]$Documents,$Receipt,[string]$R
             Set-SefazPendingNotificationSuppressed $Root ([string]$doc.key)
         }
         foreach($doc in $complete){
-            if([string]$doc.key -cnotmatch '^(?:\d{6}[A-Z0-9]{12}\d{26}|\d{50})$' -or -not $doc.PSObject.Properties['danfe']){throw 'WHATSAPP_DOCUMENT_INVALID'}
+            if([string]$doc.key -cnotmatch '^(?:\d{6}[A-Z0-9]{12}\d{26}|[0-9]{9}[A-Z0-9]{14}[0-9]{22}[A-Z0-9]{4}[0-9])\z' -or -not $doc.PSObject.Properties['danfe']){throw 'WHATSAPP_DOCUMENT_INVALID'}
             if(Test-SefazNotificationBlocked $Root ([string]$doc.key)){Set-SefazPendingNotificationSuppressed $Root ([string]$doc.key);continue}
             $path=Join-Path $Root ($doc.key+'.json')
             if([IO.File]::Exists($path)){
