@@ -169,20 +169,17 @@ const addButton = root => {
 function measureFocusedChrome(video) {
   const header = player.querySelector('.cameras-player__header');
   const back = header.querySelector('[data-camera-player-back]');
-  const bounds = rect(back);
+  const dismiss = video.parentElement.querySelector('[data-camera-dismiss]');
+  const bounds = rect(dismiss);
   const videoBox = rect(video);
   const scale = Math.min(videoBox.width / video.videoWidth, videoBox.height / video.videoHeight);
   const image = {
     left: videoBox.left + (videoBox.width - video.videoWidth * scale) / 2,
-    top: videoBox.top + (videoBox.height - video.videoHeight * scale) / 2,
+    right: videoBox.right - (videoBox.width - video.videoWidth * scale) / 2,
   };
   return {
-    image, videoBox, back: bounds,
-    backLabel: back.getAttribute('aria-label'),
-    backClickable: back.contains(document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)),
-    headerControls: [...header.children].filter(visible).map(control => control.className),
-    headerBackground: getComputedStyle(header).backgroundColor,
-    headerImage: getComputedStyle(header).backgroundImage,
+    image, videoBox, backVisible: visible(back), headerVisible: visible(header), dismiss: bounds,
+    dismissClickable: dismiss === document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2),
     actionsVisible: visible(player.querySelector('.cameras-player__actions')),
   };
 }
@@ -409,6 +406,11 @@ if (player) {
     backClickable: back === document.elementFromPoint(left + width / 2, top + height / 2),
     headerControls: [...header.children].filter(visible).map(control => control.className),
   };
+  if (location.search === '?single') {
+    const dismiss = player.querySelector('[data-camera-dismiss]');
+    const { left, top, width, height } = rect(dismiss);
+    layout.singleDismissClickable = dismiss === document.elementFromPoint(left + width / 2, top + height / 2);
+  }
   const add = addButton(player);
   layout.add = add && rect(add);
   layout.addCell = add && rect(add.parentElement);
@@ -544,15 +546,14 @@ if (location.search === '?pair') {
   const afterReturn = visibleNames(player);
   const dismissAfterReturn = visibleDismisses(player);
   second.click(); second.click();
-  const back = player.querySelector('[data-camera-player-back]');
-  back.click();
+  second.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
   focused.restored = player.isConnected && second.isConnected
     && second.parentElement.dataset.focused === 'false'
-    && back.getAttribute('aria-label') === 'Voltar para a lista de câmeras';
+    && visible(player.querySelector('[data-camera-player-back]'));
   if (!player.isConnected) {
     layout.nameInteraction = { focused };
     document.documentElement.dataset.layout = JSON.stringify(layout);
-    throw new Error('A seta encerrou o visual em vez de voltar à grade');
+    throw new Error('Enter encerrou o visual em vez de voltar à grade');
   }
   first.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
   const afterSpace = visibleNames(player);
@@ -571,6 +572,10 @@ if (location.search === '?pair') {
   };
   second.click();
   layout.nameInteraction.remainingQualityAfterClick = visibleQuality(player);
+  layout.nameInteraction.remainingChrome = {
+    backVisible: visible(player.querySelector('[data-camera-player-back]')),
+    video: rect(second),
+  };
 }
 if (fullGridMode) {
   layout.wallQuality = ['camera-1', 'camera-5'].map(id => {
@@ -730,7 +735,7 @@ if (wallMode) {
         const zoomedVideoIsOnTop = document.elementFromPoint(left + width / 2, top + height / 2) === video;
         const renderableVideos = videos.filter(other => other.getBoundingClientRect().height > 0).length;
         await new Promise(resolve => setTimeout(resolve, 120));
-        if (index === 4) player.querySelector('[data-camera-player-back]').click();
+        if (index === 4) video.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
         else doubleTap(video);
         const frames = await nextFrames();
         const restored = videos.map((restoredVideo, videoIndex) => {
@@ -781,6 +786,7 @@ if (wallMode) {
     doubleTap(video);
     layout.focused = measurePlayer();
     layout.focused.cover = rect(tile);
+    layout.focused.chrome = measureFocusedChrome(video);
     doubleTap(video);
     layout.restored = measurePlayer();
     tile.querySelector('[data-camera-dismiss]').click();

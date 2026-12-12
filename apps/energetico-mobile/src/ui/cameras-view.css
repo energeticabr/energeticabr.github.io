@@ -604,6 +604,7 @@ dialog.camera-visual-editor::backdrop { background: #101113a8; }
   cursor: pointer;
 }
 .cameras-player__back { font-size: 34px; }
+.cameras-player__back[hidden] { display: none; }
 .cameras-player__channel-controls {
   flex: none;
   min-height: 44px;
@@ -868,37 +869,21 @@ dialog.camera-name-editor[data-camera-player-picker] {
 .cameras-player[data-camera-grid-view] .cameras-player__tile-footer { inset: auto 4px 4px; }
 .cameras-player[data-camera-grid-view] :is([data-camera-snapshot], [data-camera-recordings], .cameras-player__drawer) { display: none; }
 .cameras-player__tile[data-focused="true"] { position: absolute; inset: 0; z-index: 1; }
+.cameras-player:is([data-count="1"], :has(.cameras-player__stage[data-focused="true"])) .cameras-player__panel {
+  padding-inline: 0;
+}
 .cameras-player__panel:has(.cameras-player__stage[data-focused="true"]) {
-  --camera-focused-aspect: 1.777778;
-  --camera-focus-left: env(safe-area-inset-left);
-  --camera-arrow-space: 48px;
-  /* Use the letterbox beside the frame and add space only when it is too narrow. */
-  --camera-image-left: calc((100cqw - 100cqh * var(--camera-focused-aspect)) / 2);
-  --camera-focus-gutter: clamp(0px, calc(2 * (var(--camera-arrow-space) - var(--camera-image-left))), var(--camera-arrow-space));
-  container-type: size;
-  padding: 0 env(safe-area-inset-right) 0 var(--camera-focus-left);
+  padding-block: 0;
   background: #050607;
 }
-.cameras-player__stage[data-focused="true"] { margin-left: var(--camera-focus-gutter); }
-.cameras-player__panel:has(.cameras-player__stage[data-focused="true"]) .cameras-player__header {
-  --camera-image-top: calc((100cqh - (100cqw - var(--camera-focus-gutter)) / var(--camera-focused-aspect)) / 2);
-  position: absolute;
-  top: max(env(safe-area-inset-top), var(--camera-image-top));
-  left: calc(var(--camera-focus-left) + max(0px, var(--camera-image-left) - var(--camera-arrow-space)));
-  min-height: 0;
-  padding: 0;
-  background: transparent;
-  color: #fff;
-}
-.cameras-player__panel:has(.cameras-player__stage[data-focused="true"]) .cameras-player__back {
-  width: 44px;
-  height: 44px;
-  text-shadow: 0 1px 4px #000, 0 0 6px #000;
-}
 .cameras-player__panel:has(.cameras-player__stage[data-focused="true"])
-  :is(.cameras-player__header > :not(.cameras-player__back), .cameras-player__visual-notice,
+  :is(.cameras-player__header, .cameras-player__visual-notice,
     .cameras-player__actions, .cameras-player__control-status) {
   display: none;
+}
+.cameras-player[data-count="1"] .cameras-player__tile,
+.cameras-player__tile[data-focused="true"] {
+  --camera-tile-controls-right: var(--camera-dismiss-right, env(safe-area-inset-right));
 }
 .cameras-player__tile[data-focused="true"] {
   --camera-tile-controls-top: env(safe-area-inset-top);
@@ -1088,7 +1073,7 @@ dialog.camera-name-editor[data-camera-player-picker] {
 .cameras-player__ptz {
   position: absolute;
   z-index: 6;
-  top: calc(env(safe-area-inset-top) + 64px);
+  top: calc(env(safe-area-inset-top) + 96px);
   right: 12px;
   padding: 7px;
   border: 1px solid #ffffff3d;
@@ -1201,9 +1186,6 @@ dialog.camera-name-editor[data-camera-player-picker] {
 @media (orientation: landscape) {
   .cameras-player { background: #050505; color: #fff; }
   .cameras-player__panel { background: #050505; color: #fff; }
-  .cameras-player[data-iphone-cutout-left] .cameras-player__panel:has(.cameras-player__stage[data-focused="true"]) {
-    --camera-focus-left: max(48px, env(safe-area-inset-left));
-  }
   .cameras-player__header { min-height: 48px; background: #050505; color: #fff; }
   .cameras-player__live-state { color: #f2f4f6; }
   .cameras-player__live-state::before { background: #c4cbd1; }
@@ -1304,12 +1286,11 @@ dialog.camera-name-editor[data-camera-player-picker] {
     box-shadow: 0 4px 22px #0008;
   }
   .cameras-player__drawer-handle { height: 25px; }
-  .cameras-player__ptz { top: 60px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   .cameras-player__drawer[data-open="true"] {
     right: max(10px, env(safe-area-inset-right));
-    top: calc(env(safe-area-inset-top) + 54px);
+    top: calc(env(safe-area-inset-top) + 96px);
     bottom: env(safe-area-inset-bottom);
     left: max(10px, env(safe-area-inset-left));
     height: auto;
