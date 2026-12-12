@@ -9,6 +9,12 @@ const shortMonth=period=>{
   return `${['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][Number(month)-1]}/${year.slice(-2)}`;
 };
 const valueLabelOffsets = [0, -19, 19, -38, 38, -57, 57, -76, 76];
+const productLevels = [
+  { field: 'product', heading: 'Principais produtos', label: 'produto' },
+  { field: 'subfamily', heading: 'Principais subfamílias', label: 'subfamília' },
+  { field: 'family', heading: 'Principais famílias', label: 'família' },
+  { field: 'group', heading: 'Principais grupos', label: 'grupo' },
+];
 
 export function createManagementExpenseTypeDashboardView({root,onClose=()=>{}}) {
   const doc=root.ownerDocument;
@@ -27,13 +33,19 @@ export function createManagementExpenseTypeDashboardView({root,onClose=()=>{}}) 
   const scroll=make('div','gm-expense-dashboard-scroll');scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Gráficos e rankings de gastos');
   dialog.append(header,scroll);backdrop.append(dialog);root.append(backdrop);
   let trigger=null,background=[],destroyed=false,trendObserver,buildYear,chartFilter;
+  let productLevelIndex = 0;
   const hiddenSeries=new Set();
+
+  function currentData() {
+    return buildYear(Number(yearSelect.value), chartFilter, productLevels[productLevelIndex].field);
+  }
 
   function close({restoreFocus=true}={}) {
     if(backdrop.hidden)return;
     trendObserver?.disconnect();trendObserver=undefined;
     hiddenSeries.clear();
     chartFilter=undefined;
+    productLevelIndex=0;
     backdrop.hidden=true;scroll.replaceChildren();title.textContent='';subtitle.textContent='';
     for(const [node,inert] of background)node.inert=inert;
     background=[];
@@ -43,7 +55,7 @@ export function createManagementExpenseTypeDashboardView({root,onClose=()=>{}}) 
   function selectChart(field,value,key) {
     chartFilter=chartFilter?.field===field&&chartFilter.value===value ? undefined : {field,value};
     const previousTop=scroll.scrollTop;
-    render(buildYear(Number(yearSelect.value),chartFilter));
+    render(currentData());
     scroll.scrollTop=previousTop;
     restoreChartOption(scroll,key);
   }
@@ -235,8 +247,44 @@ export function createManagementExpenseTypeDashboardView({root,onClose=()=>{}}) 
     section.append(svg, legend);
     return { section, svg, layout };
   }
-  function renderRanking(titleText,items,sectionClass,field){
-    const section=make('section',`gm-expense-dashboard-card gm-expense-dashboard-ranking ${sectionClass}`);section.append(make('h3','',titleText));
+  function moveProductLevel(direction) {
+    if (chartFilter?.field === productLevels[productLevelIndex].field) chartFilter = undefined;
+    productLevelIndex += direction;
+    const previousTop = scroll.scrollTop;
+    render(currentData());
+    scroll.scrollTop = previousTop;
+    const controls = scroll.querySelector('.gm-dashboard-rank-levels');
+    (controls.querySelector(`[data-direction="${direction}"]:enabled`) || controls.querySelector('button:enabled'))
+      .focus({ preventScroll: true });
+  }
+
+  function renderProductLevels() {
+    const controls = make('div', 'gm-dashboard-rank-levels');
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', 'Nível do ranking de produtos');
+    for (const [direction, arrow, action] of [[1, '↑', 'Subir'], [-1, '↓', 'Descer']]) {
+      const next = productLevels[productLevelIndex + direction];
+      const button = make('button', 'gm-dashboard-rank-level', arrow);
+      button.type = 'button';
+      button.dataset.direction = direction;
+      button.disabled = !next;
+      button.setAttribute('aria-label', next ? `${action} para ${next.label}` : `${action} um nível`);
+      if (next) button.addEventListener('click', () => moveProductLevel(direction));
+      controls.append(button);
+    }
+    return controls;
+  }
+
+  function renderRanking(titleText,items,sectionClass,field,controls){
+    const section=make('section',`gm-expense-dashboard-card gm-expense-dashboard-ranking ${sectionClass}`);
+    const heading=make('div','gm-dashboard-rank-heading');
+    heading.append(make('h3','',titleText));
+    if(controls)heading.append(controls);
+    section.append(heading);
+    if(items===null){
+      section.append(make('p','gm-expense-dashboard-empty','Cadastro indisponível. Atualize o relatório para tentar novamente.'));
+      return section;
+    }
     const max=Math.max(0,...items.map(item=>item.total||0));
     if(!items.length){section.append(make('p','gm-expense-dashboard-empty','Sem gastos no período.'));return section;}
     for(const [index,item] of items.entries()){
@@ -248,6 +296,7 @@ export function createManagementExpenseTypeDashboardView({root,onClose=()=>{}}) 
       row.addEventListener('click',()=>selectChart(field,item.name,key));
       const rank=make('span','gm-dashboard-rank-number',String(item.rank??index+1).padStart(2,'0'));
       const label=make('span','gm-dashboard-rank-name',item.name);
+      label.title=item.name;
       const track=make('span','gm-dashboard-rank-track'),bar=make('span','gm-dashboard-rank-bar');bar.style.width=`${max>0&&Number.isFinite(item.total)?Math.max(0,item.total/max*100):0}%`;bar.title=`${money(item.total)} · ${Number.isFinite(item.percentage)?item.percentage.toLocaleString('pt-BR',{maximumFractionDigits:2}):'INCOMPLETO'}%`;
       const value=make('strong','gm-dashboard-rank-value',money(item.total));
       const share=make('span','gm-dashboard-rank-share',Number.isFinite(item.percentage)?`${item.percentage.toLocaleString('pt-BR',{maximumFractionDigits:1})}%`:'INCOMPLETO');track.append(bar);row.append(rank,label,track,value,share);section.append(row);
@@ -266,7 +315,8 @@ export function createManagementExpenseTypeDashboardView({root,onClose=()=>{}}) 
       const card=make('div',`gm-expense-dashboard-metric is-${kind}`);card.append(make('span','',label),make('strong','',money(value)));metrics.append(card);
     }
     const rankings=make('div','gm-expense-dashboard-rankings');
-    rankings.append(renderRanking('Principais produtos',data.products,'is-products','product'));
+    const {heading:productHeading,field:productField}=productLevels[productLevelIndex];
+    rankings.append(renderRanking(productHeading,data.products,'is-products',productField,renderProductLevels()));
     if(data.suppliers)rankings.append(renderRanking('Principais fornecedores',data.suppliers,'is-suppliers','supplier'));
     if(data.stages)rankings.append(renderRanking('Principais etapas',data.stages,'is-stages','stage'));
     if(rankings.childElementCount===2)rankings.classList.add('gm-expense-dashboard-rankings--two-columns');
@@ -283,7 +333,7 @@ export function createManagementExpenseTypeDashboardView({root,onClose=()=>{}}) 
     const option=yearSelect.selectedOptions[0];
     if(buildYear&&option&&!option.disabled){
       chartFilter=undefined;
-      render(buildYear(Number(option.value)));
+      render(currentData());
       scroll.scrollTop=0;
     }
   });
@@ -293,7 +343,7 @@ export function createManagementExpenseTypeDashboardView({root,onClose=()=>{}}) 
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
     if(event.key!=='Tab')return;event.stopPropagation();
     const firstControl=yearSelect.disabled?closeButton:yearSelect;
-    const lastControl=[...scroll.querySelectorAll('.gm-dashboard-legend-item,.gm-dashboard-rank-row')].at(-1) || scroll;
+    const lastControl=[...scroll.querySelectorAll('.gm-dashboard-legend-item,.gm-dashboard-rank-level:enabled,.gm-dashboard-rank-row')].at(-1) || scroll;
     if(event.shiftKey&&(doc.activeElement===firstControl||doc.activeElement===dialog)){event.preventDefault();lastControl.focus();}
     else if(!event.shiftKey&&(doc.activeElement===lastControl||doc.activeElement===dialog)){event.preventDefault();firstControl.focus();}
   });

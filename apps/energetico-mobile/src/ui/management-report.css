@@ -161,24 +161,29 @@
 .gm-dashboard-legend-item[aria-pressed=false] { opacity:.42; text-decoration:line-through; }
 .gm-expense-dashboard-rankings { display:grid; grid-template-columns:repeat(var(--gm-dashboard-columns,3),minmax(0,1fr)); gap:8px; }
 .gm-expense-dashboard-rankings--two-columns { --gm-dashboard-columns:2; }
-.gm-expense-dashboard-ranking h3 { padding-bottom:6px; border-bottom:1px solid #e8edf2; }
+.gm-dashboard-rank-heading { display:flex; align-items:center; justify-content:space-between; gap:6px; min-height:37px; padding-bottom:4px; border-bottom:1px solid #e8edf2; }
+.gm-dashboard-rank-heading h3 { margin:0; }
+.gm-dashboard-rank-levels { display:flex; flex:none; gap:4px; }
+.gm-dashboard-rank-level { display:grid; place-items:center; width:32px; min-height:32px; padding:0; border:1px solid #8cb5a4; border-radius:6px; background:#f2faf6; color:#256b4b; font:bold 18px Arial,sans-serif; cursor:pointer; }
+.gm-dashboard-rank-level:disabled { border-color:#dce5e8; background:#f6f8f9; color:#94a2aa; cursor:default; }
 .gm-expense-dashboard-ranking.is-products h3 { color:#256b4b; }
 .gm-expense-dashboard-ranking.is-suppliers h3 { color:#9a6b0d; }
 .gm-expense-dashboard-ranking.is-stages h3 { color:#644691; }
-.gm-dashboard-rank-row { display:grid; grid-template-columns:21px minmax(45px,1fr) minmax(26px,.8fr) auto auto; align-items:center; gap:5px; min-width:0; width:100%; padding:5px 0; border:0; border-bottom:1px solid #f0f3f6; border-radius:3px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.gm-dashboard-rank-row { display:grid; grid-template-columns:21px minmax(0,1fr) auto auto; grid-template-areas:"rank name name name" "rank bar value share"; align-items:center; gap:3px 6px; min-width:0; min-height:46px; width:100%; padding:6px 0; border:0; border-bottom:1px solid #f0f3f6; border-radius:3px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
 .gm-dashboard-rank-row[aria-pressed=true] { background:#e1effb; box-shadow:inset 0 0 0 1px #5593c2; }
 @media (hover:hover) {
   .gm-dashboard-rank-row[aria-pressed=false]:hover { background:#f1f6fb; }
+  .gm-dashboard-rank-level:enabled:hover { background:#e0f3e9; }
   .gm-product-chart-svg [aria-pressed=false]:hover .gm-product-chart-hit { fill:#b5d2ec33; }
 }
-.gm-dashboard-rank-number { color:#52677d; font:700 11px Arial,sans-serif; }
-.gm-dashboard-rank-name { min-width:0; overflow:hidden; color:#334c62; font-size:clamp(8px,.95vw,11px); text-overflow:ellipsis; white-space:nowrap; }
-.gm-dashboard-rank-track { height:7px; overflow:hidden; border-radius:8px; background:#eef2f6; }
+.gm-dashboard-rank-number { grid-area:rank; color:#52677d; font:700 11px Arial,sans-serif; }
+.gm-dashboard-rank-name { grid-area:name; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; min-width:0; overflow:hidden; overflow-wrap:anywhere; color:#334c62; font-size:clamp(11px,1.1vw,13px); line-height:1.25; white-space:normal; }
+.gm-dashboard-rank-track { grid-area:bar; height:7px; overflow:hidden; border-radius:8px; background:#eef2f6; }
 .gm-dashboard-rank-bar { display:block; height:100%; min-width:2px; border-radius:inherit; background:linear-gradient(90deg,#5685b5,#305496); }
 .is-suppliers .gm-dashboard-rank-bar { background:linear-gradient(90deg,#e6bd5b,#c28b15); }
 .is-stages .gm-dashboard-rank-bar { background:linear-gradient(90deg,#a88bcf,#704ca1); }
-.gm-dashboard-rank-value { color:#284660; font-size:13px; white-space:nowrap; }
-.gm-dashboard-rank-share { min-width:31px; color:#52677d; font-size:12px; text-align:right; white-space:nowrap; }
+.gm-dashboard-rank-value { grid-area:value; color:#284660; font-size:13px; white-space:nowrap; }
+.gm-dashboard-rank-share { grid-area:share; min-width:31px; color:#52677d; font-size:12px; text-align:right; white-space:nowrap; }
 .gm-expense-dashboard-empty { margin:0; color:#738193; font-size:11px; }
 .gm-expense-dashboard :focus-visible { outline:2px solid #2188c1; outline-offset:2px; }
 @container (max-width: 720px) {

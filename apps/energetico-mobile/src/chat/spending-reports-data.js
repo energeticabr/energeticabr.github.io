@@ -5,7 +5,10 @@ import { createSharePointAttachmentTransport } from '../../../../portal/data/att
 import { attachmentMimeType } from '../../../../portal/ui/attachments-panel.js';
 import { PROVISION_FISCAL_DRAFT_STATUS } from '../../../../portal/forms/provision-parent-due.js';
 import { provisionDescriptionLinkColumn, publishedProvisionRows } from './provision-description-detail-data.js';
-import { normalizeManagementProvision, normalizeSpendingLaunch, normalizeSpendingProduct, normalizeSpendingProvision, normalizeSpendingRecurrence } from "./spending-reports-model.js";
+import {
+  normalizeManagementProvision, normalizeSpendingFamily, normalizeSpendingLaunch, normalizeSpendingProduct,
+  normalizeSpendingProvision, normalizeSpendingRecurrence, normalizeSpendingSubfamily,
+} from "./spending-reports-model.js";
 import { normalizeProvisionReportRow, normalizeProvisionReportRecurrence, normalizeProvisionReportDescription } from './provision-report-model.js';
 import { normalizeOrderValidationOrder, normalizeOrderValidationLaunch, assertOrderValidationSource } from './order-validation-report-model.js';
 
@@ -15,6 +18,8 @@ const SITE = "personal";
 const MAX_PAGES = 100;
 const PREFER = "HonorNonIndexedQueriesWarningMayFailRandomly";
 const PAYMENT_LEDGER_LISTS = Object.freeze({ order: 'NOTASPENDENTES', launch: 'LANCAMENTOS' });
+// The family catalog with a group column shares its display name with a legacy list.
+const PRODUCT_FAMILY_LIST_ID = "feca3842-1b1c-43fc-b378-b6bd3c731ec9";
 const PROVISION_LISTS = {
   description: ['DESCRITIVOPROVISAO'],
   provision: ['PROVISÃO PGTOS', 'PROVISAO PGTOS', 'PROVISAO PAGAMENTOS'],
@@ -81,6 +86,22 @@ export function createSpendingReportsData({
     throw new Error("A lista excedeu o limite seguro de paginação. Os totais não foram exibidos parcialmente.");
   }
 
+  async function loadProductCatalog(aliases, normalize, signal) {
+    try {
+      const list = await resolve(aliases, signal);
+      const [columns, items] = await Promise.all([
+        repository.getColumns(SITE, list, signal ? { signal } : {}),
+        allItems(list, signal, '', true),
+      ]);
+      if (!Array.isArray(columns)) throw new Error("O SharePoint retornou colunas inválidas.");
+      return Object.freeze(items.map(item => normalize(item, columns)));
+    } catch {
+      abortIfNeeded(signal);
+      // The financial report and levels already available can still be displayed.
+      return null;
+    }
+  }
+
   async function loadSnapshot({ reportNumber, signal } = {}) {
     if (reportNumber !== 9 && reportNumber !== 10) throw new RangeError("Relatório de gastos desconhecido.");
     abortIfNeeded(signal);
@@ -105,13 +126,17 @@ export function createSpendingReportsData({
     const [launchList, productList, provisionList] = await Promise.all([
       resolve("LANCAMENTOS", signal), resolve("CADASTROPRODUTO", signal), resolve(PROVISION_LISTS.provision, signal),
     ]);
-    const [launchColumns, launchItems, productColumns, productItems, provisionColumns, provisionItems] = await Promise.all([
+    const [launchColumns, launchItems, productColumns, productItems, provisionColumns, provisionItems,
+      productSubfamilies, productFamilies] = await Promise.all([
       repository.getColumns(SITE, launchList, signal ? { signal } : {}),
       allItems(launchList, signal),
       repository.getColumns(SITE, productList, signal ? { signal } : {}),
       allItems(productList, signal),
       repository.getColumns(SITE, provisionList, signal ? { signal } : {}),
       allItems(provisionList, signal, '', true),
+      loadProductCatalog(["CADASTROSUBFAMÍLIA", "CADASTROSUBFAMILIA", "CADASTRO SUBFAMÍLIA", "CADASTRO SUBFAMILIA"],
+        normalizeSpendingSubfamily, signal),
+      loadProductCatalog([PRODUCT_FAMILY_LIST_ID], normalizeSpendingFamily, signal),
     ]);
     abortIfNeeded(signal);
     if (![launchColumns, productColumns, provisionColumns].every(Array.isArray)) throw new Error("O SharePoint retornou colunas inválidas.");
@@ -132,6 +157,7 @@ export function createSpendingReportsData({
     return Object.freeze({
       launches: Object.freeze(launchItems.map(item => normalizeSpendingLaunch(item, launchColumns))),
       productTypes: Object.freeze(productTypes),
+      productSubfamilies, productFamilies,
       provisions: Object.freeze(provisions),
     });
   }
