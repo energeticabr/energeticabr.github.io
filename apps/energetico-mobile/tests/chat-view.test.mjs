@@ -3836,6 +3836,75 @@ test('presença com jornada irregular exige justificativa antes de entrar no lot
   assert.deepEqual(replies, ['attendance_batch:2249,2250']);
 });
 
+for (const answer of ['sim', 'não', 'sem outros fornecedores']) {
+  test(`reutilização da primeira justificativa do dia com resposta ${answer}`, async t => {
+    const dom = new JSDOM('<main id="app"></main>');
+    const root = dom.window.document.querySelector('#app'), view = createChatView(root);
+    t.after(() => { view.destroy(); dom.window.close(); });
+    const date = '2026-12-11', reason = 'Problema no registro da jornada';
+    const saves = [], copies = [], replies = [], discards = [];
+    view.on('attendance-irregularity-save', async command => {
+      saves.push(command);
+      return { batchAvailable: command.offerBatch === true };
+    });
+    view.on('attendance-irregularity-batch-preview', async () => answer === 'sem outros fornecedores' ? 0 : 2);
+    view.on('attendance-irregularity-batch-apply', async payload => {
+      copies.push(payload);
+      return copies.length === 1 ? { savedCount: 1, skippedCount: 0, remaining: ['PESSOA BETA'] }
+        : { savedCount: 1, skippedCount: 0, remaining: [] };
+    });
+    view.on('attendance-irregularity-batch-discard', payload => discards.push(payload.id));
+    view.on('select-reply', payload => replies.push(payload.replyId));
+    view.render(signedInState({ messages: [{ id: 'repeat-reason', role: 'assistant', type: 'poll',
+      presentation: 'attendance_multi_select', question: 'VALIDAR PRESENÇAS',
+      options: ['1', '2'].map(id => ({ id: `pending_attendance_record:${id}`, label: `${id} - Pessoa`,
+        rhidBadge: { date, minutes: 511, status: 'present' } })),
+    }] }));
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    const submit = async () => {
+      root.querySelector('[data-role="attendance-irregularity-reason"]').value = reason;
+      root.querySelector('[data-action="attendance-irregularity-submit"]').click();
+      await confirmPendingEdit(root);
+      await settle();
+    };
+
+    root.querySelector('button[data-reply-id="pending_attendance_record:1"]').click();
+    await submit();
+    assert.deepEqual(saves, [{ id: '1', date, explanation: reason, offerBatch: true }]);
+    assert.deepEqual(copies, []);
+    if (answer === 'sem outros fornecedores') {
+      assert.equal(root.querySelector('.chat-attendance-irregularity-batch'), null);
+    } else {
+      const batch = root.querySelector('.chat-attendance-irregularity-batch');
+      assert.match(batch.textContent, /Aplicar a mesma justificativa a todos\?/);
+      assert.match(batch.textContent, /2 outros fornecedores.*11\/12\/2026/);
+      assert.ok(batch.textContent.includes(reason));
+      assert.deepEqual(replies, []);
+      const apply = () => root.querySelector('[data-action="attendance-irregularity-batch-apply"]');
+      if (answer === 'sim') {
+        apply().click();
+        await settle();
+        assert.match(root.querySelector('.chat-attendance-irregularity-batch').textContent, /Ainda falta gravar para PESSOA BETA/);
+        assert.match(apply().textContent, /Tentar novamente/);
+        apply().click();
+        await settle();
+        assert.deepEqual(copies, [{ id: '1', date }, { id: '1', date }]);
+        assert.equal(saves.length, 1);
+      } else {
+        root.querySelector('[data-action="attendance-irregularity-batch-decline"]').click();
+        assert.deepEqual(copies, []);
+        assert.deepEqual(discards, ['1']);
+        root.querySelector('input[data-reply-id="2"]').click();
+        await submit();
+        assert.deepEqual(saves[1], { id: '2', date, explanation: reason });
+        assert.equal(root.querySelector('.chat-attendance-irregularity-batch'), null);
+      }
+    }
+    assert.deepEqual(replies, ['pending_attendance_record:1']);
+    assert.equal(root.querySelector('[data-attendance-irregularity-dialog]'), null);
+  });
+}
+
 test('justificativa já gravada permite remarcar checkbox sem novo popup nem escrita', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const root = dom.window.document.querySelector('#app');

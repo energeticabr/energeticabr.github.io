@@ -32,6 +32,7 @@ import { buildDailyRhidAttendanceTable, isRhidAttendanceDayFinalized, isValidRhi
 import { rhidMascotAmbiguousNames, rhidMascotDay, rhidMascotFilters, rhidMascotMonths, rhidMascotPageSize } from './chat/rhid-mascot-report.js';
 import { attendanceDeletablePunchContext, attendanceEditablePunchContext, attendanceRhidOptionContext, attendanceRhidPollEligible, attendanceValidationDate, buildAttendanceRhidBadge, isPendingAttendancePoll, pendingAttendanceDeletionContext } from "./chat/attendance-rhid-badges.js";
 import { createAttendanceIrregularityData } from './chat/attendance-irregularity-data.js';
+import { canCopyAttendanceIrregularity } from './chat/attendance-irregularity.js';
 import {
   PRESENCE_OTHER_DATES_REPLY_ID,
   expandPresenceDatesMessage,
@@ -1529,7 +1530,7 @@ export function createAppController({
       finally { if (tokenRequests.get(key) === pending) tokenRequests.delete(key); }
     };
     const data = attendanceIrregularityDataFactory({ tokenProvider, assertSession });
-    attendanceIrregularitySource = { owner, revision, assertSession, data, deletedIds: new Set(), deleting: false };
+    attendanceIrregularitySource = { owner, revision, assertSession, data, deletedIds: new Set(), deleting: false, batch: null };
     return data;
   }
   const reportSnapshots = createReportSessionCache();
@@ -13156,6 +13157,35 @@ export function createAppController({
     }));
   }
 
+  function removeSavedHolidayPresences(messageId, date, ids) {
+    const poll = latestAssistantPoll();
+    if (!ids.size || poll?.id !== messageId || !isPendingAttendancePoll(poll)) return;
+    const options = poll.options.filter(option => {
+      const context = attendanceRhidOptionContext(option, poll);
+      return context?.date !== date || !ids.has(context.presenceId);
+    });
+    if (options.length !== poll.options.length) {
+      store.replaceMessage(poll.id, { ...poll, options, presenceDateKey: attendanceValidationDate(poll) });
+    }
+  }
+
+  function assertAttendanceIrregularityBatch(guard, batch) {
+    guard.assertSession();
+    const poll = latestAssistantPoll();
+    if (!batch || guard.batch !== batch || poll?.id !== batch.messageId || !isPendingAttendancePoll(poll) || flowBusy()) {
+      throw new Error('Abra novamente a lista de presenças desta data.');
+    }
+  }
+
+  async function readAttendanceIrregularityBatchReport(date) {
+    const report = await withTimeout(client.getRhidAttendanceReport(date, { includeRegistration: true }),
+      rhidReportTimeoutMs, 'Não foi possível consultar o RHID nesta data.');
+    if (report?.date !== date || !Array.isArray(report.rows)) {
+      throw new Error('O RHID não confirmou as batidas da data.');
+    }
+    return withConfirmedAttendanceAdjustments(report, date);
+  }
+
   function bindCommands() {
     bind('attendance-irregularity-read', async command => getAttendanceIrregularitySource().read(command));
     bind('delete-attendance', async ({ id, date, name, messageId }) => {
@@ -13183,24 +13213,82 @@ export function createAppController({
         guard.deleting = false;
       }
     });
-    bind('attendance-irregularity-save', async command => {
+    bind('attendance-irregularity-save', async ({ offerBatch, ...command }) => {
       const source = getAttendanceIrregularitySource(), guard = attendanceIrregularitySource;
-      const originalPoll = latestAssistantPoll(store.getState().messages);
+      const originalPoll = latestAssistantPoll();
+      const records = offerBatch && isPendingAttendancePoll(originalPoll)
+        ? originalPoll.options.filter(option => !option.disabled).map(option => attendanceRhidOptionContext(option, originalPoll))
+        : [];
+      const canOffer = records.some(record => record?.presenceId === String(command.id) && record.date === command.date);
       const saved = await source.save(command);
       guard.assertSession();
-      const poll = latestAssistantPoll(store.getState().messages);
-      if (saved?.presence === 'AUSENTE' && String(saved.id) === String(command.id) && saved.date === command.date
-        && poll?.id === originalPoll?.id && attendanceRhidPollEligible(poll)
-        && poll.presentation !== 'attendance_supplier_sync') {
-        const options = poll.options.filter(option => {
-          const context = attendanceRhidOptionContext(option, poll);
-          return context?.presenceId !== String(saved.id) || context.date !== saved.date;
-        });
-        if (options.length !== poll.options.length) store.replaceMessage(poll.id, {
-          ...poll, options, presenceDateKey: attendanceValidationDate(poll),
-        });
+      if (!saved || String(saved.id) !== String(command.id) || saved.date !== command.date || saved.skipped) return saved;
+      if (saved.presence === 'AUSENTE') {
+        removeSavedHolidayPresences(originalPoll?.id, saved.date, new Set([String(saved.id)]));
+      }
+      if (canOffer && originalPoll.id === latestAssistantPoll()?.id) {
+        guard.batch = { messageId: originalPoll.id, date: saved.date, id: String(saved.id),
+          explanation: command.explanation.trim(), targets: null, busy: false };
+        return { ...saved, batchAvailable: true };
       }
       return saved;
+    });
+    bind('attendance-irregularity-batch-preview', async ({ id, date }) => {
+      const source = getAttendanceIrregularitySource(), guard = attendanceIrregularitySource;
+      const batch = guard.batch;
+      assertAttendanceIrregularityBatch(guard, batch);
+      if (batch.id !== id || batch.date !== date || batch.busy) throw new Error('A justificativa deste lote mudou.');
+      const records = (await source.listUnjustified({ date })).filter(record => record.id !== id);
+      assertAttendanceIrregularityBatch(guard, batch);
+      if (!records.length) { guard.batch = null; return 0; }
+      const report = await readAttendanceIrregularityBatchReport(date);
+      assertAttendanceIrregularityBatch(guard, batch);
+      batch.targets = records.filter(record => canCopyAttendanceIrregularity(record, report, batch.explanation));
+      if (!batch.targets.length) guard.batch = null;
+      return batch.targets.length;
+    });
+    bind('attendance-irregularity-batch-discard', ({ id, date }) => {
+      const batch = attendanceIrregularitySource?.batch;
+      if (batch?.id === id && batch.date === date && !batch.busy) attendanceIrregularitySource.batch = null;
+    });
+    bind('attendance-irregularity-batch-apply', async ({ id, date }) => {
+      const source = getAttendanceIrregularitySource(), guard = attendanceIrregularitySource;
+      const batch = guard.batch;
+      assertAttendanceIrregularityBatch(guard, batch);
+      if (batch.id !== id || batch.date !== date || !batch.targets?.length || batch.busy) {
+        throw new Error('A justificativa deste lote mudou.');
+      }
+      batch.busy = true;
+      const failed = [], holidayIds = new Set();
+      let savedCount = 0, skippedCount = 0;
+      try {
+        const report = await readAttendanceIrregularityBatchReport(date);
+        for (const record of batch.targets) {
+          assertAttendanceIrregularityBatch(guard, batch);
+          if (!canCopyAttendanceIrregularity(record, report, batch.explanation)) {
+            skippedCount += 1;
+            continue;
+          }
+          try {
+            const saved = await source.save({ id: record.id, date, explanation: batch.explanation, pendingSupplier: record.name });
+            if (saved?.id !== record.id || saved.date !== date) throw new Error('A gravação não foi confirmada.');
+            if (saved.skipped) skippedCount += 1;
+            else {
+              savedCount += 1;
+              if (saved.presence === 'AUSENTE') holidayIds.add(record.id);
+            }
+          } catch {
+            failed.push(record);
+          }
+        }
+        assertAttendanceIrregularityBatch(guard, batch);
+        removeSavedHolidayPresences(batch.messageId, date, holidayIds);
+        batch.targets = failed;
+        if (!failed.length) guard.batch = null;
+        return { savedCount, skippedCount, remaining: failed.map(record => record.name) };
+      } finally {
+        batch.busy = false;
+      }
     });
     bind("draft-changed", command => {
       if (recoveryUncertain) return;

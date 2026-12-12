@@ -258,6 +258,9 @@ button:disabled { cursor: wait; opacity: .55; }
 }
 .chat-attendance-irregularity__preset input { width: 20px; height: 20px; flex: 0 0 auto; margin: 0; accent-color: var(--brand); }
 .chat-attendance-irregularity__error { color: #a5222a !important; margin: 0 0 14px !important; font-weight: 700; }
+.chat-attendance-irregularity-batch { max-height: 75dvh; overflow-y: auto; overflow-wrap: anywhere; }
+.chat-attendance-irregularity-batch p { margin: 10px 0 14px; }
+.chat-attendance-irregularity-batch__reason { white-space: pre-wrap; }
 .chat-pending-construction-diaries .chat-confirmation__actions { grid-template-columns: minmax(0, 1fr); }
 .chat-diary-visit-date { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .chat-diary-field-visit { display: inline-block; font-size: 1em; line-height: 1; }

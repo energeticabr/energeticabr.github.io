@@ -34,7 +34,7 @@ import { LAUNCH_ATTACHMENT_CONTINUE_ID, attachmentFinishOption, isDiaryAttachmen
 import { isRhidAttendanceDayFinalized, isRhidAttendanceRowDiscrepant, isRhidAttendanceRowWithoutPunches, isValidRhidReportDate, suggestedRhidAdjustmentTime, summarizeRhidAttendance } from "../chat/rhid-attendance-table.js";
 import { PRESENCE_OTHER_DATES_REPLY_ID } from "../chat/presence-date-scope.js";
 import { attendanceDeletablePunchContext, attendanceEditablePunchContext, attendanceValidationDate, pendingAttendanceDeletionContext } from "../chat/attendance-rhid-badges.js";
-import { attendanceIrregularity, isAttendanceHolidayReason } from "../chat/attendance-irregularity.js";
+import { ATTENDANCE_NOTHING_TO_REPORT, attendanceIrregularity, isAttendanceHolidayReason } from "../chat/attendance-irregularity.js";
 import { attendanceBulkEligible, attendanceClockExempt } from "../chat/attendance-bulk-selection.js";
 import { createPowerBiDashboardView } from "./powerbi-dashboard-view.js";
 import { createCamerasView } from "./cameras-view.js";
@@ -2491,10 +2491,35 @@ function attendanceDeletionMarkup(dialog) {
   </div>`;
 }
 
-const ATTENDANCE_NOTHING_TO_REPORT = 'NADA A APONTAR';
+function attendanceIrregularityBatchMarkup(dialog) {
+  const batch = dialog.batch;
+  const date = dialog.date.split('-').reverse().join('/');
+  const retry = batch.previewFailed || batch.error || batch.remaining.length;
+  const title = batch.count ? 'Aplicar a mesma justificativa a todos?' : 'Conferir as demais presenças';
+  const disabled = dialog.busy ? ' disabled' : '';
+  const status = dialog.busy ? (batch.count ? 'Gravando justificativas…' : 'Conferindo as presenças da data…') : '';
+  const summary = batch.count === 1 ? `1 outro fornecedor precisa de justificativa em ${date}.`
+    : `${batch.count} outros fornecedores precisam de justificativa em ${date}.`;
+  return `<div class="chat-confirmation-backdrop" data-popup-backdrop="true" data-popup-close-action="attendance-irregularity-batch-decline" data-attendance-irregularity-dialog>
+    <div class="chat-confirmation chat-attendance-irregularity-batch" role="dialog" aria-modal="true" aria-labelledby="attendance-irregularity-title" tabindex="-1">
+      <h2 id="attendance-irregularity-title">${title}</h2>
+      ${batch.count ? `<p>${summary}</p><p class="chat-attendance-irregularity-batch__reason"><strong>${escapeHtml(batch.reason)}</strong></p>` : ''}
+      ${batch.count && isAttendanceHolidayReason(batch.reason) ? '<p>Aplicar FERIADO também marca essas presenças como AUSENTE.</p>' : ''}
+      ${status ? `<p role="status">${status}</p>` : ''}
+      ${batch.savedCount || batch.skippedCount ? `<p role="status">Justificativas copiadas: ${batch.savedCount}. Presenças atualizadas por outra ação ou sem irregularidade: ${batch.skippedCount}.</p>` : ''}
+      ${batch.error ? `<p class="chat-attendance-irregularity__error" role="alert">${escapeHtml(batch.error)}</p>` : ''}
+      ${batch.remaining.length ? `<p class="chat-attendance-irregularity__error" role="alert">Ainda falta gravar para ${escapeHtml(batch.remaining.join(', '))}.</p>` : ''}
+      <div class="chat-confirmation__actions">
+        <button type="button" class="chat-confirmation__cancel" data-action="attendance-irregularity-batch-decline"${disabled}>${retry || batch.finished ? 'Continuar' : 'Não'}</button>
+        ${batch.finished ? '' : `<button type="button" class="chat-confirmation__confirm" data-action="${batch.previewFailed ? 'attendance-irregularity-batch-retry' : 'attendance-irregularity-batch-apply'}"${disabled}>${retry ? 'Tentar novamente' : 'Sim'}</button>`}
+      </div>
+    </div>
+  </div>`;
+}
 
 function attendanceIrregularityMarkup(dialog) {
   if (!dialog) return '';
+  if (dialog.batch) return attendanceIrregularityBatchMarkup(dialog);
   if (dialog.readFailed) return `<div class="chat-confirmation-backdrop" data-popup-backdrop="true" data-popup-close-action="attendance-irregularity-cancel" data-attendance-irregularity-dialog>
     <div class="chat-confirmation chat-attendance-irregularity" role="dialog" aria-modal="true" aria-labelledby="attendance-irregularity-title">
       <h2 id="attendance-irregularity-title">Verificar justificativa</h2>
@@ -3390,7 +3415,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       columns = [{ name: 'pending-provision-due-date', label: 'Vencimento', control: 'date' }];
       baseline = { 'pending-provision-due-date': provisionDateKey(row.dueDate) };
       busy = state.pendingProvisionDateEditBusy;
-    } else if (attendanceIrregularityDialog && !attendanceIrregularityDialog.readFailed
+    } else if (attendanceIrregularityDialog && !attendanceIrregularityDialog.readFailed && !attendanceIrregularityDialog.batch
       && (form = root.querySelector('.chat-attendance-irregularity'))) {
       key = `irregularity:${attendanceIrregularityDialog.pollKey}:${attendanceIrregularityDialog.id}`;
       columns = [{ name: 'attendance-irregularity-reason', label: 'Justificativa', control: 'textarea', isMessage: true }];
@@ -3456,6 +3481,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   const cameras = createCamerasView(root.ownerDocument);
   const attendanceSelectedIds = new Set();
   const attendanceExpandedIds = new Set();
+  const attendanceIrregularityBatchAsked = new Set();
   let attendanceSelectionPollKey = "";
   let attendanceOptions = new Map();
   let attendanceSelectionPoll = null;
@@ -4822,6 +4848,71 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     rerenderAttendance();
   }
 
+  function finishAttendanceIrregularity(dialog, saved) {
+    attendanceIrregularityDialog = null;
+    if (saved?.presence === 'AUSENTE') {
+      attendanceSelectedIds.delete(dialog.id);
+      nextAttendanceIrregularity();
+    } else if (dialog.mode === 'direct') {
+      rerenderAttendance();
+      emit({ type: 'select-reply', replyId: dialog.replyId, label: dialog.label });
+    } else {
+      attendanceSelectedIds.add(dialog.id);
+      nextAttendanceIrregularity();
+    }
+  }
+
+  async function previewAttendanceIrregularityBatch(dialog) {
+    const batch = dialog.batch;
+    dialog.busy = true;
+    batch.previewFailed = false;
+    batch.error = '';
+    rerenderAttendance();
+    try {
+      const preview = [...handlers.get('attendance-irregularity-batch-preview')][0];
+      batch.count = await preview({ id: dialog.id, date: dialog.date });
+      if (attendanceIrregularityDialog !== dialog) return;
+      if (!batch.count) {
+        finishAttendanceIrregularity(dialog, batch.saved);
+        return;
+      }
+      attendanceIrregularityBatchAsked.add(dialog.date);
+    } catch (error) {
+      batch.previewFailed = true;
+      batch.error = String(error?.message || 'Não foi possível conferir as demais presenças.');
+    }
+    if (attendanceIrregularityDialog !== dialog) return;
+    dialog.busy = false;
+    rerenderAttendance();
+    root.querySelector('.chat-attendance-irregularity-batch')?.focus({ preventScroll: true });
+  }
+
+  async function applyAttendanceIrregularityBatch(dialog) {
+    const batch = dialog.batch;
+    dialog.busy = true;
+    batch.error = '';
+    rerenderAttendance();
+    try {
+      const apply = [...handlers.get('attendance-irregularity-batch-apply')][0];
+      const result = await apply({ id: dialog.id, date: dialog.date });
+      if (attendanceIrregularityDialog !== dialog) return;
+      batch.savedCount += result.savedCount;
+      batch.skippedCount += result.skippedCount;
+      batch.remaining = result.remaining;
+      batch.finished = !batch.remaining.length;
+      if (batch.finished && !batch.skippedCount) {
+        finishAttendanceIrregularity(dialog, batch.saved);
+        return;
+      }
+    } catch (error) {
+      batch.error = String(error?.message || 'Não foi possível aplicar a justificativa.');
+    }
+    if (attendanceIrregularityDialog !== dialog) return;
+    dialog.busy = false;
+    rerenderAttendance();
+    root.querySelector('.chat-attendance-irregularity-batch')?.focus({ preventScroll: true });
+  }
+
   async function submitAttendanceIrregularity() {
     const dialog = attendanceIrregularityDialog;
     if (!dialog || dialog.busy) return;
@@ -4843,19 +4934,16 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     try {
       const save = [...(handlers.get('attendance-irregularity-save') || [])][0];
       if (!save) throw new Error('O salvamento da justificativa não está disponível.');
-      const saved = await save({ id: dialog.id, date: dialog.date, explanation: reason });
+      const offerBatch = !attendanceIrregularityBatchAsked.has(dialog.date)
+        && handlers.has('attendance-irregularity-batch-preview') && handlers.has('attendance-irregularity-batch-apply');
+      const saved = await save({ id: dialog.id, date: dialog.date, explanation: reason, ...(offerBatch ? { offerBatch } : {}) });
       if (attendanceIrregularityDialog !== dialog || attendanceSelectionPollKey !== dialog.pollKey) return;
-      attendanceIrregularityDialog = null;
-      if (saved?.presence === 'AUSENTE') {
-        attendanceSelectedIds.delete(dialog.id);
-        nextAttendanceIrregularity();
-      } else if (dialog.mode === 'direct') {
-        rerenderAttendance();
-        emit({ type: 'select-reply', replyId: dialog.replyId, label: dialog.label });
-      } else {
-        attendanceSelectedIds.add(dialog.id);
-        nextAttendanceIrregularity();
+      if (offerBatch && saved?.batchAvailable) {
+        dialog.batch = { saved, reason, count: 0, savedCount: 0, skippedCount: 0, remaining: [] };
+        void previewAttendanceIrregularityBatch(dialog);
+        return;
       }
+      finishAttendanceIrregularity(dialog, saved);
     } catch (error) {
       if (attendanceIrregularityDialog !== dialog) return;
       dialog.busy = false;
@@ -5204,7 +5292,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       return;
     }
     if (command.type === 'attendance-irregularity-cancel') {
-      if (attendanceIrregularityDialog?.busy) return;
+      if (attendanceIrregularityDialog?.busy || attendanceIrregularityDialog?.batch) return;
       attendanceIrregularityDialog = null;
       attendanceIrregularityQueue = [];
       rerenderAttendance();
@@ -5212,6 +5300,21 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     }
     if (command.type === 'attendance-irregularity-submit') {
       void submitAttendanceIrregularity();
+      return;
+    }
+    if (['attendance-irregularity-batch-decline', 'attendance-irregularity-batch-retry',
+      'attendance-irregularity-batch-apply'].includes(command.type)) {
+      const dialog = attendanceIrregularityDialog;
+      if (!dialog?.batch || dialog.busy) return;
+      if (command.type === 'attendance-irregularity-batch-decline') {
+        attendanceIrregularityBatchAsked.add(dialog.date);
+        emit({ type: 'attendance-irregularity-batch-discard', id: dialog.id, date: dialog.date });
+        finishAttendanceIrregularity(dialog, dialog.batch.saved);
+      } else if (command.type === 'attendance-irregularity-batch-retry' && dialog.batch.previewFailed) {
+        void previewAttendanceIrregularityBatch(dialog);
+      } else if (dialog.batch.count && !dialog.batch.finished && !dialog.batch.previewFailed) {
+        void applyAttendanceIrregularityBatch(dialog);
+      }
       return;
     }
     if (command.type === 'attendance-irregularity-retry') {
@@ -6024,7 +6127,8 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   }
 
   function attendanceDialogKeyDown(event) {
-    if (!['Escape', 'Tab'].includes(event.key) || !root.querySelector('[data-rhid-mascot-report], [data-attendance-delete-dialog]')) return;
+    if (!['Escape', 'Tab'].includes(event.key)
+      || !root.querySelector('[data-rhid-mascot-report], [data-attendance-delete-dialog], .chat-attendance-irregularity-batch')) return;
     const dialog = activeModalDialog();
     const layer = dialog?.closest('[data-popup-close-action]');
     if (!layer || !dialog.contains(event.target)) return;
@@ -6375,7 +6479,8 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   function render(state) {
     const sessionKey = JSON.stringify([state.sessionStatus, state.account?.homeAccountId ?? state.account?.localAccountId
       ?? state.account?.username ?? state.account?.id ?? state.account?.name ?? null]);
-    if (sessionKey !== attachmentGestureSessionKey) {
+    const sessionChanged = sessionKey !== attachmentGestureSessionKey;
+    if (sessionChanged) {
       cameras.close();
       attachmentGestureSessionKey = sessionKey;
       attachmentSessionRevision++;
@@ -6401,9 +6506,10 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     if (rhidAttendanceAdjustment?.presenceId !== undefined
       && (state.sessionStatus !== "authenticated" || !isAttendancePoll
         || String(newestPoll?.id || "") !== String(rhidAttendanceAdjustment.messageId))) rhidAttendanceAdjustment = null;
-    if (nextAttendancePollKey !== attendanceSelectionPollKey || !isAttendancePoll) {
+    if (sessionChanged || nextAttendancePollKey !== attendanceSelectionPollKey || !isAttendancePoll) {
       attendanceSelectedIds.clear();
       attendanceExpandedIds.clear();
+      attendanceIrregularityBatchAsked.clear();
       attendanceIrregularityDialog = null;
       attendanceHolidayDialog = null;
       attendanceDeletionDialog = null;

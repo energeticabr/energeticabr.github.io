@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attendanceIrregularity } from '../src/chat/attendance-irregularity.js';
-import { readAttendanceIrregularity, saveAttendanceIrregularity } from '../src/chat/attendance-irregularity-data.js';
+import { listUnjustifiedAttendance, readAttendanceIrregularity, saveAttendanceIrregularity } from '../src/chat/attendance-irregularity-data.js';
 import { buildAttendanceRhidBadge } from '../src/chat/attendance-rhid-badges.js';
 
 for (const date of ['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15']) {
@@ -164,4 +164,49 @@ test('consulta justificativa gravada somente no ID e dia corretos', async () => 
   assert.equal(await readAttendanceIrregularity({ repository, id: '2249', date: '2026-10-12' }), '');
   repository.getItem = async () => ({ id: '2249', fields: { DATA: '2026-10-13', IRREGULARIDADES: 'Motivo antigo' } });
   await assert.rejects(readAttendanceIrregularity({ repository, id: '2249', date: '2026-10-12' }), /data/i);
+});
+
+test('consulta todas as páginas da data, preservando justificativas existentes e outras datas', async () => {
+  const date = '2026-12-11', pages = [];
+  const item = (id, extra = {}) => ({ id, fields: { DATA: `${date}T03:00:00Z`, FORNECEDOR: ` Pessoa ${id} `,
+    PRESENCA: 'PENDENTE', ...extra } });
+  const repository = {
+    resolveList: async () => ({ status: 'resolved', id: 'attendance' }),
+    getItemsPage: async (site, list, query, { cursor }) => {
+      pages.push(cursor);
+      assert.equal(new URLSearchParams(query).get('$filter'),
+        "fields/DATA ge '2026-12-11T00:00:00Z' and fields/DATA lt '2026-12-12T00:00:00Z'");
+      return cursor ? { items: [item('4', { DATA: '2026-12-10' }), item('5')], hasMore: false }
+        : { items: [item('1'), item('2', { IRREGULARIDADES: 'Motivo gravado' }), item('3', { PRESENCA: 'PRESENTE' })],
+          hasMore: true, nextLink: 'page-2' };
+    },
+  };
+  assert.deepEqual(await listUnjustifiedAttendance({ repository, date }),
+    [{ id: '1', name: 'PESSOA 1', date }, { id: '5', name: 'PESSOA 5', date }]);
+  assert.deepEqual(pages, [undefined, 'page-2']);
+});
+
+test('gravação em lote confere pessoa, data, pendência e motivo atuais antes de usar o ETag', async () => {
+  const date = '2026-12-11', writes = [];
+  const fields = { DATA: date, PRESENCA: 'PENDENTE', FORNECEDOR: 'Pessoa 1' };
+  let current;
+  const repository = {
+    resolveList: async () => ({ status: 'resolved', id: 'attendance' }),
+    getColumns: async () => [{ name: 'IRREGULARIDADES', text: { allowMultipleLines: true } }],
+    getItem: async () => ({ id: '1', '@odata.etag': '"9"', fields: current }),
+    updateItem: async (...args) => writes.push(args),
+  };
+  const input = { repository, id: '1', date, explanation: 'Motivo comum', pendingSupplier: 'PESSOA 1' };
+  for (const extra of [{ DATA: '2026-12-10' }, { PRESENCA: 'PRESENTE' }, { FORNECEDOR: 'Outra Pessoa' },
+    { IRREGULARIDADES: 'Justificativa concorrente' }]) {
+    current = { ...fields, ...extra };
+    assert.deepEqual(await saveAttendanceIrregularity(input), { id: '1', date, skipped: true });
+  }
+  assert.deepEqual(writes, []);
+  current = fields;
+  assert.deepEqual(await saveAttendanceIrregularity(input), { id: '1', date });
+  assert.deepEqual(writes, [['personal', 'attendance', '1', { IRREGULARIDADES: 'Motivo comum' }, { eTag: '"9"' }]]);
+  current = { ...fields, IRREGULARIDADES: 'Motivo comum' };
+  assert.deepEqual(await saveAttendanceIrregularity(input), { id: '1', date });
+  assert.equal(writes.length, 1);
 });
