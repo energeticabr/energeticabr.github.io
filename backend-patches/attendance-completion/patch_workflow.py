@@ -61,47 +61,119 @@ def patch_workflow(source):
     ) -> dict:''',
         ),
         (
-            '''            date_options = self._pending_attendance_date_options()
+            '''        state["options"] = []
+        result = self._prompt_next_or_summary(state, etag)
+        return {**result, "status": "attendance_batch_completed", "updated_count": count}''',
+            '''        state["options"] = []
+        result = self._prompt_next_or_summary(
+            state, etag, submitted_attendance_ids={str(item_id) for item_id in completed}
+        )
+        if result["status"] in {"awaiting_pending_attendance_date", "pending_attendance_completed"}:
+            return {**result, "updated_count": count}
+        return {**result, "status": "attendance_batch_completed", "updated_count": count}''',
+        ),
+        (
+            '''    def _prompt_next_or_summary(self, state: dict, etag: str | None) -> dict:''',
+            '''    def _prompt_next_or_summary(
+        self, state: dict, etag: str | None, *,
+        submitted_attendance_ids: set[str] | None = None,
+    ) -> dict:''',
+        ),
+        (
+            '''            only_terminal_options = bool(state["options"]) and all(''',
+            '''            if submitted_attendance_ids and step.get("key") == "registro_presenca_pendente":
+                state["options"] = [
+                    option for option in state["options"]
+                    if str(option.get("value")) not in submitted_attendance_ids
+                ]
+                if not any(not option.get("terminal_option") for option in state["options"]):
+                    return self._pending_attendance_after_day(
+                        state, etag, submitted_count=len(submitted_attendance_ids)
+                    )
+            only_terminal_options = bool(state["options"]) and all(''',
+        ),
+        (
+            '''        if not record_options:
+            # Depois de apontar o último fornecedor da data, a lista daquela
+            # data deixa de ter opções. Volte ao seletor de datas para que o
+            # usuário possa continuar em outro dia pendente.
+            self._send_pending_attendance_validation_report(state)
+            date_options = self._pending_attendance_date_options()
             if not date_options:
                 return self._pending_attendance_finish_and_return_to_menu(
                     state, etag
-                )''',
-            '''            date_options = self._pending_attendance_date_options()
-            if not date_options:
-                try:
-                    has_pending = self._has_pending_attendance_on_any_date()
-                except Exception:
-                    self._send_text(
-                        state,
-                        "⚠️ NÃO FOI POSSÍVEL CONFERIR AS PRESENÇAS PENDENTES DE TODAS AS DATAS.",
+                )
+            state["stage"] = PENDING_ATTENDANCE_DATE_STAGE
+            state["flow"] = None
+            state["pending_attendance_date_value"] = None
+            state.pop("pending_attendance_open_record_id", None)
+            state.pop("pending_attendance_record_options", None)
+            state["options"] = []
+            self._send_pending_attendance_dates(state)
+            etag = self._save(state, etag)
+            return {
+                "status": "awaiting_pending_attendance_date",
+                "batch_id": state["batch_id"],
+                "etag": etag,
+            }
+        state["stage"] = PENDING_ATTENDANCE_RECORD_STAGE
+        state["options"] = []
+        self._send_pending_attendance_records(state, options=record_options)
+        etag = self._save(state, etag)
+        return {
+            "status": "awaiting_pending_attendance_record",
+            "batch_id": state["batch_id"],
+            "etag": etag,
+        }''',
+            '''        if not record_options:
+            self._send_pending_attendance_validation_report(state)
+            return self._pending_attendance_after_day(
+                state, etag, submitted_count=submitted_count
+            )
+        state["stage"] = PENDING_ATTENDANCE_RECORD_STAGE
+        state["options"] = []
+        self._send_pending_attendance_records(state, options=record_options)
+        etag = self._save(state, etag)
+        return {
+            "status": "awaiting_pending_attendance_record",
+            "batch_id": state["batch_id"],
+            "etag": etag,
+        }
+
+    def _pending_attendance_after_day(
+        self, state: dict, etag: str | None, *, submitted_count: int
+    ) -> dict:
+        date_options = self._pending_attendance_date_options()
+        if not date_options:
+            try:
+                has_pending = self._has_pending_attendance_on_any_date()
+            except Exception:
+                self._send_text(
+                    state,
+                    "⚠️ NÃO FOI POSSÍVEL CONFERIR AS PRESENÇAS PENDENTES DE TODAS AS DATAS.",
+                )
+            else:
+                if not has_pending:
+                    return self._pending_attendance_finish_and_return_to_menu(
+                        state, etag, submitted_count=submitted_count
                     )
-                else:
-                    if not has_pending:
-                        return self._pending_attendance_finish_and_return_to_menu(
-                            state, etag, submitted_count=submitted_count
-                        )
-                    self._send_text(
-                        state,
-                        "⚠️ AINDA HÁ PRESENÇAS PENDENTES SEM DATA DISPONÍVEL PARA SELEÇÃO.",
-                    )''',
-        ),
-        (
-            '''            self._send_pending_attendance_dates(state)
-            etag = self._save(state, etag)
-            return {
-                "status": "awaiting_pending_attendance_date",
-                "batch_id": state["batch_id"],
-                "etag": etag,
-            }
-        state["stage"] = PENDING_ATTENDANCE_RECORD_STAGE''',
-            '''            self._send_pending_attendance_dates(state, options=date_options)
-            etag = self._save(state, etag)
-            return {
-                "status": "awaiting_pending_attendance_date",
-                "batch_id": state["batch_id"],
-                "etag": etag,
-            }
-        state["stage"] = PENDING_ATTENDANCE_RECORD_STAGE''',
+                self._send_text(
+                    state,
+                    "⚠️ AINDA HÁ PRESENÇAS PENDENTES SEM DATA DISPONÍVEL PARA SELEÇÃO.",
+                )
+        state["stage"] = PENDING_ATTENDANCE_DATE_STAGE
+        state["flow"] = None
+        state["pending_attendance_date_value"] = None
+        state.pop("pending_attendance_open_record_id", None)
+        state.pop("pending_attendance_record_options", None)
+        state["options"] = []
+        self._send_pending_attendance_dates(state, options=date_options)
+        etag = self._save(state, etag)
+        return {
+            "status": "awaiting_pending_attendance_date",
+            "batch_id": state["batch_id"],
+            "etag": etag,
+        }''',
         ),
         (
             '''    def _pending_attendance_finish_and_return_to_menu(
