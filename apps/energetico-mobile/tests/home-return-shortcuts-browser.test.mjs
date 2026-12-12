@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 import { JSDOM } from 'jsdom';
 import { runBrowserLayout } from './helpers/browser-layout-runner.mjs';
 
-test('retorno com anexo mostra só a pergunta e abre relatórios reais no celular e PC', { timeout: 120000 }, async t => {
+test('retorno com anexo alinha as áreas no topo e abre relatórios no celular e PC', { timeout: 120000 }, async t => {
   const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium']
     .find(path => path && existsSync(path));
   if (!browser) return t.skip('Chrome unavailable');
@@ -45,7 +45,10 @@ test('retorno com anexo mostra só a pergunta e abre relatórios reais no celula
         assert.ok(layout.buttons.every(button => button.external && button.loaded && button.width >= 44 && button.height >= 44
           && button.left >= 0 && button.right <= width + 1), JSON.stringify({ width, layout }));
         assert.equal(layout.overflow, false);
-        assert.equal(layout.heading, 'QUAL ÁREA VOCÊ DESEJA ACESSAR?');
+        assert.equal(layout.heading, '');
+        assert.equal(layout.transcriptScrollTop, 0);
+        assert.ok(Math.abs(layout.firstAreaTop - layout.firstSideShortcutTop) < 1,
+          `Pendências começa alinhado ao primeiro atalho lateral em ${width}x${height}`);
         assert.match(layout.attachment, /Documento transferido\.pdf/);
         assert.equal(layout.reportReady, true, 'o clique precisa abrir e preencher o relatório, não só emitir evento');
         assert.equal(layout.taxReportReady,true,'INSS abre dados reais da fonte da galeria');

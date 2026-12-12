@@ -368,7 +368,7 @@ for (const [variant, field, separator] of [
   ['parágrafos separados', 'question', '\n\n'], ['mesma linha', 'question', ' '],
   ['quebra CRLF', 'question', '\r\n'], ['prompt restaurado', 'prompt', '\n'], ['text restaurado', 'text', '\n'],
 ]) {
-  test(`retorno ao início mostra só a pergunta e preserva mascotes e bandeja (${variant})`, t => {
+  test(`retorno ao início mostra as áreas sem cabeçalho e preserva mascotes e bandeja (${variant})`, t => {
     const dom = new JSDOM('<main id="app"></main>'), root = dom.window.document.querySelector('#app');
     const view = createChatView(root);
     t.after(() => { view.destroy(); dom.window.close(); });
@@ -385,7 +385,9 @@ for (const [variant, field, separator] of [
     for (let render = 0; render < 2; render++) {
       const article = root.querySelector('.chat-message--assistant');
       assert.deepEqual([...article.querySelectorAll('button[data-action^="open-"]')].map(button => button.dataset.action), returnedHomeActions);
-      assert.equal(article.querySelector('.chat-choice-card > p')?.textContent, returnedHomeQuestion);
+      assert.equal(article.querySelector('.chat-choice-card').firstElementChild.className, 'chat-choice-list');
+      assert.ok(!article.textContent.includes(returnedHomeQuestion));
+      assert.ok(!article.textContent.includes(returnedHomeNotice));
       assert.match(root.querySelector('.chat-attachments').textContent, /Documento transferido\.pdf/);
       assert.ok([...article.querySelectorAll('button[data-action^="open-"]')].every(button => !button.disabled && button.closest('.chat-bubble') === null));
       article.querySelector('[data-action="open-payment-ledger"] img').click();
@@ -415,6 +417,7 @@ test('menu de escolha de fluxo para anexos mantém os mascotes clicáveis e a ba
     id: 'received-test', fileName: 'Anexo de teste.pdf', mimeType: 'application/pdf', mediaUrl: '/test.pdf',
   }] });
   view.render(state);
+  assert.match(root.querySelector('.chat-choice-card > p')?.textContent, /DESEJA UTILIZAR ELES EM QUAL FLUXO/);
   const shortcuts = [...root.querySelectorAll('.chat-transcript button[data-action^="open-"]')];
   assert.deepEqual(shortcuts.map(button => button.dataset.action), returnedHomeActions);
   assert.ok(shortcuts.every(button => !button.disabled && button.closest('.chat-bubble') === null));
