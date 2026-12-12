@@ -6527,6 +6527,11 @@ export function createAppController({
             const pdf = await data.downloadOriginal(record, { signal: lifetime.signal });
             if (current() && isCurrent()) await showMedia(pdf, `rhid-original-${record.month}-${record.supplier.id}.pdf`, { layout: 'report-pdf', returnLabel: 'Voltar à galeria' });
           },
+          onPreviewDraft: async (file, { resolveReturnFocus } = {}) => {
+            if (current()) {
+              await showMedia(file, file.name, { layout: 'report-pdf', returnLabel: 'Voltar à galeria', resolveReturnFocus });
+            }
+          },
           onPreviewSigned: async (record, { isCurrent = () => true, resolveReturnFocus } = {}) => {
             if (!current() || !isCurrent()) return;
             const pdf = await data.downloadSigned(record, { signal: lifetime.signal });

@@ -22,7 +22,7 @@ test('RHID signing gallery keeps the close and PDF icons on the left and upload 
       const {window} = new JSDOM(stdout);
       const layout = JSON.parse(window.document.documentElement.dataset.layout);
       window.close();
-      const {dialog, close, title, card, name, preview, sources, scan, upload, input} = layout;
+      const {dialog, close, title, card, name, preview, sources, scan, upload, input, draft, draftCard, draftButtons} = layout;
       const context = JSON.stringify({width, height, ...layout});
 
       assert.ok(dialog.top >= safeTop && dialog.bottom <= height - (safeAreaInsets?.bottom ?? 0) && dialog.right <= width, context);
@@ -37,6 +37,10 @@ test('RHID signing gallery keeps the close and PDF icons on the left and upload 
       assert.ok(upload.height >= 44 && input.width >= upload.width - 2 && layout.inputOpacity === '0', context);
       if (upload.bottom <= dialog.bottom) assert.ok(layout.uploadHitTarget, context);
       assert.equal(layout.horizontalOverflow, false, context);
+      assert.ok(draft.left >= draftCard.left && draft.right <= draftCard.right && draft.bottom <= draftCard.bottom, context);
+      assert.equal(draftButtons.length, 3, context);
+      assert.ok(draftButtons.every(button => button.height >= 44 && button.left >= draft.left && button.right <= draft.right), context);
+      assert.equal(layout.draftOverflow, false, context);
     }
   } finally {
     await server.close();
