@@ -6,12 +6,14 @@
 import {createDdaReportView} from '/src/ui/dda-report-view.js';
 const dates=['2026-11-04','2026-11-05','2026-11-03','2026-11-09',null];
 const report=createDdaReportView({document,now:()=>new Date('2026-11-04T22:00:00-03:00'),
+ onStartProvision:async()=>true,
  syncMonitor:{subscribe(callback){callback({refreshStatus:'success'});}},
  loadBalance:async()=>({balanceCents:20433,asOf:'2026-11-05T00:00:00Z'}),
  data:{loadSnapshot:async()=>({rows:dates.map((due,i)=>({id:String(i+1),fields:{
   Title:'FORNECEDOR FICTÍCIO DE MATERIAIS E EQUIPAMENTOS PARA CONSTRUÇÃO LTDA',
   VENCIMENTO:due,EMISSAO:i===4?null:'2026-10-23',VALOR:2500000,SITUACAO:'Em aberto',BANCO:'BANCO EXEMPLO',DOCUMENTO:'EX-001',
   STATUS_DDA:i<2||i===3?'Agendado':i===4?'Não confirmado':'Em aberto',
+  CHAVE_DDA:String(i+1).repeat(64),
   ULTIMA_CONSULTA:'2026-11-04T18:15:00Z',
   DESCRITIVOPROVIS_x00c3_O:i===0?'8':'',
   DDA_x0020_sem_x0020_vincula_x00e:i===3
@@ -21,13 +23,17 @@ await document.fonts.ready;
 await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
 const state={overflow:document.documentElement.scrollWidth>innerWidth+1,rows:[],issued:[]};
 state.linkRows=[...document.querySelectorAll('[data-dda-id]')].map(row=>{
- const link=row.querySelector('.ddr-link-cluster'),warning=row.querySelector('.ddr-link-warning');
+ const link=row.querySelector('.ddr-link-cluster'),warning=row.querySelector('.ddr-link-warning'),
+  create=row.querySelector('[data-dda-report-create-provision]');
  const label=link.firstChild,word=document.createRange();
  const wordsFit=[...label.textContent.matchAll(/\S+/g)].every(match=>{
   word.setStart(label,match.index);word.setEnd(label,match.index+match[0].length);
   return word.getClientRects().length===1;
  });
  return {id:row.dataset.ddaId,link:link.textContent,warning:warning?.textContent??null,
+  createVisible:Boolean(create?.getClientRects().length),
+  createFits:Boolean(create&&create.offsetHeight>=44&&create.offsetTop>=link.offsetTop+link.offsetHeight
+   &&create.scrollWidth<=create.clientWidth+1&&create.offsetWidth<=create.parentElement.clientWidth),
   linkBackground:getComputedStyle(link).backgroundColor,linkFits:link.scrollWidth<=link.clientWidth+1&&link.offsetWidth<=link.parentElement.clientWidth,wordsFit,
   below:Boolean(warning&&warning.offsetTop>=link.offsetTop+link.offsetHeight),
   fits:Boolean(warning&&warning.scrollWidth<=warning.clientWidth+1),

@@ -45,6 +45,29 @@ test('the report and gallery share the authenticated bank scheduling operation',
  await assert.rejects(request('quote',payload,options),/sessão.*encerrada/);
  assert.equal(calls.length,2);
 });
+test('the report opens the ordinary provision flow for the exact DDA after the server confirms it', async t => {
+ const key='a'.repeat(64),replyId=`dda_create_provision:31:${key}`,calls=[];
+ let accepted=false;
+ const activeFlow={id:'payment',contextId:'dda-provision-31',title:'CRIAR UMA PROVISÃO DE PAGAMENTO'};
+ const h=setup(t,{
+  registrationGalleryDataFactory:async()=>({listAttachments:async()=>[]}),
+  client:{sendText:async payload=>{
+   if(payload.replyId!==replyId)return {status:'processed',messages:[]};
+   calls.push(payload);
+   return {status:'processed',activeFlow,attachments:[],messages:[],
+    results:[{status:accepted?'dda_provision_started':'dda_provision_unavailable'}]};
+  }},
+ });
+ await h.controller.start();
+ await h.view.emit('open-dda-report');
+ const start=h.factories[0].onStartProvision;
+ assert.equal(await start({itemId:31,key}),false);
+ assert.equal(h.store.getState().activeFlow,null);
+ accepted=true;
+ assert.equal(await start({itemId:31,key}),true);
+ assert.deepEqual(h.store.getState().activeFlow,activeFlow);
+ assert.deepEqual(calls.map(call=>call.replyId),[replyId,replyId]);
+});
 function setup(t,options={},viewOverrides={}){
  const handlers=new Map(),calls=[],opened=[],factories=[],renders=[],account={homeAccountId:'dda-test',name:'Teste'};let sequence=0;
  const store=createConversationStore({randomUUID:()=>String(++sequence)}),view={render(state){renders.push(state);},on(type,handler){handlers.set(type,handler);return()=>handlers.delete(type);},emit(type,command={}){return handlers.get(type)?.({type,...command});},focusComposer(){},destroy(){},...viewOverrides};

@@ -98,6 +98,37 @@ test('DDA source rejects malformed pages before the gallery can discard invalid 
  }
 });
 function setup(data,options={}){const dom=new JSDOM('<body><main id="app"><button id="home">DDA</button></main></body>',{url:'https://example.test'});dom.window.document.querySelector('button').focus();const view=createDdaReportView({document:dom.window.document,data,now,...options});return {dom,view,doc:dom.window.document};}
+
+test('create provision is available only for an eligible unlinked DDA and retries without closing the report',async t=>{
+ const key='a'.repeat(64),requests=[];
+ const rows=[row(1),row(2),row(3),row(4),row(5,'Pago'),row(6)];
+ for(const item of rows)Object.assign(item.fields,{CHAVE_DDA:key});
+ rows[1].fields.DESCRITIVOPROVIS_x00c3_O='31';
+ rows[2].fields.IDPEDIDO='51';
+ rows[3].fields.DDA_RECUSADO=true;
+ rows[5].fields.DDA_x0020_sem_x0020_vincula_x00e=true;
+ let finish;
+ const {dom,view,doc}=setup({
+  loadSnapshot:async()=>({rows}),unlinkedReview:{save:()=>assert.fail('Opening a provision must not change the DDA')},
+ },{onStartProvision:request=>{requests.push(request);return new Promise(resolve=>{finish=resolve;});}});
+ t.after(()=>{view.destroy();dom.window.close();});
+ await view.open();
+ const filter=doc.querySelector('[name="status"]');filter.value='';filter.dispatchEvent(new dom.window.Event('change'));
+ const controls=()=>[...doc.querySelectorAll('[data-dda-report-create-provision]')];
+ assert.deepEqual(controls().map(button=>button.dataset.ddaReportCreateProvision).sort(),['1','5','6']);
+ const first=controls().find(button=>button.dataset.ddaReportCreateProvision==='1');
+ assert.equal(first.previousElementSibling.textContent,'Indicar sem vinculação');
+ first.click();first.click();
+ assert.equal(requests.length,1);
+ assert.deepEqual({...requests[0],signal:undefined},{itemId:1,key,signal:undefined});
+ assert.equal(view.element.hidden,false);
+ finish(false);await settle();
+ assert.match(doc.querySelector('.ddr-notice').textContent,/Não foi possível abrir a provisão/);
+ assert.equal(doc.activeElement,first);
+ first.click();finish(true);await settle();
+ assert.equal(view.element.hidden,true);
+ assert.equal(requests.length,2);
+});
 test('the DDA report opens bank scheduling for eligible rows and tracks the result in place', async () => {
  const key = 'a'.repeat(64), barcode = '1'.repeat(44);
  const authorization = 'e'.repeat(32), nonce = 'f'.repeat(32);

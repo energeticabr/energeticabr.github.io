@@ -26,6 +26,9 @@ test('DDA date, nominal amount and linkage clusters fit on phones, desktop and p
     assert.deepEqual(state.linkRows.filter(row=>row.warning).map(row=>row.id),['2']);
     const unlinked=state.linkRows.find(row=>row.id==='2');
     assert.equal(unlinked.link,'Indicar sem vinculação');
+    assert.equal(unlinked.createVisible,mediaType==='screen');
+    if(mediaType==='screen')assert.ok(unlinked.createFits,JSON.stringify({width,unlinked}));
+    assert.equal(state.linkRows.find(row=>row.id==='1').createVisible,false);
     assert.ok(unlinked.linkFits&&unlinked.wordsFit,JSON.stringify({width,unlinked}));
     assert.equal(unlinked.warning,'ATENÇÃO');
     assert.ok(unlinked.below&&unlinked.fits,JSON.stringify({width,unlinked}));

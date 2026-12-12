@@ -10723,7 +10723,9 @@ export function createAppController({
     return opening;
   }
 
-  function ddaPaymentLaunchHandler(data, assertSession, { flowId = 'launch', replyId = 'action_launch', text = 'EFETUAR LANÇAMENTO' } = {}) {
+  function ddaPaymentLaunchHandler(data, assertSession, {
+    flowId = 'launch', replyId = 'action_launch', text = 'EFETUAR LANÇAMENTO', fromReport = false,
+  } = {}) {
     return async ({ itemId, key, signal } = {}) => {
       assertSession();
       if (signal?.aborted || ddaPaymentLaunchAbort || flowBusy()) return false;
@@ -10745,11 +10747,17 @@ export function createAppController({
       }, { once: true });
       signal?.addEventListener('abort', cancel, { once: true });
       ddaPaymentLaunchAbort = lifetime;
-      const identity = `${flowId}:${itemId}:${key}`;
+      const action = fromReport ? `dda_create_provision:${itemId}:${key}` : replyId;
+      const identity = `${action}:${itemId}:${key}`;
       try {
         assertCurrent();
         let entry = ddaPaymentLaunches.get(identity);
-        if (entry?.flow && !galleryContextMatches(store.getState().activeFlow, entry.flow)) return false;
+        const activeFlow = store.getState().activeFlow;
+        if (entry?.flow && !galleryContextMatches(activeFlow, entry.flow)) {
+          if (!fromReport || activeFlow) return false;
+          ddaPaymentLaunches.delete(identity);
+          entry = null;
+        }
         if (!entry) {
           const originalFlow = store.getState().activeFlow;
           const files = await loadDdaPaymentLaunchFiles(data, { itemId, key, signal, cancellationSignal: lifetime.signal, assertCurrent });
@@ -10759,9 +10767,10 @@ export function createAppController({
           ddaPaymentLaunches.set(identity, entry);
         }
         if (!entry.flow) {
-          const started = await sendText(text, replyId, {
+          const started = await sendText(text, action, {
             allowAttachmentTrayNavigation: true, preserveDraft: true, preserveAttachmentTray: true,
             cancelSignal: lifetime.signal, expectedFlowId: flowId, isCurrent: current,
+            ...(fromReport ? { expectedResultStatus: 'dda_provision_started' } : {}),
             onRequest: () => { textOperation = store.getState().activeText; },
           });
           assertCurrent();
@@ -11037,6 +11046,9 @@ export function createAppController({
             } : {}),
             ...(isDdaReport ? {
               onClose: () => ddaAutoReminder.dismiss(),
+              onStartProvision: ddaPaymentLaunchHandler(data, assertSession, {
+                flowId: 'payment', text: 'CRIAR UMA PROVISÃO DE PAGAMENTO', fromReport: true,
+              }),
               onRowsChange: (rows, change) => {
                 assertSession();
                 // A reminder started before a report save must not restore the old color.
@@ -11298,7 +11310,8 @@ export function createAppController({
       remoteResponseReceived = true;
       if (stopped || account !== sendingAccount || sessionRevision !== sendingRevision) return false;
       if (behavior.cancelSignal && behavior.isCurrent?.() === false) return false;
-      if (behavior.expectedFlowId && result.activeFlow?.id !== behavior.expectedFlowId) {
+      if ((behavior.expectedFlowId && result.activeFlow?.id !== behavior.expectedFlowId)
+        || (behavior.expectedResultStatus && result.results?.[0]?.status !== behavior.expectedResultStatus)) {
         throw new Error('A VM não confirmou o início do lançamento. Tente novamente.');
       }
       if (behavior.requireAttachmentStagingMenu
