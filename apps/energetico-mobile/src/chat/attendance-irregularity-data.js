@@ -2,7 +2,7 @@ import { SHAREPOINT_SITES } from '../../../../portal/config.js';
 import { createGraphClient } from '../../../../portal/data/graph-client.js';
 import { createSharePointRepository } from '../../../../portal/data/sharepoint-repository.js';
 import { createSharePointAttachmentTransport } from '../../../../portal/data/attachments.js';
-import { isValidRhidReportDate } from './rhid-attendance-table.js';
+import { isValidRhidReportDate, shiftRhidReportDate } from './rhid-attendance-table.js';
 import { isAttendanceHolidayReason } from './attendance-irregularity.js';
 
 function recordDate(value) {
@@ -37,6 +37,7 @@ export function createAttendanceIrregularityData({ repository, tokenProvider, as
   return {
     read: input => run(readAttendanceIrregularity, input),
     save: input => run(saveAttendanceIrregularity, input),
+    listUnjustified: input => run(listUnjustifiedAttendance, input),
     remove: input => run(deletePendingAttendance, input),
   };
 }
@@ -63,6 +64,46 @@ async function attendanceItem(repository, id, date, { allowMissing = false } = {
 
 function supplierName(value) {
   return String(value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleUpperCase('pt-BR');
+}
+
+function pendingWithoutReason(fields) {
+  return String(fields?.PRESENCA ?? '').trim().toUpperCase() === 'PENDENTE'
+    && !String(fields?.IRREGULARIDADES ?? '').trim();
+}
+
+export async function listUnjustifiedAttendance({ repository, assertSession = () => {}, date } = {}) {
+  if (!isValidRhidReportDate(date)) throw new Error('Data da presença inválida.');
+  const list = await repository.resolveList('personal', ['DESCRITIVOPRESENCA']);
+  assertSession();
+  if (list.status !== 'resolved' || !list.id) throw new Error('A lista DESCRITIVOPRESENCA não está disponível.');
+  const query = new URLSearchParams({
+    $expand: 'fields($select=DATA,FORNECEDOR,PRESENCA,IRREGULARIDADES)',
+    $filter: `fields/DATA ge '${date}T00:00:00Z' and fields/DATA lt '${shiftRhidReportDate(date, 1)}T00:00:00Z'`,
+    $top: '100',
+  }).toString();
+  const records = new Map();
+  const cursors = new Set();
+  let cursor;
+  for (let pageNumber = 1; pageNumber <= 100; pageNumber += 1) {
+    const page = await repository.getItemsPage('personal', list.id, query, {
+      pageNumber, cursor, headers: { Prefer: 'HonorNonIndexedQueriesWarningMayFailRandomly' },
+    });
+    assertSession();
+    if (!Array.isArray(page?.items) || typeof page.hasMore !== 'boolean' || page.hasMore !== Boolean(page.nextLink)) {
+      throw new Error('A consulta de presenças retornou uma página incompleta.');
+    }
+    for (const { id, fields } of page.items) {
+      const name = supplierName(fields?.FORNECEDOR);
+      if (/^[1-9]\d*$/.test(id) && name && recordDate(fields?.DATA) === date && pendingWithoutReason(fields)) {
+        records.set(String(id), { id: String(id), name, date });
+      }
+    }
+    if (!page.hasMore) return [...records.values()];
+    cursor = page.nextLink;
+    if (!cursor || cursors.has(cursor)) throw new Error('Não foi possível percorrer todas as presenças da data.');
+    cursors.add(cursor);
+  }
+  throw new Error('Não foi possível percorrer todas as presenças da data.');
 }
 
 async function deletePendingAttendance({ repository, assertSession, id, date, name }) {
@@ -98,7 +139,7 @@ export async function readAttendanceIrregularity({ repository, tokenProvider, as
 }
 
 /** Save the note and any explicit holiday absence atomically using the current version. */
-export async function saveAttendanceIrregularity({ repository, tokenProvider, assertSession = () => {}, id, date, explanation } = {}) {
+export async function saveAttendanceIrregularity({ repository, tokenProvider, assertSession = () => {}, id, date, explanation, pendingSupplier } = {}) {
   const recordId = String(id ?? '').trim();
   const note = String(explanation ?? '').trim();
   if (!/^\d+$/.test(recordId) || !isValidRhidReportDate(date)) throw new Error('Registro ou data da presença inválidos.');
@@ -108,25 +149,37 @@ export async function saveAttendanceIrregularity({ repository, tokenProvider, as
   if (list.status !== 'resolved' || !list.id) throw new Error('A lista DESCRITIVOPRESENCA não está disponível.');
   const [columns, item] = await Promise.all([
     repository.getColumns('personal', list.id),
-    repository.getItem('personal', list.id, recordId, '$expand=fields'),
+    repository.getItem('personal', list.id, recordId, '$expand=fields').catch(error => {
+      if (pendingSupplier && missingAttendanceItem(error)) return null;
+      throw error;
+    }),
   ]);
   const column = columns.find(item => item.name === 'IRREGULARIDADES');
   if (!column?.text?.allowMultipleLines || column.readOnly) throw new Error('A coluna IRREGULARIDADES não está disponível como texto multilinha.');
+  assertSession();
+  const holiday = isAttendanceHolidayReason(note);
+  const fields = { IRREGULARIDADES: note, ...(holiday ? { PRESENCA: 'AUSENTE', MOTIVACAO: 'FERIADO' } : {}) };
+  const result = { id: recordId, date, ...(holiday ? { presence: 'AUSENTE' } : {}) };
+  if (pendingSupplier) {
+    const current = item?.fields;
+    const skipped = { id: recordId, date, skipped: true };
+    if (String(item?.id) !== recordId || recordDate(current?.DATA) !== date
+      || supplierName(current?.FORNECEDOR) !== supplierName(pendingSupplier)) return skipped;
+    if (Object.entries(fields).every(([field, value]) => current?.[field] === value)) return result;
+    if (!pendingWithoutReason(current)) return skipped;
+  }
   if (String(item?.id) !== recordId || recordDate(item?.fields?.DATA) !== date) {
     throw new Error('A data do registro mudou. Atualize as presenças antes de prosseguir.');
   }
   const eTag = item.eTag || item['@odata.etag'] || item['odata.etag'];
   if (!eTag || eTag === '*') throw new Error('Não foi possível confirmar a versão do registro.');
-  const holiday = isAttendanceHolidayReason(note);
-  const fields = { IRREGULARIDADES: note, ...(holiday ? { PRESENCA: 'AUSENTE', MOTIVACAO: 'FERIADO' } : {}) };
-  assertSession();
   if (holiday && String(item.fields?.PRESENCA ?? '').trim().toUpperCase() !== 'PENDENTE') {
     if (Object.entries(fields).every(([field, value]) => item.fields?.[field] === value)) {
-      return { id: recordId, date, presence: 'AUSENTE' };
+      return result;
     }
     throw new Error('Esta presença não está mais pendente. Atualize a lista antes de prosseguir.');
   }
   await repository.updateItem('personal', list.id, recordId, fields, { eTag });
   assertSession();
-  return { id: recordId, date, ...(holiday ? { presence: 'AUSENTE' } : {}) };
+  return result;
 }

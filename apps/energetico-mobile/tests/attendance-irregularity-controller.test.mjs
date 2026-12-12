@@ -3,24 +3,31 @@ import assert from 'node:assert/strict';
 import { createAppController } from '../src/app-controller.js';
 import { createConversationStore } from '../src/chat/conversation-store.js';
 
-function harness(t) {
+function harness(t, { report, dayRecords } = {}) {
   t.mock.method(globalThis,'fetch',async()=>{throw new Error('Unexpected network request');});
-  const handlers=new Map(),sources=[],calls=[];
+  const handlers=new Map(),sources=[],calls=[],batchWrites=[];
   let owner={homeAccountId:'first-user'},sequence=0,saveResult=null,savePending=null;
   const view={render(){},focusComposer(){},destroy(){},on(type,fn){handlers.set(type,fn);return()=>handlers.delete(type);},emit(type,value={}){return handlers.get(type)?.({type,...value});}};
   const auth={initialize:async()=>owner,signIn:async()=>owner,getAccount:()=>owner,getToken:async()=> 'token',signOut:async()=>{}};
   const store=createConversationStore({randomUUID:()=>`irregular-${++sequence}`});
   const controller=createAppController({view,auth,store,
-    client:{sendText:async()=>({status:'processed',messages:[]})},native:{importSharedItems:async()=>[]},
+    client:{sendText:async()=>({status:'processed',messages:[]}),
+      ...(report ? { getRhidAttendanceReport: async () => report } : {})},native:{importSharedItems:async()=>[]},
     pendingProvisionAttachmentsDataFactory:async()=>({loadUpcomingPayments:async()=>[]}),
     attendanceIrregularityDataFactory:options=>{
       sources.push(options);
       return{read:async command=>{options.assertSession();calls.push(['read',command.id]);return '';},
-        save:async command=>{options.assertSession();calls.push(['save',command.id]);if(savePending)await savePending;return{id:command.id,date:command.date,...saveResult};}};
+        listUnjustified: async ({ date }) => { options.assertSession(); calls.push(['list', date]); return dayRecords; },
+        save:async command=>{
+          options.assertSession();calls.push(['save',command.id]);
+          if (command.pendingSupplier) batchWrites.push(command);
+          if(savePending)await savePending;
+          return { id: command.id, date: command.date, ...(typeof saveResult === 'function' ? saveResult(command) : saveResult) };
+        }};
     },
   });
   t.after(()=>controller.stop());
-  return{controller,view,auth,store,sources,calls,setOwner(value){owner=value;},setSaveResult(value){saveResult=value;},delaySave(value){savePending=value;}};
+  return{controller,view,auth,store,sources,calls,batchWrites,setOwner(value){owner=value;},setSaveResult(value){saveResult=value;},delaySave(value){savePending=value;}};
 }
 
 function pendingPoll(id='holiday-poll',date='2026-11-02') {
@@ -30,6 +37,86 @@ function pendingPoll(id='holiday-poll',date='2026-11-02') {
     {id:'pending_attendance_other_date',label:'AVALIAR OUTRA DATA'},
   ]};
 }
+
+function batchFixture() {
+  const date = '2026-11-02';
+  const suppliers = [
+    ['2389', 'PESSOA ALFA', '07:00;12:00;13:00;18:00'],
+    ['2388', 'PESSOA BETA', '07:00;12:00;13:00;18:00'],
+    ['2387', 'PESSOA FORA DO FILTRO', '06:52'],
+    ['2386', 'PESSOA JORNADA REGULAR', '07:00;12:00;13:00;17:00'],
+    ['2385', 'ISRAEL', '06:52'],
+  ];
+  return {
+    date,
+    dayRecords: suppliers.map(([id, name]) => ({ id, name, date })),
+    report: { date, rows: suppliers.map(([id, name, punches]) => ({
+      Id: id, ID_PESSOA_RHID: id, NOME_COLABORADOR: name, DATA_REFERENCIA: date, BATIDAS_RHID: punches,
+    })) },
+  };
+}
+
+test('encaminha o primeiro motivo para todos os elegíveis da data e repete somente falhas', async t => {
+  const fixture = batchFixture();
+  const h = harness(t, fixture);
+  await h.controller.start();
+  h.store.ingestRemoteMessages([pendingPoll()]);
+  const first = { id: '2389', date: fixture.date };
+  const explanation = 'Registro conferido pelo responsável';
+  assert.equal((await h.view.emit('attendance-irregularity-save', { ...first, explanation, offerBatch: true })).batchAvailable, true);
+  assert.equal(await h.view.emit('attendance-irregularity-batch-preview', first), 2);
+  assert.deepEqual(h.batchWrites, []);
+  let failed = true;
+  h.setSaveResult(({ id }) => {
+    if (failed && id === '2387') throw new Error('Sem conexão');
+    return {};
+  });
+  assert.deepEqual(await h.view.emit('attendance-irregularity-batch-apply', first), {
+    savedCount: 1, skippedCount: 0, remaining: ['PESSOA FORA DO FILTRO'],
+  });
+  failed = false;
+  assert.deepEqual(await h.view.emit('attendance-irregularity-batch-apply', first), {
+    savedCount: 1, skippedCount: 0, remaining: [],
+  });
+  assert.deepEqual(h.batchWrites.map(({ id, explanation, pendingSupplier }) => [id, explanation, pendingSupplier]), [
+    ['2388', explanation, 'PESSOA BETA'],
+    ['2387', explanation, 'PESSOA FORA DO FILTRO'],
+    ['2387', explanation, 'PESSOA FORA DO FILTRO'],
+  ]);
+  await assert.rejects(h.view.emit('attendance-irregularity-batch-apply', first), /abra novamente/i);
+});
+
+test('NADA A APONTAR não é copiado para batidas ausentes mesmo após mudanças entre oferta e confirmação', async t => {
+  const fixture = batchFixture();
+  const h = harness(t, fixture);
+  await h.controller.start();
+  h.store.ingestRemoteMessages([pendingPoll()]);
+  const first = { id: '2389', date: fixture.date };
+  await h.view.emit('attendance-irregularity-save', { ...first, explanation: 'NADA A APONTAR', offerBatch: true });
+  assert.equal(await h.view.emit('attendance-irregularity-batch-preview', first), 1);
+  fixture.report.rows[1].BATIDAS_RHID = '06:52';
+  assert.deepEqual(await h.view.emit('attendance-irregularity-batch-apply', first),
+    { savedCount: 0, skippedCount: 1, remaining: [] });
+  assert.deepEqual(h.batchWrites, []);
+});
+
+test('recusar o lote ou sair da lista impede qualquer gravação adicional', async t => {
+  const fixture = batchFixture();
+  const h = harness(t, fixture);
+  await h.controller.start();
+  h.store.ingestRemoteMessages([pendingPoll()]);
+  const first = { id: '2389', date: fixture.date };
+  const save = { ...first, explanation: 'Motivo comum', offerBatch: true };
+  await h.view.emit('attendance-irregularity-save', save);
+  assert.equal(await h.view.emit('attendance-irregularity-batch-preview', first), 2);
+  h.view.emit('attendance-irregularity-batch-discard', first);
+  await assert.rejects(h.view.emit('attendance-irregularity-batch-apply', first), /abra novamente/i);
+  await h.view.emit('attendance-irregularity-save', save);
+  await h.view.emit('attendance-irregularity-batch-preview', first);
+  h.store.ingestRemoteMessages([pendingPoll('new-poll')]);
+  await assert.rejects(h.view.emit('attendance-irregularity-batch-apply', first), /abra novamente/i);
+  assert.deepEqual(h.batchWrites, []);
+});
 
 test('holiday success removes only the saved current-day pending record and preserves navigation',async t=>{
   const h=harness(t);await h.controller.start();h.store.ingestRemoteMessages([pendingPoll()]);

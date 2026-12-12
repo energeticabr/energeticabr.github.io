@@ -1,4 +1,8 @@
 import { isValidRhidReportDate } from './rhid-attendance-table.js';
+import { attendanceClockExempt } from './attendance-bulk-selection.js';
+import { buildAttendanceRhidBadge } from './attendance-rhid-badges.js';
+
+export const ATTENDANCE_NOTHING_TO_REPORT = 'NADA A APONTAR';
 
 const PUNCH_SLOTS = [
   ['entry1', 'H1'], ['exit1', 'S1'], ['entry2', 'H2'], ['exit2', 'S2'],
@@ -29,4 +33,15 @@ export function attendanceIrregularity({ date, minutes, punches, status } = {}) 
     direction: minutes < range[0] ? 'below' : 'above',
     completePunches: hasPunches,
   };
+}
+
+export function canCopyAttendanceIrregularity(record, report, explanation) {
+  const option = { id: `pending_attendance_record:${record.id}`, name: record.name, date: record.date };
+  if (attendanceClockExempt(option)) return false;
+  const irregularity = attendanceIrregularity(buildAttendanceRhidBadge({
+    presenceId: record.id, name: record.name, date: record.date,
+  }, report));
+  if (!irregularity) return false;
+  return explanation.trim().toLocaleUpperCase('pt-BR') !== ATTENDANCE_NOTHING_TO_REPORT
+    || irregularity.completePunches === true;
 }
