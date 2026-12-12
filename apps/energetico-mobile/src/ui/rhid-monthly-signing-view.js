@@ -70,7 +70,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
       ${signedOnly?archiveFilter():'<p class="rhid-signing-intro">Abra o PDF de cada fornecedor, recolha a assinatura e envie o documento assinado.</p>'}
       ${message?`<p role="${error?'alert':'status'}" class="rhid-signing-notice">${escape(message)}</p>`:''}
       ${status}
-      <ul>${rows.map(renderSupplier).join('')}</ul>`;
+      <ul>${(signedOnly?rows:pending).map(renderSupplier).join('')}</ul>`;
     dialog.scrollTop=scrollTop;
   }
   async function loadRows(){
