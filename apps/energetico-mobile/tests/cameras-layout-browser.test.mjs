@@ -25,16 +25,16 @@ function assertQualityButton(buttons, id) {
     && bounds.top >= tile.top && bounds.bottom <= tile.bottom);
 }
 
-function assertFocusedChrome(chrome) {
-  const { image, back } = chrome;
-  assert.deepEqual(chrome.headerControls, ['cameras-player__back']);
-  assert.equal(chrome.headerBackground, 'rgba(0, 0, 0, 0)');
-  assert.equal(chrome.headerImage, 'none');
+function assertFocusedChrome(chrome, width, height, aspect = 16 / 9) {
+  const { image, videoBox, dismiss } = chrome;
+  assert.equal(chrome.backVisible, false);
+  assert.equal(chrome.headerVisible, false);
   assert.equal(chrome.actionsVisible, false);
-  assert.equal(chrome.backLabel, 'Voltar para a grade de câmeras');
-  assert.ok(chrome.backClickable && back.width >= 44 && back.height >= 44);
-  assert.ok(back.left >= 0 && back.right >= image.left - 8 && back.right < image.left
-    && Math.abs(back.top - image.top) < 2, JSON.stringify(chrome));
+  assert.deepEqual([videoBox.left, videoBox.top, videoBox.right], [0, 0, width]);
+  assert.ok(Math.abs(videoBox.bottom - height) <= 1, JSON.stringify(chrome));
+  assert.ok(Math.abs(image.right - image.left - Math.min(width, videoBox.height * aspect)) < 1);
+  assert.ok(chrome.dismissClickable && dismiss.width >= 44 && dismiss.height >= 44);
+  assert.ok(dismiss.top === 0 && dismiss.right <= width && dismiss.right >= width - 59, JSON.stringify(chrome));
 }
 
 test('usa somente células vagas para adicionar câmeras à grade', { timeout: 45000 }, async t => {
@@ -106,7 +106,10 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       const { stage, back, backClickable, headerControls } = layout.playerChrome;
       const context = `${mode} em ${width}×${height}`;
       if (mode === 'single') {
-        assert.ok(stage.top >= back.bottom && stage.top > 0, context);
+        assert.ok(stage.top > 0, context);
+        assert.deepEqual([stage.left, stage.right], [0, width], context);
+        assert.equal(backClickable, false, context);
+        assert.ok(!headerControls.includes('cameras-player__back'), context);
         assert.ok(headerControls.includes('cameras-player__expand'), context);
       } else {
         assert.deepEqual([stage.top, stage.right, stage.bottom, stage.left],
@@ -136,9 +139,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.deepEqual(restoredAdd, add);
       assert.equal(focusPhoto.videoBox.top, 0);
       assert.ok(focusPhoto.videoBox.bottom >= height - 1, 'The focused video extends to the bottom of the screen');
-      assertFocusedChrome(focusPhoto);
-      assertFocusedChrome(focusPhoto.resized);
-      assert.ok(focusPhoto.resized.back.left > focusPhoto.back.left);
+      assertFocusedChrome(focusPhoto, width, height);
+      assertFocusedChrome(focusPhoto.resized, width, height, 4 / 3);
       assert.equal(focusPhoto.add, false);
       assert.deepEqual(layout.cornerDoubleTap, { hitsVideoThenDismiss: true, focused: true, retained: true });
     }
@@ -178,7 +180,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.deepEqual(afterSwitch, ['camera-3']);
       assert.deepEqual(focused.names, ['camera-3']);
       assert.deepEqual(focused.fit, ['contain', 'contain']);
-      assertFocusedChrome(focused.chrome);
+      assertFocusedChrome(focused.chrome, width, height);
       assert.equal(focused.restored, true);
       assert.ok(focused.tile.width > layout.tiles[1].width || focused.tile.height > layout.tiles[1].height);
       assert.deepEqual(afterReturn, []);
@@ -195,6 +197,9 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assertQualityButton(focused.quality, 'camera-3');
       assert.deepEqual(layout.nameInteraction.remainingQuality, []);
       assertQualityButton(layout.nameInteraction.remainingQualityAfterClick, 'camera-3');
+      const remaining = layout.nameInteraction.remainingChrome;
+      assert.equal(remaining.backVisible, false);
+      assert.deepEqual([remaining.video.left, remaining.video.right], [0, width]);
       const [first] = layout.tiles;
       assert.ok(firstNameBounds.left >= first.left && firstNameBounds.left <= first.left + 8
         && firstNameBounds.right <= first.right && firstNameBounds.bottom <= first.bottom
@@ -415,6 +420,8 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       if (height < width) assert.equal(layout.liveStateColor, 'rgb(242, 244, 246)');
       if (mode === 'single') {
         assert.equal(layout.liveStateText, 'Canal sem sinal');
+        assert.ok(!layout.playerChrome.headerControls.includes('cameras-player__back'));
+        assert.ok(layout.singleDismissClickable, `X is covered at ${width}x${height}`);
         assert.equal(layout.tiles[0].left, layout.player.left);
         assert.equal(layout.tiles[0].right, layout.player.right);
         assert.deepEqual(layout.movableActions, ['PTZ', 'Áudio', 'Foto', 'Gravações']);
@@ -437,6 +444,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
         assert.equal(layout.restoresInactiveCamera, true);
         assert.equal(layout.keepsVideoFocused, true);
         assert.deepEqual(layout.focused.cover, layout.focused.stage, `Focused camera must cover the whole stage at ${width}x${height}`);
+        assertFocusedChrome(layout.focused.chrome, width, height);
         assert.deepEqual(layout.unavailableChannels.map(({ label, offline }) => ({ label, offline })), [
           { label: 'Canal sem sinal', offline: false }, { label: 'OFF-LINE', offline: true },
         ]);

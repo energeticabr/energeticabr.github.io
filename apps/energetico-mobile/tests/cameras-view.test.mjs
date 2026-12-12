@@ -1009,8 +1009,10 @@ test('o vídeo de um canal atualiza o estado da câmera mesmo durante uma interr
   assert.equal(first.getAttribute('aria-keyshortcuts'), 'Enter');
   first.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
   const back = document.querySelector('[data-camera-player-back]');
-  back.click();
+  assert.equal(back.hidden, true);
+  first.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
   assert.equal(first.parentElement.dataset.focused, 'false');
+  assert.equal(back.hidden, false);
   back.click();
   document.querySelector('[data-camera-tab="cameras"]').click();
   document.querySelector('[data-camera-open="cam-1"]').click();
@@ -1034,7 +1036,7 @@ test('atualiza a lista e o visual quando vence a evidência de um canal fora da 
   inactiveTab.click();
   document.querySelector('[data-camera-open="cam-2"]').click();
   document.querySelector('[data-camera-video="cam-2"]').dispatchEvent(new window.Event('playing'));
-  document.querySelector('[data-camera-player-back]').click();
+  document.querySelector('[data-camera-dismiss]').click();
 
   const cardStatus = () => document.querySelector('[data-camera-open="cam-1"] [data-camera-status]').textContent;
   const statusTotals = () => [...document.querySelectorAll('[data-camera-summary-count]')]
@@ -1181,7 +1183,7 @@ test('oculta câmeras off-line e ao vivo sem reabrir os outros vídeos ou editar
   controls.click();
   assert.equal(document.querySelector('[data-camera-video]').dataset.cameraVideo, 'site-3');
   assert.ok(document.querySelector('[data-camera-recordings]'));
-  document.querySelector('[data-camera-player-back]').click();
+  document.querySelector('[data-camera-dismiss]').click();
   document.querySelector('[data-camera-visual-open]').click();
   assert.deepEqual([...document.querySelectorAll('[data-camera-video]')].map(video => video.dataset.cameraVideo), ids.slice(1));
 });
@@ -1468,7 +1470,9 @@ test('abre o vídeo automaticamente em orientação natural e retorna à lista',
   assert.equal(document.querySelector('.cameras-player__tile-live').hidden, true);
   assert.equal(document.querySelector('.cameras-player__live-state').dataset.connected, 'false');
   assert.equal(document.querySelector('.cameras-list').inert, true);
-  assert.equal(document.activeElement, document.querySelector('[data-camera-player-back]'));
+  const dismiss = document.querySelector('[data-camera-dismiss]');
+  assert.equal(document.querySelector('[data-camera-player-back]').hidden, true);
+  assert.equal(document.activeElement, dismiss);
   assert.equal(plays.length, 0);
   video.dispatchEvent(new document.defaultView.Event('canplay'));
   await flush();
@@ -1479,7 +1483,7 @@ test('abre o vídeo automaticamente em orientação natural e retorna à lista',
   assert.equal(document.querySelector('.cameras-player__live-state').textContent, 'AO VIVO');
   simulateFrame(document, video, 'data:image/jpeg;base64,AAAA');
   video.dispatchEvent(new document.defaultView.Event('playing'));
-  document.querySelector('[data-camera-player-back]').click();
+  dismiss.click();
   assert.equal(starts[0].signal.aborted, true);
   assert.equal(document.querySelector('.cameras-list').inert, false);
   assert.equal(document.activeElement, document.querySelector('[data-camera-open="site-2"]'));
@@ -1667,7 +1671,7 @@ test('distingue falta de capacidade e falta de acesso de câmera off-line', asyn
   await flush();
   assert.equal(document.querySelector('.cameras-player__status').textContent, 'Serviço ocupado');
   assert.equal(document.querySelector('.cameras-player__status').hasAttribute('data-offline'), false);
-  document.querySelector('[data-camera-player-back]').click();
+  document.querySelector('[data-camera-dismiss]').click();
   document.querySelector('[data-camera-tab="inactive"]').click();
   document.querySelector('[data-camera-open="site-2"]').click();
   await flush();
@@ -1853,7 +1857,7 @@ test('a grade reconecta uma transmissão interrompida sem reabrir os demais cana
   assert.equal(notice.textContent, '');
   video.dispatchEvent(new Event('error'));
   assert.equal(timers.size, 1);
-  document.querySelector('[data-camera-player-back]').click();
+  document.querySelector('[data-camera-dismiss]').click();
   assert.equal(timers.size, 0);
 });
 
@@ -1937,7 +1941,7 @@ test('renova a transmissão em exibição sem reabrir o vídeo e interrompe a re
   await timerControl.callback();
   assert.deepEqual(renewals.map(item => item.urls), [[video.src]]);
   assert.equal(starts.length, 1);
-  document.querySelector('[data-camera-player-back]').click();
+  document.querySelector('[data-camera-dismiss]').click();
   await timerControl.callback();
   assert.equal(renewals.length, 1);
 });
@@ -2235,7 +2239,7 @@ test('oculta o PTZ em canais fixos ou sem capacidade informada, mesmo na mesma c
     for (const control of ['audio', 'snapshot', 'recordings']) {
       assert.ok(document.querySelector(`[data-camera-${control}]`));
     }
-    document.querySelector('[data-camera-player-back]').click();
+    document.querySelector('[data-camera-dismiss]').click();
   }
   assert.deepEqual(moves, []);
 });
@@ -2266,7 +2270,7 @@ test('atualiza o PTZ com o novo catálogo sem reabrir a transmissão', async t =
   await flush();
   assert.equal(document.querySelector('[data-camera-ptz], .cameras-player__ptz'), null);
   assert.equal(status.textContent, 'A imagem ainda está carregando.');
-  assert.equal(document.activeElement, document.querySelector('[data-camera-player-back]'));
+  assert.equal(document.activeElement, document.querySelector('[data-camera-dismiss]'));
   arrow.click();
   assert.deepEqual(moves, []);
 
@@ -2367,7 +2371,7 @@ test('movimenta a câmera ao vivo e abre gravação da data escolhida', async t 
   assert.equal(archives[0].record,'record-1');
   assert.equal(document.querySelector('.cameras-player__saved-frame').hidden, true);
   assert.equal(document.querySelector('.cameras-player__drawer').dataset.open, 'false');
-  assert.equal(document.activeElement, document.querySelector('[data-camera-player-back]'));
+  assert.equal(document.activeElement, document.querySelector('[data-camera-dismiss]'));
   assert.equal(document.querySelector('[data-camera-move="up"]').disabled, true);
   simulateFrame(document, video, 'data:image/jpeg;base64,CCCC');
   video.dispatchEvent(new Event('playing'));
@@ -3115,7 +3119,7 @@ test('mantém o visual aberto sem transmissões quando todas as câmeras estão 
   assert.equal(document.querySelector('[data-camera-video]').dataset.cameraVideo, 'cam-1');
   assert.ok(document.querySelector('[data-camera-recordings]'));
   assert.deepEqual(starts.map(({ id }) => id), ['cam-1']);
-  document.querySelector('[data-camera-player-back]').click();
+  document.querySelector('[data-camera-dismiss]').click();
   assert.equal(document.activeElement, document.querySelector('[data-camera-visual-open]'));
 });
 
