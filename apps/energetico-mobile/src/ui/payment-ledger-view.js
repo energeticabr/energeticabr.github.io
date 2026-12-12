@@ -61,7 +61,7 @@ export function createPaymentLedgerView({ document: doc = globalThis.document, d
   const logoFrame = make('div', 'pl-ledger-logo-frame');
   const logo = make('img', 'pl-logo'); logo.src = LOGO; logo.alt = 'Logo Energética'; logoFrame.append(logo);
   const notice = make('p', 'pl-notice'); notice.hidden = true; notice.setAttribute('role', 'status');
-  const retryPdfs = button('pl-pdf-retry', 'Consultar PDFs novamente'); retryPdfs.hidden = true;
+  const retryPdfs = button('pl-pdf-retry', 'Consultar anexos novamente'); retryPdfs.hidden = true;
   retryPdfs.dataset.reportScreenOnly = '';
   const scroll = make('div', 'pl-table-scroll'); scroll.tabIndex = 0;
   scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', 'Tabela de pagamentos');
@@ -84,7 +84,7 @@ export function createPaymentLedgerView({ document: doc = globalThis.document, d
   const showNotice = text => { notice.textContent = text; notice.hidden = !text; };
   const pdfAttachments = createReportPdfAttachments({
     root, scroll, retryButton: retryPdfs,
-    loadPdfs: typeof data.listPaymentLedgerPdfs === 'function' ? data.listPaymentLedgerPdfs.bind(data) : undefined,
+    loadFiles: data.listPaymentLedgerAttachments?.bind(data), attachmentLabel: 'anexos',
     openMediaCollection, previewLayout: 'compact-report-pdf', getSignal: () => controller?.signal, showNotice,
   });
   function clearRows() {
@@ -124,7 +124,7 @@ export function createPaymentLedgerView({ document: doc = globalThis.document, d
       const launchCell = cell(tr, 'id', values.id);
       if (pdfAttachments && !printing) {
         if (orderCell) attachmentCells.push([orderCell, 'order', values.order]);
-        if (row.hasAttachments !== false) attachmentCells.push([launchCell, 'launch', values.id]);
+        attachmentCells.push([launchCell, 'launch', values.id]);
       }
       if (!sameGroup) supplierCell = cell(tr, 'supplier', values.supplier); else supplierCell.rowSpan++;
       mergedCell('branch', ['branch']); mergedCell('account', ['branch', 'account']);

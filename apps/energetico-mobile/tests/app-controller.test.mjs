@@ -4279,17 +4279,37 @@ test("consentimento antigo de relatórios não ressuscita o hub ao iniciar", asy
   assert.equal(opens, 0);
 });
 
-test('home payment shortcut uses authenticated SharePoint session, stays local and disposes on logout', async t => {
-  let opens = 0, destroys = 0, token;
+test('home payment shortcut uses authenticated SharePoint session for the report and its attachments', async t => {
+  let opens = 0, destroys = 0, token, reportData, preview;
+  const files = [{ fileName: 'comprovante.jpg', mimeType: 'image/jpeg', source: async () => new Blob() }];
   const h = makeHarness({
-    paymentLedgerDataFactory: async ({ tokenProvider }) => ({ async loadPaymentsSnapshot() { token = await tokenProvider(['Sites.Read.All']); return { launches: [] }; } }),
-    paymentLedgerFactory: async ({ data }) => ({ async open() { opens++; await data.loadPaymentsSnapshot(); }, destroy() { destroys++; } }),
+    paymentLedgerDataFactory: async ({ tokenProvider }) => ({
+      async loadPaymentsSnapshot() { token = await tokenProvider(['Sites.Read.All']); return { launches: [] }; },
+      async listPaymentLedgerAttachments(kind, id) {
+        assert.deepEqual([kind, id], ['launch', '4016']);
+        return files;
+      },
+    }),
+    paymentLedgerFactory: async ({ data, openMediaCollection }) => {
+      reportData = data;
+      return {
+        async open() {
+          opens++;
+          await data.loadPaymentsSnapshot();
+          await openMediaCollection(await data.listPaymentLedgerAttachments('launch', '4016'));
+        },
+        destroy() { destroys++; },
+      };
+    },
   });
+  h.native.previewMediaCollection = async items => { preview = items; };
   t.after(() => h.controller.stop());
   await h.controller.start(); const before = h.chatCalls.length;
   await Promise.all([h.view.emit('open-payment-ledger'), h.view.emit('open-payment-ledger')]);
   assert.equal(opens, 1); assert.equal(token, 'token'); assert.equal(h.chatCalls.length, before);
+  assert.deepEqual(preview, files);
   await h.view.emit('sign-out'); assert.equal(destroys, 1);
+  await assert.rejects(reportData.listPaymentLedgerAttachments('launch', '4016'), /relatório foi encerrada/);
 });
 
 test('payment report factory response after stop cannot resurrect an overlay', async t => {

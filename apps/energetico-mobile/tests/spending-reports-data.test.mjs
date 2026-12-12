@@ -52,9 +52,11 @@ test("payment ledger queries only launches, follows pagination and preserves pay
   assert.equal(calls.some(c => c[1] === 'CADASTROPRODUTO'), false);
 });
 
-test('payment ledger lists only PDFs and downloads from the corresponding order or launch list', async () => {
+test('payment ledger opens PDFs and images from the corresponding order or launch while order validation lists fiscal PDFs', async () => {
   const reads = [];
   const bytes = new TextEncoder().encode('%PDF-1.7').buffer;
+  const photo = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0);
+  const measurement = `MEDICAO_${'1'.repeat(64)}_memória.pdf`;
   const { repository } = fixture({
     async listAttachments(site, list, id, options) {
       assert.equal(site, 'personal');
@@ -62,28 +64,37 @@ test('payment ledger lists only PDFs and downloads from the corresponding order 
       assert.equal(options.namesOnly, true);
       assert.equal(options.interactive, false);
       reads.push(['list', list, id]);
+      if (id === '570') return [{ name: 'Foto.jpg' }];
+      if (id === '571') return [{ name: 'sem-prévia.docx' }];
       return [{ name: 'Foto.jpg' }, { name: `${list}.PDF` },
-        ...(list==='NOTASPENDENTES'?[{name:`MEDICAO_${'1'.repeat(64)}_memória.pdf`}]:[])];
+        ...(list === 'NOTASPENDENTES' ? [{ name: measurement }] : [])];
     },
     async downloadAttachment(site, list, id, name) {
       assert.equal(site, 'personal');
       reads.push(['download', list, id, name]);
-      return bytes;
+      return name.endsWith('.jpg') ? photo : bytes;
     },
   });
   const data = createSpendingReportsData({ repository });
   for (const [kind, list] of [['order', 'NOTASPENDENTES'], ['launch', 'LANCAMENTOS']]) {
-    const files = await data.listPaymentLedgerPdfs(kind, '569');
-    assert.deepEqual(files.map(file => file.fileName), [`${list}.PDF`]);
-    const blob = await files[0].source();
+    const files = await data.listPaymentLedgerAttachments(kind, '569');
+    assert.deepEqual(files.map(file => file.fileName), ['Foto.jpg', `${list}.PDF`, ...(kind === 'order' ? [measurement] : [])]);
+    const image = await files[0].source();
+    assert.equal(image.type, 'image/jpeg');
+    assert.deepEqual(new Uint8Array(await image.arrayBuffer()), photo);
+    const blob = await files[1].source();
     assert.equal(blob.type, 'application/pdf');
     assert.equal(await blob.text(), '%PDF-1.7');
   }
   assert.deepEqual(reads, [
-    ['list', 'NOTASPENDENTES', '569'], ['download', 'NOTASPENDENTES', '569', 'NOTASPENDENTES.PDF'],
-    ['list', 'LANCAMENTOS', '569'], ['download', 'LANCAMENTOS', '569', 'LANCAMENTOS.PDF'],
+    ['list', 'NOTASPENDENTES', '569'], ['download', 'NOTASPENDENTES', '569', 'Foto.jpg'], ['download', 'NOTASPENDENTES', '569', 'NOTASPENDENTES.PDF'],
+    ['list', 'LANCAMENTOS', '569'], ['download', 'LANCAMENTOS', '569', 'Foto.jpg'], ['download', 'LANCAMENTOS', '569', 'LANCAMENTOS.PDF'],
   ]);
-  await assert.rejects(data.listPaymentLedgerPdfs('other', '569'), /inválid/);
+  assert.deepEqual((await data.listPaymentLedgerAttachments('launch', '570')).map(file => file.fileName), ['Foto.jpg']);
+  assert.deepEqual(await data.listPaymentLedgerAttachments('launch', '571'), []);
+  assert.deepEqual((await data.listOrderPdfs('569')).map(file => file.fileName), ['NOTASPENDENTES.PDF']);
+  assert.deepEqual(await data.listOrderPdfs('570'), []);
+  await assert.rejects(data.listPaymentLedgerAttachments('other', '569'), /inválid/);
 });
 
 test('payment period is constrained at SharePoint before paging, maps dates and boolean disbursement', async () => {

@@ -2,6 +2,7 @@ import { SHAREPOINT_SITES } from "../../../../portal/config.js";
 import { createGraphClient } from "../../../../portal/data/graph-client.js";
 import { createSharePointRepository } from "../../../../portal/data/sharepoint-repository.js";
 import { createSharePointAttachmentTransport } from '../../../../portal/data/attachments.js';
+import { attachmentMimeType } from '../../../../portal/ui/attachments-panel.js';
 import { PROVISION_FISCAL_DRAFT_STATUS } from '../../../../portal/forms/provision-parent-due.js';
 import { provisionDescriptionLinkColumn, publishedProvisionRows } from './provision-description-detail-data.js';
 import { normalizeManagementProvision, normalizeSpendingLaunch, normalizeSpendingProduct, normalizeSpendingProvision, normalizeSpendingRecurrence } from "./spending-reports-model.js";
@@ -162,7 +163,7 @@ export function createSpendingReportsData({
     })) });
   }
 
-  async function listPaymentLedgerPdfs(kind, id, { signal, interactive = false } = {}) {
+  async function listReportAttachments(kind, id, { signal, interactive = false } = {}, fiscalPdfsOnly = false) {
     if (!Object.hasOwn(PAYMENT_LEDGER_LISTS, kind) || !/^[1-9]\d*$/.test(id)) {
       throw new TypeError('Origem de anexo inválida.');
     }
@@ -176,17 +177,26 @@ export function createSpendingReportsData({
       throw error;
     }
     abortIfNeeded(signal);
-    return files.filter(({ name }) => /\.pdf$/i.test(name) && (kind!=='order' || !isContractorMeasurementPdf(name))).map(({ name }) => ({
-      fileName: name,
-      mimeType: 'application/pdf',
-      async source({ signal: downloadSignal = signal, onProgress } = {}) {
-        abortIfNeeded(signal);
-        const bytes = await repository.downloadAttachment(SITE, list, id, name, { signal: downloadSignal, onProgress });
-        abortIfNeeded(downloadSignal);
-        return new Blob([bytes], { type: 'application/pdf' });
-      },
-    }));
+    const attachments = [];
+    for (const { name } of files) {
+      const mimeType = attachmentMimeType({ name });
+      if (!mimeType || (fiscalPdfsOnly && (mimeType !== 'application/pdf' || isContractorMeasurementPdf(name)))) continue;
+      attachments.push({
+        fileName: name,
+        mimeType,
+        async source({ signal: downloadSignal = signal, onProgress } = {}) {
+          abortIfNeeded(signal);
+          const bytes = await repository.downloadAttachment(SITE, list, id, name, { signal: downloadSignal, onProgress });
+          abortIfNeeded(downloadSignal);
+          return new Blob([bytes], { type: mimeType });
+        },
+      });
+    }
+    return attachments;
   }
+
+  const listPaymentLedgerAttachments = (kind, id, options) => listReportAttachments(kind, id, options);
+  const listOrderPdfs = (id, options) => listReportAttachments('order', id, options, true);
 
   async function loadProvisionReportSnapshot({ signal } = {}) {
     const [recurrenceList, provisionList, descriptionList] = await Promise.all([
@@ -245,6 +255,6 @@ export function createSpendingReportsData({
     });
   }
 
-  return Object.freeze({ loadSnapshot, loadPaymentsSnapshot, listPaymentLedgerPdfs, loadProvisionReportSnapshot, loadOrderValidationSnapshot,
+  return Object.freeze({ loadSnapshot, loadPaymentsSnapshot, listPaymentLedgerAttachments, listOrderPdfs, loadProvisionReportSnapshot, loadOrderValidationSnapshot,
     listProvisionReportAttachments, downloadProvisionReportAttachment });
 }

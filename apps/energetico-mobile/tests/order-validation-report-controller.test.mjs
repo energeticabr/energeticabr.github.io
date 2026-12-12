@@ -98,9 +98,9 @@ test('validation forwards order PDFs and preserves the report session when grant
   const h=harness({
     paymentLedgerDataFactory:async ({tokenProvider})=>({
       async loadOrderValidationSnapshot(){return {orders:[],launches:[]};},
-      async listPaymentLedgerPdfs(kind,id,options){
+      async listOrderPdfs(id,options){
         assert.equal(await tokenProvider(scopes,options),'attachment-token');
-        accesses.push({kind,id,options});
+        accesses.push({id,options});
         return files;
       },
     }),
@@ -126,7 +126,7 @@ test('validation forwards order PDFs and preserves the report session when grant
   t.after(()=>h.controller.stop());
   await h.controller.start();
   assert.equal(await h.view.emit('open-order-validation-report'),true);
-  assert.deepEqual(accesses,[{kind:'order',id:'577',options:query}]);
+  assert.deepEqual(accesses,[{id:'577',options:query}]);
   assert.deepEqual(grants,[{scopes,options:{resumeAction:'order-validation-report',interaction:'popup'}}]);
   assert.deepEqual(previews[0].items,files);
   assert.equal(previews[0].options.signal,abort.signal);
