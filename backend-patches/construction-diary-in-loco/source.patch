@@ -1,0 +1,75 @@
+--- a/worker/workflow.py
++++ b/worker/workflow.py
+@@ -1259,2 +1259,13 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+             embedded_return_flow_menu = self._is_embedded_return_flow_menu(reply)
++            pending_diary_type = False
++            if (
++                state.get("flow") == "construction_diary_fill"
++                and state.get("stage") == "selecting_fields"
++            ):
++                steps = self._flow_config(state)["steps"]
++                index = state["step_index"]
++                pending_diary_type = (
++                    0 <= index < len(steps)
++                    and self._should_default_diary_type(state, steps[index])
++                )
+             if (
+@@ -1267,2 +1278,3 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+                     or embedded_return_flow_menu
++                    or pending_diary_type
+                 )
+@@ -1392,2 +1404,6 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+                 return self._retry_after_error(state, etag)
++            if pending_diary_type:
++                # Uma resposta à pergunta antiga não pertence à etapa seguinte.
++                self._mark_processed(state, message_id)
++                return self._prompt_next_or_summary(state, etag)
+             if option_next and state.get("option_pagination"):
+@@ -8884,2 +8900,10 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+ 
++    @staticmethod
++    def _should_default_diary_type(state: dict, step: dict) -> bool:
++        return (
++            state.get("flow") == "construction_diary_fill"
++            and step.get("key") == "tipo_diario_obra"
++            and state.get("edit_step_indices") is None
++        )
++
+     def _should_offer_diary_partial_save(self, state: dict | None) -> bool:
+@@ -8904,2 +8928,13 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+             fields = state.get("fields", {}) or {}
++            ignored_fields = {
++                "ID DIÁRIO",
++                "ID DIARIO",
++                "FILIAL",
++                "DATA",
++                "STATUS",
++                "RESPONSAVELTECNICO",
++            }
++            diary_type = state.get("selections", {}).get("tipo_diario_obra", {})
++            if diary_type.get("id") == "automatic_in_loco":
++                ignored_fields.add("TIPO")
+             return bool(
+@@ -8910,11 +8945,3 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+                     for key, value in fields.items()
+-                    if key
+-                    not in {
+-                        "ID DIÁRIO",
+-                        "ID DIARIO",
+-                        "FILIAL",
+-                        "DATA",
+-                        "STATUS",
+-                        "RESPONSAVELTECNICO",
+-                    }
++                    if key not in ignored_fields
+                 )
+@@ -21789,2 +21816,9 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+         step = self._current_step(state)
++        if step and self._should_default_diary_type(state, step):
++            self._apply_selected_option(state, step, {
++                "id": "automatic_in_loco",
++                "title": "IN LOCO",
++                "value": "IN LOCO",
++            })
++            step = self._current_step(state)
+         flow = self._flow_config(state)
