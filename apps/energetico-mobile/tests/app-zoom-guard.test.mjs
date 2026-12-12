@@ -79,6 +79,8 @@ test('Power BI changes report zoom without enabling app page zoom while switchin
   let iframe;
   let zoom = 0.12;
   let zoomRequest;
+  const zoomRequests = [];
+  let waitForZoomAck = null;
   let resetCount = 0;
   const events = new Map();
   const report = createPowerBiDashboardView({
@@ -93,7 +95,12 @@ test('Power BI changes report zoom without enabling app page zoom while switchin
           on(event, handler) { events.set(event, handler); },
           off() {},
           async getZoom() { return zoom; },
-          setZoom(value) { zoomRequest = value; zoom = value; },
+          async setZoom(value) {
+            zoomRequest = value;
+            zoomRequests.push(value);
+            await waitForZoomAck;
+            zoom = value;
+          },
           async updateSettings(settings) {
             assert.deepEqual(settings, { layoutType: 1, customLayout: { displayOption: 0 } });
             zoom = 0.12;
@@ -131,48 +138,77 @@ test('Power BI changes report zoom without enabling app page zoom while switchin
   assert.equal(zoom, 1.25, 'the report can also be enlarged on a large desktop viewport');
 
   const controls = dashboard.querySelector('.powerbi-dashboard__zoom');
-  function pinchEvent(type, ...coordinates) {
+  function pinchEvent(type, coordinates = [], changed = []) {
     const event = new dom.window.Event(type, { bubbles: true, cancelable: true });
-    Object.defineProperty(event, 'touches', {
-      value: coordinates.map(clientX => ({ target: controls, clientX, clientY: 0 })),
+    const touches = values => values.map(clientX => ({ target: controls, clientX, clientY: 0 }));
+    Object.defineProperties(event, {
+      touches: { value: touches(coordinates) },
+      changedTouches: { value: touches(changed) },
     });
     controls.dispatchEvent(event);
     return event.defaultPrevented;
   }
-  assert.equal(pinchEvent('touchstart', 0), false, 'single-finger input remains available');
-  assert.equal(pinchEvent('touchstart', 0, 50), true);
-  pinchEvent('touchmove', 0, 65);
-  pinchEvent('touchmove', 0, 100);
-  assert.equal(zoom, 1.25, 'hold the current zoom while the fingers move');
-  pinchEvent('touchend', 0);
+  async function waitFor(predicate, label) {
+    const deadline = Date.now() + 1500;
+    while (!predicate() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.ok(predicate(), label);
+  }
+  function atZoom(expected) { return Math.abs(zoom - expected) < 1e-10; }
+  assert.equal(pinchEvent('touchstart', [0]), false, 'single-finger input remains available');
+  assert.equal(pinchEvent('touchstart', [0, 100]), true);
+  pinchEvent('touchmove', [0, 120]);
+  await waitFor(() => atZoom(1.5), 'the first increase is visible while both fingers remain down');
+  let releaseZoom;
+  waitForZoomAck = new Promise(resolve => { releaseZoom = resolve; });
+  pinchEvent('touchmove', [0, 140]);
+  await waitFor(() => zoomRequest === 1.75, 'another scale reaches the report during the same gesture');
+  const requestsBeforeBurst = zoomRequests.length;
+  pinchEvent('touchmove', [0, 155]);
+  pinchEvent('touchmove', [0, 170]);
+  pinchEvent('touchmove', [0, 130]);
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.equal(zoomRequests.length, requestsBeforeBurst, 'wait for the outstanding SDK call');
+  waitForZoomAck = null;
+  releaseZoom();
+  await waitFor(() => atZoom(1.625), 'after reversal only the last waiting scale is applied');
+  assert.equal(zoomRequests.length, requestsBeforeBurst + 1);
+  pinchEvent('touchend', [0], [125]);
   pinchEvent('touchend');
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(zoom, 1.5625, 'one pinch has exactly the same effect as pressing + once');
+  await waitFor(() => !controls.hasAttribute('aria-busy'), 'the final touch position settles');
+  assert.ok(atZoom(1.5625));
 
-  pinchEvent('touchstart', 0, 100);
-  pinchEvent('touchmove', 0, 50);
+  pinchEvent('touchstart', [0, 100]);
+  pinchEvent('touchmove', [0, 50]);
   pinchEvent('touchcancel');
   pinchEvent('touchend');
-  assert.equal(zoom, 1.5625);
-  pinchEvent('touchstart', 0, 100);
-  pinchEvent('touchmove', 0, 40);
+  await waitFor(() => !controls.hasAttribute('aria-busy'), 'cancellation discards waiting zoom');
+  assert.ok(atZoom(1.5625));
+  pinchEvent('touchstart', [0, 100]);
+  pinchEvent('touchmove', [0, 80]);
+  await waitFor(() => atZoom(1.25), 'pinching inward changes the zoom before release');
   pinchEvent('touchend');
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(zoom, 1.25, 'pinching inward applies the same step as −');
+  await waitFor(() => !controls.hasAttribute('aria-busy'), 'the touch gesture finishes');
   const trackpad = new dom.window.WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -10 });
   controls.dispatchEvent(trackpad);
+  await waitFor(() => atZoom(1.25 * Math.exp(10 / 110)), 'trackpad zoom starts during its input burst');
   controls.dispatchEvent(trackpad);
   assert.equal(trackpad.defaultPrevented, true);
-  await new Promise(resolve => setTimeout(resolve, 190));
-  assert.equal(zoom, 1.5625, 'a trackpad gesture applies a single report zoom step');
+  await waitFor(() => atZoom(1.25 * Math.exp(20 / 110)), 'the trackpad applies successive scales');
+  await waitFor(() => !controls.hasAttribute('aria-busy'), 'the trackpad gesture finishes');
   assert.equal(doc.querySelector('.powerbi-dashboard iframe'), iframe);
   assert.equal(viewport.content, appViewport);
 
   doc.querySelector('[data-powerbi-zoom="fit"]').click();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(zoom, 0.12);
+  pinchEvent('touchstart', [0, 10]);
+  pinchEvent('touchmove', [0, 500]);
+  await waitFor(() => atZoom(2), 'large gestures cannot exceed the report limit');
+  pinchEvent('touchmove', [0, 50]);
   report.close();
-  assert.equal(pinchEvent('touchstart', 0, 50), false, 'closing removes the gesture listeners');
+  assert.equal(pinchEvent('touchstart', [0, 50]), false, 'closing removes the gesture listeners');
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.ok(atZoom(2), 'a pending update cannot modify the closed report');
   dom.window.innerWidth = 390;
   dom.window.innerHeight = 844;
   dom.window.dispatchEvent(new dom.window.Event('resize'));

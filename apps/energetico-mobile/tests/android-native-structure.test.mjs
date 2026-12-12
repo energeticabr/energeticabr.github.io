@@ -63,7 +63,10 @@ test("Android mantém a ampliação do WebView desativada na tela Power BI", asy
   await assert.rejects(readFile(pluginPath), { code: "ENOENT" });
   const pinch = await readFile(new URL("app/src/main/java/br/com/energetica/energetico/PowerBiPinchPlugin.java", android), "utf8");
   assert.match(activity, /registerPlugin\(PowerBiPinchPlugin\.class\)/);
-  assert.match(pinch, /ACTION_POINTER_UP:[\s\S]*?notifyListeners\("pinch"/);
+  assert.match(pinch, /ACTION_POINTER_DOWN:[\s\S]*?emitPinch\("start"/);
+  assert.match(pinch, /ACTION_MOVE:[\s\S]*?emitPinch\("change"/);
+  assert.match(pinch, /ACTION_POINTER_UP:[\s\S]*?emitPinch\("end"/);
+  assert.match(pinch, /notifyListeners\("pinch"/);
   assert.doesNotMatch(pinch, /setBuiltInZoomControls|setSupportZoom/);
 });
 

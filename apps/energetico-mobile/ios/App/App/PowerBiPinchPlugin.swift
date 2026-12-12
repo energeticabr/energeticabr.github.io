@@ -12,6 +12,7 @@ final class PowerBiPinchPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
 
     private var session: String?
     private var region = CGRect.zero
+    private var lastSampleTime: TimeInterval = 0
     private lazy var pinch: UIPinchGestureRecognizer = {
         let recognizer = UIPinchGestureRecognizer(target: self, action: #selector(pinchChanged(_:)))
         recognizer.delegate = self
@@ -33,9 +34,9 @@ final class PowerBiPinchPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
                 call.reject("Power BI web view unavailable")
                 return
             }
+            self.pinch.isEnabled = false
             self.session = nextSession
             self.region = CGRect(x: edges[0], y: edges[1], width: edges[2] - edges[0], height: edges[3] - edges[1])
-            self.pinch.isEnabled = false
             if self.pinch.view == nil {
                 webView.addGestureRecognizer(self.pinch)
             }
@@ -68,7 +69,24 @@ final class PowerBiPinchPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
     }
 
     @objc private func pinchChanged(_ gesture: UIPinchGestureRecognizer) {
-        guard gesture.state == .ended, let session else { return }
-        notifyListeners("pinch", data: ["session": session, "scale": Double(gesture.scale)])
+        guard let session else { return }
+        let phase: String
+        switch gesture.state {
+        case .began:
+            phase = "start"
+            lastSampleTime = ProcessInfo.processInfo.systemUptime
+        case .changed:
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - lastSampleTime >= 0.032 else { return }
+            lastSampleTime = now
+            phase = "change"
+        case .ended:
+            phase = "end"
+        case .cancelled, .failed:
+            phase = "cancel"
+        default:
+            return
+        }
+        notifyListeners("pinch", data: ["session": session, "phase": phase, "scale": Double(gesture.scale)])
     }
 }
