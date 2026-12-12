@@ -99,6 +99,57 @@ test('DDA source rejects malformed pages before the gallery can discard invalid 
 });
 function setup(data,options={}){const dom=new JSDOM('<body><main id="app"><button id="home">DDA</button></main></body>',{url:'https://example.test'});dom.window.document.querySelector('button').focus();const view=createDdaReportView({document:dom.window.document,data,now,...options});return {dom,view,doc:dom.window.document};}
 
+test('linkage filters combine with bank and search, reflect a confirmed waiver and reset on reopen',async t=>{
+ const rows=[row(1),row(2),row(3),row(4),row(5),row(6,'Pago')];
+ rows[0].fields.DESCRITIVOPROVIS_x00c3_O='31';
+ rows[2].fields.DDA_x0020_sem_x0020_vincula_x00e=true;
+ rows[3].fields.IDPEDIDO='51';
+ rows[4].fields.BANCO='Outro banco';
+ Object.assign(rows[5].fields,{Created:'2026-11-27T12:00:00Z',DDA_x0020_sem_x0020_vincula_x00e:true});
+ const {dom,view,doc}=setup({
+  loadSnapshot:async()=>({rows}),
+  unlinkedReview:{async save({row,reviewed}){
+   rows[1].fields.DDA_x0020_sem_x0020_vincula_x00e=reviewed;
+   return {id:row.id,reviewed};
+  }},
+ });
+ t.after(()=>{view.destroy();dom.window.close();});
+ const visible=()=>[...doc.querySelectorAll('[data-dda-id]')].map(item=>item.dataset.ddaId);
+ const select=(name,value)=>{
+  const control=doc.querySelector(`[name="${name}"]`);
+  control.value=value;
+  control.dispatchEvent(new dom.window.Event(name==='search'?'input':'change'));
+ };
+ await view.open();
+ const linkage=doc.querySelector('[name="linkage"]');
+ assert.equal(linkage.value,'');
+ assert.deepEqual([...linkage.options].map(option=>option.textContent.trim()),
+  ['','VINCULADOS','PENDENTE VINCULAÇÃO','SEM VINCULAÇÃO']);
+ assert.deepEqual(visible(),['1','2','3','4','5','6']);
+ select('linkage','linked');
+ assert.deepEqual(visible(),['1']);
+ select('linkage','pending');
+ assert.deepEqual(visible(),['2','5','6']);
+ select('bank','Banco teste');
+ select('search','DOC-2');
+ assert.deepEqual(visible(),['2']);
+ assert.match(doc.querySelector('.ddr-metric strong').textContent,/12,34/);
+ doc.querySelector('[data-dda-unlinked-review="2"]').click();
+ doc.querySelector('[data-dda-unlinked-dialog] button[type="submit"]').click();
+ await settle();
+ assert.deepEqual(visible(),[]);
+ select('linkage','regularized');
+ assert.deepEqual(visible(),['2']);
+ select('search','');
+ assert.deepEqual(visible(),['2','3']);
+ select('status','Pago');
+ assert.deepEqual(visible(),[]);
+ view.close();
+ await view.open();
+ assert.equal(linkage.value,'');
+ assert.deepEqual(visible(),['1','2','3','4','5','6']);
+});
+
 test('create provision is available only for an eligible unlinked DDA and retries without closing the report',async t=>{
  const key='a'.repeat(64),requests=[];
  const rows=[row(1),row(2),row(3),row(4),row(5,'Pago'),row(6)];
@@ -286,7 +337,7 @@ test('report header places logo before printer, title on the right and filters o
  assert.deepEqual([...header.children].map(element=>element.className),['ddr-header-logo','report-print-actions','ddr-header-title']);
  assert.equal(header.querySelector('img').alt,'Energética Construtora');
  assert.equal(header.querySelector('h2').textContent,'RELATÓRIO DDA');
- assert.deepEqual([...filters.querySelectorAll('select,input')].map(control=>control.name),['status','bank','search']);
+ assert.deepEqual([...filters.querySelectorAll('select,input')].map(control=>control.name),['status','bank','linkage','search']);
  assert.equal(doc.querySelector('.ddr-content .ddr-heading'),null);
  view.destroy();dom.window.close();
 });
