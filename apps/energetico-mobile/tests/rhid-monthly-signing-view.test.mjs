@@ -5,7 +5,7 @@ import {createRhidMonthlySigningView} from '../src/ui/rhid-monthly-signing-view.
 
 test('pending PDF attachment offers scanning and the file gallery',async t=>{
  const dom=new JSDOM('<main id="app"></main>'),doc=dom.window.document,events=[];
- const file=new dom.window.File(['%PDF-1.7'],'escaneado.pdf',{type:'application/pdf'});
+ const file=new File(['%PDF-1.7'],'escaneado.pdf',{type:'application/pdf'});
  const record={id:'1',month:'2026-12',supplier:{id:'42',name:'Fornecedor Exemplo'},original:true,signed:false};
  const view=createRhidMonthlySigningView({document:doc,data:{
   loadMonth:async()=>[record],
@@ -21,6 +21,10 @@ test('pending PDF attachment offers scanning and the file gallery',async t=>{
  assert.deepEqual([...sources.querySelectorAll('button,label')].map(node=>node.textContent.trim()),['Escanear','Galeria de arquivos','Cancelar']);
  assert.equal(sources.querySelector('input[type="file"]').accept,'application/pdf,.pdf');
  sources.querySelector('[data-rhid-source-scan="1"]').click();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(events,[['scan','1']]);
+ assert.match(doc.querySelector('[data-rhid-draft="1"]')?.textContent || '',/escaneado\.pdf/);
+ doc.querySelector('[data-rhid-submit="1"]').click();
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(events,[['scan','1'],['save','1','escaneado.pdf']]);
 });
@@ -71,36 +75,80 @@ test('signed archive shows only confirmed PDFs and loads another competency on s
  assert.equal(doc.activeElement,button);
 });
 
-test('gallery shows each pending supplier and accepts its signed PDF',async t=>{
+test('gallery stages signed PDFs from the file picker per supplier and submits only on confirmation',async t=>{
  const dom=new JSDOM('<main id="app"></main>'),doc=dom.window.document,events=[];
- const records=[{id:'1',month:'2026-12',supplier:{id:'42',name:'Fornecedor Exemplo'},original:true,signed:false}];
- const view=createRhidMonthlySigningView({document:doc,data:{loadMonth:async()=>records,saveSigned:async(record,file)=>{events.push([record.id,file.type]);records[0]={...record,signed:true};}},onPreviewOriginal:async record=>events.push(['preview',record.id])});
+ const records=['1','2'].map(id=>({id,month:'2026-12',supplier:{id,name:`Fornecedor ${id}`},original:true,signed:false}));
+ const view=createRhidMonthlySigningView({
+  document:doc,
+  data:{loadMonth:async()=>records,saveSigned:async(record,file)=>{
+   events.push([record.id,file.name,file.type,await file.text()]);
+   records[records.indexOf(record)]={...record,signed:true};
+  }},
+  onPreviewDraft:async file=>events.push(['preview',file.name,await file.text()]),
+ });
  t.after(()=>{view.destroy();dom.window.close();});
  await view.open('2026-12');
- assert.match(doc.querySelector('.rhid-signing-dialog').textContent,/Fornecedor Exemplo/);
- doc.querySelector('[data-rhid-original="1"]').click();
- doc.querySelector('[data-rhid-source-toggle="1"]').click();
- const input=doc.querySelector('[data-rhid-signed="1"]');
- const file=new dom.window.File(['%PDF-1.7'],'assinado.pdf',{type:'application/pdf'});
- Object.defineProperty(input,'files',{configurable:true,value:[file]});
- input.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+ const selectFile=async (id,file)=>{
+  doc.querySelector(`[data-rhid-source-toggle="${id}"]`).click();
+  const input=doc.querySelector(`[data-rhid-signed="${id}"]`);
+  Object.defineProperty(input,'files',{configurable:true,value:[file]});
+  input.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+  await new Promise(resolve=>setImmediate(resolve));
+ };
+ await selectFile('1',new File(['%PDF-1.7'],'assinado.PDF'));
+ assert.equal(doc.querySelector('[role="alert"]'),null,'a valid PDF can arrive without a MIME type');
+ const firstDraft=doc.querySelector('[data-rhid-draft="1"]');
+ assert.match(firstDraft.closest('li').querySelector('strong').textContent,/Fornecedor 1/);
+ assert.match(firstDraft.textContent,/assinado\.PDF/);
+ await selectFile('2',new File(['%PDF-1.7'],'outro.pdf',{type:'application/octet-stream'}));
+ assert.deepEqual(events,[]);
+ doc.querySelector('[data-rhid-draft-preview="1"]').click();
  await new Promise(resolve=>setImmediate(resolve));
- assert.deepEqual(events,[['preview','1'],['1','application/pdf']]);
- assert.match(doc.querySelector('.rhid-signing-dialog').textContent,/Todos os documentos foram assinados/);
+ doc.querySelector('[data-rhid-draft-cancel="2"]').click();
+ assert.equal(doc.querySelector('[data-rhid-draft="2"]'),null);
+ assert.ok(doc.querySelector('[data-rhid-source-toggle="2"]'));
+ assert.deepEqual(events,[['preview','assinado.PDF','%PDF-1.7']]);
+ const submit=doc.querySelector('[data-rhid-submit="1"]');
+ submit.click();
+ submit.click();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(events,[['preview','assinado.PDF','%PDF-1.7'],['1','assinado.PDF','application/pdf','%PDF-1.7']]);
+ assert.equal(doc.querySelector('[data-rhid-draft="1"]'),null);
+ assert.match(doc.querySelector('.rhid-signing-dialog').textContent,/PDF assinado recebido/);
 });
 
-test('gallery keeps upload errors visible and lets the user retry',async t=>{
+test('gallery rejects non-PDF contents and retains the valid draft for upload retries',async t=>{
  const dom=new JSDOM('<main id="app"></main>'),doc=dom.window.document;
  const records=[{id:'1',month:'2026-12',supplier:{id:'42',name:'Fornecedor Exemplo'},original:true,signed:false}];
- const view=createRhidMonthlySigningView({document:doc,data:{loadMonth:async()=>records,saveSigned:async()=>{throw new Error('Falha no envio');}}});
+ let attempts=0;
+ const view=createRhidMonthlySigningView({document:doc,data:{loadMonth:async()=>records,saveSigned:async record=>{
+  if(++attempts===1)throw new Error('Falha no envio');
+  records[0]={...record,signed:true};
+ }}});
  t.after(()=>{view.destroy();dom.window.close();});
  await view.open('2026-12');
- const input=doc.querySelector('[data-rhid-signed="1"]');
- Object.defineProperty(input,'files',{configurable:true,value:[new dom.window.File(['%PDF-1.7'],'assinado.pdf',{type:'application/pdf'})]});
- input.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+ const selectFile=async file=>{
+  const input=doc.querySelector('[data-rhid-signed="1"]');
+  Object.defineProperty(input,'files',{configurable:true,value:[file]});
+  input.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+  await new Promise(resolve=>setImmediate(resolve));
+ };
+ doc.querySelector('[data-rhid-source-toggle="1"]').click();
+ await selectFile(new File(['texto'],'falso.pdf',{type:'application/pdf'}));
+ assert.match(doc.querySelector('[role="alert"]')?.textContent||'',/PDF válido/);
+ assert.equal(doc.querySelector('[data-rhid-submit="1"]'),null);
+ assert.equal(attempts,0);
+ await selectFile(new File(['%PDF-1.7'],'assinado.pdf',{type:'application/pdf'}));
+ doc.querySelector('[data-rhid-submit="1"]').click();
  await new Promise(resolve=>setImmediate(resolve));
  assert.match(doc.querySelector('[role="alert"]')?.textContent||'',/Falha no envio/);
- assert.equal(doc.querySelector('[data-rhid-signed="1"]').disabled,false);
+ assert.equal(doc.querySelector('[data-rhid-submit="1"]').disabled,false);
+ assert.match(doc.querySelector('[data-rhid-draft="1"]').textContent,/assinado\.pdf/);
+ doc.querySelector('[data-rhid-submit="1"]').click();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(attempts,2);
+ assert.equal(doc.querySelector('[role="alert"]'),null);
+ assert.match(doc.querySelector('.rhid-signing-dialog').textContent,/PDF assinado recebido/);
 });
 
 test('gallery can add suppliers and confirm a previously uploaded PDF',async t=>{
