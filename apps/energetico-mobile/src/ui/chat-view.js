@@ -944,7 +944,11 @@ function isAutomaticMainMenuMessage(message) {
 
 function hasInitialAreaMenuHeading(message) {
   if (message?.type !== "poll") return false;
-  const heading = normalizedDateText(String(message?.question || message?.prompt || message?.text || "")
+  const question = String(message.question || message.prompt || message.text || "").replace(
+    /^\s*(?:📎\s*)?OS DADOS DO FLUXO FORAM ELIMINADOS\.\s+OS ANEXOS FORAM TRANSFERIDOS PARA O PRÓXIMO FLUXO\.\s+/iu,
+    "",
+  );
+  const heading = normalizedDateText(question
     .split(/\r?\n/, 1)[0]
     .replace(/[^\p{L}\p{N}\s]/gu, " "))
     .replace(/\s+/g, " ")
@@ -2172,11 +2176,7 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
     const selectAll = `<button class="chat-select-all chat-launch-payroll-select__select-all" type="button" data-action="launch-payroll-select-all"${busy || !launchPayrollCurrent || !eligibleCount ? " disabled" : ""}>Selecionar todas as opções</button>`;
     return `<div class="chat-launch-payroll-select">${selectAll}${records.join("")}${unavailableWarning}<button class="chat-launch-payroll-select__proceed" type="button" data-action="launch-payroll-select-proceed"${busy || !launchPayrollCurrent ? " disabled" : ""}>${proceedLabel}</button></div>`;
   })() : "";
-  // Older VM notices must not reintroduce the removed transfer screen.
-  const displayedQuestion = changeTableQuestion(message, changeTable).replace(
-    /^\s*(?:📎\s*)?OS DADOS DO FLUXO FORAM ELIMINADOS\.\s+OS ANEXOS FORAM TRANSFERIDOS PARA O PRÓXIMO FLUXO\.\s+(QUAL ÁREA VOCÊ DESEJA ACESSAR\?)\s*$/iu,
-    "$1",
-  );
+  const displayedQuestion = changeTableQuestion(message, changeTable);
   return `<div class="chat-choice-card${isPendingAttendanceList ? " chat-choice-card--pending-attendance" : ""}${isHrGalleryMenu ? " chat-choice-card--hr-galleries" : ""}">
     ${launchPaymentSummary || rhidAttendanceReport || initialAreaMenu || isLaunchMenu || isHrGalleryMenu || provisionReview ? "" : `<p>${payrollAssignment ? formatQuestionText(payrollQuestion) : supplierDefaultsComparison ? formatQuestionText(questionText.split(/\r?\n/)[0]) : attendanceDayQuestionMarkup(message) ?? formatQuestionText(presenceSummaryQuestion(displayedQuestion, presenceTable) || "Escolha uma opção")}</p>`}
     ${currentPoll ? singleLaunchConfirmationMarkup(message, activeFlow) : ""}

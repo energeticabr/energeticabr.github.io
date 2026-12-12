@@ -84,6 +84,8 @@ if (new URLSearchParams(location.search).has('probe')) {
 }
 const buttons = [...root.querySelectorAll('.chat-message--assistant button[data-action^="open-"]')];
 const payslip = buttons.find(button => button.dataset.action === 'open-holerite-report');
+const firstAreaTop = root.querySelector('[data-reply-id="group_pending"]').getBoundingClientRect().top;
+const firstSideShortcutTop = root.querySelector('[data-action="open-sicoob-transaction-report"]').getBoundingClientRect().top;
 const reportLabels = ['open-tax-guides-report', 'open-rhid-mascot-report', 'open-pending-payroll-links',
   'open-holerite-report', 'open-stage-gantt'].map(action => {
   const button = buttons.find(button => button.dataset.action === action);
@@ -116,6 +118,7 @@ document.documentElement.dataset.layout = JSON.stringify({
     ),
   }; }),
   heading: root.querySelector('.chat-choice-card > p')?.textContent || '',
+  firstAreaTop, firstSideShortcutTop, transcriptScrollTop: root.querySelector('.chat-transcript').scrollTop,
   attachment: root.querySelector('.chat-attachments')?.textContent || '',
   overflow: document.documentElement.scrollWidth > innerWidth + 1,
 });
