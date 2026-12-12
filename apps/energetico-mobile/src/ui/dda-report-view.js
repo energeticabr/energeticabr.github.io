@@ -19,7 +19,7 @@ const money=value=>value==null?'Não disponível':new Intl.NumberFormat('pt-BR',
 const date=value=>value?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4):'Não informado';
 const weekday=new Intl.DateTimeFormat('pt-BR',{weekday:'long',timeZone:'UTC'});
 const daysSince=(day,today)=>Math.round((Date.parse(`${today}T00:00:00Z`)-Date.parse(`${day}T00:00:00Z`))/86400000);
-const ROW_CONTROLS=['data-dda-pdf','data-dda-provision-check','data-dda-provision-pencil','data-dda-provision-unlink','data-dda-settle-provision','data-dda-toggle-barcode','data-dda-copy-barcode','data-dda-unlinked-review','data-dda-refuse','data-dda-prioritize','data-dda-schedule','data-dda-cancel-schedule'];
+const ROW_CONTROLS=['data-dda-pdf','data-dda-provision-check','data-dda-provision-pencil','data-dda-provision-unlink','data-dda-report-create-provision','data-dda-settle-provision','data-dda-toggle-barcode','data-dda-copy-barcode','data-dda-unlinked-review','data-dda-refuse','data-dda-prioritize','data-dda-schedule','data-dda-cancel-schedule'];
 const scheduleEnded=entry=>entry?.status==='cancelled'||entry?.status==='rejected';
 const metricIcons = {
  bank: 'm2 8 10-5 10 5H2Zm2 11h16M2 22h20M6 11v6m6-6v6m6-6v6',
@@ -50,7 +50,7 @@ function rowControlSelector(element){
  const attribute=ROW_CONTROLS.find(name=>element?.hasAttribute(name));
  return attribute?`[${attribute}="${element.getAttribute(attribute)}"]`:null;
 }
-export function createDdaReportView({document:doc=globalThis.document,data,openMediaCollection,onStartSettlement,syncMonitor,loadLatestUpdate,loadBalance,schedulePayment,scheduleDevice,copyText,onRowsChange=()=>{},onClose=()=>{},now=()=>new Date()}={}){
+export function createDdaReportView({document:doc=globalThis.document,data,openMediaCollection,onStartSettlement,onStartProvision,syncMonitor,loadLatestUpdate,loadBalance,schedulePayment,scheduleDevice,copyText,onRowsChange=()=>{},onClose=()=>{},now=()=>new Date()}={}){
  if(!doc?.body||typeof data?.loadSnapshot!=='function')throw new TypeError('O relatório requer a sessão SharePoint.');
  const make=(tag,cls='',value)=>{const node=doc.createElement(tag);node.className=cls;if(value!==undefined)node.textContent=String(value);return node;};
  const makeSummaryMetric=(icon,label,value,{hint,tone,fitValue=false}={})=>{
@@ -107,7 +107,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
  let schedulingAllowed=false,scheduleRevision=0;
  const scheduleEntries=new Map(),scheduleReceipts=new Map();
  const expandedBarcodes=new Set();
- let settlementDialog=null,decisionDialog=null;
+ let settlementDialog=null,decisionDialog=null,provisionRequest=null;
  function recordSchedule(receipt,cancellation=false){
   scheduleRevision++;
   const id=String(receipt.itemId);
@@ -200,7 +200,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   if(rowControlSelector(focused)&&[doc.body,panel].includes(doc.activeElement))replacementControl(focused).focus({preventScroll:true});
  }
  function renderKeepingPosition(){const position=reportPosition();render();restoreReportPosition(position);}
- function nestedViewOpen(){return settlementDialog||decisionDialog||scheduleDialog?.isOpen||cancelScheduleDialog.isOpen||provisionPicker.isOpen||pdfRequest;}
+ function nestedViewOpen(){return settlementDialog||decisionDialog||scheduleDialog?.isOpen||cancelScheduleDialog.isOpen||provisionPicker.isOpen||pdfRequest||provisionRequest;}
  function renderPendingRows(){
   if(!rowsRenderPending||nestedViewOpen()||printAll)return;
   rowsRenderPending=false;populate();renderKeepingPosition();
@@ -210,6 +210,28 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    if(destroyed||root.hidden)return;
    if(reloadPending)void reloadFromBank();else renderPendingRows();
   });
+ }
+ async function startProvision(row,trigger){
+  if(destroyed||root.hidden||printAll||nestedViewOpen()||settlementOpening
+   ||root.getAttribute('aria-busy')==='true'||!trigger.isConnected||!rows?.includes(row))return;
+  const request=provisionRequest=new AbortController();
+  const current=()=>provisionRequest===request&&!request.signal.aborted;
+  content.inert=true;
+  showNotice('Preparando a provisão com os anexos do DDA…');
+  try{
+   const started=await onStartProvision({itemId:Number(row.id),key:row.key,signal:request.signal});
+   if(!current())return;
+   if(!started)throw new Error('Abertura não confirmada.');
+   close();
+  }catch{
+   if(current())showNotice('Não foi possível abrir a provisão. Confira o vínculo do DDA e tente novamente.');
+  }finally{
+   if(current()){
+    provisionRequest=null;content.inert=false;
+    replacementControl(trigger).focus({preventScroll:true});
+    resumeDeferredRefresh();
+   }
+  }
  }
  async function loadSchedules(signal,isCurrent){
   const current=scheduleRevision;
@@ -675,6 +697,15 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
    }
    link.append(linkActions);
    if(canReview)link.append(linkCluster);
+   if(!printAll&&!linked&&!refused&&Number.isSafeInteger(itemId)&&itemId>0
+    &&/^[a-f0-9]{64}$/i.test(row.key)&&typeof onStartProvision==='function'){
+    const create=button(`Criar provisão para o DDA ${row.id}`,'Criar provisão');
+    create.className='ddr-create-provision';
+    create.dataset.ddaReportCreateProvision=row.id;
+    create.dataset.reportScreenOnly='';
+    create.addEventListener('click',()=>void startProvision(row,create));
+    link.append(create);
+   }
    if(!refused&&linkState==='missing'&&((!row.paidBySchedule&&displayed.schedule.state==='scheduled')||pendingSettlement)){
     line.classList.add('ddr-scheduled-unlinked');
     link.append(make('span','ddr-link-warning','ATENÇÃO'));
@@ -804,7 +835,7 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   }
   finally{if(current===revision){root.setAttribute('aria-busy','false');syncRefreshButton();}}
  }
- function close(){if(root.hidden)return;lastUpdate.close();balanceMetric?.clear();expandedBarcodes.clear();reloadPending=false;pdfRequest=null;closeSettlementDialog();closeDecisionDialog();scheduleDialog?.close();cancelScheduleDialog.close();schedulingAllowed=false;scheduleEntries.clear();provisionPicker.close();controller?.abort();cancelSettlement();revision++;rows=null;printAll=false;content.replaceChildren();showNotice();root.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;const target=returnFocus?.isConnected?returnFocus:doc.querySelector('[data-action="open-dda-report"]')||app;target?.focus?.();returnFocus=null;onClose();}
+ function close(){if(root.hidden)return;lastUpdate.close();balanceMetric?.clear();expandedBarcodes.clear();reloadPending=false;pdfRequest=null;provisionRequest?.abort();provisionRequest=null;content.inert=false;closeSettlementDialog();closeDecisionDialog();scheduleDialog?.close();cancelScheduleDialog.close();schedulingAllowed=false;scheduleEntries.clear();provisionPicker.close();controller?.abort();cancelSettlement();revision++;rows=null;printAll=false;content.replaceChildren();showNotice();root.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;const target=returnFocus?.isConnected?returnFocus:doc.querySelector('[data-action="open-dda-report"]')||app;target?.focus?.();returnFocus=null;onClose();}
  const filter=()=>{filterRevision++;printAll=false;page=1;if(rows){render();content.scrollTop=0;}showNotice();};
  controls.status.addEventListener('change',filter);controls.bank.addEventListener('change',filter);controls.search.addEventListener('input',filter);refresh.addEventListener('click',()=>void manualRefresh());
  const unsubscribeBank=syncMonitor?.subscribe(state=>{
@@ -836,6 +867,6 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   await load(initialSnapshot,undefined,initialSettledDdaIds);
   if(initialSnapshot&&!root.hidden)lastUpdate.open();
  },close,
-  async preparePrint(){if(root.hidden||destroyed||!rows||decisionDialog||scheduleDialog?.isOpen||cancelScheduleDialog.isOpen||root.getAttribute('aria-busy')==='true')throw new Error('Não foi possível imprimir: aguarde a consulta completa dos DDAs.');const current=revision,filters=filterRevision,position=[content.scrollTop,content.scrollLeft],oldPage=page;printAll=true;render();return()=>{if(root.hidden||destroyed||current!==revision||filters!==filterRevision)return;printAll=false;page=oldPage;rowsRenderPending=false;render();[content.scrollTop,content.scrollLeft]=position;};},
+  async preparePrint(){if(root.hidden||destroyed||!rows||provisionRequest||decisionDialog||scheduleDialog?.isOpen||cancelScheduleDialog.isOpen||root.getAttribute('aria-busy')==='true')throw new Error('Não foi possível imprimir: aguarde a consulta completa dos DDAs.');const current=revision,filters=filterRevision,position=[content.scrollTop,content.scrollLeft],oldPage=page;printAll=true;render();return()=>{if(root.hidden||destroyed||current!==revision||filters!==filterRevision)return;printAll=false;page=oldPage;rowsRenderPending=false;render();[content.scrollTop,content.scrollLeft]=position;};},
   destroy(){if(destroyed)return;close();destroyed=true;unsubscribeBank?.();landscape.destroy();root.remove();}});
 }
