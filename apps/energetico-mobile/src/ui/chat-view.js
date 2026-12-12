@@ -2475,6 +2475,17 @@ function pendingDocumentDeleteMarkup() {
   </div>`;
 }
 
+function attendanceCompletionMarkup(count) {
+  if (!Number.isSafeInteger(count) || count < 1) return "";
+  const title = count === 1 ? "1 PRESENÇA SUBMETIDA" : `${count} PRESENÇAS SUBMETIDAS`;
+  return `<div class="chat-confirmation-backdrop" data-attendance-completion-dialog>
+    <section class="chat-confirmation chat-attendance-completion" role="dialog" aria-modal="true" aria-labelledby="attendance-completion-title" aria-describedby="attendance-completion-description" tabindex="-1">
+      <h2 id="attendance-completion-title"><span aria-hidden="true">✅</span> ${title}</h2>
+      <p id="attendance-completion-description">NÃO HÁ MAIS PRESENÇAS PENDENTES EM NENHUMA DATA.</p>
+    </section>
+  </div>`;
+}
+
 function attendanceDeletionMarkup(dialog) {
   if (!dialog) return '';
   const date = dialog.date.split('-').reverse().join('/');
@@ -3359,6 +3370,7 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
     ${attachmentSource ? attachmentSourceMarkup(typeof attachmentSource === "string" ? attachmentSource : "") : ""}
     ${state.rhidMascot ? rhidMascotReportMarkup(state.rhidMascot) : ""}
     ${rhidAttendanceAdjustmentMarkup(rhidAttendanceAdjustment)}
+    ${attendanceCompletionMarkup(state.attendanceCompletionCount)}
   </section>`;
 }
 
@@ -6762,6 +6774,20 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       }
     } else if (previousDeleteLayer && !state.rhidMascot) {
       composerControls.composer?.removeAttribute('inert');
+    }
+    const completionLayer = root.querySelector('[data-attendance-completion-dialog]');
+    if (completionLayer) {
+      for (const child of completionLayer.parentElement.children) {
+        if (child === completionLayer || child.hasAttribute('inert')) continue;
+        child.setAttribute('inert', '');
+        child.setAttribute('data-inert-for-attendance-completion', '');
+      }
+      completionLayer.querySelector('[role="dialog"]')?.focus({ preventScroll: true });
+    } else {
+      for (const child of root.querySelectorAll('[data-inert-for-attendance-completion]')) {
+        child.removeAttribute('inert');
+        child.removeAttribute('data-inert-for-attendance-completion');
+      }
     }
     if (rhidAttendanceReportOpen && !root.inert) {
       const reportDialog = root.querySelector('[data-rhid-attendance-report-dialog]');

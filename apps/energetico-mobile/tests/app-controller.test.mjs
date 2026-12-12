@@ -125,6 +125,64 @@ test('check da baixa mantém comprovantes ainda não postados do menu', async t 
   assert.equal(h.calls[0].replyId,'portal_confirm_main_menu');
 });
 
+test("a última confirmação mostra o total por 1.500 ms e só então solicita o menu", async t => {
+  const h = makeHarness({ historyMode: "current-step" });
+  t.after(() => h.controller.stop());
+  await h.controller.start();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+
+  const requestedMenus = [];
+  h.client.getCompletionMenu = async id => {
+    requestedMenus.push(id);
+    return {
+      results: [{ status: "sent" }],
+      messages: [{ type: "poll", question: "QUAL ÁREA VOCÊ DESEJA ACESSAR?", options: [] }],
+    };
+  };
+  h.client.sendText = async () => ({
+    activeFlow: null,
+    results: [{ status: "pending_attendance_completed", attendance_submitted_count: 10 }],
+    messages: [{ type: "text", text: "✅ 10 PRESENÇAS ATUALIZADAS COMO PRESENTE." }],
+    deferredMenu: { completionId: "attendance-menu", delaySeconds: 2 },
+  });
+
+  assert.equal(await h.controller.sendText("Submeter", "attendance_batch_confirm"), true);
+  assert.equal(h.view.renders.at(-1).attendanceCompletionCount, 10);
+  t.mock.timers.tick(1499);
+  assert.equal(h.view.renders.at(-1).attendanceCompletionCount, 10);
+  assert.deepEqual(requestedMenus, []);
+  t.mock.timers.tick(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.view.renders.at(-1).attendanceCompletionCount, null);
+  assert.deepEqual(requestedMenus, ["attendance-menu"]);
+  assert.equal(h.store.getState().messages.at(-1).question, "QUAL ÁREA VOCÊ DESEJA ACESSAR?");
+});
+
+test("terminar um dia sem esvaziar a fila mantém a seleção de outras datas", async t => {
+  const h = makeHarness({ historyMode: "current-step" });
+  t.after(() => h.controller.stop());
+  await h.controller.start();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+
+  const getMenu = t.mock.fn();
+  h.client.getCompletionMenu = getMenu;
+  h.client.sendText = async () => ({
+    results: [{ status: "awaiting_pending_attendance_date", updated_count: 10 }],
+    messages: [
+      { type: "text", text: "✅ 10 PRESENÇAS ATUALIZADAS COMO PRESENTE." },
+      { type: "text", text: "NÃO HÁ PRESENÇAS PENDENTES NESSA DATA." },
+      { type: "poll", question: "SELECIONE A DATA COM PENDÊNCIAS NÃO VALIDADAS.",
+        options: [{ id: "pending_attendance_date:1", label: "10/12/2026" }] },
+    ],
+  });
+
+  assert.equal(await h.controller.sendText("Submeter", "attendance_batch_confirm"), true);
+  t.mock.timers.tick(2500);
+  assert.equal(h.view.renders.at(-1).attendanceCompletionCount, null);
+  assert.equal(getMenu.mock.callCount(), 0);
+  assert.equal(h.store.getState().messages.at(-1).options[0].id, "pending_attendance_date:1");
+});
+
 function makeView() {
   const handlers = new Map();
   const renders = [];
