@@ -5,6 +5,14 @@ const lit=value=>`'${String(value).replaceAll("'","''")}'`;
 const array=values=>`createArray(${values.map(lit).join(',')})`;
 export const isFullDocument=expression=>`contains(${array(fullDocumentKinds)},${expression})`;
 const only=(value,characters)=>`equals(${[...characters].reduce((expression,ch)=>`replace(${expression},${lit(ch)},'')`,value)},'')`;
+const digits='0123456789';
+const alphanumeric=digits+'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+export function nfseAccessKeyPredicate(key) {
+  const digitsOnly = `concat(substring(${key},0,9),substring(${key},23,22),substring(${key},49,1))`;
+  const lettersAllowed = `concat(substring(${key},9,14),substring(${key},45,4))`;
+  return `and(equals(length(${key}),50),${only(digitsOnly,digits)},${only(lettersAllowed,alphanumeric)})`;
+}
 const requiredTrue={type:'object',required:['valido'],properties:{valido:{type:'boolean',enum:[true]}}};
 export const danfeSchema={type:'object',required:['fileName','pdfBase64','sha256'],properties:{
   fileName:{type:'string',minLength:1,maxLength:120},
@@ -29,9 +37,9 @@ export function addDanfeActions(process,cfg){
   }
   const doc=name=>`items('Documentos')?['${name}']`;
   const key=doc('key'),kind=doc('kind'),nsu=doc('nsu'),sha=doc('sha256');
-  const digits='0123456789',hex=digits+'abcdef';
-  const key44=`and(equals(length(${key}),44),${only(`substring(${key},0,6)`,digits)},${only(`substring(${key},6,12)`,digits+'ABCDEFGHIJKLMNOPQRSTUVWXYZ')},${only(`substring(${key},18,26)`,digits)})`;
-  const key50=`and(equals(length(${key}),50),${only(key,digits)})`;
+  const hex=digits+'abcdef';
+  const key44=`and(equals(length(${key}),44),${only(`substring(${key},0,6)`,digits)},${only(`substring(${key},6,12)`,alphanumeric)},${only(`substring(${key},18,26)`,digits)})`;
+  const key50=nfseAccessKeyPredicate(key);
   const clauses=[
     `contains(${array(fiscalDocumentKinds)},${kind})`,
     `if(contains(createArray('NFSe','evento'),${kind}),${key50},${key44})`,
