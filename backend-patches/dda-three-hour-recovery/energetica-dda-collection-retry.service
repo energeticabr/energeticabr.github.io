@@ -1,0 +1,10 @@
+[Unit]
+Description=Start the DDA collector when its failure cooldown ends
+ConditionPathExists=/var/lib/energetica-whatsapp/dda-collector/collection-retry.json
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/bin/python3 /opt/energetica-whatsapp/dda-collector/server_worker.py retry-due
+ExecStart=/usr/bin/systemctl --no-block start energetica-dda-collector.service
+NoNewPrivileges=true
+PrivateTmp=true
