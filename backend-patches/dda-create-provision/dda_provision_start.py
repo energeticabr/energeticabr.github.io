@@ -14,6 +14,7 @@ except ImportError:
 PREFIX = "dda_create_provision:"
 SOURCE = "dda_provision_source"
 STAGE = "etapa_pagamento_dda"
+PAYMENT_STAGE = "etapa_pagamento"
 DOCUMENT = "DOCUMENTO FORNECEDOR"
 LINK_FIELDS = ("DESCRITIVOPROVIS_x00c3_O", "IDPEDIDO")
 MENU_STAGES = {
@@ -80,24 +81,29 @@ def start(engine, event, key, state, etag):
     return {**result, "status": "dda_provision_started"}
 
 
-def flow_config(config, source):
+def flow_config(config, source, *, stage_after_branch=False):
     flow = config["payment_flow"]
-    if not source:
+    if not source and not stage_after_branch:
         return flow
     stage_step = next(step for step in config["launch_flow"]["steps"] if step["key"] == "etapa_lancamento")
-    stage_step = {**stage_step, "key": STAGE, "allow_blank": True, "confirm_recommended": True}
+    stage_step = {**stage_step, "key": STAGE, "allow_blank": not stage_after_branch,
+                  "confirm_recommended": True}
+    if stage_after_branch:
+        stage_step["empty_message"] = "NÃO HÁ ETAPAS CADASTRADAS PARA ESTA FILIAL."
     steps = []
     for step in flow["steps"]:
         key = step["key"]
-        if key == "fornecedor_pagamento":
+        if source and key == "fornecedor_pagamento":
             supplier_source = {**step["source"], "fetch_all_pages": True, "distinct": False,
                                "fields": [DOCUMENT]}
             step = {**step, "source": supplier_source, "confirm_recommended": True}
-        if key == "filial_pagamento":
+        if source and key == "filial_pagamento":
             step = {**step, "confirm_recommended": True}
-        if key == "produto_pagamento":
+        if not stage_after_branch and key == "produto_pagamento":
             steps.append(stage_step)
         steps.append(step)
+        if stage_after_branch and key == "filial_pagamento":
+            steps.append({**stage_step, "key": PAYMENT_STAGE})
     return {**flow, "steps": steps, "summary_fields": [
         *flow.get("summary_fields", []), {"field": "ETAPA", "label": "ETAPA"},
     ]}
@@ -178,7 +184,7 @@ def recommend(sharepoint, state, step, options):
         # Document numbers are needed only to pick the recommendation.
         options = [{key: value for key, value in item.items() if key != "source_values"} for item in options]
         selected = next((item for item in options if selected and item["id"] == selected["id"]), None)
-    elif step["key"] == STAGE:
+    elif step["key"] in {STAGE, PAYMENT_STAGE}:
         selected = _stage_choice(sharepoint, options, state["fields"])
         note = "ETAPA RECENTE DO FORNECEDOR"
     else:
