@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createAppController } from '../src/app-controller.js';
+import { createAuthService } from '../src/auth/auth-service.js';
 import { createConversationStore } from '../src/chat/conversation-store.js';
 import { createChatClient } from '../src/chat/chat-client.js';
 import { createRecoveryStorage } from '../src/web/recovery-storage.js';
@@ -12,7 +13,7 @@ const menu = () => ({ status: 'processed', stage: 'choosing_group', activeFlow: 
 const json = payload => Response.json(payload);
 const turn = () => new Promise(setImmediate);
 
-function harness(t, { client, timeoutMs = 20, native = {} } = {}) {
+function harness(t, { client, timeoutMs = 20, native = {}, auth } = {}) {
   const commands = new Map(), renders = [], saved = new Map();
   const store = createConversationStore({ historyMode: 'current-step' });
   const recovery = createRecoveryStorage({ storage: {
@@ -20,7 +21,7 @@ function harness(t, { client, timeoutMs = 20, native = {} } = {}) {
   } });
   const controller = createAppController({ store, recovery, client,
     view: { render: state => renders.push(state), on: (name, fn) => { commands.set(name, fn); return () => commands.delete(name); }, destroy() {} },
-    auth: { initialize: async () => ({ homeAccountId: 'reconnection-test', name: 'Teste' }), getToken: async () => 'synthetic', signOut: async () => {} },
+    auth: auth ?? { initialize: async () => ({ homeAccountId: 'reconnection-test', name: 'Teste' }), getToken: async () => 'synthetic', signOut: async () => {} },
     native: { importSharedItems: async () => [], ...native },
     ...(timeoutMs == null ? {} : { conversationResumeTimeoutMs: timeoutMs }),
     conversationResumeRetryDelay: async () => {},
@@ -30,6 +31,64 @@ function harness(t, { client, timeoutMs = 20, native = {} } = {}) {
   });
   t.after(() => controller.stop());
   return { store, recovery, controller, renders, emit: (name, body) => commands.get(name)?.(body), state: () => renders.at(-1) };
+}
+
+for (const nativeCode of ['AUTH_FAILED', 'MSALErrorInteractionRequired']) {
+  test(`Retomar renova a sessão Microsoft da mesma conta após ${nativeCode}`, async t => {
+    const account = { homeAccountId: 'reconnection-test', name: 'Teste', username: 'teste@example.test' };
+    const interactiveRequests = [], sent = [];
+    let authorized = false;
+    const auth = createAuthService({
+      initialize: async () => ({ account }),
+      getToken: async () => {
+        if (!authorized) throw { code: nativeCode };
+        return { accessToken: 'synthetic' };
+      },
+      signIn: async request => {
+        interactiveRequests.push(request);
+        if (interactiveRequests.length === 1) throw { code: 'MSALErrorUserCanceled' };
+        if (interactiveRequests.length === 2) throw { code: 'AUTH_ACCOUNT_MISMATCH' };
+        authorized = true;
+        return { account };
+      },
+    }, { clientId: 'client', tenantId: 'tenant', bundleId: 'bundle' });
+    const client = createChatClient({
+      apiBaseUrl: 'https://portal.example.test',
+      tokenProvider: auth.getToken,
+      fetchImpl: async (_url, request) => {
+        const body = JSON.parse(request.body);
+        if (body.action === 'diary_evidence_pending') return json({ status: 'unavailable' });
+        if (body.replyId) sent.push(body);
+        return json(menu());
+      },
+    });
+    const h = harness(t, { auth, client, timeoutMs: 500 });
+    await h.controller.start();
+    h.emit('draft-changed', { value: 'rascunho local' });
+    assert.equal(h.state().account.homeAccountId, account.homeAccountId);
+    assert.deepEqual(interactiveRequests, []);
+    assert.deepEqual(sent, []);
+
+    assert.equal(await h.emit('retry-session'), false);
+    assert.match(h.state().error, /cancelad/i);
+    assert.equal(await h.emit('retry-session'), false);
+    assert.match(h.state().error, /mesma conta Microsoft/);
+    assert.deepEqual(sent, []);
+    assert.equal(h.store.getState().draft, 'rascunho local');
+
+    assert.equal(await h.emit('retry-session'), true, h.state().error);
+    assert.equal(interactiveRequests.length, 3);
+    for (const request of interactiveRequests) {
+      assert.equal(request.expectedHomeAccountId, account.homeAccountId);
+      assert.equal(request.loginHint, account.username);
+      assert.deepEqual(request.scopes, ['User.Read']);
+    }
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].replyId, 'input_continue');
+    assert.equal(h.state().error, null);
+    assert.equal(h.state().recoveryBlocked, false);
+    assert.equal(h.store.getState().draft, 'rascunho local');
+  });
 }
 
 test('ordinary main-menu startup skips the diary evidence preflight', async t => {
