@@ -921,7 +921,7 @@ test('launch card keeps a compact summary and reveals secondary fields without h
   assert.equal(expand.getAttribute('aria-expanded'), 'false');
 });
 
-test('launch cards keep a compact summary and reveal remaining fields only when expanded', async t => {
+test('launch cards show the stage with the status and reveal other fields only when expanded', async t => {
   const item = row(3458);
   const second = row(3459);
   second.fields = { ...second.fields, 'DATA PGTO PREVISTO': '30/09/2026' };
@@ -957,7 +957,10 @@ test('launch cards keep a compact summary and reveal remaining fields only when 
   assert.match(summary.textContent, /R\$\s*109,00/);
   assert.match(summary.textContent, /R\$\s*0,00/);
   assert.ok(summary.textContent.includes('PIX'), 'payment method stays visible in the summary');
-  for (const value of ['004 - EDIFÍCIO XAVANTE', 'ALVENARIA E ESTRUTURAS', '28/09/2026']) {
+  const stage = summary.querySelector('.lg-record-stage');
+  assert.match(stage.textContent, /ALVENARIA E ESTRUTURAS/);
+  assert.equal(stage.nextElementSibling, summary.querySelector('.lg-record-status'));
+  for (const value of ['004 - EDIFÍCIO XAVANTE', '28/09/2026']) {
     assert.doesNotMatch(summary.textContent, new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
   assert.equal(card.querySelector('.lg-record-media').parentElement, card.querySelector('.lg-record-content').parentElement);

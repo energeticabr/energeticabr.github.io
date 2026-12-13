@@ -1211,6 +1211,12 @@ export function createLaunchGallery({ document: documentRef = globalThis.documen
     identity.append(element('span', 'lg-record-id', display(field(fields, 'ID') ?? item.id)),
       productTitle);
     const headingSummary = element('div', 'lg-record-heading-summary');
+    const stage = field(fields, 'ETAPA') ?? field(fields, 'ETAPA OBRA', 'ETAPA DA OBRA');
+    if (stage != null) {
+      const stageCluster = element('span', 'lg-record-stage');
+      stageCluster.append(element('span', 'lg-record-label', 'Etapa'), element('span', '', display(stage).trim()));
+      headingSummary.append(stageCluster);
+    }
     const status = field(fields, 'CONCLUÍDO', 'CONCLUIDO', 'STATUS');
     if (status) {
       const normalizedStatus = key(status);
@@ -1256,7 +1262,6 @@ export function createLaunchGallery({ document: documentRef = globalThis.documen
 
     const main = element('div', 'lg-record-main');
     const branch = field(fields, 'FILIAL');
-    const stage = field(fields, 'ETAPA OBRA', 'ETAPA', 'ETAPA DA OBRA');
     const commercial = element('section', 'lg-record-group lg-record-commercial');
     commercial.append(...[
       summaryField('FILIAL', branch),

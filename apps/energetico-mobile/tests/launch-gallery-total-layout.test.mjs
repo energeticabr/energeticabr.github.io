@@ -63,6 +63,8 @@ test('paid date stays left of total in a green band while supplier and order rem
         if (!total) return { missingTotal: true };
         const box = total.getBoundingClientRect(), heading = card.querySelector('.lg-record-heading').getBoundingClientRect();
         const status = card.querySelector('.lg-record-status').getBoundingClientRect(), actions = card.querySelector('.gallery-record-actions').getBoundingClientRect();
+        const stage = card.querySelector('.lg-record-stage');
+        const stageBox = stage?.getBoundingClientRect();
         const edit = card.querySelector('.gallery-record-action--edit').getBoundingClientRect();
         const order = card.querySelector('.lg-record-order');
         const orderBox = order?.getBoundingClientRect();
@@ -92,6 +94,13 @@ test('paid date stays left of total in a green band while supplier and order rem
           belowControls: box.top >= actions.bottom,
           aboveDivider: box.bottom <= heading.bottom - 2,
           statusBelowActions: status.top >= box.bottom && Math.abs(status.right - heading.right)<2,
+          stage: stage ? {
+            label: stage.firstElementChild.textContent,
+            value: stage.lastElementChild.textContent,
+            leftOfStatus: stageBox.right < status.left && Math.abs((stageBox.top + stageBox.bottom) - (status.top + status.bottom)) < 2,
+            fits: stageBox.left >= heading.left && stageBox.top >= box.bottom && stageBox.bottom <= heading.bottom &&
+              stage.scrollWidth <= stage.clientWidth + 1,
+          } : null,
           highlighted: getComputedStyle(total).borderStyle !== 'none' && getComputedStyle(total).backgroundColor !== 'rgba(0, 0, 0, 0)',
           fits: box.left >= heading.left && box.right <= heading.right,
           overflow: card.scrollWidth > card.clientWidth + 1 || total.scrollWidth > total.clientWidth + 1,
@@ -145,6 +154,11 @@ test('paid date stays left of total in a green band while supplier and order rem
           `Conta/forma pgto inválida em ${width}px: ${JSON.stringify(layout.payment)}`);
       }
       assert.deepEqual(layouts.map(layout => layout.date), ['03/10/2026', '—', '09/10/2026']);
+      assert.deepEqual(layouts.map(layout => layout.stage), [
+        { label: 'Etapa', value: 'ALVENARIA E ESTRUTURAS', leftOfStatus: true, fits: true },
+        { label: 'Etapa', value: 'IMPERMEABILIZAÇÃO DE ÁREAS MOLHADAS E RESERVATÓRIOS', leftOfStatus: true, fits: true },
+        null,
+      ], `Etapa dos lançamentos em ${width}px`);
       assert.equal(layouts[0].numericLines, 1, `Amount and cents must stay together at ${width}px: ${JSON.stringify(layouts[0])}`);
       assert.ok(layouts[0].valueLines <= (width < 390 ? 2 : 1), `Normal currency amount should fit at ${width}px`);
       assert.equal(layouts[2].valueLines, 1, `Normal amount must not break across lines at ${width}px`);
