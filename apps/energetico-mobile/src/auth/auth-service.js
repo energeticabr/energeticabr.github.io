@@ -57,6 +57,9 @@ function normalizeError(error) {
   if (code.includes("network") || code.includes("internet") || code.includes("notconnected")) {
     return new AuthNetworkError();
   }
+  if (code === "auth_account_mismatch") {
+    return new AuthError("AUTH_ACCOUNT_MISMATCH", "A autorização precisa usar a mesma conta Microsoft da conversa.");
+  }
   return new AuthError("AUTH_FAILED", "O login Microsoft não pôde ser concluído.");
 }
 

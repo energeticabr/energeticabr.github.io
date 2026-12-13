@@ -1140,6 +1140,7 @@ export function createAppController({
   // must never leave the first screen disabled while a native bridge responds.
   let sessionStatus = "signed-out";
   let sessionError = null;
+  let microsoftRenewalRevision = null;
   let started = false;
   let stopped = false;
   let galleryOpeningRevision = 0;
@@ -5275,11 +5276,11 @@ export function createAppController({
     const state = store.getState();
     return resuming || attachmentActionBusy || Boolean(attachmentUploadProgress) || responseTransitionTimer !== null
       || Boolean(state.activeText) || state.pendingFiles.some(item => item.status === "sending")
-      || (!allowUncertainRecovery && recoveryUncertain);
+      || (!allowUncertainRecovery && (recoveryUncertain || microsoftRenewalRevision === sessionRevision));
   }
 
   function needsConversationRecovery() {
-    return recoveryUncertain || Boolean(recoveryAccountId && !recoveryVerified);
+    return recoveryUncertain || microsoftRenewalRevision === sessionRevision || Boolean(recoveryAccountId && !recoveryVerified);
   }
 
   function cancelDatabaseFilter({ resetLast = false } = {}) {
@@ -5698,7 +5699,7 @@ export function createAppController({
       recoveryReference,
       recoveryReferenceCount: (recoveryReference ? 1 : 0) + olderReferences.length,
       recoveryWarning,
-      recoveryBlocked: Boolean(recoveryAccountId && !recoveryVerified),
+      recoveryBlocked: microsoftRenewalRevision === sessionRevision || Boolean(recoveryAccountId && !recoveryVerified),
       recoveryUncertain,
       pendingProvisions: pendingProvisionSnapshot,
       pendingProvisionOpening: Boolean(account && pendingProvisionOpenRequest),
@@ -6075,7 +6076,7 @@ export function createAppController({
         || saved?.uncertain === true || saved?.pendingNames?.length));
   }
 
-  async function continueConversation({ dismissUnavailableAttachments = false, checkDiaryEvidence = true } = {}) {
+  async function continueConversation({ dismissUnavailableAttachments = false, checkDiaryEvidence = true, allowMicrosoftRenewal = false } = {}) {
     const followupTimeoutMs = conversationResumeTimeoutMs ?? 30_000;
     if (!account || stopped || flowBusy({ allowUncertainRecovery: true })) return false;
     disposeGeneralSummaryReport();
@@ -6088,13 +6089,23 @@ export function createAppController({
       && conversationResumeRecord === genericProgress && !genericProgress.abort.signal.aborted;
     const previousFlow = store.getState().activeFlow;
     const resumeDraftRevision = draftEditRevision;
-    const genericProgress = beginOperationProgress('Restabelecendo conexão com a VM…');
+    const renewMicrosoft = allowMicrosoftRenewal && microsoftRenewalRevision === conversationRevision;
+    const genericProgress = beginOperationProgress(renewMicrosoft ? 'Renovando sessão Microsoft…' : 'Restabelecendo conexão com a VM…');
     conversationResumeRecord = genericProgress;
     sessionError = null;
     resuming = true;
     render();
     try {
       if (!currentConversation()) return false;
+      if (renewMicrosoft) {
+        try {
+          await auth.authorize(['User.Read'], { interaction: 'popup' });
+        } catch (error) {
+          if (currentConversation()) setSessionError(error, "Não foi possível renovar a sessão Microsoft.");
+          return false;
+        }
+        if (!currentConversation()) return false;
+      }
       attachmentRevision += 1;
       let paymentProvisionAutoReplyError = null;
       const resumed = await resumeConversation(client, {
@@ -6107,6 +6118,7 @@ export function createAppController({
         },
       });
       if (!currentConversation()) return false;
+      if (microsoftRenewalRevision === conversationRevision) microsoftRenewalRevision = null;
       let result = preparePresenceResult(resumed);
       if (result.legacyTransferPrompt) {
         const fresh = unsubmittedUserAttachments(store.getState().attachments);
@@ -6225,7 +6237,15 @@ export function createAppController({
       if (!paymentProvisionAutoReplyError) completeOperationProgress(genericProgress, result);
       return !paymentProvisionAutoReplyError;
     } catch (error) {
-      if (currentConversation()) setSessionError(error, "Não foi possível retomar a conversa com a VM.");
+      if (currentConversation()) {
+        if (typeof auth.authorize === "function" && ['AUTH_REQUIRED', 'AUTH_FAILED', 'microsoft_token_rejected'].includes(error?.code)) {
+          microsoftRenewalRevision = conversationRevision;
+          sessionError = "Toque em Retomar conversa para renovar a sessão Microsoft. Seu rascunho foi preservado.";
+          render();
+        } else {
+          setSessionError(error, "Não foi possível retomar a conversa com a VM.");
+        }
+      }
       return false;
     } finally {
       const ownsResume = conversationResumeRecord === genericProgress;
@@ -13849,7 +13869,9 @@ export function createAppController({
     bind("share-rhid-attendance-report", command => shareRhidAttendanceReport(command.messageId));
     bind("sign-in", signIn);
     bind("sign-out", signOut);
-    bind("retry-session", () => (account ? continueConversation({ dismissUnavailableAttachments: true }) : signIn()));
+    bind("retry-session", () => (account
+      ? continueConversation({ dismissUnavailableAttachments: true, allowMicrosoftRenewal: true })
+      : signIn()));
   }
 
   function registerResumeListener(startRevision) {
