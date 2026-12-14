@@ -109,6 +109,18 @@ test('known monthly salary is displayed once for multiple payroll sheets and fol
   assert.equal(value(), 'R$ 677,00 / R$ 6.200,50');
   assert.match(remaining(h.root), /R\$ 5\.523,50$/);
 });
+
+test('salary already paid above the net limit in one month cannot cover another month', async t => {
+  const previous = { ...snapshot().sheets[0], id: '8', month: '2026-09' };
+  const source = { complete: true, sheets: [...snapshot().sheets, previous],
+    salaryExpectations: { '9': 444088, '8': 444088 } };
+  const rows = [payment('Salário', 500000), { ...payment('Salário', 145700), id: '2', payrollId: '8' }];
+  const h = await setup(t, { source, loadPaymentsForPayrollIds: async ids => rows.filter(row => ids.includes(row.payrollId)) });
+  const month = h.root.querySelector('[name="month"]');
+  month.value = ''; month.dispatchEvent(new h.dom.window.Event('change')); await tick();
+  assert.equal(text(h.root.querySelector('.spr-salary-expected')), 'R$ 8.881,76');
+  assert.match(remaining(h.root), /R\$ 2\.983,88$/);
+});
 test('confirmed expected zero is displayed; absent/invalid salary projection remains not informed', async t => {
   for (const expected of [0, null, undefined, -1, 0.5, Number.MAX_SAFE_INTEGER + 1, '320050']) {
     const h = await setup(t, { source: { ...snapshot(), salaryExpectations: { '9': expected } } });

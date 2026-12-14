@@ -28,10 +28,12 @@ const deferred = () => { let resolve; const promise = new Promise(r => { resolve
 function salaryFixture({partial=false,incomplete=false,delayed=null}={}) {
  const f=fixture(),getColumns=f.repository.getColumns,getPage=f.repository.getItemsPage;
  f.repository.getColumns=async(site,list)=>list==='FUNCIONARIOSRH'
-  ?[{name:'origin',displayName:'IDFORNECEDORORIGEM'},{name:'role',displayName:'CARGO'}]
+  ?[{name:'origin',displayName:'IDFORNECEDORORIGEM'},{name:'role',displayName:'CARGO'},
+    {name:'employment',displayName:'VÍNCULO'},{name:'admission',displayName:'DATA ADMISSÃO'}]
   :list==='CARGOS'?[{name:'role',displayName:'CARGO'},{name:'rate',displayName:'SALÁRIO'},{name:'effective',displayName:'DATA REFERÊNCIA'}]:getColumns(site,list);
  f.repository.getItemsPage=async(site,list,query,options)=>{
-  if(list==='FUNCIONARIOSRH')return delayed?delayed.promise:page([{id:'3',fields:{origin:'1',role:'PEDREIRO I'}}]);
+  if(list==='FUNCIONARIOSRH')return delayed?delayed.promise:page([{id:'3',
+   fields:{origin:'1',role:'PEDREIRO I',employment:'CLT',admission:'2026-09-23T03:00:00Z'}}]);
   if(list==='CARGOS'){
    if(partial)return {...page([]),partial:true};
    if(incomplete)return {...page([{id:'1',fields:{role:'PEDREIRO I',rate:'3000',effective:'2026-01-01'}}]),complete:false};
@@ -44,7 +46,7 @@ function salaryFixture({partial=false,incomplete=false,delayed=null}={}) {
 }
 test('complete RH origin and paginated cargo salary enrich selected competence without writes',async()=>{
  const f=salaryFixture(),data=create({repository:f.repository}),snapshot=await data.loadSnapshot();
- assert.deepEqual(snapshot.salaryExpectations,{'2':320050});assert.ok(Object.isFrozen(snapshot.salaryExpectations));
+ assert.deepEqual(snapshot.salaryExpectations,{'2':292786});assert.ok(Object.isFrozen(snapshot.salaryExpectations));
  assert.equal((await data.loadPaymentsForPayrollIds(['2']))[0].totalCents,1502);assert.deepEqual(f.writes,[]);
 });
 test('missing supplier identity cannot match a real supplier named like the presentation fallback',async()=>{
@@ -78,9 +80,9 @@ test('late RH responses cannot replace a newer salary snapshot after refresh',as
  await new Promise(resolve=>setImmediate(resolve));
  const getPage=f.repository.getItemsPage;
  f.repository.getItemsPage=(site,list,query,options)=>list==='FUNCIONARIOSRH'
-  ?Promise.resolve(page([{id:'3',fields:{origin:'1',role:'PEDREIRO I'}}])):getPage(site,list,query,options);
+  ?Promise.resolve(page([{id:'3',fields:{origin:'1',role:'PEDREIRO I',employment:'CLT',admission:'2026-09-23'}}])):getPage(site,list,query,options);
  const fresh=await data.loadSnapshot();await rejected;held.resolve(page([{id:'3',fields:{origin:'1',role:'OUTRO CARGO'}}]));
- assert.deepEqual(fresh.salaryExpectations,{'2':320050});
+ assert.deepEqual(fresh.salaryExpectations,{'2':292786});
 });
 test('report reads descriptive account and observation fields from the linked launch without extra reads or writes',async()=>{
  const f=fixture();const original=f.repository.getColumns;
