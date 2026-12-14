@@ -25,11 +25,11 @@ test('retorno com anexo alinha as áreas no topo e abre relatórios no celular e
       try {
         const layout = JSON.parse(dom.window.document.documentElement.dataset.layout);
         assert.equal(layout.submenuIcons, 0);
-        assert.equal(layout.count, 27);
+        assert.equal(layout.count, 26);
         const [tax,rhid]=layout.taxRhid;
         assert.ok(tax.right<=rhid.x&&Math.abs(tax.y-rhid.y)<1,'INSS imediatamente à esquerda do RHID');
         assert.equal(layout.taxCommercialOverlap,false,JSON.stringify({width,tax,rhid}));
-        assert.deepEqual(layout.actions.slice(-2), ['open-holerite-report', 'open-stage-gantt']);
+        assert.deepEqual(layout.actions.slice(-3), ['open-contractor-control-report', 'open-holerite-report', 'open-stage-gantt']);
         assert.ok(layout.actions.includes('open-pending-payroll-links'));
         assert.equal(new Set(layout.actions).size, layout.count, 'sem atalhos duplicados');
         assert.equal(layout.payslip, 'Holerite');
