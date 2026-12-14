@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the Energética Sicoob balance once an hour
+
+[Timer]
+OnCalendar=*-*-* *:10:00 UTC
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

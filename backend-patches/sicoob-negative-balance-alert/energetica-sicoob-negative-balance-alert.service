@@ -1,0 +1,19 @@
+[Unit]
+Description=Energética Sicoob negative balance email
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=energetica-whatsapp
+Group=energetica-whatsapp
+EnvironmentFile=/etc/energetica-whatsapp/sicoob-negative-balance-alert.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/energetica-whatsapp/.venv/bin/python /opt/energetica-whatsapp/sicoob-negative-balance-alert/alert.py
+StateDirectory=energetica-sicoob-negative-balance-alert
+StateDirectoryMode=0700
+UMask=0077
+TimeoutStartSec=17min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
