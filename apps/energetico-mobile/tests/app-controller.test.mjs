@@ -3340,14 +3340,21 @@ test("retoma a galeria ou o relatório de folha após o consentimento Microsoft"
     ["action_hr_gallery_folhapgto", "FOLHAPGTO"],
     ["action_hr_gallery_holerite", "HOLERITE"],
     ["open-holerite-report", "HOLERITE", "report"],
+    ["action_hr_accounting_payslips", "HOLERITE", "accounting"],
   ]) {
     let opened = "";
     const h = makeHarness({
-      hrPayrollGalleryDataFactory: async () => ({
-        async loadPage() { return { rows: [] }; },
-        async loadPaymentsForPayrollId() { return []; },
-        async downloadPayslip() { return new Blob(); },
-      }),
+      hrPayrollGalleryDataFactory: async options => {
+        assert.equal(Boolean(options.accounting), presentation === "accounting");
+        return {
+          async loadPage() { return { rows: [] }; },
+          async loadPaymentsForPayrollId() { return []; },
+          async downloadPayslip() { return new Blob(); },
+          async listSignedPayslips() { return []; },
+          async uploadSignedPayslips() { return []; },
+          async downloadSignedPayslip() { return new Blob(); },
+        };
+      },
       hrPayrollGalleryFactory: async options => ({ async open() { opened = [options.gallery, options.presentation ?? "gallery"]; }, destroy() {} }),
     });
     h.auth.consumePendingAction = () => action;

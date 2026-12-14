@@ -458,6 +458,7 @@ const ATTENDANCE_SUMMARY_ID = 'action_attendance_summary';
 const RHID_MASCOT_ACTION = 'open-rhid-mascot-report';
 const HOLERITE_REPORT_ACTION = 'open-holerite-report';
 const WEEKLY_PAYSLIPS_ACTION = 'action_hr_weekly_payslips';
+const ACCOUNTING_PAYSLIPS_ACTION = 'action_hr_accounting_payslips';
 const STAGE_PROGRESS_ID = 'action_stage_progress';
 const STAGE_GANTT_ACTION = 'open-stage-gantt';
 const STAGE_DEMONSTRATIVE_FLOW = 'construction_stage_demonstrative_create';
@@ -7808,7 +7809,9 @@ export function createAppController({
   async function openHrPayrollGallery(gallery, presentation = "gallery") {
     const isReport = gallery === "HOLERITE" && presentation === "report";
     const weekly = gallery === "HOLERITE" && presentation === "weekly";
-    const panelName = weekly ? WEEKLY_PAYSLIPS_ACTION : isReport ? HOLERITE_REPORT_ACTION : gallery;
+    const accounting = gallery === "HOLERITE" && presentation === "accounting";
+    const panelName = accounting ? ACCOUNTING_PAYSLIPS_ACTION
+      : weekly ? WEEKLY_PAYSLIPS_ACTION : isReport ? HOLERITE_REPORT_ACTION : gallery;
     const payslipPlace = isReport ? "ao relatório" : "à galeria";
     if (!["IDFOLHA", "FOLHAPGTO", "HOLERITE"].includes(gallery) || !account || stopped || flowBusy()) return false;
     disposeSupplierPayrollReport();
@@ -7830,12 +7833,13 @@ export function createAppController({
         if (hrPayrollGalleryName !== panelName) {
           disposeHrPayrollGallery();
           const isPayslip = gallery === "HOLERITE";
-          const resumeAction = weekly || isReport ? panelName : isPayslip ? "action_hr_gallery_holerite"
+          const resumeAction = accounting || weekly || isReport ? panelName : isPayslip ? "action_hr_gallery_holerite"
             : gallery === "IDFOLHA" ? "action_hr_gallery_idfolha" : "action_hr_gallery_folhapgto";
           const galleryToken = ordersGalleryTokenProvider(assertSession, resumeAction);
           const data = await hrPayrollGalleryDataFactory({
             tokenProvider: galleryToken,
             assertSession,
+            ...(accounting ? { accounting } : {}),
             createLockedPayment: async fields => {
               assertSession();
               const result = await client.launchGalleryRequest('payroll_legacy_link', { fields });
@@ -7847,7 +7851,8 @@ export function createAppController({
           assertSession();
           if (typeof data?.loadPage !== "function"
             || (gallery === "IDFOLHA" && typeof data?.loadPaymentsForPayrollId !== "function")
-            || (isPayslip && typeof data?.downloadPayslip !== "function")) {
+            || (isPayslip && !accounting && typeof data?.downloadPayslip !== "function")
+            || (accounting && !['listSignedPayslips', 'downloadSignedPayslip', 'uploadSignedPayslips'].every(name => typeof data[name] === 'function'))) {
             throw new Error("A consulta das listas de folha do SharePoint não está disponível.");
           }
           hrPayrollGalleryData = data;
@@ -8027,7 +8032,7 @@ export function createAppController({
                     ? error.message
                     : 'Não foi possível reunir todas as vias assinadas deste grupo. Volte ao relatório e tente novamente.',
                 }) : undefined,
-              openPayslip: (row, options) => previewPayslip(sourceOptions => data.downloadPayslip(row, sourceOptions), row.pdfFileName, {
+              openPayslip: accounting ? undefined : (row, options) => previewPayslip(sourceOptions => data.downloadPayslip(row, sourceOptions), row.pdfFileName, {
                 ...options, row,
               }),
               closePayslip,
@@ -13235,6 +13240,7 @@ export function createAppController({
       if (command.replyId === "action_hr_gallery_folhapgto") return openHrPayrollGallery("FOLHAPGTO");
       if (command.replyId === "action_hr_gallery_holerite") return openHrPayrollGallery("HOLERITE");
       if (command.replyId === WEEKLY_PAYSLIPS_ACTION) return openHrPayrollGallery("HOLERITE", "weekly");
+      if (command.replyId === ACCOUNTING_PAYSLIPS_ACTION) return openHrPayrollGallery("HOLERITE", "accounting");
       if (command.replyId === 'action_hr_swile') return openHrBenefitPanel('Swile');
       if (command.replyId === 'action_hr_swile_reminder' || command.replyId === 'action_hr_trancid_reminder') {
         const provider = command.replyId === 'action_hr_swile_reminder' ? 'Swile' : 'Trancid';
@@ -13815,6 +13821,7 @@ export function createAppController({
     else if (pendingAction === "action_hr_gallery_holerite") await openHrPayrollGallery("HOLERITE");
     else if (pendingAction === HOLERITE_REPORT_ACTION) await openHrPayrollGallery("HOLERITE", "report");
     else if (pendingAction === WEEKLY_PAYSLIPS_ACTION) await openHrPayrollGallery("HOLERITE", "weekly");
+    else if (pendingAction === ACCOUNTING_PAYSLIPS_ACTION) await openHrPayrollGallery("HOLERITE", "accounting");
     else if (pendingAction === 'open-tax-guides-report') await openRegistrationGallery('taxGuidesReport', 'open-tax-guides-report');
     else if (REGISTRATION_GALLERY_KIND[pendingAction]) {
       const openOptions = auth.consumePendingRegistrationMenuReturn?.() ? { fromGalleryMenu: 'registrationMenu' } : {};

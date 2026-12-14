@@ -354,6 +354,7 @@ function assistantAvatar() {
 }
 
 const RHID_SIGNED_GALLERY_ID = 'action_hr_gallery_rhid_signed';
+const ACCOUNTING_PAYSLIPS_FIRST_OPENING = Date.parse('2026-12-30T08:00:00-03:00');
 
 function hrGalleryAction(option) {
   const identifiers = [option?.id, option?.reply, option?.value].map(value => String(value || ""));
@@ -1833,9 +1834,12 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
       draftReplyId(option).trim().toLowerCase() === 'start_today_pending_attendance');
     const weeklyPayslips = hasInitialAreaMenuHeading(message) && (weeklyRechargeReminders.Swile === true
       || options.some(option => normalizedDateText(option.label).includes('recursos humanos')));
-    const shortcuts = weeklyPayslips
-      ? [...reminders, { id: 'action_hr_weekly_payslips', label: 'HOLERITES SEMANAIS', tone: 'danger' }] : reminders;
-    options.splice(attendanceIndex < 0 ? options.length : attendanceIndex + 1, 0, ...shortcuts);
+    if (weeklyPayslips) {
+      reminders.push({ id: 'action_hr_weekly_payslips', label: 'HOLERITES SEMANAIS', tone: 'danger' });
+      if (Date.now() >= ACCOUNTING_PAYSLIPS_FIRST_OPENING)
+        reminders.push({ id: 'action_hr_accounting_payslips', label: 'HOLERITE CONTABILIDADE', tone: 'danger' });
+    }
+    options.splice(attendanceIndex < 0 ? options.length : attendanceIndex + 1, 0, ...reminders);
     if (rhidMonthlySigning?.month && rhidMonthlySigning?.mode) {
       const index=options.findIndex(option=>draftReplyId(option).trim().toLowerCase()==='start_today_pending_attendance');
       options.splice(index<0?options.length:index+1,0,{id:'action_rhid_monthly_signing',reply:'action_rhid_monthly_signing',
@@ -3489,6 +3493,15 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   const provisionSelection = createProvisionSettlementSelection(root, emit);
   let messageKey = "";
   let lastState = null;
+  const accountingOpeningDelay = ACCOUNTING_PAYSLIPS_FIRST_OPENING - Date.now();
+  const accountingOpeningTimer = accountingOpeningDelay > 0 && accountingOpeningDelay <= 2 ** 31 - 1
+    ? setTimeout(() => {
+      if (!lastState || !root.querySelector('[data-reply-id="action_hr_weekly_payslips"]:not(:disabled)')) return;
+      const state = lastState;
+      lastState = null;
+      render(state);
+    }, accountingOpeningDelay) : undefined;
+  accountingOpeningTimer?.unref?.();
   let attendanceInlineScroll = null;
   let pendingProvisionRenderDay = "";
   let powerBiDashboard = null;
@@ -7024,6 +7037,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       return () => handlers.get(type)?.delete(handler);
     },
     destroy() {
+      clearTimeout(accountingOpeningTimer);
       clearAttendancePickers();
       clearCustomEditReview();
       cameraChooser.destroy();

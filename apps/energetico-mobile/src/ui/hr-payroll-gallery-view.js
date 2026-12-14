@@ -75,7 +75,10 @@ export function createHrPayrollGallery({ document: documentOption,
   const isPayslip = gallery === "HOLERITE";
   const isReport = isPayslip && presentation === "report";
   const weekly = isPayslip && presentation === "weekly";
-  const titleText = weekly ? "Holerites Semanais" : isReport ? "Relatório de Holerites" : config.title;
+  const accounting = isPayslip && presentation === "accounting";
+  const documentIntake = weekly || accounting;
+  const titleText = accounting ? "Holerite Contabilidade"
+    : weekly ? "Holerites Semanais" : isReport ? "Relatório de Holerites" : config.title;
   const payrollReport = gallery === "IDFOLHA" && typeof requestReport === "function"
     ? createHrPayrollReport({ document: doc, root: mountRoot, request: requestReport,
       onHome: onHome ? () => { closeGallery(); onHome(); } : undefined })
@@ -156,7 +159,7 @@ export function createHrPayrollGallery({ document: documentOption,
     wrapper.append(control);filterGrid.append(wrapper);filterControls.set(name,control);
   }
   addFilter('id','ID','number');
-  addFilter('FORNECEDOR',isPayslip && !weekly ? 'Funcionário' : 'Fornecedor','select');
+  addFilter('FORNECEDOR',isPayslip && !documentIntake ? 'Funcionário' : 'Fornecedor','select');
   if(gallery==='IDFOLHA') addFilter('MESREFERENCIA','Mês de referência','select');
   else if (!isPayslip) {
     addFilter('TIPOPGTO','Tipo de pagamento','select');
@@ -186,9 +189,9 @@ export function createHrPayrollGallery({ document: documentOption,
   content.append(filterForm, status, cards);
   if (!weekly) content.append(pagination);
   root.append(header, content);
-  const payslipActions = isPayslip ? createWeeklyPayslipActions({ doc, host: root, weekly, pick: pickSignedPayslip, list: listSignedPayslips,
+  const payslipActions = isPayslip ? createWeeklyPayslipActions({ doc, host: root, weekly, accounting, pick: pickSignedPayslip, list: listSignedPayslips,
     upload: typeof uploadSignedPayslips === 'function' ? (...args) => runMutation(() => uploadSignedPayslips(...args)) : undefined,
-    open: openSignedPayslip, loadEditor: weekly ? undefined : loadPayslipEditor,
+    open: openSignedPayslip, loadEditor: documentIntake ? undefined : loadPayslipEditor,
     saveEditor: typeof savePayslipEditor === 'function' ? (...args) => runMutation(() => savePayslipEditor(...args)) : undefined,
     saveAccountingMonth: typeof savePayslipAccountingMonth === 'function'
       ? (...args) => runMutation(() => savePayslipAccountingMonth(...args)) : undefined,
@@ -216,7 +219,7 @@ export function createHrPayrollGallery({ document: documentOption,
       return loadPage(page, { refresh: true });
     },
   });
-  const payslipDeleteActions = isPayslip && !weekly ? createGalleryRecordActions({
+  const payslipDeleteActions = isPayslip && !documentIntake ? createGalleryRecordActions({
     document: doc, host: root, galleryTitle: titleText, actions: ['trash'],
     getDeletionSummary: row => config.fields.map(([name, label]) => ({ label, value: displayValue(name, row[name]) })),
     deleteItem: (...args) => {
@@ -235,7 +238,7 @@ export function createHrPayrollGallery({ document: documentOption,
       session += 1;busy=false;
       await loadPage(1, { refresh: true });
     }}) : null;
-  const manualPayslip = isPayslip && !weekly && [loadPayslipSuppliers, loadPayslipPayments, createPayslip].every(fn => typeof fn === 'function')
+  const manualPayslip = isPayslip && !documentIntake && [loadPayslipSuppliers, loadPayslipPayments, createPayslip].every(fn => typeof fn === 'function')
     ? createManualPayslipView({ document: doc, host: root, loadSuppliers: loadPayslipSuppliers, loadPayments: loadPayslipPayments,
       save: (...args) => runMutation(() => createPayslip(...args)), onSaved: ({ date }, selections) => {
         const thirteenth = isReport && selections.every(({ rubric }) => rubric === 'thirteenth');
@@ -366,7 +369,7 @@ export function createHrPayrollGallery({ document: documentOption,
       const card = element("article", "hr-gallery-card");
       card.setAttribute("role", "listitem");
       const cardHeader = element("header", "hr-gallery-card-header");
-      if (weekly) {
+      if (documentIntake) {
         card.classList.add('gallery-record-card', 'hr-gallery-card--weekly-payslip');
         const supplier = element('strong', 'hr-gallery-id', row.FORNECEDOR || `ID ${row.id}`);
         const badge = element('span', 'hr-payslip-upload-status');
@@ -457,12 +460,14 @@ export function createHrPayrollGallery({ document: documentOption,
   }
 
   function drawPayslipDates(groups, filters) {
+    if (accounting && !expandedPayslipDates.size && groups[0]) expandedPayslipDates.add(groups[0].date);
     for (const { date, rows } of groups) {
       const group = element("section", "hr-payslip-date");
       group.setAttribute("role", "listitem");
       const header = element("header", "hr-payslip-date-header");
       const thirteenth = date === THIRTEENTH_PAYSLIP_PERIOD;
-      const label = thirteenth ? THIRTEENTH_PAYSLIP_LABEL : date ? displayValue("DATA_PAGAMENTO", date) : "Sem data da folha";
+      const label = !date ? "Sem data da folha" : thirteenth ? THIRTEENTH_PAYSLIP_LABEL
+        : accounting ? `${date.slice(5, 7)}/${date.slice(0, 4)}` : displayValue("DATA_PAGAMENTO", date);
       const toggle = element("button", "hr-gallery-button hr-payslip-date-toggle", label);
       toggle.type = "button";
       toggle.dataset.action = "toggle-payslip-date";
@@ -534,7 +539,7 @@ export function createHrPayrollGallery({ document: documentOption,
         });
         header.append(pdf);
       }
-      if (!weekly && !thirteenth) addDatePdf(openDatePayslips, {
+      if (!documentIntake && !thirteenth) addDatePdf(openDatePayslips, {
         action: "open-payslip-date", title: `Abrir o PDF com todos os holerites de ${label}`,
       });
       if (isReport) addDatePdf(openDateSignedPayslips, {
@@ -562,7 +567,8 @@ export function createHrPayrollGallery({ document: documentOption,
     cards.replaceChildren();
     if (isPayslip) drawPayslipDates(result.dateGroups, filters);
     else drawRows(rows);
-    if (!rows.length) status.textContent = weekly ? "Nenhum holerite semanal encontrado."
+    if (!rows.length) status.textContent = accounting ? "Nenhuma competência de holerites disponível."
+      : weekly ? "Nenhum holerite semanal encontrado."
       : isPayslip ? "Nenhum holerite postado encontrado." : "Nenhum registro encontrado nesta página.";
     else if (!weekly) status.textContent = `${rows.length} registro(s) nesta página.`;
   }

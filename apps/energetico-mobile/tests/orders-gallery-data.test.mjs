@@ -332,6 +332,57 @@ test('envio semanal confirma um único PDF por fornecedor inclusive quando duas 
   assert.equal(attachments.size, 1);
 });
 
+test('a competência contábil guarda os documentos originais na lista mensal', async () => {
+  const stems = ['2026-12-01-253', '2027-01-01-253'];
+  const source = stems.map((key, index) => ({ id: String(index + 1), fields: {
+    CHAVE: key, FORNECEDOR: 'Ada', IDFORNECEDOR: 253, SEMANA_INICIO: key.slice(0, 10),
+    DATA_PAGAMENTO: index === 0 ? '2026-12-30' : '2027-01-30', SITUACAO: 'FECHADO',
+  } }));
+  const attachmentsByItem = new Map();
+  const repository = {
+    async resolveList(site, names) {
+      assert.deepEqual([site, names], ['personal', ['HOLERITECONTABILIDADE']]);
+      return { status: 'resolved', id: 'contabilidade' };
+    },
+    async getItemsPage(_site, list, query) {
+      assert.equal(list, 'contabilidade');
+      assert.doesNotMatch(query, /RUBRICAS|HOLERITE_REVISAO|TOTAL/);
+      return { items: source };
+    },
+    async getItem(_site, list, id) {
+      assert.equal(list, 'contabilidade');
+      return source.find(item => item.id === id);
+    },
+    async listAttachments(_site, list, id) {
+      assert.equal(list, 'contabilidade');
+      return [...(attachmentsByItem.get(id)?.keys() ?? [])].map(name => ({ name }));
+    },
+    async uploadAttachment(_site, list, id, file, name) {
+      assert.equal(list, 'contabilidade');
+      const files = attachmentsByItem.get(id) ?? new Map();
+      files.set(name, await file.arrayBuffer());
+      attachmentsByItem.set(id, files);
+    },
+    async downloadAttachment(_site, list, id, name) {
+      assert.equal(list, 'contabilidade');
+      return attachmentsByItem.get(id).get(name);
+    },
+  };
+  const data = galleryData.createHrPayrollGalleryData({ repository, accounting: true });
+  const page = await data.loadFilteredPage('HOLERITE', { groupByDate: true });
+  assert.deepEqual(page.dateGroups.map(({ date }) => date), ['2027-01-01', '2026-12-01']);
+  const [january, december] = page.rows;
+  const originals = ['%PDF-1.7 original 1', '%PDF-1.7 original 2'];
+  const documents = originals.map((content, index) =>
+    new File([content], `assinado-${index}.pdf`, { type: 'application/pdf' }));
+  await data.uploadSignedPayslips(december, documents);
+  await data.uploadSignedPayslips(december, documents);
+  assert.deepEqual(await data.listSignedPayslips(january), []);
+  const uploaded = await data.listSignedPayslips(december);
+  const recovered = await Promise.all(uploaded.map(async file => (await data.downloadSignedPayslip(december, file)).text()));
+  assert.deepEqual(recovered.sort(), originals);
+});
+
 test('PDF verde reúne apenas vias assinadas ativas da data, incluindo todas as páginas e fotos', async () => {
   const { PDFDocument } = await import('pdf-lib');
   const { createHash } = await import('node:crypto');
