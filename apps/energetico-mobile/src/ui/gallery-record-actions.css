@@ -270,6 +270,9 @@
 .gallery-record-dialog .dynamic-selected-items { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; padding: 0; list-style: none; }
 .gallery-record-dialog .searchable-select-chip,
 .gallery-record-dialog .dynamic-selected-items li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 6px; background: #eaf3ff; }
+.gallery-record-dialog .searchable-select > .searchable-select-chip { max-width: 100%; margin-bottom: 6px; color: #174574; }
+.gallery-record-dialog .searchable-select-chip > span { min-width: 0; overflow-wrap: anywhere; }
+.gallery-record-dialog .searchable-select-chip > .searchable-select-clear { flex: 0 0 44px; padding: 0; border-color: transparent; background: transparent; font-size: 1.35rem; }
 .gallery-record-dialog [hidden] { display: none !important; }
 .payroll-sheet-attachments { margin-top: 20px; padding: 16px; border: 1px solid #b9d4da; border-radius: 12px; background: #f0f7fa; min-width: 0; }
 .payroll-sheet-attachments h3 { margin: 0 0 8px; color: #075568; }
