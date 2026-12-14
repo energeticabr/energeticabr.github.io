@@ -30,6 +30,18 @@ function generatedAttachment(name, stem, kind, extension = '[a-z]+') {
   return typeof name === 'string' && name.startsWith(prefix)
     && new RegExp(`^[a-f0-9]{64}\\.${extension}$`).test(name.slice(prefix.length));
 }
+
+function parseRevision(fields) {
+  try { return JSON.parse(fields.HOLERITE_REVISAO || 'null'); }
+  catch { return null; }
+}
+
+function digitalDocument(fields, name) {
+  const draft = parseRevision(fields)?.digitalDocument;
+  const stem = name.slice(0, -4);
+  if (!generatedAttachment(draft?.pdf, stem, 'digital', 'pdf')) return null;
+  return { ...draft, signed: generatedAttachment(draft.signed, stem, 'digital-assinado', 'pdf') ? draft.signed : null };
+}
 function signedFileHeader(type, bytes) {
   const data = new Uint8Array(bytes);
   const ascii = new TextDecoder('ascii').decode(data);
@@ -53,7 +65,7 @@ export function weeklyPayslipName(fields) {
 function revision(fields, name) {
   if (!fields.HOLERITE_REVISAO) return null;
   try {
-    const { supplier, branch, date, pdf, lines, total, removed, labels } = JSON.parse(fields.HOLERITE_REVISAO);
+    const { supplier, branch, date, pdf, lines, total, removed, labels } = parseRevision(fields);
     const stem = name.slice(0, -4);
     if (typeof supplier === 'string' && supplier && typeof branch === 'string' && branch && date && payrollGalleryDay(date) === date
       && (pdf === name || generatedAttachment(pdf, stem, 'revisao', 'pdf'))) {
@@ -68,10 +80,12 @@ function revision(fields, name) {
 
 export function weeklyPayslipDisplay(fields, name) {
   const saved = name && revision(fields, name);
+  const digital = name && digitalDocument(fields, name);
   let rubrics = [];
   try { rubrics = weeklyPayslipLines(saved?.lines ?? JSON.parse(fields.RUBRICAS || '[]')); }
   catch { /* A legacy record without readable rubrics can still show its total and PDF. */ }
-  return { rubrics, ...(saved ? { FORNECEDOR: saved.supplier, FILIAL: saved.branch, DATA_PAGAMENTO: saved.date,
+  return { rubrics, ...(digital ? { digitalPayslipPdf: digital.pdf } : {}),
+    ...(saved ? { FORNECEDOR: saved.supplier, FILIAL: saved.branch, DATA_PAGAMENTO: saved.date,
     ...(saved.lines ? { TOTAL: saved.total } : {}) } : {}) };
 }
 
@@ -132,7 +146,8 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     const target = await read(row, options.signal);
     const saved = revisionForPeriod(target, options);
     const files = await listFiles(target, options.signal);
-    const name = saved?.pdf || target.name;
+    const original = saved?.pdf || target.name;
+    const name = files.some(file => file.name === original) ? original : digitalDocument(target.current.fields, target.name)?.pdf || original;
     if (files.filter(file => file.name === name).length !== 1)
       throw new Error('O PDF do holerite não foi encontrado nos anexos deste registro.');
     const pdf = await fileBlob(target, name, 'application/pdf', { signal: options.signal, onProgress: options.onProgress });
@@ -143,13 +158,17 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
 
   function editableFiles(target, files) {
     const saved = revision(target.current.fields, target.name);
+    const digital = digitalDocument(target.current.fields, target.name);
     const removed = new Set(saved?.removed);
     const labels = new Map(saved?.labels);
     return files.filter(({ name }) => safeAttachmentName(name) && name !== target.name && name !== saved?.pdf
       && !generatedAttachment(name, target.stem, 'revisao', 'pdf')
+      && !generatedAttachment(name, target.stem, 'digital', 'pdf')
+      && (!generatedAttachment(name, target.stem, 'digital-assinado', 'pdf') || name === digital?.signed || removed.has(name))
       && (!generatedAttachment(name, target.stem, 'anexo') || labels.has(name)))
       .map(({ name, size, uploadedAt }) => ({ name, label: labels.get(name) || name, size, uploadedAt, removed: removed.has(name),
-        signed: name === weeklySignedName(target.stem) || (generatedAttachment(name, target.stem, 'assinado') && !!mimeFor(name)) }));
+        signed: generatedAttachment(name, target.stem, 'digital-assinado', 'pdf') || name === weeklySignedName(target.stem)
+          || (generatedAttachment(name, target.stem, 'assinado') && !!mimeFor(name)) }));
   }
 
   const visibleFiles = (target, files) => editableFiles(target, files).filter(file => !file.removed);
@@ -179,7 +198,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
       check(options.signal);
       return blob;
     }
-    const expected = name.slice(`${target.stem}-assinado-`.length).split('.')[0];
+    const expected = name.match(/([a-f0-9]{64})\.[a-z]+$/)?.[1];
     if (await sha256(await blob.arrayBuffer()) !== expected) throw new Error('Não foi possível verificar o conteúdo da via assinada.');
     check(options.signal);
     return blob;
@@ -205,7 +224,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     if (matches.length !== 1) throw new Error('O anexo não foi encontrado neste holerite.');
     const { name } = matches[0];
     const blob = await fileBlob(target, name, mimeFor(name.toLowerCase()) || 'application/octet-stream', options);
-    for (const kind of ['assinado', 'anexo']) {
+    for (const kind of ['assinado', 'anexo', 'digital-assinado']) {
       if (!generatedAttachment(name, target.stem, kind)) continue;
       const expected = name.slice(`${target.stem}-${kind}-`.length).split('.')[0];
       if (await sha256(await blob.arrayBuffer()) !== expected) throw new Error('Não foi possível verificar o conteúdo do anexo.');
@@ -312,6 +331,92 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     onSaved();
   }
 
+  async function loadDigitalPayslip(row, { signal } = {}) {
+    const { current, name } = await read(row, signal);
+    const draft = digitalDocument(current.fields, name);
+    if (draft) return { pdf: draft.pdf, lines: weeklyPayslipLines(draft.lines) };
+    return { pdf: null, lines: weeklyPayslipDisplay(current.fields, name).rubrics };
+  }
+
+  async function saveDigitalPayslip(row, expectedPdf, entries, { signal } = {}) {
+    const target = await read(row, signal);
+    const { fields } = target.current;
+    const draft = digitalDocument(fields, target.name);
+    const lines = weeklyPayslipLines(entries);
+    const total = weeklyPayslipTotal(lines);
+    const values = revision(fields, target.name) || identity(fields);
+    const week = { start: payrollGalleryDay(fields.SEMANA_INICIO), end: payrollGalleryDay(fields.SEMANA_FIM) };
+    if (!values.supplier || !values.date || !week.start || !week.end)
+      throw new Error('O SharePoint não informou o funcionário ou as datas da folha.');
+    const contents = { supplier: values.supplier, branch: values.branch, date: values.date, week, lines, total };
+    const hash = await sha256(new TextEncoder().encode(JSON.stringify(contents)));
+    const pdf = `${target.stem}-digital-${hash}.pdf`;
+    if ((draft?.pdf ?? null) !== expectedPdf && draft?.pdf !== pdf)
+      throw new Error('O modelo mudou no SharePoint. Reabra Documento para conferir a versão salva.');
+    const files = await listFiles(target, signal);
+    if (signedFiles(target, files).length) throw new Error('Já existe uma via assinada deste holerite.');
+    if (!files.some(file => file.name === pdf)) {
+      const { buildSupplierHoleritePdf } = await import('./supplier-holerite-pdf.js');
+      const bytes = await buildSupplierHoleritePdf({ ...contents,
+        supplier: { label: contents.supplier, branch: contents.branch } }, { logoBytes: await loadLogo({ signal }), signal });
+      await confirmFile(target, asBlob(bytes, 'application/pdf'), pdf, signal, false);
+    }
+    if (draft?.pdf !== pdf) {
+      const fresh = await read(row, signal, target.list);
+      const present = await listFiles(fresh, signal);
+      if (signedFiles(fresh, present).length) throw new Error('Já existe uma via assinada deste holerite.');
+      if (digitalDocument(fresh.current.fields, target.name)?.pdf !== pdf) {
+        if (snapshot(fresh.current.fields) !== snapshot(fields))
+          throw new Error('O holerite mudou no SharePoint. Reabra Documento para conferir a versão salva.');
+        await writeDigitalDocument(fresh, row, { ...contents, pdf }, signal);
+      }
+    }
+    onSaved();
+    return { pdf, lines };
+  }
+
+  async function downloadDigitalPayslip(row, pdf, { signal } = {}) {
+    const target = await read(row, signal);
+    const draft = digitalDocument(target.current.fields, target.name);
+    if (draft?.pdf !== pdf) throw new Error('O modelo mudou no SharePoint. Atualize Holerites Semanais.');
+    if (signedFiles(target, await listFiles(target, signal)).length) throw new Error('Já existe uma via assinada deste holerite.');
+    const blob = await fileBlob(target, pdf, 'application/pdf', { signal });
+    if (await blob.slice(0, 5).text() !== '%PDF-') throw new Error('O modelo salvo não é um PDF válido.');
+    return blob;
+  }
+
+  async function saveSignedDigitalPayslip(row, pdf, blob, { signal } = {}) {
+    const target = await read(row, signal);
+    const draft = digitalDocument(target.current.fields, target.name);
+    if (draft?.pdf !== pdf) throw new Error('O modelo mudou no SharePoint. Abra a versão atual para assinar.');
+    if (!(blob instanceof Blob) || blob.size > SIGNED_BATCH_LIMIT || await blob.slice(0, 5).text() !== '%PDF-')
+      throw new Error('A via assinada precisa ser um PDF válido de até 50 MB.');
+    const signed = `${target.stem}-digital-assinado-${await sha256(await blob.arrayBuffer())}.pdf`;
+    if (draft.signed !== signed) {
+      const files = await listFiles(target, signal);
+      if (signedFiles(target, files).length) throw new Error('Já existe uma via assinada deste holerite.');
+      await confirmFile(target, blob, signed, signal, files.some(file => file.name === signed));
+      const fresh = await read(row, signal, target.list);
+      const latest = digitalDocument(fresh.current.fields, target.name);
+      if (latest?.pdf !== pdf) throw new Error('O modelo mudou no SharePoint. Abra a versão atual para assinar.');
+      if (latest.signed !== signed) {
+        if (signedFiles(fresh, await listFiles(fresh, signal)).length) throw new Error('Já existe uma via assinada deste holerite.');
+        await writeDigitalDocument(fresh, row, { ...latest, signed }, signal);
+      }
+    }
+    onSaved();
+    return { name: signed };
+  }
+
+  async function writeDigitalDocument(target, row, digitalDocument, signal) {
+    const saved = parseRevision(target.current.fields);
+    if (saved?.financeLock || saved?.pendingAmounts)
+      throw new Error('Há uma edição financeira pendente. Atualize o holerite antes de continuar.');
+    const payload = JSON.stringify({ ...saved, digitalDocument });
+    if (payload.length > 60_000) throw new Error('O holerite atingiu o limite de dados de revisão.');
+    return writeRevision(target, row, payload, signal);
+  }
+
   async function loadPayslipEditor(row, { signal } = {}) {
     const target = await resume(await read(row, signal), row, signal);
     const eTag = version(target.current);
@@ -367,7 +472,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     const original = fields.HOLERITE_REVISAO ?? null;
     const existing = revision(fields, target.name);
     const reservation = { id: crypto.randomUUID(), expires: Date.now() + 180_000, previous: original };
-    const lock = JSON.stringify({ ...(existing ?? {}), financeLock: reservation });
+    const lock = JSON.stringify({ ...(existing ?? {}), digitalDocument: parseRevision(fields)?.digitalDocument, financeLock: reservation });
     if (lock.length > 60_000) throw new Error('O holerite atingiu o limite de dados de revisão.');
     const ensure = async () => {
       const latest = await read(row, signal, target.list);
@@ -393,7 +498,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     if (!changes.length) return writeRevision(target, row, payload, signal);
     const saved = revision(fields, target.name);
     const lines = weeklyPayslipLines(saved?.lines ?? JSON.parse(fields.RUBRICAS || '[]'));
-    const visible = { ...(saved || identity(fields)), pdf: saved?.pdf || target.name,
+    const visible = { ...(saved || identity(fields)), pdf: saved?.pdf || target.name, digitalDocument: parseRevision(fields)?.digitalDocument,
       lines, total: weeklyPayslipTotal(lines) };
     const pending = JSON.stringify({ ...visible, pendingAmounts: { payload, changes } });
     if (pending.length > 60_000) throw new Error('O holerite atingiu o limite de dados de revisão.');
@@ -470,7 +575,8 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     const pdf = newPdf ? await stagePdf(target, values, week, lines, total, await listFiles(target, signal), signal)
       : saved?.pdf || target.name;
     const payload = JSON.stringify({ supplier: values.supplier, branch: values.branch, date: values.date,
-      pdf, lines, total, removed: saved?.removed || [], labels: saved?.labels || [] });
+      pdf, lines, total, removed: saved?.removed || [], labels: saved?.labels || [],
+      digitalDocument: parseRevision(fields)?.digitalDocument });
     const fresh = await read(row, signal, list);
     if (snapshot(fresh.current.fields) !== snapshot(fields)) throw new Error('O holerite mudou durante a edição da provisão.');
     // Even when the PDF already has the desired numbers, journal any financial
@@ -548,7 +654,8 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
       labels.set(name, label);
       hidden.delete(name);
     }
-    const payload = JSON.stringify({ ...values, pdf, lines, total, removed: [...hidden], labels: [...labels] });
+    const payload = JSON.stringify({ ...values, pdf, lines, total, removed: [...hidden], labels: [...labels],
+      digitalDocument: parseRevision(fields)?.digitalDocument });
     if (payload.length > 60_000) throw new Error('O holerite atingiu o limite de dados de revisão.');
     // An attachment upload can advance the item ETag. Adopt that ETag only when
     // the latest record still has the same payroll fields as the one just read.
@@ -572,5 +679,6 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return values;
   }
 
-  return { downloadPayslip, listSignedPayslips, downloadSignedPayslip, downloadSignedPayslips, downloadPayslipAttachment, uploadSignedPayslips, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth, saveFromFinance };
+  return { downloadPayslip, listSignedPayslips, downloadSignedPayslip, downloadSignedPayslips, downloadPayslipAttachment, uploadSignedPayslips, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth, saveFromFinance,
+    loadDigitalPayslip, saveDigitalPayslip, downloadDigitalPayslip, saveSignedDigitalPayslip };
 }

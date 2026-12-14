@@ -64,6 +64,7 @@ function displayValue(field, value) {
 export function createHrPayrollGallery({ document: documentOption,
   root: mountRootOption, gallery, presentation, request, requestReport, invalidateRelatedReports, loadEditor, saveEditor, deleteItem, loadPaymentOptions, savePayment, onClose, onHome, onCreate, getReceiptAttachments, readReceiptAttachment, openPayslip, closePayslip, openDatePayslips,
   openDateSignedPayslips, pickSignedPayslip, listSignedPayslips, uploadSignedPayslips, openSignedPayslip, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth,
+  loadDigitalPayslip, saveDigitalPayslip, openDigitalPayslip,
   loadPayslipSuppliers, loadPayslipPayments, createPayslip, loadBlankPayslipSuppliers, openBlankPayslips } = {}) {
   const documentRef = documentOption || mountRootOption?.ownerDocument || globalThis.document;
   const mountRoot = mountRootOption || documentRef?.body;
@@ -192,6 +193,8 @@ export function createHrPayrollGallery({ document: documentOption,
   const payslipActions = isPayslip ? createWeeklyPayslipActions({ doc, host: root, weekly, accounting, pick: pickSignedPayslip, list: listSignedPayslips,
     upload: typeof uploadSignedPayslips === 'function' ? (...args) => runMutation(() => uploadSignedPayslips(...args)) : undefined,
     open: openSignedPayslip, loadEditor: documentIntake ? undefined : loadPayslipEditor,
+    loadDigital: loadDigitalPayslip, openDigital: openDigitalPayslip,
+    saveDigital: typeof saveDigitalPayslip === 'function' ? (...args) => runMutation(() => saveDigitalPayslip(...args)) : undefined,
     saveEditor: typeof savePayslipEditor === 'function' ? (...args) => runMutation(() => savePayslipEditor(...args)) : undefined,
     saveAccountingMonth: typeof savePayslipAccountingMonth === 'function'
       ? (...args) => runMutation(() => savePayslipAccountingMonth(...args)) : undefined,
@@ -375,13 +378,20 @@ export function createHrPayrollGallery({ document: documentOption,
         const badge = element('span', 'hr-payslip-upload-status');
         cardHeader.append(supplier, badge);
         const actions = element('div', 'gallery-record-actions');
+        let hasDraft = false;
+        const digital = payslipActions.render(row, actions, signed => submission.update(row, signed ? 'signed' : 'missing'), card, value => {
+          hasDraft = value;
+          submission.repaint(row);
+        });
+        card.append(cardHeader, actions);
+        if (digital) card.append(digital.form, digital.message);
         submission.observe(row, state => {
           card.classList.toggle('hr-gallery-card--payslip-signed', state === 'signed');
           card.classList.toggle('hr-gallery-card--payslip-missing', state === 'missing');
-          badge.textContent = { signed: 'Enviado', missing: 'Pendente', checking: 'Verificando…', unknown: 'Não verificado' }[state];
+          badge.textContent = { signed: 'Enviado', missing: hasDraft ? 'Aguardando assinatura' : 'Pendente',
+            checking: 'Verificando…', unknown: 'Não verificado' }[state];
+          digital?.setSigned(state === 'signed');
         });
-        payslipActions.render(row, actions, signed => submission.update(row, signed ? 'signed' : 'missing'));
-        card.append(cardHeader, actions);
         target.append(card);
         continue;
       }
@@ -471,7 +481,7 @@ export function createHrPayrollGallery({ document: documentOption,
       const toggle = element("button", "hr-gallery-button hr-payslip-date-toggle", label);
       toggle.type = "button";
       toggle.dataset.action = "toggle-payslip-date";
-      const expanded = weekly || expandedPayslipDates.has(date);
+      const expanded = (weekly && date === groups[0]?.date) || expandedPayslipDates.has(date);
       toggle.setAttribute("aria-expanded", String(expanded));
       const count = element('span', 'hr-payslip-date-count');
       toggle.append(count);
@@ -485,6 +495,10 @@ export function createHrPayrollGallery({ document: documentOption,
             + (counts.unknown ? ` · ${counts.unknown} ${counts.unknown === 1 ? 'não verificado' : 'não verificados'}` : '');
       }
       const submission = {
+        repaint(row) {
+          const entry = progress.get(row);
+          entry.paint?.(entry.state);
+        },
         observe(row, paint) {
           const entry = progress.get(row);
           entry.paint = paint;
@@ -563,6 +577,7 @@ export function createHrPayrollGallery({ document: documentOption,
 
   function renderRows(result, filters) {
     const { rows } = result;
+    payslipActions?.closeDigitalEditor();
     signedPayslips?.reset();
     cards.replaceChildren();
     if (isPayslip) drawPayslipDates(result.dateGroups, filters);
@@ -596,6 +611,7 @@ export function createHrPayrollGallery({ document: documentOption,
     busy = true;
     loadingScreen.sync(!quiet);
     if (!quiet) {
+      payslipActions?.closeDigitalEditor();
       status.textContent = '';
       signedPayslips?.reset();
       cards.replaceChildren();
@@ -747,6 +763,7 @@ export function createHrPayrollGallery({ document: documentOption,
   const refreshTimer = gallery === 'FOLHAPGTO' ? doc.defaultView?.setInterval(refreshSource, 15000) : null;
 
   return Object.freeze({
+    ...(weekly ? { setSigning: signing => { if (opened && !destroyed) root.hidden = signing; } } : {}),
     ...(backdrop ? { element: backdrop, canNavigate: () => !payslipActions?.isWriting() && !manualPayslip?.isOpen() && !blankPayslip?.isOpen() } : {}),
     async open() {
       if (destroyed) return false;

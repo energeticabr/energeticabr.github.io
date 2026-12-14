@@ -485,7 +485,7 @@ export function createAttachmentPreview({
     return true;
   }
 
-  async function openOne(blobOrPromise, fileName = "arquivo", { onClose, onSign, onStamp, onAppendPages, resolveReturnFocus, loadErrorMessage, label, initialPage = 1, layout = /^resumo-.+\.png$/i.test(String(fileName)) ? "flow-summary" : "media" } = {}) {
+  async function openOne(blobOrPromise, fileName = "arquivo", { onClose, onSign, signLabel, onStamp, onAppendPages, resolveReturnFocus, loadErrorMessage, label, initialPage = 1, layout = /^resumo-.+\.png$/i.test(String(fileName)) ? "flow-summary" : "media" } = {}) {
     if (destroyed) throw new Error("O visualizador já foi encerrado.");
     if (!dialog.open) returnFocus = typeof resolveReturnFocus === "function" ? resolveReturnFocus : documentRef.activeElement;
     release();
@@ -556,6 +556,7 @@ export function createAttachmentPreview({
       }
       session.kind = kind;
       updateAppendControls();
+      signButton.textContent = signLabel || '✍️ Assinar relatório';
       signButton.hidden = kind !== "pdf" || typeof onSign !== "function";
       stampButton.hidden = kind !== "pdf" || typeof onStamp !== "function";
       signActions.hidden = signButton.hidden && stampButton.hidden;
@@ -757,12 +758,12 @@ export function createAttachmentPreview({
     }
   }
 
-  async function open(blobOrPromise, fileName = "arquivo", { onAddToTray, onAppendPages, returnLabel = "Voltar ao chat", onClose, onSign, onStamp, resolveReturnFocus, loadErrorMessage, layout, initialPage } = {}) {
+  async function open(blobOrPromise, fileName = "arquivo", { onAddToTray, onAppendPages, returnLabel = "Voltar ao chat", onClose, onSign, signLabel, onStamp, resolveReturnFocus, loadErrorMessage, layout, initialPage } = {}) {
     backButton.textContent = returnLabel;
     releaseCollection();
     addToTrayHandler = typeof onAddToTray === "function" ? onAddToTray : null;
     updateCollectionNavigation();
-    return openOne(blobOrPromise, fileName, { onClose: typeof onClose === "function" ? onClose : undefined, onSign, onStamp, onAppendPages, resolveReturnFocus, loadErrorMessage, layout, initialPage });
+    return openOne(blobOrPromise, fileName, { onClose: typeof onClose === "function" ? onClose : undefined, onSign, signLabel, onStamp, onAppendPages, resolveReturnFocus, loadErrorMessage, layout, initialPage });
   }
 
   async function openCollection(items, { onAddToTray, initialIndex = 0, layout, resolveReturnFocus, signal, onClose, loadErrorMessage, returnLabel = "Voltar ao chat" } = {}) {
