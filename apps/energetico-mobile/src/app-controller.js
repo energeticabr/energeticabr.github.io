@@ -246,16 +246,6 @@ async function defaultGeneralSummaryReportDataFactory(options) {
   return createGeneralSummaryData(options);
 }
 
-async function defaultPendingSupplierPaymentsReportViewFactory(options) {
-  const { createPendingSupplierPaymentsReportView } = await import('./ui/pending-supplier-payments-report-view.js');
-  return createPendingSupplierPaymentsReportView(options);
-}
-
-async function defaultPendingSupplierPaymentsReportDataFactory(options) {
-  const { createPendingSupplierPaymentsReportData } = await import('./chat/pending-supplier-payments-report-data.js');
-  return createPendingSupplierPaymentsReportData(options);
-}
-
 async function defaultRecentDiaryActivitiesDataFactory(options) {
   const { createRecentConstructionDiaryActivitiesData } = await import('./chat/recent-construction-diary-activities.js');
   return createRecentConstructionDiaryActivitiesData(options);
@@ -490,8 +480,6 @@ export const TASK_ASSOCIATION_REPORT_ID = 'home-task-association-report';
 const TASK_ASSOCIATION_REPORT_SCOPES = Object.freeze(['Sites.Read.All']);
 export const CONTRACTOR_CONTROL_REPORT_ID = 'home-contractor-control-report';
 export const GENERAL_SUMMARY_REPORT_ID = 'header-general-summary-report';
-export const PENDING_SUPPLIER_PAYMENTS_REPORT_ID = 'home-pending-supplier-payments-report';
-const PENDING_SUPPLIER_PAYMENTS_REPORT_SCOPES = Object.freeze(['Sites.Read.All']);
 const MANAGEMENT_REPORT_ID = 'action_management_report';
 const PROVISION_REPORT_ID = 'provision-report';
 const ORDER_VALIDATION_REPORT_ID = 'order-validation-report';
@@ -1074,8 +1062,6 @@ export function createAppController({
   contractorControlReportDataFactory = defaultContractorReportDataFactory,
   generalSummaryReportViewFactory = defaultGeneralSummaryReportViewFactory,
   generalSummaryReportDataFactory = defaultGeneralSummaryReportDataFactory,
-  pendingSupplierPaymentsReportViewFactory = defaultPendingSupplierPaymentsReportViewFactory,
-  pendingSupplierPaymentsReportDataFactory = defaultPendingSupplierPaymentsReportDataFactory,
   paymentLedgerFactory = defaultPaymentLedgerFactory,
   managementReportFactory = defaultManagementReportFactory,
   provisionReportFactory = defaultProvisionReportFactory,
@@ -1221,9 +1207,6 @@ export function createAppController({
   let generalSummaryReport = null;
   let generalSummaryReportOpening = null;
   let generalSummaryReportSession = null;
-  let pendingSupplierPaymentsReport = null;
-  let pendingSupplierPaymentsReportOpening = null;
-  let pendingSupplierPaymentsReportSession = null;
   let managementReport = null;
   let managementReportOpening = null;
   let provisionReport = null;
@@ -5932,7 +5915,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     try {
       const accessToken = await powerBiAccessToken();
       if (stopped || account !== dashboardAccount) return false;
@@ -6902,17 +6884,6 @@ export function createAppController({
     panel?.destroy?.();
   }
 
-  function disposePendingSupplierPaymentsReport() {
-    const session = pendingSupplierPaymentsReportSession;
-    const panel = pendingSupplierPaymentsReport;
-    pendingSupplierPaymentsReportSession = null;
-    pendingSupplierPaymentsReportOpening = null;
-    pendingSupplierPaymentsReport = null;
-    session?.lifetime.abort();
-    session?.loadController?.abort();
-    panel?.destroy?.();
-  }
-
   function disposeGeneralSummaryReport() {
     const session = generalSummaryReportSession;
     const panel = generalSummaryReport;
@@ -7063,7 +7034,7 @@ export function createAppController({
     }
   }
 
-  function closeGalleryOverlays(preserveSacPathologies = false, preserveDepreciationReport = false, preserveDocumentControlReport = false, preserveTaskAssociationReport = false, preservePendingSupplierPaymentsReport = false, preserveContractorControlReport = false, preserveGeneral = false) {
+  function closeGalleryOverlays(preserveSacPathologies = false, preserveDepreciationReport = false, preserveDocumentControlReport = false, preserveTaskAssociationReport = false, preserveContractorControlReport = false, preserveGeneral = false) {
     disposePendingPayrollLinks();
     disposeHrBenefitPanel();
     disposePayrollSheetCreate();
@@ -7071,7 +7042,6 @@ export function createAppController({
     if (!preserveDepreciationReport) disposeDepreciationReport();
     if (!preserveDocumentControlReport) disposeDocumentControlReport();
     if (!preserveTaskAssociationReport) disposeTaskAssociationReport();
-    if (!preservePendingSupplierPaymentsReport) disposePendingSupplierPaymentsReport();
     if (!preserveContractorControlReport) disposeContractorControlReport();
     if (!preserveGeneral) disposeGeneralSummaryReport();
     for (const gallery of [
@@ -7119,7 +7089,6 @@ export function createAppController({
       case 'open-supplier-payroll-report': return supplierPayrollReport;
       case 'open-trancid-report': return trancidReport;
       case 'open-contractor-control-report': return contractorControlReport;
-      case 'open-pending-supplier-payments-report': return pendingSupplierPaymentsReport;
       case 'open-commercial-receipts': return commercialReceiptsReport;
       case 'open-commercial-milestones': return commercialMilestonesReport;
       case 'open-commercial-documents': return commercialDocumentsReport;
@@ -7271,7 +7240,6 @@ export function createAppController({
       case 'open-supplier-payroll-report': return openSupplierPayrollReport();
       case 'open-trancid-report': return openTrancidReport();
       case 'open-contractor-control-report': return openContractorControlReport();
-      case 'open-pending-supplier-payments-report': return openPendingSupplierPaymentsReport();
       case 'open-commercial-receipts': return openCommercialReceipts();
       case 'open-commercial-milestones': return openCommercialMilestones();
       case 'open-commercial-documents': return openCommercialDocuments();
@@ -7917,7 +7885,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     if (hrPayrollGalleryOpening) return hrPayrollGalleryOpening;
     const galleryAccount = account;
     const openingIsCurrent = galleryOpeningGuard(galleryAccount);
@@ -8222,7 +8189,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     if (launchGalleryOpening) return launchGalleryOpening;
     const galleryAccount = account;
     const openingIsCurrent = galleryOpeningGuard(galleryAccount);
@@ -8335,7 +8301,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     if (ordersGalleryOpening) return ordersGalleryOpening;
     const galleryAccount = account;
     const openingIsCurrent = galleryOpeningGuard(galleryAccount);
@@ -8380,7 +8345,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     if (tasksGalleryOpening) return tasksGalleryOpening;
     const galleryAccount = account;
     const openingIsCurrent = galleryOpeningGuard(galleryAccount);
@@ -8434,7 +8398,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     const provision = kind === 'provision';
     const management = kind === 'management';
     const opening = validation ? orderValidationReportOpening : provision ? provisionReportOpening : management ? managementReportOpening : paymentLedgerOpening;
@@ -8603,7 +8566,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     const opening = cargosTableOpening;
     if (opening) return opening;
     const reportId = CARGOS_TABLE_ID;
@@ -8687,7 +8649,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     if (attendanceSummaryOpening) return attendanceSummaryOpening;
     const reportsAccount = account;
     const reportsRevision = sessionRevision;
@@ -9005,7 +8966,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     if (stageProgressSession && stageProgressSession.gantt !== gantt) disposeStageProgressReport();
     if (stageProgressOpening) return stageProgressOpening;
     const resumeAction = gantt ? STAGE_GANTT_ACTION : STAGE_PROGRESS_ID;
@@ -9192,7 +9152,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     if (commercialReceiptsOpening) return commercialReceiptsOpening;
     const reportsAccount = account;
     const reportsRevision = sessionRevision;
@@ -9316,7 +9275,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     if (commercialMilestonesOpening) return commercialMilestonesOpening;
     const reportsAccount = account;
     const reportsRevision = sessionRevision;
@@ -9440,7 +9398,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     if (commercialDocumentsOpening) return commercialDocumentsOpening;
     const reportsAccount = account;
     const reportsRevision = sessionRevision;
@@ -9562,7 +9519,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     if (sacPathologiesOpening) return sacPathologiesOpening;
     cargosTableRevision++;
     cargosTableOpening = null;
@@ -10236,7 +10192,7 @@ export function createAppController({
     cargosTableRevision++; cargosTableOpening = null; cargosTable?.destroy?.(); cargosTable = null;
     disposeAttendanceSummaryReport(); disposeStageProgressReport(); disposeSupplierPayrollReport();
     disposeCommercialReceiptsReport(); disposeCommercialMilestonesReport(); disposeCommercialDocumentsReport();
-    closeGalleryOverlays(false, false, false, false, false, true);
+    closeGalleryOverlays(false, false, false, false, true);
     const ownerAccount = account, ownerRevision = sessionRevision, ownerOrigin = globalThis.location?.origin;
     const session = contractorControlReportSession || {
       origin: ownerOrigin, lifetime: new AbortController(), queries: new Map(), authorization: null,
@@ -10427,7 +10383,7 @@ export function createAppController({
     cargosTableRevision++; cargosTableOpening = null; cargosTable?.destroy?.(); cargosTable = null;
     disposeAttendanceSummaryReport(); disposeStageProgressReport(); disposeSupplierPayrollReport();
     disposeCommercialReceiptsReport(); disposeCommercialMilestonesReport(); disposeCommercialDocumentsReport();
-    closeGalleryOverlays(false, false, false, false, false, false, true);
+    closeGalleryOverlays(false, false, false, false, false, true);
     const session = generalSummaryReportSession || {
       account: ownerAccount, revision: ownerRevision, identity: ownerIdentity, origin: ownerOrigin,
       lifetime: new AbortController(), loadController: null, authorization: null,
@@ -10542,151 +10498,6 @@ export function createAppController({
     generalSummaryReportOpening = request; return request;
   }
 
-  async function openPendingSupplierPaymentsReport() {
-    if (!account || stopped || flowBusy() || store.getState().activeFlow) return false;
-    if (pendingSupplierPaymentsReportSession && pendingSupplierPaymentsReportSession.origin !== globalThis.location?.origin) disposePendingSupplierPaymentsReport();
-    if (pendingSupplierPaymentsReportOpening) return pendingSupplierPaymentsReportOpening;
-    galleryOpeningRevision++;
-    launchGalleryOpening = ordersGalleryOpening = tasksGalleryOpening = null;
-    paymentProgrammingGalleryOpening = recurringExpensesGalleryOpening = hrPayrollGalleryOpening = null;
-    registrationGalleryOpenings.clear();
-    // A pending factory has no panel for closeGalleryOverlays to close. Invalidate
-    // its request and destroy cached views so a later open gets a fresh session.
-    spendingReportsRevision++;
-    paymentLedgerOpening = managementReportOpening = provisionReportOpening = orderValidationReportOpening = null;
-    for (const report of [paymentLedger, managementReport, provisionReport, orderValidationReport]) report?.destroy?.();
-    paymentLedger = managementReport = provisionReport = orderValidationReport = null;
-    cargosTableRevision++;
-    cargosTableOpening = null;
-    cargosTable?.destroy?.();
-    cargosTable = null;
-    disposeAttendanceSummaryReport();
-    disposeStageProgressReport();
-    disposeSupplierPayrollReport();
-    disposeCommercialReceiptsReport();
-    disposeCommercialMilestonesReport();
-    disposeCommercialDocumentsReport();
-    closeGalleryOverlays(false, false, false, false, true);
-    const reportsAccount = account;
-    const reportsRevision = sessionRevision;
-    const reportsOrigin = globalThis.location?.origin;
-    const session = pendingSupplierPaymentsReportSession || {
-      origin: reportsOrigin,
-      lifetime: new AbortController(), loadController: null, generation: 0, authorization: null,
-    };
-    pendingSupplierPaymentsReportSession = session;
-    const cancelled = () => new DOMException('Consulta cancelada.', 'AbortError');
-    const assertSession = () => {
-      if (stopped || account !== reportsAccount || sessionRevision !== reportsRevision
-        || pendingSupplierPaymentsReportSession !== session || session.lifetime.signal.aborted
-        || (typeof auth.getAccount === 'function' && auth.getAccount()?.homeAccountId !== reportsAccount.homeAccountId)
-        || globalThis.location?.origin !== reportsOrigin
-        || flowBusy() || store.getState().activeFlow) throw cancelled();
-    };
-    const data = { async loadSnapshot(options = {}) {
-      assertSession();
-      if (options.signal?.aborted) throw cancelled();
-      session.loadController?.abort();
-      const controller = new AbortController();
-      session.loadController = controller;
-      const generation = ++session.generation;
-      const signal = controller.signal;
-      const assertQuery = () => {
-        assertSession();
-        if (signal.aborted || generation !== session.generation) throw cancelled();
-      };
-      const abort = () => controller.abort();
-      options.signal?.addEventListener('abort', abort, { once: true });
-      let rejectCancelled;
-      const cancellation = new Promise((_, reject) => { rejectCancelled = () => reject(cancelled()); });
-      signal.addEventListener('abort', rejectCancelled, { once: true });
-      // Each source owns this request's token provider. A source that resumes
-      // after replacement must never borrow the replacement's credentials.
-      const tokenProvider = async () => {
-        const scopes = PENDING_SUPPLIER_PAYMENTS_REPORT_SCOPES;
-        assertQuery();
-        try {
-          const token = await auth.getToken(scopes);
-          assertQuery();
-          return token;
-        } catch (error) {
-          assertQuery();
-          if (error?.code !== 'AUTH_REQUIRED' || typeof auth.authorize !== 'function') throw error;
-          if (!session.authorization) {
-            const authorization = Promise.resolve().then(() => {
-              assertSession();
-              if (!session.loadController || session.loadController.signal.aborted) throw cancelled();
-              return auth.authorize(scopes, { resumeAction: PENDING_SUPPLIER_PAYMENTS_REPORT_ID });
-            });
-            session.authorization = authorization;
-            void authorization.finally(() => {
-              if (session.authorization === authorization) session.authorization = null;
-            }).catch(() => {});
-          }
-          await session.authorization;
-          assertQuery();
-          const token = await auth.getToken(scopes);
-          assertQuery();
-          return token;
-        }
-      };
-      const load = async () => {
-        try {
-          assertQuery();
-          const source = cachedReportSource('open-pending-supplier-payments-report', await pendingSupplierPaymentsReportDataFactory({ tokenProvider }), assertQuery);
-          assertQuery();
-          const snapshot = await source.loadSnapshot({ ...options, signal });
-          assertQuery();
-          return snapshot;
-        } catch (error) {
-          assertQuery();
-          throw error;
-        }
-      };
-      try {
-        return await Promise.race([load(), cancellation]);
-      } finally {
-        options.signal?.removeEventListener('abort', abort);
-        signal.removeEventListener('abort', rejectCancelled);
-        if (session.loadController === controller) session.loadController = null;
-      }
-    } };
-    let cancelOpening;
-    const openingCancellation = new Promise(resolve => { cancelOpening = () => resolve(false); });
-    session.lifetime.signal.addEventListener('abort', cancelOpening, { once: true });
-    const opening = Promise.resolve().then(async () => {
-      try {
-        assertSession();
-        let report = pendingSupplierPaymentsReport;
-        if (!report) {
-          const panel = decorateControllerReport(await pendingSupplierPaymentsReportViewFactory({ data, document: globalThis.document,
-            onClose: () => { if (pendingSupplierPaymentsReportSession === session) disposePendingSupplierPaymentsReport(); },
-          }), 'open-pending-supplier-payments-report');
-          try { assertSession(); }
-          catch (error) { panel?.destroy?.(); throw error; }
-          pendingSupplierPaymentsReport = report = panel;
-        }
-        await report.open();
-        assertSession();
-        return true;
-      } catch (error) {
-        if (!stopped && account === reportsAccount && sessionRevision === reportsRevision
-          && pendingSupplierPaymentsReportSession === session && globalThis.location?.origin === reportsOrigin && error?.name !== 'AbortError') {
-          setSessionError(error, 'Não foi possível abrir o relatório de pagamentos pendentes por fornecedor.');
-        }
-        if (pendingSupplierPaymentsReportSession === session
-          && (!pendingSupplierPaymentsReport || globalThis.location?.origin !== reportsOrigin)) disposePendingSupplierPaymentsReport();
-        return false;
-      }
-    });
-    const request = Promise.race([opening, openingCancellation]).finally(() => {
-      session.lifetime.signal.removeEventListener('abort', cancelOpening);
-      if (pendingSupplierPaymentsReportOpening === request) pendingSupplierPaymentsReportOpening = null;
-    });
-    pendingSupplierPaymentsReportOpening = request;
-    return request;
-  }
-
   async function openPaymentProgrammingGallery() {
     if (!account || stopped || flowBusy()) return false;
     disposeSupplierPayrollReport();
@@ -10696,7 +10507,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     if (paymentProgrammingGalleryOpening) return paymentProgrammingGalleryOpening;
     const galleryAccount = account;
     const openingIsCurrent = galleryOpeningGuard(galleryAccount);
@@ -10748,7 +10558,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     if (recurringExpensesGalleryOpening) return recurringExpensesGalleryOpening;
     const galleryAccount = account;
     const openingIsCurrent = galleryOpeningGuard(galleryAccount);
@@ -10911,7 +10720,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     if (registrationGalleryOpenings.has(kind)) {
       const pending = registrationGalleryOpenings.get(kind);
       if (!isDdaReport || openOptions.automatic) return pending;
@@ -12238,7 +12046,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     pendingNoteLaunchProgress = null;
     pendingNoteLaunchNeedsResync = false;
     pendingNoteLaunchOrderId = "";
@@ -12451,7 +12258,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     disposePaymentProgrammingGallery();
     disposeRecurringExpensesGallery();
     disposeRegistrationGalleries();
@@ -13250,7 +13056,6 @@ export function createAppController({
         disposeTaskAssociationReport();
         disposeContractorControlReport();
         disposeGeneralSummaryReport();
-        disposePendingSupplierPaymentsReport();
       }
       if (rhidAttendanceReportRequests.size > 0
         && ["select-reply", "send-text", "date-selected", "show-summary", "finish-flow"].includes(type)) {
@@ -13475,7 +13280,7 @@ export function createAppController({
       if (command.replyId === LAUNCH_GALLERY_ID) return openLaunchGallery();
       if (command.replyId === ORDERS_GALLERY_ID) return openOrdersGallery();
       if (command.replyId === TASKS_GALLERY_ID) return openTasksGallery();
-      if (command.replyId === "action_contractor_reports") return false;
+      if (["action_contractor_reports", "home-pending-supplier-payments-report"].includes(command.replyId)) return false;
       if (command.replyId === PAYMENT_LEDGER_ID) return openPaymentLedger();
       if (command.replyId === CARGOS_TABLE_ID) return openCargosTable();
       if (command.replyId === MANAGEMENT_REPORT_ID) return openPaymentLedger('management');
@@ -13494,7 +13299,6 @@ export function createAppController({
       if (command.replyId === TASK_ASSOCIATION_REPORT_ID) return openTaskAssociationReport();
       if (command.replyId === CONTRACTOR_CONTROL_REPORT_ID) return openContractorControlReport();
       if (command.replyId === GENERAL_SUMMARY_REPORT_ID) return openGeneralSummaryReport();
-      if (command.replyId === PENDING_SUPPLIER_PAYMENTS_REPORT_ID) return openPendingSupplierPaymentsReport();
       if (command.replyId === PAYMENT_PROGRAMMING_GALLERY_ID) return openPaymentProgrammingGallery();
       if (command.replyId === RECURRING_EXPENSES_GALLERY_ID) return openRecurringExpensesGallery();
       if (command.replyId === "action_hr_gallery_idfolha") return openHrPayrollGallery("IDFOLHA");
@@ -13809,7 +13613,6 @@ export function createAppController({
     bind('open-task-association-report', openTaskAssociationReport);
     bind('open-contractor-control-report', openContractorControlReport);
     bind('open-general-summary-report', openGeneralSummaryReport);
-    bind('open-pending-supplier-payments-report', openPendingSupplierPaymentsReport);
     bind(HOLERITE_REPORT_ACTION, () => openHrPayrollGallery('HOLERITE', 'report'));
     bind('open-tax-guides-report', () => openRegistrationGallery('taxGuidesReport', 'open-tax-guides-report'));
     bind("dismiss-pending-provisions", () => dismissPendingProvisions({ userDismissal: true }));
@@ -13983,7 +13786,6 @@ export function createAppController({
       if (taskAssociationReportSession && (flowBusy() || store.getState().activeFlow)) disposeTaskAssociationReport();
       if (contractorControlReportSession && (flowBusy() || store.getState().activeFlow)) disposeContractorControlReport();
       if (generalSummaryReportSession && (flowBusy() || store.getState().activeFlow)) disposeGeneralSummaryReport();
-      if (pendingSupplierPaymentsReportSession && (flowBusy() || store.getState().activeFlow)) disposePendingSupplierPaymentsReport();
       persistRecovery();
       render();
       if (globalThis.document?.visibilityState !== "hidden") armFlowReminder();
@@ -14078,7 +13880,6 @@ export function createAppController({
     else if (pendingAction === TASK_ASSOCIATION_REPORT_ID) await openTaskAssociationReport({ finishDraft: auth.consumePendingTaskFinish?.() });
     else if (pendingAction === CONTRACTOR_CONTROL_REPORT_ID) await openContractorControlReport();
     else if (pendingAction === GENERAL_SUMMARY_REPORT_ID) await openGeneralSummaryReport();
-    else if (pendingAction === PENDING_SUPPLIER_PAYMENTS_REPORT_ID) await openPendingSupplierPaymentsReport();
     else if (pendingAction === PAYMENT_PROGRAMMING_GALLERY_ID) await openPaymentProgrammingGallery();
     else if (pendingAction === RECURRING_EXPENSES_GALLERY_ID) await openRecurringExpensesGallery();
     else if (pendingAction === POWERBI_DASHBOARD_REPLY_ID) await openPowerBiDashboard();
@@ -14156,7 +13957,6 @@ export function createAppController({
     disposeTaskAssociationReport();
     disposeContractorControlReport();
     disposeGeneralSummaryReport();
-    disposePendingSupplierPaymentsReport();
     disposePaymentProgrammingGallery();
     disposeRecurringExpensesGallery();
     disposeRegistrationGalleries();

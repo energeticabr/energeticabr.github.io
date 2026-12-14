@@ -38,7 +38,7 @@ function harness(t, options = {}) {
     },
     generalSummaryReportDataFactory: async () => ({loadReport: async () => snapshot}),
     contractorControlReportViewFactory: async () => ({open(){}, destroy(){}}),
-    pendingSupplierPaymentsReportViewFactory: async () => ({open(){}, destroy(){}}),
+    trancidReportFactory: async () => ({open(){}, destroy(){}}),
     ...options, auth});
   t.after(() => controller.stop());
   return {controller, view, store, auth, account, panels, calls};
@@ -185,7 +185,7 @@ for (const end of ['sign-out', 'stop', 'account-change', 'active-flow', 'busy', 
     else if (end === 'busy') h.store.beginText('busy');
     else if (end === 'close') h.panels[0].close();
     else if (end === 'contract-report') await h.view.emit('open-contractor-control-report');
-    else if (end === 'other-report') await h.view.emit('open-pending-supplier-payments-report');
+    else if (end === 'other-report') await h.view.emit('open-trancid-report');
     else if (end === 'media-navigation') await h.view.emit('open-media', {messageId:'missing'});
     else await h.view.emit('sign-out');
     await settlesSoon(rejected); assert.equal(signal.aborted, true);
