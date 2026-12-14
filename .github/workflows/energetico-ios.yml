@@ -122,7 +122,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
+          cache: ${{ !inputs.shared_tests_passed && 'pnpm' || '' }}
           cache-dependency-path: apps/energetico-mobile/pnpm-lock.yaml
       - name: Verificar trava dos gestos da assinatura
         working-directory: apps/energetico-mobile
