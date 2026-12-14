@@ -110,7 +110,7 @@ def message(balance, cause, as_of):
         debit = 'Débito ainda não identificado no extrato'
         details = 'O saldo foi confirmado pelo Sicoob. O extrato ainda não permitiu confirmar qual lançamento causou a negativação.'
     current = f'Saldo da conta corrente consultado em {as_of}: {brl(balance)}.'
-    follow_up = 'Este aviso será repetido a cada hora até o saldo voltar a ficar positivo.'
+    follow_up = 'Um novo e-mail será enviado na próxima hora se a consulta confirmar saldo negativo.'
     return {
         'subject': f'{SUBJECT} | {line(debit, 150)} | Saldo {brl(balance)}',
         'html': ''.join(f'<p>{escape(paragraph)}</p>' for paragraph in (current, details, follow_up)),
@@ -121,12 +121,10 @@ def run(snapshot, now, state, save, identify, send):
     if snapshot is None:
         return 'balance_unavailable'
     balance = snapshot['balanceCents']
-    if balance > 0:
+    if balance >= 0:
         if state:
             save({})
-        return 'positive'
-    if balance == 0 and not state:
-        return 'zero'
+        return 'positive' if balance > 0 else 'zero'
 
     minute = int(now.timestamp()) // 60 * 60
     if state and minute < state['retry_after']:
@@ -147,9 +145,7 @@ def run(snapshot, now, state, save, identify, send):
     status = send(email)
     if status == 200:
         return 'email_sent'
-    if status in (400, 401, 403, 404, 410, 429):
-        # These responses reject the trigger before Outlook can send the email.
-        save({'cause': cause, 'retry_after': minute + 300})
+
     return f'email_unconfirmed_{status}'
 
 

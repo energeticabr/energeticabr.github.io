@@ -91,24 +91,24 @@ class ScheduleTests(unittest.TestCase):
         return run(observed, TIME + timedelta(minutes=minutes), self.state, self.save,
                    lambda day, amount: None, self.send)
 
-    def test_repeats_hourly_including_zero_until_positive(self):
+    def test_sends_only_for_negative_balance_and_keeps_hourly_spacing(self):
         self.assertEqual(self.tick(0), 'zero')
         self.assertEqual(self.tick(-10), 'email_sent')
         self.assertEqual(self.tick(-20, 59), 'waiting_next_hour')
         self.assertEqual(self.tick(None, 60), 'balance_unavailable')
-        self.assertEqual(self.tick(0, 60), 'email_sent')
-        self.assertIn('Saldo R$ 0,00', self.sent[-1]['subject'])
-        self.assertEqual(self.tick(1, 65), 'positive')
-        self.assertEqual(self.tick(-50, 70), 'email_sent')
+        self.assertEqual(self.tick(-20, 60), 'email_sent')
+        self.assertEqual(self.tick(0, 120), 'zero')
+        self.assertEqual(self.tick(1, 180), 'positive')
+        self.assertEqual(self.tick(-50, 240), 'email_sent')
         self.assertEqual(len(self.sent), 3)
 
-    def test_reserves_uncertain_delivery_and_retries_a_rejected_request(self):
+    def test_reserves_rejected_and_uncertain_delivery_until_next_hour(self):
         self.delivery = 429
         self.assertEqual(self.tick(-1), 'email_unconfirmed_429')
-        self.assertEqual(self.tick(-1, 4), 'waiting_next_hour')
+        self.assertEqual(self.tick(-1, 59), 'waiting_next_hour')
         self.delivery = 'transport'
-        self.assertEqual(self.tick(-1, 5), 'email_unconfirmed_transport')
-        self.assertEqual(self.tick(-1, 10), 'waiting_next_hour')
+        self.assertEqual(self.tick(-1, 60), 'email_unconfirmed_transport')
+        self.assertEqual(self.tick(-1, 119), 'waiting_next_hour')
         self.assertIn('ainda não identificado', self.sent[-1]['subject'])
 
 

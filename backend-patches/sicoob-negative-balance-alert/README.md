@@ -1,9 +1,7 @@
 # Aviso de saldo negativo do Sicoob
 
-O servidor consulta o saldo oficial a cada cinco minutos. Em caso de saldo negativo,
-o primeiro aviso é imediato após a consulta e os seguintes são enviados de hora em
-hora até que uma consulta confirme saldo positivo. Saldo zero prolonga um alerta
-em andamento, mas não abre um alerta novo.
+O servidor consulta o saldo oficial uma vez por hora, no minuto 10.
+Ele envia um e-mail somente se a consulta confirmar saldo abaixo de zero.
 
 O assunto inclui o lançamento que fez o saldo ficar negativo e o último saldo
 confirmado. O serviço usa a ordem do extrato e confere os saldos de abertura e
