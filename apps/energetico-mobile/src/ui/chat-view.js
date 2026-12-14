@@ -26,6 +26,8 @@ import { auditLogRow, renderAuditLogTable } from "./audit-log-table.js";
 import { createSignaturePlacement } from "../web/signature-placement.js";
 import { signatureDocumentLayout as documentSignatureLayout } from "../web/signature-document-layout.js";
 import { normalizeSignaturePixels, renderSignatureStrokes, signatureOutputSize } from "../web/signature-image.js";
+import { captureSignatureLocation, locatedSignatureFileName } from "../native/signature-location.js";
+import { reportOrientation } from "../native/report-orientation.js";
 import { isDatabaseRegistrationOption, isSupplierGroupingDatabaseFilter, latestDatabaseFilter, supportsFullNameDatabaseFilter } from "../chat/database-filter.js";
 import { isActiveDateQuestion, isDateQuestion } from "../chat/date-input.js";
 import { isRootAreaQuestion } from "../chat/area-menu.js";
@@ -3001,13 +3003,11 @@ function signaturePadMarkup(error = "") {
         <button class="chat-date-picker__close" type="button" data-action="cancel-signature-pad" aria-label="Fechar assinatura" title="Fechar assinatura">×</button>
         <h2 id="signature-pad-title">Assinar documento</h2>
       </div>
-      <p>Desenhe sua assinatura com a caneta ou o dedo. O fundo branco será removido.</p>
-      <p class="note">O app registra os movimentos e tempos disponíveis, protegidos na auditoria. O PDF terá um botão público para consultar nome, horários e hashes, sem divulgar os movimentos detalhados.</p>
       <div class="chat-signature-pad__surface">
         <canvas data-role="signature-pad" width="900" height="360" aria-label="Área para desenhar a assinatura"></canvas>
         <span class="chat-signature-pad__guide" aria-hidden="true">Desenhe aqui</span>
       </div>
-      ${error ? `<p class="chat-signature-pad__error" role="alert">${escapeHtml(error)}</p>` : ""}
+      <p class="chat-signature-pad__error" data-signature-error role="alert"${error ? "" : " hidden"}>${escapeHtml(error)}</p>
       <div class="chat-signature-pad__actions">
         <button class="chat-confirmation__cancel" type="button" data-action="clear-signature-pad">Limpar</button>
         <button class="chat-confirmation__cancel" type="button" data-action="cancel-signature-pad">Cancelar</button>
@@ -3397,7 +3397,7 @@ export function commandFromTarget(target) {
   };
 }
 
-export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, ensureMicrophonePermission, transcribeAudio, demo = false } = {}) {
+export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, ensureMicrophonePermission, transcribeAudio, getSignatureLocation = captureSignatureLocation, demo = false } = {}) {
   let attendancePickers = [];
   function clearAttendancePickers() {
     for (const picker of attendancePickers) picker.destroy();
@@ -3548,6 +3548,8 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   let signaturePadOpen = false;
   let signaturePadTargetFileId = "";
   let signaturePadError = "";
+  let signaturePadCommit = null;
+  let signaturePadOrientation = null;
   // SIGNATURE_GESTURE_LOCK_START: signature-pad-gesture-state
   let signaturePadStrokes = [];
   let signaturePadCurrentStroke = null;
@@ -4571,34 +4573,86 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     return output;
   }
 
-  function confirmSignaturePad() {
+  function syncSignaturePadOrientation() {
+    const dialog = root.querySelector('[data-signature-pad-dialog]');
+    if (signaturePadOrientation?.dialog === dialog) return;
+    const previous = signaturePadOrientation;
+    signaturePadOrientation = null;
+    if (dialog) {
+      const win = dialog.ownerDocument.defaultView;
+      dialog.toggleAttribute("data-iphone", Boolean(win?.navigator.userAgent.includes("iPhone")));
+      const native = globalThis.Capacitor?.isNativePlatform?.();
+      const binding = reportOrientation.bind(dialog);
+      const screenOrientation = win?.screen?.orientation;
+      let active = true;
+      let browserLocked = false;
+      if (!native && screenOrientation?.lock) {
+        void screenOrientation.lock("landscape").then(() => {
+          if (active) browserLocked = true;
+          else if (!signaturePadOrientation) screenOrientation.unlock();
+        }).catch(() => {});
+      }
+      let timer;
+      if (native && win?.matchMedia?.("(orientation: portrait)").matches) {
+        dialog.dataset.signatureOrienting = "true";
+        timer = win.setTimeout(() => delete dialog.dataset.signatureOrienting, 750);
+      }
+      signaturePadOrientation = { dialog, destroy() {
+        active = false;
+        if (browserLocked) screenOrientation.unlock();
+        if (timer) win.clearTimeout(timer);
+        binding.destroy();
+      } };
+    }
+    previous?.destroy();
+  }
+
+  function updateSignaturePadStatus(error = "") {
+    signaturePadError = error;
+    const dialog = root.querySelector('[data-signature-pad-dialog]');
+    if (!dialog) return;
+    const message = dialog.querySelector('[data-signature-error]');
+    message.textContent = error;
+    message.hidden = !error;
+    const pending = Boolean(signaturePadCommit);
+    dialog.toggleAttribute("data-signature-saving", pending);
+    dialog.querySelector('[data-action="clear-signature-pad"]').disabled = pending;
+    const confirm = dialog.querySelector('[data-action="confirm-signature-pad"]');
+    confirm.disabled = pending;
+    confirm.textContent = pending ? "Obtendo localização…" : "Usar assinatura";
+  }
+
+  async function confirmSignaturePad() {
+    if (signaturePadCommit) return;
     const capturedTrace = signatureTrace.snapshot();
     const output = signatureFile();
     if (!output) {
-      signaturePadError = "Desenhe sua assinatura antes de continuar.";
-      if (lastState) {
-        const state = lastState;
-        lastState = null;
-        render(state);
-      }
+      updateSignaturePadStatus("Desenhe sua assinatura antes de continuar.");
       return;
     }
-    const finish = blob => {
-      if (!blob) {
-        signaturePadError = "Não foi possível preparar a assinatura. Tente novamente.";
-        if (lastState) {
-          const state = lastState;
-          lastState = null;
-          render(state);
-        }
-        return;
-      }
+    const commit = {};
+    signaturePadCommit = commit;
+    pauseSignaturePad();
+    updateSignaturePadStatus();
+    let error = "Não foi possível obter a localização. Ative a localização, permita o acesso e tente novamente.";
+    try {
+      const metadata = await getSignatureLocation();
+      if (signaturePadCommit !== commit) return;
+      error = "Não foi possível preparar a assinatura. Tente novamente.";
+      const blob = await new Promise(resolve => {
+        if (typeof output.toBlob === "function") output.toBlob(resolve, "image/png");
+        else resolve(null);
+      });
+      if (signaturePadCommit !== commit) return;
+      if (!blob) throw new Error(error);
       const FileCtor = globalThis.File;
+      const lastModified = Date.parse(metadata.capturedAt);
       const file = typeof FileCtor === "function"
-        ? new FileCtor([blob], "assinatura-desenhada.png", { type: "image/png", lastModified: Date.now() })
-        : Object.assign(blob, { name: "assinatura-desenhada.png", lastModified: Date.now() });
+        ? new FileCtor([blob], locatedSignatureFileName, { type: "image/png", lastModified })
+        : Object.assign(blob, { name: locatedSignatureFileName, lastModified });
       const fileId = signaturePadTargetFileId;
-      Object.defineProperty(file, "signatureTrace", { value: capturedTrace, configurable: true });
+      Object.defineProperty(file, "signatureTrace", { value: { ...capturedTrace, ...metadata, version: 2 }, configurable: true });
+      signaturePadCommit = null;
       signaturePadListenersCleanup?.();
       signaturePadOpen = false;
       signaturePadTargetFileId = "";
@@ -4616,9 +4670,11 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
         render(state);
       }
       emit({ type: "signature-captured", file, ...(fileId ? { fileId } : {}) });
-    };
-    if (typeof output.toBlob === "function") output.toBlob(finish, "image/png");
-    else finish(null);
+    } catch {
+      if (signaturePadCommit !== commit) return;
+      signaturePadCommit = null;
+      updateSignaturePadStatus(error);
+    }
   }
 
   function onlyDraftChanged(state) {
@@ -5670,11 +5726,14 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       return;
     }
     if (command.type === "clear-signature-pad") {
+      if (signaturePadCommit) return;
       clearSignaturePad();
+      updateSignaturePadStatus();
       return;
     }
     if (command.type === "cancel-signature-pad") {
       const cancelledFileId = signaturePadTargetFileId;
+      signaturePadCommit = null;
       signaturePadListenersCleanup?.();
       signaturePadOpen = false;
       signaturePadTargetFileId = "";
@@ -5695,7 +5754,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       return;
     }
     if (command.type === "confirm-signature-pad") {
-      confirmSignaturePad();
+      void confirmSignaturePad();
       return;
     }
     if (command.type === "open-signature-placement") {
@@ -6796,6 +6855,8 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
         : root.querySelector('[data-role="rhid-calendar-day"][aria-pressed="true"]') || reportDialog;
       focusTarget?.focus?.({ preventScroll: true });
     }
+    syncSignaturePadOrientation();
+    if (signaturePadCommit) updateSignaturePadStatus(signaturePadError);
     // SIGNATURE_GESTURE_LOCK_START: signature-pad-mount
     if (signaturePadOpen) setupSignaturePad();
     setupSignaturePlacement(renderState.signaturePlacement);
@@ -6964,6 +7025,9 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       clearAttendancePickers();
       clearCustomEditReview();
       cameraChooser.destroy();
+      signaturePadCommit = null;
+      signaturePadOrientation?.destroy();
+      signaturePadOrientation = null;
       signatureTrace.destroy();
       root.removeEventListener("click", click);
       root.removeEventListener("change", change);

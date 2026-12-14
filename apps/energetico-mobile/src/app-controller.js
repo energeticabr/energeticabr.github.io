@@ -20,6 +20,7 @@ import { diaryFieldVisitOptionId, isInLocoDiaryOption, selectedDiaryTypeVisitId 
 import { PAYROLL_BREAKDOWN_REPLY_ID, isPayrollBreakdownMenu } from './chat/payroll-breakdown.js';
 import { createMediaThumbnail } from "./web/media-thumbnail.js";
 import { signatureInkHash, signatureInkImage } from "./web/signature-trace.js";
+import { locatedSignatureFileName } from "./native/signature-location.js";
 import { signatureLayoutGeometry } from './web/signature-document-layout.js';
 import { supportsFullNameDatabaseFilter, latestDatabaseFilter, preserveDatabaseFilterRegistrationOptions } from "./chat/database-filter.js";
 import { normalizePartialDateSubmission } from "./chat/date-input.js";
@@ -2228,9 +2229,14 @@ export function createAppController({
             ? pendingLiveSignatureCapture.trace : null;
           const trace = signatureBlob.signatureTrace || recent
             || { version: 1, mode: "unavailable", strokes: [], durationMs: 0, truncated: false };
+          if (request.signature.fileName === locatedSignatureFileName && trace.version !== 2) {
+            throw new Error("A localização deste desenho não está disponível. Volte e desenhe a assinatura novamente.");
+          }
           const inkImageBase64 = await signatureInkImage(signatureBlob);
           signatureEvidence = await client.captureSignatureEvidence({ recordId: signatureEvidence.id, capture: { ...trace, inkSha256, inkImageBase64 } });
-          if (recent) pendingLiveSignatureCapture = null;
+          if (trace.version === 2 && signatureEvidence.locationRecorded !== true) {
+            throw new Error("O servidor ainda não confirmou a localização da assinatura.");
+          }
           if (stopped || generation !== signaturePlacementGeneration || signaturePlacementLoad?.key !== request.key) return;
         }
         Object.defineProperty(signatureBlob, "signatureEvidence", { value: signatureEvidence, configurable: true });
