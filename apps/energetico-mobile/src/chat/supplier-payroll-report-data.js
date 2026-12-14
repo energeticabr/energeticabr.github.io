@@ -16,7 +16,8 @@ const schema = {
   FOLHAPGTO: { supplier: ['FORNECEDOR'], type: ['TIPOPGTO', 'TIPOPAGAMENTO'], date: ['DATA'],
     payrollId: ['IDFOLHA'], launchId: ['IDLANCAMENTO'], unitValue: ['VALORUNITARIO'], quantity: ['QTD', 'QUANTIDADE'] },
   LANCAMENTOS: { unitValue: ['VALORUNITARIO'], quantity: ['QTD', 'QUANTIDADE'] },
-  FUNCIONARIOSRH: { supplierId: ['IDFORNECEDORORIGEM'], cargo: ['CARGO'] },
+  FUNCIONARIOSRH: { supplierId: ['IDFORNECEDORORIGEM'], cargo: ['CARGO'],
+    employment: ['VINCULO'], admission: ['DATAADMISSAO'] },
   CARGOS: { cargo: ['CARGO'], salary: ['SALARIO'], effectiveDate: ['DATAREFERENCIA'] },
 };
 const identity = value => value.normalize('NFC').toLocaleLowerCase('pt-BR');
@@ -70,7 +71,8 @@ function resolveSchema(columns, list) {
 function normalizeItem(item, fields, list) {
   const id = validId(item.id);
   const values = Object.fromEntries(Object.entries(fields).map(([key, name]) => [key, item.fields[name]]));
-  if (list === 'FUNCIONARIOSRH') return Object.freeze({ id, supplierId: scalar(values.supplierId), cargo: scalar(values.cargo) });
+  if (list === 'FUNCIONARIOSRH') return Object.freeze({ id, supplierId: scalar(values.supplierId), cargo: scalar(values.cargo),
+    employment: scalar(values.employment), admission: scalar(values.admission) });
   if (list === 'CARGOS') return Object.freeze({ id, cargo: scalar(values.cargo), salary: values.salary, effectiveDate: scalar(values.effectiveDate) });
   const supplier = scalar(values.supplier);
   if (list === 'FORNECEDORES') {
