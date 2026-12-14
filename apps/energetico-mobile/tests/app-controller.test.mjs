@@ -3064,6 +3064,69 @@ test("botão de holerites abre o PDF pela sessão e interrompe a leitura ao fech
   assert.equal(receivedSignal.aborted, true);
 });
 
+test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após confirmar a integridade', async t => {
+  let options, preview;
+  const order = [], visibility = [];
+  const row = { id: '43', pdfFileName: 'Holerite-2026-12-14-255.pdf' };
+  const source = new Blob(['%PDF-1.7 modelo'], { type: 'application/pdf' });
+  const signed = new Blob(['%PDF-1.7 assinado'], { type: 'application/pdf' });
+  const h = makeHarness({
+    hrPayrollGalleryFactory: async value => {
+      options = value;
+      return { async open() {}, destroy() { value.closePayslip(); }, setSigning: active => visibility.push(active) };
+    },
+    hrPayrollGalleryDataFactory: async () => ({
+      async loadPage() {}, async downloadPayslip() {},
+      async loadDigitalPayslip() {}, async saveDigitalPayslip() {},
+      async downloadDigitalPayslip(item, pdf) {
+        assert.equal(item, row);
+        assert.equal(pdf, 'modelo.pdf');
+        return source;
+      },
+      async saveSignedDigitalPayslip(item, pdf, blob) {
+        order.push('SharePoint');
+        assert.equal(item, row);
+        assert.equal(pdf, 'modelo.pdf');
+        assert.equal(blob, signed);
+      },
+    }),
+    signPdfAttachment: async input => {
+      order.push('assinar');
+      assert.equal(input.documentBlob, source);
+      return signed;
+    },
+  });
+  h.client.confirmSignatureEvidence = async ({ documentBlob }) => {
+    order.push('integridade');
+    assert.equal(documentBlob, signed);
+    return { status: 'confirmed' };
+  };
+  h.native.previewMedia = async (load, fileName, settings) => {
+    preview = { blob: await load({}), fileName, settings, page: 1 };
+  };
+  h.native.closePreview = () => preview?.settings.onClose();
+  h.view.openSignaturePad = id => { assert.equal(id, 'weekly-payslip'); return true; };
+  t.after(() => h.controller.stop());
+  await h.controller.start();
+  await h.view.emit('select-reply', { replyId: 'action_hr_weekly_payslips' });
+  await options.openDigitalPayslip(row, 'modelo.pdf', { onSigned() { order.push('enviado'); } });
+  assert.equal(preview.blob, source);
+  await preview.settings.onSign(preview);
+  await h.view.emit('signature-cancelled', { fileId: 'weekly-payslip' });
+  assert.equal(preview.blob, source);
+  assert.deepEqual(order, []);
+  await preview.settings.onSign(preview);
+  await h.view.emit('signature-captured', { fileId: 'weekly-payslip',
+    file: new File(['png'], 'assinatura.png', { type: 'image/png' }) });
+  for (let n = 0; n < 100 && h.view.renders.at(-1).signaturePlacement?.status !== 'ready'; n++)
+    await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(h.view.renders.at(-1).signaturePlacement.status, 'ready');
+  assert.equal(await h.view.emit('signature-placement-position', { point: { page: 1, x: 0.6, y: 0.4, scale: 0.5 } }), true);
+  assert.deepEqual(order, ['assinar', 'integridade', 'SharePoint', 'enviado']);
+  assert.deepEqual(visibility, [true, false, true, false]);
+  assert.equal(h.chatCalls.some(([action]) => action === 'file'), false);
+});
+
 test('PDF do holerite abre a via assinada mais recente e inclui as demais vias e o modelo', async t => {
   let options, entries, settings;
   const older = { name: 'via-antiga.pdf', uploadedAt: '2026-11-12T12:00:00Z' };

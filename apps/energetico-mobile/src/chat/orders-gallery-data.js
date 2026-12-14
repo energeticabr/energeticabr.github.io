@@ -592,7 +592,7 @@ export function createHrPayrollGalleryData({
     } finally { cached.observers.delete(observe); }
     if (gallery === 'HOLERITE' && weeklyFriday) {
       const periodPrefix = `Holerite-${provisionDayOffset(weeklyFriday, -4)}-`;
-      all = all.filter(row => row.pdfFileName.startsWith(periodPrefix));
+      all = all.filter(row => row.pdfFileName.startsWith(periodPrefix) || row.digitalPayslipPdf);
     }
     // Numeric/currency terms can match current launch values even when copied values do not.
     // Prefilter only the remaining words/dates and specific nonfinancial fields before hydration.
@@ -614,20 +614,21 @@ export function createHrPayrollGalleryData({
       const byDate = new Map();
       const byId = new Map(filtered.map(row => [row.id, row]));
       for (const row of byId.values()) {
-        const date = weeklyFriday || (separateThirteenth && isThirteenthPayslip(row)
-          ? THIRTEENTH_PAYSLIP_PERIOD : payrollGalleryDay(accounting ? row.SEMANA_INICIO : row.DATA_PAGAMENTO));
+        const date = weeklyFriday ? provisionDayOffset(payrollGalleryDay(row.SEMANA_INICIO), 4)
+          : separateThirteenth && isThirteenthPayslip(row) ? THIRTEENTH_PAYSLIP_PERIOD
+            : payrollGalleryDay(accounting ? row.SEMANA_INICIO : row.DATA_PAGAMENTO);
         if (!byDate.has(date)) byDate.set(date, []);
         byDate.get(date).push(row);
       }
       const dates = [...byDate.keys()].sort((a, b) =>
         Number(b === THIRTEENTH_PAYSLIP_PERIOD) - Number(a === THIRTEENTH_PAYSLIP_PERIOD) || b.localeCompare(a));
       const offset = (page - 1) * pageSize;
-      const dateGroups = dates.slice(offset, offset + pageSize).map(date => {
+      const dateGroups = (weeklyFriday ? dates : dates.slice(offset, offset + pageSize)).map(date => {
         const rows = byDate.get(date).sort((a, b) =>
           (a.FORNECEDOR || '').localeCompare(b.FORNECEDOR || '', 'pt-BR', { sensitivity: 'base' }) || Number(a.id) - Number(b.id));
         return { date, rows };
       });
-      const hasMore = offset + pageSize < dates.length;
+      const hasMore = !weeklyFriday && offset + pageSize < dates.length;
       progress.step('result');
       return { gallery, page, pageSize, dateGroups, rows: dateGroups.flatMap(group => group.rows),
         count: byId.size, filterOptions: payrollFilterOptions(gallery, all), hasMore, nextCursor: hasMore ? String(page + 1) : null };

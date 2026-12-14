@@ -4,8 +4,10 @@ import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export function createWeeklyPayslipActions({ doc, host, weekly = false, accounting = false, pick, list, upload, open, loadEditor, saveEditor, saveAccountingMonth, onSaved }) {
+export function createWeeklyPayslipActions({ doc, host, weekly = false, accounting = false, pick, list, upload, open,
+  loadEditor, saveEditor, saveAccountingMonth, loadDigital, saveDigital, openDigital, onSaved }) {
   let active;
+  let digitalEditor;
   const el = (tag, text, className) => {
     const node = doc.createElement(tag);
     if (text) node.textContent = text;
@@ -20,6 +22,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     return node;
   }
   function close(force = false) {
+    if (digitalEditor && (force || !digitalEditor.writing)) digitalEditor.close();
     if (!active || (!force && active.writing)) return;
     const { trigger, overlay, controller } = active;
     active = null;
@@ -194,7 +197,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     }
   }
 
-  function editRubrics(form, lines) {
+  function editRubrics(form, lines, chooseRubric = false) {
     const section = el('section', '', 'hr-payslip-dialog-body');
     const list = el('div', '', 'hr-payslip-dialog-body');
     const total = el('strong');
@@ -226,6 +229,12 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       const select = el('select', '', 'hr-gallery-filter-input');
       select.dataset.payslipLine = 'rubrica';
       select.setAttribute('aria-label', 'Tipo da rubrica');
+      if (chooseRubric) {
+        const placeholder = el('option', 'Selecione a rubrica');
+        placeholder.value = '';
+        select.required = true;
+        select.append(placeholder);
+      }
       for (const { id, label } of WEEKLY_PAYSLIP_RUBRICS) {
         const option = el('option', label);
         option.value = id;
@@ -258,7 +267,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       const used = new Set(readLines().map(row => row.rubrica));
       const rubric = WEEKLY_PAYSLIP_RUBRICS.find(({ id }) => !used.has(id));
       if (!rubric) return;
-      const select = addLine({ rubrica: rubric.id, quantity: 1 });
+      const select = addLine({ rubrica: chooseRubric ? '' : rubric.id, quantity: 1 });
       refresh();
       select.focus();
     });
@@ -269,6 +278,118 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     form.append(section);
     refresh();
     return readLines;
+  }
+
+  function digitalControls(row, actions, card, markSigned, onDraft) {
+    let pdf = row.digitalPayslipPdf ?? null;
+    let signed = false;
+    let opening = false;
+    const form = el('form', '', 'hr-payslip-digital-form hr-payslip-dialog-body');
+    form.hidden = true;
+    const message = el('p', '', 'hr-payslip-dialog-message hr-payslip-digital-message');
+    message.setAttribute('role', 'status');
+    const trigger = button('Documento ▾', 'payslip-document', toggle);
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-label', `Documento de ${row.FORNECEDOR || `ID ${row.id}`}`);
+    const sign = button('✍️ ASSINAR DIGITALMENTE', 'sign-digital-payslip', async () => {
+      if (!pdf || opening || signed || digitalEditor?.writing) return;
+      if (digitalEditor?.form === form) digitalEditor.close();
+      opening = true;
+      sign.disabled = true;
+      message.textContent = '';
+      try {
+        await openDigital(row, pdf, { resolveReturnFocus: () => sign.hidden ? trigger : sign,
+          onSigned: () => markSigned(true) });
+      } catch (error) {
+        message.textContent = errorMessage(error, 'Não foi possível abrir o PDF para assinatura.');
+      } finally {
+        opening = false;
+        sign.disabled = false;
+      }
+    }, 'hr-gallery-button hr-payslip-sign');
+    function setPdf(value) {
+      pdf = value;
+      sign.hidden = !pdf || signed;
+      onDraft(Boolean(pdf));
+    }
+
+    function setSigned(value) {
+      signed = value;
+      if (signed && digitalEditor?.form === form && !digitalEditor.writing) digitalEditor.close();
+      sign.hidden = !pdf || signed;
+    }
+
+    async function toggle() {
+      if (digitalEditor?.writing || opening) return;
+      if (digitalEditor?.form === form) { digitalEditor.close(); return; }
+      digitalEditor?.close();
+      if (signed) {
+        if (canUpload) void uploadDialog(row, trigger, markSigned);
+        return;
+      }
+      const controller = new AbortController();
+      const { signal } = controller;
+      const state = digitalEditor = { form, close() {
+        digitalEditor = null;
+        controller.abort();
+        form.hidden = true;
+        form.replaceChildren();
+        form.onsubmit = null;
+        trigger.setAttribute('aria-expanded', 'false');
+      } };
+      form.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      message.textContent = 'Carregando rubricas…';
+      try {
+        const saved = await loadDigital(row, { signal });
+        if (signal.aborted || !card.isConnected) return;
+        setPdf(saved.pdf);
+        const readLines = editRubrics(form, saved.lines.length ? saved.lines : [{ rubrica: '', quantity: 1 }], true);
+        const controls = el('div', '', 'hr-payslip-dialog-options');
+        const generate = el('button', 'Gerar documento digital', 'hr-gallery-button hr-payslip-generate');
+        generate.type = 'submit';
+        controls.append(generate);
+        if (canUpload) controls.append(button('Enviar via assinada', 'upload-payslip', () => {
+          state.close();
+          void uploadDialog(row, trigger, markSigned);
+        }));
+        form.append(controls);
+        message.textContent = '';
+        form.onsubmit = async event => {
+          event.preventDefault();
+          if (signal.aborted || state.writing || signed || !form.reportValidity()) return;
+          let lines;
+          try { lines = weeklyPayslipLines(readLines()); }
+          catch (error) { message.textContent = error.message; return; }
+          const fields = [...form.querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled)'), trigger, sign];
+          state.writing = true;
+          fields.forEach(field => { field.disabled = true; });
+          message.textContent = 'Gerando e salvando o holerite…';
+          try {
+            const result = await saveDigital(row, pdf, lines, { signal });
+            if (signal.aborted || !card.isConnected) return;
+            setPdf(result.pdf);
+            state.close();
+            message.textContent = 'Documento salvo para assinatura.';
+            sign.disabled = false;
+            if (!sign.hidden) sign.focus({ preventScroll: true });
+          } catch (error) {
+            if (!signal.aborted) message.textContent = errorMessage(error, 'Não foi possível salvar o documento digital.');
+          } finally {
+            state.writing = false;
+            fields.forEach(field => { field.disabled = false; });
+          }
+        };
+      } catch (error) {
+        if (!signal.aborted) message.textContent = errorMessage(error, 'Não foi possível carregar as rubricas.');
+      }
+    }
+
+    const canUpload = [pick, list, upload, open].every(handler => typeof handler === 'function');
+    actions.classList.add('hr-payslip-document-actions');
+    actions.append(trigger, sign);
+    setPdf(pdf);
+    return { form, message, setSigned };
   }
 
   function editAttachments(form, row, initial, archived, state) {
@@ -461,9 +582,12 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
   return {
     accountingMonthControl,
     close,
-    isWriting: () => Boolean(active?.writing),
-    render(row, actions, markSigned) {
+    closeDigitalEditor() { if (digitalEditor && !digitalEditor.writing) digitalEditor.close(); },
+    isWriting: () => Boolean(active?.writing || digitalEditor?.writing),
+    render(row, actions, markSigned, card, onDraft) {
       const label = row.FORNECEDOR || `ID ${row.id}`;
+      if (weekly && row.pdfFileName && [loadDigital, saveDigital, openDigital].every(handler => typeof handler === 'function'))
+        return digitalControls(row, actions, card, markSigned, onDraft);
       if ([pick, list, upload, open].every(handler => typeof handler === 'function')) {
         const uploadButton = button(accounting ? 'Documentos' : weekly ? 'Documento' : '📤', 'upload-payslip',
           () => { void uploadDialog(row, uploadButton, markSigned); },

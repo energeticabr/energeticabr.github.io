@@ -50,6 +50,64 @@ test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor qu
   assert.ok(doc.querySelector('[data-action="open-signed-payslip"]'));
 });
 
+test('Documento expande as rubricas e um PDF salvo volta disponível para assinatura', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const doc = dom.window.document;
+  const row = { id: '9', FORNECEDOR: 'Ada', pdfFileName: 'Holerite-9.pdf' };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  let saved = { pdf: null, lines: [] };
+  let signed = false;
+  const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
+    request: async (kind, _page, _size, _cursor, { weeklyFriday }) => {
+      const rows = [{ ...row, digitalPayslipPdf: saved.pdf }];
+      return { ...response(kind, 1, rows), dateGroups: [{ date: weeklyFriday, rows }] };
+    },
+    listSignedPayslips: async () => signed ? [{ name: 'assinado.pdf' }] : [],
+    loadDigitalPayslip: async () => saved,
+    saveDigitalPayslip: async (selected, expectedPdf, lines) => {
+      assert.equal(selected.id, row.id);
+      assert.equal(expectedPdf, null);
+      assert.deepEqual(lines.map(line => [line.rubrica, line.quantity, line.unitValue, line.total]), [['meal', '2', '25.5', 51]]);
+      return saved = { pdf: 'modelo.pdf', lines };
+    },
+    openDigitalPayslip: async (selected, pdf, { onSigned }) => {
+      assert.equal(selected.id, row.id);
+      assert.equal(pdf, 'modelo.pdf');
+      signed = true;
+      onSigned();
+    },
+  });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  const get = selector => doc.querySelector(selector);
+  const sign = '[data-action="sign-digital-payslip"]';
+  await gallery.open();
+  assert.equal(get(sign).hidden, true);
+  get('[data-action="payslip-document"]').click();
+  await settle();
+  const form = get('.hr-payslip-digital-form');
+  assert.equal(form.hidden, false);
+  assert.equal(get('[data-payslip-line="rubrica"]').value, '');
+  get('[data-payslip-line="rubrica"]').value = 'meal';
+  get('[data-payslip-line="quantity"]').value = '2';
+  get('[data-payslip-line="unitValue"]').value = '25,50';
+  form.querySelector('[type="submit"]').click();
+  await settle();
+  assert.equal(form.hidden, true);
+  assert.equal(get(sign).hidden, false);
+  assert.match(get('.hr-payslip-upload-status').textContent, /Aguardando assinatura/);
+  gallery.close();
+  await gallery.open();
+  await settle();
+  assert.equal(get(sign).hidden, false);
+  get('[data-action="payslip-document"]').click();
+  await settle();
+  assert.equal(get('[data-payslip-line="rubrica"]').value, 'meal');
+  get(sign).click();
+  await settle();
+  assert.equal(get(sign).hidden, true);
+  assert.equal(get('.hr-payslip-upload-status').textContent, 'Enviado');
+});
+
 test('holerite da contabilidade abre a última competência e recebe múltiplos documentos no mesmo fornecedor', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;

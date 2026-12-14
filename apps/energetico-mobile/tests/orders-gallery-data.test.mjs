@@ -520,6 +520,63 @@ test('o relatório reúne recibos exclusivos de 13º de várias datas e mantém 
     { code: 'SIGNED_PAYSLIP_PDF_ERROR' });
 });
 
+test('o modelo semanal reaparece após a virada de semana e a via assinada usa a revisão exata', async () => {
+  const { PDFDocument } = await import('pdf-lib');
+  const { readFile } = await import('node:fs/promises');
+  const fields = { CHAVE: '2026-12-14-255', IDFORNECEDOR: 255, SITUACAO: 'FECHADO', FORNECEDOR: 'Ada',
+    SEMANA_INICIO: '2026-12-14', SEMANA_FIM: '2026-12-18', DATA_PAGAMENTO: '2026-12-18', RUBRICAS: '[]', TOTAL: 0 };
+  let current = { id: '43', eTag: '1', fields };
+  const attachments = new Map();
+  const repository = {
+    async resolveList() { return { status: 'resolved', id: 'holerites' }; },
+    async getItemsPage() { return { items: [current] }; },
+    async getItem() { return current; },
+    async listAttachments() { return [...attachments.keys()].map(name => ({ name })); },
+    async downloadAttachment(_site, _list, id, name) {
+      assert.equal(id, '43');
+      return attachments.get(name);
+    },
+    async uploadAttachment(_site, _list, id, file, name) {
+      assert.equal(id, '43');
+      assert.ok(!attachments.has(name));
+      attachments.set(name, file);
+      current = { ...current, eTag: String(Number(current.eTag) + 1) };
+    },
+    async updateItem(_site, _list, id, patch, { eTag }) {
+      assert.equal(id, '43');
+      assert.equal(eTag, current.eTag);
+      assert.deepEqual(Object.keys(patch), ['HOLERITE_REVISAO']);
+      current = { id, eTag: String(Number(eTag) + 1), fields: { ...current.fields, ...patch } };
+    },
+  };
+  const createData = () => galleryData.createHrPayrollGalleryData({ repository,
+    loadHoleriteLogo: () => readFile(new URL('../../../assets/logo-energetica-oficial.png', import.meta.url)) });
+  const data = createData();
+  const row = { id: '43', pdfFileName: 'Holerite-2026-12-14-255.pdf' };
+  assert.deepEqual(await data.loadDigitalPayslip(row), { pdf: null, lines: [] });
+  const entry = { rubrica: 'award', quantity: '2', unitValue: '30', formaPgto: 'PIX' };
+  const first = await data.saveDigitalPayslip(row, null, [entry]);
+  assert.deepEqual(await data.saveDigitalPayslip(row, null, [entry]), first);
+  const changed = await data.saveDigitalPayslip(row, first.pdf, [{ ...entry, unitValue: '32,50' }]);
+  await assert.rejects(data.saveDigitalPayslip(row, first.pdf, [entry]), /modelo mudou/i);
+  const nextSession = createData();
+  const result = await nextSession.loadFilteredPage('HOLERITE', { groupByDate: true, weeklyFriday: '2026-12-25' });
+  assert.deepEqual(result.dateGroups.map(group => [group.date, group.rows[0].digitalPayslipPdf]), [['2026-12-18', changed.pdf]]);
+  assert.deepEqual(await nextSession.loadDigitalPayslip(row), changed);
+  assert.deepEqual(await nextSession.listSignedPayslips(row), []);
+  const model = await nextSession.downloadDigitalPayslip(row, changed.pdf);
+  assert.equal((await PDFDocument.load(await model.arrayBuffer())).getPageCount(), 1);
+  await assert.rejects(nextSession.saveSignedDigitalPayslip(row, first.pdf, model), /modelo mudou/i);
+  const signed = await nextSession.saveSignedDigitalPayslip(row, changed.pdf, model);
+  assert.deepEqual(await nextSession.saveSignedDigitalPayslip(row, changed.pdf, model), signed);
+  assert.deepEqual((await nextSession.listSignedPayslips(row)).map(file => file.name), [signed.name]);
+  assert.deepEqual(await (await nextSession.downloadSignedPayslip(row, signed)).arrayBuffer(), await model.arrayBuffer());
+  assert.equal(attachments.size, 3);
+  const { HOLERITE_REVISAO, ...originalFields } = current.fields;
+  assert.deepEqual(originalFields, fields);
+  assert.equal(JSON.parse(HOLERITE_REVISAO).digitalDocument.total, 65);
+});
+
 test("holerite guarda assinaturas no registro exato e publica correções com controle de versão", async () => {
   const { PDFDocument } = await import("pdf-lib");
   const { readFile } = await import("node:fs/promises");

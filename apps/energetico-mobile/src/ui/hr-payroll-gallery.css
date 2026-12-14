@@ -48,6 +48,14 @@
   overflow-wrap: anywhere;
 }
 .hr-gallery-card--weekly-payslip .gallery-record-actions { align-self: center; }
+.hr-gallery-card--weekly-payslip .hr-payslip-document-actions { display: grid; justify-items: end; gap: 6px; max-width: 152px; }
+.hr-payslip-document-actions .hr-gallery-button { width: 100%; }
+.hr-payslip-sign { padding-inline: 6px; font-size: .75rem; color: #fff; background: #07566b; }
+.hr-payslip-sign:hover:not(:disabled) { color: #123c68; }
+.hr-payslip-digital-form, .hr-payslip-digital-message { grid-column: 1 / -1; min-width: 0; margin: 0; }
+.hr-payslip-digital-form { padding-top: 8px; border-top: 1px solid #c5d6df; }
+.hr-payslip-generate { color: #fff; background: #123c68; }
+.hr-payslip-generate:hover:not(:disabled) { color: #123c68; }
 .gallery-record-card.hr-gallery-card.hr-gallery-card--payslip-signed { background: #d6efdc; border-color: #8dbb99; }
 .gallery-record-card.hr-gallery-card.hr-gallery-card--payslip-missing { background: #fbe1e2; border-color: #d49b9e; }
 .hr-gallery-card--payslip .hr-gallery-card-header { flex-wrap: wrap; }

@@ -1317,6 +1317,7 @@ export function createAppController({
   // button opens the placement viewer instead of sending an unknown command
   // that the VM interprets as a request for the main menu.
   let signaturePlacementOverride = null;
+  let weeklyPayslipSignatureCapture = null;
   let signaturePlacementGeneration = 0;
   let signaturePlacementEditPending = false;
   let localSignatureEditSource = null;
@@ -2118,7 +2119,7 @@ export function createAppController({
   function localPlacementForRequest(request) {
     if (!request || !signaturePlacementData) return null;
     if (signaturePlacementOverride?.kind === "attachment") return signaturePlacementOverride;
-    if (signaturePlacementOverride?.kind === "report") {
+    if (["report", "weekly-payslip"].includes(signaturePlacementOverride?.kind)) {
       return signaturePlacementData.key === request.key && signaturePlacementData.status === "ready"
         ? signaturePlacementOverride : null;
     }
@@ -2241,7 +2242,7 @@ export function createAppController({
           if (stopped || generation !== signaturePlacementGeneration || signaturePlacementLoad?.key !== request.key) return;
         }
         Object.defineProperty(signatureBlob, "signatureEvidence", { value: signatureEvidence, configurable: true });
-        if (["attachment", "report"].includes(signaturePlacementOverride?.kind)) {
+        if (["attachment", "report", "weekly-payslip"].includes(signaturePlacementOverride?.kind)) {
           signaturePlacementOverride.signatureEvidence = signatureEvidence;
           signaturePlacementOverride.signedAt = signatureEvidence.signedAt;
         }
@@ -7632,6 +7633,11 @@ export function createAppController({
 
   function disposeHrPayrollGallery() {
     disposePayrollSheetCreate();
+    if (weeklyPayslipSignatureCapture) {
+      weeklyPayslipSignatureCapture = null;
+      view.cancelSignaturePad?.();
+    }
+    if (signaturePlacementOverride?.kind === 'weekly-payslip') invalidateSignaturePlacement({ clearOverride: true });
     hrPayrollGallery?.destroy?.();
     hrPayrollGallery = null;
     hrPayrollGalleryName = "";
@@ -7865,7 +7871,7 @@ export function createAppController({
             native.closePreview?.();
           }
           async function previewPayslip(source, fileName, { signal, resolveReturnFocus, loadErrorMessage,
-            row, onSigned } = {}) {
+            row, onSigned, onSign, signLabel } = {}) {
             assertSession();
             if (payslipPreview || signal?.aborted || hrPayrollGallery !== panel) return;
             const preview = payslipPreview = new AbortController();
@@ -7898,6 +7904,7 @@ export function createAppController({
               }
             };
             const settings = { onClose: release, returnLabel: `Voltar ${payslipPlace} de holerites`, resolveReturnFocus, loadErrorMessage,
+              ...(onSign ? { onSign, signLabel } : {}),
               ...(isReport ? { layout: 'payslip-report-pdf' } : {}) };
             let usingCollection = false;
             try {
@@ -8015,6 +8022,27 @@ export function createAppController({
               ...(typeof data.loadPayslipEditor === 'function' && typeof data.savePayslipEditor === 'function' ? {
                 loadPayslipEditor: (row, options) => data.loadPayslipEditor(row, options),
                 savePayslipEditor: (row, context, draft, options) => data.savePayslipEditor(row, context, draft, options),
+              } : {}),
+              ...(weekly && ['loadDigitalPayslip', 'saveDigitalPayslip', 'downloadDigitalPayslip', 'saveSignedDigitalPayslip']
+                .every(name => typeof data[name] === 'function') ? {
+                loadDigitalPayslip: (row, options) => data.loadDigitalPayslip(row, options),
+                saveDigitalPayslip: (row, pdf, lines, options) => data.saveDigitalPayslip(row, pdf, lines, options),
+                openDigitalPayslip: (row, pdf, { onSigned, resolveReturnFocus }) => {
+                  if (!native.previewMedia) throw new Error('O visualizador de PDFs não está disponível.');
+                  const target = {
+                    isCurrent: () => openingIsCurrent() && hrPayrollGallery === panel,
+                    setSigning: signing => panel.setSigning?.(signing),
+                    closePreview: closePayslip,
+                    resolveReturnFocus,
+                    save: (blob, options) => data.saveSignedDigitalPayslip(row, pdf, blob, options),
+                    onSigned,
+                    preview: () => previewPayslip(options => data.downloadDigitalPayslip(row, pdf, options),
+                      `Holerite-${row.id}.pdf`, { resolveReturnFocus, signLabel: '✍️ Assinar holerite',
+                        onSign: context => startWeeklyPayslipSignature(target, context),
+                        loadErrorMessage: error => error?.message || 'Não foi possível abrir o PDF salvo.' }),
+                  };
+                  return target.preview();
+                },
               } : {}),
               savePayslipAccountingMonth: typeof data.savePayslipAccountingMonth === 'function'
                 ? (row, value, options) => data.savePayslipAccountingMonth(row, value, options) : undefined,
@@ -12402,6 +12430,17 @@ export function createAppController({
     }
   }
 
+  function startWeeklyPayslipSignature(target, document) {
+    if (!target.isCurrent() || attachmentSigningBusy || weeklyPayslipSignatureCapture || signaturePlacementOverride) return false;
+    weeklyPayslipSignatureCapture = { target, document };
+    target.closePreview();
+    target.setSigning(true);
+    if (view.openSignaturePad?.('weekly-payslip')) return true;
+    weeklyPayslipSignatureCapture = null;
+    target.setSigning(false);
+    return target.preview();
+  }
+
   function normalizedSignaturePoint(rawPoint) {
     const page = Number(rawPoint?.page);
     const x = Number(rawPoint?.x);
@@ -12485,7 +12524,7 @@ export function createAppController({
     const placement = localPlacementForRequest(request);
     const point = normalizedSignaturePoint(rawPoint);
     if (!account || stopped || attachmentSigningBusy
-      || !["attachment", "document", "report"].includes(placement?.kind) || !point) return false;
+      || !["attachment", "document", "report", "weekly-payslip"].includes(placement?.kind) || !point) return false;
     const stamp = stampInput || signaturePlacementStamp;
 
     const signingAccount = account;
@@ -12494,7 +12533,8 @@ export function createAppController({
     const stillCurrent = () => !stopped && account === signingAccount
       && (signaturePlacementOverride === placement || request?.key === signaturePlacementRequest()?.key)
       && signaturePlacementGeneration === signingGeneration
-      && (placement.kind !== "report" || currentRhidPdf(placement.reportSession));
+      && (placement.kind !== "report" || currentRhidPdf(placement.reportSession))
+      && (placement.kind !== 'weekly-payslip' || placement.payslip.isCurrent());
     attachmentSigningBusy = true;
     const progress = beginOperationProgress("Assinando documento…");
     const signingProgress = createAcquisitionProgress({ onProgress: progress.task.report, isCurrent: stillCurrent },
@@ -12540,6 +12580,18 @@ export function createAppController({
       const confirmation = await client.confirmSignatureEvidence({ recordId: evidence.id, documentBlob: signedBlob, fileName });
       if (!stillCurrent()) return false;
       signingProgress.step('integrity');
+      if (placement.kind === 'weekly-payslip') {
+        const target = placement.payslip;
+        await target.save(signedBlob, { signal: progress.abort.signal });
+        if (!stillCurrent()) return false;
+        invalidateSignaturePlacement({ clearOverride: true });
+        target.setSigning(false);
+        target.onSigned?.();
+        render();
+        target.resolveReturnFocus?.()?.focus({ preventScroll: true });
+        completeProgress();
+        return true;
+      }
       if (placement.kind === "report") {
         const target = placement.reportSession;
         target.blob = signedBlob;
@@ -13378,6 +13430,22 @@ export function createAppController({
       if (command.fileId === "rhid-monthly-report") {
         return captureRhidPdfSignature(rhidSignatureCapture, file, rhidSignatureBernardo);
       }
+      if (command.fileId === 'weekly-payslip') {
+        const capture = weeklyPayslipSignatureCapture;
+        weeklyPayslipSignatureCapture = null;
+        if (!capture?.target.isCurrent()) return false;
+        signaturePlacementOverride = {
+          kind: 'weekly-payslip', payslip: capture.target, messageId: newUploadMessageId(),
+          stage: 'document_signing_waiting_position',
+          document: { id: newUploadMessageId(), fileName: capture.document.fileName,
+            mimeType: 'application/pdf', blob: capture.document.blob },
+          signature: { id: newUploadMessageId(), fileName: file.name || 'assinatura.png',
+            mimeType: file.type || 'image/png', blob: file },
+        };
+        invalidateSignaturePlacement();
+        render();
+        return true;
+      }
       if (command.fileId === "signature-local-document") {
         const source = localSignatureEditSource;
         localSignatureEditSource = null;
@@ -13403,6 +13471,12 @@ export function createAppController({
       return queueSelectedFiles(() => [file], { hideFromAttachmentTray: true });
     });
     bind("signature-cancelled", command => {
+      if (command.fileId === 'weekly-payslip') {
+        const target = weeklyPayslipSignatureCapture?.target;
+        weeklyPayslipSignatureCapture = null;
+        target?.setSigning(false);
+        return target?.preview();
+      }
       if (command.fileId === "rhid-monthly-report") {
         const target = rhidSignatureCapture;
         rhidSignatureCapture = null;
@@ -13442,6 +13516,12 @@ export function createAppController({
     });
     bind("signature-placement-edit", () => {
       if (flowBusy()) return false;
+      if (signaturePlacementOverride?.kind === 'weekly-payslip') {
+        const { payslip, document } = signaturePlacementOverride;
+        invalidateSignaturePlacement({ clearOverride: true });
+        render();
+        return startWeeklyPayslipSignature(payslip, document);
+      }
       if (signaturePlacementOverride?.kind === "report") {
         const target = signaturePlacementOverride.reportSession;
         const representative = signaturePlacementOverride.representative;
@@ -13480,8 +13560,13 @@ export function createAppController({
       if (signaturePlacementOverride) {
         if (attachmentSigningBusy) return false;
         const report = signaturePlacementOverride.kind === "report" ? signaturePlacementOverride.reportSession : null;
+        const payslip = signaturePlacementOverride.kind === 'weekly-payslip' ? signaturePlacementOverride.payslip : null;
         invalidateSignaturePlacement({ clearOverride: true });
         render();
+        if (payslip) {
+          payslip.setSigning(false);
+          return payslip.preview();
+        }
         if (report) return previewRhidPdf(report);
         return true;
       }
