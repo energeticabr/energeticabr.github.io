@@ -9,13 +9,14 @@ import { createChatView } from '../src/ui/chat-view.js';
 import { createTaxGuidesReportView } from '../src/ui/tax-guides-report-view.js';
 import { createCargosView } from '../src/ui/cargos-view.js';
 import { createHrPayrollGallery } from '../src/ui/hr-payroll-gallery-view.js';
+import { createContractorControlReportView } from '../src/ui/contractor-control-report-view.js';
 import { createStageGanttView } from '../src/ui/stage-gantt-view.js';
 
 // Literal routes catch wrong dispatch and cross-color navigation independently
 // of the helper's neighbor calculation. Only UI/network boundaries are doubled.
 const groups = [
   ['open-pending-provisions', 'open-sicoob-transaction-report', 'open-nfe-report', 'open-dda-report', 'open-provision-report', 'open-payment-ledger', 'open-management-report', 'open-order-validation-report', 'open-document-control-report'],
-  ['open-cargos-table', 'open-attendance-summary', 'open-stage-progress', 'open-supplier-payroll-report', 'open-trancid-report', 'open-contractor-control-report', 'open-pending-supplier-payments-report'],
+  ['open-cargos-table', 'open-attendance-summary', 'open-stage-progress', 'open-supplier-payroll-report', 'open-trancid-report', 'open-contractor-control-report'],
   ['open-commercial-receipts', 'open-commercial-milestones', 'open-commercial-documents', 'open-sac-pathologies'],
 ];
 const factories = {
@@ -33,7 +34,6 @@ const factories = {
   'open-supplier-payroll-report': 'supplierPayrollReportFactory',
   'open-trancid-report': 'trancidReportFactory',
   'open-contractor-control-report': 'contractorControlReportViewFactory',
-  'open-pending-supplier-payments-report': 'pendingSupplierPaymentsReportViewFactory',
   'open-commercial-receipts': 'commercialReceiptsViewFactory',
   'open-commercial-milestones': 'commercialMilestonesViewFactory',
   'open-commercial-documents': 'commercialDocumentsViewFactory',
@@ -77,6 +77,10 @@ test('the red mascot arrows switch the real panels in both directions', async t 
       downloadPayslip: async () => new Blob(),
     }),
     hrPayrollGalleryFactory: options => createHrPayrollGallery({ ...options, document }),
+    contractorControlReportDataFactory: async () => ({
+      loadOverview: async () => ({ rows: [] }), loadDetails: async () => ({}),
+    }),
+    contractorControlReportViewFactory: options => createContractorControlReportView({ ...options, document }),
     stageProgressDataFactory: async () => ({ loadSnapshot: async () => ({ complete: true, launches: [], activities: [] }) }),
     ganttFactory: options => createStageGanttView({ ...options, document }),
   });
@@ -124,8 +128,8 @@ test('the red mascot arrows switch the real panels in both directions', async t 
   await click('[data-payroll-action="close"]');
   assert.ok(payrollRequests.every(operation => ['payroll_pending', 'payroll_targets'].includes(operation)));
 
-  const end = ['open-holerite-report', 'open-stage-gantt'];
-  await click('[data-action="open-holerite-report"]');
+  const end = ['open-contractor-control-report', 'open-holerite-report', 'open-stage-gantt'];
+  await click('[data-action="open-contractor-control-report"]');
   await traverse(end, 'next');
   assert.equal(document.querySelector(arrow(end[1], 'next')), null);
   await traverse([...end].reverse(), 'previous');
@@ -245,8 +249,7 @@ function harness(t, options = {}, { dom = true, orientation, cameraView } = {}) 
     ...Object.fromEntries(['registrationGalleryDataFactory', 'paymentLedgerDataFactory', 'cargosDataFactory', 'attendanceSummaryDataFactory',
       'stageProgressDataFactory', 'supplierPayrollReportDataFactory', 'commercialReceiptsDataFactory', 'commercialMilestonesDataFactory',
       'commercialDocumentsDataFactory', 'sacPathologiesDataFactory', 'documentControlReportDataFactory',
-      'depreciationReportDataFactory', 'taskAssociationReportDataFactory',
-      'pendingSupplierPaymentsReportDataFactory'].map(name => [name, source])),
+      'depreciationReportDataFactory', 'taskAssociationReportDataFactory'].map(name => [name, source])),
     ...factoryOptions, ...options, auth,
   });
   t.after(() => { controller.stop(); document.defaultView.close(); });
