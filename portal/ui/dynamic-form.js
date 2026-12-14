@@ -885,6 +885,7 @@ function bindChoiceSelectors(form, columns, options = {}) {
     const selectionOnly = column.readOnly === true;
     const remoteSource = powerAppsRemoteSource(column);
     const multiple = column.allowMultipleValues === true;
+    const selectionChip = options.mode === "edit" && !multiple && !selectionOnly && column.showSelectionChip === true;
     const retrySelection = retryChoiceOptions(options.retryState, column.name, multiple);
     const retryValues = retrySelection.options.map(option => option.value);
     const currentValue = retrySelection.present
@@ -934,6 +935,7 @@ function bindChoiceSelectors(form, columns, options = {}) {
       selectionOnly,
       clearSelectionLabelOnOpen: options.mode === "edit",
       clearable: options.mode === "edit" && !multiple && !column.readOnly,
+      selectionChip,
       options: choices,
       value: multiple ? undefined : selectedOption?.value,
       onChange(value, option) {
@@ -980,7 +982,7 @@ function bindChoiceSelectors(form, columns, options = {}) {
     }
     native.hidden = true;
     native.required = false;
-    control.input.required = column.required === true && !multiple;
+    control.input.required = column.required === true && !multiple && !selectionChip;
     if (column.required) control.input.setAttribute("aria-required", "true");
     control.input.disabled = native.disabled === true || column.readOnly === true;
     if (remoteSource) {

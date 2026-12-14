@@ -112,6 +112,9 @@ export function createSearchableSelect(root, config = {}) {
     requiredBeforeSearch = null;
   }
   const clearButton = config.clearable === true && !selectionOnly ? documentRef.createElement("button") : null;
+  const chip = clearButton && config.selectionChip === true ? documentRef.createElement("div") : null;
+  const chipLabel = chip?.appendChild(documentRef.createElement("span"));
+  const selectionText = option => chip ? "" : option?.label || "";
   if (clearButton) {
     clearButton.type = "button";
     clearButton.className = "button-link searchable-select-clear";
@@ -119,9 +122,21 @@ export function createSearchableSelect(root, config = {}) {
     clearButton.setAttribute("data-searchable-clear", "");
     clearButton.setAttribute("aria-label", `Limpar ${String(config.label || "seleção")}`);
     clearButton.hidden = true;
-    container.append(clearButton);
+    if (chip) {
+      chip.className = "searchable-select-chip";
+      chip.hidden = true;
+      clearButton.textContent = "×";
+      chip.append(clearButton);
+      container.prepend(chip);
+    } else container.append(clearButton);
   }
-  const syncClearButton = () => { if (clearButton) clearButton.hidden = !selectedOption; };
+  const syncClearButton = () => {
+    if (clearButton) clearButton.hidden = !selectedOption;
+    if (chip) {
+      chip.hidden = !selectedOption;
+      chipLabel.textContent = selectedOption?.label || "";
+    }
+  };
 
   const findOption = value => allOptions.find(option => optionKey(option.value) === optionKey(value)) || null;
   const emit = () => config.onChange?.(selectedOption?.value ?? "", selectedOption);
@@ -155,7 +170,7 @@ export function createSearchableSelect(root, config = {}) {
     const changed = !selectedOption || optionKey(selectedOption.value) !== optionKey(option.value);
     selectedOption = option;
     syncClearButton();
-    input.value = option.label;
+    input.value = selectionText(option);
     wantsOptions = false;
     filteredOptions = Object.freeze([]);
     listbox.replaceChildren();
@@ -196,7 +211,7 @@ export function createSearchableSelect(root, config = {}) {
     if (selectionOnly) { input.value = selectedOption?.label || ''; return; }
     restoreRequired();
     providerMatches = new Set();
-    if (!input.value && selectedOption) {
+    if (!chip && !input.value && selectedOption) {
       selectedOption = null;
       syncClearButton();
       emit();
@@ -210,7 +225,7 @@ export function createSearchableSelect(root, config = {}) {
     const startingSearch = !wantsOptions;
     wantsOptions = true;
     if (startingSearch && !selectionOnly && config.clearSelectionLabelOnOpen === true
-      && selectedOption && input.value === selectedOption.label) {
+      && selectedOption && input.value === selectionText(selectedOption)) {
       pristineSelectedSearch = true;
       requiredBeforeSearch = input.required === true;
       input.required = false;
@@ -221,7 +236,7 @@ export function createSearchableSelect(root, config = {}) {
       && String(selectedOption.value ?? "") === ""
       && input.value === selectedOption.label;
     if (clearEmptyLabel) input.value = "";
-    const query = selectionOnly || selectedOption && (clearEmptyLabel || input.value === selectedOption.label) ? "" : input.value;
+    const query = selectionOnly || selectedOption && (clearEmptyLabel || input.value === selectionText(selectedOption)) ? "" : input.value;
     filterOptions(query);
     renderOptions();
   }
@@ -262,7 +277,7 @@ export function createSearchableSelect(root, config = {}) {
     } else if (event?.key === "Escape") {
       if (open || wantsOptions) event.preventDefault?.();
       restoreRequired();
-      input.value = selectedOption?.label || "";
+      input.value = selectionText(selectedOption);
       wantsOptions = false;
       setExpanded(false);
     }
@@ -271,7 +286,7 @@ export function createSearchableSelect(root, config = {}) {
   function onBlur() {
     restoreRequired();
     wantsOptions = false;
-    input.value = selectedOption?.label || "";
+    input.value = selectionText(selectedOption);
     setExpanded(false);
   }
 
@@ -317,7 +332,7 @@ export function createSearchableSelect(root, config = {}) {
       return selectedOption?.value ?? "";
     },
     hasCurrentSelection() {
-      return Boolean(selectedOption) && (input.value === selectedOption.label
+      return Boolean(selectedOption) && (input.value === selectionText(selectedOption)
         || pristineSelectedSearch && input.value === "");
     },
     setValue(value) {
@@ -349,7 +364,7 @@ export function createSearchableSelect(root, config = {}) {
       const replacement = previous ? findOption(previous.value) : null;
       if (replacement) {
         selectedOption = replacement;
-        input.value = replacement.label;
+        input.value = selectionText(replacement);
       } else {
         restoreRequired();
         selectedOption = null;
@@ -361,7 +376,7 @@ export function createSearchableSelect(root, config = {}) {
       listbox.replaceChildren();
       setExpanded(false);
       if (preserveInput) {
-        input.value = previous && query === previous.label && replacement ? replacement.label : query;
+        input.value = previous && query === selectionText(previous) && replacement ? selectionText(replacement) : query;
         if (reopen) openOptions();
       } else { restoreRequired(); wantsOptions = false; }
     },

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import entities from "../../../portal/catalog/entities.js";
+import { createRegistrationGalleryData } from "../src/chat/registration-gallery-data.js";
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
@@ -92,6 +93,54 @@ async function confirmReview(ctx) {
   submit.click();
   await settle();
 }
+
+test("supplier editor displays full saved reference labels and submits only the stage ID", async t => {
+  const stageField = "DESCRITIVOETAPAATUAL";
+  const measurementField = "MEDI_x00c7__x00c3_OATUAL";
+  const fields = { FILIAL: "OBRA", [stageField]: "136", [measurementField]: "237" };
+  const storedStageLabel = "136 - ARMAÇÃO DE FERRAGEM, EXECUÇÃO DE FORMAS E ESCORAMENTO TERCEIRA LAJE (TODOS - ISRAEL)";
+  const replacementStageLabel = "128 - EXECUÇÃO PAREDE EM BLOCO VAZADO (TODOS - EDGAR)";
+  const writes = [], reads = [];
+  const data = createRegistrationGalleryData({ kind: "supplier", repository: {
+    async resolveList(_site, aliases) { return { status: "resolved", id: aliases[0] }; },
+    async getColumns() {
+      return [{ name: "FILIAL", text: {} }, { name: stageField, text: {} }, { name: measurementField, text: {} }];
+    },
+    async getItem(_site, _list, id) { return { id, fields, eTag: '"supplier"' }; },
+    async searchPowerAppsOptions(_site, source, term, dependencies, options) {
+      reads.push({ source, term, dependencies, exact: options.exactValue });
+      if (source.listName === "EMPREITEIRO") return [{ value: 237, label: "237 - ISRAEL" }];
+      if (term === "136") return [{ value: 136, label: storedStageLabel }];
+      return [{ value: 128, label: replacementStageLabel }];
+    },
+    async updateItem(_site, _list, id, changes) {
+      writes.push(changes);
+      return { id, fields: { ...fields, ...changes } };
+    },
+  } });
+  const ctx = await setup(t, { loadEditor: data.loadEditor, saveEditor: data.saveEditor });
+  click(ctx, "edit"); await settle(); await settle();
+  const stage = ctx.get(`[data-searchable-field="${stageField}"]`);
+  const measurement = ctx.get(`[data-searchable-field="${measurementField}"]`);
+  assert.equal(stage.querySelector(".searchable-select-chip span").textContent, storedStageLabel);
+  assert.equal(measurement.querySelector(".searchable-select-chip span").textContent, "237 - ISRAEL");
+  assert.equal(stage.querySelector("select").value, "136");
+  assert.equal(measurement.querySelector("select").value, "237");
+  assert.ok(reads.some(({ term, exact, source, dependencies }) => term === "136" && exact
+    && source.kind === "related" && source.displayFields.includes("Exibir") && !source.fixedFilters
+    && Object.keys(dependencies).length === 0));
+  stage.querySelector("[data-searchable-clear]").click();
+  assert.equal(stage.querySelector("select").value, "");
+  assert.equal(stage.querySelector(".searchable-select-chip").hidden, true);
+  await new Promise(resolve => setTimeout(resolve, 350));
+  [...stage.querySelectorAll("[role=option]")].find(option => option.textContent === replacementStageLabel).click();
+  assert.equal(stage.querySelector(".searchable-select-chip span").textContent, replacementStageLabel);
+  assert.equal(stage.querySelector("select").value, "128");
+  ctx.get("form").requestSubmit();
+  await confirmReview(ctx);
+  assert.deepEqual(writes, [{ [stageField]: "128" }]);
+  assert.ok(reads.some(({ source, dependencies }) => source.kind === "dependent" && dependencies.FILIAL === "OBRA"));
+});
 
 test('conflict warning synchronizes the server baseline and only saves new edits after review', async t => {
   let version = 1, reads = 0, saves = 0;
