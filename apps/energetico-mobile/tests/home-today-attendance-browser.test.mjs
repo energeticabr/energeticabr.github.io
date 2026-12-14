@@ -17,7 +17,9 @@ test('attendance and its recharge reminders fit above diary on phones and deskto
       const dom=new JSDOM(stdout);
       try{
         const l=JSON.parse(dom.window.document.documentElement.dataset.layout);
-        if (withAttachment) assert.match(l.question, /ANEXO\(S\) RECEBIDO\(S\)/);
+        assert.equal(l.question, null);
+        assert.equal(l.pendingTop, l.bubbleContentTop);
+        assert.equal(l.attachmentSummary, withAttachment ? '📎 Anexos' : null);
         assert.equal(l.text,'👷 PRESENÇAS (10)');
         assert.equal(l.background,'rgb(165, 39, 39)');
         assert.ok(l.height>=44);

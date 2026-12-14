@@ -5208,7 +5208,7 @@ test("novo fluxo após inatividade preserva o anexo recém-enviado só depois da
   await h.view.emit("select-reply", { replyId: "portal_draft_exit_discard", label: "SIM, ABANDONAR" });
   assert.deepEqual(calls, ["inactivity_attachment_new_flow", "portal_draft_exit_discard"]);
   assert.equal(h.store.getState().attachments.length, 1);
-  assert.match(renderChatMarkup(h.view.renders.at(-1)), /Anexos \(1\)/);
+  assert.match(renderChatMarkup(h.view.renders.at(-1)), /<summary><span>📎 Anexos<\/span>/);
 });
 
 test("quando a data validada não tem pendências mostra resumo e permite ver outras datas", async t => {
@@ -9723,7 +9723,7 @@ for (const decision of ['portal_draft_exit_save', 'portal_draft_exit_discard']) 
     await h.view.emit('select-reply', { label: decision === 'portal_draft_exit_save' ? 'CRIAR RASCUNHO' : 'ELIMINAR FORMULÁRIO', replyId: decision });
 
     assert.deepEqual(h.store.getState().attachments, [], 'o menu principal não pode herdar anexos do fluxo anterior');
-    assert.doesNotMatch(renderChatMarkup(h.view.renders.at(-1)), /Anexos \(/);
+    assert.doesNotMatch(renderChatMarkup(h.view.renders.at(-1)), /class="chat-attachments"/);
   });
 }
 

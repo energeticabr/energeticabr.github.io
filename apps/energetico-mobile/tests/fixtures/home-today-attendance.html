@@ -17,6 +17,7 @@ const question = withAttachment
   ? '📎 1 ANEXO(S) RECEBIDO(S), DESEJA UTILIZAR ELES EM QUAL FLUXO?'
   : 'QUAL ÁREA VOCÊ DESEJA ACESSAR?';
 view.render({sessionStatus:'authenticated',account:{name:'Teste'},draft:'',pendingFiles:[],
+  attachments:withAttachment ? [{id:'fixture-file',fileName:'Anexo de teste.pdf',mediaUrl:'/test.pdf'}] : [],
   weeklyRechargeReminders:{Trancid:true,Swile:true},messages:[
   {id:'home',role:'assistant',type:'poll',question,options}
 ]});
@@ -30,9 +31,14 @@ const trancid=document.querySelector('[data-reply-id="action_hr_trancid_reminder
 const swile=document.querySelector('[data-reply-id="action_hr_swile_reminder"]');
 const box=button.getBoundingClientRect(), range=document.createRange();
 const choiceList=button.parentElement.getBoundingClientRect();
+const pending=document.querySelector('[data-reply-id="group_pending"]');
+const bubble=pending.closest('.chat-bubble');
+const bubbleContentTop=bubble.getBoundingClientRect().top+parseFloat(getComputedStyle(bubble).paddingTop);
 range.selectNodeContents(button);
 document.documentElement.dataset.layout=JSON.stringify({
-  question:document.querySelector('.chat-choice-card > p')?.textContent,
+  question:document.querySelector('.chat-choice-card > p')?.textContent ?? null,
+  pendingTop:pending.getBoundingClientRect().top,bubbleContentTop,
+  attachmentSummary:document.querySelector('.chat-attachments summary')?.textContent ?? null,
   text:button.textContent,height:box.height,background:getComputedStyle(button).backgroundColor,
   left:box.left,right:box.right,bottom:box.bottom,diaryTop:diary.getBoundingClientRect().top,
   choicesLeft:choiceList.left,choicesRight:choiceList.right,
