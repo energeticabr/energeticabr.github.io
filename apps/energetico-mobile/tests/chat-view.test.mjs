@@ -417,11 +417,14 @@ test('menu de escolha de fluxo para anexos mantém os mascotes clicáveis e a ba
     id: 'received-test', fileName: 'Anexo de teste.pdf', mimeType: 'application/pdf', mediaUrl: '/test.pdf',
   }] });
   view.render(state);
-  assert.match(root.querySelector('.chat-choice-card > p')?.textContent, /DESEJA UTILIZAR ELES EM QUAL FLUXO/);
+  const menuCard = root.querySelector('.chat-transcript .chat-message:last-child .chat-choice-card');
+  assert.equal(menuCard.firstElementChild.className, 'chat-choice-list');
+  assert.equal(menuCard.querySelector('.chat-choice-list > button').dataset.replyId, 'group_pending');
   const shortcuts = [...root.querySelectorAll('.chat-transcript button[data-action^="open-"]')];
   assert.deepEqual(shortcuts.map(button => button.dataset.action), returnedHomeActions);
   assert.ok(shortcuts.every(button => !button.disabled && button.closest('.chat-bubble') === null));
   assert.ok(root.querySelector('.chat-flow-status [data-reply-id="navigation_back"]'));
+  assert.equal(root.querySelector('.chat-attachments summary').textContent, '📎 Anexos');
   assert.match(root.querySelector('.chat-attachments').textContent, /Anexo de teste\.pdf/);
   const gantt = shortcuts.at(-1);
   const holerite = gantt.previousElementSibling;
