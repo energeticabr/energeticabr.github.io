@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import employeeInssBrackets from './employee-inss-brackets.json' with { type: 'json' };
 
 const identity=value=>typeof value==='string'?value.trim().normalize('NFC').toLocaleLowerCase('pt-BR'):'';
 const cargoKey=value=>identity(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -33,7 +34,27 @@ function index(rows,key){
  return result;
 }
 
-/** Read-only RH origin-ID -> cargo -> effective monthly salary. Never match a profession or fuzzy name. */
+function netSalaryCents(gross, employee, end) {
+ const employment = cargoKey(employee.employment);
+ if (employment === 'informal') return gross;
+ const brackets = employeeInssBrackets[end.slice(0, 4)];
+ const admission = day(employee.admission);
+ if (employment !== 'clt' || !brackets || !admission || admission > end) return null;
+
+ const start = end.slice(0, 8) + '01';
+ const divisor = Number(end.slice(8));
+ const base = admission <= start ? gross : new Decimal(gross)
+  .mul(divisor - Number(admission.slice(8)) + 1).div(divisor).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
+ let previous = 0, withholding = 0;
+ for (const [limit, rate] of brackets) {
+  const width = Math.max(0, Math.min(base, limit) - previous);
+  withholding += Math.floor(width * rate / 10000);
+  previous = limit;
+ }
+ return gross - withholding;
+}
+
+/** Resolve the effective monthly salary by RH origin ID and subtract employee INSS. */
 export function buildPayrollSalaryExpectations({sheets,suppliers,employees,salaries}){
  if([sheets,suppliers,employees,salaries].some(rows=>!Array.isArray(rows)))throw new TypeError('Fontes completas de salário obrigatórias.');
  const vendors=index(suppliers,row=>identity(row.supplier)),people=index(employees,row=>sourceId(row.supplierId)),rates=index(salaries,row=>cargoKey(row.cargo));
@@ -47,7 +68,10 @@ export function buildPayrollSalaryExpectations({sheets,suppliers,employees,salar
     // An invalid reference could belong to the requested month; never guess its position.
     if(dates.every(entry=>entry.date)){
      const eligible=dates.filter(entry=>entry.date<=end).sort((a,b)=>b.date.localeCompare(a.date));
-     if(eligible.length&&eligible.filter(entry=>entry.date===eligible[0].date).length===1)value=salaryCents(eligible[0].rate.salary);
+     if(eligible.length&&eligible.filter(entry=>entry.date===eligible[0].date).length===1){
+      const gross=salaryCents(eligible[0].rate.salary);
+      if(gross!==null)value=netSalaryCents(gross,rh[0],end);
+     }
     }
    }
   }
@@ -55,16 +79,22 @@ export function buildPayrollSalaryExpectations({sheets,suppliers,employees,salar
  })));
 }
 
-/** Multiple sheets for the same month represent one monthly expected salary. */
-export function expectedPayrollSalaryForSheets(sheets,expectations){
- const months=new Map();let total=new Decimal(0);
+/** Multiple sheets for the same month represent one monthly expected net salary. */
+export function payrollSalaryByMonth(sheets,expectations){
+ const months=new Map();
  for(const sheet of sheets){
   const cents=expectations?.[sheet.id];
   if(!monthEnd(sheet.month)||!Number.isSafeInteger(cents)||cents<0)return null;
   if(months.has(sheet.month)&&months.get(sheet.month)!==cents)return null;
   months.set(sheet.month,cents);
  }
- if(!months.size)return null;
+ return months.size ? months : null;
+}
+
+export function expectedPayrollSalaryForSheets(sheets,expectations){
+ const months=payrollSalaryByMonth(sheets,expectations);
+ if(!months)return null;
+ let total=new Decimal(0);
  for(const cents of months.values())total=total.plus(cents);
  return total.lte(Number.MAX_SAFE_INTEGER)?total.toNumber():null;
 }

@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { expectedPayrollSalaryForSheets } from './supplier-payroll-salary.js';
+import { expectedPayrollSalaryForSheets, payrollSalaryByMonth } from './supplier-payroll-salary.js';
 import {formatOperationsDate} from './operations-reports-model.js';
 
 const unnamed = 'Fornecedor não informado';
@@ -126,6 +126,25 @@ export function summarizePayrollPayments(rows) {
     else total = total.plus(cents);
   }
   return { totalCents: uncalculated || total.abs().gt(Number.MAX_SAFE_INTEGER) ? null : total.toNumber(), uncalculated };
+}
+
+export function remainingPayrollSalary(sheets, expectations, salaryRows) {
+  const expected = payrollSalaryByMonth(sheets, expectations);
+  if (!expected) return null;
+  const monthById = new Map(sheets.map(({ id, month }) => [id, month]));
+  const paidByMonth = new Map([...expected.keys()].map(month => [month, []]));
+  for (const row of salaryRows) {
+    const paid = paidByMonth.get(monthById.get(String(row.payrollId)));
+    if (!paid) return null;
+    paid.push(row);
+  }
+  let total = new Decimal(0);
+  for (const [month, net] of expected) {
+    const { totalCents: paid } = summarizePayrollPayments(paidByMonth.get(month));
+    if (paid === null) return null;
+    total = total.plus(Decimal.max(0, new Decimal(net).minus(paid)));
+  }
+  return total.lte(Number.MAX_SAFE_INTEGER) ? total.toNumber() : null;
 }
 
 /** Reuse the paid-total policy per rubric, never replace an unknown amount with zero. */

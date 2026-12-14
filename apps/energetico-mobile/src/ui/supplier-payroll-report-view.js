@@ -1,7 +1,7 @@
 import { includesSearchText, normalizeSearchText } from '../../../../portal/core/search-text.js';
 import { bindReportLandscape } from './report-landscape.js';
 import { addReportCloseControl } from './report-close-control.js';
-import {buildSupplierPayrollOverview,currentPayrollMonth,summarizePayrollPayments,summarizePayrollPaymentsByType,payrollReferencePeriod,payrollTypeAppearance,buildPayrollReportCsv} from '../chat/supplier-payroll-report-model.js';
+import {buildSupplierPayrollOverview,currentPayrollMonth,summarizePayrollPayments,summarizePayrollPaymentsByType,remainingPayrollSalary,payrollReferencePeriod,payrollTypeAppearance,buildPayrollReportCsv} from '../chat/supplier-payroll-report-model.js';
 import {formatOperationsDate} from '../chat/operations-reports-model.js';
 import {bindSearchableFilterSelects} from './searchable-filter-selects.js';
 import {createGalleryRecordActions} from './gallery-record-actions.js';
@@ -115,12 +115,12 @@ export function createSupplierPayrollReportView({document:doc=globalThis.documen
     item.classList.add('spr-rubric-row--salary');value.classList.add('spr-salary-values');
     const paid=make('span','spr-salary-paid',money(rubric.totalCents)),comparison=make('span','spr-salary-comparison');
     const amount=make('span','spr-salary-expected',hasExpected?money(expected):'Não informado');
-    paid.setAttribute('aria-label','Salário pago');amount.setAttribute('aria-label','Salário esperado');
+    paid.setAttribute('aria-label','Salário pago');amount.setAttribute('aria-label','Salário líquido esperado');
+    amount.title='Salário mensal após o INSS do empregado';
     comparison.append(doc.createTextNode(' / '),amount);value.append(paid,comparison);
 
-    const difference=hasExpected&&!hasUnclassifiedPayment&&Number.isSafeInteger(rubric.totalCents)
-     ?Math.max(0,expected-rubric.totalCents):null;
-    const balance=Number.isSafeInteger(difference)?difference:null;
+    const balance=hasExpected&&!hasUnclassifiedPayment
+     ?remainingPayrollSalary(entry.group.sheets,snapshot.salaryExpectations,rows.filter(row=>isSalaryType(row?.type))):null;
     const remaining=make('span','spr-salary-remaining');
     remaining.dataset.balance=balance===null?'unknown':balance===0?'settled':'due';
     remaining.append(make('span','spr-salary-remaining-label','Falta pagar'),doc.createTextNode(' '),

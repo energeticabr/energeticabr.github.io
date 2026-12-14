@@ -1,5 +1,5 @@
 """Exercise the real type reply, monthly calculation, and durable allocation writer."""
-from datetime import datetime
+from datetime import date, datetime
 from itertools import count
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -33,7 +33,7 @@ class SalaryCapTests(unittest.TestCase):
         self.sheets = [{"ID": str(i), "FORNECEDOR": "PESSOA A", "MESREFERENCIA": self.reference, "STATUS": "ATIVO"}
                        for i in (31, 32)]
         self.sheets.append({**self.sheets[0], "ID": "33", "MESREFERENCIA": "01/2000"})
-        self.people = [{"ID": "81", "IDFORNECEDORORIGEM": "10", "CARGO": "TÉCNICO"}]
+        self.people = [{"ID": "81", "IDFORNECEDORORIGEM": "10", "CARGO": "TÉCNICO", "VINCULO": "INFORMAL"}]
         self.rates = [
             {"ID": "80", "CARGO": "Técnico", "SALARIO": "R$ 1.000,00", "DATAREFERENCIA": "2020-01-01T00:00:00Z"},
             {"ID": "82", "CARGO": "Técnico", "SALARIO": "9900", "DATAREFERENCIA": "2099-01-01T00:00:00Z"},
@@ -159,6 +159,40 @@ class SalaryCapTests(unittest.TestCase):
         self.assertEqual(self.reply(yes)["status"], "completed")
         self.assertEqual(self.payments(), [("SALÁRIO", "200.00"), ("PREMIAÇÃO", "100.25")])
         self.assertEqual(len(self.copies), 2)
+
+    def test_employee_inss_reduces_salary_and_increases_award_before_the_post(self):
+        for sheet in self.sheets[:2]:
+            sheet["MESREFERENCIA"] = "12/2026"
+        old_yes, _ = self.prompt_salary()
+        self.people[0].update(VINCULO="CLT", DATAADMISSAO="2026-09-23T03:00:00Z")
+        self.assertEqual(self.reply(old_yes)["status"], "awaiting_launch_payroll_salary_confirmation")
+        self.assertEqual(self.payments(), [])
+        self.assertIn("125,00", str(self.poll()))
+        self.assertIn("175,25", str(self.poll()))
+        yes = self.poll()["options"][0]["reply"]
+        self.assertNotEqual(old_yes, yes)
+        self.assertEqual(self.reply(yes)["status"], "completed")
+        self.assertEqual(self.payments(), [("SALÁRIO", "125.00"), ("PREMIAÇÃO", "175.25")])
+
+    def test_employee_inss_is_capped_and_uses_the_competence_and_admission(self):
+        for gross, end, admission, expected in (
+            (493300, date(2026, 12, 31), "2026-09-23", 444088),
+            (493300, date(2026, 12, 31), "2026-12-16T03:00:00Z", 472818),
+            (1200000, date(2026, 12, 31), "2026-09-23", 1101193),
+            (162101, date(2026, 12, 31), "2026-09-23", 149944),
+            (493300, date(2025, 12, 31), "2025-09-23", 443280),
+        ):
+            with self.subTest(end=end, admission=admission, gross=gross):
+                employee = {"VINCULO": "CLT", "DATAADMISSAO": admission}
+                self.assertEqual(payroll.salary_after_employee_inss(gross, employee, end), expected)
+
+    def test_missing_employee_inss_table_does_not_write_or_offer_award(self):
+        for sheet in self.sheets[:2]:
+            sheet["MESREFERENCIA"] = "01/2027"
+        self.people[0].update(VINCULO="CLT", DATAADMISSAO="2026-09-23")
+        self.assertEqual(self.reply("launch_payroll_type_salary")["status"], "awaiting_launch_payroll_type")
+        self.assertNotIn("salary_cap_offer", self.state["pending_launch_payroll"])
+        self.assertEqual(self.payments(), [])
 
     def test_full_salary_routes_the_entire_payment_to_the_confirmed_award(self):
         self.previous("704")
