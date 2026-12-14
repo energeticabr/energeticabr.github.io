@@ -6511,7 +6511,7 @@ test("oferece assinatura desenhada somente na etapa de assinatura de documentos"
   assert.match(pad, /data-role="signature-pad"/);
   assert.match(pad, /<canvas[^>]*width="900"[^>]*height="360"/);
   assert.match(pad, /data-action="confirm-signature-pad"/);
-  assert.match(pad, /fundo branco será removido/);
+  assert.doesNotMatch(pad, /fundo branco será removido|O app registra os movimentos/);
 });
 
 test("comprovante gerado oferece assinar agora ou depois dentro da mensagem sem upload", () => {
@@ -9094,7 +9094,12 @@ test("botão ASSINAR NA TELA responde ao toque sem arraste no celular", () => {
   dom.window.close();
 });
 
-test("assinatura desenhada preserva o PDF escolhido na bandeja", () => {
+const testSignatureLocation = {
+  capturedAt: "2026-12-14T18:00:00.000Z",
+  location: { latitude: -19.9, longitude: -44.9, accuracy: 12, measuredAt: "2026-12-14T18:00:03.000Z" },
+};
+
+test("assinatura desenhada conserva o PDF e o traço caso a localização falhe na primeira tentativa", async () => {
   const dom = new JSDOM('<div id="app"></div>', { url: "https://example.test/" });
   dom.window.PointerEvent = dom.window.Event;
   const pixels = new Uint8ClampedArray(900 * 360 * 4);
@@ -9105,7 +9110,13 @@ test("assinatura desenhada preserva o PDF escolhido na bandeja", () => {
   });
   dom.window.HTMLCanvasElement.prototype.toBlob = callback => callback(new Blob(["png"], { type: "image/png" }));
   const root = dom.window.document.querySelector("#app");
-  const view = createChatView(root);
+  let locationRequests = 0;
+  const view = createChatView(root, {
+    getSignatureLocation: async () => {
+      if (++locationRequests === 1) throw new Error("Permissão negada");
+      return testSignatureLocation;
+    },
+  });
   const captured = [];
   view.on("signature-captured", command => captured.push(command));
   view.render(signedInState({
@@ -9122,15 +9133,26 @@ test("assinatura desenhada preserva o PDF escolhido na bandeja", () => {
   }
   canvas.dispatchEvent(down);
   root.querySelector('[data-action="confirm-signature-pad"]').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(captured.length, 0);
+  assert.match(root.querySelector('[data-signature-error]').textContent, /permita o acesso/);
+  assert.equal(root.querySelector('[data-role="signature-pad"]'), canvas);
+  assert.equal(canvas.dataset.ink, "true");
+  root.querySelector('[data-action="confirm-signature-pad"]').click();
+  await new Promise(resolve => setImmediate(resolve));
 
   assert.equal(captured.length, 1);
   assert.equal(captured[0].fileId, "report");
-  assert.equal(captured[0].file.name, "assinatura-desenhada.png");
+  assert.equal(captured[0].file.name, "assinatura-desenhada-localizada.png");
+  assert.equal(captured[0].file.lastModified, Date.parse(testSignatureLocation.capturedAt));
+  assert.equal(captured[0].file.signatureTrace.version, 2);
+  assert.deepEqual(captured[0].file.signatureTrace.location, testSignatureLocation.location);
+  assert.equal(captured[0].file.signatureTrace.capturedAt, testSignatureLocation.capturedAt);
   view.destroy();
   dom.window.close();
 });
 
-test("exporta a assinatura redesenhando o traço em alta resolução e preto opaco", () => {
+test("exporta a assinatura redesenhando o traço em alta resolução e preto opaco", async () => {
   const dom = new JSDOM('<div id="app"></div>', { url: "https://example.test/" });
   dom.window.PointerEvent = dom.window.Event;
   const outputContexts = [];
@@ -9176,7 +9198,7 @@ test("exporta a assinatura redesenhando o traço em alta resolução e preto opa
   };
 
   const root = dom.window.document.querySelector("#app");
-  const view = createChatView(root);
+  const view = createChatView(root, { getSignatureLocation: async () => testSignatureLocation });
   const captured = [];
   view.on('signature-captured', value => captured.push(value));
   view.render(signedInState({
@@ -9199,6 +9221,7 @@ test("exporta a assinatura redesenhando o traço em alta resolução e preto opa
   dom.window.document.dispatchEvent(pointer("pointerup", 240, 90, 0));
   assert.equal(canvas.dataset.ink, "true", "o gesto de teste deve registrar tinta antes da exportação");
   root.querySelector('[data-action="confirm-signature-pad"]').click();
+  await new Promise(resolve => setImmediate(resolve));
 
   assert.ok(outputContexts.length, "a confirmação deve consultar um canvas de exportação");
   const outputContext = outputContexts.find(context => context.calls.some(call => ["stroke", "fill", "drawImage"].includes(call[0])));

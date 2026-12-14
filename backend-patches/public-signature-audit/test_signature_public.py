@@ -168,6 +168,33 @@ class PublicSignatureTests(SignatureEvidenceHTTPTests):
         self.assertEqual(self.capture(record, bad)[0], 422)
         self.assertFalse((self.root / "signature-evidence" / record["id"] / "capture").exists())
 
+    def test_located_capture_is_validated_encrypted_and_excluded_from_public_receipt(self):
+        record = self.public_prepare()
+        data = {"version": 2, "mode": "unavailable", "durationMs": 0, "strokes": [], "truncated": False,
+                "capturedAt": "2026-12-14T18:00:01.000Z",
+                "location": {"latitude": 0, "longitude": -44.123456, "accuracy": 17,
+                             "measuredAt": "2026-12-14T18:00:02.000Z"}}
+        self.assertEqual(self.capture(record, {**data, "location": None})[0], 422)
+        self.assertEqual(self.capture(record, {**data, "location": {**data["location"], "latitude": 91}})[0], 422)
+        self.assertEqual(self.capture(record, {**data, "capturedAt": "2026-02-30T18:00:01.000Z"})[0], 422)
+        status, response = self.capture(record, data)
+        self.assertEqual(status, 200, response)
+        self.assertTrue(response["locationRecorded"])
+        self.assertEqual(self.capture(record, data), (status, response))
+        self.assertEqual(self.capture(record, {**data, "location": {**data["location"], "accuracy": 20}})[0], 409)
+        self.assertEqual(self.request("finalize", self.final, record_id=record["id"])[0], 200)
+
+        disk = (self.root / "signature-evidence" / record["id"] / "capture" / "capture.json").read_bytes()
+        for surface in (disk, self.public_get(record)[1], self.public_get(record, "/registro")[1]):
+            for secret in (b'"latitude"', b"-44.123456", b"18:00:01.000Z", b"18:00:02.000Z"):
+                self.assertNotIn(secret, surface)
+        stored = json.loads(disk)
+        _, key = self.handler.portal_signature_evidence_store._keys()
+        payload = key.decrypt(base64.b64decode(stored["nonce"]), base64.b64decode(stored["ciphertext"]),
+                              f'{record["id"]}:{record["sourceSha256"]}'.encode())
+        for name, value in data.items():
+            self.assertEqual(json.loads(payload)[name], value)
+
     def test_public_pdf_must_link_to_its_own_record(self):
         record = self.public_prepare()
         self.assertEqual(self.capture(record)[0], 200)

@@ -48,6 +48,10 @@
 	<string>O Energético usa a câmera para tirar fotos que você decidir anexar à conversa.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>O Energético usa o Face ID para cadastrar este iPhone e autorizar agendamentos de boletos.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>O Energético registra as coordenadas na auditoria privada ao confirmar uma assinatura desenhada no aplicativo.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>O Energético registra as coordenadas na auditoria privada ao confirmar uma assinatura desenhada no aplicativo.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>O Energético usa o microfone para transcrever respostas e atividades que você decidir registrar.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

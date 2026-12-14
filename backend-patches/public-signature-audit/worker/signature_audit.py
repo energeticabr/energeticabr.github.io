@@ -10,10 +10,10 @@ import hashlib
 import hmac
 import io
 import json
-import math
 import os
 import re
 import secrets
+from datetime import datetime
 from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -56,13 +56,27 @@ def pixels_hash(image):
 
 
 def validate_trace(value):
-    if not isinstance(value, dict) or set(value) != {"version", "mode", "durationMs", "truncated", "strokes", "inkSha256", "inkImageBase64"}:
+    fields = {"version", "mode", "durationMs", "truncated", "strokes", "inkSha256", "inkImageBase64"}
+    if not isinstance(value, dict) or type(value.get("version")) is not int or value["version"] not in {1, 2}:
         raise ValueError("Dados de captura inválidos")
-    if value["version"] != 1 or value["mode"] not in {"live", "unavailable"} or not isinstance(value["truncated"], bool):
+    if value["version"] == 2:
+        fields |= {"capturedAt", "location"}
+    if set(value) != fields or value["mode"] not in {"live", "unavailable"} or not isinstance(value["truncated"], bool):
         raise ValueError("Método de captura inválido")
     def number(number, low, high):
-        if isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number) or not low <= number <= high:
+        if isinstance(number, bool) or not isinstance(number, (int, float)) or not low <= number <= high:
             raise ValueError("Amostra de captura inválida")
+    if value["version"] == 2:
+        location = value["location"]
+        if not isinstance(location, dict) or set(location) != {"latitude", "longitude", "accuracy", "measuredAt"}:
+            raise ValueError("Localização da assinatura inválida")
+        number(location["latitude"], -90, 90)
+        number(location["longitude"], -180, 180)
+        number(location["accuracy"], 0, 40075000)
+        for instant in (value["capturedAt"], location["measuredAt"]):
+            if not isinstance(instant, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", instant):
+                raise ValueError("Data da assinatura inválida")
+            datetime.fromisoformat(instant.replace("Z", "+00:00"))
     number(value["durationMs"], 0, 600000)
     if not re.fullmatch(r"[0-9a-f]{64}", str(value["inkSha256"])):
         raise ValueError("Hash da assinatura inválido")
@@ -223,7 +237,10 @@ class AuditedSignatureEvidenceStore(SignatureEvidenceStore):
         capture = self._capture(path, metadata)
         if capture["traceSha256"] != digest:
             raise EvidenceConflict("A captura registrada não pode ser substituída")
-        return {**self._prepared_public(metadata), "captureReceivedAt": capture["receivedAt"], "capture": capture["summary"]}
+        result = {**self._prepared_public(metadata), "captureReceivedAt": capture["receivedAt"], "capture": capture["summary"]}
+        if value["version"] == 2:
+            result["locationRecorded"] = True
+        return result
 
     @staticmethod
     def _claims(metadata, confirmed, capture):
