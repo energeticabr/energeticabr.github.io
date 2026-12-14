@@ -536,7 +536,8 @@ export function createHrPayrollGalleryData({
   }
 
   const filterSnapshots = new Map();
-  async function loadFilteredPage(gallery, { page = 1, pageSize = 25, filters = {}, refresh = false, groupByDate = false, separateThirteenth = false, signal, onProgress } = {}) {
+  async function loadFilteredPage(gallery, { page = 1, pageSize = 25, filters = {}, refresh = false, groupByDate = false,
+    separateThirteenth = false, weeklyFriday = '', signal, onProgress } = {}) {
     validatePayrollFilters(gallery, filters);
     if (!Number.isInteger(page) || page < 1 || page > 5000 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > HR_PAYROLL_PAGE_SIZE_MAX) {
       throw new RangeError('Página da galeria inválida.');
@@ -579,6 +580,10 @@ export function createHrPayrollGalleryData({
       all = await progress.wait(cached.promise);
       progress.check();
     } finally { cached.observers.delete(observe); }
+    if (gallery === 'HOLERITE' && weeklyFriday) {
+      const periodPrefix = `Holerite-${provisionDayOffset(weeklyFriday, -4)}-`;
+      all = all.filter(row => row.pdfFileName.startsWith(periodPrefix));
+    }
     // Numeric/currency terms can match current launch values even when copied values do not.
     // Prefilter only the remaining words/dates and specific nonfinancial fields before hydration.
     // This conservatively reads all candidates for numeric-only search (including ambiguous IDs),
@@ -599,8 +604,8 @@ export function createHrPayrollGalleryData({
       const byDate = new Map();
       const byId = new Map(filtered.map(row => [row.id, row]));
       for (const row of byId.values()) {
-        const date = separateThirteenth && isThirteenthPayslip(row)
-          ? THIRTEENTH_PAYSLIP_PERIOD : payrollGalleryDay(row.DATA_PAGAMENTO);
+        const date = weeklyFriday || (separateThirteenth && isThirteenthPayslip(row)
+          ? THIRTEENTH_PAYSLIP_PERIOD : payrollGalleryDay(row.DATA_PAGAMENTO));
         if (!byDate.has(date)) byDate.set(date, []);
         byDate.get(date).push(row);
       }

@@ -36,6 +36,18 @@
 .hr-gallery-button:hover:not(:disabled) { background: #eaf4f8; }
 .hr-gallery-button:disabled { opacity: .5; cursor: default; }
 .gallery-record-card.hr-gallery-card.hr-gallery-card--payslip { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+.gallery-record-card.hr-gallery-card.hr-gallery-card--weekly-payslip {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.hr-gallery-card--weekly-payslip .hr-gallery-card-header {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.hr-gallery-card--weekly-payslip .gallery-record-actions { align-self: center; }
 .gallery-record-card.hr-gallery-card.hr-gallery-card--payslip-signed { background: #d6efdc; border-color: #8dbb99; }
 .gallery-record-card.hr-gallery-card.hr-gallery-card--payslip-missing { background: #fbe1e2; border-color: #d49b9e; }
 .hr-gallery-card--payslip .hr-gallery-card-header { flex-wrap: wrap; }
@@ -76,6 +88,7 @@
 .hr-payslip-dialog-header h2 { margin: 0; font-size: 1.25rem; }
 .hr-payslip-dialog-body, .hr-payslip-dialog-files { display: grid; gap: 10px; }
 .hr-payslip-dialog-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.hr-payslip-dialog-options[hidden] { display: none; }
 .hr-payslip-dialog-options > .hr-payslip-dialog-options { width: 100%; }
 .hr-payslip-dialog-message:empty, .hr-payslip-dialog-files:empty { display: none; }
 .hr-payslip-dialog-message { color: #285268; font-weight: 650; }

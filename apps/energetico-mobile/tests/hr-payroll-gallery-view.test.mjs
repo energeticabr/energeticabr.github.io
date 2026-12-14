@@ -9,6 +9,47 @@ function response(gallery, page = 1, rows = [], hasMore = false) {
   return { gallery, page, pageSize: 25, fields: [], rows, hasMore, nextCursor: hasMore ? "opaque-next-page" : null };
 }
 
+test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor que enviou o documento', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const doc = dom.window.document;
+  const rows = ['Ada', 'Bia'].map((name, index) => ({
+    id: String(index + 1), FORNECEDOR: name, pdfFileName: `holerite-${index + 1}.pdf`,
+  }));
+  const files = new Map();
+  const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
+    request: async (kind, _page, _size, _cursor, { weeklyFriday }) => {
+      assert.equal(new Date(`${weeklyFriday}T12:00:00Z`).getUTCDay(), 5);
+      return { ...response(kind, 1, rows), dateGroups: [{ date: weeklyFriday, rows }] };
+    },
+    pickSignedPayslip: async () => [new File(['%PDF-1.7'], 'assinado.pdf', { type: 'application/pdf' })],
+    listSignedPayslips: async row => files.get(row.id) || [],
+    uploadSignedPayslips: async (row, documents) => {
+      assert.equal(row.id, '2');
+      assert.equal(documents.length, 1);
+      files.set(row.id, documents);
+      return documents;
+    },
+    openSignedPayslip: async () => {},
+  });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await gallery.open();
+  await settle();
+  assert.equal(doc.querySelector('h1').textContent, 'Holerites Semanais');
+  const cards = [...doc.querySelectorAll('.hr-gallery-card--weekly-payslip')];
+  assert.equal(cards.length, 2);
+  assert.deepEqual(cards.map(card => card.querySelector('.hr-payslip-upload-status').textContent), ['Pendente', 'Pendente']);
+  cards[1].querySelector('[data-action="upload-payslip"]').click();
+  await settle();
+  doc.querySelector('[data-payslip-source="files"]').click();
+  await settle();
+  doc.querySelector('[data-action="confirm-signed-payslip"]').click();
+  await settle();
+  assert.deepEqual(cards.map(card => card.querySelector('.hr-payslip-upload-status').textContent), ['Pendente', 'Enviado']);
+  assert.equal(doc.querySelector('[data-action="confirm-signed-payslip"]').hidden, true);
+  assert.ok(doc.querySelector('[data-action="open-signed-payslip"]'));
+});
+
 for (const presentation of ['gallery', 'report']) {
   test(`cria holerite por fornecedor a partir da apresentação ${presentation}`, async t => {
     const dom = new JSDOM('<main id="app"></main>');

@@ -253,6 +253,7 @@ const RESUMABLE_ACTIONS = new Set([
   "action_powerbi_dashboard",
   "action_hr_gallery_idfolha",
   "action_hr_gallery_holerite",
+  "action_hr_weekly_payslips",
   "open-holerite-report",
   "open-stage-gantt",
   "action_hr_create_idfolha",

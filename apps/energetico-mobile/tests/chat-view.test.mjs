@@ -444,6 +444,16 @@ test('menu de escolha de fluxo para anexos mantém os mascotes clicáveis e a ba
   view.render({ ...state, weeklyRechargeReminders: { Swile: true } });
   assert.equal(root.querySelector('[data-reply-id="action_hr_trancid_reminder"]'), null);
   assert.equal(root.querySelector('[data-reply-id="action_hr_swile_reminder"]')?.textContent, '🍽️ SWILE');
+  assert.equal(root.querySelector('[data-reply-id="action_hr_weekly_payslips"]'), null);
+  view.render({ ...state, messages: [home], weeklyRechargeReminders: { Swile: true } });
+  const weekly = root.querySelector('[data-reply-id="action_hr_weekly_payslips"]');
+  assert.equal(weekly?.textContent, 'HOLERITES SEMANAIS');
+  assert.equal(weekly.previousElementSibling?.dataset.replyId, 'action_hr_swile_reminder');
+  weekly.click();
+  assert.equal(selected.at(-1), 'action_hr_weekly_payslips');
+  view.render({ ...state, messages: [{ ...home, options: [...home.options,
+    { id: 'group_hr', label: '👥 RECURSOS HUMANOS' }] }] });
+  assert.ok(root.querySelector('[data-reply-id="action_hr_weekly_payslips"]'));
   view.render({ ...state, messages: [{ ...menu, options: [{ id: 'confirm', label: 'CONFIRMAR' }] }] });
   assert.equal(root.querySelector('.chat-transcript button[data-action^="open-"]'), null);
 });
