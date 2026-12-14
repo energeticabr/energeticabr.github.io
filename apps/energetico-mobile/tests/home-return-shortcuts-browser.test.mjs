@@ -25,20 +25,22 @@ test('retorno com anexo alinha as áreas no topo e abre relatórios no celular e
       try {
         const layout = JSON.parse(dom.window.document.documentElement.dataset.layout);
         assert.equal(layout.submenuIcons, 0);
-        assert.equal(layout.count, 26);
+        assert.equal(layout.count, 25);
         const [tax,rhid]=layout.taxRhid;
         assert.ok(tax.right<=rhid.x&&Math.abs(tax.y-rhid.y)<1,'INSS imediatamente à esquerda do RHID');
         assert.equal(layout.taxCommercialOverlap,false,JSON.stringify({width,tax,rhid}));
         assert.deepEqual(layout.actions.slice(-3), ['open-contractor-control-report', 'open-holerite-report', 'open-stage-gantt']);
-        assert.ok(layout.actions.includes('open-pending-payroll-links'));
+        assert.ok(!layout.actions.includes('open-pending-payroll-links'));
+        assert.ok(Math.abs(layout.firstRightShortcutTop - layout.firstSideShortcutTop) < 1,
+          `Cargos e Sicoob abrem suas colunas em ${width}x${height}`);
         assert.equal(new Set(layout.actions).size, layout.count, 'sem atalhos duplicados');
         assert.equal(layout.payslip, 'Holerite');
         assert.deepEqual(layout.reportLabels.map(({ fits, ...label }) => label),
-          ['INSS', 'RHID', 'IDFOLHA', 'Holerite', 'GANTT'].map(text => ({
+          ['INSS', 'RHID', 'Holerite', 'GANTT'].map(text => ({
             text, color: 'rgb(255, 255, 255)', background: 'rgb(160, 37, 54)', height: 14,
             fullWidth: true, atBottom: true,
           })), `faixas dos relatórios em ${width}x${height}`);
-        for (const label of layout.reportLabels.slice(0, 3)) {
+        for (const label of layout.reportLabels.slice(0, 2)) {
           assert.equal(label.fits, true, `${label.text} cabe na faixa em ${width}x${height}`);
         }
         assert.ok(layout.actions.includes('open-sicoob-transaction-report'));

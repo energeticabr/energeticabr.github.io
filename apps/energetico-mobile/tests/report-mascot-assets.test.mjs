@@ -17,7 +17,7 @@ const dom = new JSDOM(renderChatMarkup({
 const buttons = [...dom.window.document.querySelectorAll('.chat-message--external-provisions > button, .chat-message--external-cargos > button, .chat-main-commercial-shortcuts > button')];
 const artwork = buttons.filter(button => button.querySelector('img'));
 assert.equal(artwork.length, 25, 'all HOME raster mascot images are exercised');
-assert.deepEqual(buttons.filter(button => !button.querySelector('img')).map(button => button.dataset.action), ['open-pending-payroll-links']);
+assert.equal(buttons.length, artwork.length, 'each remaining HOME shortcut uses an image');
 
 for (const button of artwork) {
   test(`${button.dataset.action}: sharp mascot cutout leaves every outer edge transparent`, async () => {
