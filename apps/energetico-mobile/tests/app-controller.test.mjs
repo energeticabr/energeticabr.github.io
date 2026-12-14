@@ -4012,8 +4012,8 @@ test('main menu weekly recharge buttons open the matching form and disappear ind
   h.store.ingestRemoteMessages([{ ...poll, question: '📎 1 ANEXO(S) RECEBIDO(S), DESEJA UTILIZAR ELES EM QUAL FLUXO?' }], { activeFlow: null });
   const callsBefore = h.chatCalls.length;
   const swile = extract('swile'), trancid = extract('trancid');
-  assert.equal(swile?.textContent, 'Swile');
-  assert.equal(trancid?.textContent, 'Trancid');
+  assert.equal(swile?.textContent, '🍽️ SWILE');
+  assert.equal(trancid?.textContent, '🚌 TRANCID');
   assert.match(swile.className, /danger/);
   assert.match(trancid.className, /danger/);
   const close = selector => [...dom.window.document.querySelectorAll(`${selector} button`)]
