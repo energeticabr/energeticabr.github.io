@@ -94,7 +94,7 @@ test('provision report keeps the original compact tables in landscape and portra
     server=await createServer({root:resolve(fileURLToPath(new URL('..',import.meta.url))),cacheDir:join(cacheRoot,'cache'),optimizeDeps:{noDiscovery:true,include:['decimal.js']},server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'silent'});await server.listen();
     const rotatedPanelSizes=new Map();
     for(const [width,height,safeAreaInsets] of [[844,390],[844,390,{left:47,right:47,bottom:21}],[667,375],[568,320],[1024,768],[1060,600],[1280,589],[1792,1000],[1920,1080],[390,844],[589,1280]]){
-      const {stdout}=await runBrowserLayout(browser,{width,height,safeAreaInsets,url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/provision-report-browser.html`});
+      const {stdout}=await runBrowserLayout(browser,{width,height,safeAreaInsets,url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/provision-report-browser.html?settlement`});
       const dom=new JSDOM(stdout);let result;try{result=JSON.parse(dom.window.document.documentElement.dataset.layout);}finally{dom.window.close();}
       assert.equal(result.error,undefined,`${width}px: ${result.error}`);
       assert.equal(result.warning,false);
@@ -116,6 +116,14 @@ test('provision report keeps the original compact tables in landscape and portra
         }
       }
       assert.deepEqual(result.tableLayouts[0].headers.map(header=>header.text),['ANEXOS','FILIAL','FORNECEDOR','PRODUTO','DATA VENCIMENTO','AGENDAMENTO','VALOR','STATUS']);
+      assert.equal(result.settlementLayout.length,4);
+      for(const {text,action,bounds,rowHeight,heightWithoutCheck} of result.settlementLayout){
+        assert.ok(action.left>=text.right+2&&action.right<=bounds.right,`${width}x${height}: check must fit to the right of the status`);
+        assert.ok(action.top<text.bottom&&action.bottom>text.top,`${width}x${height}: check sits below the status`);
+        assert.equal(rowHeight,heightWithoutCheck,`${width}x${height}: check adds row height`);
+      }
+      assert.deepEqual(result.settlements,[{id:'301',sourceKind:'provision'}]);
+      assert.equal(result.checkInCapture,false);
       assert.equal(result.loads,1);assert.equal(result.logoLoaded,true);assert.equal(result.documentOverflow,0);assert.ok(result.toolbarOverflow<=1);assert.ok(result.contentOverflow<=1);assert.ok(result.contentHeight>80);
       assert.equal(result.rows,4);assert.equal(result.pendingCount,'4 pendência(s)');assert.match(result.pendingTotal,/123\.457\.161,68/);
       assert.equal(result.inactiveRows,1,`${width}px: inactive section must exercise actual records`);

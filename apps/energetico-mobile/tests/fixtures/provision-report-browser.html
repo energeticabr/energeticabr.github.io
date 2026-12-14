@@ -55,7 +55,9 @@ try {
       return new Blob([await pdf.save()],{type:'application/pdf'});
     }};
   const openMediaCollection=(items,options)=>preview.openCollection(items,{...options,onAddToTray:()=>{}});
-  const action='open-provision-report',view=decorateReportPrint(decorateReportNavigation(createProvisionReportView({data,openMediaCollection,now:()=>new Date('2026-10-11T12:00:00Z')}),{action}),{action,previewMedia:preview.open,closePreview:preview.close});
+  const settlements=[];
+  const onSettleProvision=params.has('settlement')?async target=>{settlements.push(target);return true;}:undefined;
+  const action='open-provision-report',view=decorateReportPrint(decorateReportNavigation(createProvisionReportView({data,openMediaCollection,onSettleProvision,now:()=>new Date('2026-10-11T12:00:00Z')}),{action}),{action,previewMedia:preview.open,closePreview:preview.close});
   await view.open();const root=view.element;
   const portrait=root.dataset.reportPortrait==='true';
   const reportPanel=root.querySelector('[role="dialog"]'),panelBounds=reportPanel.getBoundingClientRect();
@@ -156,6 +158,17 @@ try {
     const annualScroll=annual.closest('.pr-section-scroll');if(annualScroll){annualScroll.scrollLeft=annualScroll.scrollWidth;await new Promise(requestAnimationFrame);}
     const reachTotal=annualScroll?{scroll:annualScroll.scrollLeft,total:rect(annual.querySelector('tbody tr [data-column=total]')),wrapper:rect(annualScroll)}:null;
     const capture=captureFilteredReport(root,{title:'Provisões de pagamento e despesas recorrentes'}),tables=capture.pages[0].blocks.filter(b=>b.type==='table');
+    const settlementButtons=[...main.querySelectorAll('.pr-settlement-action')];
+    const settlementLayout=settlementButtons.map(button=>{
+      const cell=button.closest('td'),row=cell.parentElement;
+      const label=document.createRange();label.selectNodeContents(cell.firstElementChild);
+      const text=rect(label),action=rect(button),bounds=rect(cell),rowHeight=row.offsetHeight;
+      button.style.display='none';
+      const heightWithoutCheck=row.offsetHeight;
+      button.style.removeProperty('display');
+      return {text,action,bounds,rowHeight,heightWithoutCheck};
+    });
+    settlementButtons[0]?.click();
     const initial={loads,portrait,physicalPanel:{left:panelBounds.left,right:panelBounds.right,top:panelBounds.top,bottom:panelBounds.bottom},panelSize:{width:reportPanel.offsetWidth,height:reportPanel.offsetHeight},warning:!root.querySelector('.pl-orientation').hidden,logoLoaded:logo.naturalWidth>0,documentOverflow:document.documentElement.scrollWidth-innerWidth,
       navigationPadding:parseFloat(getComputedStyle(content).paddingInlineStart),
       toolbarOverflow:toolbar.scrollWidth-toolbar.clientWidth,contentOverflow:content.scrollWidth-content.clientWidth,contentHeight:content.clientHeight,panel:rect(root.querySelector('.pr-dialog')),content:rect(content),
@@ -221,7 +234,8 @@ try {
         annualUnchanged:annualBefore===annual.textContent};
       branchCell.click();groupProbe.collapsed=toggle.getAttribute('aria-expanded');groupProbe.hiddenAgain=controlled.every(node=>node.hidden&&getComputedStyle(node).display==='none');
     }
-    document.documentElement.dataset.layout=JSON.stringify({...initial,zoomProbe,groupProbe});
+    document.documentElement.dataset.layout=JSON.stringify({...initial,zoomProbe,groupProbe,settlementLayout,settlements,
+      checkInCapture:tables[0].rows.some(row=>row.cells.some(cell=>cell.runs.some(run=>run.text.includes('✓'))))});
   }
 }catch(error){document.documentElement.dataset.layout=JSON.stringify({error:String(error.stack||error)});}
 </script></body></html>
