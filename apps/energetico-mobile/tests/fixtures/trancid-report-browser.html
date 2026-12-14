@@ -26,6 +26,10 @@ try {
     },
     {id:'example-2', name:'Bia Exemplo', cardLast4:'4217', rows:[{date:'2026-11-10',amountCents:3200}]},
   ];
+  report.balanceCards = [
+    {name:report.cards[0].name, cardLast4:'4216', balanceCents:12345},
+    {name:report.cards[1].name, cardLast4:'4217', balanceCents:0},
+  ];
   let loads=0;
   const destinations=[];
   const view=decorateReportPrint(decorateReportNavigation(createTrancidReportView({loadReport:async ({month})=>{loads++;return {...report,month};}}),{action:'open-trancid-report',onNavigate:async destination=>{destinations.push(destination);}}),{action:'open-trancid-report'});

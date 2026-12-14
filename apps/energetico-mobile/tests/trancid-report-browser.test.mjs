@@ -49,9 +49,9 @@ test('Trancid report opens in landscape with all three load columns and tappable
       assert.equal(result.cardSummaries.length,2);
       assert.deepEqual(result.cardSummaries.map(card=>card.open),[false,false]);
       assert.deepEqual(result.cardSummaries.map(card=>card.historyVisible),[false,false]);
-      assert.match(result.cardSummaries[0].text,/Ana de Alcântara Silva Carvalho Martins de Andrade.*Cartão final 4216.*Total do mês/);
-      assert.match(result.cardSummaries[0].total,/R\$\s*2\.690,00.*32 recargas/);
-      assert.match(result.cardSummaries[1].total,/R\$\s*32,00.*1 recarga/);
+      assert.match(result.cardSummaries[0].text,/Ana de Alcântara Silva Carvalho Martins de Andrade.*Cartão final 4216.*Saldo atual/);
+      assert.match(result.cardSummaries[0].total,/R\$\s*123,45.*32 recargas/);
+      assert.match(result.cardSummaries[1].total,/R\$\s*0,00.*1 recarga/);
       for (const card of result.cardSummaries) {
         assert.ok(card.rect.height>=44);
         assert.ok(card.totalRect.left>=card.rect.left&&card.totalRect.right<=card.rect.right);

@@ -112,6 +112,10 @@ async function defaultTrancidReportFactory(options) {
   return (await import('./ui/trancid-report-view.js')).createTrancidReportView(options);
 }
 
+async function defaultTrancidReportDataFactory(options) {
+  return (await import('./chat/trancid-report-data.js')).createTrancidReportData(options);
+}
+
 async function defaultOrderValidationReportFactory(options) {
   const { createOrderValidationReportView } = await import('./ui/order-validation-report-view.js');
   return createOrderValidationReportView(options);
@@ -1095,6 +1099,7 @@ export function createAppController({
   enableTaxGuidesMenuAlert = false,
   enableContractorMenuAlert = false,
   trancidReportFactory = defaultTrancidReportFactory,
+  trancidReportDataFactory = defaultTrancidReportDataFactory,
   registrationGalleryDataFactory = defaultRegistrationGalleryDataFactory,
   provisionSettlementParentEditorFactory = defaultProvisionSettlementParentEditorFactory,
   pendingProvisionAttachmentsDataFactory = defaultPendingProvisionAttachmentsDataFactory,
@@ -1908,9 +1913,52 @@ export function createAppController({
     for (const source of sources) { if (source.aborted) controller.abort(); else source.addEventListener('abort', abort, { once: true }); }
     try {
       assertCurrent();
-      const report = await client.trancidRechargeRequest('loads', { month, refresh }, { signal: controller.signal });
+      const readBalances = async () => {
+        if (context.balances && !refresh) return context.balances;
+        const tokenProvider = async scopes => {
+          assertCurrent();
+          try {
+            const token = await auth.getToken(scopes);
+            assertCurrent();
+            return token;
+          } catch (error) {
+            assertCurrent();
+            if (typeof auth.authorize !== 'function'
+              || !/AUTH_REQUIRED|interaction_required|consent_required|login_required/i.test(String(error?.code || error?.errorCode || ''))) throw error;
+            await auth.authorize(scopes);
+            assertCurrent();
+            const token = await auth.getToken(scopes);
+            assertCurrent();
+            return token;
+          }
+        };
+        const [data, { buildTrancidReport }] = await Promise.all([
+          trancidReportDataFactory({ tokenProvider }), import('./chat/trancid-report-model.js'),
+        ]);
+        assertCurrent();
+        const snapshot = await data.loadSnapshot({ signal: controller.signal });
+        assertCurrent();
+        const report = buildTrancidReport(snapshot);
+        return {
+          cards: report.cards.map(card => ({
+            name: card.supplier, cardLast4: card.card.slice(-4), balanceCents: card.balanceCents,
+          })),
+          stale: Boolean(report.lastError),
+        };
+      };
+      const [loads, balances] = await Promise.allSettled([
+        Promise.resolve().then(() => client.trancidRechargeRequest('loads', { month, refresh }, { signal: controller.signal })),
+        readBalances(),
+      ]);
       assertCurrent();
-      return report;
+      if (balances.status === 'fulfilled') context.balances = balances.value;
+      else if (context.balances) context.balances = { ...context.balances, stale: true };
+      return {
+        ...(loads.status === 'fulfilled' ? loads.value : { month, loadsUnavailable: true }),
+        balanceCards: context.balances?.cards || [],
+        balancesUnavailable: !context.balances,
+        balancesStale: Boolean(context.balances?.stale),
+      };
     } finally { for (const source of sources) source.removeEventListener('abort', abort); }
   }
 
