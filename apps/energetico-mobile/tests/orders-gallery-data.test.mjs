@@ -275,11 +275,61 @@ test("paginação de holerites preserva datas inteiras e o PDF inclui todos do d
   assert.equal(page.hasMore, true);
   const filtered = await data.loadFilteredPage("HOLERITE", { groupByDate: true, filters: { search: "Edgar" } });
   assert.deepEqual(filtered.dateGroups[0].rows.map(row => row.id), ["1"]);
+  const manual = row(4, "Avulso", "2026-11-13");
+  manual.fields.CHAVE = "manual-2026-11-13-4";
+  edgar.fields.DATA_PAGAMENTO = "2026-11-12";
+  const getItems = repository.getItemsPage;
+  repository.getItemsPage = async (...args) => {
+    const result = await getItems(...args);
+    if (!result.hasMore) result.items.push(manual);
+    return result;
+  };
+  const weekly = await data.loadFilteredPage("HOLERITE", { groupByDate: true, weeklyFriday: "2026-11-13", refresh: true });
+  assert.deepEqual(weekly.dateGroups.map(group => [group.date, group.rows.map(row => row.id)]), [["2026-11-13", ["1", "2", "3"]]]);
+  edgar.fields.DATA_PAGAMENTO = "2026-11-13";
+  repository.getItemsPage = getItems;
   const result = await data.downloadPayslipsByDate("2026-11-13");
   const pdf = await PDFDocument.load(await result.arrayBuffer());
   assert.deepEqual(pdf.getPages().map(page => page.getWidth()), [501, 502]);
   broken = "2";
   await assert.rejects(data.downloadPayslipsByDate("2026-11-13"), /José/);
+});
+
+test('envio semanal confirma um único PDF por fornecedor inclusive quando duas sessões disputam o envio', async () => {
+  const name = 'Holerite-2026-12-14-253.pdf';
+  const row = { id: '17', pdfFileName: name };
+  const item = { id: row.id, fields: { SITUACAO: 'FECHADO', CHAVE: '2026-12-14-253',
+    SEMANA_INICIO: '2026-12-14', IDFORNECEDOR: 253 } };
+  const attachments = new Map();
+  const repository = {
+    resolveList: async () => ({ status: 'resolved', id: 'holerites' }),
+    getItemsPage: async () => ({ items: [item] }),
+    getItem: async () => item,
+    listAttachments: async () => [...attachments.keys()].map(name => ({ name })),
+    downloadAttachment: async (_site, _list, _id, name) => attachments.get(name),
+    async uploadAttachment(_site, _list, id, file, name) {
+      assert.equal(id, row.id);
+      const bytes = await file.arrayBuffer();
+      if (attachments.has(name)) throw new Error('Arquivo já existente');
+      attachments.set(name, bytes);
+      throw new Error('Resposta perdida após gravar');
+    },
+  };
+  const data = galleryData.createHrPayrollGalleryData({ repository });
+  const file = body => new File([`%PDF-1.7\n${body}`], 'assinado.pdf', { type: 'application/pdf' });
+  const options = { weekly: true };
+  const candidates = [file('primeiro'), file('segundo')];
+  await assert.rejects(data.uploadSignedPayslips(row, candidates, options), /um documento/);
+  const results = await Promise.allSettled(candidates.map(value => data.uploadSignedPayslips(row, [value], options)));
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.match(results.find(result => result.status === 'rejected').reason.message, /outra via/);
+  assert.equal(attachments.size, 1);
+  const [signed] = await data.listSignedPayslips(row);
+  const stored = await data.downloadSignedPayslip(row, signed);
+  const winner = candidates[results.findIndex(result => result.status === 'fulfilled')];
+  assert.equal(await stored.text(), await winner.text());
+  await data.uploadSignedPayslips(row, [winner], options);
+  assert.equal(attachments.size, 1);
 });
 
 test('PDF verde reúne apenas vias assinadas ativas da data, incluindo todas as páginas e fotos', async () => {

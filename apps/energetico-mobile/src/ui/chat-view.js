@@ -1829,7 +1829,11 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
     ].filter(({ provider }) => weeklyRechargeReminders[provider] === true);
     const attendanceIndex = options.findIndex(option =>
       draftReplyId(option).trim().toLowerCase() === 'start_today_pending_attendance');
-    options.splice(attendanceIndex < 0 ? options.length : attendanceIndex + 1, 0, ...reminders);
+    const weeklyPayslips = hasInitialAreaMenuHeading(message) && (weeklyRechargeReminders.Swile === true
+      || options.some(option => normalizedDateText(option.label).includes('recursos humanos')));
+    const shortcuts = weeklyPayslips
+      ? [...reminders, { id: 'action_hr_weekly_payslips', label: 'HOLERITES SEMANAIS', tone: 'danger' }] : reminders;
+    options.splice(attendanceIndex < 0 ? options.length : attendanceIndex + 1, 0, ...shortcuts);
     if (rhidMonthlySigning?.month && rhidMonthlySigning?.mode) {
       const index=options.findIndex(option=>draftReplyId(option).trim().toLowerCase()==='start_today_pending_attendance');
       options.splice(index<0?options.length:index+1,0,{id:'action_rhid_monthly_signing',reply:'action_rhid_monthly_signing',

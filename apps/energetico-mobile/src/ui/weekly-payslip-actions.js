@@ -4,7 +4,7 @@ import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export function createWeeklyPayslipActions({ doc, host, pick, list, upload, open, loadEditor, saveEditor, saveAccountingMonth, onSaved }) {
+export function createWeeklyPayslipActions({ doc, host, weekly = false, pick, list, upload, open, loadEditor, saveEditor, saveAccountingMonth, onSaved }) {
   let active;
   const el = (tag, text, className) => {
     const node = doc.createElement(tag);
@@ -102,9 +102,12 @@ export function createWeeklyPayslipActions({ doc, host, pick, list, upload, open
     let previewing = false;
     let viewing = null;
     let uploadStarted = false;
+    let confirmed = false;
     const setDisabled = () => {
+      choices.hidden = weekly && confirmed;
+      send.hidden = weekly && confirmed;
       for (const node of choices.querySelectorAll('button')) node.disabled = picking || !!state.writing || previewing;
-      send.disabled = !selected.length || picking || !!state.writing || previewing;
+      send.disabled = (weekly && confirmed) || !selected.length || picking || !!state.writing || previewing;
       state.dismiss.disabled = !!state.writing;
       for (const node of existing.querySelectorAll('button')) node.disabled = picking || !!state.writing || previewing;
     };
@@ -116,14 +119,22 @@ export function createWeeklyPayslipActions({ doc, host, pick, list, upload, open
       try {
         const files = Array.from(await pick(source, options) || []);
         if (signal.aborted || !files.length) return;
-        selected = files;
-        preview.replaceChildren(...files.map(file => el('span', file.name)));
+        if (weekly && files.length > 1 && source !== 'scan') throw new Error('Selecione um documento por fornecedor.');
+        let documents = files;
+        if (weekly && files.length > 1) {
+          const { mergeAttachmentPdf } = await import('../web/append-attachment-pdf.js');
+          documents = [await mergeAttachmentPdf(files.map(file => ({ blob: file, name: file.name })), 'Holerite assinado.pdf', options)];
+        }
+        if (signal.aborted || (weekly && confirmed)) return;
+        selected = documents;
+        preview.replaceChildren(...documents.map(file => el('span', file.name)));
       } catch (error) {
         if (!signal.aborted) message.textContent = errorMessage(error, 'Não foi possível selecionar a via assinada.');
       } finally { picking = false; if (!signal.aborted) setDisabled(); }
     }
     function showExisting(files) {
-      markSigned(files.length > 0);
+      confirmed = files.length > 0;
+      markSigned(confirmed);
       existing.replaceChildren();
       files.forEach((file, index) => {
         const date = file.uploadedAt ? new Date(file.uploadedAt) : null;
@@ -454,7 +465,9 @@ export function createWeeklyPayslipActions({ doc, host, pick, list, upload, open
     render(row, actions, markSigned) {
       const label = row.FORNECEDOR || `ID ${row.id}`;
       if ([pick, list, upload, open].every(handler => typeof handler === 'function')) {
-        const uploadButton = button('📤', 'upload-payslip', () => { void uploadDialog(row, uploadButton, markSigned); }, 'hr-gallery-button hr-payslip-upload');
+        const uploadButton = button(weekly ? 'Documento' : '📤', 'upload-payslip',
+          () => { void uploadDialog(row, uploadButton, markSigned); },
+          weekly ? 'hr-gallery-button' : 'hr-gallery-button hr-payslip-upload');
         uploadButton.title = `Enviar ou abrir via assinada de ${label}`;
         uploadButton.setAttribute('aria-label', uploadButton.title);
         uploadButton.disabled = !row.pdfFileName;

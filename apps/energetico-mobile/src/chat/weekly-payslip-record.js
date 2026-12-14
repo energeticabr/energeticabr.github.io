@@ -7,6 +7,7 @@ import { createWeeklyPayslipProvisionSync } from './weekly-payslip-provision-syn
 const signedTypes = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 const mimeFor = name => Object.hasOwn(signedTypes, name.split('.').at(-1)) ? signedTypes[name.split('.').at(-1)] : '';
 const asBlob = (bytes, type) => new Blob([bytes], { type });
+const weeklySignedName = stem => `${stem}-assinado-semanal.pdf`;
 const sha256 = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
   byte => byte.toString(16).padStart(2, '0')).join('');
 const identity = fields => ({ supplier: String(fields.FORNECEDOR ?? ''), branch: String(fields.FILIAL ?? ''), date: payrollGalleryDay(fields.DATA_PAGAMENTO) });
@@ -148,7 +149,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
       && !generatedAttachment(name, target.stem, 'revisao', 'pdf')
       && (!generatedAttachment(name, target.stem, 'anexo') || labels.has(name)))
       .map(({ name, size, uploadedAt }) => ({ name, label: labels.get(name) || name, size, uploadedAt, removed: removed.has(name),
-        signed: generatedAttachment(name, target.stem, 'assinado') && !!mimeFor(name) }));
+        signed: name === weeklySignedName(target.stem) || (generatedAttachment(name, target.stem, 'assinado') && !!mimeFor(name)) }));
   }
 
   const visibleFiles = (target, files) => editableFiles(target, files).filter(file => !file.removed);
@@ -173,6 +174,11 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
 
   async function verifiedSignedBlob(target, name, options) {
     const blob = await fileBlob(target, name, mimeFor(name), options);
+    if (name === weeklySignedName(target.stem)) {
+      if (await blob.slice(0, 5).text() !== '%PDF-') throw new Error('A via assinada não é um PDF válido.');
+      check(options.signal);
+      return blob;
+    }
     const expected = name.slice(`${target.stem}-assinado-`.length).split('.')[0];
     if (await sha256(await blob.arrayBuffer()) !== expected) throw new Error('Não foi possível verificar o conteúdo da via assinada.');
     check(options.signal);
@@ -256,12 +262,31 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return staged;
   }
 
-  async function uploadSignedPayslips(row, files, { signal } = {}) {
+  async function uploadSignedPayslips(row, files, { signal, weekly = false } = {}) {
     const target = await read(row, signal);
     const prepared = await prepareAttachments(files, signal);
     if (!prepared.length) throw new Error('Selecione pelo menos um arquivo da via assinada.');
     const present = await listFiles(target, signal);
     const removed = new Set(revision(target.current.fields, target.name)?.removed);
+    if (weekly) {
+      if (prepared.length !== 1) throw new Error('Selecione um documento por fornecedor.');
+      const name = weeklySignedName(target.stem);
+      if (removed.has(name)) throw new Error('A via enviada foi retirada. Restaure-a no Relatório de Holerites.');
+      const existing = signedFiles(target, present);
+      if (existing.some(file => file.name !== name)) throw new Error('Já existe uma via assinada para este fornecedor.');
+      const [{ file, type }] = prepared;
+      let pdf = file;
+      if (type !== 'application/pdf') {
+        const { mergeAttachmentPdf } = await import('../web/append-attachment-pdf.js');
+        pdf = await mergeAttachmentPdf([{ blob: file, name: file.name }], file.name, { signal });
+      }
+      if (pdf.size > SIGNED_BATCH_LIMIT) throw new Error('Selecione um documento de até 50 MB.');
+      await confirmFile(target, pdf, name, signal, existing.length > 0);
+      const stored = await verifiedSignedBlob(target, name, { signal });
+      if (await sha256(await stored.arrayBuffer()) !== await sha256(await pdf.arrayBuffer()))
+        throw new Error('Já existe outra via assinada para este fornecedor. Abra o documento salvo.');
+      return signedFiles(target, await listFiles(target, signal));
+    }
     await stageAttachments(target, prepared, 'assinado', present, signal, removed);
     return signedFiles(target, await listFiles(target, signal));
   }
