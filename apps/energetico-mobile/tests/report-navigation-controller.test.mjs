@@ -48,7 +48,6 @@ test('the red mascot arrows switch the real panels in both directions', async t 
   const document = dom.window.document;
   const view = createChatView(document.querySelector('#app'));
   const store = createConversationStore();
-  const payrollRequests = [];
   const controller = createAppController({
     view, store,
     auth: { initialize: async () => ({ name: 'Teste', homeAccountId: 'red-reports' }), getToken: async () => 'fixture' },
@@ -56,14 +55,6 @@ test('the red mascot arrows switch the real panels in both directions', async t 
     client: {
       sendText: async () => ({ status: 'processed', messages: [] }),
       getRhidAttendanceReport: async date => ({ date, rows: [] }),
-      launchGalleryRequest: async operation => {
-        payrollRequests.push(operation);
-        if (operation === 'payroll_targets') return { items: [], paymentTypes: [] };
-        return { page: 1, pageSize: 25, total: 1, items: [
-          { id: '41', revision: 'original', supplier: 'Fornecedor teste', totalCents: 1000,
-            remainingCents: 1000, allocations: [] },
-        ] };
-      },
     },
     registrationGalleryDataFactory: async () => ({ loadSnapshot: async () => ({ rows: [] }) }),
     registrationGalleryFactory: options => createTaxGuidesReportView({ ...options, document }),
@@ -97,15 +88,14 @@ test('the red mascot arrows switch the real panels in both directions', async t 
     button.click();
     for (let attempts = 0; attempts < 100; attempts++) {
       await new Promise(resolve => setTimeout(resolve, 5));
-      if (!document.querySelector('[data-report-transition]') &&
-        !document.querySelector('.payroll-links-panel[data-loading]')) return;
+      if (!document.querySelector('[data-report-transition]')) return;
     }
     assert.fail('report transition did not complete');
   };
   const visible = () => [...document.querySelectorAll('[data-report-action]')]
     .filter(node => !node.closest('[hidden]')).map(node => node.dataset.reportAction);
   const arrow = (action, direction) => `[data-report-action="${action}"]:not([hidden]) [data-report-direction="${direction}"]`;
-  const start = ['open-tax-guides-report', 'open-rhid-mascot-report', 'open-pending-payroll-links', 'open-cargos-table'];
+  const start = ['open-tax-guides-report', 'open-rhid-mascot-report', 'open-cargos-table'];
   const traverse = async (sequence, direction) => {
     for (const [index, action] of sequence.entries()) {
       assert.deepEqual(visible(), [action]);
@@ -117,16 +107,6 @@ test('the red mascot arrows switch the real panels in both directions', async t 
   await traverse([...start].reverse(), 'previous');
   assert.equal(document.querySelector(arrow(start[0], 'previous')), null);
   await click('[data-report-action="open-tax-guides-report"]:not([hidden]) .report-close-control');
-
-  await click('[data-action="open-pending-payroll-links"]');
-  const payroll = document.querySelector('[data-report-action="open-pending-payroll-links"]');
-  assert.ok(!payroll.hasAttribute('data-report-navigation-blocked'));
-  await click('[data-payroll-action="edit"]');
-  assert.ok(payroll.hasAttribute('data-report-navigation-blocked'));
-  await click(arrow('open-pending-payroll-links', 'next'));
-  assert.deepEqual(visible(), ['open-pending-payroll-links']);
-  await click('[data-payroll-action="close"]');
-  assert.ok(payrollRequests.every(operation => ['payroll_pending', 'payroll_targets'].includes(operation)));
 
   const end = ['open-contractor-control-report', 'open-holerite-report', 'open-stage-gantt'];
   await click('[data-action="open-contractor-control-report"]');

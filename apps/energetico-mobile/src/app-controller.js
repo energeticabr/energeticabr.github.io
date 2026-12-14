@@ -455,7 +455,6 @@ const PAYMENT_LEDGER_ID = 'action_payment_ledger';
 const CARGOS_TABLE_ID = 'action_cargos_table';
 const ATTENDANCE_SUMMARY_ID = 'action_attendance_summary';
 const RHID_MASCOT_ACTION = 'open-rhid-mascot-report';
-const PENDING_PAYROLL_LINKS_ACTION = 'open-pending-payroll-links';
 const HOLERITE_REPORT_ACTION = 'open-holerite-report';
 const STAGE_PROGRESS_ID = 'action_stage_progress';
 const STAGE_GANTT_ACTION = 'open-stage-gantt';
@@ -1265,10 +1264,6 @@ export function createAppController({
   let rhidAttendanceReportPreviousSnapshot = null;
   let rhidAttendanceReportNavigationRevision = 0;
   let rhidMascot = null;
-  let pendingPayrollLinks = null;
-  let pendingPayrollLinksOpening = null;
-  let pendingPayrollLinksBack = null;
-  const pendingPayrollRecovery = new Map();
   let rhidRefreshRequest = null;
   let resuming = false;
   let conversationResumeRecord = null;
@@ -3180,73 +3175,6 @@ export function createAppController({
     rhidMascot?.lifetime.abort();
     rhidMascot?.query?.abort();
     rhidMascot = null;
-  }
-
-  function disposePendingPayrollLinks() {
-    pendingPayrollLinksOpening = null;
-    const panel = pendingPayrollLinks;
-    pendingPayrollLinks = null;
-    pendingPayrollLinksBack?.();
-    pendingPayrollLinksBack = null;
-    panel?.destroy();
-  }
-
-  async function openPendingPayrollLinks() {
-    if (!account || stopped || sessionStatus !== 'authenticated' || flowBusy()
-      || store.getState().activeFlow || pendingPayrollLinks || pendingPayrollLinksOpening) return false;
-    resetMascotNavigationOverlays();
-    const opening = {};
-    const reportAccount = account;
-    pendingPayrollLinksOpening = opening;
-    const sessionCurrent = () => !stopped && account === reportAccount
-      && sessionStatus === 'authenticated' && !store.getState().activeFlow;
-    let panel;
-    try {
-      const { createPendingPayrollLinksView } = await import('./ui/pending-payroll-links-view.js');
-      if (!sessionCurrent() || pendingPayrollLinksOpening !== opening || flowBusy()) return false;
-      panel = view.mountPendingPayrollLinks?.(createPendingPayrollLinksView, {
-        request: async (operation, payload, options) => {
-          const assertSession = () => {
-            if (!sessionCurrent() || pendingPayrollLinks !== panel || options.signal.aborted) {
-              throw new DOMException('Consulta cancelada.', 'AbortError');
-            }
-          };
-          assertSession();
-          const result = await client.launchGalleryRequest(operation, payload, options);
-          assertSession();
-          return result;
-        },
-        onClose: disposePendingPayrollLinks,
-        recovery: pendingPayrollRecovery,
-        makeRequestId: newUploadMessageId,
-      });
-      if (!panel) return false;
-      panel = decorateReportNavigation(panel, {
-        action: PENDING_PAYROLL_LINKS_ACTION,
-        onNavigate: target => navigateMascotReport(PENDING_PAYROLL_LINKS_ACTION, target, panel),
-      });
-      pendingPayrollLinks = panel;
-      if (typeof native.onReportBack === 'function') {
-        void Promise.resolve().then(() => native.onReportBack(() => {
-          if (pendingPayrollLinks !== panel) return false;
-          panel.back();
-          return true;
-        })).then(remove => {
-          if (pendingPayrollLinks === panel) pendingPayrollLinksBack = remove;
-          else remove?.();
-        }).catch(() => {});
-      }
-      await panel.open();
-      return pendingPayrollLinks === panel;
-    } catch (error) {
-      if (sessionCurrent() && pendingPayrollLinksOpening === opening) {
-        disposePendingPayrollLinks();
-        setSessionError(error, 'Não foi possível abrir os pagamentos sem vínculo em folha.');
-      }
-      return false;
-    } finally {
-      if (pendingPayrollLinksOpening === opening) pendingPayrollLinksOpening = null;
-    }
   }
 
   async function loadRhidMascotPeriod(start, end, mode) {
@@ -7035,7 +6963,6 @@ export function createAppController({
   }
 
   function closeGalleryOverlays(preserveSacPathologies = false, preserveDepreciationReport = false, preserveDocumentControlReport = false, preserveTaskAssociationReport = false, preserveContractorControlReport = false, preserveGeneral = false) {
-    disposePendingPayrollLinks();
     disposeHrBenefitPanel();
     disposePayrollSheetCreate();
     if (!preserveSacPathologies) disposeSacPathologiesReport();
@@ -7071,7 +6998,6 @@ export function createAppController({
   function reportNavigationPanel(action) {
     switch (action) {
       case 'open-tax-guides-report': return registrationGalleries.get('taxGuidesReport');
-      case PENDING_PAYROLL_LINKS_ACTION: return pendingPayrollLinks;
       case HOLERITE_REPORT_ACTION: return hrPayrollGalleryName === HOLERITE_REPORT_ACTION ? hrPayrollGallery : null;
       case STAGE_GANTT_ACTION: return stageProgressSession?.gantt ? stageProgressReport : null;
       case 'open-dda-report': return registrationGalleries.get('ddaReport');
@@ -7222,7 +7148,6 @@ export function createAppController({
       case 'open-pending-provisions': return openPendingProvisions();
       case 'open-tax-guides-report': return openRegistrationGallery('taxGuidesReport', 'open-tax-guides-report');
       case RHID_MASCOT_ACTION: return openRhidMascotReport();
-      case PENDING_PAYROLL_LINKS_ACTION: return openPendingPayrollLinks();
       case HOLERITE_REPORT_ACTION: return openHrPayrollGallery('HOLERITE', 'report');
       case STAGE_GANTT_ACTION: return openStageProgress({ gantt: true });
       case 'open-dda-report': return openRegistrationGallery('ddaReport', 'action_dda_report');
@@ -12216,8 +12141,6 @@ export function createAppController({
     view.closeCameras?.();
     view.clearCameraPreviews?.(cameraPreviewAccountKey());
     cancelMascotOrientationTransition();
-    disposePendingPayrollLinks();
-    pendingPayrollRecovery.clear();
     disposeHrBenefitPanel();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
@@ -13015,10 +12938,6 @@ export function createAppController({
     unsubscribeCommands.push(view.on(type, command => {
       // Camera controls live in the modal. Ignore menu commands behind it.
       if (view.isCamerasOpen?.() && (type.startsWith('open-') || type === 'select-reply' || type === 'opensacpathologies')) return false;
-      if ((pendingPayrollLinks || pendingPayrollLinksOpening) && type !== PENDING_PAYROLL_LINKS_ACTION
-        && (type.startsWith('open-') || ['select-reply', 'send-text', 'finish-flow'].includes(type))) {
-        disposePendingPayrollLinks();
-      }
       if (type.startsWith('open-') || ['select-reply','send-text','finish-flow','navigate-mascot-report','draft-changed','fill-pending-construction-diary','launch-pending-note'].includes(type)) {
         ddaPaymentLaunchAbort?.abort();
         ddaReminderInteraction++;
@@ -13649,7 +13568,6 @@ export function createAppController({
     bind("open-rhid-monthly-signing", openRhidMonthlySigning);
     bind("open-rhid-signed-gallery", () => flowBusy() ? false : openRhidSigningGallery(rhidSigningMonth(), { signedOnly:true }));
     bind(RHID_MASCOT_ACTION, openRhidMascotReport);
-    bind(PENDING_PAYROLL_LINKS_ACTION, openPendingPayrollLinks);
     bind('rhid-mascot-authorize', authorizeRhidMascotComparison);
     bind('close-rhid-mascot-report', () => {
       if (!rhidMascot || rhidMascot.saving) return false;
@@ -13770,9 +13688,6 @@ export function createAppController({
     });
     unsubscribeStore = store.subscribe(() => {
       provisionSettlementParent.sync();
-      if ((pendingPayrollLinks || pendingPayrollLinksOpening) && (flowBusy() || store.getState().activeFlow)) {
-        disposePendingPayrollLinks();
-      }
       if (trancidReportSession && (flowBusy() || store.getState().activeFlow)) disposeTrancidReport();
       if (attendanceSummarySession && (flowBusy() || store.getState().activeFlow)) disposeAttendanceSummaryReport();
       if (stageProgressSession && (flowBusy() || store.getState().activeFlow)) disposeStageProgressReport();
@@ -13907,8 +13822,6 @@ export function createAppController({
     cameraStatusNotifications.stop();
     view.closeCameras?.();
     cancelMascotOrientationTransition();
-    disposePendingPayrollLinks();
-    pendingPayrollRecovery.clear();
     stopWeeklyRechargeReminders();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
