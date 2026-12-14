@@ -17,6 +17,10 @@ const report = (month = '2026-11') => {
 
 const reportWithCards = (month = '2026-11') => ({
   ...report(month),
+  balanceCards: [
+    { name: 'Ana <b>Exemplo</b>', cardLast4: '4216', balanceCents: 12345 },
+    { name: 'Bia Exemplo', cardLast4: '4217', balanceCents: 0 },
+  ],
   cards: [
     {
       id: 'opaque-1', name: 'Ana <b>Exemplo</b>', cardLast4: '4216',
@@ -41,14 +45,14 @@ function change(ctx, name, value) {
 const refresh = root => root.querySelector('[data-action="refresh-trancid-report"]');
 const rows = root => [...root.querySelectorAll('tbody tr')].map(row => [...row.cells].map(normalized));
 
-test('mostra o total do mês por cartão e exclui o total do pedido e valores de outros meses', async t => {
+test('mostra o saldo atual por cartão sem usar o total do mês ou a última recarga', async t => {
   const ctx = setup(t);
   const report = { ...reportWithCards(), basis: 'paid-credit-v1' };
   report.cards[0].rows.push({ date: '2026-11-20', amountCents: 4500 });
   await ctx.view.open({ initialSnapshot: report });
   const summary = ctx.root.querySelector('summary');
-  assert.match(normalized(summary), /Total do mês.*R\$\s*265,00.*2 recargas/);
-  assert.doesNotMatch(normalized(summary), /03\/12\/2026|R\$\s*125,50/);
+  assert.match(normalized(summary), /Saldo atual.*R\$\s*123,45.*2 recargas/);
+  assert.doesNotMatch(normalized(summary), /03\/12\/2026|R\$\s*(125,50|265,00)/);
   assert.equal(ctx.root.querySelector('table[aria-label="Todas as recargas no período"]'), null);
 });
 
@@ -78,10 +82,10 @@ test('shows the base dates and keeps orders with the same date as separate rows'
     ['06/11/2026', '09/11/2026 – 15/11/2026', 'R$ 220,00'],
     ['01/11/2026', '—', 'R$ 75,00'],
   ]);
-  assert.doesNotMatch(ctx.root.textContent, /12345678901234|FORNECEDOR FICTÍCIO|Saldo|Variação|R\$\s*39,99/i);
+  assert.doesNotMatch(ctx.root.textContent, /12345678901234|FORNECEDOR FICTÍCIO|Variação|R\$\s*39,99/i);
 });
 
-test('shows and prints the previous month reference with zero monthly total, then clears it on filter change', async t => {
+test('shows and prints the previous month reference without changing the balance, then clears the reference on filter change', async t => {
   const ctx = setup(t);
   const december = reportWithCards('2026-12');
   december.cards[0].rows = [];
@@ -92,7 +96,7 @@ test('shows and prints the previous month reference with zero monthly total, the
   const [ana, bia] = ctx.root.querySelectorAll('details');
   ana.open = true;
   assert.match(normalized(ana), /Última recarga do mês anterior/);
-  assert.match(normalized(ana.querySelector('summary')), /Total do mês.*R\$\s*0,00.*0 recargas/);
+  assert.match(normalized(ana.querySelector('summary')), /Saldo atual.*R\$\s*123,45.*0 recargas/);
   assert.deepEqual(rows(ana), [['26/11/2026', '14/12/2026 – 20/12/2026', 'R$ 55,00']]);
   assert.deepEqual(rows(bia), []);
   assert.match(JSON.stringify(ctx.view.capturePrint()), /Última recarga do mês anterior/);
@@ -185,7 +189,7 @@ test('an empty response distinguishes a period without confirmed loads from a fa
   assert.equal(ctx.root.querySelector('[role="alert"]'), null);
 });
 
-test('exported PDF includes card totals and credit rows even for closed cards', async t => {
+test('exported PDF includes current balances and credit rows even for closed cards', async t => {
   const ctx = setup(t);
   const { decorateReportPrint } = await import('../src/ui/report-print.js');
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -224,13 +228,13 @@ test('exported PDF includes card totals and credit rows even for closed cards', 
   assert.match(plain, /06\/11\/2026\s+09\/11\/2026\s*–\s*15\/11\/2026\s+R\$\s*220,00/);
   assert.match(plain, /06\/11\/2026\s+—\s+R\$\s*220,00/);
   assert.match(plain, /02\/11\/2026\s+—\s+R\$\s*75,00/);
-  assert.match(plain, /Ana.*Cartão final 4216.*R\$\s*440,00/);
+  assert.match(plain, /Ana.*Cartão final 4216.*Saldo atual.*R\$\s*123,45/);
   assert.match(plain, /Bia.*Cartão final 4217/);
-  assert.doesNotMatch(plain, /saldo|variação|125,50/i);
+  assert.doesNotMatch(plain, /variação|125,50|440,00/i);
 });
 
 
-test('closed cards show the total and number of recargas in the selected month', async t => {
+test('closed cards show the current balance and number of recargas in the selected month', async t => {
   const ctx = setup(t);
   await ctx.view.open({ initialSnapshot: reportWithCards() });
   const [ana, bia] = ctx.root.querySelectorAll('details');
@@ -241,10 +245,10 @@ test('closed cards show the total and number of recargas in the selected month',
   assert.match(normalized(summary), /Ana <b>Exemplo<\/b>/);
   assert.equal(summary.querySelector('b'), null);
   assert.match(normalized(summary), /Cartão final 4216/);
-  assert.match(normalized(summary), /Total do mês.*R\$\s*220,00.*1 recarga/);
+  assert.match(normalized(summary), /Saldo atual.*R\$\s*123,45.*1 recarga/);
   assert.doesNotMatch(normalized(summary), /03\/12\/2026/);
   assert.match(normalized(bia.querySelector('summary')), /R\$\s*0,00.*0 recargas/);
-  assert.doesNotMatch(ctx.root.textContent, /Saldo|Variação|opaque-1|opaque-2/i);
+  assert.doesNotMatch(ctx.root.textContent, /Variação|opaque-1|opaque-2/i);
   ana.open = true;
   assert.deepEqual([...ana.querySelectorAll('thead th')].map(normalized), ['Data do pedido', 'Data-base', 'Valor carregado']);
   assert.deepEqual(rows(ana), [['06/11/2026', '—', 'R$ 220,00']]);
@@ -267,14 +271,16 @@ test('expanded cards and summary focus survive a filter change and a refresh', a
   ana = ctx.root.querySelectorAll('details')[1];
   assert.equal(ana.open, true);
   assert.equal(ctx.doc.activeElement, ana.querySelector('summary'));
+  assert.match(normalized(ana.querySelector('summary')), /R\$\s*123,45.*1 recarga/);
   assert.deepEqual(rows(ana), [['06/10/2026', '—', 'R$ 220,00']]);
   refresh(ctx.root).click(); await tick();
   const updated = reportWithCards('2026-10');
   updated.cards[0].rows.push({ date: '2026-10-04', amountCents: 10000 });
+  updated.balanceCards[0].balanceCents = -1099;
   finish(updated); await tick();
   ana = ctx.root.querySelector('details');
   assert.equal(ana.open, true);
-  assert.match(normalized(ana.querySelector('summary')), /R\$\s*320,00.*2 recargas/);
+  assert.match(normalized(ana.querySelector('summary')), /-R\$\s*10,99.*2 recargas/);
   ctx.view.close();
   assert.equal(ctx.root.querySelector('details'), null);
 });
@@ -309,4 +315,30 @@ test('the consolidated and per-card freshness notices can appear together', asyn
   assert.match(notice, /recargas da última consulta disponível/);
   assert.match(notice, /cadastro dos titulares.*indisponível/);
   assert.equal(ctx.root.querySelectorAll('details').length, 2);
+});
+
+test('balance and load failures are independent and unavailable balances are distinct from zero', async t => {
+  const ctx = setup(t);
+  const { month, balanceCards } = reportWithCards();
+  await ctx.view.open({ initialSnapshot: { month, balanceCards, loadsUnavailable: true } });
+  const [ana, bia] = ctx.root.querySelectorAll('summary');
+  assert.match(normalized(ana), /R\$\s*123,45/);
+  assert.match(normalized(bia), /R\$\s*0,00/);
+  assert.equal(ana.querySelector('.trancid-card-count').hidden, true);
+  assert.match(ctx.root.querySelector('[role="alert"]').textContent, /atualizar as recargas/);
+  ctx.view.close();
+  await ctx.view.open({ initialSnapshot: { ...report(), balancesUnavailable: true } });
+  assert.equal(ctx.root.querySelector('[aria-label="Saldo indisponível"]').textContent, '—');
+  assert.equal(rows(ctx.root).length, 3);
+});
+
+test('a shared card ending never associates the wrong balance with a recharge history', async t => {
+  const ctx = setup(t);
+  const data = reportWithCards();
+  data.cards[1].cardLast4 = data.cards[0].cardLast4;
+  data.balanceCards[1].cardLast4 = data.balanceCards[0].cardLast4;
+  await ctx.view.open({ initialSnapshot: data });
+  assert.equal(ctx.root.querySelectorAll('[aria-label="Saldo indisponível"]').length, 2);
+  assert.equal(ctx.root.querySelector('summary').querySelector('.trancid-card-total-amount').textContent, '—');
+  assert.match(normalized(ctx.root.querySelectorAll('summary')[2]), /R\$\s*123,45/);
 });
