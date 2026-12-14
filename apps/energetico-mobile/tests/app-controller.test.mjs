@@ -5176,7 +5176,7 @@ test("cancelar a transferência e voltar preserva anexos não postados", async t
   await h.view.emit("select-reply", { replyId: "navigation_back", label: "VOLTAR" });
 
   assert.deepEqual(h.store.getState().attachments, [attachment]);
-  assert.match(renderChatMarkup(h.view.renders.at(-1)), /Anexos \(/);
+  assert.match(renderChatMarkup(h.view.renders.at(-1)), /<summary><span>📎 Anexos<\/span>/);
 });
 
 
