@@ -439,11 +439,11 @@ test('menu de escolha de fluxo para anexos mantém os mascotes clicáveis e a ba
   assert.deepEqual(selected, ['action_cameras', 'group_supplies']);
 
   view.render({ ...state, weeklyRechargeReminders: { Trancid: true } });
-  assert.equal(root.querySelector('[data-reply-id="action_hr_trancid_reminder"]')?.textContent, 'Trancid');
+  assert.equal(root.querySelector('[data-reply-id="action_hr_trancid_reminder"]')?.textContent, '🚌 TRANCID');
   assert.equal(root.querySelector('[data-reply-id="action_hr_swile_reminder"]'), null);
   view.render({ ...state, weeklyRechargeReminders: { Swile: true } });
   assert.equal(root.querySelector('[data-reply-id="action_hr_trancid_reminder"]'), null);
-  assert.equal(root.querySelector('[data-reply-id="action_hr_swile_reminder"]')?.textContent, 'Swile');
+  assert.equal(root.querySelector('[data-reply-id="action_hr_swile_reminder"]')?.textContent, '🍽️ SWILE');
   view.render({ ...state, messages: [{ ...menu, options: [{ id: 'confirm', label: 'CONFIRMAR' }] }] });
   assert.equal(root.querySelector('.chat-transcript button[data-action^="open-"]'), null);
 });

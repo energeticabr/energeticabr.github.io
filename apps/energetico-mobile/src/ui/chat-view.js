@@ -1824,9 +1824,9 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
   ).filter(option => !RETIRED_HR_ACTIONS.has(draftReplyId(option).trim().toLowerCase()));
   if (currentPoll && !activeFlow && isRootAreaQuestion(message.question || message.prompt || message.text)) {
     const reminders = [
-      { id: 'action_hr_trancid_reminder', label: 'Trancid', tone: 'danger' },
-      { id: 'action_hr_swile_reminder', label: 'Swile', tone: 'danger' },
-    ].filter(option => weeklyRechargeReminders[option.label] === true);
+      { id: 'action_hr_trancid_reminder', provider: 'Trancid', label: '🚌 TRANCID', tone: 'danger' },
+      { id: 'action_hr_swile_reminder', provider: 'Swile', label: '🍽️ SWILE', tone: 'danger' },
+    ].filter(({ provider }) => weeklyRechargeReminders[provider] === true);
     const attendanceIndex = options.findIndex(option =>
       draftReplyId(option).trim().toLowerCase() === 'start_today_pending_attendance');
     options.splice(attendanceIndex < 0 ? options.length : attendanceIndex + 1, 0, ...reminders);
