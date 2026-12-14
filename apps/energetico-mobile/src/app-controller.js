@@ -8003,6 +8003,8 @@ export function createAppController({
                 loadPayslipEditor: (row, options) => data.loadPayslipEditor(row, options),
                 savePayslipEditor: (row, context, draft, options) => data.savePayslipEditor(row, context, draft, options),
               } : {}),
+              savePayslipAccountingMonth: typeof data.savePayslipAccountingMonth === 'function'
+                ? (row, value, options) => data.savePayslipAccountingMonth(row, value, options) : undefined,
               openDatePayslips: typeof data.downloadPayslipsByDate === 'function' ? async (date, options) => {
                 if (typeof native.previewMedia !== 'function') throw new Error('O visualizador de PDFs não está disponível.');
                 return previewPayslip(sourceOptions => data.downloadPayslipsByDate(date, { ...sourceOptions, separateThirteenth: isReport }), `Holerites-${date}.pdf`, {

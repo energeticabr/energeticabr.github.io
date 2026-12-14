@@ -1,5 +1,6 @@
 import { validateAttachment } from '../../../../portal/data/attachments.js';
-import { filterPayrollRows, isThirteenthPayslip, payrollGalleryDay } from './payroll-gallery-filters.js';
+import { filterPayrollRows, isThirteenthPayslip, payrollGalleryDay,
+  PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_PATTERN } from './payroll-gallery-filters.js';
 import { weeklyPayslipLines, weeklyPayslipTotal } from './weekly-payslip-lines.js';
 import { createWeeklyPayslipProvisionSync } from './weekly-payslip-provision-sync.js';
 
@@ -265,6 +266,27 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return signedFiles(target, await listFiles(target, signal));
   }
 
+  async function savePayslipAccountingMonth(row, input, { signal } = {}) {
+    const month = String(input ?? '').trim();
+    if (month && !new RegExp(`^${PAYSLIP_ACCOUNTING_MONTH_PATTERN}$`).test(month))
+      throw new Error('Informe o mês e o ano no formato MM/AAAA.');
+    const target = await read(row, signal);
+    const stored = String(target.current.fields[PAYSLIP_ACCOUNTING_MONTH_FIELD] ?? '');
+    if (stored === month) return;
+    if (stored !== String(row[PAYSLIP_ACCOUNTING_MONTH_FIELD] ?? ''))
+      throw new Error('A competência contábil mudou. Atualize o relatório antes de editar.');
+    const eTag = version(target.current);
+    if (!eTag || eTag === '*') throw new Error('Não foi possível confirmar a versão deste holerite.');
+    const fields = { [PAYSLIP_ACCOUNTING_MONTH_FIELD]: month || null };
+    let failure;
+    try { await repository.updateItem(siteKey, target.list.id, target.id, fields, { eTag, signal }); }
+    catch (error) { failure = error; }
+    const saved = await read(row, signal, target.list);
+    if (String(saved.current.fields[PAYSLIP_ACCOUNTING_MONTH_FIELD] ?? '') !== month)
+      throw failure || new Error('Não foi possível confirmar a competência contábil no SharePoint.');
+    onSaved();
+  }
+
   async function loadPayslipEditor(row, { signal } = {}) {
     const target = await resume(await read(row, signal), row, signal);
     const eTag = version(target.current);
@@ -525,5 +547,5 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return values;
   }
 
-  return { downloadPayslip, listSignedPayslips, downloadSignedPayslip, downloadSignedPayslips, downloadPayslipAttachment, uploadSignedPayslips, loadPayslipEditor, savePayslipEditor, saveFromFinance };
+  return { downloadPayslip, listSignedPayslips, downloadSignedPayslip, downloadSignedPayslips, downloadPayslipAttachment, uploadSignedPayslips, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth, saveFromFinance };
 }

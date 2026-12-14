@@ -8,7 +8,7 @@ import { provisionDateKey, provisionDayOffset, provisionDueState, provisionTotal
 import { createOrdersLinkedReportData } from './orders-linked-report-data.js';
 import { createPayrollSourceReader } from './payroll-editor-policy.js';
 import { filterPayrollRows, payrollFilterOptions, validatePayrollFilters, payrollGalleryDay,
-  isThirteenthPayslip, THIRTEENTH_PAYSLIP_LABEL, THIRTEENTH_PAYSLIP_PERIOD } from './payroll-gallery-filters.js';
+  isThirteenthPayslip, PAYSLIP_ACCOUNTING_MONTH_FIELD, THIRTEENTH_PAYSLIP_LABEL, THIRTEENTH_PAYSLIP_PERIOD } from './payroll-gallery-filters.js';
 import { createRegistrationGalleryFilterData } from './registration-gallery-filter-data.js';
 import { loadProvisionDescriptionGroup, provisionDescriptionLinkColumn, publishedProvisionRows } from './provision-description-detail-data.js';
 import { PROVISION_FISCAL_DRAFT_STATUS } from '../../../../portal/forms/provision-parent-due.js';
@@ -374,7 +374,7 @@ export async function loadDescriptionGroupWithProgress(context, rawId, options =
 const HR_PAYROLL_GALLERIES = Object.freeze({
   HOLERITE: Object.freeze({
     listName: "HOLERITE",
-    fields: Object.freeze(["FORNECEDOR", "FILIAL", "SEMANA_INICIO", "SEMANA_FIM", "DATA_PAGAMENTO", "TOTAL"]
+    fields: Object.freeze(["FORNECEDOR", "FILIAL", "SEMANA_INICIO", "SEMANA_FIM", "DATA_PAGAMENTO", PAYSLIP_ACCOUNTING_MONTH_FIELD, "TOTAL"]
       .map(name => [name, [name]])),
   }),
   IDFOLHA: Object.freeze({

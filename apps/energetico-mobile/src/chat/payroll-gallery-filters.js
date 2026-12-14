@@ -1,5 +1,9 @@
 import { matchesGallerySearch } from './gallery-quick-search.js';
 
+export const PAYSLIP_ACCOUNTING_MONTH_FIELD = 'HOLERITE_MES_ANO_CONTABILIDADE';
+export const PAYSLIP_ACCOUNTING_MONTH_LABEL = 'HOLERITE MÊS/ANO CONTABILIDADE';
+export const PAYSLIP_ACCOUNTING_MONTH_PATTERN = '(0[1-9]|1[0-2])/(?!0000)[0-9]{4}';
+
 export const THIRTEENTH_PAYSLIP_PERIOD = '13-salario';
 export const THIRTEENTH_PAYSLIP_LABEL = '13º SALÁRIO';
 

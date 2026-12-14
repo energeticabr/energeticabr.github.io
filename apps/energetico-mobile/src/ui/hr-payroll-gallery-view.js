@@ -9,6 +9,7 @@ import { createMascotReportButton } from "./report-action-button.js";
 import { createPayrollPaymentComposer } from './payroll-payment-view.js';
 import { bindAutoFilterForm } from './auto-filter-form.js';
 import { isThirteenthPayslip, payrollFilterOptions, validatePayrollFilters,
+  PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL,
   THIRTEENTH_PAYSLIP_LABEL, THIRTEENTH_PAYSLIP_PERIOD } from '../chat/payroll-gallery-filters.js';
 import { createWeeklyPayslipActions } from './weekly-payslip-actions.js';
 import { createManualPayslipView } from './manual-payslip-view.js';
@@ -27,7 +28,8 @@ const GALLERIES = {
   HOLERITE: {
     title: "Galeria Holerites",
     fields: [["FORNECEDOR", "Funcionário"], ["FILIAL", "Filial"], ["SEMANA_INICIO", "Início da semana"],
-      ["SEMANA_FIM", "Fim da semana"], ["DATA_PAGAMENTO", "Data da folha"], ["TOTAL", "Total"]],
+      ["SEMANA_FIM", "Fim da semana"], ["DATA_PAGAMENTO", "Data da folha"],
+      [PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL], ["TOTAL", "Total"]],
   },
   IDFOLHA: {
     title: "Galeria IDFOLHA",
@@ -60,7 +62,7 @@ function displayValue(field, value) {
 
 export function createHrPayrollGallery({ document: documentOption,
   root: mountRootOption, gallery, presentation, request, requestReport, invalidateRelatedReports, loadEditor, saveEditor, deleteItem, loadPaymentOptions, savePayment, onClose, onHome, onCreate, getReceiptAttachments, readReceiptAttachment, openPayslip, closePayslip, openDatePayslips,
-  openDateSignedPayslips, pickSignedPayslip, listSignedPayslips, uploadSignedPayslips, openSignedPayslip, loadPayslipEditor, savePayslipEditor,
+  openDateSignedPayslips, pickSignedPayslip, listSignedPayslips, uploadSignedPayslips, openSignedPayslip, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth,
   loadPayslipSuppliers, loadPayslipPayments, createPayslip, loadBlankPayslipSuppliers, openBlankPayslips } = {}) {
   const documentRef = documentOption || mountRootOption?.ownerDocument || globalThis.document;
   const mountRoot = mountRootOption || documentRef?.body;
@@ -185,6 +187,8 @@ export function createHrPayrollGallery({ document: documentOption,
     upload: typeof uploadSignedPayslips === 'function' ? (...args) => runMutation(() => uploadSignedPayslips(...args)) : undefined,
     open: openSignedPayslip, loadEditor: loadPayslipEditor,
     saveEditor: typeof savePayslipEditor === 'function' ? (...args) => runMutation(() => savePayslipEditor(...args)) : undefined,
+    saveAccountingMonth: typeof savePayslipAccountingMonth === 'function'
+      ? (...args) => runMutation(() => savePayslipAccountingMonth(...args)) : undefined,
     onSaved: async (row, values) => {
       if (!opened || destroyed) return;
       const thirteenth = isReport && isThirteenthPayslip({ rubrics: values.lines ?? row.rubrics });
@@ -364,7 +368,11 @@ export function createHrPayrollGallery({ document: documentOption,
       for (const [key, label] of config.fields) {
         if (isPayslip && key === 'TOTAL') continue;
         const pair = element("div", "hr-gallery-field");
-        pair.append(element("dt", "", (thirteenth && periodLabels[key]) || label), element("dd", "", displayValue(key, row[key])));
+        const value = element("dd");
+        const accountingMonth = key === PAYSLIP_ACCOUNTING_MONTH_FIELD && payslipActions?.accountingMonthControl(row);
+        if (accountingMonth) value.append(accountingMonth);
+        else value.textContent = displayValue(key, row[key]);
+        pair.append(element("dt", "", (thirteenth && periodLabels[key]) || label), value);
         fields.append(pair);
       }
       const recordMain = element('div', 'gallery-record-main');

@@ -608,3 +608,65 @@ test('o relatório permite selecionar fornecedores e abrir o PDF em branco mante
   assert.equal(exports[0][1].signal.aborted, true);
   assert.equal(doc.activeElement, shortcut);
 });
+
+test('o relatório salva a competência contábil sem modificar a data da folha ou a revisão', async t => {
+  const { createHrPayrollGalleryData } = await import('../src/chat/orders-gallery-data.js');
+  const column = 'HOLERITE_MES_ANO_CONTABILIDADE';
+  const dom = new JSDOM('<main></main>');
+  const root = dom.window.document.querySelector('main');
+  const fields = {
+    CHAVE: 'manual-2026-12-10-254',
+    IDFORNECEDOR: 254,
+    FORNECEDOR: 'Maurício',
+    SEMANA_INICIO: '2026-12-07',
+    DATA_PAGAMENTO: '2026-12-10',
+    SITUACAO: 'FECHADO',
+  };
+  const item = { id: '42', eTag: '"1"', fields: { ...fields } };
+  const writes = [];
+  const data = createHrPayrollGalleryData({ repository: {
+    async resolveList() { return { status: 'resolved', id: 'holerites' }; },
+    async getItemsPage(_site, _list, query) {
+      assert.ok(query.includes(column));
+      return { items: [structuredClone(item)] };
+    },
+    async getItem() { return structuredClone(item); },
+    async updateItem(_site, _list, id, changes, { eTag }) {
+      assert.equal(id, item.id);
+      assert.equal(eTag, item.eTag);
+      writes.push(changes);
+      Object.assign(item.fields, changes);
+      item.eTag = `"${writes.length + 1}"`;
+    },
+  } });
+  const gallery = createHrPayrollGallery({
+    root, gallery: 'HOLERITE', presentation: 'report',
+    request: (kind, page, pageSize, _cursor, options) => data.loadFilteredPage(kind, { ...options, page, pageSize, groupByDate: true }),
+    savePayslipAccountingMonth: data.savePayslipAccountingMonth,
+  });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  await gallery.open();
+  root.querySelector('[data-action="toggle-payslip-date"]').click();
+
+  const control = () => root.querySelector('[data-action="edit-payslip-accounting-month"]');
+  const form = () => root.querySelector('[data-payslip-dialog] form');
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  assert.equal(control().textContent, 'Preencher');
+  control().click();
+  form().elements[column].value = '13/2026';
+  assert.equal(form().checkValidity(), false);
+  await assert.rejects(() => data.savePayslipAccountingMonth({}, '00/2026'), /MM\/AAAA/);
+
+  form().elements[column].value = '12/2026';
+  form().requestSubmit();
+  await flush();
+  assert.equal(control().textContent, '12/2026');
+  assert.deepEqual(writes, [{ [column]: '12/2026' }]);
+  assert.deepEqual(item.fields, { ...fields, [column]: '12/2026' });
+
+  const { dateGroups } = await data.loadFilteredPage('HOLERITE', { groupByDate: true, refresh: true });
+  const [row] = dateGroups[0].rows;
+  item.fields[column] = '11/2026';
+  await assert.rejects(() => data.savePayslipAccountingMonth(row, '01/2027'), /competência contábil mudou/);
+  assert.equal(writes.length, 1);
+});

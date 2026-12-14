@@ -1,8 +1,10 @@
 import { WEEKLY_PAYSLIP_RUBRICS, weeklyPayslipLines, weeklyPayslipTotal } from '../chat/weekly-payslip-lines.js';
+import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP_ACCOUNTING_MONTH_PATTERN,
+  payrollGalleryDay } from '../chat/payroll-gallery-filters.js';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export function createWeeklyPayslipActions({ doc, host, pick, list, upload, open, loadEditor, saveEditor, onSaved }) {
+export function createWeeklyPayslipActions({ doc, host, pick, list, upload, open, loadEditor, saveEditor, saveAccountingMonth, onSaved }) {
   let active;
   const el = (tag, text, className) => {
     const node = doc.createElement(tag);
@@ -332,6 +334,53 @@ export function createWeeklyPayslipActions({ doc, host, pick, list, upload, open
     return { uploads, removed, restored, isBusy: () => busy };
   }
 
+  function accountingMonthControl(row) {
+    if (!saveAccountingMonth || !row.pdfFileName) return null;
+    const month = row[PAYSLIP_ACCOUNTING_MONTH_FIELD];
+    const employee = row.FORNECEDOR || `ID ${row.id}`;
+    const trigger = button(month || 'Preencher', 'edit-payslip-accounting-month', openDialog);
+    const label = `${PAYSLIP_ACCOUNTING_MONTH_LABEL} de ${employee}`;
+    trigger.setAttribute('aria-label', month ? `${label}, ${month}` : label);
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    return trigger;
+
+    function openDialog() {
+      const state = dialog(PAYSLIP_ACCOUNTING_MONTH_LABEL, row, trigger);
+      if (!state) return;
+      const { body, message, dismiss, signal } = state;
+      const form = el('form', '', 'hr-payslip-dialog-body');
+      const field = el('label', 'Mês e ano (MM/AAAA)', 'hr-gallery-filter-field');
+      const input = el('input', '', 'hr-gallery-filter-input');
+      input.name = PAYSLIP_ACCOUNTING_MONTH_FIELD;
+      input.value = month ?? '';
+      input.placeholder = 'MM/AAAA';
+      input.maxLength = 7;
+      input.pattern = PAYSLIP_ACCOUNTING_MONTH_PATTERN;
+      field.append(input);
+      const submit = el('button', 'Salvar', 'hr-gallery-button');
+      submit.type = 'submit';
+      form.append(field, submit);
+      body.append(form);
+      input.focus();
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (signal.aborted || state.writing || !form.reportValidity()) return;
+        state.writing = input.disabled = submit.disabled = dismiss.disabled = true;
+        message.textContent = 'Salvando competência contábil…';
+        try {
+          await saveAccountingMonth(row, input.value, { signal });
+          if (signal.aborted) return;
+          close(true);
+          await onSaved(row, { date: payrollGalleryDay(row.DATA_PAGAMENTO), supplier: row.FORNECEDOR });
+        } catch (error) {
+          if (!signal.aborted) message.textContent = errorMessage(error, 'Não foi possível salvar a competência contábil.');
+        } finally {
+          state.writing = input.disabled = submit.disabled = dismiss.disabled = false;
+        }
+      });
+    }
+  }
+
   async function editDialog(row, trigger) {
     const state = dialog('Editar holerite semanal', row, trigger);
     if (!state) return;
@@ -399,6 +448,7 @@ export function createWeeklyPayslipActions({ doc, host, pick, list, upload, open
   }
 
   return {
+    accountingMonthControl,
     close,
     isWriting: () => Boolean(active?.writing),
     render(row, actions, markSigned) {
