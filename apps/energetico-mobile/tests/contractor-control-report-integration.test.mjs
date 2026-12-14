@@ -25,7 +25,7 @@ test('new pink wheelbarrow mascot sits immediately below Trancid and launches lo
  const dom=new JSDOM('<main id="app"></main>');dom.window.HTMLCanvasElement.prototype.getContext=()=>null;
  const view=createChatView(dom.window.document.querySelector('#app'));t.after(()=>{view.destroy();dom.window.close();});
  let opens=0;view.on(action,()=>opens++);view.render(home);const mascot=dom.window.document.querySelector(`[data-action="${action}"]`);
- assert.ok(mascot,'new report shortcut missing');assert.equal(mascot.previousElementSibling.dataset.action,'open-trancid-report');assert.equal(mascot.nextElementSibling.dataset.action,'open-pending-supplier-payments-report');
+ assert.ok(mascot,'new report shortcut missing');assert.equal(mascot.previousElementSibling.dataset.action,'open-trancid-report');assert.equal(mascot.nextElementSibling.dataset.action,'open-holerite-report');
  assert.match(mascot.querySelector('img').src,/contractor-control\.png$/);mascot.querySelector('img').click();assert.equal(opens,1);
  assert.equal(mascot.textContent,'CONTRATO');assert.equal(mascot.hasAttribute('data-contractor-alert'),false);
  view.render({...home,contractorMenuAlert:true});
@@ -33,15 +33,15 @@ test('new pink wheelbarrow mascot sits immediately below Trancid and launches lo
  view.render({...home,activeText:{id:'busy'}});const busy=dom.window.document.querySelector(`[data-action="${action}"]`);assert.equal(busy.disabled,true);busy.click();assert.equal(opens,1);
  assert.doesNotMatch(renderChatMarkup({...home,activeFlow:'flow'}),/data-action="open-contractor-control-report"/);
 });
-test('new entry navigates strictly between Trancid and pink pending payments',()=>{
- assert.deepEqual(getReportNeighbors(action),{previous:'open-trancid-report',next:'open-pending-supplier-payments-report'});
+test('new entry navigates strictly between Trancid and Holerite',()=>{
+ assert.deepEqual(getReportNeighbors(action),{previous:'open-trancid-report',next:'open-holerite-report'});
  assert.deepEqual(getReportNeighbors('open-trancid-report'),{previous:'open-supplier-payroll-report',next:action});
- assert.deepEqual(getReportNeighbors('open-pending-supplier-payments-report'),{previous:action,next:'open-holerite-report'});
+ assert.deepEqual(getReportNeighbors('open-holerite-report'),{previous:action,next:'open-stage-gantt'});
  assert.equal(REPORT_PDF_TITLES[action],'Controle de empreiteiros');assert.equal(getReportNeighbors('open-commercial-receipts').previous,null);
 });
 test('pink rail preserves uniform fill and even spacing below the separate orange row',t=>{
  const dom=new JSDOM(renderChatMarkup(home),{url:'https://example.test/'});t.after(()=>dom.window.close());const style=dom.window.document.createElement('style');style.textContent=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');dom.window.document.head.append(style);
- const actions=['open-cargos-table','open-attendance-summary','open-stage-progress','open-supplier-payroll-report','open-trancid-report',action,'open-pending-supplier-payments-report'];
+ const actions=['open-cargos-table','open-attendance-summary','open-stage-progress','open-supplier-payroll-report','open-trancid-report',action,'open-holerite-report'];
  let bottom=0;for(const name of actions){const node=dom.window.document.querySelector(`[data-action="${name}"]`);assert.ok(node,name);const css=dom.window.getComputedStyle(node);assert.ok(parseFloat(css.marginTop)>=bottom+4,name);bottom=parseFloat(css.marginTop)+parseFloat(css.height);}
  const css=dom.window.getComputedStyle(dom.window.document.querySelector(`[data-action="${action}"]`));assert.equal(css.backgroundColor,'rgb(207, 117, 122)');
  const trancid=dom.window.document.querySelector('[data-action="open-trancid-report"]');
@@ -102,9 +102,9 @@ test('PDFs da medição pedem permissões do SharePoint e o visualizador mantém
  await assert.rejects(async()=>source(),{name:'AbortError'});
 });
 for(const method of ['loadOverview','loadDetails'])for(const end of ['sign-out','stop','account-change','active-flow','busy','close','other-report'])test(`${method} cancels on ${end}, rejecting old callbacks`,async t=>{
- const pending=deferred();let signal;const h=harness(t,{contractorControlReportDataFactory:async()=>({loadOverview:options=>{signal=options.signal;return pending.promise;},loadDetails:(id,options)=>{signal=options.signal;return pending.promise;}}),pendingSupplierPaymentsReportViewFactory:async()=>({open(){},destroy(){}})});
+ const pending=deferred();let signal;const h=harness(t,{contractorControlReportDataFactory:async()=>({loadOverview:options=>{signal=options.signal;return pending.promise;},loadDetails:(id,options)=>{signal=options.signal;return pending.promise;}}),trancidReportFactory:async()=>({open(){},destroy(){}})});
  await h.controller.start();await h.view.emit(action);assert.equal(h.panels.length,1);const data=h.panels[0].data;const task=method==='loadOverview'?data.loadOverview():data.loadDetails('237'),rejected=assert.rejects(task,{name:'AbortError'});await tick();
- if(end==='stop')h.controller.stop();else if(end==='account-change')await h.view.emit('sign-in');else if(end==='active-flow')h.store.restoreSnapshot({messages:[],activeFlow:{id:'flow'}});else if(end==='busy')h.store.beginText('busy');else if(end==='close')h.panels[0].close();else if(end==='other-report')await h.view.emit('open-pending-supplier-payments-report');else await h.view.emit('sign-out');
+ if(end==='stop')h.controller.stop();else if(end==='account-change')await h.view.emit('sign-in');else if(end==='active-flow')h.store.restoreSnapshot({messages:[],activeFlow:{id:'flow'}});else if(end==='busy')h.store.beginText('busy');else if(end==='close')h.panels[0].close();else if(end==='other-report')await h.view.emit('open-trancid-report');else await h.view.emit('sign-out');
  await rejected;assert.equal(signal.aborted,true);assert.equal(h.panels[0].destroys,1);pending.resolve({rows:[]});await assert.rejects(data.loadOverview(),{name:'AbortError'});
 });
 test('superseded overview token cannot prompt late consent',async t=>{

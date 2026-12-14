@@ -361,7 +361,7 @@ const returnedHomeActions = [
   'open-order-validation-report', 'open-depreciation-report', 'open-document-control-report',
   'open-task-association-report', 'open-tax-guides-report', 'open-rhid-mascot-report', 'open-pending-payroll-links', 'open-cargos-table', 'open-attendance-summary',
   'open-stage-progress', 'open-supplier-payroll-report', 'open-trancid-report', 'open-contractor-control-report',
-  'open-pending-supplier-payments-report', 'open-holerite-report', 'open-stage-gantt',
+  'open-holerite-report', 'open-stage-gantt',
 ];
 
 for (const [variant, field, separator] of [
@@ -428,7 +428,7 @@ test('menu de escolha de fluxo para anexos mantém os mascotes clicáveis e a ba
   assert.equal(gantt.textContent, 'GANTT');
   assert.equal(holerite.dataset.action, 'open-holerite-report');
   assert.equal(holerite.textContent, 'Holerite');
-  assert.equal(holerite.previousElementSibling.dataset.action, 'open-pending-supplier-payments-report');
+  assert.equal(holerite.previousElementSibling.dataset.action, 'open-contractor-control-report');
   shortcuts.forEach(button => (button.querySelector('img') || button).click());
   assert.deepEqual(opened, returnedHomeActions);
   assert.deepEqual(selected, []);
@@ -5104,8 +5104,7 @@ test("menu inicial não oferece o hub antigo, inclusive em respostas legadas", t
   t.after(() => { view.destroy(); dom.window.close(); });
   for (const question of ['QUAL ÁREA VOCÊ DESEJA ACESSAR?', 'DESEJA UTILIZAR ELES EM QUAL FLUXO?']) {
     const opened = [];
-    const actions = ['open-contractor-control-report',
-      'open-pending-supplier-payments-report'];
+    const actions = ['open-contractor-control-report', 'open-holerite-report'];
     for (const action of actions) view.on(action, () => opened.push(action));
     view.render(signedInState({ messages: [{
       id: 'retired-reports-menu', role: 'assistant', type: 'poll', question,
@@ -5113,9 +5112,12 @@ test("menu inicial não oferece o hub antigo, inclusive em respostas legadas", t
         { id: 'group_pending', reply: 'group_pending', label: 'PENDÊNCIAS' },
         { id: 'group_supplies', reply: 'group_supplies', label: 'SUPRIMENTOS' },
         { id: 'action_contractor_reports', reply: 'action_contractor_reports', label: 'RELATÓRIOS' },
+        { id: 'home-pending-supplier-payments-report', label: 'Pagamentos Pendentes por Fornecedor' },
       ],
     }] }));
     assert.equal(dom.window.document.querySelector('[data-reply-id="action_contractor_reports"]'), null);
+    assert.equal(dom.window.document.querySelector('[data-reply-id="home-pending-supplier-payments-report"]'), null);
+    assert.equal(dom.window.document.querySelector('[data-action="open-pending-supplier-payments-report"]'), null);
     assert.equal(dom.window.document.querySelector('[data-action="open-supplier-workforce-report"]'), null);
     assert.equal(dom.window.document.querySelector('[data-action="open-pending-work-diaries-report"]'), null);
     for (const action of question.startsWith('QUAL ÁREA') ? actions : []) {
