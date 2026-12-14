@@ -266,7 +266,7 @@ export function createProvisionReportView({document:doc=globalThis.document,data
         performance.open(chartButton,{rows:result.rows,allRows:snapshot.provisions,filters,today:provisionDateKey(now())});
       });
     }
-    const body=table('provisions','⚠ DESPESAS RECORRENTES – PROVISÃO DE PAGAMENTOS',['ANEXOS','FILIAL','FORNECEDOR','PRODUTO','DATA VENCIMENTO','AGENDAMENTO','VALOR','STATUS'],[8,12,14,20,10,12,13,11],chartButton);
+    const body=table('provisions','⚠ DESPESAS RECORRENTES – PROVISÃO DE PAGAMENTOS',['ANEXOS','FILIAL','FORNECEDOR','PRODUTO','DATA VENCIMENTO','AGENDAMENTO','VALOR','STATUS'],[6,12,14,20,10,11,12,15],chartButton);
     const descriptions=new Map(snapshot.descriptions?.map(row=>[row.id,row.hasAttachments]));
     for(const row of groupProvisionReportRows(result.rows,snapshot.descriptions)){
       const descriptionId=row.children?row.id:row.descriptionId;

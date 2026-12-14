@@ -60,7 +60,14 @@ button.pr-attachment-icon { cursor:pointer; }
 .pr-status-dot--orange { background:#f57c00; }
 .pr-status-dot--purple { background:#6a1b9a; }
 .pr-status-dot--blue { background:#1565c0; }
-.pr-settlement-action { display:grid; place-items:center; width:28px; height:28px; margin:4px 0 0 auto; padding:0; border:1px solid #2e7d32; border-radius:50%; background:white; color:#2e7d32; font:700 18px/1 Arial,sans-serif; cursor:pointer; touch-action:manipulation; }
+@media screen {
+ .pr-table--provisions td[data-column=status]:has(> .pr-settlement-action) { position:relative; padding-inline-end:36px; }
+ .pr-settlement-action {
+  position:absolute; inset-inline-end:4px; top:50%; transform:translateY(-50%);
+  display:grid; place-items:center; width:28px; height:min(28px,calc(100% - 4px)); min-height:0; margin:0; padding:0;
+  border:1px solid #2e7d32; border-radius:50%; background:white; color:#2e7d32; font:700 18px/1 Arial,sans-serif; cursor:pointer; touch-action:manipulation;
+ }
+}
 .pr-settlement-action:hover { background:#e8f5e9; }
 .pr-settlement-action:focus-visible { outline:2px solid #173f55; outline-offset:1px; }
 .pr-settlement-action:disabled { opacity:.5; cursor:wait; }
