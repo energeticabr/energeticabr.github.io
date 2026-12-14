@@ -133,6 +133,44 @@ test('toque, teclado, cadastro e 31 depreciações cabem em 320/390/1365px sem p
   }
 });
 
+test('a ficha aberta pela tabela de depreciação evita o recorte do iPhone em paisagem', { timeout: 60_000, skip: !browser && 'Chrome unavailable' }, async t => {
+  const cacheDir = await mkdtemp(join(tmpdir(), 'asset-report-safe-area-'));
+  const server = await createServer({ root, cacheDir, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 } });
+  t.after(async () => { await server.close(); await rm(cacheDir, { recursive: true, force: true }); });
+  await server.listen();
+  const url = `http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/depreciation-report.html`;
+  const cases = [
+    { width: 852, height: 393, insets: { left: 74, right: 0, bottom: 21 }, edge: 'left', clearance: 74 },
+    { width: 852, height: 393, insets: { left: 0, right: 74, bottom: 21 }, edge: 'right', clearance: 74 },
+    { width: 852, height: 393, insets: { left: 0, right: 0 }, edge: 'left', clearance: 68 },
+    { width: 393, height: 852, insets: { top: 74, right: 0, bottom: 34 }, edge: 'top', clearance: 74 },
+  ];
+  for (const { width, height, insets, edge, clearance } of cases) {
+    await withAttachmentBrowser(browser, { width, height }, async api => {
+      await api.command('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148' });
+      await api.command('Emulation.setSafeAreaInsetsOverride', { insets });
+      await api.navigate(url);
+      await api.wait('window.fixture?.ready');
+      await api.evaluate('document.querySelector(".dr-asset-button").scrollIntoView({ block: "center" })');
+      await api.tap('.dr-asset-button');
+      await api.wait('document.querySelector("[data-asset-history-row]")');
+      const layout = await api.evaluate(`(() => {
+        const dialog = document.querySelector('[data-asset-report]');
+        const bounds = dialog.getBoundingClientRect();
+        return { left: bounds.left, right: innerWidth - bounds.right, top: bounds.top,
+          horizontalOverflow: dialog.scrollWidth > dialog.clientWidth + 1,
+          scrollable: dialog.scrollHeight > dialog.clientHeight };
+      })()`);
+      assert.ok(layout[edge] >= clearance - 1, JSON.stringify({ width, height, insets, layout }));
+      assert.equal(layout.horizontalOverflow, false);
+      assert.equal(layout.scrollable, true);
+      await api.tap(close);
+      await api.wait('!document.querySelector("[data-asset-report]")');
+      assert.equal(await api.evaluate('document.activeElement === document.querySelector(".dr-asset-button")'), true);
+    });
+  }
+});
+
 test('rótulos não se sobrepõem quando pontos têm a mesma data e o mesmo valor', { timeout: 60_000, skip: !browser && 'Chrome unavailable' }, async t => {
   const cacheDir = await mkdtemp(join(tmpdir(), 'asset-chart-flat-'));
   const server = await createServer({ root, cacheDir, logLevel: 'silent', server: { host: '127.0.0.1', port: 0, fs: { allow: [resolve(root, '../..'), cacheDir] } } });

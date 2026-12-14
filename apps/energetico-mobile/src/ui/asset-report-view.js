@@ -182,6 +182,7 @@ export function createAssetReportView({ document: doc, host, background = [], lo
     if (current?.id === id) { current.closeButton.focus({ preventScroll: true }); return; }
     close();
     const overlay = el('div', 'asset-report-overlay'), dialog = el('section', 'asset-report-dialog');
+    overlay.toggleAttribute('data-iphone', doc.defaultView?.navigator.userAgent.includes('iPhone'));
     dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', `Relatório do imobilizado #${id}`); dialog.dataset.assetReport = id; dialog.tabIndex = -1;
     const heading = el('header', 'asset-report-heading'), title = el('h2', '', `Relatório do imobilizado #${id}`);
     const closeButton = el('button', 'rg-button', 'Fechar'); closeButton.type = 'button'; closeButton.dataset.action = 'close-asset-report'; closeButton.addEventListener('click', close);
