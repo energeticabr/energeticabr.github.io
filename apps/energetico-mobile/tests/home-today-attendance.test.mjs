@@ -43,6 +43,7 @@ test('shortcut remains last when there is no diary today',t=>{
 });
 
 test('recharge reminders and weekly payslips appear between attendance and diary', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-30T10:59:59Z') });
   const {buttons, view} = render(t, [diary, attendance], {Swile: true, Trancid: true});
   const attendanceIndex = buttons.findIndex(button => button.dataset.replyId === attendance.id);
   const [trancid, swile, weekly, next] = buttons.slice(attendanceIndex + 1);
@@ -56,10 +57,26 @@ test('recharge reminders and weekly payslips appear between attendance and diary
     button.click();
   }
   assert.deepEqual(replies, ['action_hr_trancid_reminder', 'action_hr_swile_reminder']);
+  assert.ok(!buttons.some(button => button.dataset.replyId === 'action_hr_accounting_payslips'));
 });
 
 test('weekly payslips follow Swile at the bottom when there is no attendance shortcut', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-30T10:59:59Z') });
   const {buttons} = render(t, [diary], {Swile: true, Trancid: false});
   assert.deepEqual(buttons.slice(-2).map(button => button.dataset.replyId), ['action_hr_swile_reminder', 'action_hr_weekly_payslips']);
   assert.ok(!buttons.some(button => button.dataset.replyId === 'action_hr_trancid_reminder'));
+});
+
+test('accounting payslips appear after the weekly shortcut at the first opening in São Paulo', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-30T11:00:00Z') });
+  const hr = { id: 'group_human_resources', label: 'RECURSOS HUMANOS' };
+  const { buttons, view } = render(t, [attendance, hr]);
+  const weekly = buttons.findIndex(button => button.dataset.replyId === 'action_hr_weekly_payslips');
+  assert.ok(weekly >= 0);
+  const accounting = buttons[weekly + 1];
+  assert.equal(accounting.textContent, 'HOLERITE CONTABILIDADE');
+  const replies = [];
+  view.on('select-reply', reply => replies.push(reply.replyId));
+  accounting.click();
+  assert.deepEqual(replies, ['action_hr_accounting_payslips']);
 });

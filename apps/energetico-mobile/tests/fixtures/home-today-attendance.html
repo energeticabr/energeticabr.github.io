@@ -2,6 +2,7 @@
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/src/styles.css"></head>
 <body><main id="app"></main><script type="module">
 import { createChatView } from '/src/ui/chat-view.js';
+Date.now = () => Date.parse('2026-12-30T11:15:00Z');
 const view=createChatView(document.querySelector('#app'));
 const options=[
   ['group_pending','⏳ PENDÊNCIAS (48)'],['group_supplies','📦 SUPRIMENTOS'],
@@ -29,6 +30,8 @@ const powerBi=document.querySelector('[data-reply-id="action_powerbi_dashboard"]
 const cameras=document.querySelector('[data-reply-id="action_cameras"]');
 const trancid=document.querySelector('[data-reply-id="action_hr_trancid_reminder"]');
 const swile=document.querySelector('[data-reply-id="action_hr_swile_reminder"]');
+const weekly=document.querySelector('[data-reply-id="action_hr_weekly_payslips"]');
+const accounting=document.querySelector('[data-reply-id="action_hr_accounting_payslips"]');
 const box=button.getBoundingClientRect(), range=document.createRange();
 const choiceList=button.parentElement.getBoundingClientRect();
 const pending=document.querySelector('[data-reply-id="group_pending"]');
@@ -42,9 +45,9 @@ document.documentElement.dataset.layout=JSON.stringify({
   text:button.textContent,height:box.height,background:getComputedStyle(button).backgroundColor,
   left:box.left,right:box.right,bottom:box.bottom,diaryTop:diary.getBoundingClientRect().top,
   choicesLeft:choiceList.left,choicesRight:choiceList.right,
-  reminders:[trancid,swile].map(reminder=>{
+  reminders:[trancid,swile,weekly,accounting].filter(Boolean).map(reminder=>{
     const {top,bottom,left,right}=reminder.getBoundingClientRect();
-    return {top,bottom,left,right};
+    return {action:reminder.dataset.replyId,top,bottom,left,right,fits:reminder.scrollWidth<=reminder.clientWidth+1};
   }),
   powerBiBottom:powerBi.getBoundingClientRect().bottom,camerasTop:cameras.getBoundingClientRect().top,
   lines:[...range.getClientRects()].map(r=>({top:r.top,left:r.left,right:r.right})),

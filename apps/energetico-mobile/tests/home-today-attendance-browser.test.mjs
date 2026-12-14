@@ -23,9 +23,11 @@ test('attendance and its recharge reminders fit above diary on phones and deskto
         assert.equal(l.text,'👷 PRESENÇAS (10)');
         assert.equal(l.background,'rgb(165, 39, 39)');
         assert.ok(l.height>=44);
-        const [trancid,swile]=l.reminders;
-        assert.ok(l.bottom<=trancid.top && trancid.bottom<=swile.top && swile.bottom<=l.diaryTop, JSON.stringify({width,l}));
-        assert.ok(l.reminders.every(r=>r.left===l.choicesLeft && r.right===l.choicesRight && r.bottom-r.top>=44), JSON.stringify({width,l}));
+        assert.deepEqual(l.reminders.map(reminder=>reminder.action), withAttachment
+          ? ['action_hr_trancid_reminder', 'action_hr_swile_reminder']
+          : ['action_hr_trancid_reminder', 'action_hr_swile_reminder', 'action_hr_weekly_payslips', 'action_hr_accounting_payslips']);
+        assert.ok(l.reminders.every((r,index)=>(l.reminders[index-1]?.bottom ?? l.bottom)<=r.top) && l.reminders.at(-1).bottom<=l.diaryTop, JSON.stringify({width,l}));
+        assert.ok(l.reminders.every(r=>r.left===l.choicesLeft && r.right===l.choicesRight && r.bottom-r.top>=44 && r.fits), JSON.stringify({width,l}));
         assert.ok(l.powerBiBottom<=l.camerasTop, JSON.stringify({width,l}));
         assert.equal(new Set(l.lines.map(r=>Math.round(r.top))).size,1,JSON.stringify({width,l}));
         assert.ok(l.lines.every(r=>r.left>=l.left&&r.right<=l.right),JSON.stringify({width,l}));

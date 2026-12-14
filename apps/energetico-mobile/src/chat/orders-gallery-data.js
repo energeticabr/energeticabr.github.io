@@ -398,6 +398,11 @@ const HR_PAYROLL_GALLERIES = Object.freeze({
   }),
 });
 
+const ACCOUNTING_PAYSLIP_GALLERY = Object.freeze({
+  listName: 'HOLERITECONTABILIDADE',
+  fields: ['FORNECEDOR', 'SEMANA_INICIO', 'DATA_PAGAMENTO'].map(name => [name, [name]]),
+});
+
 const HR_PAYROLL_PAGE_SIZE_MAX = 50;
 const HR_PAYROLL_REPORT_PAGE_SIZE = 100;
 const HR_PAYROLL_PAGE_COUNT_MAX = 100;
@@ -418,6 +423,7 @@ export function createHrPayrollGalleryData({
   loadHoleriteLogo = options => loadWeeklyPayslipLogo({ ...options, fetchImpl }),
   sheetCreationAttempts,
   createLockedPayment,
+  accounting = false,
 } = {}) {
   let repository = suppliedRepository;
   if (!repository) {
@@ -433,6 +439,7 @@ export function createHrPayrollGalleryData({
   }
 
   const listRequests = new Map();
+  const galleryConfig = accounting ? { HOLERITE: ACCOUNTING_PAYSLIP_GALLERY } : HR_PAYROLL_GALLERIES;
   const readPayrollSource = createPayrollSourceReader(repository, SITE_KEY);
   async function currentPayrollRows(rows, signal, sourceCache, progress, stage = 'hydrate') {
     const result = [];
@@ -455,7 +462,7 @@ export function createHrPayrollGalleryData({
     return Object.freeze(result);
   }
   async function resolveList(gallery) {
-    const config = HR_PAYROLL_GALLERIES[gallery];
+    const config = galleryConfig[gallery];
     if (!config) throw new RangeError("Galeria de folha inválida.");
     if (!listRequests.has(gallery)) {
       const request = Promise.resolve(repository.resolveList(SITE_KEY, [config.listName])).then(list => {
@@ -473,7 +480,7 @@ export function createHrPayrollGalleryData({
   }
 
   async function loadPage(gallery, { page = 1, pageSize = 25, cursor = null, hydrateSource = true, includeSearchFields = false, signal, onProgress } = {}) {
-    const config = HR_PAYROLL_GALLERIES[gallery];
+    const config = galleryConfig[gallery];
     if (!config) throw new RangeError("Galeria de folha inválida.");
     if (!Number.isInteger(page) || page < 1 || page > HR_PAYROLL_PAGE_COUNT_MAX
       || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > HR_PAYROLL_PAGE_SIZE_MAX
@@ -484,8 +491,11 @@ export function createHrPayrollGalleryData({
     const progress = createAcquisitionProgress({ signal, onProgress }, ['list', 'items', ...(hydrate ? ['hydrate'] : []), 'normalize'], assertSession);
     const list = await progress.wait(resolveList(gallery));
     progress.step('list');
-    const selectedFields = [...config.fields.map(([, aliases]) => aliases[0]),
-      ...(gallery === 'HOLERITE' ? ['CHAVE', 'IDFORNECEDOR', 'SITUACAO', 'HOLERITE_REVISAO', 'RUBRICAS'] : [])].join(",");
+    const selectedFields = config.fields.map(([, aliases]) => aliases[0]);
+    if (gallery === 'HOLERITE') {
+      selectedFields.push('CHAVE', 'IDFORNECEDOR', 'SITUACAO');
+      if (!accounting) selectedFields.push('HOLERITE_REVISAO', 'RUBRICAS');
+    }
     // STATUS is optional on IDFOLHA. Read it when available without selecting a possibly missing column.
     const expandedFields = gallery === 'FOLHAPGTO' || gallery === 'IDFOLHA' && includeSearchFields ? 'fields' : `fields($select=${selectedFields})`;
     const result = await repository.getItemsPage(
@@ -605,7 +615,7 @@ export function createHrPayrollGalleryData({
       const byId = new Map(filtered.map(row => [row.id, row]));
       for (const row of byId.values()) {
         const date = weeklyFriday || (separateThirteenth && isThirteenthPayslip(row)
-          ? THIRTEENTH_PAYSLIP_PERIOD : payrollGalleryDay(row.DATA_PAGAMENTO));
+          ? THIRTEENTH_PAYSLIP_PERIOD : payrollGalleryDay(accounting ? row.SEMANA_INICIO : row.DATA_PAGAMENTO));
         if (!byDate.has(date)) byDate.set(date, []);
         byDate.get(date).push(row);
       }
@@ -891,6 +901,10 @@ export function createHrPayrollGalleryData({
       createManualPayslipData({ repository, assertSession, loadHoleriteLogo, readPayrollSource,
         loadPaidLaunches: async (supplier, options) => (await payments()).loadPaidLaunches(supplier, options),
       }));
+  }
+  if (accounting) {
+    const { listSignedPayslips, downloadSignedPayslip, uploadSignedPayslips } = payslips;
+    return Object.freeze({ loadPage, loadFilteredPage, listSignedPayslips, downloadSignedPayslip, uploadSignedPayslips });
   }
   return Object.freeze({ loadPage, loadFilteredPage, ...payslips, downloadPayslipsByDate, downloadSignedPayslipsByDate, loadPaymentsForPayrollId, loadEditor, saveEditor,
     invalidateRelatedReports: () => { filterSnapshots.delete('FOLHAPGTO'); listRequests.delete('FOLHAPGTO'); },

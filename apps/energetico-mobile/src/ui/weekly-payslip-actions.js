@@ -4,7 +4,7 @@ import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export function createWeeklyPayslipActions({ doc, host, weekly = false, pick, list, upload, open, loadEditor, saveEditor, saveAccountingMonth, onSaved }) {
+export function createWeeklyPayslipActions({ doc, host, weekly = false, accounting = false, pick, list, upload, open, loadEditor, saveEditor, saveAccountingMonth, onSaved }) {
   let active;
   const el = (tag, text, className) => {
     const node = doc.createElement(tag);
@@ -90,7 +90,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, pick, li
   }
 
   async function uploadDialog(row, trigger, markSigned) {
-    const state = dialog('Via assinada do holerite', row, trigger);
+    const state = dialog(accounting ? 'Holerites assinados da contabilidade' : 'Via assinada do holerite', row, trigger);
     if (!state) return;
     const { body, message, signal } = state;
     const options = { signal };
@@ -160,7 +160,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, pick, li
       });
       setDisabled();
     }
-    const send = button('Salvar via assinada', 'confirm-signed-payslip', async () => {
+    const send = button(accounting ? 'Salvar documentos' : 'Salvar via assinada', 'confirm-signed-payslip', async () => {
       if (!selected.length || signal.aborted || picking || state.writing || previewing) return;
       uploadStarted = true;
       state.writing = true;
@@ -172,7 +172,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, pick, li
         selected = [];
         preview.replaceChildren();
         showExisting(files);
-        message.textContent = 'Via assinada salva.';
+        message.textContent = accounting ? 'Documentos salvos.' : 'Via assinada salva.';
       } catch (error) {
         if (!signal.aborted) {
           message.textContent = errorMessage(error, 'Não foi possível salvar a via assinada.');
@@ -465,10 +465,10 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, pick, li
     render(row, actions, markSigned) {
       const label = row.FORNECEDOR || `ID ${row.id}`;
       if ([pick, list, upload, open].every(handler => typeof handler === 'function')) {
-        const uploadButton = button(weekly ? 'Documento' : '📤', 'upload-payslip',
+        const uploadButton = button(accounting ? 'Documentos' : weekly ? 'Documento' : '📤', 'upload-payslip',
           () => { void uploadDialog(row, uploadButton, markSigned); },
-          weekly ? 'hr-gallery-button' : 'hr-gallery-button hr-payslip-upload');
-        uploadButton.title = `Enviar ou abrir via assinada de ${label}`;
+          weekly || accounting ? 'hr-gallery-button' : 'hr-gallery-button hr-payslip-upload');
+        uploadButton.title = accounting ? `Enviar ou abrir documentos de ${label}` : `Enviar ou abrir via assinada de ${label}`;
         uploadButton.setAttribute('aria-label', uploadButton.title);
         uploadButton.disabled = !row.pdfFileName;
         actions.append(uploadButton);

@@ -50,6 +50,48 @@ test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor qu
   assert.ok(doc.querySelector('[data-action="open-signed-payslip"]'));
 });
 
+test('holerite da contabilidade abre a última competência e recebe múltiplos documentos no mesmo fornecedor', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const doc = dom.window.document;
+  const row = { id: '2', FORNECEDOR: 'Ada', pdfFileName: 'Holerite-2027-01-01-44.pdf' };
+  const previous = { ...row, id: '1', pdfFileName: 'Holerite-2026-12-01-44.pdf' };
+  const calls = [];
+  const files = new Map();
+  const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'accounting',
+    request: async (kind, _page, _size, _cursor, options) => {
+      assert.equal(options.weeklyFriday, undefined);
+      return { ...response(kind, 1, [row, previous]),
+        dateGroups: [{ date: '2027-01-01', rows: [row] }, { date: '2026-12-01', rows: [previous] }] };
+    },
+    pickSignedPayslip: async () => ['folha', 'recibo'].map(name => new File(['%PDF-1.7'], `${name}.pdf`, { type: 'application/pdf' })),
+    listSignedPayslips: async item => files.get(item.id) || [],
+    uploadSignedPayslips: async (item, documents) => {
+      calls.push([item.id, documents.length]);
+      files.set(item.id, documents);
+      return documents;
+    },
+    openSignedPayslip: async () => {},
+  });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await gallery.open();
+  await settle();
+  assert.equal(doc.querySelector('h1').textContent, 'Holerite Contabilidade');
+  const [current, archived] = doc.querySelectorAll('[data-action="toggle-payslip-date"]');
+  assert.match(current.textContent, /^01\/2027/);
+  assert.match(archived.textContent, /^12\/2026/);
+  assert.equal(archived.getAttribute('aria-expanded'), 'false');
+  doc.querySelector('[data-action="upload-payslip"]').click();
+  await settle();
+  doc.querySelector('[data-payslip-source="files"]').click();
+  await settle();
+  doc.querySelector('[data-action="confirm-signed-payslip"]').click();
+  await settle();
+  assert.deepEqual(calls, [['2', 2]]);
+  assert.equal(doc.querySelector('.hr-payslip-upload-status').textContent, 'Enviado');
+  assert.equal(doc.querySelectorAll('[data-action="open-signed-payslip"]').length, 2);
+});
+
 for (const presentation of ['gallery', 'report']) {
   test(`cria holerite por fornecedor a partir da apresentação ${presentation}`, async t => {
     const dom = new JSDOM('<main id="app"></main>');
