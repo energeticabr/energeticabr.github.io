@@ -42,12 +42,12 @@ test('shortcut remains last when there is no diary today',t=>{
   assert.equal(buttons.at(-1).dataset.replyId,attendance.id);
 });
 
-test('active recharge reminders appear immediately below attendance before diary', t => {
+test('recharge reminders and weekly payslips appear between attendance and diary', t => {
   const {buttons, view} = render(t, [diary, attendance], {Swile: true, Trancid: true});
   const attendanceIndex = buttons.findIndex(button => button.dataset.replyId === attendance.id);
-  const [trancid, swile, next] = buttons.slice(attendanceIndex + 1);
-  assert.deepEqual([trancid, swile, next].map(button => button?.dataset.replyId), [
-    'action_hr_trancid_reminder', 'action_hr_swile_reminder', diary.id,
+  const [trancid, swile, weekly, next] = buttons.slice(attendanceIndex + 1);
+  assert.deepEqual([trancid, swile, weekly, next].map(button => button?.dataset.replyId), [
+    'action_hr_trancid_reminder', 'action_hr_swile_reminder', 'action_hr_weekly_payslips', diary.id,
   ]);
   const replies = [];
   view.on('select-reply', reply => replies.push(reply.replyId));
@@ -58,8 +58,8 @@ test('active recharge reminders appear immediately below attendance before diary
   assert.deepEqual(replies, ['action_hr_trancid_reminder', 'action_hr_swile_reminder']);
 });
 
-test('active recharge reminder stays at the bottom when there is no attendance shortcut', t => {
+test('weekly payslips follow Swile at the bottom when there is no attendance shortcut', t => {
   const {buttons} = render(t, [diary], {Swile: true, Trancid: false});
-  assert.equal(buttons.at(-1).dataset.replyId, 'action_hr_swile_reminder');
+  assert.deepEqual(buttons.slice(-2).map(button => button.dataset.replyId), ['action_hr_swile_reminder', 'action_hr_weekly_payslips']);
   assert.ok(!buttons.some(button => button.dataset.replyId === 'action_hr_trancid_reminder'));
 });
