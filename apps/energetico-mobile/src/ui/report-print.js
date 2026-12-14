@@ -13,7 +13,6 @@ export const REPORT_PDF_TITLES = Object.freeze({
  'open-cargos-table':'Tabela de cargos', 'open-attendance-summary':'Resumo de presenças e ausências',
  'open-supplier-payroll-report':'Folhas de pagamento por fornecedor',
  'open-trancid-report':'Cartões Trancid',
- 'open-pending-supplier-payments-report':'Pagamentos pendentes por fornecedor',
  'open-contractor-control-report':'Controle de empreiteiros',
  'open-stage-progress':'Etapas e atividades da obra', 'open-commercial-receipts':'Contratos e pagamentos',
  'open-commercial-milestones':'Andamento comercial dos imóveis',

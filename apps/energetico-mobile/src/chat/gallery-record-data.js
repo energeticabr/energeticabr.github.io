@@ -118,6 +118,37 @@ function dependenciesFor(source, columns, fields) {
   }));
 }
 
+const supplierReferenceLists = new Map([
+  ["DESCRITIVOETAPAATUAL", "DEMONSTRATIVOETAPA"],
+  ["MEDICAOATUAL", "EMPREITEIRO"],
+]);
+
+async function supplierReferenceLabels(columns, fields, search, signal) {
+  return Promise.all(columns.map(async column => {
+    const listName = supplierReferenceLists.get(key(column.label)) || supplierReferenceLists.get(key(column.name));
+    if (!listName || column.control !== "select" || column.allowMultipleValues) return column;
+    const source = column.powerApps?.optionSources?.find(option => option.listName === listName && option.valueField === "ID");
+    if (!source) return column;
+    const prepared = { ...column, showSelectionChip: true };
+    const value = fields[column.name];
+    const id = String(value ?? "").trim();
+    if (!search || !/^[1-9]\d{0,14}$/.test(id)) return prepared;
+    try {
+      // A saved reference can outlive the status or branch filters for new selections.
+      const { displayFields, computedFields } = source;
+      const options = await search({ kind: "related", listName, valueField: "ID", displayFields, computedFields },
+        id, {}, { exactValue: true, limit: 1, signal });
+      const option = options.find(candidate => String(candidate.value) === id);
+      if (typeof option?.label === "string" && option.label.trim()) {
+        prepared.optionLabels = { ...column.optionLabels, [value]: option.label };
+      }
+    } catch {
+      abort(signal);
+    }
+    return prepared;
+  }));
+}
+
 function availabilityRule(source) {
   const rule = source?.availability;
   const field = value => typeof value === 'string' && value.trim() && value.length <= 128 && !/[\u0000-\u001f]/.test(value);
@@ -281,6 +312,10 @@ export function createGalleryRecordData({ repository, siteKey = "personal", list
     if (prepareEditColumns) {
       formColumns = await prepareEditColumns({ columns:formColumns,rawColumns,item,signal,onProgress:progress.forward('prepareColumns') });
       progress.step('prepareColumns');
+    }
+    if (entity.id === "fornecedores" && contract.formVariant?.formName === "EDITARFORNECEDOR") {
+      const search = repository.searchPowerAppsOptions?.bind(repository, siteKey);
+      formColumns = await supplierReferenceLabels(formColumns, item.fields, search, signal);
     }
     abort(signal);
     const locked = new Set(readOnlyEditFields.map(key));
