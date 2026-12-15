@@ -533,7 +533,14 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
     async resolveList() { return { status: 'resolved', id: 'holerites' }; },
     async getItemsPage() { return { items: [current] }; },
     async getItem() { return current; },
-    async listAttachments() { return [...attachments.keys()].map(name => ({ name })); },
+    async listAttachments() { return [...attachments.keys()].map(name => ({ name, size: attachments.get(name).size })); },
+    async deleteAttachment(_site, list, id, name) {
+      assert.equal(list, 'holerites');
+      assert.equal(id, '43');
+      assert.match(name, /digital-assinado-/);
+      assert.equal(attachments.delete(name), true);
+      throw new Error('Resposta perdida após excluir o arquivo');
+    },
     async downloadAttachment(_site, _list, id, name) {
       assert.equal(id, '43');
       return attachments.get(name);
@@ -615,6 +622,19 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
   const { HOLERITE_REVISAO, ...originalFields } = current.fields;
   assert.deepEqual(originalFields, fields);
   assert.equal(JSON.parse(HOLERITE_REVISAO).digitalDocument.total, 65);
+
+  const [stored] = await nextSession.listSignedPayslips(row);
+  await assert.rejects(nextSession.deleteSignedPayslip(row, { name: changed.pdf }), /não pertence/);
+  await assert.rejects(nextSession.deleteSignedPayslip(row, { ...stored, size: stored.size + 1 }), /mudou/);
+  assert.deepEqual(await nextSession.deleteSignedPayslip(row, stored), []);
+  assert.deepEqual(await nextSession.deleteSignedPayslip(row, stored), []);
+  assert.deepEqual(await nextSession.loadDigitalPayslip(row), changed);
+  assert.equal(attachments.has(signed.name), false);
+  assert.equal(attachments.has(changed.pdf), true);
+  const refreshed = await nextSession.loadFilteredPage('HOLERITE', { groupByDate: true, weeklyFriday: '2026-12-25' });
+  assert.equal(refreshed.dateGroups[0].rows[0].digitalPayslipSignedDeleted, true);
+  assert.deepEqual(await nextSession.saveSignedDigitalPayslip(row, changed.pdf, signedPdf), signed);
+  assert.deepEqual((await nextSession.listSignedPayslips(row)).map(file => file.name), [signed.name]);
 });
 
 test("holerite guarda assinaturas no registro exato e publica correções com controle de versão", async () => {

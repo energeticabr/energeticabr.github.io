@@ -7975,6 +7975,8 @@ export function createAppController({
               } : {}),
               listSignedPayslips: typeof data.listSignedPayslips === 'function'
                 ? (row, options) => data.listSignedPayslips(row, options) : undefined,
+              ...(weekly && typeof data.deleteSignedPayslip === 'function'
+                ? { deleteSignedPayslip: (row, file, options) => data.deleteSignedPayslip(row, file, options) } : {}),
               ...(typeof data.uploadSignedPayslips === 'function' && typeof data.listSignedPayslips === 'function'
                 && typeof data.downloadSignedPayslip === 'function' ? {
                 pickSignedPayslip: async (source, { signal } = {}) => {
