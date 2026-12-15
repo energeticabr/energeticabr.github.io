@@ -123,6 +123,56 @@ class PayslipWhatsAppTests(unittest.TestCase):
                                  {'status': 'untracked'})
                 self.assertEqual(receipt.dispatch_status(directory, message['completionId'], 'signing-account')['sentAt'], 100)
 
+    def test_email_uses_only_form_field_and_requires_current_address_and_matching_pdf(self):
+        self.contact.update(EMAIL='', field_4='old@example.test')
+        status, result = self.call_api(self.request, 'payslip-email-contact')
+        self.assertEqual((status, result['email']), (200, None))
+        self.sharepoint.get_item_fields.assert_called_with(40, ('EMAIL',), 'FORNECEDORES')
+        self.contact['EMAIL'] = 'one@example.test;other@example.test'
+        self.assertIsNone(self.call_api(self.request, 'payslip-email-contact')[1]['email'])
+        self.contact['EMAIL'] = ' employee+pay@EXAMPLE.TEST '
+        address = 'employee+pay@example.test'
+        self.assertEqual(self.call_api(self.request, 'payslip-email-contact')[1]['email'], address)
+        with patch.object(service, 'read_signed_attachment', return_value=self.pdf) as read, \
+             patch.object(service, 'send_email', return_value='sent') as send:
+            self.assertEqual(self.call_api({**self.request, 'email': 'old@example.test'}, 'payslip-email-send')[0], 409)
+            read.assert_not_called()
+            self.assertEqual(self.call_api({**self.request, 'email': address}, 'payslip-email-send'),
+                             (200, {'status': 'sent'}))
+            read.assert_called_once_with(self.sharepoint, '12', self.file_name, self.digest)
+            send.assert_called_once_with(service.GATEWAY_DIRECTORY, '12', self.digest, address, self.pdf)
+            self.store._load.side_effect = PermissionError
+            self.assertEqual(self.call_api({**self.request, 'email': address}, 'payslip-email-send')[0], 401)
+            send.assert_called_once()
+
+    def test_email_dispatch_does_not_repeat_accepted_or_uncertain_requests(self):
+        with TemporaryDirectory() as temp, \
+             patch.object(service, 'email_flow_config', return_value=('https://test.invalid', 'fixture-key')), \
+             patch.object(service.requests, 'post') as post:
+            directory = Path(temp)
+            with closing(sqlite3.connect(directory / 'gateway.db')):
+                pass
+            reply = post.return_value.__enter__.return_value
+            reply.status_code = 200
+            reply.json.return_value = {'service': 'holerite-email-v1', 'status': 'sent'}
+
+            def send(payslip_id='12'):
+                return service.send_email(directory, payslip_id, self.digest, 'employee@example.test', self.pdf)
+
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                results = list(pool.map(lambda _: send(), range(4)))
+            self.assertTrue(set(results) <= {'sent', 'unknown'})
+            self.assertEqual(send(), 'sent')
+            post.assert_called_once()
+            self.assertEqual(post.call_args.kwargs['json'], {
+                'operation': 'send', 'to': 'employee@example.test', 'fileName': 'Holerite-12-assinado.pdf',
+                'content': service.b64encode(self.pdf).decode('ascii'),
+            })
+            post.side_effect = service.requests.Timeout
+            self.assertEqual(send('13'), 'unknown')
+            self.assertEqual(send('13'), 'unknown')
+            self.assertEqual(post.call_count, 2)
+
     def test_receipt_uses_registered_whatsapp_and_seals_exact_pdf_once(self):
         with closing(sqlite3.connect(':memory:')) as db:
             db.execute('CREATE TABLE gateway_outbox (message BLOB, created_at INTEGER)')

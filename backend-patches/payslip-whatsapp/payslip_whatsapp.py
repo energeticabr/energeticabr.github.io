@@ -1,4 +1,5 @@
-"""Send the SharePoint-confirmed weekly receipt through the WhatsApp outbox."""
+"""Send the SharePoint-confirmed weekly receipt through WhatsApp or Outlook."""
+from base64 import b64encode
 from contextlib import closing
 from hashlib import sha256
 import json
@@ -10,6 +11,9 @@ import sqlite3
 import tempfile
 import time
 import unicodedata
+from urllib.parse import parse_qs, urlsplit
+
+import requests
 
 from clients import HTTP_TIMEOUT
 from local_app import log
@@ -18,8 +22,11 @@ from signature_public import store_for
 from payslip_whatsapp_receipt import dispatch_status, queue_audit, track_message
 
 GATEWAY_DIRECTORY = Path('/var/lib/energetica-whatsapp/whatsmeow')
-OPERATIONS = {'payslip-whatsapp-contact', 'payslip-whatsapp-send', 'payslip-whatsapp-status'}
+EMAIL_FLOW_FILE = Path('/etc/energetica-whatsapp/payslip-email-flow.json')
+OPERATIONS = {'payslip-whatsapp-contact', 'payslip-whatsapp-send', 'payslip-whatsapp-status',
+              'payslip-email-contact', 'payslip-email-send'}
 UNREGISTERED = 'O WhatsApp não reconheceu o telefone cadastrado. Confira o cadastro do fornecedor.'
+EMAIL_UNCONFIRMED = 'O Outlook ainda não confirmou o envio do recibo por e-mail.'
 
 
 def phone_number(value):
@@ -52,7 +59,7 @@ def whatsapp_destination(directory, phone):
     return answer.strip().decode('ascii')
 
 
-def recipient(sharepoint, payslip_id, confirmation):
+def signed_document(sharepoint, payslip_id, confirmation):
     fields = sharepoint.get_item_fields(payslip_id, ('CHAVE', 'IDFORNECEDOR', 'HOLERITE_REVISAO'), 'HOLERITE')
     supplier_id = int(fields['IDFORNECEDOR'] or 0)
     key = str(fields['CHAVE'] or '')
@@ -64,10 +71,76 @@ def recipient(sharepoint, payslip_id, confirmation):
     draft = revision.get('digitalDocument') if isinstance(revision, dict) else None
     if not isinstance(draft, dict) or draft.get('signed') != file_name:
         raise EvidenceConflict('A via assinada não está publicada no holerite selecionado.')
+    return file_name, supplier_id
+
+
+def recipient(sharepoint, supplier_id):
     supplier = sharepoint.get_item_fields(supplier_id, ('TELEFONECONTATO', 'TELEFONE'), 'FORNECEDORES')
     registered = str(supplier['TELEFONECONTATO'] or '').strip() or supplier['TELEFONE']
     phone, display = phone_number(registered)
-    return file_name, phone, display
+    return phone, display
+
+
+def email_recipient(sharepoint, supplier_id):
+    fields = sharepoint.get_item_fields(supplier_id, ('EMAIL',), 'FORNECEDORES')
+    address = str(fields['EMAIL'] or '').strip()
+    if not address:
+        return None, 'O fornecedor não tem e-mail cadastrado.'
+    local, _, domain = address.rpartition('@')
+    if (len(address) > 254 or not 0 < len(local) <= 64
+            or not re.fullmatch(r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*", local)
+            or not re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}', domain.lower())):
+        return None, 'Confira o e-mail cadastrado do fornecedor.'
+    return f'{local}@{domain.lower()}', ''
+
+
+def email_flow_config():
+    config = json.loads(EMAIL_FLOW_FILE.read_text(encoding='utf-8'))
+    url, key = config['url'], config['key']
+    parts = urlsplit(url)
+    if (parts.scheme != 'https' or not parts.hostname or parts.username or parts.password
+            or parts.port not in (None, 443) or not parts.hostname.endswith(('.api.powerplatform.com', '.logic.azure.com'))
+            or not parts.path.endswith('/triggers/manual/paths/invoke') or parts.fragment
+            or not parse_qs(parts.query).get('sig') or not re.fullmatch(r'[a-f0-9]{64}', key)):
+        raise RuntimeError('Invalid payslip email flow configuration')
+    return url, key
+
+
+def send_email(directory, payslip_id, digest, address, pdf):
+    if len(pdf) > 10 * 1024 * 1024:
+        raise EvidenceConflict('O PDF ultrapassa o limite de 10 MB para envio por e-mail.')
+    url, key = email_flow_config()
+    completion = f'payslip-{payslip_id}-{digest}'
+    with closing(sqlite3.connect((directory / 'gateway.db').as_uri() + '?mode=rw', uri=True, timeout=10)) as db:
+        with db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute('CREATE TABLE IF NOT EXISTS payslip_email_dispatch '
+                       '(completion_id TEXT PRIMARY KEY, status TEXT NOT NULL)')
+            existing = db.execute('SELECT status FROM payslip_email_dispatch WHERE completion_id=?',
+                                  (completion,)).fetchone()
+            if existing:
+                return existing[0]
+            db.execute('INSERT INTO payslip_email_dispatch VALUES (?, ?)', (completion, 'unknown'))
+        # Commit before contacting Outlook. After a timeout the connector could
+        # still accept the message, so a repeated request must not send again.
+        try:
+            with requests.post(url, headers={'X-Energetico-Payslip-Key': key}, json={
+                'operation': 'send', 'to': address, 'fileName': f'Holerite-{payslip_id}-assinado.pdf',
+                'content': b64encode(pdf).decode('ascii'),
+            }, timeout=(5, 35), allow_redirects=False) as reply:
+                result = reply.json()
+                if reply.status_code == 200 and result == {'service': 'holerite-email-v1', 'status': 'sent'}:
+                    with db:
+                        db.execute('UPDATE payslip_email_dispatch SET status=? WHERE completion_id=?',
+                                   ('sent', completion))
+                    return 'sent'
+                if reply.status_code == 400 and result == {'service': 'holerite-email-v1', 'status': 'ready'}:
+                    with db:
+                        db.execute('DELETE FROM payslip_email_dispatch WHERE completion_id=?', (completion,))
+                    raise EvidenceConflict('O Outlook recusou o PDF do recibo.')
+        except (requests.RequestException, ValueError) as error:
+            log('payslip_email_failed', error=type(error).__name__)
+        return 'unknown'
 
 
 def read_signed_attachment(sharepoint, payslip_id, file_name, expected_hash):
@@ -154,9 +227,13 @@ def process_payslip_whatsapp(handler, origin_allowed, operation):
         request = json.loads(handler.rfile.read(length))
         sending = operation == 'payslip-whatsapp-send'
         tracking = operation == 'payslip-whatsapp-status'
+        email_sending = operation == 'payslip-email-send'
+        email_contact = operation == 'payslip-email-contact'
         keys = {'payslipId', 'sha256'} if tracking else {'payslipId', 'recordId'}
         if sending:
             keys.add('phone')
+        if email_sending:
+            keys.add('email')
         if not isinstance(request, dict) or set(request) != keys or not all(isinstance(value, str) for value in request.values()):
             raise ValueError
         if tracking:
@@ -174,7 +251,17 @@ def process_payslip_whatsapp(handler, origin_allowed, operation):
         confirmed = store._confirmation(path, metadata)
         digest = confirmed['finalSha256']
         sharepoint = handler.bridge.engine.sharepoint
-        file_name, phone, display = recipient(sharepoint, payslip_id, confirmed)
+        file_name, supplier_id = signed_document(sharepoint, payslip_id, confirmed)
+        if email_contact or email_sending:
+            address, reason = email_recipient(sharepoint, supplier_id)
+            if email_contact:
+                return respond(200, {'email': address, 'reason': reason})
+            if not address or address != request['email']:
+                raise EvidenceConflict(reason or 'Confirme o e-mail atual do fornecedor para enviar.')
+            pdf = read_signed_attachment(sharepoint, payslip_id, file_name, digest)
+            status = send_email(GATEWAY_DIRECTORY, payslip_id, digest, address, pdf)
+            return respond(200, {'status': status, **({'reason': EMAIL_UNCONFIRMED} if status == 'unknown' else {})})
+        phone, display = recipient(sharepoint, supplier_id)
         if sending and (not phone or phone != request['phone']):
             raise EvidenceConflict('Confirme o telefone atual do fornecedor para enviar.')
         try:

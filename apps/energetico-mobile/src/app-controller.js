@@ -8052,6 +8052,8 @@ export function createAppController({
                         contact: options => client.payslipWhatsApp('contact', payload, options),
                         send: (phone, options) => client.payslipWhatsApp('send', { ...payload, phone }, options),
                         follow: options => client.followPayslipWhatsApp({ payslipId: target.payslipId, sha256 }, options),
+                        emailContact: options => client.payslipEmail('contact', payload, options),
+                        sendEmail: (email, options) => client.payslipEmail('send', { ...payload, email }, options),
                       });
                     },
                     preview: () => previewPayslip(async options => {

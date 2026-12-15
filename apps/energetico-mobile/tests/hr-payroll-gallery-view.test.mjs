@@ -106,6 +106,62 @@ for (const scenario of [
   }
 });
 
+test('holerite envia aos canais marcados e mantém disponível apenas o canal que falhou', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const doc = dom.window.document;
+  const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
+    request: async kind => response(kind) });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const find = action => doc.querySelector(`[data-action="${action}"]`);
+  const sent = [];
+  const phone = '5531999999999';
+  const email = 'ada@example.test';
+  const row = { id: '9', FORNECEDOR: 'Ada Silva' };
+  await gallery.open();
+  const options = {
+    contact: async () => ({ phone, displayPhone: '+55 (31) 99999-9999' }),
+    send: async address => { sent.push(address); return { status: 'queued' }; },
+    emailContact: async () => ({ email }),
+    sendEmail: async address => {
+      sent.push(address);
+      if (sent.length < 3) throw Error('Falha no Outlook');
+      return { status: 'sent' };
+    },
+  };
+
+  gallery.confirmPayslipWhatsApp(row, { ...options, emailContact: async () => ({
+    email: null, reason: 'O fornecedor não tem e-mail cadastrado.',
+  }) });
+  await settle();
+  assert.equal(find('enable-payslip-email').disabled, true);
+  assert.equal(find('enable-payslip-whatsapp').disabled, false);
+  assert.match(doc.querySelector('[data-payslip-dialog]').textContent, /não tem e-mail cadastrado/);
+  find('skip-payslip-whatsapp').click();
+  assert.deepEqual(sent, []);
+
+  gallery.confirmPayslipWhatsApp(row, options);
+  await settle();
+  const field = doc.querySelector('[data-payslip-dialog] input[type=email]');
+  assert.equal(field.value, email);
+  assert.equal(field.readOnly, true);
+  assert.equal(find('enable-payslip-email').checked, false);
+  assert.equal(find('send-payslip-whatsapp').disabled, true);
+  find('enable-payslip-whatsapp').click();
+  find('enable-payslip-email').click();
+  find('send-payslip-whatsapp').click();
+  find('send-payslip-whatsapp').click();
+  await settle();
+  assert.deepEqual(sent, [phone, email]);
+  assert.match(doc.querySelector('[data-payslip-dialog]').textContent, /Falha no Outlook/);
+  assert.equal(find('enable-payslip-whatsapp').disabled, true);
+  find('enable-payslip-email').click();
+  find('send-payslip-whatsapp').click();
+  await settle();
+  assert.deepEqual(sent, [phone, email, email]);
+  assert.match(doc.querySelector('[data-payslip-dialog]').textContent, /Recibo enviado por e-mail/);
+});
+
 test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor que enviou o documento', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;
