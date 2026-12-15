@@ -19,7 +19,7 @@ from clients import HTTP_TIMEOUT
 from local_app import log
 from signature_evidence import EvidenceConflict
 from signature_public import store_for
-from payslip_whatsapp_receipt import dispatch_status, queue_audit, track_message
+from payslip_whatsapp_receipt import dispatch_status, ensure_schema, queue_audit, track_message
 
 GATEWAY_DIRECTORY = Path('/var/lib/energetica-whatsapp/whatsmeow')
 EMAIL_FLOW_FILE = Path('/etc/energetica-whatsapp/payslip-email-flow.json')
@@ -27,6 +27,9 @@ OPERATIONS = {'payslip-whatsapp-contact', 'payslip-whatsapp-send', 'payslip-what
               'payslip-email-contact', 'payslip-email-send'}
 UNREGISTERED = 'O WhatsApp não reconheceu o telefone cadastrado. Confira o cadastro do fornecedor.'
 EMAIL_UNCONFIRMED = 'O Outlook ainda não confirmou o envio do recibo por e-mail.'
+EMAIL_PDF_LIMIT = 10 * 1024 * 1024
+PHONE_FIELDS = ('TELEFONECONTATO', 'TELEFONE')
+EMAIL_FIELDS = ('EMAIL',)
 
 
 def phone_number(value):
@@ -59,6 +62,17 @@ def whatsapp_destination(directory, phone):
     return answer.strip().decode('ascii')
 
 
+class WhatsAppLookupUnavailable(Exception):
+    pass
+
+
+def resolve_whatsapp(phone):
+    try:
+        return whatsapp_destination(GATEWAY_DIRECTORY, phone) if phone else None
+    except OSError as error:
+        raise WhatsAppLookupUnavailable from error
+
+
 def signed_document(sharepoint, payslip_id, confirmation):
     fields = sharepoint.get_item_fields(payslip_id, ('CHAVE', 'IDFORNECEDOR', 'HOLERITE_REVISAO'), 'HOLERITE')
     supplier_id = int(fields['IDFORNECEDOR'] or 0)
@@ -74,16 +88,13 @@ def signed_document(sharepoint, payslip_id, confirmation):
     return file_name, supplier_id
 
 
-def recipient(sharepoint, supplier_id):
-    supplier = sharepoint.get_item_fields(supplier_id, ('TELEFONECONTATO', 'TELEFONE'), 'FORNECEDORES')
+def registered_phone(supplier):
     registered = str(supplier['TELEFONECONTATO'] or '').strip() or supplier['TELEFONE']
-    phone, display = phone_number(registered)
-    return phone, display
+    return phone_number(registered)
 
 
-def email_recipient(sharepoint, supplier_id):
-    fields = sharepoint.get_item_fields(supplier_id, ('EMAIL',), 'FORNECEDORES')
-    address = str(fields['EMAIL'] or '').strip()
+def email_address(value):
+    address = str(value or '').strip()
     if not address:
         return None, 'O fornecedor não tem e-mail cadastrado.'
     local, _, domain = address.rpartition('@')
@@ -92,6 +103,44 @@ def email_recipient(sharepoint, supplier_id):
             or not re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}', domain.lower())):
         return None, 'Confira o e-mail cadastrado do fornecedor.'
     return f'{local}@{domain.lower()}', ''
+
+
+def manual_recipient(sharepoint, supplier_id, value, save_contact, *, email=False):
+    fields = EMAIL_FIELDS if email else PHONE_FIELDS
+    kind = 'e-mail' if email else 'telefone'
+    if email:
+        address, _ = email_address(value)
+        destination = address
+    else:
+        address, display = phone_number(value)
+        destination = resolve_whatsapp(address)
+    if not address:
+        raise EvidenceConflict(f'Informe um {kind} válido para enviar o recibo.')
+    if not destination:
+        raise EvidenceConflict('O WhatsApp não reconheceu o telefone informado. Confira o número.')
+
+    for attempt in range(3):
+        if save_contact:
+            supplier, etag = sharepoint.get_item_fields_with_etag(supplier_id, fields, 'FORNECEDORES')
+        else:
+            supplier = sharepoint.get_item_fields(supplier_id, fields, 'FORNECEDORES')
+        registered, _ = email_address(supplier['EMAIL']) if email else registered_phone(supplier)
+        if registered == address:
+            return address, destination
+        if registered and (email or resolve_whatsapp(registered)):
+            raise EvidenceConflict(f'O cadastro já tem um {kind} disponível. Confira o contato atual antes de enviar.')
+        if not save_contact:
+            return address, destination
+        # Use the canonical supplier field and retain the legacy TELEFONE value.
+        stored = address if email or address.startswith('55') else display
+        try:
+            sharepoint.update_item_with_etag(supplier_id, {fields[0]: stored}, etag, 'FORNECEDORES')
+            return address, destination
+        except requests.HTTPError as error:
+            if error.response is None or error.response.status_code != 412:
+                raise
+            if attempt == 2:
+                raise EvidenceConflict(f'O cadastro mudou durante a atualização do {kind}. Confira o contato e tente novamente.') from error
 
 
 def email_flow_config():
@@ -106,21 +155,28 @@ def email_flow_config():
     return url, key
 
 
-def send_email(directory, payslip_id, digest, address, pdf):
-    if len(pdf) > 10 * 1024 * 1024:
+def send_email(directory, payslip_id, digest, address, pdf, *, manual=False):
+    if len(pdf) > EMAIL_PDF_LIMIT:
         raise EvidenceConflict('O PDF ultrapassa o limite de 10 MB para envio por e-mail.')
     url, key = email_flow_config()
     completion = f'payslip-{payslip_id}-{digest}'
+    recipient_hash = sha256(address.encode('ascii')).hexdigest()
     with closing(sqlite3.connect((directory / 'gateway.db').as_uri() + '?mode=rw', uri=True, timeout=10)) as db:
         with db:
             db.execute('BEGIN IMMEDIATE')
             db.execute('CREATE TABLE IF NOT EXISTS payslip_email_dispatch '
                        '(completion_id TEXT PRIMARY KEY, status TEXT NOT NULL)')
-            existing = db.execute('SELECT status FROM payslip_email_dispatch WHERE completion_id=?',
+            db.execute('CREATE TABLE IF NOT EXISTS payslip_email_recipients '
+                       '(completion_id TEXT PRIMARY KEY, recipient_hash TEXT NOT NULL)')
+            existing = db.execute('SELECT status, recipient_hash FROM payslip_email_dispatch '
+                                  'LEFT JOIN payslip_email_recipients USING (completion_id) WHERE completion_id=?',
                                   (completion,)).fetchone()
             if existing:
+                if (existing[1] or manual) and existing[1] != recipient_hash:
+                    raise EvidenceConflict('Já existe uma tentativa de envio deste recibo por e-mail com outro destinatário ou sem destinatário verificável.')
                 return existing[0]
             db.execute('INSERT INTO payslip_email_dispatch VALUES (?, ?)', (completion, 'unknown'))
+            db.execute('INSERT OR REPLACE INTO payslip_email_recipients VALUES (?, ?)', (completion, recipient_hash))
         # Commit before contacting Outlook. After a timeout the connector could
         # still accept the message, so a repeated request must not send again.
         try:
@@ -137,6 +193,7 @@ def send_email(directory, payslip_id, digest, address, pdf):
                 if reply.status_code == 400 and result == {'service': 'holerite-email-v1', 'status': 'ready'}:
                     with db:
                         db.execute('DELETE FROM payslip_email_dispatch WHERE completion_id=?', (completion,))
+                        db.execute('DELETE FROM payslip_email_recipients WHERE completion_id=?', (completion,))
                     raise EvidenceConflict('O Outlook recusou o PDF do recibo.')
         except (requests.RequestException, ValueError) as error:
             log('payslip_email_failed', error=type(error).__name__)
@@ -160,7 +217,7 @@ def read_signed_attachment(sharepoint, payslip_id, file_name, expected_hash):
         return data
 
 
-def enqueue(directory, payslip_id, digest, phone, destination, pdf, record_id, operator_id):
+def enqueue(directory, payslip_id, digest, phone, destination, pdf, record_id, operator_id, *, manual=False):
     completion = f'payslip-{payslip_id}-{digest}'
     # The dispatch receipt and the gateway message commit together. The gateway
     # may consume and delete the outbox item before the app receives its response.
@@ -171,6 +228,10 @@ def enqueue(directory, payslip_id, digest, phone, destination, pdf, record_id, o
         dispatch = db.execute('SELECT outbox_id FROM payslip_whatsapp_dispatch WHERE completion_id=?',
                               (completion,)).fetchone()
         if dispatch:
+            ensure_schema(db)
+            audited = db.execute('SELECT phone FROM payslip_whatsapp_audit WHERE completion_id=?', (completion,)).fetchone()
+            if (audited and audited[0] != phone) or (manual and not audited):
+                raise EvidenceConflict('Já existe uma tentativa de envio deste recibo pelo WhatsApp para outro telefone ou sem telefone verificável.')
             if db.execute('SELECT 1 FROM gateway_completion_messages WHERE completion_id=? AND message_id<>?',
                           (completion, '')).fetchone():
                 return 'sent'
@@ -234,7 +295,14 @@ def process_payslip_whatsapp(handler, origin_allowed, operation):
             keys.add('phone')
         if email_sending:
             keys.add('email')
-        if not isinstance(request, dict) or set(request) != keys or not all(isinstance(value, str) for value in request.values()):
+        if not isinstance(request, dict):
+            raise ValueError
+        save_contact = None
+        if (sending or email_sending) and 'saveContact' in request:
+            save_contact = request.pop('saveContact')
+            if not isinstance(save_contact, bool):
+                raise ValueError
+        if set(request) != keys or not all(isinstance(value, str) for value in request.values()):
             raise ValueError
         if tracking:
             payslip_id, digest = request['payslipId'], request['sha256']
@@ -252,36 +320,45 @@ def process_payslip_whatsapp(handler, origin_allowed, operation):
         digest = confirmed['finalSha256']
         sharepoint = handler.bridge.engine.sharepoint
         file_name, supplier_id = signed_document(sharepoint, payslip_id, confirmed)
+        manual = {'manual': True} if save_contact is not None else {}
         if email_contact or email_sending:
-            address, reason = email_recipient(sharepoint, supplier_id)
-            if email_contact:
-                return respond(200, {'email': address, 'reason': reason})
-            if not address or address != request['email']:
-                raise EvidenceConflict(reason or 'Confirme o e-mail atual do fornecedor para enviar.')
+            if not manual:
+                address, reason = email_address(sharepoint.get_item_fields(supplier_id, EMAIL_FIELDS, 'FORNECEDORES')['EMAIL'])
+                if email_contact:
+                    return respond(200, {'email': address, 'reason': reason})
+                if not address or address != request['email']:
+                    raise EvidenceConflict(reason or 'Confirme o e-mail atual do fornecedor para enviar.')
             pdf = read_signed_attachment(sharepoint, payslip_id, file_name, digest)
-            status = send_email(GATEWAY_DIRECTORY, payslip_id, digest, address, pdf)
+            if manual:
+                if len(pdf) > EMAIL_PDF_LIMIT:
+                    raise EvidenceConflict('O PDF ultrapassa o limite de 10 MB para envio por e-mail.')
+                address, _ = manual_recipient(sharepoint, supplier_id, request['email'], save_contact, email=True)
+            status = send_email(GATEWAY_DIRECTORY, payslip_id, digest, address, pdf, **manual)
             return respond(200, {'status': status, **({'reason': EMAIL_UNCONFIRMED} if status == 'unknown' else {})})
-        phone, display = recipient(sharepoint, supplier_id)
-        if sending and (not phone or phone != request['phone']):
-            raise EvidenceConflict('Confirme o telefone atual do fornecedor para enviar.')
-        try:
-            destination = whatsapp_destination(GATEWAY_DIRECTORY, phone) if phone else None
-        except OSError:
-            return respond(503, {'error': 'Não foi possível validar o telefone no WhatsApp. Tente novamente.'})
-        if not sending:
-            return respond(200, {'phone': phone if destination else None, 'displayPhone': display,
-                                 **({'reason': UNREGISTERED} if phone and not destination else {})})
-        if not destination:
-            raise EvidenceConflict(UNREGISTERED)
-        pdf = read_signed_attachment(sharepoint, payslip_id, file_name, digest)
+        if manual:
+            pdf = read_signed_attachment(sharepoint, payslip_id, file_name, digest)
+            phone, destination = manual_recipient(sharepoint, supplier_id, request['phone'], save_contact)
+        else:
+            phone, display = registered_phone(sharepoint.get_item_fields(supplier_id, PHONE_FIELDS, 'FORNECEDORES'))
+            if sending and (not phone or phone != request['phone']):
+                raise EvidenceConflict('Confirme o telefone atual do fornecedor para enviar.')
+            destination = resolve_whatsapp(phone)
+            if not sending:
+                return respond(200, {'phone': phone if destination else None, 'displayPhone': display,
+                                     **({'reason': UNREGISTERED} if phone and not destination else {})})
+            if not destination:
+                raise EvidenceConflict(UNREGISTERED)
+            pdf = read_signed_attachment(sharepoint, payslip_id, file_name, digest)
         return respond(200, {'status': enqueue(GATEWAY_DIRECTORY, payslip_id, digest, phone, destination, pdf,
-                                               record_id, identity['oid'])})
+                                               record_id, identity['oid'], **manual)})
     except PermissionError:
         return respond(401, {'error': 'Conta não autorizada'})
     except FileNotFoundError:
         return respond(404, {'error': 'Registro de assinatura não encontrado.'})
     except EvidenceConflict as error:
         return respond(409, {'error': str(error)})
+    except WhatsAppLookupUnavailable:
+        return respond(503, {'error': 'Não foi possível validar o telefone no WhatsApp. Tente novamente.'})
     except (ValueError, TypeError):
         return respond(422, {'error': 'Dados do recibo inválidos.'})
     except Exception as error:

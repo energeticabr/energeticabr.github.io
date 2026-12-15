@@ -201,7 +201,7 @@ export function createChatClient({
   const payslipWhatsApp = (operation, payload, options) => payslipDelivery("whatsapp", operation, payload, options);
   const payslipEmail = (operation, payload, options) => payslipDelivery("email", operation, payload, options);
 
-  async function payslipDelivery(channel, operation, { payslipId, recordId, phone, email, sha256 }, { signal } = {}) {
+  async function payslipDelivery(channel, operation, { payslipId, recordId, phone, email, sha256 }, { signal, saveContact } = {}) {
     const isEmail = channel === "email";
     const operations = isEmail ? ["contact", "send"] : ["contact", "send", "status"];
     const channelLabel = isEmail ? "por e-mail" : "pelo WhatsApp";
@@ -215,7 +215,7 @@ export function createChatClient({
       method: "POST", headers: {
         Accept: "application/json", Authorization: `Bearer ${token}`, "Content-Type": "application/json",
       }, body: JSON.stringify(operation === "status" ? { payslipId, sha256 }
-        : { payslipId, recordId, ...(operation === "send" ? (isEmail ? { email } : { phone }) : {}) }),
+        : { payslipId, recordId, ...(operation === "send" ? { ...(isEmail ? { email } : { phone }), saveContact } : {}) }),
       cache: "no-store", credentials: "omit", signal,
     }, async response => {
       const result = await readJson(response);

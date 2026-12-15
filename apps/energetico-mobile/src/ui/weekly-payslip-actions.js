@@ -143,9 +143,11 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     alert.setAttribute('role', 'alert');
     message.after(alert);
     const label = el('label', 'Telefone cadastrado', 'hr-gallery-filter-field');
+    const phoneLabel = label.firstChild;
     const phoneField = el('input', '', 'hr-gallery-filter-input');
     phoneField.type = 'tel';
     phoneField.readOnly = true;
+    phoneField.maxLength = 40;
     label.append(phoneField);
     const enableLabel = el('label', '', 'hr-payslip-whatsapp-enable');
     const enable = el('input');
@@ -153,9 +155,11 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     enable.dataset.action = 'enable-payslip-whatsapp';
     enableLabel.append(enable, hasEmail ? 'Enviar por WhatsApp' : 'Habilitar botão de enviar');
     const emailLabel = el('label', 'E-mail cadastrado', 'hr-gallery-filter-field');
+    const emailLabelText = emailLabel.firstChild;
     const emailField = el('input', '', 'hr-gallery-filter-input');
     emailField.type = 'email';
     emailField.readOnly = true;
+    emailField.maxLength = 254;
     emailLabel.append(emailField);
     const enableEmailLabel = el('label', '', 'hr-payslip-whatsapp-enable');
     const enableEmail = el('input');
@@ -174,17 +178,69 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     let email;
     let whatsAppRequested = false;
     let emailRequested = false;
+    function typedPhone() {
+      const value = phoneField.value.trim().normalize('NFKC');
+      const digits = value.replace(/[^0-9]/g, '');
+      return /^\+?[0-9 ().-]+$/.test(value) && digits.length >= 8 && digits.length <= 15 ? value : '';
+    }
+    function typedEmail() {
+      const value = emailField.value.trim();
+      return emailField.validity.valid && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? value : '';
+    }
+    function askToSave(kind, value) {
+      return new Promise(resolve => {
+        const panel = body.parentElement;
+        const heading = panel.querySelector('h2');
+        const question = `Deseja acrescentar esse novo ${kind} ao cadastro do fornecedor?`;
+        const original = [...body.childNodes];
+        const choices = el('div', '', 'hr-payslip-dialog-options');
+        const details = el('p', value, 'hr-payslip-contact-value');
+        let answered = false;
+        const cancel = () => finish(null);
+        function finish(saveContact) {
+          if (answered) return;
+          answered = true;
+          signal.removeEventListener('abort', cancel);
+          panel.removeEventListener('keydown', escape, true);
+          body.replaceChildren(...original);
+          heading.textContent = title;
+          panel.setAttribute('aria-label', title);
+          message.hidden = alert.hidden = false;
+          resolve(saveContact);
+        }
+        function escape(event) {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          event.stopPropagation();
+          cancel();
+        }
+        const no = button('Não', 'send-without-saving-payslip-contact', () => finish(false));
+        choices.append(button('Sim', 'save-payslip-contact', () => finish(true)), no,
+          button('Voltar', 'back-payslip-contact', cancel));
+        heading.textContent = question;
+        panel.setAttribute('aria-label', question);
+        body.replaceChildren(details, choices);
+        message.hidden = alert.hidden = true;
+        panel.addEventListener('keydown', escape, true);
+        signal.addEventListener('abort', cancel, { once: true });
+        no.focus();
+      });
+    }
     const submit = button('Enviar', 'send-payslip-whatsapp', async () => {
-      const sendToPhone = enable.checked && phone && !whatsAppRequested;
-      const sendToEmail = enableEmail.checked && email && !emailRequested;
+      const sendToPhone = enable.checked && !whatsAppRequested && (phone || (!phoneField.readOnly && typedPhone()));
+      const sendToEmail = enableEmail.checked && !emailRequested && (email || (!emailField.readOnly && typedEmail()));
       if ((!sendToPhone && !sendToEmail) || signal.aborted || state.writing) return;
       state.writing = true;
       updateSendControls();
       skip.disabled = true;
       try {
+        const savePhone = sendToPhone && !phone ? await askToSave('telefone', sendToPhone) : undefined;
+        if (savePhone === null || signal.aborted) return;
+        const saveEmail = sendToEmail && !email ? await askToSave('e-mail', sendToEmail) : undefined;
+        if (saveEmail === null || signal.aborted) return;
         await Promise.all([
-          sendToPhone && submitWhatsApp(),
-          sendToEmail && submitEmail(),
+          sendToPhone && submitWhatsApp(sendToPhone, savePhone),
+          sendToEmail && submitEmail(sendToEmail, saveEmail),
         ]);
       } finally {
         state.writing = false;
@@ -192,16 +248,16 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
           skip.disabled = false;
           if (whatsAppRequested || emailRequested) skip.textContent = 'Fechar';
           updateSendControls();
-          skip.focus();
+          (whatsAppRequested || emailRequested || submit.disabled ? skip : submit).focus();
         }
       }
     }, 'hr-gallery-button hr-payslip-whatsapp-send');
 
-    async function submitWhatsApp() {
+    async function submitWhatsApp(destination, saveContact) {
       alert.textContent = '';
       message.textContent = 'Enviando recibo pelo WhatsApp…';
       try {
-        const result = await send(phone, { signal });
+        const result = await send(destination, { signal, saveContact });
         if (signal.aborted) return;
         whatsAppRequested = true;
         enable.checked = false;
@@ -217,11 +273,11 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       }
     }
 
-    async function submitEmail() {
+    async function submitEmail(destination, saveContact) {
       emailAlert.textContent = '';
       emailMessage.textContent = 'Enviando recibo por e-mail…';
       try {
-        const result = await sendEmail(email, { signal });
+        const result = await sendEmail(destination, { signal, saveContact });
         if (signal.aborted) return;
         emailMessage.textContent = '';
         enableEmail.checked = false;
@@ -279,12 +335,16 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       }
     }
     function updateSendControls() {
-      enable.disabled = !phone || whatsAppRequested || state.writing;
-      enableEmail.disabled = !email || emailRequested || state.writing;
+      phoneField.disabled = whatsAppRequested || state.writing;
+      emailField.disabled = emailRequested || state.writing;
+      enable.disabled = phoneField.disabled || !(phone || (!phoneField.readOnly && typedPhone()));
+      enableEmail.disabled = emailField.disabled || !(email || (!emailField.readOnly && typedEmail()));
       submit.disabled = (enable.disabled || !enable.checked) && (enableEmail.disabled || !enableEmail.checked);
       submit.hidden = whatsAppRequested && (!hasEmail || emailRequested);
     }
     async function loadContact() {
+      const draft = phoneField.readOnly ? '' : phoneField.value;
+      phoneField.readOnly = true;
       updateSendControls();
       phoneField.value = '';
       message.textContent = 'Conferindo o telefone cadastrado no WhatsApp…';
@@ -292,32 +352,43 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         const { phone: registeredPhone, displayPhone, reason } = await contact({ signal });
         if (signal.aborted) return;
         phone = registeredPhone;
-        phoneField.value = displayPhone || 'Telefone indisponível';
-        message.textContent = phone ? '' : (reason || 'O cadastro deste fornecedor não tem um telefone válido para envio.');
+        phoneField.readOnly = Boolean(phone);
+        phoneLabel.textContent = phone ? 'Telefone cadastrado' : 'Novo telefone';
+        phoneField.placeholder = 'Telefone com DDD';
+        phoneField.value = phone ? displayPhone : draft;
+        message.textContent = phone ? '' : (reason || 'O fornecedor não tem telefone disponível para envio.');
       } catch (error) {
         if (signal.aborted) return;
-        phoneField.value = 'Telefone indisponível';
+        phoneLabel.textContent = 'Telefone cadastrado';
         message.textContent = errorMessage(error, 'Não foi possível consultar o telefone cadastrado no WhatsApp.');
       }
       if (!signal.aborted) updateSendControls();
     }
     async function loadEmailContact() {
+      const draft = emailField.readOnly ? '' : emailField.value;
+      emailField.readOnly = true;
       emailField.value = '';
       emailMessage.textContent = 'Consultando o e-mail cadastrado…';
       try {
         const result = await emailContact({ signal });
         if (signal.aborted) return;
         email = result.email;
-        emailField.value = email || '';
+        emailField.readOnly = Boolean(email);
+        emailLabelText.textContent = email ? 'E-mail cadastrado' : 'Novo e-mail';
+        emailField.placeholder = 'nome@exemplo.com';
+        emailField.value = email || draft;
         emailMessage.textContent = email ? '' : result.reason || 'O fornecedor não tem e-mail cadastrado.';
       } catch (error) {
         if (signal.aborted) return;
+        emailLabelText.textContent = 'E-mail cadastrado';
         emailMessage.textContent = errorMessage(error, 'Não foi possível consultar o e-mail cadastrado.');
       }
       updateSendControls();
     }
     enable.addEventListener('change', updateSendControls);
     enableEmail.addEventListener('change', updateSendControls);
+    phoneField.addEventListener('input', updateSendControls);
+    emailField.addEventListener('input', updateSendControls);
     actions.append(submit, check, skip);
     body.append(label, enableLabel);
     if (hasEmail) body.append(emailLabel, enableEmailLabel, emailMessage, emailAlert);

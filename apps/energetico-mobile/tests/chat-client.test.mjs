@@ -7,6 +7,26 @@ import { createChatClient } from "../src/chat/chat-client.js";
 const API_BASE = "https://163-176-171-217.sslip.io";
 const testCameraPassword = randomUUID();
 
+test('envio do holerite preserva a decisão de salvar o contato e o contrato de contatos cadastrados', async () => {
+  const payload = { payslipId: '43', recordId: 'a'.repeat(32) };
+  const requests = [];
+  const client = clientWith(async (url, options) => {
+    const operation = new URL(url).searchParams.get('operation');
+    requests.push([operation, JSON.parse(options.body)]);
+    return jsonResponse({ status: operation === 'payslip-email-send' ? 'sent' : 'queued' });
+  });
+  const email = 'ada@example.test';
+  const phone = '(31) 98888-8888';
+  await client.payslipEmail('send', { ...payload, email }, { saveContact: false });
+  await client.payslipWhatsApp('send', { ...payload, phone }, { saveContact: true });
+  await client.payslipEmail('send', { ...payload, email });
+  assert.deepEqual(requests, [
+    ['payslip-email-send', { ...payload, email, saveContact: false }],
+    ['payslip-whatsapp-send', { ...payload, phone, saveContact: true }],
+    ['payslip-email-send', { ...payload, email }],
+  ]);
+});
+
 test('acompanha a fila do WhatsApp até a falha sem reenviar o documento', async () => {
   const reports = ['queued', 'retrying', 'failed'];
   const seen = [];
