@@ -563,16 +563,28 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const { PDFDocument } = await import('pdf-lib');
   const { buildSupplierHoleritePdf } = await import('../src/chat/supplier-holerite-pdf.js');
+  const { weeklyPayslipSignatureLine } = await import('../src/chat/weekly-payslip-signature.js');
+  const { signatureLayoutGeometry } = await import('../src/web/signature-document-layout.js');
   const { signPdfAttachment } = await import('../src/web/pdf-signing.js');
   const { readFile } = await import('node:fs/promises');
   const fields = { CHAVE: '2026-12-14-255', IDFORNECEDOR: 255, SITUACAO: 'FECHADO', FORNECEDOR: 'João da Silva',
     SEMANA_INICIO: '2026-12-14', SEMANA_FIM: '2026-12-18', DATA_PAGAMENTO: '2026-12-18', RUBRICAS: '[]', TOTAL: 0 };
   let current = { id: '43', eTag: '1', fields };
+  const existingDocument = { TIPODOCUMENTO: 'CNPJ', DOCUMENTOFORNECEDOR: '11000000000001' };
+  let registration = { id: '255', eTag: '10', fields: existingDocument };
+  let cpfWrites = 0;
   const attachments = new Map();
   const repository = {
-    async resolveList() { return { status: 'resolved', id: 'holerites' }; },
+    async resolveList(_site, [name]) {
+      return { status: 'resolved', id: name === 'FORNECEDORES' ? 'suppliers' : 'holerites' };
+    },
     async getItemsPage() { return { items: [current] }; },
-    async getItem() { return current; },
+    async getItem(_site, list, id, _query, options) {
+      if (list !== 'suppliers') return current;
+      assert.equal(id, '255');
+      assert.deepEqual(options.restrictedFields, ['CPF', 'DOCUMENTOFORNECEDOR', 'TIPODOCUMENTO']);
+      return registration;
+    },
     async listAttachments() { return [...attachments.keys()].map(name => ({ name, size: attachments.get(name).size })); },
     async deleteAttachment(_site, list, id, name) {
       assert.equal(list, 'holerites');
@@ -591,7 +603,14 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
       attachments.set(name, file);
       current = { ...current, eTag: String(Number(current.eTag) + 1) };
     },
-    async updateItem(_site, _list, id, patch, { eTag }) {
+    async updateItem(_site, list, id, patch, { eTag }) {
+      if (list === 'suppliers') {
+        assert.equal(id, '255');
+        assert.equal(eTag, registration.eTag);
+        registration = { ...registration, eTag: String(Number(eTag) + 1), fields: { ...registration.fields, ...patch } };
+        cpfWrites++;
+        throw new Error('Resposta perdida após salvar o CPF');
+      }
       assert.equal(id, '43');
       assert.equal(eTag, current.eTag);
       assert.deepEqual(Object.keys(patch), ['HOLERITE_REVISAO']);
@@ -602,10 +621,22 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
     loadHoleriteLogo: () => readFile(new URL('../../../assets/logo-energetica-oficial.png', import.meta.url)) });
   const data = createData();
   const row = { id: '43', pdfFileName: 'Holerite-2026-12-14-255.pdf', FORNECEDOR: 'Nome da listagem' };
-  assert.deepEqual(await data.loadDigitalPayslip(row), { pdf: null, lines: [] });
+  assert.deepEqual(await data.loadDigitalPayslip(row), { pdf: null, lines: [], needsCpf: true });
   const entry = { rubrica: 'award', quantity: '2', unitValue: '30', formaPgto: 'PIX' };
-  const first = await data.saveDigitalPayslip(row, null, [entry]);
+  await assert.rejects(data.saveDigitalPayslip(row, null, [entry]), /Informe o CPF/);
+  await assert.rejects(data.saveDigitalPayslip(row, null, [entry], { cpf: '529.982.247-24' }), /CPF válido/);
+  assert.equal(attachments.size, 0);
+  assert.equal(cpfWrites, 0);
+  const first = await data.saveDigitalPayslip(row, null, [entry], { cpf: '529.982.247-25' });
+  assert.deepEqual(registration.fields, { ...existingDocument, CPF: '529.982.247-25' });
   assert.deepEqual(await data.saveDigitalPayslip(row, null, [entry]), first);
+  assert.equal(cpfWrites, 1);
+  await assert.rejects(data.saveDigitalPayslip(row, first.pdf, [entry], { cpf: '11144477735' }), /CPF já foi preenchido/);
+  registration = { ...registration, fields: {} };
+  assert.deepEqual(await data.saveDigitalPayslip(row, first.pdf, [entry], { cpf: '52998224725' }), first);
+  assert.deepEqual(registration.fields, { TIPODOCUMENTO: 'CPF', DOCUMENTOFORNECEDOR: '529.982.247-25' });
+  assert.equal(cpfWrites, 2);
+  assert.doesNotMatch(current.fields.HOLERITE_REVISAO, /529\.?982\.?247-?25/);
 
   const { supplier, branch, date, week, lines, total } = JSON.parse(current.fields.HOLERITE_REVISAO).digitalDocument;
   const logoBytes = await readFile(new URL('../../../assets/logo-energetica-oficial.png', import.meta.url));
@@ -615,7 +646,7 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
   compactPdf.addPage([595, 310]);
   const previousDrafts = [
     ['a', {}, legacyBytes],
-    ['b', { layout: 'single-copy', signedDeleted: true }, await compactPdf.save()],
+    ['b', { layout: 'single-copy-a4', signedDeleted: true }, await compactPdf.save()],
   ];
   for (const [hash, previousLayout, bytes] of previousDrafts) {
     const previousPdf = 'Holerite-2026-12-14-255-digital-' + hash.repeat(64) + '.pdf';
@@ -625,6 +656,12 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
       digitalDocument: { pdf: previousPdf, supplier, branch, date, week, lines, total, ...previousLayout },
     }) } };
 
+    if (previousLayout.signedDeleted) {
+      registration = { ...registration, fields: {} };
+      assert.deepEqual(await data.loadDigitalPayslip(row, { forSigning: true }), { pdf: previousPdf, lines, needsCpf: true });
+      await assert.rejects(data.downloadDigitalPayslip(row, previousPdf), /Informe o CPF/);
+      assert.deepEqual(await data.saveDigitalPayslip(row, previousPdf, undefined, { forSigning: true, cpf: '52998224725' }), first);
+    }
     const upgraded = await data.downloadDigitalPayslip(row, previousPdf);
     assert.equal(upgraded.pdf, first.pdf);
     assert.equal(upgraded.supplier, supplier);
@@ -644,13 +681,16 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
   assert.deepEqual(result.dateGroups.map(group => [group.date, group.rows[0].digitalPayslipPdf]), [['2026-12-18', changed.pdf]]);
   assert.deepEqual(await nextSession.loadDigitalPayslip(row), changed);
   assert.deepEqual(await nextSession.listSignedPayslips(row), []);
-  const { pdf, blob: model, supplier: signerName } = await nextSession.downloadDigitalPayslip(row, changed.pdf);
+  const { pdf, blob: model, supplier: signerName, signatureSelection } = await nextSession.downloadDigitalPayslip(row, changed.pdf);
   assert.equal(pdf, changed.pdf);
   assert.equal(signerName, supplier);
   const integrityId = '0123456789abcdef0123456789abcdef';
+  const cardHeight = signatureLayoutGeometry('', { pageWidth: 595, pageHeight: 842, scale: signatureSelection.scale, integrity: true }).height;
+  assert.equal(signatureSelection.x, 0.5);
+  assert.ok(signatureSelection.y * 842 - cardHeight / 2 > weeklyPayslipSignatureLine);
   const signedPdf = await signPdfAttachment({
     documentBlob: model, documentFileName: pdf, signatureBlob: new Blob([logoBytes], { type: 'image/png' }),
-    point: { page: 1, x: 0.7, y: 0.2, scale: 0.5 }, signerName, integrityId, signedAt: '2026-12-14T23:00:00Z',
+    point: signatureSelection, signerName, integrityId, signedAt: '2026-12-14T23:00:00Z',
     verificationUrl: `https://example.com/assinaturas/${integrityId}/${'a'.repeat(64)}`,
   });
   const loading = getDocument({ data: new Uint8Array(await signedPdf.arrayBuffer()), useSystemFonts: true });
@@ -664,11 +704,15 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
     const heightOf = label => items.find(({ str }) => str?.startsWith(label)).transform[5];
     assert.ok(heightOf('HOLERITE SEMANAL') - heightOf('Rubrica') > 150);
     assert.ok(heightOf('Rubrica') - heightOf('Prêmio') > 35);
-    assert.ok(heightOf('Total') - heightOf('Assinatura do funcionário') > 140);
+    const nameLabels = items.filter(({ str }) => str === signerName);
+    assert.ok(heightOf('Total') - nameLabels[1].transform[5] > 140);
+    assert.ok(nameLabels[1].transform[5] < weeklyPayslipSignatureLine);
+    assert.ok(heightOf('CPF:') < nameLabels[1].transform[5]);
     assert.equal(text.match(/HOLERITE SEMANAL/g)?.length, 1);
-    assert.equal(text.match(/Assinatura do funcionário/g)?.length, 1);
+    assert.doesNotMatch(text, /Assinatura do funcionário|responsável pela empresa/u);
+    assert.match(text, /João da Silva\s+CPF: 529\.982\.247-25/u);
     assert.match(text, /VIA ÚNICA.*João da Silva.*Rubrica.*PIX.*Total\s+R\$\s*65,00/u);
-    assert.equal(text.match(/João da Silva/g)?.length, 2);
+    assert.equal(text.match(/João da Silva/g)?.length, 3);
     assert.doesNotMatch(text, /USUÁRIO/u);
     assert.doesNotMatch(text, /VIA — EMPRESA|VIA — FUNCIONÁRIO/u);
   } finally { await loading.destroy(); }

@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { formatPayslipCpf, weeklyPayslipPageSize, weeklyPayslipSignatureLine } from "./weekly-payslip-signature.js";
 
 const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const quantity = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 8 });
@@ -8,7 +9,6 @@ const ink = rgb(0.08, 0.17, 0.22);
 const brand = rgb(0.03, 0.32, 0.39);
 const light = rgb(0.93, 0.96, 0.97);
 const rule = rgb(0.67, 0.75, 0.78);
-const a4Size = [595, 842];
 const fullPageLayout = {
   title: 22, name: 18, detail: 11, cell: 11, total: 15, signatureLabel: 11,
   nameOffset: 65, branchOffset: 91, dateOffset: 131, tableOffset: 180,
@@ -47,7 +47,7 @@ async function buildHoleriteDocument(payslips, { logoBytes, signal, onPage, sing
   const logoSize = logo.scaleToFit(88, 30);
   for (const [index, payslip] of payslips.entries()) {
     signal?.throwIfAborted();
-    drawHoleritePage(document.addPage(a4Size), payslip, { regular, bold, logo, logoSize, singleCopy });
+    drawHoleritePage(document.addPage(weeklyPayslipPageSize), payslip, { regular, bold, logo, logoSize, singleCopy });
     onPage?.(index + 1);
   }
   return document.save();
@@ -57,14 +57,14 @@ function drawHoleritePage(page, { supplier, date, week, lines = [], total, blank
   const margin = 30;
   const right = 565;
   const layout = singleCopy ? fullPageLayout : halfPageLayout;
-  function text(value, x, y, { size = 10, width, font = regular, color = ink } = {}) {
+  function text(value, x, y, { size = 10, width, font = regular, color = ink, centered = false } = {}) {
     let label = displayText(value, font);
     while (width && font.widthOfTextAtSize(label, size) > width && size > 7) size -= 0.5;
     if (width && font.widthOfTextAtSize(label, size) > width) {
       while (label && font.widthOfTextAtSize(label + "…", size) > width) label = label.slice(0, -1);
       label += "…";
     }
-    page.drawText(label, { x, y, size, font, color });
+    page.drawText(label, { x: centered ? x - font.widthOfTextAtSize(label, size) / 2 : x, y, size, font, color });
   }
   function line(x1, x2, y, color = rule) {
     page.drawLine({ start: { x: x1, y }, end: { x: x2, y }, thickness: 0.6, color });
@@ -118,13 +118,23 @@ function drawHoleritePage(page, { supplier, date, week, lines = [], total, blank
       text("Total  " + money(total), margin, totals, { size: layout.total, font: bold, width: 174 });
     }
 
+    if (singleCopy) {
+      const center = page.getWidth() / 2;
+      const signatureWidth = 280;
+      line(center - signatureWidth / 2, center + signatureWidth / 2, signature, ink);
+      text(supplier.label, center, signature - layout.signatureLabelOffset,
+        { size: layout.signatureLabel, width: signatureWidth, font: bold, centered: true });
+      text("CPF: " + formatPayslipCpf(supplier.cpf), center, signature - layout.signatureLabelOffset - 16,
+        { size: layout.signatureLabel, centered: true });
+      return;
+    }
     line(margin, 271, signature, ink);
     line(323, right, signature, ink);
     text("Assinatura do responsável pela empresa", margin, signature - layout.signatureLabelOffset, { size: layout.signatureLabel });
     text("Assinatura do funcionário", 323, signature - layout.signatureLabelOffset, { size: layout.signatureLabel });
   }
   if (singleCopy) {
-    copy(page.getHeight() - 57, "VIA ÚNICA", 145);
+    copy(page.getHeight() - 57, "VIA ÚNICA", weeklyPayslipSignatureLine);
     return;
   }
   copy(802, "1ª VIA — EMPRESA");

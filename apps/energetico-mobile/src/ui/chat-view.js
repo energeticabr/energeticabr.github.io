@@ -3046,9 +3046,9 @@ function signaturePlacementMarkup(placement, busy, stampApplied = false) {
       <header class="signature-placement-header">
         <button class="signature-placement-close" type="button" data-action="close-signature-placement" aria-label="Fechar posicionamento" title="Fechar posicionamento">×</button>
         <h2 id="signature-placement-title">Posicionar assinatura no PDF</h2>
-        <div class="signature-placement-header-actions">
+        ${placement.singleSignature ? "" : `<div class="signature-placement-header-actions">
           <button class="signature-placement-stamp" type="button" data-action="signature-placement-add-stamp"${busy || hasStamp ? " disabled" : ""}>${hasStamp ? "✅ ASSINATURA ADICIONADA" : "✍️ ADICIONAR ASSINATURA DE BERNARDO"}</button>
-        </div>
+        </div>`}
       </header>
       <p class="signature-placement-stamp-status" data-role="signature-placement-stamp-status" role="status" aria-live="polite"></p>
       ${placement?.error ? `<p class="signature-placement-instructions" role="alert">${escapeHtml(placement.error)}</p>` : ""}

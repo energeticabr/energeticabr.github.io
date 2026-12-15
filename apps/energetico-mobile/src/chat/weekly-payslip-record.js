@@ -3,6 +3,7 @@ import { filterPayrollRows, isThirteenthPayslip, payrollGalleryDay,
   PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_PATTERN } from './payroll-gallery-filters.js';
 import { weeklyPayslipLines, weeklyPayslipTotal } from './weekly-payslip-lines.js';
 import { createWeeklyPayslipProvisionSync } from './weekly-payslip-provision-sync.js';
+import { formatPayslipCpf, normalizePayslipCpf, weeklyPayslipSignatureSelection } from './weekly-payslip-signature.js';
 
 const signedTypes = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 const mimeFor = name => Object.hasOwn(signedTypes, name.split('.').at(-1)) ? signedTypes[name.split('.').at(-1)] : '';
@@ -14,13 +15,17 @@ const identity = fields => ({ supplier: String(fields.FORNECEDOR ?? ''), branch:
 const version = row => String(row?.eTag || row?.['@odata.etag'] || row?.['odata.etag'] || '').trim();
 const sameIdentity = (a, b) => a.supplier === b.supplier && a.branch === b.branch && a.date === b.date;
 const SIGNED_BATCH_LIMIT = 50 * 1024 * 1024;
-const digitalLayout = 'single-copy-a4';
+const digitalLayout = 'single-copy-a4-employee';
+const supplierCpfFields = ['CPF', 'DOCUMENTOFORNECEDOR', 'TIPODOCUMENTO'];
+const supplierDocumentType = fields => String(fields.TIPODOCUMENTO ?? '').trim().toUpperCase();
+const registeredCpf = fields => normalizePayslipCpf(fields.CPF)
+  || (!supplierDocumentType(fields) || supplierDocumentType(fields) === 'CPF' ? normalizePayslipCpf(fields.DOCUMENTOFORNECEDOR) : '');
 export async function loadWeeklyPayslipLogo({ signal, fetchImpl = globalThis.fetch } = {}) {
   const response = await fetchImpl(new URL('../../../../assets/logo-energetica-oficial.png', import.meta.url), { signal });
   if (!response.ok) throw new Error('Não foi possível carregar a logo do holerite.');
   return new Uint8Array(await response.arrayBuffer());
 }
-const SOURCE_FIELDS = ['FORNECEDOR', 'FILIAL', 'DATA_PAGAMENTO', 'SEMANA_INICIO', 'SEMANA_FIM', 'RUBRICAS', 'TOTAL',
+const SOURCE_FIELDS = ['IDFORNECEDOR', 'FORNECEDOR', 'FILIAL', 'DATA_PAGAMENTO', 'SEMANA_INICIO', 'SEMANA_FIM', 'RUBRICAS', 'TOTAL',
   'TOTAL_JA_PAGO', 'TOTAL_PROVISOES', 'PROVISOES', 'IDFOLHA', 'PRODUTO', 'ETAPA', 'Title', 'OPERACAO', 'HOLERITE_REVISAO'];
 const snapshot = fields => JSON.stringify(SOURCE_FIELDS.map(key => fields[key] ?? null));
 const safeAttachmentName = name => typeof name === 'string' && name.length > 0 && name.length <= 400
@@ -102,6 +107,52 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
   const contexts = new WeakMap();
   const finances = createWeeklyPayslipProvisionSync({ repository, siteKey, assertSession });
   const check = signal => { assertSession(); signal?.throwIfAborted(); };
+  let supplierList;
+
+  async function readSupplierRegistration(fields, signal) {
+    check(signal);
+    const id = String(fields.IDFORNECEDOR ?? '');
+    if (!/^[1-9]\d{0,14}$/.test(id)) throw new Error('O holerite não informa o ID do colaborador.');
+    supplierList ||= await repository.resolveList(siteKey, ['FORNECEDORES'], { signal });
+    check(signal);
+    if (!supplierList?.id) {
+      supplierList = undefined;
+      throw new Error('A lista FORNECEDORES não foi encontrada.');
+    }
+    const item = await repository.getItem(siteKey, supplierList.id, id, '', {
+      restrictedFields: supplierCpfFields, includeVersion: true, signal,
+    });
+    check(signal);
+    if (String(item?.id) !== id || !item.fields) throw new Error('O cadastro do colaborador não foi encontrado.');
+    return item;
+  }
+
+  async function ensureSupplierCpf(fields, input, signal) {
+    const item = await readSupplierRegistration(fields, signal);
+    const stored = registeredCpf(item.fields);
+    const cpf = normalizePayslipCpf(input);
+    if (input != null && !cpf) throw new Error('Informe um CPF válido para o colaborador.');
+    if (stored) {
+      if (cpf && cpf !== stored) throw new Error('O CPF já foi preenchido no cadastro. Reabra Documento para usar o CPF cadastrado.');
+      return stored;
+    }
+    if (!cpf) throw new Error('Informe o CPF do colaborador em Documento para gerar o holerite.');
+    const eTag = version(item);
+    if (!eTag || eTag === '*') throw new Error('Não foi possível confirmar a versão do cadastro do colaborador.');
+    const type = supplierDocumentType(item.fields);
+    const hasOtherDocument = (type && type !== 'CPF') || String(item.fields.DOCUMENTOFORNECEDOR ?? '').trim();
+    const patch = hasOtherDocument
+      ? { CPF: formatPayslipCpf(cpf) }
+      : { TIPODOCUMENTO: 'CPF', DOCUMENTOFORNECEDOR: formatPayslipCpf(cpf) };
+    let failure;
+    try {
+      await repository.updateItem(siteKey, supplierList.id, item.id, patch, { eTag, signal });
+    } catch (error) { failure = error; }
+    const confirmed = registeredCpf((await readSupplierRegistration(fields, signal)).fields);
+    if (confirmed === cpf) return cpf;
+    if (confirmed) throw new Error('O CPF mudou no cadastro. Reabra Documento para usar o CPF cadastrado.');
+    throw failure || new Error('Não foi possível confirmar o CPF no cadastro do colaborador.');
+  }
 
   async function read(row, signal, list) {
     check(signal);
@@ -379,30 +430,50 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     onSaved();
   }
 
-  async function loadDigitalPayslip(row, { signal } = {}) {
+  async function loadDigitalPayslip(row, { signal, forSigning = false } = {}) {
     const { current, name } = await read(row, signal);
     const draft = digitalDocument(current.fields, name);
-    if (draft) return { pdf: draft.pdf, lines: weeklyPayslipLines(draft.lines) };
-    return { pdf: null, lines: weeklyPayslipDisplay(current.fields, name).rubrics };
+    const pdf = draft?.pdf ?? null;
+    const lines = draft ? weeklyPayslipLines(draft.lines) : weeklyPayslipDisplay(current.fields, name).rubrics;
+    if (forSigning && draft?.layout === digitalLayout) return { pdf, lines };
+    const supplier = await readSupplierRegistration(current.fields, signal);
+    return { pdf, lines, ...(!registeredCpf(supplier.fields) ? { needsCpf: true } : {}) };
   }
 
-  async function saveDigitalPayslip(row, expectedPdf, entries, { signal } = {}) {
+  async function saveDigitalPayslip(row, expectedPdf, entries, { signal, cpf: cpfInput, forSigning = false } = {}) {
     const target = await read(row, signal);
     const { fields } = target.current;
+    const files = await listFiles(target, signal);
+    if (signedFiles(target, files).length) throw new Error('Já existe uma via assinada deste holerite.');
+    if (forSigning) {
+      const draft = digitalDocument(fields, target.name);
+      if (!draft || (draft.pdf !== expectedPdf && draft.replaces !== expectedPdf))
+        throw new Error('O modelo mudou no SharePoint. Atualize Holerites Semanais.');
+      if (draft.layout === digitalLayout) return { pdf: draft.pdf, lines: weeklyPayslipLines(draft.lines) };
+      return upgradeDigitalPayslip(target, row, draft, files, { signal, cpfInput });
+    }
     const lines = weeklyPayslipLines(entries);
     const total = weeklyPayslipTotal(lines);
     const values = revision(fields, target.name) || identity(fields);
     const week = { start: payrollGalleryDay(fields.SEMANA_INICIO), end: payrollGalleryDay(fields.SEMANA_FIM) };
     if (!values.supplier || !values.date || !week.start || !week.end)
       throw new Error('O SharePoint não informou o funcionário ou as datas da folha.');
+    const cpf = await ensureSupplierCpf(fields, cpfInput, signal);
     const contents = { layout: digitalLayout, supplier: values.supplier, branch: values.branch, date: values.date, week, lines, total };
-    return persistDigitalPayslip(target, row, expectedPdf, contents, { signal });
+    return persistDigitalPayslip(target, row, expectedPdf, contents, { signal, cpf, files });
   }
 
-  async function persistDigitalPayslip(target, row, expectedPdf, contents, { signal, replaces, files }) {
+  async function upgradeDigitalPayslip(target, row, draft, files, { signal, cpfInput }) {
+    const { supplier, branch, date, week, lines, total } = draft;
+    const cpf = await ensureSupplierCpf(target.current.fields, cpfInput, signal);
+    const contents = { layout: digitalLayout, supplier, branch, date, week, lines, total };
+    return persistDigitalPayslip(target, row, draft.pdf, contents, { signal, cpf, files, replaces: draft.pdf });
+  }
+
+  async function persistDigitalPayslip(target, row, expectedPdf, contents, { signal, cpf, replaces, files }) {
     const { fields } = target.current;
     const draft = digitalDocument(fields, target.name);
-    const hash = await sha256(new TextEncoder().encode(JSON.stringify(contents)));
+    const hash = await sha256(new TextEncoder().encode(JSON.stringify({ ...contents, cpf })));
     const pdf = `${target.stem}-digital-${hash}.pdf`;
     if ((draft?.pdf ?? null) !== expectedPdf && draft?.pdf !== pdf)
       throw new Error('O modelo mudou no SharePoint. Reabra Documento para conferir a versão salva.');
@@ -410,7 +481,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     if (signedFiles(target, files).length) throw new Error('Já existe uma via assinada deste holerite.');
     if (!files.some(file => file.name === pdf)) {
       const { buildSupplierHoleritePdf } = await import('./supplier-holerite-pdf.js');
-      const supplier = { label: contents.supplier, branch: contents.branch };
+      const supplier = { label: contents.supplier, branch: contents.branch, cpf };
       const logoBytes = await loadLogo({ signal });
       const bytes = await buildSupplierHoleritePdf({ ...contents, supplier }, { logoBytes, signal, singleCopy: true });
       await confirmFile(target, asBlob(bytes, 'application/pdf'), pdf, signal, false);
@@ -441,14 +512,10 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     const files = await listFiles(target, signal);
     if (signedFiles(target, files).length) throw new Error('Já existe uma via assinada deste holerite.');
     pdf = draft.pdf;
-    if (draft.layout !== digitalLayout) {
-      const { supplier, branch, date, week, lines, total } = draft;
-      const contents = { layout: digitalLayout, supplier, branch, date, week, lines, total };
-      ({ pdf } = await persistDigitalPayslip(target, row, draft.pdf, contents, { signal, files, replaces: draft.pdf }));
-    }
+    if (draft.layout !== digitalLayout) ({ pdf } = await upgradeDigitalPayslip(target, row, draft, files, { signal }));
     const blob = await fileBlob(target, pdf, 'application/pdf', { signal, onProgress });
     if (await blob.slice(0, 5).text() !== '%PDF-') throw new Error('O modelo salvo não é um PDF válido.');
-    return { pdf, blob, supplier };
+    return { pdf, blob, supplier, signatureSelection: weeklyPayslipSignatureSelection() };
   }
 
   async function saveSignedDigitalPayslip(row, pdf, blob, { signal, finalSha256 } = {}) {

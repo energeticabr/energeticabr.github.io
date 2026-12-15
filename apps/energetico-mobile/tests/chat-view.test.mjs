@@ -7309,6 +7309,21 @@ test("exibe o PDF com a assinatura, editar assinatura e Continuar", () => {
   assert.match(markup, /data-role="signature-placement-scale">50%<\/strong>/);
 });
 
+test("o posicionamento do holerite abre com a única assinatura pronta para confirmar", () => {
+  const markup = renderChatMarkup(signedInState({
+    signaturePlacement: {
+      status: "ready",
+      key: "weekly-payslip:position",
+      document: { fileName: "Holerite-12.pdf" },
+      signature: { fileName: "assinatura.png" },
+      selection: { page: 1, x: 0.5, y: 0.25, scale: 0.5 },
+      singleSignature: true,
+    },
+  }));
+  assert.doesNotMatch(markup, /data-action="signature-placement-add-stamp"/);
+  assert.match(markup, /data-action="signature-placement-confirm">✅ Continuar/);
+});
+
 test("falha ao substituir PDF aparece dentro do diálogo e permite tentar novamente", () => {
   const error = "PDF assinado rejeitado. Tente novamente.";
   const dom = new JSDOM(renderChatMarkup(signedInState({
