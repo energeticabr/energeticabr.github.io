@@ -8,6 +8,7 @@ import '../../src/ui/payment-ledger.css';
 import '../../src/ui/searchable-filter-selects.css';
 import '../../src/ui/report-print.css';
 import '../../src/ui/provision-report.css';
+import '../../src/ui/gallery-record-actions.css';
 import '../../src/web/attachment-preview.css';
 import {createProvisionReportView} from '../../src/ui/provision-report-view.js';
 import {decorateReportNavigation} from '../../src/ui/report-navigation.js';
@@ -27,7 +28,7 @@ try {
   ];
   const recurrences=[{...base,id:'7',status:'ATIVO',startDate:'2026-10-03',modified:'2026-10-01T12:00:00Z'},{...base,id:'8',status:'ATIVO',startDate:'2026-01-01',modified:'2026-10-01T12:00:00Z'},
     {...base,id:'9',status:'INATIVO',supplier:'FORNECEDOR INATIVO COM NOME EXTENSO LTDA.',product:'EQUIPAMENTO COM UMA DESCRIÇÃO LONGA PARA QUEBRAR SEM PERDER INFORMAÇÕES',modified:'2026-10-10T12:30:00Z'}];let loads=0;
-  const params=new URLSearchParams(location.search),grouped=params.has('grouped');
+  const params=new URLSearchParams(location.search),verifyDeletion=params.has('delete'),grouped=params.has('grouped')||verifyDeletion;
   const verifyAttachment=params.has('attachment');
   if(params.has('performance')){
     provisions[0].total=6200;
@@ -39,6 +40,7 @@ try {
   const descriptions=grouped?[{id:'42',branch:'FILIAL DO PAI',supplier:'FORNECEDOR DE REFERÊNCIA',dueDate:'2026-10-09',hasAttachments:true},
     {id:'43',branch:'FILIAL DO PAI',supplier:'FORNECEDOR DE REFERÊNCIA',dueDate:'2026-10-25',hasAttachments:false}]:[];
   if(grouped){provisions[0].descriptionId='42';provisions[0].branch='FILIAL DO PAI';provisions[0].supplier='FORNECEDOR DE REFERÊNCIA';provisions[1].descriptionId='42';provisions[2].descriptionId='43';provisions[0].hasAttachments=provisions[1].hasAttachments=true;}
+  if(verifyDeletion)provisions.find(row=>row.id==='101').descriptionId='42';
   const preview=createAttachmentPreview({canEmbedPdf:()=>false,exportMedia:async(_blob,name)=>{exported.push(name);}});
   const data={async loadProvisionReportSnapshot(){loads++;return {provisions,recurrences,descriptions};},
     async loadProvisionReportDdas(){return [
@@ -56,12 +58,61 @@ try {
     }};
   const openMediaCollection=(items,options)=>preview.openCollection(items,{...options,onAddToTray:()=>{}});
   const settlements=[];
-  const onSettleProvision=params.has('settlement')?async target=>{settlements.push(target);return true;}:undefined;
+  const onSettleProvision=params.has('settlement')||verifyDeletion?async target=>{settlements.push(target);return true;}:undefined;
+  const previews=[],deletions=[];
+  let confirmedContext;
+  if(verifyDeletion)Object.assign(data,{
+    async previewDeletion(id){
+      previews.push(id);
+      return confirmedContext={id,supplier:'FORNECEDOR DE REFERÊNCIA',children:provisions.filter(row=>row.descriptionId===id)};
+    },
+    async deleteDescription(context,options){
+      if(context!==confirmedContext||options.confirm!==true)throw new Error('Confirmação original ausente');
+      deletions.push(context.id);
+      return {id:context.id,deleted:true,deletedChildIds:context.children.map(row=>row.id)};
+    },
+  });
   const action='open-provision-report',view=decorateReportPrint(decorateReportNavigation(createProvisionReportView({data,openMediaCollection,onSettleProvision,now:()=>new Date('2026-10-11T12:00:00Z')}),{action}),{action,previewMedia:preview.open,closePreview:preview.close});
   await view.open();const root=view.element;
   const portrait=root.dataset.reportPortrait==='true';
   const reportPanel=root.querySelector('[role="dialog"]'),panelBounds=reportPanel.getBoundingClientRect();
-  if(params.has('performance')){
+  if(verifyDeletion){
+    const parent=root.querySelector('[data-description-id="42"]'),check=parent.querySelector('.pr-settlement-action');
+    const remove=parent.querySelector('.pr-delete-action'),checkBox=check.getBoundingClientRect(),removeBox=remove.getBoundingClientRect();
+    const rowHeight=parent.offsetHeight;
+    remove.style.display='none';
+    const sameRowHeight=rowHeight===parent.offsetHeight;
+    remove.style.removeProperty('display');
+    const capture=captureFilteredReport(root,{title:'Provisões'});
+    const captureText=capture.pages[0].blocks.filter(block=>block.type==='table').flatMap(block=>block.rows.flatMap(row=>row.cells.flatMap(cell=>cell.runs.map(run=>run.text)))).join(' ');
+    const targets=[...root.querySelectorAll('.pr-delete-action')].map(button=>button.getAttribute('aria-label'));
+    const hiddenPaid=!root.querySelector('.pr-table--provisions tr[data-id="101"]');
+    remove.click();
+    const overlay=root.querySelector('.gallery-record-overlay');
+    const readOnlyWhileLoading=overlay.querySelector('[data-gallery-confirm=yes]').disabled;
+    await new Promise(requestAnimationFrame);
+    const dialog=overlay.querySelector('[role=dialog]');
+    const dialogBox=dialog.getBoundingClientRect();
+    const dialogFits=dialogBox.top>=0&&dialogBox.left>=0&&dialogBox.bottom<=innerHeight&&dialogBox.right<=innerWidth;
+    const title=dialog.querySelector('h2').textContent,linked=[...dialog.querySelectorAll('li')].map(node=>node.textContent);
+    const reportInert=reportPanel.inert;
+    overlay.querySelector('[data-gallery-confirm=no]').click();
+    const cancelPreserved=deletions.length===0&&parent.isConnected&&!reportPanel.inert&&document.activeElement===remove;
+    remove.click();
+    await new Promise(requestAnimationFrame);
+    root.querySelector('[data-gallery-confirm=yes]').click();
+    await new Promise(requestAnimationFrame);
+    const success=Boolean(root.querySelector('[data-gallery-delete-success]'));
+    root.querySelector('[data-gallery-receipt-close]')?.click();
+    const belowCheck=portrait?removeBox.right<=checkBox.left+1:removeBox.top>=checkBox.bottom-1;
+    document.documentElement.dataset.layout=JSON.stringify({belowCheck,sameRowHeight,targets,hiddenPaid,
+      screenOnly:!captureText.includes('✓')&&!captureText.includes('×'),
+      readOnlyWhileLoading,title,linked,dialogFits,reportInert,cancelPreserved,previews,deletions,success,
+      deletedGroup:!root.querySelector('[data-description-id="42"]'),
+      remainingRows:[...root.querySelectorAll('.pr-table--provisions tr[data-id]')].map(row=>row.dataset.id),
+      paymentFilter:root.querySelector('select[name=paymentStatus]').value,
+    });
+  } else if(params.has('performance')){
     const bar=root.querySelector('.pr-section-title-content');
     const trigger=bar.querySelector('button');
     const headerRect=bar.getBoundingClientRect(),iconRect=trigger.getBoundingClientRect();

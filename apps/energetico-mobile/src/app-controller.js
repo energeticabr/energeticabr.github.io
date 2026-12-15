@@ -8421,6 +8421,26 @@ export function createAppController({
             });
           };
           const source = await paymentLedgerDataFactory({ tokenProvider });
+          const assertDeletionSession = () => {
+            assertSession();
+            if (typeof auth.getAccount === 'function' && auth.getAccount()?.homeAccountId !== reportsAccount.homeAccountId) {
+              throw new DOMException('A sessão do relatório foi alterada.', 'AbortError');
+            }
+          };
+          let deletionSource;
+          async function getDeletionSource() {
+            assertDeletionSession();
+            deletionSource ??= pendingProvisionAttachmentsDataFactory({
+              sourceKind: 'provision-description', assertSession: assertDeletionSession,
+              tokenProvider: ordersGalleryTokenProvider(assertDeletionSession, reportId, () => ({ interaction: 'popup' })),
+            }).catch(error => {
+              deletionSource = null;
+              throw error;
+            });
+            const deletion = await deletionSource;
+            assertDeletionSession();
+            return deletion;
+          }
           const data = { async [method](options = {}) {
             assertSession();
             requestSignal = options.signal; requestGeneration++;
@@ -8454,6 +8474,14 @@ export function createAppController({
           } : {}), ...(provision ? {
             listProvisionReportAttachments: source.listProvisionReportAttachments,
             downloadProvisionReportAttachment: source.downloadProvisionReportAttachment,
+            async previewDeletion(id) {
+              const deletion = await getDeletionSource();
+              return deletion.previewDeletion(id);
+            },
+            async deleteDescription(context, options) {
+              const deletion = await getDeletionSource();
+              return deletion.deleteDescription(context, options);
+            },
             async loadProvisionReportDdas({ signal } = {}) {
               const assertDdaQuery = () => {
                 assertSession();

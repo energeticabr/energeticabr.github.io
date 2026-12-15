@@ -88,6 +88,52 @@ test('provision report sync invalidates cached SharePoint rows only after VM con
   assert.equal(reads,2);assert.equal(result.provisions[0].id,'2');
 });
 
+test('provision report delegates a confirmed deletion to the same authenticated source and invalidates its snapshot', async t => {
+  let data, sourceCreates = 0, reads = 0;
+  const context = { id: '42', children: [{ id: '144' }] };
+  const h = harness({
+    paymentLedgerDataFactory: async () => ({
+      loadProvisionReportSnapshot: async () => ({ provisions: [{ id: String(++reads) }], recurrences: [] }),
+    }),
+    pendingProvisionAttachmentsDataFactory: async ({ sourceKind, assertSession, tokenProvider }) => {
+      if (sourceKind !== 'provision-description') return { loadUpcomingPayments: async () => [] };
+      sourceCreates++;
+      return {
+        async previewDeletion(id) {
+          assertSession();
+          assert.equal(await tokenProvider(['Sites.Read.All']), 'sharepoint-token');
+          assert.equal(id, context.id);
+          return context;
+        },
+        async deleteDescription(preview, options) {
+          assertSession();
+          assert.equal(preview, context);
+          assert.deepEqual(options, { confirm: true });
+          return { id: context.id, deleted: true, deletedChildIds: ['144'] };
+        },
+      };
+    },
+    provisionReportFactory: async options => {
+      data = options.data;
+      return { open: () => data.loadProvisionReportSnapshot(), destroy() {} };
+    },
+  });
+  t.after(() => h.controller.stop());
+  await h.controller.start();
+  assert.equal(await h.view.emit('open-provision-report'), true);
+  assert.equal(sourceCreates, 0);
+  const preview = await data.previewDeletion('42');
+  assert.equal(preview, context);
+  await data.loadProvisionReportSnapshot();
+  assert.equal(reads, 1);
+  assert.deepEqual(await data.deleteDescription(preview, { confirm: true }), { id: '42', deleted: true, deletedChildIds: ['144'] });
+  assert.equal(sourceCreates, 1);
+  await data.loadProvisionReportSnapshot();
+  assert.equal(reads, 2);
+  await h.view.emit('sign-out');
+  await assert.rejects(data.deleteDescription(preview, { confirm: true }), /A sessão do relatório foi encerrada/);
+});
+
 test('provision charts read and normalize the DDA gallery with the report session and abort signal', async t => {
   let data, ddaReads = 0, authorized = false;
   const scopes = ['https://energeticabr.sharepoint.com/AllSites.Read'];
