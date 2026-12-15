@@ -3080,13 +3080,13 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
       async loadDigitalPayslip() {}, async saveDigitalPayslip() {},
       async downloadDigitalPayslip(item, pdf) {
         assert.equal(item, row);
-        assert.equal(pdf, 'modelo.pdf');
-        return source;
+        assert.equal(pdf, preview ? 'via-unica.pdf' : 'modelo.pdf');
+        return { pdf: 'via-unica.pdf', blob: source };
       },
       async saveSignedDigitalPayslip(item, pdf, blob) {
         order.push('SharePoint');
         assert.equal(item, row);
-        assert.equal(pdf, 'modelo.pdf');
+        assert.equal(pdf, 'via-unica.pdf');
         assert.equal(blob, signed);
       },
     }),
