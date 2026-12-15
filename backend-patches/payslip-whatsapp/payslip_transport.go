@@ -14,7 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const payslipIntroduction = "Olá! Esta é uma mensagem automática da Energética. Sua via assinada do holerite segue em PDF.\n\nAtenciosamente,\nEquipe de Recursos Humanos | Energética"
+const payslipIntroduction = "Olá! Esta é uma mensagem automática. Sua via assinada do holerite segue em PDF.\n\nAtenciosamente"
 
 const payslipMessageIDsSchema = `CREATE TABLE IF NOT EXISTS payslip_whatsapp_message_ids (
 	message_id TEXT PRIMARY KEY, completion_id TEXT UNIQUE NOT NULL)`
