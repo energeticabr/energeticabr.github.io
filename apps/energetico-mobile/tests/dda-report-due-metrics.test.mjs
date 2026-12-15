@@ -25,10 +25,10 @@ test('summary partitions the nominal total and counts in the requested screen or
   'DDA vencendo hoje / valor','DDA vencendo em 7 dias / valor','Última atualização','RESULTADO INDISPONÍVEL',
  ]);
  const amounts=()=>[0,2,3,4].map(index=>cards()[index].querySelector('strong').textContent.replace(/\s/g,' '));
- assert.deepEqual(amounts(),['R$ 55.616,03','R$ 29.044,28','R$ 26.571,75','1 / 2']);
+ assert.deepEqual(amounts(),['R$ 55.616,03','R$ 29.044,28','R$ 26.571,75','1 / 2 (TOTAL: 3)']);
  const search=doc.querySelector('[name="search"]');
  search.value='inexistente';search.dispatchEvent(new dom.window.Event('input'));
- assert.deepEqual(amounts(),['R$ 0,00','R$ 0,00','R$ 0,00','0 / 0']);
+ assert.deepEqual(amounts(),['R$ 0,00','R$ 0,00','R$ 0,00','0 / 0 (TOTAL: 0)']);
 });
 
 test('the found DDAs card counts scheduled rows within the active filters',async t=>{
@@ -39,14 +39,14 @@ test('the found DDAs card counts scheduled rows within the active filters',async
  t.after(()=>{view.destroy();dom.window.close();});
  await view.open();await new Promise(resolve=>setImmediate(resolve));
  const card=()=>doc.querySelector('.ddr-counts').closest('.ddr-metric');
- assert.equal(card().querySelector('strong').textContent,'2 / 1');
+ assert.equal(card().querySelector('strong').textContent,'2 / 1 (TOTAL: 3)');
  assert.equal(card().querySelector('[data-dda-scheduled-count]').textContent,'2');
  assert.equal(card().querySelector('[data-dda-unscheduled-count]').textContent,'1');
  assert.equal([...doc.querySelectorAll('.ddr-metric')].some(n=>/Vencidos no filtro|vencendo em 1d|^Vencem hoje$|^Valor DDA vencendo hoje$/.test(n.querySelector('span')?.textContent)),false);
  const bank=doc.querySelector('[name=bank]');bank.value='Banco A';bank.dispatchEvent(new dom.window.Event('change'));
- assert.equal(card().querySelector('strong').textContent,'1 / 1');
+ assert.equal(card().querySelector('strong').textContent,'1 / 1 (TOTAL: 2)');
  const search=doc.querySelector('[name=search]');search.value='inexistente';search.dispatchEvent(new dom.window.Event('input'));
- assert.equal(card().querySelector('strong').textContent,'0 / 0');
+ assert.equal(card().querySelector('strong').textContent,'0 / 0 (TOTAL: 0)');
 });
 
 test('forecasts the first day DDA payments exceed the balance using exact cents',()=>{
@@ -171,6 +171,7 @@ test('visible and printed metrics include all filtered pages and recalculate wit
   const restore=await view.preparePrint();
   const snapshot=captureFilteredReport(view.element,{title:'Relatório DDA'});
   assert.match(JSON.stringify(snapshot),/Valor DDA vencendo em 7d/);
+  assert.equal(metrics()['DDAs agendados / não agendados'],'0 / 52 (TOTAL: 52)');
   check('52','R$ 530,00','R$ 510,00',{printing:true});restore();
   filter('bank','Banco B');check('1','R$ 20,00','R$ 0,00');
   filter('bank','');filter('status','');check('53','R$ 630,00','R$ 610,00');

@@ -508,7 +508,8 @@ export function createDdaReportView({document:doc=globalThis.document,data,openM
   const countsValue=make('strong','ddr-counts');
   const scheduledValue=make('span','',scheduled.length);scheduledValue.dataset.ddaScheduledCount='';
   const unscheduledValue=make('span','',unscheduled.length);unscheduledValue.dataset.ddaUnscheduledCount='';
-  countsValue.append(scheduledValue,doc.createTextNode(' / '),unscheduledValue);
+  const totalValue=make('span','ddr-count-total',`(TOTAL: ${scheduled.length+unscheduled.length})`);
+  countsValue.append(scheduledValue,doc.createTextNode(' / '),unscheduledValue,doc.createTextNode(' '),totalValue);
   counts.append(make('span','','DDAs agendados / não agendados'),countsValue);
   addSummaryIcon(counts,'layers');
 
