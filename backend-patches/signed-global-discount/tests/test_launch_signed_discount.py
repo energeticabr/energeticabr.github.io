@@ -97,8 +97,14 @@ class LaunchSignedDiscountTests(unittest.TestCase):
 
     def enter(self, raw):
         self.state.update(stage='selecting_fields', step_index=self.step_index)
-        return self.engine._handle_number_reply({'text': raw}, self.state, self.fixture.etag(),
-                                                 self.steps[self.step_index])
+        step = self.steps[self.step_index]
+        result = self.engine._handle_number_reply({'text': raw}, self.state, self.fixture.etag(), step)
+        pending = self.state.get('pending_launch_discount_distribution')
+        if pending:
+            result = self.engine._handle_number_reply(
+                {'reply_id': f"launch_discount:{pending['token']}:all"}, self.state, self.fixture.etag(), step
+            )
+        return result
 
     def apply(self, raw):
         self.state['answers']['valor_desconto_global_lancamento'] = raw
@@ -215,6 +221,9 @@ class LaunchSignedDiscountTests(unittest.TestCase):
         self.fixture.reply(str(option['id']))
         self.fixture.reply('1')
         self.fixture.reply('80')
+        pending = self.state.get('pending_launch_discount_distribution')
+        if pending:
+            self.fixture.reply(f"launch_discount:{pending['token']}:all")
         self.assertEqual(self.total(), Decimal('750'))
         self.fixture.reply('confirm_edit')
         self.fixture.reply(str(option['id']))
