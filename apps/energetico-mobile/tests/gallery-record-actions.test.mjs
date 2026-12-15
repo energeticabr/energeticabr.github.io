@@ -142,6 +142,50 @@ test("supplier editor displays full saved reference labels and submits only the 
   assert.ok(reads.some(({ source, dependencies }) => source.kind === "dependent" && dependencies.FILIAL === "OBRA"));
 });
 
+test("supplier editor formats the contact phone and submits only changed digits", async t => {
+  const phone = "TELEFONECONTATO";
+  const fields = { Title: "Original", [phone]: "+55 (31) 99653-1267" };
+  const writes = [];
+  const data = createRegistrationGalleryData({ kind: "supplier", repository: {
+    async resolveList(_site, aliases) { return { status: "resolved", id: aliases[0] }; },
+    async getColumns() { return [{ name: "Title", text: {} }, { name: phone, text: {} }]; },
+    async getItem(_site, _list, id) { return { id, fields, eTag: '"supplier"' }; },
+    async updateItem(_site, _list, id, changes) {
+      writes.push(changes);
+      Object.assign(fields, changes);
+      return { id, fields };
+    },
+  } });
+  const ctx = await setup(t, { loadEditor: data.loadEditor, saveEditor: data.saveEditor });
+  click(ctx, "edit"); await settle(); await settle();
+  let input = ctx.get(`[name="${phone}"]`);
+  assert.equal(input.previousElementSibling.textContent, "+55");
+  assert.equal(input.value, "(31)99653-1267");
+  assert.equal(input.closest("[data-edit-changed]"), null);
+  ctx.get('[name="Title"]').value = "Outro fornecedor";
+  ctx.get("form").requestSubmit();
+  await confirmReview(ctx);
+  assert.deepEqual(writes, [{ Title: "OUTRO FORNECEDOR" }]);
+
+  ctx.get("[data-gallery-receipt-close]").click();
+  click(ctx, "edit"); await settle(); await settle();
+  input = ctx.get(`[name="${phone}"]`);
+  input.value = "+55 (31) 99876-5432";
+  input.dispatchEvent(new ctx.dom.window.InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }));
+  assert.equal(input.value, "(31)99876-5432");
+  ctx.get("form").requestSubmit();
+  await confirmReview(ctx);
+  assert.deepEqual(writes.at(-1), { [phone]: "5531998765432" });
+
+  ctx.get("[data-gallery-receipt-close]").click();
+  click(ctx, "edit"); await settle(); await settle();
+  assert.equal(ctx.get(`[name="${phone}"]`).value, "(31)99876-5432");
+  ctx.get(`[name="${phone}"]`).value = "";
+  ctx.get("form").requestSubmit();
+  await confirmReview(ctx);
+  assert.deepEqual(writes.at(-1), { [phone]: null });
+});
+
 test('conflict warning synchronizes the server baseline and only saves new edits after review', async t => {
   let version = 1, reads = 0, saves = 0;
   const ctx = await setup(t, {

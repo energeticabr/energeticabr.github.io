@@ -982,6 +982,9 @@ noscript {
 .dynamic-field select,
 .dynamic-field textarea { width: 100%; min-width: 0; padding: 10px; border: 1px solid #aec2ca; border-radius: 6px; background: #fff; color: #173042; }
 .dynamic-field textarea { min-height: 112px; resize: vertical; }
+.dynamic-phone { position: relative; display: block; min-width: 0; }
+.dynamic-phone-prefix { position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); }
+.dynamic-field .dynamic-phone input { box-sizing: border-box; padding-inline-start: calc(10px + 2.3em); }
 .dynamic-field small { color: #526672; font-weight: 400; }
 .entity-toolbar label > small { color: #526672; font-size: 12px; font-weight: 500; }
 .entity-filter-range {
