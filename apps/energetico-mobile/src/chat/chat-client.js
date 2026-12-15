@@ -214,7 +214,9 @@ export function createChatClient({
     }, async response => {
       const result = await readJson(response);
       if (!response.ok) throw new Error(result?.error || "O WhatsApp não confirmou o envio do recibo.");
-      if (operation === "contact" && result?.phone === null) return { phone: null, displayPhone: "" };
+      if (operation === "contact" && result?.phone === null) {
+        return { phone: null, displayPhone: result.displayPhone || "", reason: result.reason || "" };
+      }
       if (operation === "contact" && /^[1-9]\d{7,14}$/.test(result?.phone) && typeof result.displayPhone === "string") return result;
       if (operation === "send" && ["queued", "sent"].includes(result?.status)) return result;
       if (operation === "status" && ["untracked", "queued", "sent", "retrying", "unknown", "failed",

@@ -52,11 +52,15 @@ test('WhatsApp do holerite exige o checkbox e mantém Não enviar disponível', 
   button('send').click();
   await settle();
   assert.deepEqual(sent, [phone]);
-  assert.match(doc.querySelector('[data-payslip-dialog] [role=status]').textContent, /encaminhado para envio/);
+  assert.match(doc.querySelector('[data-payslip-dialog] [role=status]').textContent, /ainda não confirmou/);
   button('skip').click();
 
-  gallery.confirmPayslipWhatsApp(row, { ...actions, contact: async () => ({ phone: null, displayPhone: '' }) });
+  gallery.confirmPayslipWhatsApp(row, { ...actions, contact: async () => ({
+    phone: null, displayPhone: '+55 (31) 99999-9999', reason: 'O WhatsApp não reconheceu o telefone cadastrado.',
+  }) });
   await settle();
+  assert.match(doc.querySelector('[data-payslip-dialog] [role=status]').textContent, /WhatsApp não reconheceu/);
+  assert.equal(doc.querySelector('[data-payslip-dialog] input[type=tel]').value, '+55 (31) 99999-9999');
   assert.equal(button('enable').disabled, true);
   assert.equal(button('send').disabled, true);
   assert.equal(button('skip').disabled, false);
