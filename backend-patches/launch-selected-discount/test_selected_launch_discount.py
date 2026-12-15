@@ -105,6 +105,20 @@ class SelectedLaunchDiscountTests(unittest.TestCase):
         self.assertEqual(sorted(self.allocations()), [0, 0, Decimal("0.01")])
         self.assertEqual(self.h.total(), Decimal("1329.99"))
 
+    def test_fractional_quantity_closes_at_the_half_cent_after_numeric_transport(self):
+        self.state["launch_lines"][0] = self.h.line("1,5", "0,67")
+        self.engine._apply_launch_lines_derived_fields(self.state)
+        self.original = deepcopy(self.state["launch_lines"])
+        self.h.catalog.numeric = True
+        options = self.lines("0,01")
+        self.apply(f"{options[-1]['reply']}:0")
+        self.assertEqual(self.allocations(), [Decimal("0.01"), 0, 0])
+        self.assertEqual(self.h.total(), Decimal("1131.00"))
+        self.assertEqual(self.h.commit()["status"], "synthetic_persisted")
+        rows = [row["fields"] for (target, _), row in self.h.catalog.rows.items() if target == "LANCAMENTOS"]
+        self.assertEqual(self.h.total(rows), Decimal("1131.00"))
+        self.assertEqual([row["VALOR UNITÁRIO"] for row in rows[1:]], [200.0, 125.0])
+
     def test_invalid_empty_obsolete_and_insufficient_selections_do_not_apply(self):
         options = self.lines("201")
         apply = options[-1]["reply"]

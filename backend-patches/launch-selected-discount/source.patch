@@ -20,7 +20,7 @@ index 24ab465..5c6b4dc 100644
          str(int(key) - (int(key) > index)): value
          for key, value in state.get("multi_launch_edit_history", {}).items() if int(key) != index
 diff --git a/worker/workflow.py b/worker/workflow.py
-index 63694c4..4d01ad4 100644
+index 63694c4..d167a5e 100644
 --- a/worker/workflow.py
 +++ b/worker/workflow.py
 @@ -21875,6 +21875,9 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
@@ -42,7 +42,7 @@ index 63694c4..4d01ad4 100644
          if has_cash_checkpoint(state):
              # A started cash journal owns its already-adjusted snapshots. Never
              # recompute them with a newer parser/precision on summary or retry.
-@@ -27684,25 +27687,51 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+@@ -27684,35 +27687,91 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
                  quantity * unit + freight
                  for quantity, unit, freight in values
              ]
@@ -92,19 +92,47 @@ index 63694c4..4d01ad4 100644
 +                    ]
                      if any(not unit.is_finite() or unit < 0 for unit in adjusted_units):
                          raise ValueError("Valor unitário não representável")
-                     expected = (gross_total - discount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+-                    expected = (gross_total - discount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
++                    exact_net = gross_total - discount
++                    expected = exact_net.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                      preview = sum((quantity * unit + freight
                                     for (quantity, _original, freight), unit in zip(values, adjusted_units)), Decimal("0"))
 -                    transported = sum((Decimal(str(float(quantity))) * unit + Decimal(str(float(freight)))
 +                    transported = sum((Decimal(str(float(quantity))) * Decimal(str(float(unit))) + Decimal(str(float(freight)))
                                         for (quantity, _original, freight), unit in zip(values, adjusted_units)), Decimal("0"))
++                    if (selected is not None and exact_net == expected - Decimal("0.005")
++                            and min(preview, transported) < exact_net):
++                        # The exact total is on a half-cent boundary. Use the
++                        # smallest representable increase in one discounted
++                        # unit price that brings both sums to that boundary.
++                        index = max(
++                            (index for index in selected if allocations[index] > 0),
++                            key=lambda index: values[index][0],
++                        )
++                        quantity, original_unit, _freight = values[index]
++                        numeric_quantity = Decimal(str(float(quantity)))
++                        unit = adjusted_units[index]
++                        required = unit + max(
++                            (exact_net - preview) / quantity,
++                            (exact_net - transported) / numeric_quantity,
++                        )
++                        number = float(required)
++                        if Decimal(str(number)) < required:
++                            number = math.nextafter(number, math.inf)
++                        adjusted = Decimal(str(number))
++                        if adjusted <= original_unit:
++                            adjusted_units[index] = adjusted
++                            preview += quantity * (adjusted - unit)
++                            transported += numeric_quantity * (adjusted - unit)
                      if (preview.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) != expected
                              or transported.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) != expected
-@@ -27710,9 +27739,14 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+-                            or Decimal(str(float(gross_total - discount))).quantize(
++                            or Decimal(str(float(exact_net))).quantize(
                                  Decimal("0.01"), rounding=ROUND_HALF_UP) != expected):
                          raise ValueError("Total não representável em centavos")
-                 except (ValueError, InvalidOperation, OverflowError) as exc:
+-                except (ValueError, InvalidOperation, OverflowError) as exc:
 -                    raise ValueError("Não foi possível representar esse acréscimo com a precisão dos valores unitários") from exc
++                except (ValueError, ArithmeticError) as exc:
 +                    adjustment = "acréscimo" if discount < 0 else "desconto"
 +                    raise ValueError(
 +                        f"Não foi possível representar esse {adjustment} com a precisão dos valores unitários"
@@ -116,7 +144,7 @@ index 63694c4..4d01ad4 100644
                  quantity, original_unit, freight = amounts
                  fields = snapshot.setdefault("fields", {})
                  display = snapshot.setdefault("display_values", {})
-@@ -27751,11 +27785,21 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+@@ -27751,11 +27810,21 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
                  "original_total": _decimal_storage(gross_total),
                  "net_total": _decimal_storage(gross_total - discount),
              }
@@ -143,7 +171,7 @@ index 63694c4..4d01ad4 100644
  
      def _prompt_revised_multi_launch_discount(
          self,
-@@ -27772,11 +27816,18 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+@@ -27772,11 +27841,18 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
          state["step_index"] = value_index
          state["stage"] = "selecting_fields"
          state["options"] = []
@@ -164,7 +192,7 @@ index 63694c4..4d01ad4 100644
                  "💰 INFORME UM NOVO VALOR DE DESCONTO GLOBAL. "
                  "PARA ACRÉSCIMO GLOBAL, USE UM VALOR NEGATIVO (EX.: -0,06 ACRESCENTA R$ 0,06)."
              ),
-@@ -28382,9 +28433,102 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+@@ -28382,9 +28458,102 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
          state["step_index"] += 1
          return self._prompt_next_or_summary(state, etag)
  
@@ -267,7 +295,7 @@ index 63694c4..4d01ad4 100644
              raw = (event.get("text") or event.get("reply_id") or "").strip()
              try:
                  value = parse_global_discount(
-@@ -28395,23 +28539,23 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+@@ -28395,23 +28564,23 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
                  self._save(state, etag)
                  return {"status": "invalid_number", "field": step["key"]}
  
@@ -299,7 +327,7 @@ index 63694c4..4d01ad4 100644
      def _is_provision_price_step(self, state):
          if state.get("flow") != "payment" or state.get("stage") != "selecting_fields":
              return False
-@@ -32412,7 +32556,7 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+@@ -32412,7 +32581,7 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
  
          self._remove_multi_launch_discount_adjustments(state)
          line_index = int(selected["value"])
@@ -308,7 +336,7 @@ index 63694c4..4d01ad4 100644
          edit_history = state.get("multi_launch_edit_history", {})
          state["multi_launch_edit_history"] = {
              str(index - (1 if index > line_index else 0)): values
-@@ -32517,6 +32661,8 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+@@ -32517,6 +32686,8 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
              state.pop("pending_past_date_confirmation", None)
          if state.get("flow") == "launch" and step.get("key") == "fornecedor_lancamento":
              state.pop("single_launch_order_supplier", None)
