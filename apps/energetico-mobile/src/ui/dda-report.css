@@ -241,6 +241,12 @@ button.ddr-link-cluster:focus-visible { outline:2px solid #105367; outline-offse
   font-weight: 750;
   line-height: 1.25;
 }
+@media (prefers-reduced-motion: no-preference) {
+  [data-report-refresh-status="pending"] svg {
+    transform-origin: center;
+    animation: loading-spinner-turn .9s linear infinite;
+  }
+}
 [data-report-refresh-status] svg {
   flex: none;
   width: 18px;

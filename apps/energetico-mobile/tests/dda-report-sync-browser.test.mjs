@@ -17,6 +17,9 @@ test('report bank refresh and global result work at phone and desktop widths',{t
   const dom=new JSDOM(result.stdout);try{const state=JSON.parse(dom.window.document.documentElement.dataset.sync);
    assert.equal(state.starts,1);assert.equal(state.disabledWhileRunning,true);assert.equal(state.progressVisible,false);assert.equal(state.lastUpdate,'28/10/2026, 07:00');assert.equal(state.metricFits,true);assert.equal(state.reportOpen,true);assert.equal(state.loads,mode==='running'?1:2);assert.equal(state.disabledAfter,mode==='running');if(mode==='complete')assert.equal(state.globalVisible,true);
    assert.equal(state.statusFits,true);assert.equal(state.statusDuring,'pending');assert.equal(state.statusAfter,mode==='running'?'pending':'success');
+   const pendingAnimation=state.motionEnabled?'loading-spinner-turn':'none';
+   assert.equal(state.animationDuring,pendingAnimation);
+   assert.equal(state.animationAfter,mode==='running'?pendingAnimation:'none');
    if(capture){mkdirSync(capture,{recursive:true});writeFileSync(join(capture,`dda-report-sync-${mode}-${width}.png`),result.screenshot);}
   }finally{dom.window.close();}
  }}finally{await server.close();}
