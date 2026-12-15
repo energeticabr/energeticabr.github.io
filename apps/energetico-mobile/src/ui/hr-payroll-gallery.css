@@ -140,6 +140,7 @@
 .hr-payslip-whatsapp-send:enabled:hover { background: #125b39; border-color: #125b39; }
 .hr-payslip-whatsapp-send:disabled { color: #53635f; background: #edf0ef; border-color: #ccd7d3; }
 .hr-payslip-dialog-message:empty, .hr-payslip-dialog-files:empty { display: none; }
+.hr-payslip-contact-value { min-width: 0; overflow-wrap: anywhere; }
 .hr-payslip-dialog-message { color: #285268; font-weight: 650; }
 .hr-payslip-dialog-body h3 { margin: 12px 0 0; font-size: 1rem; }
 .hr-payslip-edit-rubric { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; margin: 0; padding: 10px; border: 1px solid #c5d6df; border-radius: 9px; }
