@@ -35,23 +35,27 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     active = null;
     controller.abort();
     overlay.remove();
-    if (trigger.isConnected) trigger.focus();
+    const returnFocus = typeof trigger === 'function' ? trigger() : trigger;
+    if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
   }
-  function dialog(title, row, trigger) {
+  function dialog(title, row, trigger, confirmation = false) {
     if (active) return null;
     const overlay = el('div', '', 'gallery-record-overlay');
     const panel = el('section', '', 'gallery-record-dialog hr-payslip-dialog');
     panel.dataset.payslipDialog = '';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
-    panel.setAttribute('aria-label', `${title} de ${row.FORNECEDOR || `ID ${row.id}`}`);
+    panel.setAttribute('aria-label', confirmation ? title : `${title} de ${row.FORNECEDOR || `ID ${row.id}`}`);
     const dismiss = button('Fechar', 'close-payslip-dialog', () => close());
     const heading = el('header', '', 'hr-payslip-dialog-header');
-    heading.append(el('h2', title), dismiss);
+    heading.append(el('h2', title));
+    if (!confirmation) heading.append(dismiss);
     const message = el('p', '', 'hr-payslip-dialog-message');
     message.setAttribute('role', 'status');
     const body = el('div', '', 'hr-payslip-dialog-body');
-    panel.append(heading, el('p', `${row.FORNECEDOR || 'Funcionário'} · ID ${row.id}`), body, message);
+    panel.append(heading);
+    if (!confirmation) panel.append(el('p', `${row.FORNECEDOR || 'Funcionário'} · ID ${row.id}`));
+    panel.append(body, message);
     overlay.append(panel);
     const controller = new AbortController();
     const state = active = { overlay, body, message, dismiss, trigger, controller, signal: controller.signal };
@@ -66,10 +70,86 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       if (!event.shiftKey && doc.activeElement === last) { event.preventDefault(); first?.focus(); }
     });
     host.append(overlay);
-    dismiss.focus();
+    if (!confirmation) dismiss.focus();
     return state;
   }
   function errorMessage(error, fallback) { return error?.message || fallback; }
+
+  function confirmWhatsApp(row, { resolveReturnFocus, contact, send }) {
+    const title = `DESEJA ENVIAR ESSE RECIBO POR WHATSAPP PARA ${row.FORNECEDOR || 'O FUNCIONÁRIO'}?`;
+    const state = dialog(title, row, resolveReturnFocus, true);
+    if (!state) return;
+    const { body, message, signal } = state;
+    const label = el('label', 'Telefone cadastrado', 'hr-gallery-filter-field');
+    const phoneField = el('input', '', 'hr-gallery-filter-input');
+    phoneField.type = 'tel';
+    phoneField.readOnly = true;
+    label.append(phoneField);
+    const enableLabel = el('label', '', 'hr-payslip-whatsapp-enable');
+    const enable = el('input');
+    enable.type = 'checkbox';
+    enable.dataset.action = 'enable-payslip-whatsapp';
+    enableLabel.append(enable, 'Habilitar botão de enviar');
+    const actions = el('div', '', 'hr-payslip-dialog-options');
+    const skip = button('Não enviar', 'skip-payslip-whatsapp', () => close());
+    let phone;
+    const submit = button('Enviar', 'send-payslip-whatsapp', async () => {
+      if (!enable.checked || !phone || signal.aborted || state.writing) return;
+      state.writing = true;
+      updateSendControls();
+      skip.disabled = true;
+      message.textContent = 'Enviando recibo pelo WhatsApp…';
+      try {
+        const result = await send(phone, { signal });
+        if (signal.aborted) return;
+        phone = null;
+        submit.hidden = true;
+        enableLabel.hidden = true;
+        skip.textContent = 'Concluir';
+        message.textContent = result.status === 'sent' ? 'Recibo enviado pelo WhatsApp.'
+          : 'Recibo encaminhado para envio pelo WhatsApp.';
+      } catch (error) {
+        if (!signal.aborted) {
+          phone = null;
+          enable.checked = false;
+          await loadContact(errorMessage(error, 'O envio não foi confirmado. Confira o telefone antes de tentar novamente.'));
+        }
+      } finally {
+        state.writing = false;
+        if (!signal.aborted) {
+          skip.disabled = false;
+          updateSendControls();
+          skip.focus();
+        }
+      }
+    }, 'hr-gallery-button hr-payslip-whatsapp-send');
+    function updateSendControls() {
+      enable.disabled = !phone || state.writing;
+      submit.disabled = enable.disabled || !enable.checked;
+    }
+    async function loadContact(feedback = '') {
+      updateSendControls();
+      phoneField.value = '';
+      message.textContent = 'Consultando telefone…';
+      try {
+        const { phone: registeredPhone, displayPhone } = await contact({ signal });
+        if (signal.aborted) return;
+        phone = registeredPhone;
+        phoneField.value = displayPhone || 'Telefone indisponível';
+        message.textContent = phone ? feedback : 'O cadastro deste fornecedor não tem um telefone válido para envio.';
+      } catch {
+        if (signal.aborted) return;
+        phoneField.value = 'Telefone indisponível';
+        message.textContent = 'Não foi possível consultar o telefone cadastrado.';
+      }
+      if (!signal.aborted) updateSendControls();
+    }
+    enable.addEventListener('change', updateSendControls);
+    actions.append(submit, skip);
+    body.append(label, enableLabel, actions);
+    skip.focus();
+    void loadContact();
+  }
 
   function attachmentChoices(choose, isEditor = false) {
     const choices = el('div', '', 'hr-payslip-dialog-options');
@@ -676,6 +756,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
   return {
     accountingMonthControl,
     close,
+    confirmWhatsApp,
     closeDigitalEditor() { if (digitalEditor && !digitalEditor.writing) digitalEditor.close(); },
     isWriting: () => Boolean(active?.writing || digitalEditor?.writing),
     render(row, actions, markSigned, card, onDraft) {

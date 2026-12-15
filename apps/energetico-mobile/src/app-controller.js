@@ -8034,12 +8034,21 @@ export function createAppController({
                 openDigitalPayslip: (row, pdf, { onSigned, resolveReturnFocus }) => {
                   if (!native.previewMedia) throw new Error('O visualizador de PDFs não está disponível.');
                   const target = {
+                    payslipId: String(row.id),
                     isCurrent: () => openingIsCurrent() && hrPayrollGallery === panel,
                     setSigning: signing => panel.setSigning?.(signing),
                     closePreview: closePayslip,
                     resolveReturnFocus,
                     save: (blob, options) => data.saveSignedDigitalPayslip(row, pdf, blob, options),
                     onSigned,
+                    confirmWhatsApp: recordId => {
+                      const payload = { payslipId: target.payslipId, recordId };
+                      panel.confirmPayslipWhatsApp?.(row, {
+                        resolveReturnFocus,
+                        contact: options => client.payslipWhatsApp('contact', payload, options),
+                        send: (phone, options) => client.payslipWhatsApp('send', { ...payload, phone }, options),
+                      });
+                    },
                     preview: () => previewPayslip(async options => {
                       const loaded = await data.downloadDigitalPayslip(row, pdf, options);
                       pdf = loaded.pdf;
@@ -12599,6 +12608,7 @@ export function createAppController({
         render();
         target.resolveReturnFocus?.()?.focus({ preventScroll: true });
         completeProgress();
+        target.confirmWhatsApp(evidence.id);
         return true;
       }
       if (placement.kind === "report") {
@@ -13446,7 +13456,7 @@ export function createAppController({
         signaturePlacementOverride = {
           kind: 'weekly-payslip', payslip: capture.target, messageId: newUploadMessageId(),
           stage: 'document_signing_waiting_position',
-          document: { id: newUploadMessageId(), fileName: capture.document.fileName,
+          document: { id: `weekly-payslip:${capture.target.payslipId}`, fileName: capture.document.fileName,
             mimeType: 'application/pdf', blob: capture.document.blob },
           signature: { id: newUploadMessageId(), fileName: file.name || 'assinatura.png',
             mimeType: file.type || 'image/png', blob: file },

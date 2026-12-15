@@ -9,6 +9,60 @@ function response(gallery, page = 1, rows = [], hasMore = false) {
   return { gallery, page, pageSize: 25, fields: [], rows, hasMore, nextCursor: hasMore ? "opaque-next-page" : null };
 }
 
+test('WhatsApp do holerite exige o checkbox e mantém Não enviar disponível', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const doc = dom.window.document;
+  const row = { id: '9', FORNECEDOR: 'Ada Silva' };
+  const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
+    request: async kind => response(kind) });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  await gallery.open();
+  const phone = '5531999999999';
+  const sent = [];
+  const actions = {
+    contact: async () => ({ phone, displayPhone: '+55 (31) 99999-9999' }),
+    send: async destination => { sent.push(destination); return { status: 'queued' }; },
+  };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const button = action => doc.querySelector(`[data-action="${action}-payslip-whatsapp"]`);
+
+  gallery.confirmPayslipWhatsApp(row, actions);
+  await settle();
+  assert.equal(doc.querySelector('[data-payslip-dialog] h2').textContent,
+    'DESEJA ENVIAR ESSE RECIBO POR WHATSAPP PARA Ada Silva?');
+  const field = doc.querySelector('[data-payslip-dialog] input[type=tel]');
+  assert.equal(field.value, '+55 (31) 99999-9999');
+  assert.equal(field.readOnly, true);
+  assert.equal(button('send').disabled, true);
+  assert.equal(button('skip').disabled, false);
+  button('send').click();
+  button('skip').click();
+  assert.equal(doc.querySelector('[data-payslip-dialog]'), null);
+  assert.deepEqual(sent, []);
+
+  gallery.confirmPayslipWhatsApp(row, actions);
+  await settle();
+  assert.equal(button('enable').checked, false);
+  button('enable').click();
+  assert.equal(button('send').disabled, false);
+  button('enable').click();
+  assert.equal(button('send').disabled, true);
+  button('enable').click();
+  button('send').click();
+  button('send').click();
+  await settle();
+  assert.deepEqual(sent, [phone]);
+  assert.match(doc.querySelector('[data-payslip-dialog] [role=status]').textContent, /encaminhado para envio/);
+  button('skip').click();
+
+  gallery.confirmPayslipWhatsApp(row, { ...actions, contact: async () => ({ phone: null, displayPhone: '' }) });
+  await settle();
+  assert.equal(button('enable').disabled, true);
+  assert.equal(button('send').disabled, true);
+  assert.equal(button('skip').disabled, false);
+  button('skip').click();
+});
+
 test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor que enviou o documento', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;

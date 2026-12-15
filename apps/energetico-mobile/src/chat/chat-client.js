@@ -198,6 +198,28 @@ export function createChatClient({
   const verifySignatureEvidence = options => signatureEvidence("verify", options);
   const captureSignatureEvidence = options => signatureEvidence("capture", options);
 
+  async function payslipWhatsApp(operation, { payslipId, recordId, phone }, { signal } = {}) {
+    if (apiPrefix !== "/api" || !["contact", "send"].includes(operation)) {
+      throw new Error("O envio pelo WhatsApp não está disponível nesta sessão.");
+    }
+    const token = await acquireToken(tokenProvider);
+    const destination = new URL(`${apiPrefix}/portal-signature-evidence`, baseUrl);
+    destination.searchParams.set("operation", `payslip-whatsapp-${operation}`);
+    return request(destination.href, {
+      method: "POST", headers: {
+        Accept: "application/json", Authorization: `Bearer ${token}`, "Content-Type": "application/json",
+      }, body: JSON.stringify({ payslipId, recordId, ...(operation === "send" ? { phone } : {}) }),
+      cache: "no-store", credentials: "omit", signal,
+    }, async response => {
+      const result = await readJson(response);
+      if (!response.ok) throw new Error(result?.error || "O WhatsApp não confirmou o envio do recibo.");
+      if (operation === "contact" && result?.phone === null) return { phone: null, displayPhone: "" };
+      if (operation === "contact" && /^[1-9]\d{7,14}$/.test(result?.phone) && typeof result.displayPhone === "string") return result;
+      if (operation === "send" && ["queued", "sent"].includes(result?.status)) return result;
+      throw new Error("O servidor devolveu uma resposta inválida para o envio do recibo.");
+    }, operation === "contact");
+  }
+
   async function request(url, options, read, readOnly = false, { retryTransient = false, retryConflictCode, transport = fetchImpl } = {}) {
     for (let attempt = 0; ; attempt++) {
       checkRequestCancellation(options.signal);
@@ -1324,6 +1346,7 @@ export function createChatClient({
     listCameraTags: options => cameraTags({ action: "list-tags" }, options),
     createCameraTag: (name, options) => cameraTags({ action: "create-tag", name }, options),
     assignCameraTag: ({ tagId, cameraId, assigned }, options) => cameraTags({ action: "assign-tag", tagId, cameraId, assigned }, options),
+    payslipWhatsApp,
     listCameraChannels, listCameraStatusEvents, startCameraPlayback, prepareCameraGrid, renewCameraPlayback, cameraPlaybackIsGone, moveCamera, listCameraRecordings, playCameraRecording, swileRequest, trancidRechargeRequest, getSicoobBalance, getSicoobLatestAttempt, refreshSicoob, getSicoobRefreshStatus, getSicoobRefreshPending, acknowledgeSicoobRefresh, waitForDiaryEvidence, refreshSefaz, getSefazRefreshStatus, getSefazRefreshPending, acknowledgeSefazRefresh, sendText, sendFile, replaceAttachment, transcribeAudio, fetchMedia, getAttachments, launchGalleryRequest, uploadLaunchGalleryFile, getPendingProvisionSnapshot, getPendingNotesSnapshot, getRhidAttendanceReport, startRhidPendingValidation, startRhidDayValidation, getRhidAttendanceMonth, saveRhidAttendanceAdjustment, deleteRhidAttendanceAdjustment, refreshRhidAttendance, getRhidRefreshStatus, refreshRecurringProvisions, getRecurringProvisionRefreshStatus, refreshDda, getDdaRefreshStatus, getDdaRefreshPending, acknowledgeDdaRefresh, confirmDdaPayment, scheduleDdaPayment, deleteAttachment, deleteAllAttachments, compressAttachment, chooseAttachmentCompression, getCompletionMenu, prepareSignatureEvidence, confirmSignatureEvidence, verifySignatureEvidence, captureSignatureEvidence,
   });
 }
