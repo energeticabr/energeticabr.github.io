@@ -8052,6 +8052,7 @@ export function createAppController({
                     preview: () => previewPayslip(async options => {
                       const loaded = await data.downloadDigitalPayslip(row, pdf, options);
                       pdf = loaded.pdf;
+                      target.signerName = loaded.supplier;
                       return loaded.blob;
                     },
                       `Holerite-${row.id}.pdf`, { resolveReturnFocus, signLabel: '✍️ Assinar holerite',
@@ -13456,6 +13457,7 @@ export function createAppController({
         signaturePlacementOverride = {
           kind: 'weekly-payslip', payslip: capture.target, messageId: newUploadMessageId(),
           stage: 'document_signing_waiting_position',
+          signerName: capture.target.signerName,
           document: { id: `weekly-payslip:${capture.target.payslipId}`, fileName: capture.document.fileName,
             mimeType: 'application/pdf', blob: capture.document.blob },
           signature: { id: newUploadMessageId(), fileName: file.name || 'assinatura.png',

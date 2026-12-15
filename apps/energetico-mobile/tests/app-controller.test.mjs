@@ -3067,7 +3067,8 @@ test("botão de holerites abre o PDF pela sessão e interrompe a leitura ao fech
 test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após confirmar a integridade', async t => {
   let options, preview, delivery;
   const order = [], visibility = [];
-  const row = { id: '43', pdfFileName: 'Holerite-2026-12-14-255.pdf' };
+  const row = { id: '43', pdfFileName: 'Holerite-2026-12-14-255.pdf', FORNECEDOR: 'Nome da listagem' };
+  const supplier = 'João da Silva';
   const source = new Blob(['%PDF-1.7 modelo'], { type: 'application/pdf' });
   const signed = new Blob(['%PDF-1.7 assinado'], { type: 'application/pdf' });
   const h = makeHarness({
@@ -3086,7 +3087,7 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
       async downloadDigitalPayslip(item, pdf) {
         assert.equal(item, row);
         assert.equal(pdf, preview ? 'via-unica.pdf' : 'modelo.pdf');
-        return { pdf: 'via-unica.pdf', blob: source };
+        return { pdf: 'via-unica.pdf', blob: source, supplier };
       },
       async saveSignedDigitalPayslip(item, pdf, blob) {
         order.push('SharePoint');
@@ -3098,9 +3099,16 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
     signPdfAttachment: async input => {
       order.push('assinar');
       assert.equal(input.documentBlob, source);
+      assert.equal(input.signerName, supplier);
       return signed;
     },
   });
+  const prepareNames = [];
+  const prepareSignatureEvidence = h.client.prepareSignatureEvidence;
+  h.client.prepareSignatureEvidence = async input => {
+    prepareNames.push(input.signerName);
+    return prepareSignatureEvidence(input);
+  };
   h.client.confirmSignatureEvidence = async ({ documentBlob }) => {
     order.push('integridade');
     assert.equal(documentBlob, signed);
@@ -3133,6 +3141,8 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
   for (let n = 0; n < 100 && h.view.renders.at(-1).signaturePlacement?.status !== 'ready'; n++)
     await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(h.view.renders.at(-1).signaturePlacement.status, 'ready');
+  assert.deepEqual(prepareNames, [supplier]);
+  assert.equal(h.view.renders.at(-1).signaturePlacement.signerName, supplier);
   assert.equal(await h.view.emit('signature-placement-position', { point: { page: 1, x: 0.6, y: 0.4, scale: 0.5 } }), true);
   assert.deepEqual(order, ['assinar', 'integridade', 'SharePoint', 'enviado', 'confirmar WhatsApp']);
   assert.deepEqual(visibility, [true, false, true, false]);
