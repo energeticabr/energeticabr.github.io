@@ -6,6 +6,7 @@ let nextPreviewId = 0;
 const compactReportPdfLocations = new Map([
   ['dda-report-pdf', 'no relatório DDA'],
   ['nfe-report-pdf', 'no relatório de notas fiscais'],
+  ['payslip-report-pdf', 'no relatório de holerites'],
   ['compact-report-pdf', 'no relatório'],
   ['provision-report-pdf', 'no relatório de provisões'],
 ]);
@@ -490,8 +491,8 @@ export function createAttachmentPreview({
     if (!dialog.open) returnFocus = typeof resolveReturnFocus === "function" ? resolveReturnFocus : documentRef.activeElement;
     release();
     const compactReport = compactReportPdfLocations.has(layout);
-    const pagedReport = layout === 'dda-report-pdf' || layout === 'nfe-report-pdf';
-    dialog.dataset.layout = compactReport || ['flow-summary', 'report-pdf', 'payslip-report-pdf'].includes(layout) ? layout : "media";
+    const pagedReport = ['dda-report-pdf', 'nfe-report-pdf', 'payslip-report-pdf'].includes(layout);
+    dialog.dataset.layout = compactReport || ['flow-summary', 'report-pdf'].includes(layout) ? layout : "media";
     if (compactReport) dialog.dataset.compactReportPdf = pagedReport ? 'paged' : 'scroll';
     else delete dialog.dataset.compactReportPdf;
     const reportLayout = dialog.dataset.layout !== "media";
@@ -696,7 +697,7 @@ export function createAttachmentPreview({
           blob, container: content, documentRef, signal: session.abort.signal,
           onProgress: value => presentationProgress(session, value),
           onDdaCopyReady: available => { if (active === session) { ddaCopyButton.hidden = !available; if (available) dialog.dataset.ddaCopy = 'true'; else delete dialog.dataset.ddaCopy; } },
-          fit: ['report-pdf', 'payslip-report-pdf'].includes(layout) ? 'page' : 'width',
+          fit: layout === 'report-pdf' ? 'page' : 'width',
           navigation: pagedReport ? 'paged' : 'scroll',
           rotatesWithViewport: compactReport,
           initialPage,

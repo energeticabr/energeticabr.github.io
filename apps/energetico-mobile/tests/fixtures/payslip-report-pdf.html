@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Visualizador de holerites</title>
+  <link rel="stylesheet" href="/src/styles.css">
+  <link rel="stylesheet" href="/src/web/attachment-preview.css">
+</head>
+<body>
+<button type="button" id="open">Abrir holerite</button>
+<script type="module">
+import { PDFDocument } from 'pdf-lib';
+import { createAttachmentPreview } from '/src/web/attachment-preview.js';
+
+const element = selector => document.querySelector(selector);
+const state = {};
+const exported = [];
+const preview = createAttachmentPreview({ documentRef: document, exportMedia: async (_, name) => exported.push(name) });
+const open = element('#open');
+const dialog = element('.attachment-preview-dialog');
+const previous = element('[data-preview-action=previous]');
+const next = element('[data-preview-action=next]');
+const footer = element('.attachment-preview-footer');
+const forward = element('[data-preview-action=export]');
+
+async function makePdf(label, pages) {
+  const pdf = await PDFDocument.create();
+  for (let index = 1; index <= pages; index++) {
+    const page = pdf.addPage([595, 842]);
+    page.drawText(`Holerite ${label} - Dados fictícios - Página ${index}`, { x: 35, y: 795, size: 18 });
+    page.drawText('Fim da página', { x: 35, y: 45, size: 18 });
+  }
+  return new Blob([await pdf.save()], { type: 'application/pdf' });
+}
+
+async function waitForPage(label, page = '1 de 2') {
+  for (let attempt = 0; attempt < 250; attempt++) {
+    const canvas = element('.attachment-preview-pdf[aria-busy=false] .attachment-preview-pdf-page:not([hidden]) canvas');
+    const title = element('.attachment-preview-title').textContent;
+    const pageStatus = element('[data-pdf-page-status]');
+    if (canvas?.offsetWidth && title === label
+      && (pageStatus?.parentElement.hidden || pageStatus?.textContent === page)
+      && element('.attachment-preview-report-meta').textContent.includes('100%')) return canvas;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw new Error(`Página indisponível: ${label} (${page})`);
+}
+
+try {
+  const items = [
+    { fileName: 'assinado.pdf', label: 'Assinado', source: await makePdf('assinado', 1) },
+    { fileName: 'modelo.pdf', label: 'Modelo', source: await makePdf('modelo', 2) },
+  ];
+  open.focus();
+  await preview.openCollection(items, { layout: 'payslip-report-pdf' });
+  const canvas = await waitForPage('Assinado');
+  const viewport = element('.attachment-preview-pdf-viewport');
+  const content = element('.attachment-preview-content');
+  const box = dialog.getBoundingClientRect();
+  state.widthRatio = canvas.offsetWidth / viewport.clientWidth;
+  state.readingAreaRatio = viewport.clientHeight / dialog.clientHeight;
+  state.fitsScreen = box.top >= -1 && box.left >= -1 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1;
+  viewport.scrollTop = viewport.scrollHeight;
+  state.scrolls = viewport.scrollTop > 0 && content.scrollTop === 0;
+  state.singleFooterRow = footer.contains(previous) && footer.contains(next)
+    && previous.offsetTop === next.offsetTop && next.offsetTop === forward.offsetTop
+    && footer.clientHeight - parseFloat(getComputedStyle(footer).paddingBottom) <= 58;
+  state.initialNavigation = previous.disabled && !next.disabled && next.textContent.includes('Modelo');
+  next.click();
+  await waitForPage('Modelo');
+  element('[data-pdf-action=next-page]').click();
+  await waitForPage('Modelo', '2 de 2');
+  forward.click();
+  state.exported = exported;
+  state.finalNavigation = !previous.disabled && next.disabled && previous.textContent.includes('Assinado');
+  previous.click();
+  await waitForPage('Assinado');
+  state.returnedToTop = element('.attachment-preview-pdf-viewport').scrollTop === 0;
+  element('.attachment-preview-close').click();
+  state.returnedFocus = !dialog.open && document.activeElement === open;
+} catch (error) {
+  state.error = error.message;
+}
+document.documentElement.dataset.layout = JSON.stringify(state);
+</script>
+</body>
+</html>
