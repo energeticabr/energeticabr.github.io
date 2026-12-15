@@ -47,13 +47,11 @@ def ensure_schema(db):
 
 
 def queue_audit(db, completion, phone, record_id, operator_id, now, *, destination=None):
-    token = secrets.token_urlsafe(32)
     ensure_schema(db)
     db.execute('''INSERT INTO payslip_whatsapp_audit
         (completion_id, record_id, phone, operator_id, queued_at, token_hash, destination)
         VALUES (?, ?, ?, ?, ?, ?, ?)''',
-        (completion, record_id, phone, operator_id, now, digest(token), destination))
-    return f'Confirme o recebimento deste holerite em {ORIGIN}{PREFIX}{token}'
+        (completion, record_id, phone, operator_id, now, 'transport:' + completion, destination))
 
 
 def track_message(db, completion):

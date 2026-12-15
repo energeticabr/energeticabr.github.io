@@ -277,7 +277,7 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
     payslipWhatsAppStatus: async (target, hash) => {
       assert.equal(target, row);
       assert.equal(hash, digest);
-      return { status: 'delivered', phoneSuffix: '1020', deliveredAt: 1797310000, confirmedAt: 1797310100 };
+      return { status: 'delivered', phoneSuffix: '1020', sentAt: 1797309900, deliveredAt: 1797310000 };
     },
     deleteSignedPayslip: async (target, selected) => {
       assert.equal(target, row);
@@ -299,8 +299,9 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
   await settle();
   const tracking = doc.querySelector('.hr-payslip-whatsapp-status').textContent;
   assert.match(tracking, /WhatsApp com final 1020/);
-  assert.match(tracking, /Entregue/);
-  assert.match(tracking, /Recebimento confirmado por código/);
+  assert.match(tracking, /Enviado pelo WhatsApp/);
+  assert.match(tracking, /Entregue ao destinatário/);
+  assert.doesNotMatch(tracking, /Aguardando|código/);
   const trash = action('delete-signed-payslip');
   assert.equal(trash.parentElement, action('open-signed-payslip').parentElement);
   trash.click();

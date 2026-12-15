@@ -116,8 +116,8 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     const retrying = result.status === 'retrying';
     output.setAttribute('role', failed || retrying ? 'alert' : 'status');
     const events = [
-      ['queuedAt', 'Colocado na fila'], ['sentAt', 'Enviado'], ['deliveredAt', 'Entregue'],
-      ['readAt', 'Mensagem lida'], ['confirmedAt', 'Recebimento confirmado por código'],
+      ['queuedAt', 'Colocado na fila'], ['sentAt', 'Enviado pelo WhatsApp'],
+      ['deliveredAt', 'Entregue ao destinatário'], ['readAt', 'Leitura confirmada pelo WhatsApp'],
     ];
     const lines = (failed ? [['failedAt', 'Falha de envio']] : events)
       .filter(([field]) => Number.isSafeInteger(result[field]) && result[field] > 0)
@@ -127,9 +127,8 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     if (failed) lines.push(el('div', whatsAppFailure));
     if (retrying) lines.push(el('div', whatsAppRetry));
     if (result.status === 'unknown') lines.push(el('div', 'O WhatsApp ainda não confirmou o envio.'));
-    if (['sent', 'delivered', 'read'].includes(result.status) && !result.confirmedAt) {
-      lines.push(el('div', 'Aguardando confirmação de recebimento.'));
-    }
+    if (result.status === 'sent') lines.push(el('div', 'Aguardando confirmação de entrega pelo WhatsApp.'));
+    if (result.status === 'read' && !result.deliveredAt) lines.push(el('div', 'Entregue ao destinatário.'));
     output.replaceChildren(...lines);
   }
 

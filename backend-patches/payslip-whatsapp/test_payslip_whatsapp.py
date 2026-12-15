@@ -110,8 +110,10 @@ class PayslipWhatsAppTests(unittest.TestCase):
                 self.assertEqual(message['conversation_id'], self.destination)
                 self.assertEqual(message['mimeType'], 'application/pdf')
                 self.assertTrue(message['trackCompletionSuccess'])
-                self.assertIn(receipt.PREFIX, message['caption'])
+                self.assertNotIn('caption', message)
                 self.assertEqual(Path(message['path']).read_bytes(), self.pdf)
+                self.assertEqual(receipt.dispatch_status(directory, message['completionId'], 'signing-account')['status'],
+                                 'queued')
                 with db:
                     db.execute('DELETE FROM gateway_outbox')
                     db.execute('INSERT INTO gateway_completion_messages VALUES (?, ?, ?)',
@@ -214,15 +216,17 @@ class PayslipWhatsAppTests(unittest.TestCase):
             self.assertEqual(send('13'), 'unknown')
             self.assertEqual(post.call_count, 2)
 
-    def test_receipt_uses_registered_whatsapp_and_seals_exact_pdf_once(self):
+    def test_legacy_receipt_uses_registered_whatsapp_and_seals_exact_pdf_once(self):
         with closing(sqlite3.connect(':memory:')) as db:
             db.execute('CREATE TABLE gateway_outbox (message BLOB, created_at INTEGER)')
             completion = f'payslip-12-{self.digest}'
-            caption = receipt.queue_audit(db, completion, self.phone, self.record_id, 'operator', 100,
-                                          destination=self.destination)
+            receipt.queue_audit(db, completion, self.phone, self.record_id, 'operator', 100,
+                                destination=self.destination)
             message_id = receipt.track_message(db, completion)
-            token = caption.rsplit('/', 1)[1]
+            token = 'A' * 43
             seal = Mock(return_value={'signature': 'seal-fixture'})
+            self.assertEqual(receipt.apply_action(db, token, 'view', '', None, seal, 100), 'unavailable')
+            db.execute('UPDATE payslip_whatsapp_audit SET token_hash=?', (receipt.digest(token),))
             self.assertEqual(receipt.apply_action(db, token, 'view', '', None, seal, 100), 'ready')
             self.assertEqual(receipt.apply_action(db, token, 'request', '', None, seal, 101), 'code')
             self.assertEqual(receipt.apply_action(db, token, 'request', '', None, seal, 102), 'code')

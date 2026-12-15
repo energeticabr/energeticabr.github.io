@@ -253,8 +253,7 @@ def enqueue(directory, payslip_id, digest, phone, destination, pdf, record_id, o
                 'completionId': completion, 'trackCompletionSuccess': True,
             }
             now = int(time.time())
-            message['caption'] = queue_audit(db, completion, phone, record_id, operator_id, now,
-                                             destination=destination)
+            queue_audit(db, completion, phone, record_id, operator_id, now, destination=destination)
             message['payslipMessageId'] = track_message(db, completion)
             outbox = db.execute('INSERT INTO gateway_outbox(message, created_at) VALUES (?, ?)',
                                 (json.dumps(message).encode('utf-8'), now))

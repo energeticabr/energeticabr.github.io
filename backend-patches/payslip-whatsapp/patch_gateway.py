@@ -25,6 +25,24 @@ def patch_preflight(source):
         '\tgo gateway.run(ctx)\n')
 
 
+def patch_introduction(source):
+    prefix, document = source.split('\tcase "document":\n', 1)
+    document = replace_once(document, '\t\tresponse, sendErr := g.client.SendMessage(ctx, destination, &waE2E.Message{\n'
+                            '\t\t\tDocumentMessage: &waE2E.DocumentMessage{',
+        '\t\tcaption := proto.String(truncateRunes(message.Caption, 1024))\n'
+        '\t\tif message.PayslipMessageID != "" {\n'
+        '\t\t\tif err := g.store.sendPayslipIntroduction(ctx, destination, types.MessageID(message.PayslipMessageID), g.client.SendMessage); err != nil {\n'
+        '\t\t\t\treturn err\n'
+        '\t\t\t}\n'
+        '\t\t\tcaption = nil\n'
+        '\t\t}\n'
+        '\t\tresponse, sendErr := g.client.SendMessage(ctx, destination, &waE2E.Message{\n'
+        '\t\t\tDocumentMessage: &waE2E.DocumentMessage{')
+    document = replace_once(document, 'Caption:           proto.String(truncateRunes(message.Caption, 1024)),',
+                            'Caption:           caption,')
+    return prefix + '\tcase "document":\n' + document
+
+
 def patch(source):
     source = replace_once(source, '\tTrackCompletionSuccess bool', '\tPayslipMessageID string `json:"payslipMessageId,omitempty"`\n\tTrackCompletionSuccess bool')
     source = replace_once(source, 'statements := []string{\n', 'statements := []string{\n\t\tpayslipMessageIDsSchema,\n\t\tpayslipTransportSchema,\n')
@@ -49,9 +67,10 @@ def patch(source):
         '\t\t\t\t\tif cleanupErr := g.removeOutboundDocument(item.Message); cleanupErr != nil {\n'
         '\t\t\t\t\t\tlog.Printf("payslip_failed_document_cleanup outbox_id=%d error=%q", item.ID, cleanupErr)\n'
         '\t\t\t\t\t}\n\t\t\t\t\tcontinue\n\t\t\t\t}\n' + notice)
-    return patch_preflight(source)
+    return patch_introduction(patch_preflight(source))
 
 
 if __name__ == '__main__':
     path = Path(sys.argv[1])
-    path.write_bytes(patch(path.read_text(encoding='utf-8')).encode('utf-8'))
+    apply = patch_introduction if sys.argv[2:] == ['--introduction'] else patch
+    path.write_bytes(apply(path.read_text(encoding='utf-8')).encode('utf-8'))
