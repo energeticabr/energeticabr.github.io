@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import payslip_whatsapp as service
+import payslip_whatsapp_receipt as receipt
 
 
 class PayslipWhatsAppTests(unittest.TestCase):
@@ -68,7 +69,8 @@ class PayslipWhatsAppTests(unittest.TestCase):
                              (200, {'status': 'queued'}))
             self.store._load.assert_called_with(self.record_id, 'signing-account')
             read.assert_called_once_with(self.sharepoint, '12', self.file_name, self.digest)
-            queue.assert_called_once_with(service.GATEWAY_DIRECTORY, '12', self.digest, self.phone, self.pdf)
+            queue.assert_called_once_with(service.GATEWAY_DIRECTORY, '12', self.digest, self.phone, self.pdf,
+                                          self.record_id, 'signing-account')
             self.contact['TELEFONECONTATO'] = '31 98888-8888'
             self.assertEqual(self.call_api({**self.request, 'phone': self.phone}, 'payslip-whatsapp-send')[0], 409)
             self.assertEqual(self.call_api({**self.request, 'payslipId': '13'}, 'payslip-whatsapp-contact')[0], 409)
@@ -84,11 +86,12 @@ class PayslipWhatsAppTests(unittest.TestCase):
             directory = Path(temp)
             with closing(sqlite3.connect(directory / 'gateway.db')) as db:
                 db.executescript(
-                    'CREATE TABLE gateway_outbox (id INTEGER PRIMARY KEY, message BLOB, created_at INTEGER);'
-                    'CREATE TABLE gateway_completion_messages (completion_id TEXT, message_id TEXT);'
+                    'CREATE TABLE gateway_outbox (id INTEGER PRIMARY KEY, message BLOB, created_at INTEGER, attempts INTEGER DEFAULT 0);'
+                    'CREATE TABLE gateway_completion_messages (completion_id TEXT, message_id TEXT, updated_at INTEGER);'
                 )
                 with ThreadPoolExecutor(max_workers=4) as pool:
-                    results = list(pool.map(lambda _: service.enqueue(directory, '12', self.digest, self.phone, self.pdf), range(4)))
+                    results = list(pool.map(lambda _: service.enqueue(directory, '12', self.digest, self.phone, self.pdf,
+                                                                      self.record_id, 'signing-account'), range(4)))
                 self.assertEqual(results, ['queued'] * 4)
                 messages = [json.loads(row[0]) for row in db.execute('SELECT message FROM gateway_outbox')]
                 self.assertEqual(len(messages), 1)
@@ -96,12 +99,45 @@ class PayslipWhatsAppTests(unittest.TestCase):
                 self.assertEqual(message['conversation_id'], self.phone)
                 self.assertEqual(message['mimeType'], 'application/pdf')
                 self.assertTrue(message['trackCompletionSuccess'])
+                self.assertIn(receipt.PREFIX, message['caption'])
                 self.assertEqual(Path(message['path']).read_bytes(), self.pdf)
                 with db:
                     db.execute('DELETE FROM gateway_outbox')
-                    db.execute('INSERT INTO gateway_completion_messages VALUES (?, ?)', (message['completionId'], 'fake-ack'))
-                self.assertEqual(service.enqueue(directory, '12', self.digest, self.phone, self.pdf), 'sent')
+                    db.execute('INSERT INTO gateway_completion_messages VALUES (?, ?, ?)',
+                               (message['completionId'], message['payslipMessageId'], 100))
+                self.assertEqual(service.enqueue(directory, '12', self.digest, self.phone, self.pdf,
+                                                 self.record_id, 'signing-account'), 'sent')
                 self.assertEqual(db.execute('SELECT count(*) FROM gateway_outbox').fetchone()[0], 0)
+                self.assertEqual(receipt.dispatch_status(directory, message['completionId'], 'another-account'),
+                                 {'status': 'untracked'})
+                self.assertEqual(receipt.dispatch_status(directory, message['completionId'], 'signing-account')['sentAt'], 100)
+
+    def test_receipt_uses_registered_whatsapp_and_seals_exact_pdf_once(self):
+        with closing(sqlite3.connect(':memory:')) as db:
+            db.execute('CREATE TABLE gateway_outbox (message BLOB, created_at INTEGER)')
+            completion = f'payslip-12-{self.digest}'
+            caption = receipt.queue_audit(db, completion, self.phone, self.record_id, 'operator', 100)
+            message_id = receipt.track_message(db, completion)
+            token = caption.rsplit('/', 1)[1]
+            seal = Mock(return_value={'signature': 'seal-fixture'})
+            self.assertEqual(receipt.apply_action(db, token, 'view', '', None, seal, 100), 'ready')
+            self.assertEqual(receipt.apply_action(db, token, 'request', '', None, seal, 101), 'code')
+            self.assertEqual(receipt.apply_action(db, token, 'request', '', None, seal, 102), 'code')
+            encoded, = db.execute('SELECT message FROM gateway_outbox').fetchone()
+            otp_message = json.loads(encoded)
+            self.assertEqual(otp_message['conversation_id'], self.phone)
+            code = otp_message['text'].split(': ')[1].split('.')[0]
+            bad = '123456' if code != '123456' else '654321'
+            self.assertEqual(receipt.apply_action(db, token, 'confirm', bad, '192.0.2.10', seal, 103), 'invalid')
+            self.assertEqual(receipt.apply_action(db, token, 'confirm', code, '192.0.2.10', seal, 104), 'confirmed')
+            self.assertEqual(receipt.apply_action(db, token, 'confirm', code, '192.0.2.11', seal, 105), 'confirmed')
+            self.assertEqual(receipt.apply_action(db, token, 'view', '', None, seal, 100 + receipt.LINK_LIFETIME), 'unavailable')
+            seal.assert_called_once_with({'recordId': self.record_id, 'pdfSha256': self.digest, 'phone': self.phone,
+                                         'messageId': message_id, 'confirmedAt': 104, 'text': receipt.CONFIRMATION,
+                                         'method': 'whatsapp-otp', 'ip': '192.0.2.10'})
+            saved, otp_digest = db.execute('SELECT acknowledgment, otp_digest FROM payslip_whatsapp_audit').fetchone()
+            self.assertEqual(json.loads(saved)['signature'], 'seal-fixture')
+            self.assertIsNone(otp_digest)
 
 
 if __name__ == '__main__':

@@ -123,6 +123,8 @@
 .hr-payslip-dialog-body, .hr-payslip-dialog-files { display: grid; gap: 10px; }
 .hr-payslip-signed-file { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: stretch; gap: 8px; }
 .hr-payslip-signed-trash { align-self: center; width: 44px; min-height: 44px; padding: 0; }
+.hr-payslip-whatsapp-status { display: grid; gap: 3px; font-size: .875rem; }
+.hr-payslip-whatsapp-status:empty { display: none; }
 .hr-payslip-signed-trash:enabled, .hr-payslip-delete-confirm:enabled { color: #b42318; border-color: #b42318; }
 .hr-payslip-signed-trash:enabled:hover, .hr-payslip-delete-confirm:enabled:hover { background: #fff0ee; }
 .hr-payslip-dialog-options { display: flex; flex-wrap: wrap; gap: 8px; }

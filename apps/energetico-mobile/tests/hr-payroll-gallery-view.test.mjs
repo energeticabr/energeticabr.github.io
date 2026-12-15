@@ -108,7 +108,8 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;
   const row = { id: '47', FORNECEDOR: 'Ada', pdfFileName: 'holerite-47.pdf', digitalPayslipPdf: 'modelo.pdf' };
-  const file = { name: 'assinado.pdf' };
+  const digest = 'a'.repeat(64);
+  const file = { name: 'Holerite-2026-12-14-47-digital-assinado-' + digest + '.pdf' };
   let files = [file];
   let attempts = 0;
   const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
@@ -123,6 +124,11 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
     loadDigitalPayslip: async () => ({ pdf: row.digitalPayslipPdf, lines: [] }),
     saveDigitalPayslip: async () => {},
     openDigitalPayslip: async () => {},
+    payslipWhatsAppStatus: async (target, hash) => {
+      assert.equal(target, row);
+      assert.equal(hash, digest);
+      return { status: 'delivered', phoneSuffix: '1020', deliveredAt: 1797310000, confirmedAt: 1797310100 };
+    },
     deleteSignedPayslip: async (target, selected) => {
       assert.equal(target, row);
       assert.equal(selected, file);
@@ -141,6 +147,12 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
   assert.equal(badge(), 'Enviado');
   action('payslip-document').click();
   await settle();
+  action('status-payslip-whatsapp').click();
+  await settle();
+  const tracking = doc.querySelector('.hr-payslip-whatsapp-status').textContent;
+  assert.match(tracking, /WhatsApp com final 1020/);
+  assert.match(tracking, /Entregue/);
+  assert.match(tracking, /Recebimento confirmado por código/);
   const trash = action('delete-signed-payslip');
   assert.equal(trash.parentElement, action('open-signed-payslip').parentElement);
   trash.click();
