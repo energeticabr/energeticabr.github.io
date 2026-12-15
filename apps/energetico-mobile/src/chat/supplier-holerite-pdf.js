@@ -8,6 +8,19 @@ const ink = rgb(0.08, 0.17, 0.22);
 const brand = rgb(0.03, 0.32, 0.39);
 const light = rgb(0.93, 0.96, 0.97);
 const rule = rgb(0.67, 0.75, 0.78);
+const a4Size = [595, 842];
+const fullPageLayout = {
+  title: 22, name: 18, detail: 11, cell: 11, total: 15, signatureLabel: 11,
+  nameOffset: 65, branchOffset: 91, dateOffset: 131, tableOffset: 180,
+  headerBelow: 11, headerHeight: 29, firstRowOffset: 43, rowHeight: 40,
+  rowBelow: 13, totalOffset: 36, signatureLabelOffset: 19,
+};
+const halfPageLayout = {
+  title: 18, name: 13, detail: 9, cell: 9, total: 11, signatureLabel: 9,
+  nameOffset: 23, branchOffset: 38, dateOffset: 53, tableOffset: 76,
+  headerBelow: 6, headerHeight: 19, firstRowOffset: 21, rowHeight: 17,
+  rowBelow: 5, totalOffset: 22, signatureLabelOffset: 14,
+};
 
 function displayText(value, font) {
   return [...String(value ?? "").normalize("NFC").replace(/\s+/g, " ").trim()].map(character => {
@@ -34,8 +47,7 @@ async function buildHoleriteDocument(payslips, { logoBytes, signal, onPage, sing
   const logoSize = logo.scaleToFit(88, 30);
   for (const [index, payslip] of payslips.entries()) {
     signal?.throwIfAborted();
-    const height = singleCopy ? Math.max(310, 257 + (payslip.lines?.length ?? 0) * 17) : 842;
-    drawHoleritePage(document.addPage([595, height]), payslip, { regular, bold, logo, logoSize, singleCopy });
+    drawHoleritePage(document.addPage(a4Size), payslip, { regular, bold, logo, logoSize, singleCopy });
     onPage?.(index + 1);
   }
   return document.save();
@@ -44,6 +56,7 @@ async function buildHoleriteDocument(payslips, { logoBytes, signal, onPage, sing
 function drawHoleritePage(page, { supplier, date, week, lines = [], total, blank }, { regular, bold, logo, logoSize, singleCopy }) {
   const margin = 30;
   const right = 565;
+  const layout = singleCopy ? fullPageLayout : halfPageLayout;
   function text(value, x, y, { size = 10, width, font = regular, color = ink } = {}) {
     let label = displayText(value, font);
     while (width && font.widthOfTextAtSize(label, size) > width && size > 7) size -= 0.5;
@@ -58,11 +71,11 @@ function drawHoleritePage(page, { supplier, date, week, lines = [], total, blank
   }
   function copy(top, caption, signature = top - 348) {
     page.drawImage(logo, { x: margin, y: top + 6 - logoSize.height / 2, ...logoSize });
-    text("HOLERITE SEMANAL", margin + 101, top, { size: 18, font: bold, color: brand });
-    text(caption, 382, top + 2, { width: 183, font: bold, size: 9 });
-    text(supplier.label, margin, top - 23, { font: bold, size: 13, width: right - margin });
-    text(supplier.branch, margin, top - 38, { width: right - margin, size: 9 });
-    const dates = top - 53;
+    text("HOLERITE SEMANAL", margin + 101, top, { size: layout.title, font: bold, color: brand });
+    text(caption, 382, top + 2, { width: 183, font: bold, size: layout.detail });
+    text(supplier.label, margin, top - layout.nameOffset, { font: bold, size: layout.name, width: right - margin });
+    text(supplier.branch, margin, top - layout.branchOffset, { width: right - margin, size: layout.detail });
+    const dates = top - layout.dateOffset;
     if (blank) {
       text("Semana", margin, dates, { size: 9 });
       line(67, 145, dates - 2);
@@ -71,46 +84,47 @@ function drawHoleritePage(page, { supplier, date, week, lines = [], total, blank
       text("Data da folha", 382, dates, { size: 9 });
       line(443, right, dates - 2);
     } else {
-      text("Semana " + dateLabel(week.start) + " a " + dateLabel(week.end), margin, dates, { size: 9 });
-      text("Data da folha  " + dateLabel(date), 382, dates, { size: 9 });
+      text("Semana " + dateLabel(week.start) + " a " + dateLabel(week.end), margin, dates, { size: layout.detail });
+      text("Data da folha  " + dateLabel(date), 382, dates, { size: layout.detail });
     }
 
     const columns = [37, 195, 245, 333, 421];
     const widths = [151, 44, 81, 81, 137];
-    const head = top - 76;
-    page.drawRectangle({ x: margin, y: head - 6, width: right - margin, height: 19, color: light });
+    const head = top - layout.tableOffset;
+    const headerBottom = head - layout.headerBelow;
+    page.drawRectangle({ x: margin, y: headerBottom, width: right - margin, height: layout.headerHeight, color: light });
     ["Rubrica", "Qtd.", "Valor unitário", "Subtotal", "Forma de pgto."].forEach((label, index) =>
-      text(label, columns[index], head, { font: bold, size: 9 }));
+      text(label, columns[index], head, { font: bold, size: layout.cell }));
     lines.forEach((entry, row) => {
-      const y = head - 21 - row * 17;
+      const y = head - layout.firstRowOffset - row * layout.rowHeight;
       const cells = [entry.label, quantity.format(entry.quantity), money(entry.unitValue),
         money(entry.total), entry.formaPgto || "—"];
       cells.forEach((value, index) => text(value, columns[index], y,
-        { size: 9, width: index === 0 && entry.freight ? 78 : widths[index] }));
-      if (entry.freight) text("Frete " + money(entry.freight), columns[0] + 83, y, { size: 8, width: 68 });
-      line(margin, right, y - 5);
+        { size: layout.cell, width: index === 0 && entry.freight ? 78 : widths[index] }));
+      if (entry.freight) text("Frete " + money(entry.freight), columns[0] + 83, y, { size: layout.cell - 1, width: 68 });
+      line(margin, right, y - layout.rowBelow);
     });
     if (blank) {
       const rowCount = 8, spacing = 23;
-      const tableBottom = head - 6 - rowCount * spacing;
-      for (let row = 0; row <= rowCount; row++) line(margin, right, head - 6 - row * spacing);
+      const blankBottom = headerBottom - rowCount * spacing;
+      for (let row = 0; row <= rowCount; row++) line(margin, right, headerBottom - row * spacing);
       for (const x of [margin, ...columns.slice(1).map(column => column - 7), right]) {
-        page.drawLine({ start: { x, y: head - 6 }, end: { x, y: tableBottom }, thickness: 0.6, color: rule });
+        page.drawLine({ start: { x, y: headerBottom }, end: { x, y: blankBottom }, thickness: 0.6, color: rule });
       }
-      text("Total", margin, tableBottom - 24, { size: 11, font: bold });
-      line(65, 174, tableBottom - 25);
+      text("Total", margin, blankBottom - 24, { size: 11, font: bold });
+      line(65, 174, blankBottom - 25);
     } else {
-      const totals = head - 22 - lines.length * 17;
-      text("Total  " + money(total), margin, totals, { size: 11, font: bold, width: 174 });
+      const totals = head - lines.length * layout.rowHeight - layout.totalOffset;
+      text("Total  " + money(total), margin, totals, { size: layout.total, font: bold, width: 174 });
     }
 
     line(margin, 271, signature, ink);
     line(323, right, signature, ink);
-    text("Assinatura do responsável pela empresa", margin, signature - 14, { size: 9 });
-    text("Assinatura do funcionário", 323, signature - 14, { size: 9 });
+    text("Assinatura do responsável pela empresa", margin, signature - layout.signatureLabelOffset, { size: layout.signatureLabel });
+    text("Assinatura do funcionário", 323, signature - layout.signatureLabelOffset, { size: layout.signatureLabel });
   }
   if (singleCopy) {
-    copy(page.getHeight() - 40, "VIA ÚNICA", 55);
+    copy(page.getHeight() - 57, "VIA ÚNICA", 145);
     return;
   }
   copy(802, "1ª VIA — EMPRESA");
