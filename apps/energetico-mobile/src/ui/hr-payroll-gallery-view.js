@@ -396,10 +396,12 @@ export function createHrPayrollGallery({ document: documentOption,
         card.append(cardHeader, actions);
         if (digital) card.append(digital.form, digital.message);
         submission.observe(row, state => {
+          const awaitingSignature = state === 'missing' && hasDraft && !signedDeleted;
           card.classList.toggle('hr-gallery-card--payslip-signed', state === 'signed');
-          card.classList.toggle('hr-gallery-card--payslip-missing', state === 'missing');
+          card.classList.toggle('hr-gallery-card--payslip-awaiting-signature', awaitingSignature);
+          card.classList.toggle('hr-gallery-card--payslip-missing', state === 'missing' && !awaitingSignature);
           badge.textContent = { signed: weekly ? 'Via assinada' : 'Enviado',
-            missing: hasDraft && !signedDeleted ? 'Aguardando assinatura' : 'Pendente',
+            missing: awaitingSignature ? 'Aguardando assinatura' : 'Pendente',
             checking: 'Verificando…', unknown: 'Não verificado' }[state];
           digital?.setSigned(state === 'signed');
         });
