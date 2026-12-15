@@ -11,6 +11,9 @@ $base = "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/enviro
 $headers = @{Authorization = 'Bearer ' + (Get-PowerPlatformSessionToken 'https://service.powerapps.com')}
 $name = 'HOLERITE - Enviar via assinada por e-mail'
 $ack = 'holerite-email-v1'
+$sender = 'naoresponda@energeticabr.com'
+$body = '<p>Segue em anexo a via assinada do seu holerite.</p><p>Atenciosamente,</p>'
+$attachmentBytes = "@base64ToBinary(triggerBody()?['content'])"
 $key = [IO.File]::ReadAllText($KeyFile).Trim()
 if ($key -cnotmatch '^[0-9a-f]{64}$') { throw 'Chave do servidor inválida.' }
 
@@ -61,10 +64,11 @@ $send = @{
         parameters = @{
             'emailMessage/To' = "@triggerBody()?['to']"
             'emailMessage/Subject' = 'Energético - Holerite assinado'
-            'emailMessage/Body' = '<p>Olá,</p><p>Segue em anexo a via assinada do seu holerite.</p><p>Energético</p>'
+            'emailMessage/From' = $sender
+            'emailMessage/Body' = $body
             'emailMessage/Attachments' = @(@{
                 Name = "@triggerBody()?['fileName']"
-                ContentBytes = "@triggerBody()?['content']"
+                ContentBytes = $attachmentBytes
             })
         }
         retryPolicy = @{type = 'none'}
@@ -130,7 +134,10 @@ try {
     if ($live.properties.state -ne 'Started' -or
         $liveTrigger.triggerAuthenticationType -cne 'All' -or
         $gate.expression -cne $payload.properties.definition.actions.Autorizar_servidor.expression -or
-        $liveSend.inputs.host.operationId -cne 'SendEmailV2' -or $liveSend.inputs.retryPolicy.type -ne 'none') {
+        $liveSend.inputs.host.operationId -cne 'SendEmailV2' -or $liveSend.inputs.retryPolicy.type -ne 'none' -or
+        $liveSend.inputs.parameters.'emailMessage/From' -cne $sender -or
+        $liveSend.inputs.parameters.'emailMessage/Body' -cne $body -or
+        $liveSend.inputs.parameters.'emailMessage/Attachments'[0].ContentBytes -cne $attachmentBytes) {
         throw "A definição ativa do fluxo $id diverge da configuração esperada."
     }
     $callback = [uri](Invoke-Flow POST "/$id/triggers/manual/listCallbackUrl" @{}).response.value
