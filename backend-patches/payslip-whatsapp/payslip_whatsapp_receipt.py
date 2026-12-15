@@ -6,6 +6,7 @@ from hmac import compare_digest
 import html
 import ipaddress
 import json
+import logging
 from pathlib import Path
 import re
 import secrets
@@ -104,6 +105,31 @@ def dispatch_status(directory, completion, operator_id):
         if audit[2]:
             result['confirmedAt'] = json.loads(audit[2])['payload']['confirmedAt']
         return result
+
+
+def confirmed_dispatches(directory, record_id, pdf_digest):
+    completion_pattern = f'payslip-*-{pdf_digest}'
+    entries = []
+    try:
+        with closing(sqlite3.connect((directory / 'gateway.db').as_uri() + '?mode=ro',
+                                     uri=True, timeout=1)) as db:
+            db.execute('BEGIN')
+            tables = {name for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if {'payslip_whatsapp_audit', 'payslip_whatsapp_transport'} <= tables:
+                entries.extend(('WhatsApp', '+' + phone, timestamp) for phone, timestamp in db.execute(
+                    '''SELECT phone, happened_at FROM payslip_whatsapp_audit
+                    JOIN payslip_whatsapp_transport USING (completion_id)
+                    WHERE record_id=? AND completion_id GLOB ? AND event='sent'
+                    ORDER BY happened_at''',
+                    (record_id, completion_pattern)))
+            if 'payslip_email_delivery' in tables:
+                entries.extend(('E-mail', address, timestamp) for address, timestamp in db.execute(
+                    '''SELECT recipient, sent_at FROM payslip_email_delivery
+                    WHERE record_id=? AND completion_id GLOB ? ORDER BY sent_at''',
+                    (record_id, completion_pattern)))
+    except sqlite3.Error as error:
+        logging.getLogger(__name__).warning('payslip_dispatch_evidence_unavailable error=%s', type(error).__name__)
+    return entries
 
 
 def request_ip(handler):

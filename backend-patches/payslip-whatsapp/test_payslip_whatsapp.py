@@ -142,7 +142,8 @@ class PayslipWhatsAppTests(unittest.TestCase):
             self.assertEqual(self.call_api({**self.request, 'email': address}, 'payslip-email-send'),
                              (200, {'status': 'sent'}))
             read.assert_called_once_with(self.sharepoint, '12', self.file_name, self.digest)
-            send.assert_called_once_with(service.GATEWAY_DIRECTORY, '12', self.digest, address, self.pdf)
+            send.assert_called_once_with(service.GATEWAY_DIRECTORY, '12', self.digest, address, self.pdf,
+                                         self.record_id)
             self.store._load.side_effect = PermissionError
             self.assertEqual(self.call_api({**self.request, 'email': address}, 'payslip-email-send')[0], 401)
             send.assert_called_once()
@@ -188,7 +189,8 @@ class PayslipWhatsAppTests(unittest.TestCase):
     def test_email_dispatch_does_not_repeat_accepted_or_uncertain_requests(self):
         with TemporaryDirectory() as temp, \
              patch.object(service, 'email_flow_config', return_value=('https://test.invalid', 'fixture-key')), \
-             patch.object(service.requests, 'post') as post:
+             patch.object(service.requests, 'post') as post, \
+             patch.object(service.time, 'time', return_value=1797371287):
             directory = Path(temp)
             with closing(sqlite3.connect(directory / 'gateway.db')):
                 pass
@@ -197,7 +199,8 @@ class PayslipWhatsAppTests(unittest.TestCase):
             reply.json.return_value = {'service': 'holerite-email-v1', 'status': 'sent'}
 
             def send(payslip_id='12'):
-                return service.send_email(directory, payslip_id, self.digest, 'employee@example.test', self.pdf)
+                return service.send_email(directory, payslip_id, self.digest, 'employee@example.test', self.pdf,
+                                          self.record_id if payslip_id == '12' else 'b' * 32)
 
             with ThreadPoolExecutor(max_workers=4) as pool:
                 results = list(pool.map(lambda _: send(), range(4)))
@@ -205,7 +208,8 @@ class PayslipWhatsAppTests(unittest.TestCase):
             self.assertEqual(send(), 'sent')
             post.assert_called_once()
             with self.assertRaises(service.EvidenceConflict):
-                service.send_email(directory, '12', self.digest, 'other@example.test', self.pdf, manual=True)
+                service.send_email(directory, '12', self.digest, 'other@example.test', self.pdf, self.record_id,
+                                   manual=True)
             post.assert_called_once()
             self.assertEqual(post.call_args.kwargs['json'], {
                 'operation': 'send', 'to': 'employee@example.test', 'fileName': 'Holerite-12-assinado.pdf',
@@ -215,6 +219,9 @@ class PayslipWhatsAppTests(unittest.TestCase):
             self.assertEqual(send('13'), 'unknown')
             self.assertEqual(send('13'), 'unknown')
             self.assertEqual(post.call_count, 2)
+            self.assertEqual(receipt.confirmed_dispatches(directory, self.record_id, self.digest),
+                             [('E-mail', 'employee@example.test', 1797371287)])
+            self.assertEqual(receipt.confirmed_dispatches(directory, 'b' * 32, self.digest), [])
 
     def test_legacy_receipt_uses_registered_whatsapp_and_seals_exact_pdf_once(self):
         with closing(sqlite3.connect(':memory:')) as db:
