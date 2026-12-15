@@ -14,7 +14,7 @@ const identity = fields => ({ supplier: String(fields.FORNECEDOR ?? ''), branch:
 const version = row => String(row?.eTag || row?.['@odata.etag'] || row?.['odata.etag'] || '').trim();
 const sameIdentity = (a, b) => a.supplier === b.supplier && a.branch === b.branch && a.date === b.date;
 const SIGNED_BATCH_LIMIT = 50 * 1024 * 1024;
-const digitalLayout = 'single-copy';
+const digitalLayout = 'single-copy-a4';
 export async function loadWeeklyPayslipLogo({ signal, fetchImpl = globalThis.fetch } = {}) {
   const response = await fetchImpl(new URL('../../../../assets/logo-energetica-oficial.png', import.meta.url), { signal });
   if (!response.ok) throw new Error('Não foi possível carregar a logo do holerite.');
