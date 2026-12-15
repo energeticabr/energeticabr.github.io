@@ -111,7 +111,7 @@ test("G19 segue a composição nova: busca, filtro, ordenação e cartões por p
   assert.equal(card.querySelector("[data-action=details]"), null);
 });
 
-test("filtro compacto mostra quantidade ativa e mantém a combinação local", async t => {
+test("G19 abre com ATIVO e permite alterar ou limpar o status durante a consulta", async t => {
   const ctx = await setup(t, { rows: [
     { id: "35", hasAttachments: false, fields: { ID: 35, STATUS: "ATIVO", EQUIPAMENTO: "SEGURO", DATAINICIO: "2026-10-03" } },
     { id: "34", hasAttachments: false, fields: { ID: 34, STATUS: "INATIVO", EQUIPAMENTO: "IPTU", DATAINICIO: "2026-09-01" } },
@@ -119,22 +119,49 @@ test("filtro compacto mostra quantidade ativa e mantém a combinação local", a
   await ctx.gallery.open();
   const root = ctx.root();
   const toggle = root.querySelector(".re-filter-button");
+  const status = root.querySelector('[name="status"]');
+  const visibleIds = () => [...root.querySelectorAll(".re-card")].map(card => card.dataset.itemId);
+  assert.equal(status.value, "ATIVO");
+  assert.equal(root.querySelector(".re-filter-count").textContent, "1");
+  assert.deepEqual(visibleIds(), ["35"]);
+
   toggle.click();
   assert.equal(root.querySelector(".re-filter-panel").hidden, false);
   assert.equal(toggle.getAttribute("aria-expanded"), "true");
-  choose(ctx, "status", "ATIVO");
-  await settle();
-  assert.equal(root.querySelector(".re-filter-count").textContent, "1");
-  assert.deepEqual([...root.querySelectorAll(".re-card")].map(card => card.dataset.itemId), ["35"]);
+  assert.equal(status.parentElement.querySelector(".sfs-chip-label").textContent, "ATIVO");
+  status.parentElement.querySelector(".sfs-chip-remove").click();
+  assert.deepEqual(visibleIds(), ["35", "34"]);
+
+  choose(ctx, "status", "INATIVO");
+  await ctx.gallery.reload({ refresh: true });
+  assert.equal(status.value, "INATIVO");
+  assert.deepEqual(visibleIds(), ["34"]);
+  button(root, "Limpar filtros").click();
+  assert.deepEqual(visibleIds(), ["35", "34"]);
+
   toggle.click();
   assert.equal(root.querySelector(".re-filter-panel").hidden, true);
+  ctx.gallery.close();
+  await ctx.gallery.open();
+  assert.equal(status.value, "ATIVO");
+  assert.deepEqual(visibleIds(), ["35"]);
   assert.equal(root.querySelector(".re-filter-count").textContent, "1", "indicador continua visível após fechar filtros");
+});
+
+test("G19 mantém ATIVO selecionado quando só há despesas inativas", async t => {
+  const ctx = await setup(t, { rows: [
+    { id: "34", hasAttachments: false, fields: { ID: 34, STATUS: "INATIVO" } },
+  ] });
+  await ctx.gallery.open();
+  assert.equal(ctx.root().querySelector('[name="status"]').value, "ATIVO");
+  assert.equal(ctx.root().querySelectorAll(".re-card").length, 0);
+  assert.match(ctx.root().querySelector(".re-list-status").textContent, /Nenhuma despesa recorrente encontrada/);
 });
 
 test("G19 ordena pela data de início mais recente e permite inverter a ordem", async t => {
   const ctx = await setup(t, { rows: [
-    { id: "35", hasAttachments: false, fields: { ID: 35, EQUIPAMENTO: "ANTIGO", DATAINICIO: "2026-09-01" } },
-    { id: "34", hasAttachments: false, fields: { ID: 34, EQUIPAMENTO: "NOVO", DATAINICIO: "2026-10-03" } },
+    { id: "35", hasAttachments: false, fields: { ID: 35, EQUIPAMENTO: "ANTIGO", DATAINICIO: "2026-09-01", STATUS: "ATIVO" } },
+    { id: "34", hasAttachments: false, fields: { ID: 34, EQUIPAMENTO: "NOVO", DATAINICIO: "2026-10-03", STATUS: "ATIVO" } },
   ] });
   await ctx.gallery.open();
   assert.deepEqual([...ctx.root().querySelectorAll(".re-card")].map(card => card.dataset.itemId), ["34", "35"]);
@@ -270,8 +297,8 @@ test("G19 mantém desabilitado o botão lateral inserido durante outra abertura"
   let finishViewer;
   const ctx = await setup(t, {
     rows: [
-      { id: "35", hasAttachments: true, fields: { ID: 35, EQUIPAMENTO: "SEGURO" } },
-      { id: "34", fields: { ID: 34, EQUIPAMENTO: "CONTABILIDADE" } },
+      { id: "35", hasAttachments: true, fields: { ID: 35, EQUIPAMENTO: "SEGURO", STATUS: "ATIVO" } },
+      { id: "34", fields: { ID: 34, EQUIPAMENTO: "CONTABILIDADE", STATUS: "ATIVO" } },
     ],
     data: { listAttachments: id => id === "35"
       ? Promise.resolve([{ fileName: "seguro.pdf", mimeType: "application/pdf" }])

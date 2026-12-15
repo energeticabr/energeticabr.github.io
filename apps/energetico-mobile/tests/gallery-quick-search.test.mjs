@@ -132,7 +132,7 @@ for (const name of ['payments', 'recurring']) {
   test(`${name}: search matches the displayed civil date and supported lookup names`, async t => {
     const entry = galleryCases.find(value => value.name === name);
     const dom = new JSDOM('<body></body>');
-    const row = { id: '91', fields: { STATUS: 'PAGAMENTO PREVISTO', FORNECEDOR: 'Mauro',
+    const row = { id: '91', fields: { STATUS: name === 'payments' ? 'PAGAMENTO PREVISTO' : 'ATIVO', FORNECEDOR: 'Mauro',
       'DATA PREVISTO PGTO': '2026-10-09T02:00:00Z', DATAINICIO: '2026-10-09T02:00:00Z',
       EQUIPAMENTO: { Name: 'Escavadeira' }, VALORTOTAL: 123.45, QTD: 2, FRETE: 6.78 } };
     const gallery = entry.factory(galleryOptions(entry, dom.window.document, { snapshot: { rows: [row] } }));
@@ -183,7 +183,7 @@ for (const name of ['payments', 'recurring']) {
     const dom = new JSDOM('<body></body>');
     let preparations = 0;
     const rows = Array.from({ length: 200 }, (_, index) => {
-      const fields = { STATUS: 'PAGAMENTO PREVISTO', FORNECEDOR: 'Mauro', VALORTOTAL: 123.45,
+      const fields = { STATUS: name === 'payments' ? 'PAGAMENTO PREVISTO' : 'ATIVO', FORNECEDOR: 'Mauro', VALORTOTAL: 123.45,
         'DATA PREVISTO PGTO': '2026-10-08', DATAINICIO: '2026-10-08' };
       Object.defineProperty(fields, 'SEARCHONLY', { enumerable: true, get() { preparations += 1; return 'extra'; } });
       return { id: String(index + 1), fields };
