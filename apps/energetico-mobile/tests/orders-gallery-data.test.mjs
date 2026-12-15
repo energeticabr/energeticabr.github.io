@@ -295,6 +295,45 @@ test("paginação de holerites preserva datas inteiras e o PDF inclui todos do d
   await assert.rejects(data.downloadPayslipsByDate("2026-11-13"), /José/);
 });
 
+test('holerites semanais sugerem o último valor unitário de salário da semana anterior por ID de fornecedor', async () => {
+  const salary = unitValue => [{ rubrica: 'salary', quantity: '2', unitValue }];
+  const row = (id, supplier, week, date, unitValue, extra = {}) => ({ id: String(id), fields: {
+    CHAVE: `${week}-${supplier}`, IDFORNECEDOR: supplier, FORNECEDOR: 'Mesmo nome',
+    SEMANA_INICIO: `${week}T00:00:00Z`, DATA_PAGAMENTO: date, SITUACAO: 'FECHADO',
+    RUBRICAS: JSON.stringify(unitValue ? salary(unitValue) : []), ...extra,
+  } });
+  const prev = '2026-12-28';
+  const current = '2027-01-04';
+  const digitalPdf = `Holerite-${prev}-20-digital-${'a'.repeat(64)}.pdf`;
+  const items = [
+    row(30, 20, current, '2027-01-08'),
+    row(31, 21, current, '2027-01-08'),
+    row(32, 22, current, '2027-01-08'),
+    row(33, 21, current, '2027-01-08', '123'),
+    row(23, 20, prev, '2026-12-29', '400', { CHAVE: 'manual-2026-12-29-20' }),
+    row(22, 20, prev, '2027-01-01', '500', {
+      HOLERITE_REVISAO: JSON.stringify({ digitalDocument: { pdf: digitalPdf, lines: salary('650.125') } }),
+    }),
+    row(21, 20, prev, '2027-01-01', '600', { CHAVE: 'manual-2027-01-01-20' }),
+    row(24, 20, prev, '2027-01-01', '700', { SITUACAO: 'EM PROCESSAMENTO' }),
+    row(25, 22, prev, '2027-01-01', '800'),
+    row(10, 21, '2026-12-21', '2026-12-25', '900'),
+  ];
+  const repository = {
+    async resolveList() { return { status: 'resolved', id: 'holerites' }; },
+    async getItemsPage(_site, _list, _query, { cursor }) {
+      return cursor ? { items: items.slice(4) } : { items: items.slice(0, 4), hasMore: true, nextLink: 'next' };
+    },
+  };
+  const data = galleryData.createHrPayrollGalleryData({ repository });
+  const result = await data.loadFilteredPage('HOLERITE', {
+    groupByDate: true, weeklyFriday: '2027-01-08', filters: { DATA_PAGAMENTO: '2027-01-08' },
+  });
+  assert.deepEqual(result.rows.map(({ id, salaryUnitValueSuggestion }) => [id, salaryUnitValueSuggestion]), [
+    ['30', '650.125'], ['31', undefined], ['32', '800'], ['33', undefined],
+  ]);
+});
+
 test('envio semanal confirma um único PDF por fornecedor inclusive quando duas sessões disputam o envio', async () => {
   const name = 'Holerite-2026-12-14-253.pdf';
   const row = { id: '17', pdfFileName: name };

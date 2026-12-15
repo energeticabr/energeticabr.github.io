@@ -3,6 +3,7 @@ import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP
   payrollGalleryDay } from '../chat/payroll-gallery-filters.js';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const salarySuggestionFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 12 });
 const weeklyDocumentRubrics = [
   ['salary', { quantity: '1' }],
   ['meal', { unitValue: '45' }],
@@ -409,7 +410,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     return readLines;
   }
 
-  function editWeeklyDocumentRubrics(form, lines) {
+  function editWeeklyDocumentRubrics(form, lines, salaryUnitValueSuggestion) {
     const table = el('table', '', 'hr-payslip-digital-rubrics');
     table.setAttribute('aria-label', 'Rubricas e valores');
     const header = table.createTHead().insertRow();
@@ -458,6 +459,10 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         input.inputMode = 'decimal';
         input.maxLength = 32;
         input.value = String(existing?.[key] ?? '').replace('.', ',');
+        if (rubrica === 'salary' && key === 'unitValue' && salaryUnitValueSuggestion) {
+          input.placeholder = salarySuggestionFormat.format(salaryUnitValueSuggestion);
+          input.setAttribute('aria-description', `Valor sugerido da semana anterior: ${input.placeholder}`);
+        }
         cell.append(input);
       }
       const subtotal = row.insertCell();
@@ -567,7 +572,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         const saved = await loadDigital(row, { signal });
         if (signal.aborted || !card.isConnected) return;
         setPdf(saved.pdf);
-        const readLines = editWeeklyDocumentRubrics(form, saved.lines);
+        const readLines = editWeeklyDocumentRubrics(form, saved.lines, row.salaryUnitValueSuggestion);
         const controls = el('div', '', 'hr-payslip-dialog-options');
         const generate = el('button', 'Gerar documento digital', 'hr-gallery-button hr-payslip-generate');
         generate.type = 'submit';

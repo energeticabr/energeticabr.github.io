@@ -413,6 +413,21 @@ function hrPayrollFieldValue(fields, aliases) {
   return entry ? scalar(entry[1]) : undefined;
 }
 
+function weeklyPayslipSalaryHistory(rows) {
+  const history = new Map();
+  for (const row of rows) {
+    const week = payrollGalleryDay(row.SEMANA_INICIO);
+    if (!week || !row.IDFORNECEDOR || !row.salaryUnitValue) continue;
+    const key = `${week}-${row.IDFORNECEDOR}`;
+    const date = payrollGalleryDay(row.DATA_PAGAMENTO);
+    const previous = history.get(key);
+    if (!previous || date > previous.date || (date === previous.date && Number(row.id) > Number(previous.id))) {
+      history.set(key, { date, id: row.id, value: row.salaryUnitValue });
+    }
+  }
+  return history;
+}
+
 export function createHrPayrollGalleryData({
   tokenProvider,
   repository: suppliedRepository,
@@ -511,6 +526,8 @@ export function createHrPayrollGalleryData({
       if (gallery === 'HOLERITE') {
         if (fields.SITUACAO !== 'FECHADO' || !/^[1-9]\d{0,14}$/.test(row.id)) return null;
         row.pdfFileName = weeklyPayslipName(fields);
+        const supplierId = String(fields.IDFORNECEDOR ?? '');
+        if (/^[1-9]\d*$/.test(supplierId)) row.IDFORNECEDOR = supplierId;
       }
       if (gallery === 'FOLHAPGTO' && fields.Title != null) row.Title = fields.Title;
       if (gallery === 'FOLHAPGTO' && fields.IDPROVISAO != null) row.IDPROVISAO = fields.IDPROVISAO;
@@ -592,7 +609,12 @@ export function createHrPayrollGalleryData({
     } finally { cached.observers.delete(observe); }
     if (gallery === 'HOLERITE' && weeklyFriday) {
       const periodPrefix = `Holerite-${provisionDayOffset(weeklyFriday, -4)}-`;
-      all = all.filter(row => row.pdfFileName.startsWith(periodPrefix) || row.digitalPayslipPdf);
+      const history = weeklyPayslipSalaryHistory(all);
+      all = all.filter(row => row.pdfFileName.startsWith(periodPrefix) || row.digitalPayslipPdf).map(row => {
+        const previousWeek = provisionDayOffset(payrollGalleryDay(row.SEMANA_INICIO), -7);
+        const suggestion = history.get(`${previousWeek}-${row.IDFORNECEDOR}`)?.value;
+        return suggestion ? Object.freeze({ ...row, salaryUnitValueSuggestion: suggestion }) : row;
+      });
     }
     // Numeric/currency terms can match current launch values even when copied values do not.
     // Prefilter only the remaining words/dates and specific nonfinancial fields before hydration.
