@@ -533,12 +533,27 @@ for (const layout of ['report-pdf', 'flow-summary']) test(`${layout} has one emo
   assert.equal(documentRef.querySelector('.attachment-preview-back').hidden, false);
 });
 
-test('report PDF requests whole-page fit without changing ordinary attachments',async t=>{
- const fits=[];const {preview}=setup(t,{loadPdfPreview:async()=>({createPdfPreview:options=>{fits.push(options.fit);return {ready:Promise.resolve(),destroy(){}};}})});
- const blob=new Blob(['pdf'],{type:'application/pdf'});
- await preview.open(blob,'presencas-rhid.pdf',{layout:'report-pdf'});assert.equal(fits[0],'page');
- await preview.open(blob,'holerite.pdf',{layout:'payslip-report-pdf'});assert.equal(fits[1],'page');
- await preview.open(blob,'outro.pdf');assert.equal(fits[2],'width');
+test('payslips use the same width, pagination and rotation as DDA', async t => {
+  const views = [];
+  const { preview } = setup(t, {
+    loadPdfPreview: async () => ({
+      createPdfPreview({ fit, navigation, rotatesWithViewport }) {
+        views.push([fit, navigation, rotatesWithViewport]);
+        return { ready: Promise.resolve(), destroy() {} };
+      },
+    }),
+  });
+  const blob = new Blob(['pdf'], { type: 'application/pdf' });
+  await preview.open(blob, 'holerite.pdf', { layout: 'payslip-report-pdf' });
+  await preview.open(blob, 'dda.pdf', { layout: 'dda-report-pdf' });
+  await preview.open(blob, 'presencas-rhid.pdf', { layout: 'report-pdf' });
+  await preview.open(blob, 'outro.pdf');
+  assert.deepEqual(views, [
+    ['width', 'paged', true],
+    ['width', 'paged', true],
+    ['page', 'scroll', false],
+    ['width', 'scroll', false],
+  ]);
 });
 
 test('completed payroll report PDF status sits to the right of forward in the footer', async t => {
