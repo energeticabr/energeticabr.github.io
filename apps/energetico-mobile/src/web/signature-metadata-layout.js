@@ -1,3 +1,10 @@
+export function signatureLocationLabel(location) {
+  const { latitude, longitude } = location || {};
+  if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+      !Number.isFinite(longitude) || Math.abs(longitude) > 180) return '';
+  return `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+}
+
 // Shared measured text column: the seal never shares space with metadata.
 function wrapText(text, size, width, measure) {
   const lines=[];
@@ -17,7 +24,7 @@ function wrapText(text, size, width, measure) {
   return lines;
 }
 
-export function layoutSignatureMetadata({width, captionHeight, labels, measure}) {
+export function layoutSignatureMetadata({width, captionHeight, labels, singleLineIndex = -1, measure}) {
   const inset=Math.max(2,width*.018);
   const availableHeight=captionHeight-inset*2;
   const iconSize=Math.min(width*.07,availableHeight/labels.length);
@@ -28,14 +35,16 @@ export function layoutSignatureMetadata({width, captionHeight, labels, measure})
   let size=Math.min(12,width*.042), rows;
   // Wrap first, then reduce uniformly only if the complete footer is too tall.
   do {
-    rows=labels.map(label=>{
-      const lines=wrapText(label,size,textWidth,measure);
-      return {lines,height:Math.max(iconSize,lines.length*size*1.15)};
+    rows=labels.map((label, index)=>{
+      const singleLine = index === singleLineIndex;
+      const rowSize = singleLine ? Math.min(size, textWidth / Math.max(1, measure(label, 1))) : size;
+      const lines = singleLine ? [label] : wrapText(label, rowSize, textWidth, measure);
+      return {lines,size:rowSize,height:Math.max(iconSize,lines.length*rowSize*1.15)};
     });
     if(rows.reduce((sum,row)=>sum+row.height,0)<=availableHeight) break;
     size*=.96;
   } while(size>.1);
   const extra=(availableHeight-rows.reduce((sum,row)=>sum+row.height,0))/rows.length;
-  return {inset,iconSize,textX,textWidth,sealX,dividerX,size,
+  return {inset,iconSize,textX,textWidth,sealX,dividerX,
     rows:rows.map(row=>({...row,height:row.height+extra}))};
 }

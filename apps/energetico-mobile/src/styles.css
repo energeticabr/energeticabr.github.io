@@ -552,6 +552,10 @@ button:disabled { cursor: wait; opacity: .55; }
 .signature-placement-marker--verified .signature-card-seal { position:absolute; right:1.8%; top:7%; bottom:7%; width:21%; box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; align-items:center; border-left:1px solid #c7d1db; padding-left:1%; color:#17663d; font:400 2.5cqw/1.15 Arial,sans-serif; text-align:center; overflow-wrap:normal; }
 .signature-placement-marker--verified .signature-card-seal svg[data-signature-icon] { position:static; transform:none; flex-shrink:0; width:11cqw; height:11cqw; margin-bottom:.8cqw; }
 .signature-placement-marker--verified .signature-placement-marker__caption > span { white-space:pre-line; line-height:1.15; overflow-wrap:normal; word-break:normal; }
+.signature-placement-marker--located:not(.signature-placement-marker--verified) .signature-placement-marker__caption {
+  grid-template-rows: repeat(3, minmax(0, 1fr)) minmax(0, 2fr);
+}
+.signature-placement-marker--located .signature-placement-marker__caption > .signature-placement-marker__location { white-space:nowrap; }
 .signature-placement-stamp-marker { position: absolute; z-index: 2; left: 50%; bottom: 28%; width: 38%; min-width: 0; aspect-ratio: 2.1 / 1; display: grid; grid-template-rows: minmax(0, 50%) minmax(0, 50%); box-sizing: border-box; border: 2px solid #142e56; border-radius: 6px; background: #fff; transform: translate(-50%, 50%) scale(var(--stamp-scale, .8)); transform-origin: center; cursor: grab; touch-action: none; user-select: none; }
 .signature-placement-stamp-marker:active { cursor: grabbing; }
 .signature-placement-stamp-marker__image { display: block; width: 100%; height: 100%; min-height: 0; box-sizing: border-box; padding: 2px; object-fit: contain; }

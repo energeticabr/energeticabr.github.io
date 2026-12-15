@@ -21,7 +21,9 @@ function textMetrics(row) {
   return {textRight:Math.max(...rects.map(rect=>rect.right)),lineCount:new Set(rects.map(rect=>Math.round(rect.top))).size,
     fontSize:parseFloat(getComputedStyle(row).fontSize)*row.getBoundingClientRect().width/row.offsetWidth};
 }
-const selectedScale=Number(new URL(location.href).searchParams.get('scale')||'.5');
+const params = new URL(location.href).searchParams;
+const selectedScale = Number(params.get('scale') || '.5');
+const located = params.has('located');
 for (const kind of ['', 'payment', 'epi']) {
   const container = document.createElement('div');
   container.className = 'signature-placement-document';
@@ -49,6 +51,7 @@ for (const kind of ['', 'payment', 'epi']) {
   document.body.append(container);
   const verifiedInk = new Blob([ink], {type:ink.type});
   verifiedInk.signatureEvidence = {...ink.signatureEvidence,verificationUrl:'https://example.com/local-qa-only'};
+  if (located) verifiedInk.signatureEvidence.location = { latitude: -89.123456, longitude: -179.123456 };
   const viewer = createSignaturePlacement({container,signatureBlob:verifiedInk,
     documentBlob:new Blob(['%PDF'],{type:'application/pdf'}), signerName:'JANAINA APARECIDA DA SILVA GONCALVES',
     signedAt:'2026-10-11T14:10:00Z', selection:{page:1,x:.5,y:.3,scale:selectedScale},

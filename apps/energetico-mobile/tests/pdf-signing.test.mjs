@@ -139,6 +139,35 @@ function metadataTextPlacements(content) {
   }));
 }
 
+test('PDF inclui o pin e o par de coordenadas inteiro entre a data e o registro', async () => {
+  const source = await PDFDocument.create();
+  source.addPage([595, 842]);
+  const documentBlob = new Blob([await source.save()]);
+  const id = '0123456789abcdef0123456789abcdef';
+  const coordinateLabel = '-89.123456, -179.123456';
+  for (const [documentFileName, scale] of [['Holerite.pdf', .4], ['comprovante-entrega-epi.pdf', .2]]) {
+    const result = await signPdfAttachment({
+      documentBlob, documentFileName, signatureBlob: new Blob([PNG_1X1]),
+      point: { page: 1, x: .5, y: .3, scale }, signerName: 'ASSINANTE',
+      signedAt: '2026-12-14T21:00:00Z', integrityId: id,
+      verificationUrl: `https://example.com/assinaturas/${id}/${'a'.repeat(64)}`,
+      signatureLocation: { latitude: -89.123456, longitude: -179.123456 },
+    });
+    const pdf = await PDFDocument.load(await result.arrayBuffer());
+    const content = pageContent(pdf);
+    const rows = metadataTextPlacements(content);
+    assert.equal(rows.filter(row => row.text === coordinateLabel).length, 1);
+    const coordinate = boldTextPlacement(content, coordinateLabel);
+    const date = rows.find(row => row.text.startsWith('DATA:'));
+    const record = rows.find(row => row.text.startsWith('REGISTRO'));
+    assert.ok(date.y > coordinate.y && coordinate.y > record.y);
+    const font = await pdf.embedFont(StandardFonts.HelveticaBold);
+    const seal = pdf.context.lookup(pdf.getPage(0).node.Annots().get(0)).lookup(PDFName.of('Rect')).asArray();
+    assert.ok(coordinate.x + font.widthOfTextAtSize(coordinateLabel, coordinate.size) < seal[0].asNumber());
+    assert.equal([...content.matchAll(/1\.8 w\n/g)].length, 4);
+  }
+});
+
 test('comprovante auditado usa DATA e mantém data e hora completas em uma linha', async () => {
   const source = await PDFDocument.create(); source.addPage([595, 842]);
   const id = '0123456789abcdef0123456789abcdef';
