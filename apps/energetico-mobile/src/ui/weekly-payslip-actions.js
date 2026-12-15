@@ -1,5 +1,5 @@
 import { WEEKLY_PAYSLIP_RUBRICS, weeklyPayslipLines, weeklyPayslipTotal } from '../chat/weekly-payslip-lines.js';
-import { formatPayslipCpf, normalizePayslipCpf } from '../chat/weekly-payslip-signature.js';
+import { formatPayslipCpf, normalizePayslipCpf, payslipCpfValidationMessage } from '../chat/weekly-payslip-signature.js';
 import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP_ACCOUNTING_MONTH_PATTERN,
   payrollGalleryDay } from '../chat/payroll-gallery-filters.js';
 
@@ -777,6 +777,59 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     return () => rows.map(row => row.read()).filter(Boolean);
   }
 
+  function appendCpfField(form, rowId) {
+    const field = el('div', '', 'hr-gallery-filter-field');
+    const label = el('label', 'CPF do colaborador');
+    const cpf = el('input', '', 'hr-gallery-filter-input');
+    const error = el('span', '', 'hr-payslip-cpf-error');
+    cpf.id = `payslip-cpf-${rowId}`;
+    error.id = `${cpf.id}-error`;
+    label.htmlFor = cpf.id;
+    error.setAttribute('role', 'alert');
+    cpf.setAttribute('aria-describedby', error.id);
+    cpf.name = 'cpf';
+    cpf.inputMode = 'numeric';
+    cpf.autocomplete = 'off';
+    cpf.placeholder = '000.000.000-00';
+    cpf.required = true;
+
+    function showError(text) {
+      cpf.setCustomValidity(text);
+      if (text) cpf.setAttribute('aria-invalid', 'true');
+      else cpf.removeAttribute('aria-invalid');
+      if (error.textContent !== text) error.textContent = text;
+    }
+
+    cpf.addEventListener('input', event => {
+      const raw = cpf.value;
+      const digits = raw.replace(/\D/g, '');
+      if (/[^\d.-]/.test(raw.trim()) || digits.length > 11) {
+        showError(payslipCpfValidationMessage(raw));
+        return;
+      }
+      const formatted = formatPayslipCpf(digits);
+      if (formatted !== raw) {
+        const beforeCaret = raw.slice(0, cpf.selectionStart).replace(/\D/g, '');
+        let caret = Math.min(formatPayslipCpf(beforeCaret).length, formatted.length);
+        if (event.inputType === 'deleteContentForward' && /[.-]/.test(formatted.charAt(caret))) caret++;
+        cpf.value = formatted;
+        cpf.setSelectionRange(caret, caret);
+      }
+      showError(digits.length === 11 ? payslipCpfValidationMessage(formatted) : '');
+    });
+    cpf.addEventListener('blur', () => {
+      if (cpf.value) showError(payslipCpfValidationMessage(cpf.value));
+    });
+    cpf.addEventListener('invalid', event => {
+      event.preventDefault();
+      showError(payslipCpfValidationMessage(cpf.value));
+      cpf.focus();
+    });
+    field.append(label, cpf, error);
+    form.append(field);
+    return cpf;
+  }
+
   function digitalControls(row, actions, card, markSigned, onDraft) {
     let pdf = row.digitalPayslipPdf ?? null;
     let signed = false;
@@ -853,30 +906,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         const forSigning = Boolean(loaded);
         if (signal.aborted || !card.isConnected) return;
         setPdf(saved.pdf);
-        let cpf;
-        if (saved.needsCpf) {
-          const field = el('label', 'CPF do colaborador', 'hr-gallery-filter-field');
-          cpf = el('input', '', 'hr-gallery-filter-input');
-          cpf.name = 'cpf';
-          cpf.inputMode = 'numeric';
-          cpf.autocomplete = 'off';
-          cpf.placeholder = '000.000.000-00';
-          cpf.maxLength = 14;
-          cpf.required = true;
-          cpf.addEventListener('input', event => {
-            cpf.setCustomValidity('');
-            const raw = cpf.value;
-            const formatted = formatPayslipCpf(raw.replace(/\D/g, '').slice(0, 11));
-            if (formatted === raw) return;
-            const beforeCaret = raw.slice(0, cpf.selectionStart).replace(/\D/g, '');
-            let caret = Math.min(formatPayslipCpf(beforeCaret).length, formatted.length);
-            if (event.inputType === 'deleteContentForward' && /[.-]/.test(formatted.charAt(caret))) caret++;
-            cpf.value = formatted;
-            cpf.setSelectionRange(caret, caret);
-          });
-          field.append(cpf);
-          form.append(field);
-        }
+        const cpf = saved.needsCpf ? appendCpfField(form, row.id) : null;
         const readLines = forSigning ? null : editWeeklyDocumentRubrics(form, saved.lines, row.salaryUnitValueSuggestion);
         const controls = el('div', '', 'hr-payslip-dialog-options');
         const generate = el('button', forSigning ? 'Salvar CPF e abrir holerite' : 'Gerar documento digital',
@@ -895,7 +925,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
           if (signal.aborted || state.writing || signed || !form.reportValidity()) return;
           const cpfValue = cpf ? normalizePayslipCpf(cpf.value) : undefined;
           if (cpf && !cpfValue) {
-            cpf.setCustomValidity('Informe um CPF válido para o colaborador.');
+            cpf.setCustomValidity(payslipCpfValidationMessage(cpf.value));
             cpf.reportValidity();
             return;
           }

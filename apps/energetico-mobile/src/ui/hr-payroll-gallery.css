@@ -142,6 +142,9 @@
 .hr-payslip-dialog-message:empty, .hr-payslip-dialog-files:empty { display: none; }
 .hr-payslip-contact-value { min-width: 0; overflow-wrap: anywhere; }
 .hr-payslip-dialog-message { color: #285268; font-weight: 650; }
+.hr-payslip-cpf-error { color: #972534; }
+.hr-payslip-cpf-error:empty { position: absolute; }
+.hr-payslip-digital-form input[name="cpf"][aria-invalid="true"] { border-color: #972534; }
 .hr-payslip-dialog-body h3 { margin: 12px 0 0; font-size: 1rem; }
 .hr-payslip-edit-rubric { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; margin: 0; padding: 10px; border: 1px solid #c5d6df; border-radius: 9px; }
 .hr-payslip-edit-rubric > select, .hr-payslip-edit-rubric > label:has([data-payslip-line="formaPgto"]) { grid-column: 1 / -1; }
