@@ -64,7 +64,7 @@ function displayValue(field, value) {
 export function createHrPayrollGallery({ document: documentOption,
   root: mountRootOption, gallery, presentation, request, requestReport, invalidateRelatedReports, loadEditor, saveEditor, deleteItem, loadPaymentOptions, savePayment, onClose, onHome, onCreate, getReceiptAttachments, readReceiptAttachment, openPayslip, closePayslip, openDatePayslips,
   openDateSignedPayslips, pickSignedPayslip, listSignedPayslips, uploadSignedPayslips, openSignedPayslip, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth,
-  loadDigitalPayslip, saveDigitalPayslip, openDigitalPayslip, deleteSignedPayslip,
+  loadDigitalPayslip, saveDigitalPayslip, openDigitalPayslip, deleteSignedPayslip, payslipWhatsAppStatus,
   loadPayslipSuppliers, loadPayslipPayments, createPayslip, loadBlankPayslipSuppliers, openBlankPayslips } = {}) {
   const documentRef = documentOption || mountRootOption?.ownerDocument || globalThis.document;
   const mountRoot = mountRootOption || documentRef?.body;
@@ -195,7 +195,7 @@ export function createHrPayrollGallery({ document: documentOption,
     open: openSignedPayslip, loadEditor: documentIntake ? undefined : loadPayslipEditor,
     removeSigned: weekly && typeof deleteSignedPayslip === 'function'
       ? (...args) => runMutation(() => deleteSignedPayslip(...args)) : undefined,
-    loadDigital: loadDigitalPayslip, openDigital: openDigitalPayslip,
+    loadDigital: loadDigitalPayslip, openDigital: openDigitalPayslip, whatsAppStatus: payslipWhatsAppStatus,
     saveDigital: typeof saveDigitalPayslip === 'function' ? (...args) => runMutation(() => saveDigitalPayslip(...args)) : undefined,
     saveEditor: typeof savePayslipEditor === 'function' ? (...args) => runMutation(() => savePayslipEditor(...args)) : undefined,
     saveAccountingMonth: typeof savePayslipAccountingMonth === 'function'

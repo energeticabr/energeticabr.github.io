@@ -4,6 +4,9 @@ import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const salarySuggestionFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 12 });
+const whatsAppDate = new Intl.DateTimeFormat('pt-BR', {
+  dateStyle: 'short', timeStyle: 'medium', timeZone: 'America/Sao_Paulo',
+});
 const weeklyDocumentRubrics = [
   ['salary', { quantity: '1' }],
   ['meal', { unitValue: '45' }],
@@ -13,7 +16,7 @@ const weeklyDocumentRubrics = [
 ];
 
 export function createWeeklyPayslipActions({ doc, host, weekly = false, accounting = false, pick, list, upload, open, removeSigned,
-  loadEditor, saveEditor, saveAccountingMonth, loadDigital, saveDigital, openDigital, onSaved }) {
+  loadEditor, saveEditor, saveAccountingMonth, loadDigital, saveDigital, openDigital, whatsAppStatus, onSaved }) {
   let active;
   let digitalEditor;
   const el = (tag, text, className) => {
@@ -75,6 +78,21 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     return state;
   }
   function errorMessage(error, fallback) { return error?.message || fallback; }
+
+  function renderWhatsAppStatus(output, result) {
+    const events = [
+      ['queuedAt', 'Colocado na fila'], ['sentAt', 'Enviado'], ['deliveredAt', 'Entregue'],
+      ['readAt', 'Mensagem lida'], ['failedAt', 'Falha de envio'], ['confirmedAt', 'Recebimento confirmado por código'],
+    ];
+    const lines = events.filter(([field]) => Number.isSafeInteger(result[field]) && result[field] > 0)
+      .map(([field, label]) => el('div', label + ' · ' + whatsAppDate.format(result[field] * 1000)));
+    if (/^\d{4}$/.test(result.phoneSuffix)) lines.unshift(el('div', 'WhatsApp com final ' + result.phoneSuffix));
+    if (result.status === 'untracked') lines.push(el('div', 'Nenhum envio rastreável por esta conta.'));
+    if (result.status === 'retrying') lines.push(el('div', 'O gateway está tentando enviar novamente.'));
+    if (result.status === 'unknown') lines.push(el('div', 'Envio sem confirmação do gateway.'));
+    if (result.status !== 'untracked' && !result.confirmedAt) lines.push(el('div', 'Aguardando confirmação de recebimento.'));
+    output.replaceChildren(...lines);
+  }
 
   function confirmWhatsApp(row, { resolveReturnFocus, contact, send }) {
     const title = `DESEJA ENVIAR ESSE RECIBO POR WHATSAPP PARA ${row.FORNECEDOR || 'O FUNCIONÁRIO'}?`;
@@ -296,6 +314,26 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
           line.append(openButton, trash);
           existing.append(line);
         } else existing.append(openButton);
+        const hash = /-digital-assinado-([a-f0-9]{64})\.pdf$/.exec(file.name)?.[1];
+        if (weekly && whatsAppStatus && hash) {
+          const detail = el('div', '', 'hr-payslip-whatsapp-status');
+          detail.setAttribute('role', 'status');
+          let loading = false;
+          const refresh = button('Acompanhar WhatsApp', 'status-payslip-whatsapp', async () => {
+            if (signal.aborted || loading) return;
+            loading = true;
+            detail.textContent = 'Consultando o envio…';
+            try {
+              const result = await whatsAppStatus(row, hash, options);
+              if (!signal.aborted) renderWhatsAppStatus(detail, result);
+            } catch {
+              if (!signal.aborted) detail.textContent = 'Não foi possível consultar o envio.';
+            } finally {
+              loading = false;
+            }
+          });
+          existing.append(refresh, detail);
+        }
       });
       setDisabled();
     }

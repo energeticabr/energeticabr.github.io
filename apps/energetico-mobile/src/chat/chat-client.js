@@ -198,8 +198,8 @@ export function createChatClient({
   const verifySignatureEvidence = options => signatureEvidence("verify", options);
   const captureSignatureEvidence = options => signatureEvidence("capture", options);
 
-  async function payslipWhatsApp(operation, { payslipId, recordId, phone }, { signal } = {}) {
-    if (apiPrefix !== "/api" || !["contact", "send"].includes(operation)) {
+  async function payslipWhatsApp(operation, { payslipId, recordId, phone, sha256 }, { signal } = {}) {
+    if (apiPrefix !== "/api" || !["contact", "send", "status"].includes(operation)) {
       throw new Error("O envio pelo WhatsApp não está disponível nesta sessão.");
     }
     const token = await acquireToken(tokenProvider);
@@ -208,7 +208,8 @@ export function createChatClient({
     return request(destination.href, {
       method: "POST", headers: {
         Accept: "application/json", Authorization: `Bearer ${token}`, "Content-Type": "application/json",
-      }, body: JSON.stringify({ payslipId, recordId, ...(operation === "send" ? { phone } : {}) }),
+      }, body: JSON.stringify(operation === "status" ? { payslipId, sha256 }
+        : { payslipId, recordId, ...(operation === "send" ? { phone } : {}) }),
       cache: "no-store", credentials: "omit", signal,
     }, async response => {
       const result = await readJson(response);
@@ -216,8 +217,10 @@ export function createChatClient({
       if (operation === "contact" && result?.phone === null) return { phone: null, displayPhone: "" };
       if (operation === "contact" && /^[1-9]\d{7,14}$/.test(result?.phone) && typeof result.displayPhone === "string") return result;
       if (operation === "send" && ["queued", "sent"].includes(result?.status)) return result;
+      if (operation === "status" && ["untracked", "queued", "sent", "retrying", "unknown", "failed",
+        "delivered", "read"].includes(result?.status)) return result;
       throw new Error("O servidor devolveu uma resposta inválida para o envio do recibo.");
-    }, operation === "contact");
+    }, operation !== "send");
   }
 
   async function request(url, options, read, readOnly = false, { retryTransient = false, retryConflictCode, transport = fetchImpl } = {}) {
