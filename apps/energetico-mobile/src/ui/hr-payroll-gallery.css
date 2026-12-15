@@ -123,6 +123,11 @@
 .hr-payslip-dialog-options { display: flex; flex-wrap: wrap; gap: 8px; }
 .hr-payslip-dialog-options[hidden] { display: none; }
 .hr-payslip-dialog-options > .hr-payslip-dialog-options { width: 100%; }
+.hr-payslip-whatsapp-enable { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.hr-payslip-whatsapp-enable[hidden], .hr-payslip-whatsapp-send[hidden] { display: none; }
+.hr-payslip-whatsapp-enable input { inline-size: 20px; block-size: 20px; accent-color: #187348; }
+.hr-payslip-whatsapp-send:enabled { color: #fff; background: #187348; border-color: #187348; }
+.hr-payslip-whatsapp-send:disabled { color: #53635f; background: #edf0ef; border-color: #ccd7d3; }
 .hr-payslip-dialog-message:empty, .hr-payslip-dialog-files:empty { display: none; }
 .hr-payslip-dialog-message { color: #285268; font-weight: 650; }
 .hr-payslip-dialog-body h3 { margin: 12px 0 0; font-size: 1rem; }

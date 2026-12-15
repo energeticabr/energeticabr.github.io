@@ -763,7 +763,12 @@ export function createHrPayrollGallery({ document: documentOption,
   const refreshTimer = gallery === 'FOLHAPGTO' ? doc.defaultView?.setInterval(refreshSource, 15000) : null;
 
   return Object.freeze({
-    ...(weekly ? { setSigning: signing => { if (opened && !destroyed) root.hidden = signing; } } : {}),
+    ...(weekly ? {
+      setSigning: signing => { if (opened && !destroyed) root.hidden = signing; },
+      confirmPayslipWhatsApp(row, options) {
+        if (opened && !destroyed) payslipActions.confirmWhatsApp(row, options);
+      },
+    } : {}),
     ...(backdrop ? { element: backdrop, canNavigate: () => !payslipActions?.isWriting() && !manualPayslip?.isOpen() && !blankPayslip?.isOpen() } : {}),
     async open() {
       if (destroyed) return false;

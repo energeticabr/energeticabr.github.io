@@ -3065,7 +3065,7 @@ test("botão de holerites abre o PDF pela sessão e interrompe a leitura ao fech
 });
 
 test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após confirmar a integridade', async t => {
-  let options, preview;
+  let options, preview, delivery;
   const order = [], visibility = [];
   const row = { id: '43', pdfFileName: 'Holerite-2026-12-14-255.pdf' };
   const source = new Blob(['%PDF-1.7 modelo'], { type: 'application/pdf' });
@@ -3073,7 +3073,12 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
   const h = makeHarness({
     hrPayrollGalleryFactory: async value => {
       options = value;
-      return { async open() {}, destroy() { value.closePayslip(); }, setSigning: active => visibility.push(active) };
+      return { async open() {}, destroy() { value.closePayslip(); }, setSigning: active => visibility.push(active),
+        confirmPayslipWhatsApp(item, actions) {
+          assert.equal(item, row);
+          order.push('confirmar WhatsApp');
+          delivery = actions;
+        } };
     },
     hrPayrollGalleryDataFactory: async () => ({
       async loadPage() {}, async downloadPayslip() {},
@@ -3101,6 +3106,13 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
     assert.equal(documentBlob, signed);
     return { status: 'confirmed' };
   };
+  const whatsAppRequests = [];
+  h.client.payslipWhatsApp = async (operation, request) => {
+    assert.equal(request.payslipId, row.id);
+    assert.equal(typeof request.recordId, 'string');
+    whatsAppRequests.push([operation, request.recordId, request.phone]);
+    return operation === 'contact' ? { phone: '5531999999999', displayPhone: '+55 (31) 99999-9999' } : { status: 'queued' };
+  };
   h.native.previewMedia = async (load, fileName, settings) => {
     preview = { blob: await load({}), fileName, settings, page: 1 };
   };
@@ -3122,9 +3134,15 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
     await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(h.view.renders.at(-1).signaturePlacement.status, 'ready');
   assert.equal(await h.view.emit('signature-placement-position', { point: { page: 1, x: 0.6, y: 0.4, scale: 0.5 } }), true);
-  assert.deepEqual(order, ['assinar', 'integridade', 'SharePoint', 'enviado']);
+  assert.deepEqual(order, ['assinar', 'integridade', 'SharePoint', 'enviado', 'confirmar WhatsApp']);
   assert.deepEqual(visibility, [true, false, true, false]);
   assert.equal(h.chatCalls.some(([action]) => action === 'file'), false);
+  assert.deepEqual(whatsAppRequests, []);
+  const { phone } = await delivery.contact({});
+  await delivery.send(phone, {});
+  assert.deepEqual(whatsAppRequests.map(([operation, , destination]) => [operation, destination]),
+    [['contact', undefined], ['send', phone]]);
+  assert.equal(whatsAppRequests[0][1], whatsAppRequests[1][1]);
 });
 
 test('PDF do holerite abre a via assinada mais recente e inclui as demais vias e o modelo', async t => {
