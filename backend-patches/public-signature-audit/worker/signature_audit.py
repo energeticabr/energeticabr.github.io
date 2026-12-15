@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 from datetime import datetime
+from ipaddress import ip_address
 from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -21,6 +22,22 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pypdf import PdfReader
 from PIL import Image
 from signature_evidence import SignatureEvidenceStore, EvidenceConflict, EvidenceCorrupt, _text, _utc_now
+
+
+def signature_client_ip(handler):
+    # Caddy supplies X-Forwarded-For on the loopback-only bridge.
+    forwarded = handler.headers.get_all("X-Forwarded-For", [])
+    if handler.client_address[0] not in ("127.0.0.1", "::1") or len(forwarded) != 1:
+        return None
+    value = forwarded[0].strip()
+    if "%" in value:
+        return None
+    try:
+        address = ip_address(value)
+    except ValueError:
+        return None
+    if not (address.is_loopback or address.is_unspecified or address.is_multicast):
+        return str(address)
 
 
 def canonical(value):
@@ -268,7 +285,7 @@ class AuditedSignatureEvidenceStore(SignatureEvidenceStore):
             result.update(captureReceivedAt=capture["receivedAt"], capture=capture["summary"], receipt=receipt)
         return result
 
-    def finalize(self, upload, *, record_id, identity):
+    def finalize(self, upload, *, record_id, identity, client_ip=None):
         path, metadata = self._load(record_id, str(identity.get("oid") or "").strip())
         if metadata.get("auditVersion") != 2:
             return super().finalize(upload, record_id=record_id, identity=identity)
@@ -307,6 +324,8 @@ class AuditedSignatureEvidenceStore(SignatureEvidenceStore):
             confirmed = {"id": record_id, "confirmedAt": _utc_now(), "finalSha256": digest,
                 "finalFileName": upload.file_name, "preparedSha256": hashlib.sha256(canonical(metadata)).hexdigest(),
                 "captureSha256": capture["traceSha256"]}
+            if client_ip and re.fullmatch(r"weekly-payslip:[1-9][0-9]*", metadata["documentReference"]):
+                confirmed["confirmationIp"] = client_ip
             confirmed["receipt"] = {"payload": self._claims(metadata, confirmed, capture), **self._seal(self._claims(metadata, confirmed, capture))}
             self._commit_directory(target, {"final.pdf": content, "confirmed.json": self._encode(self._signed(confirmed))})
         result = self._confirmation(path, metadata)

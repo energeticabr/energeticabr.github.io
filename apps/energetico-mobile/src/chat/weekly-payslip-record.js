@@ -451,17 +451,24 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return { pdf, blob, supplier };
   }
 
-  async function saveSignedDigitalPayslip(row, pdf, blob, { signal } = {}) {
+  async function saveSignedDigitalPayslip(row, pdf, blob, { signal, finalSha256 } = {}) {
     const target = await read(row, signal);
     const draft = digitalDocument(target.current.fields, target.name);
     if (draft?.pdf !== pdf) throw new Error('O modelo mudou no SharePoint. Abra a versão atual para assinar.');
     if (!(blob instanceof Blob) || blob.size > SIGNED_BATCH_LIMIT || await blob.slice(0, 5).text() !== '%PDF-')
       throw new Error('A via assinada precisa ser um PDF válido de até 50 MB.');
-    const signed = `${target.stem}-digital-assinado-${await sha256(await blob.arrayBuffer())}.pdf`;
+    if (await sha256(await blob.arrayBuffer()) !== finalSha256)
+      throw new Error('O PDF assinado diverge do registro de integridade no servidor.');
+    const signed = `${target.stem}-digital-assinado-${finalSha256}.pdf`;
     const files = await listFiles(target, signal);
-    if (draft.signed !== signed || !files.some(file => file.name === signed)) {
+    const present = files.some(file => file.name === signed);
+    const alreadySaved = draft.signed === signed && present;
+    if (!alreadySaved) {
       if (signedFiles(target, files).length) throw new Error('Já existe uma via assinada deste holerite.');
-      await confirmFile(target, blob, signed, signal, files.some(file => file.name === signed));
+      await confirmFile(target, blob, signed, signal, present);
+    }
+    await verifiedSignedBlob(target, signed, { signal });
+    if (!alreadySaved) {
       const fresh = await read(row, signal, target.list);
       const latest = digitalDocument(fresh.current.fields, target.name);
       if (latest?.pdf !== pdf) throw new Error('O modelo mudou no SharePoint. Abra a versão atual para assinar.');

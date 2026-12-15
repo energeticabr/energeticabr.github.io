@@ -72,12 +72,13 @@ class SignatureEvidenceHTTPTests(unittest.TestCase):
         self.thread.join()
         self.directory.cleanup()
 
-    def request(self, operation="prepare", data=None, token="actor", message="request-1", filename="original.pdf", **query):
+    def request(self, operation="prepare", data=None, token="actor", message="request-1", filename="original.pdf", headers=None, **query):
         url = f"http://127.0.0.1:{self.server.server_port}/portal/signature-evidence?" + urlencode({"operation": operation, **query})
         req = Request(url, data=self.original if data is None else data, method="POST", headers={
             "Origin": "https://app.example.com", "Authorization": "Bearer " + token,
             "Content-Type": "application/pdf", "X-Portal-File-Name": filename,
             "X-Portal-Message-Id": message,
+            **(headers or {}),
         })
         try:
             response = urlopen(req)

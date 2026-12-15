@@ -3090,11 +3090,12 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
         assert.equal(pdf, preview ? 'via-unica.pdf' : 'modelo.pdf');
         return { pdf: 'via-unica.pdf', blob: source, supplier };
       },
-      async saveSignedDigitalPayslip(item, pdf, blob) {
+      async saveSignedDigitalPayslip(item, pdf, blob, options) {
         order.push('SharePoint');
         assert.equal(item, row);
         assert.equal(pdf, 'via-unica.pdf');
         assert.equal(blob, signed);
+        assert.equal(options.finalSha256, finalSha256);
       },
     }),
     signPdfAttachment: async input => {

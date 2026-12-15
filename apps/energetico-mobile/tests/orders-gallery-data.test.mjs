@@ -673,8 +673,19 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
     assert.doesNotMatch(text, /VIA — EMPRESA|VIA — FUNCIONÁRIO/u);
   } finally { await loading.destroy(); }
   await assert.rejects(nextSession.saveSignedDigitalPayslip(row, first.pdf, model), /modelo mudou/i);
-  const signed = await nextSession.saveSignedDigitalPayslip(row, changed.pdf, signedPdf);
-  assert.deepEqual(await nextSession.saveSignedDigitalPayslip(row, changed.pdf, signedPdf), signed);
+  const { createHash } = await import('node:crypto');
+  const finalSha256 = createHash('sha256').update(new Uint8Array(await signedPdf.arrayBuffer())).digest('hex');
+  const signedOptions = { finalSha256 };
+  const attachmentCount = attachments.size;
+  await assert.rejects(nextSession.saveSignedDigitalPayslip(row, changed.pdf, signedPdf, { finalSha256: 'a'.repeat(64) }), /diverge do registro/);
+  assert.equal(attachments.size, attachmentCount);
+  const signedName = `Holerite-2026-12-14-255-digital-assinado-${finalSha256}.pdf`;
+  attachments.set(signedName, model);
+  await assert.rejects(nextSession.saveSignedDigitalPayslip(row, changed.pdf, signedPdf, signedOptions), /verificar o conteúdo/);
+  assert.equal(JSON.parse(current.fields.HOLERITE_REVISAO).digitalDocument.signed, undefined);
+  attachments.delete(signedName);
+  const signed = await nextSession.saveSignedDigitalPayslip(row, changed.pdf, signedPdf, signedOptions);
+  assert.deepEqual(await nextSession.saveSignedDigitalPayslip(row, changed.pdf, signedPdf, signedOptions), signed);
   assert.deepEqual((await nextSession.listSignedPayslips(row)).map(file => file.name), [signed.name]);
   assert.deepEqual(await (await nextSession.downloadSignedPayslip(row, signed)).arrayBuffer(), await signedPdf.arrayBuffer());
   assert.equal(attachments.size, 4);
@@ -692,7 +703,7 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
   assert.equal(attachments.has(changed.pdf), true);
   const refreshed = await nextSession.loadFilteredPage('HOLERITE', { groupByDate: true, weeklyFriday: '2026-12-25' });
   assert.equal(refreshed.dateGroups[0].rows[0].digitalPayslipSignedDeleted, true);
-  assert.deepEqual(await nextSession.saveSignedDigitalPayslip(row, changed.pdf, signedPdf), signed);
+  assert.deepEqual(await nextSession.saveSignedDigitalPayslip(row, changed.pdf, signedPdf, signedOptions), signed);
   assert.deepEqual((await nextSession.listSignedPayslips(row)).map(file => file.name), [signed.name]);
 });
 
