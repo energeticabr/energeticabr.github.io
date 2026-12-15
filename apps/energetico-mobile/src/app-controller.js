@@ -8040,7 +8040,11 @@ export function createAppController({
                     resolveReturnFocus,
                     save: (blob, options) => data.saveSignedDigitalPayslip(row, pdf, blob, options),
                     onSigned,
-                    preview: () => previewPayslip(options => data.downloadDigitalPayslip(row, pdf, options),
+                    preview: () => previewPayslip(async options => {
+                      const loaded = await data.downloadDigitalPayslip(row, pdf, options);
+                      pdf = loaded.pdf;
+                      return loaded.blob;
+                    },
                       `Holerite-${row.id}.pdf`, { resolveReturnFocus, signLabel: '✍️ Assinar holerite',
                         onSign: context => startWeeklyPayslipSignature(target, context),
                         loadErrorMessage: error => error?.message || 'Não foi possível abrir o PDF salvo.' }),

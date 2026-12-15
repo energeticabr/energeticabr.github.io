@@ -24,7 +24,7 @@ export function buildBlankSupplierHoleritesPdf(suppliers, options) {
   return buildHoleriteDocument(suppliers.map(supplier => ({ supplier, blank: true })), options);
 }
 
-async function buildHoleriteDocument(payslips, { logoBytes, signal, onPage }) {
+async function buildHoleriteDocument(payslips, { logoBytes, signal, onPage, singleCopy = false }) {
   signal?.throwIfAborted();
   const document = await PDFDocument.create();
   document.setTitle(payslips[0]?.blank ? "Holerites em branco" : "Holerite semanal");
@@ -34,13 +34,14 @@ async function buildHoleriteDocument(payslips, { logoBytes, signal, onPage }) {
   const logoSize = logo.scaleToFit(88, 30);
   for (const [index, payslip] of payslips.entries()) {
     signal?.throwIfAborted();
-    drawHoleritePage(document.addPage([595, 842]), payslip, { regular, bold, logo, logoSize });
+    const height = singleCopy ? Math.max(310, 257 + (payslip.lines?.length ?? 0) * 17) : 842;
+    drawHoleritePage(document.addPage([595, height]), payslip, { regular, bold, logo, logoSize, singleCopy });
     onPage?.(index + 1);
   }
   return document.save();
 }
 
-function drawHoleritePage(page, { supplier, date, week, lines = [], total, blank }, { regular, bold, logo, logoSize }) {
+function drawHoleritePage(page, { supplier, date, week, lines = [], total, blank }, { regular, bold, logo, logoSize, singleCopy }) {
   const margin = 30;
   const right = 565;
   function text(value, x, y, { size = 10, width, font = regular, color = ink } = {}) {
@@ -55,7 +56,7 @@ function drawHoleritePage(page, { supplier, date, week, lines = [], total, blank
   function line(x1, x2, y, color = rule) {
     page.drawLine({ start: { x: x1, y }, end: { x: x2, y }, thickness: 0.6, color });
   }
-  function copy(top, caption) {
+  function copy(top, caption, signature = top - 348) {
     page.drawImage(logo, { x: margin, y: top + 6 - logoSize.height / 2, ...logoSize });
     text("HOLERITE SEMANAL", margin + 101, top, { size: 18, font: bold, color: brand });
     text(caption, 382, top + 2, { width: 183, font: bold, size: 9 });
@@ -103,11 +104,14 @@ function drawHoleritePage(page, { supplier, date, week, lines = [], total, blank
       text("Total  " + money(total), margin, totals, { size: 11, font: bold, width: 174 });
     }
 
-    const signature = top - 348;
     line(margin, 271, signature, ink);
     line(323, right, signature, ink);
     text("Assinatura do responsável pela empresa", margin, signature - 14, { size: 9 });
     text("Assinatura do funcionário", 323, signature - 14, { size: 9 });
+  }
+  if (singleCopy) {
+    copy(page.getHeight() - 40, "VIA ÚNICA", 55);
+    return;
   }
   copy(802, "1ª VIA — EMPRESA");
   page.drawLine({ start: { x: margin, y: 421 }, end: { x: right, y: 421 }, thickness: 0.7, dashArray: [4, 4], color: rule });

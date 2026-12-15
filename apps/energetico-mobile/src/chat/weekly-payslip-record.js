@@ -14,6 +14,7 @@ const identity = fields => ({ supplier: String(fields.FORNECEDOR ?? ''), branch:
 const version = row => String(row?.eTag || row?.['@odata.etag'] || row?.['odata.etag'] || '').trim();
 const sameIdentity = (a, b) => a.supplier === b.supplier && a.branch === b.branch && a.date === b.date;
 const SIGNED_BATCH_LIMIT = 50 * 1024 * 1024;
+const digitalLayout = 'single-copy';
 export async function loadWeeklyPayslipLogo({ signal, fetchImpl = globalThis.fetch } = {}) {
   const response = await fetchImpl(new URL('../../../../assets/logo-energetica-oficial.png', import.meta.url), { signal });
   if (!response.ok) throw new Error('Não foi possível carregar a logo do holerite.');
@@ -341,24 +342,30 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
   async function saveDigitalPayslip(row, expectedPdf, entries, { signal } = {}) {
     const target = await read(row, signal);
     const { fields } = target.current;
-    const draft = digitalDocument(fields, target.name);
     const lines = weeklyPayslipLines(entries);
     const total = weeklyPayslipTotal(lines);
     const values = revision(fields, target.name) || identity(fields);
     const week = { start: payrollGalleryDay(fields.SEMANA_INICIO), end: payrollGalleryDay(fields.SEMANA_FIM) };
     if (!values.supplier || !values.date || !week.start || !week.end)
       throw new Error('O SharePoint não informou o funcionário ou as datas da folha.');
-    const contents = { supplier: values.supplier, branch: values.branch, date: values.date, week, lines, total };
+    const contents = { layout: digitalLayout, supplier: values.supplier, branch: values.branch, date: values.date, week, lines, total };
+    return persistDigitalPayslip(target, row, expectedPdf, contents, { signal });
+  }
+
+  async function persistDigitalPayslip(target, row, expectedPdf, contents, { signal, replaces, files }) {
+    const { fields } = target.current;
+    const draft = digitalDocument(fields, target.name);
     const hash = await sha256(new TextEncoder().encode(JSON.stringify(contents)));
     const pdf = `${target.stem}-digital-${hash}.pdf`;
     if ((draft?.pdf ?? null) !== expectedPdf && draft?.pdf !== pdf)
       throw new Error('O modelo mudou no SharePoint. Reabra Documento para conferir a versão salva.');
-    const files = await listFiles(target, signal);
+    files ??= await listFiles(target, signal);
     if (signedFiles(target, files).length) throw new Error('Já existe uma via assinada deste holerite.');
     if (!files.some(file => file.name === pdf)) {
       const { buildSupplierHoleritePdf } = await import('./supplier-holerite-pdf.js');
-      const bytes = await buildSupplierHoleritePdf({ ...contents,
-        supplier: { label: contents.supplier, branch: contents.branch } }, { logoBytes: await loadLogo({ signal }), signal });
+      const supplier = { label: contents.supplier, branch: contents.branch };
+      const logoBytes = await loadLogo({ signal });
+      const bytes = await buildSupplierHoleritePdf({ ...contents, supplier }, { logoBytes, signal, singleCopy: true });
       await confirmFile(target, asBlob(bytes, 'application/pdf'), pdf, signal, false);
     }
     if (draft?.pdf !== pdf) {
@@ -368,21 +375,29 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
       if (digitalDocument(fresh.current.fields, target.name)?.pdf !== pdf) {
         if (snapshot(fresh.current.fields) !== snapshot(fields))
           throw new Error('O holerite mudou no SharePoint. Reabra Documento para conferir a versão salva.');
-        await writeDigitalDocument(fresh, row, { ...contents, pdf }, signal);
+        await writeDigitalDocument(fresh, row, { ...contents, pdf, ...(replaces ? { replaces } : {}) }, signal);
       }
     }
     onSaved();
-    return { pdf, lines };
+    return { pdf, lines: contents.lines };
   }
 
-  async function downloadDigitalPayslip(row, pdf, { signal } = {}) {
+  async function downloadDigitalPayslip(row, pdf, { signal, onProgress } = {}) {
     const target = await read(row, signal);
     const draft = digitalDocument(target.current.fields, target.name);
-    if (draft?.pdf !== pdf) throw new Error('O modelo mudou no SharePoint. Atualize Holerites Semanais.');
-    if (signedFiles(target, await listFiles(target, signal)).length) throw new Error('Já existe uma via assinada deste holerite.');
-    const blob = await fileBlob(target, pdf, 'application/pdf', { signal });
+    if (!draft || (draft.pdf !== pdf && draft.replaces !== pdf))
+      throw new Error('O modelo mudou no SharePoint. Atualize Holerites Semanais.');
+    const files = await listFiles(target, signal);
+    if (signedFiles(target, files).length) throw new Error('Já existe uma via assinada deste holerite.');
+    pdf = draft.pdf;
+    if (draft.layout !== digitalLayout) {
+      const { supplier, branch, date, week, lines, total } = draft;
+      const contents = { layout: digitalLayout, supplier, branch, date, week, lines, total };
+      ({ pdf } = await persistDigitalPayslip(target, row, draft.pdf, contents, { signal, files, replaces: draft.pdf }));
+    }
+    const blob = await fileBlob(target, pdf, 'application/pdf', { signal, onProgress });
     if (await blob.slice(0, 5).text() !== '%PDF-') throw new Error('O modelo salvo não é um PDF válido.');
-    return blob;
+    return { pdf, blob };
   }
 
   async function saveSignedDigitalPayslip(row, pdf, blob, { signal } = {}) {
