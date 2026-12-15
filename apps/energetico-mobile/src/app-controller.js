@@ -2111,6 +2111,7 @@ export function createAppController({
       ).trim() || "USUÁRIO",
       signedAt: placement.signedAt || state.activeFlow?.signedAt || null,
       selection: placement.selection || null,
+      singleSignature: placement.kind === 'weekly-payslip',
       preserveSource: placement.preserveSource === true,
       ...(targetAttachment?.id ? { targetAttachmentId: String(targetAttachment.id) } : {}),
     };
@@ -2261,6 +2262,7 @@ export function createAppController({
           signatureEvidence,
           uploadMessageId: newUploadMessageId(),
           selection: request.selection,
+          singleSignature: request.singleSignature,
         };
       })
       .catch(error => {
@@ -8060,6 +8062,7 @@ export function createAppController({
                       const loaded = await data.downloadDigitalPayslip(row, pdf, options);
                       pdf = loaded.pdf;
                       target.signerName = loaded.supplier;
+                      target.signatureSelection = loaded.signatureSelection;
                       return loaded.blob;
                     },
                       `Holerite-${row.id}.pdf`, { resolveReturnFocus, signLabel: '✍️ Assinar holerite',
@@ -12578,7 +12581,7 @@ export function createAppController({
     const point = normalizedSignaturePoint(rawPoint);
     if (!account || stopped || attachmentSigningBusy
       || !["attachment", "document", "report", "weekly-payslip"].includes(placement?.kind) || !point) return false;
-    const stamp = stampInput || signaturePlacementStamp;
+    const stamp = request.singleSignature ? null : stampInput || signaturePlacementStamp;
 
     const signingAccount = account;
     const previousPlacementData = signaturePlacementData;
@@ -13493,6 +13496,7 @@ export function createAppController({
           kind: 'weekly-payslip', payslip: capture.target, messageId: newUploadMessageId(),
           stage: 'document_signing_waiting_position',
           signerName: capture.target.signerName,
+          selection: capture.target.signatureSelection,
           document: { id: `weekly-payslip:${capture.target.payslipId}`, fileName: capture.document.fileName,
             mimeType: 'application/pdf', blob: capture.document.blob },
           signature: { id: newUploadMessageId(), fileName: file.name || 'assinatura.png',
@@ -13607,7 +13611,7 @@ export function createAppController({
       const stampPoint = normalizedSignaturePoint(command?.stampPoint);
       const stampBlob = command?.stampBlob;
       const request = signaturePlacementRequest();
-      if (!stampBlob || typeof stampBlob.arrayBuffer !== "function" || !stampPoint || !request) return false;
+      if (!stampBlob || typeof stampBlob.arrayBuffer !== "function" || !stampPoint || !request || request.singleSignature) return false;
       signaturePlacementStamp = { key: request.key, blob: stampBlob, point: stampPoint };
       return true;
     });

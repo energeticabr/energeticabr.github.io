@@ -284,7 +284,7 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   const doc = dom.window.document;
   const row = { id: '9', FORNECEDOR: 'Ada', pdfFileName: 'Holerite-9.pdf', salaryUnitValueSuggestion: '987.65' };
   const settle = () => new Promise(resolve => setImmediate(resolve));
-  let saved = { pdf: null, lines: [] };
+  let saved = { pdf: null, lines: [], needsCpf: true };
   let signed = false;
   let saves = 0;
   const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
@@ -294,10 +294,11 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
     },
     listSignedPayslips: async () => signed ? [{ name: 'assinado.pdf' }] : [],
     loadDigitalPayslip: async () => saved,
-    saveDigitalPayslip: async (selected, expectedPdf, lines) => {
+    saveDigitalPayslip: async (selected, expectedPdf, lines, { cpf }) => {
       saves++;
       assert.equal(selected.id, row.id);
       assert.equal(expectedPdf, null);
+      assert.equal(cpf, '52998224725');
       assert.deepEqual(lines.map(line => [line.rubrica, line.quantity, line.unitValue, line.total]), [
         ['salary', '1', '1200.5', 1200.50],
         ['meal', '2', '45', 90],
@@ -358,6 +359,14 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   assert.match(subtotal('award'), /^R\$\s30,50$/);
   assert.match(subtotal('allowance'), /^R\$\s0,00$/);
   assert.match(total.textContent, /^R\$\s1\.354,00$/);
+  const cpf = form.querySelector('[name="cpf"]');
+  cpf.value = '529.982.247-24';
+  form.querySelector('[type="submit"]').click();
+  await settle();
+  assert.match(cpf.validationMessage, /CPF válido/);
+  assert.equal(saves, 0);
+  cpf.value = '529.982.247-25';
+  cpf.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
   form.querySelector('[type="submit"]').click();
   await settle();
   assert.equal(form.hidden, true);
@@ -369,6 +378,7 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   assert.equal(get(sign).hidden, false);
   get('[data-action="payslip-document"]').click();
   await settle();
+  assert.equal(get('[name="cpf"]'), null);
   assert.equal(rubric('salary').querySelector('input').value, '1200,5');
   assert.equal(rubric('meal').querySelector('input').value, '2');
   assert.match(get('[data-payslip-total]').textContent, /^R\$\s1\.354,00$/);

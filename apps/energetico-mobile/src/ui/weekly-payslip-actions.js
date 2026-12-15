@@ -1,4 +1,5 @@
 import { WEEKLY_PAYSLIP_RUBRICS, weeklyPayslipLines, weeklyPayslipTotal } from '../chat/weekly-payslip-lines.js';
+import { normalizePayslipCpf } from '../chat/weekly-payslip-signature.js';
 import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP_ACCOUNTING_MONTH_PATTERN,
   payrollGalleryDay } from '../chat/payroll-gallery-filters.js';
 
@@ -714,16 +715,26 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     form.hidden = true;
     const message = el('p', '', 'hr-payslip-dialog-message hr-payslip-digital-message');
     message.setAttribute('role', 'status');
-    const trigger = button('Documento ▾', 'payslip-document', toggle);
+    const trigger = button('Documento ▾', 'payslip-document', () => toggle());
     trigger.setAttribute('aria-expanded', 'false');
     trigger.setAttribute('aria-label', `Documento de ${row.FORNECEDOR || `ID ${row.id}`}`);
-    const sign = button('✍️ ASSINAR DIGITALMENTE', 'sign-digital-payslip', async () => {
+    const sign = button('✍️ ASSINAR DIGITALMENTE', 'sign-digital-payslip', () => startSigning(), 'hr-gallery-button hr-payslip-sign');
+    async function startSigning(confirmCpf = true) {
       if (!pdf || opening || signed || digitalEditor?.writing) return;
       if (digitalEditor?.form === form) digitalEditor.close();
       opening = true;
       sign.disabled = true;
       message.textContent = '';
       try {
+        if (confirmCpf) {
+          const saved = await loadDigital(row, { forSigning: true });
+          if (!card.isConnected || signed) return;
+          if (saved.needsCpf) {
+            opening = false;
+            await toggle(saved);
+            return;
+          }
+        }
         await openDigital(row, pdf, { resolveReturnFocus: () => sign.hidden ? trigger : sign,
           onSigned: () => markSigned(true) });
       } catch (error) {
@@ -732,7 +743,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         opening = false;
         sign.disabled = false;
       }
-    }, 'hr-gallery-button hr-payslip-sign');
+    }
     function setPdf(value, generated = false) {
       const newDraft = generated && value !== pdf;
       pdf = value;
@@ -746,7 +757,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       sign.hidden = !pdf || signed;
     }
 
-    async function toggle() {
+    async function toggle(loaded) {
       if (digitalEditor?.writing || opening) return;
       if (digitalEditor?.form === form) { digitalEditor.close(); return; }
       digitalEditor?.close();
@@ -768,35 +779,62 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       trigger.setAttribute('aria-expanded', 'true');
       message.textContent = 'Carregando rubricas…';
       try {
-        const saved = await loadDigital(row, { signal });
+        const saved = loaded || await loadDigital(row, { signal });
+        const forSigning = Boolean(loaded);
         if (signal.aborted || !card.isConnected) return;
         setPdf(saved.pdf);
-        const readLines = editWeeklyDocumentRubrics(form, saved.lines, row.salaryUnitValueSuggestion);
+        let cpf;
+        if (saved.needsCpf) {
+          const field = el('label', 'CPF do colaborador', 'hr-gallery-filter-field');
+          cpf = el('input', '', 'hr-gallery-filter-input');
+          cpf.name = 'cpf';
+          cpf.inputMode = 'numeric';
+          cpf.autocomplete = 'off';
+          cpf.placeholder = '000.000.000-00';
+          cpf.maxLength = 14;
+          cpf.required = true;
+          cpf.addEventListener('input', () => cpf.setCustomValidity(''));
+          field.append(cpf);
+          form.append(field);
+        }
+        const readLines = forSigning ? null : editWeeklyDocumentRubrics(form, saved.lines, row.salaryUnitValueSuggestion);
         const controls = el('div', '', 'hr-payslip-dialog-options');
-        const generate = el('button', 'Gerar documento digital', 'hr-gallery-button hr-payslip-generate');
+        const generate = el('button', forSigning ? 'Salvar CPF e abrir holerite' : 'Gerar documento digital',
+          'hr-gallery-button hr-payslip-generate');
         generate.type = 'submit';
         controls.append(generate);
-        if (canUpload) controls.append(button('Enviar via assinada', 'upload-payslip', () => {
+        if (canUpload && !forSigning) controls.append(button('Enviar via assinada', 'upload-payslip', () => {
           state.close();
           void uploadDialog(row, trigger, markSigned);
         }));
         form.append(controls);
         message.textContent = '';
+        if (loaded) cpf?.focus({ preventScroll: true });
         form.onsubmit = async event => {
           event.preventDefault();
           if (signal.aborted || state.writing || signed || !form.reportValidity()) return;
+          const cpfValue = cpf ? normalizePayslipCpf(cpf.value) : undefined;
+          if (cpf && !cpfValue) {
+            cpf.setCustomValidity('Informe um CPF válido para o colaborador.');
+            cpf.reportValidity();
+            return;
+          }
           let lines;
-          try { lines = weeklyPayslipLines(readLines()); }
+          try { if (readLines) lines = weeklyPayslipLines(readLines()); }
           catch (error) { message.textContent = error.message; return; }
           const fields = [...form.querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled)'), trigger, sign];
           state.writing = true;
           fields.forEach(field => { field.disabled = true; });
           message.textContent = 'Gerando e salvando o holerite…';
           try {
-            const result = await saveDigital(row, pdf, lines, { signal });
+            const result = await saveDigital(row, pdf, lines, { signal, cpf: cpfValue, forSigning });
             if (signal.aborted || !card.isConnected) return;
-            setPdf(result.pdf, true);
+            setPdf(result.pdf, !forSigning);
             state.close();
+            if (forSigning) {
+              await startSigning(false);
+              return;
+            }
             message.textContent = 'Documento salvo para assinatura.';
             sign.disabled = false;
             if (!sign.hidden) sign.focus({ preventScroll: true });

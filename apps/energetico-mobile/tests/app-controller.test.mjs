@@ -3072,6 +3072,7 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
   const source = new Blob(['%PDF-1.7 modelo'], { type: 'application/pdf' });
   const signed = new Blob(['%PDF-1.7 assinado'], { type: 'application/pdf' });
   const finalSha256 = 'a'.repeat(64);
+  const signatureSelection = { page: 1, x: 0.5, y: 0.25, scale: 0.5 };
   const h = makeHarness({
     hrPayrollGalleryFactory: async value => {
       options = value;
@@ -3088,7 +3089,7 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
       async downloadDigitalPayslip(item, pdf) {
         assert.equal(item, row);
         assert.equal(pdf, preview ? 'via-unica.pdf' : 'modelo.pdf');
-        return { pdf: 'via-unica.pdf', blob: source, supplier };
+        return { pdf: 'via-unica.pdf', blob: source, supplier, signatureSelection };
       },
       async saveSignedDigitalPayslip(item, pdf, blob, options) {
         order.push('SharePoint');
@@ -3102,6 +3103,8 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
       order.push('assinar');
       assert.equal(input.documentBlob, source);
       assert.equal(input.signerName, supplier);
+      assert.deepEqual(input.point, signatureSelection);
+      assert.equal(input.stampBlob, undefined);
       return signed;
     },
   });
@@ -3149,7 +3152,11 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
   assert.equal(h.view.renders.at(-1).signaturePlacement.status, 'ready');
   assert.deepEqual(prepareNames, [supplier]);
   assert.equal(h.view.renders.at(-1).signaturePlacement.signerName, supplier);
-  assert.equal(await h.view.emit('signature-placement-position', { point: { page: 1, x: 0.6, y: 0.4, scale: 0.5 } }), true);
+  assert.deepEqual(h.view.renders.at(-1).signaturePlacement.selection, signatureSelection);
+  assert.equal(h.view.renders.at(-1).signaturePlacement.singleSignature, true);
+  const stamp = { stampBlob: new Blob(['assinatura da empresa']), stampPoint: signatureSelection };
+  assert.equal(await h.view.emit('signature-placement-stamp', stamp), false);
+  assert.equal(await h.view.emit('signature-placement-position', { point: signatureSelection, ...stamp }), true);
   assert.deepEqual(order, ['assinar', 'integridade', 'SharePoint', 'enviado', 'confirmar WhatsApp']);
   assert.deepEqual(visibility, [true, false, true, false]);
   assert.equal(h.chatCalls.some(([action]) => action === 'file'), false);
