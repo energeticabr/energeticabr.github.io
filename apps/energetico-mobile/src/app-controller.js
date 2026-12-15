@@ -8045,12 +8045,13 @@ export function createAppController({
                     resolveReturnFocus,
                     save: (blob, options) => data.saveSignedDigitalPayslip(row, pdf, blob, options),
                     onSigned,
-                    confirmWhatsApp: recordId => {
+                    confirmWhatsApp: (recordId, sha256) => {
                       const payload = { payslipId: target.payslipId, recordId };
                       panel.confirmPayslipWhatsApp?.(row, {
                         resolveReturnFocus,
                         contact: options => client.payslipWhatsApp('contact', payload, options),
                         send: (phone, options) => client.payslipWhatsApp('send', { ...payload, phone }, options),
+                        follow: options => client.followPayslipWhatsApp({ payslipId: target.payslipId, sha256 }, options),
                       });
                     },
                     preview: () => previewPayslip(async options => {
@@ -12641,7 +12642,7 @@ export function createAppController({
         render();
         target.resolveReturnFocus?.()?.focus({ preventScroll: true });
         completeProgress();
-        target.confirmWhatsApp(evidence.id);
+        target.confirmWhatsApp(evidence.id, confirmation?.finalSha256);
         return true;
       }
       if (placement.kind === "report") {

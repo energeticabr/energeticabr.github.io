@@ -187,15 +187,18 @@ export function createHrPayrollGallery({ document: documentOption,
   next.type = "button";
   next.dataset.action = "next-page";
   pagination.append(previous, pageLabel, next);
+  const whatsAppNotices = weekly ? element("div", "hr-payslip-whatsapp-notices") : undefined;
   content.append(filterForm, status, cards);
   if (!weekly) content.append(pagination);
-  root.append(header, content);
+  root.append(header);
+  if (whatsAppNotices) root.append(whatsAppNotices);
+  root.append(content);
   const payslipActions = isPayslip ? createWeeklyPayslipActions({ doc, host: root, weekly, accounting, pick: pickSignedPayslip, list: listSignedPayslips,
     upload: typeof uploadSignedPayslips === 'function' ? (...args) => runMutation(() => uploadSignedPayslips(...args)) : undefined,
     open: openSignedPayslip, loadEditor: documentIntake ? undefined : loadPayslipEditor,
     removeSigned: weekly && typeof deleteSignedPayslip === 'function'
       ? (...args) => runMutation(() => deleteSignedPayslip(...args)) : undefined,
-    loadDigital: loadDigitalPayslip, openDigital: openDigitalPayslip, whatsAppStatus: payslipWhatsAppStatus,
+    loadDigital: loadDigitalPayslip, openDigital: openDigitalPayslip, whatsAppStatus: payslipWhatsAppStatus, whatsAppNotices,
     saveDigital: typeof saveDigitalPayslip === 'function' ? (...args) => runMutation(() => saveDigitalPayslip(...args)) : undefined,
     saveEditor: typeof savePayslipEditor === 'function' ? (...args) => runMutation(() => savePayslipEditor(...args)) : undefined,
     saveAccountingMonth: typeof savePayslipAccountingMonth === 'function'
@@ -395,7 +398,8 @@ export function createHrPayrollGallery({ document: documentOption,
         submission.observe(row, state => {
           card.classList.toggle('hr-gallery-card--payslip-signed', state === 'signed');
           card.classList.toggle('hr-gallery-card--payslip-missing', state === 'missing');
-          badge.textContent = { signed: 'Enviado', missing: hasDraft && !signedDeleted ? 'Aguardando assinatura' : 'Pendente',
+          badge.textContent = { signed: weekly ? 'Via assinada' : 'Enviado',
+            missing: hasDraft && !signedDeleted ? 'Aguardando assinatura' : 'Pendente',
             checking: 'Verificando…', unknown: 'Não verificado' }[state];
           digital?.setSigned(state === 'signed');
         });
@@ -725,6 +729,7 @@ export function createHrPayrollGallery({ document: documentOption,
     if (payslipActions?.isWriting() || manualPayslip?.isWriting()) return;
     cancelPage();
     payslipActions?.close(true);
+    payslipActions?.stopWhatsAppTracking();
     loadingScreen.sync(false);
     recordActions?.close();
     payslipDeleteActions?.close();
@@ -807,6 +812,7 @@ export function createHrPayrollGallery({ document: documentOption,
     destroy() {
       cancelPage();
       payslipActions?.close(true);
+      payslipActions?.stopWhatsAppTracking();
       signedPayslips?.destroy();
       rowPreview?.abort();
       rowPreview = null;

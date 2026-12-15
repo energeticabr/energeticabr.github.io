@@ -7,6 +7,35 @@ import { createChatClient } from "../src/chat/chat-client.js";
 const API_BASE = "https://163-176-171-217.sslip.io";
 const testCameraPassword = randomUUID();
 
+test('acompanha a fila do WhatsApp até a falha sem reenviar o documento', async () => {
+  const reports = ['queued', 'retrying', 'failed'];
+  const seen = [];
+  const waits = [];
+  const receipt = { payslipId: '43', sha256: 'a'.repeat(64) };
+  const client = clientWith(async (url, options) => {
+    assert.equal(new URL(url).searchParams.get('operation'), 'payslip-whatsapp-status');
+    assert.deepEqual(JSON.parse(options.body), receipt);
+    return jsonResponse({ status: reports.shift() });
+  }, { retryDelay: async delay => { waits.push(delay); } });
+  await client.followPayslipWhatsApp(receipt, { onStatus: result => seen.push(result.status) });
+  assert.deepEqual(seen, ['queued', 'retrying', 'failed']);
+  assert.deepEqual(waits, [2_000, 3_000]);
+});
+
+test('fecha o acompanhamento do WhatsApp sem consultar novamente após sair da galeria', async () => {
+  const lifetime = new AbortController();
+  let requests = 0;
+  const client = clientWith(async () => {
+    requests++;
+    return jsonResponse({ status: 'queued' });
+  }, { retryDelay: async () => {} });
+  await assert.rejects(client.followPayslipWhatsApp({ payslipId: '43', sha256: 'a'.repeat(64) }, {
+    signal: lifetime.signal,
+    onStatus: () => lifetime.abort(),
+  }), { name: 'AbortError' });
+  assert.equal(requests, 1);
+});
+
 test('normaliza status, última conexão e suporte a PTZ no catálogo de câmeras', async () => {
   const client = clientWith(async () => jsonResponse({ channels: [
     { id: 'ch-1', label: 'Câmera', status: 'offline', lastOnlineAt: '2026-11-24T12:00:00Z',
