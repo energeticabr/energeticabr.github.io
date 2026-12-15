@@ -331,7 +331,7 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
   assert.equal(badge(), 'Pendente');
 });
 
-test('Assinar digitalmente formata o CPF durante a digitação e envia os onze dígitos', async t => {
+test('Assinar digitalmente formata o CPF e aponta por que um valor inválido bloqueia o salvamento', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;
   const row = { id: '9', FORNECEDOR: 'Ada', pdfFileName: 'Holerite-9.pdf', digitalPayslipPdf: 'modelo.pdf' };
@@ -355,8 +355,15 @@ test('Assinar digitalmente formata o CPF durante a digitação e envia os onze d
   await settle();
 
   const cpf = doc.querySelector('input[name="cpf"]');
+  const error = doc.getElementById(cpf.getAttribute('aria-describedby'));
+  const submit = cpf.form.querySelector('[type="submit"]');
   assert.equal(doc.activeElement, cpf);
   assert.equal(cpf.inputMode, 'numeric');
+  assert.equal(error.getAttribute('role'), 'alert');
+  assert.equal(submit.textContent, 'Salvar CPF e abrir holerite');
+  submit.click();
+  assert.equal(error.textContent, 'Informe o CPF do colaborador.');
+  assert.equal(cpf.getAttribute('aria-invalid'), 'true');
   const update = (value, caret = value.length, inputType = 'insertText') => {
     cpf.value = value;
     cpf.setSelectionRange(caret, caret);
@@ -377,11 +384,31 @@ test('Assinar digitalmente formata o CPF durante a digitação e envia os onze d
   assert.equal(cpf.selectionStart, 3);
   update('012345.678', 3, 'deleteContentForward');
   assert.equal(cpf.selectionStart, 4);
+  assert.equal(error.textContent, '');
+  submit.click();
+  assert.match(error.textContent, /CPF incompleto/);
+
+  for (const [value, expected] of [
+    ['52998224725a', /apenas números/],
+    ['529982247250', /exatamente 11 dígitos/],
+    ['11111111111', /dígitos iguais/],
+    ['52998224724', /dígitos verificadores/],
+  ]) {
+    update(value);
+    assert.match(error.textContent, expected);
+    assert.equal(cpf.getAttribute('aria-invalid'), 'true');
+    assert.equal(cpf.validity.valid, false);
+    submit.click();
+    assert.match(error.textContent, expected);
+  }
+  await settle();
+  assert.deepEqual(saved, []);
+  assert.deepEqual(opened, []);
 
   update('52998224725', 11, 'insertFromPaste');
   assert.equal(cpf.value, '529.982.247-25');
-  const submit = cpf.form.querySelector('[type="submit"]');
-  assert.equal(submit.textContent, 'Salvar CPF e abrir holerite');
+  assert.equal(error.textContent, '');
+  assert.equal(cpf.hasAttribute('aria-invalid'), false);
   submit.click();
   await settle();
   assert.deepEqual(saved, ['52998224725']);
@@ -472,7 +499,7 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   cpf.value = '529.982.247-24';
   form.querySelector('[type="submit"]').click();
   await settle();
-  assert.match(cpf.validationMessage, /CPF válido/);
+  assert.match(cpf.validationMessage, /dígitos verificadores/);
   assert.equal(saves, 0);
   cpf.value = '529.982.247-25';
   cpf.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
