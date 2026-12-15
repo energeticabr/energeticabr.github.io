@@ -1,0 +1,319 @@
+diff --git a/worker/launch_line_controls.py b/worker/launch_line_controls.py
+index 24ab465..5c6b4dc 100644
+--- a/worker/launch_line_controls.py
++++ b/worker/launch_line_controls.py
+@@ -22,6 +22,7 @@ def can_act(state):
+                 and (state.get("answers") or {}).get("tipo_lancamento") == "LANÇAMENTO MÚLTIPLO"
+                 and state.get("editing_launch_line_index") is None
+                 and not state.get("portal_launch_line_return")
++                and not state.get("pending_launch_discount_distribution")
+                 and not state.get("portal_attachment_compression")
+                 and not state.get("pending_attachment_compression"))
+ 
+@@ -112,7 +113,7 @@ def handle_launch_line_action(engine, event, state, etag):
+         return engine._prompt_edit_field(state, etag)
+ 
+     engine._remove_multi_launch_discount_adjustments(state)
+-    state["launch_lines"].pop(index)
++    engine._remove_launch_discount_line(state, index)
+     state["multi_launch_edit_history"] = {
+         str(int(key) - (int(key) > index)): value
+         for key, value in state.get("multi_launch_edit_history", {}).items() if int(key) != index
+diff --git a/worker/workflow.py b/worker/workflow.py
+index 63694c4..4d01ad4 100644
+--- a/worker/workflow.py
++++ b/worker/workflow.py
+@@ -21875,6 +21875,9 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+         submitted_attendance_ids: set[str] | None = None,
+     ) -> dict:
+         step = self._current_step(state)
++        if (step and step["key"] == "valor_desconto_global_lancamento"
++                and state.get("pending_launch_discount_distribution")):
++            return self._prompt_launch_discount_distribution(state, etag)
+         if step and self._should_default_diary_type(state, step):
+             self._apply_selected_option(state, step, {
+                 "id": "automatic_in_loco",
+@@ -27634,7 +27637,7 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+             return values, merchandise_total, gross_total
+ 
+     def _apply_multi_launch_global_discount(self, state: dict) -> None:
+-        """Aplica o desconto solicitado aos valores unitários de todas as linhas."""
++        """Aplica o ajuste global aos valores unitários das linhas elegíveis."""
+         if has_cash_checkpoint(state):
+             # A started cash journal owns its already-adjusted snapshots. Never
+             # recompute them with a newer parser/precision on summary or retry.
+@@ -27684,25 +27687,51 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+                 quantity * unit + freight
+                 for quantity, unit, freight in values
+             ]
+-            allocations = self._proportional_discount_allocations(
+-                merchandise, gross, discount
+-            )
++            selected = metadata.get("selected_indices") if discount > 0 else None
++            if selected is None:
++                allocations = self._proportional_discount_allocations(merchandise, gross, discount)
++            else:
++                if not selected or any(index < 0 or index >= len(lines) for index in selected):
++                    raise ValueError("Selecione pelo menos uma linha para receber o desconto")
++                capacities = [merchandise[index] for index in selected]
++                if discount > sum(capacities):
++                    raise ValueError(
++                        "O desconto excede o total dos produtos das linhas selecionadas. "
++                        "Marque mais linhas ou volte para alterar o valor."
++                    )
++                shares = self._proportional_discount_allocations(capacities, capacities, discount)
++                cent = Decimal("0.01")
++                if all(amount == amount.quantize(cent) for amount in [discount, *capacities]):
++                    # Round running totals so the allocated cents sum to the
++                    # requested discount, including when each ideal share is < 1¢.
++                    cumulative = rounded = Decimal("0")
++                    for position, share in enumerate(shares):
++                        cumulative += share
++                        next_rounded = cumulative.quantize(cent, rounding=ROUND_HALF_UP)
++                        shares[position] = next_rounded - rounded
++                        rounded = next_rounded
++                allocations = [Decimal("0")] * len(lines)
++                for index, share in zip(selected, shares):
++                    allocations[index] = share
+             adjusted_units = [
+                 unit - allocated / quantity
+                 for (quantity, unit, _freight), allocated in zip(values, allocations)
+             ]
+-            if discount < 0:
++            if discount < 0 or selected is not None:
+                 # SharePoint Number columns cross an IEEE-754 boundary. Freeze the
+                 # representable unit prices and reject a cent mismatch before any
+                 # snapshot receives the adjustment.
+                 try:
+-                    adjusted_units = [Decimal(str(float(unit))) for unit in adjusted_units]
++                    adjusted_units = [
++                        Decimal(str(float(unit))) if selected is None or allocated else unit
++                        for unit, allocated in zip(adjusted_units, allocations)
++                    ]
+                     if any(not unit.is_finite() or unit < 0 for unit in adjusted_units):
+                         raise ValueError("Valor unitário não representável")
+                     expected = (gross_total - discount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                     preview = sum((quantity * unit + freight
+                                    for (quantity, _original, freight), unit in zip(values, adjusted_units)), Decimal("0"))
+-                    transported = sum((Decimal(str(float(quantity))) * unit + Decimal(str(float(freight)))
++                    transported = sum((Decimal(str(float(quantity))) * Decimal(str(float(unit))) + Decimal(str(float(freight)))
+                                        for (quantity, _original, freight), unit in zip(values, adjusted_units)), Decimal("0"))
+                     if (preview.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) != expected
+                             or transported.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) != expected
+@@ -27710,9 +27739,14 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+                                 Decimal("0.01"), rounding=ROUND_HALF_UP) != expected):
+                         raise ValueError("Total não representável em centavos")
+                 except (ValueError, InvalidOperation, OverflowError) as exc:
+-                    raise ValueError("Não foi possível representar esse acréscimo com a precisão dos valores unitários") from exc
++                    adjustment = "acréscimo" if discount < 0 else "desconto"
++                    raise ValueError(
++                        f"Não foi possível representar esse {adjustment} com a precisão dos valores unitários"
++                    ) from exc
+             adjustment_label = "ACRÉSCIMO GLOBAL" if discount < 0 else "DESCONTO GLOBAL"
+             for snapshot, amounts, allocated, adjusted_unit in zip(lines, values, allocations, adjusted_units):
++                if selected is not None and not allocated:
++                    continue
+                 quantity, original_unit, freight = amounts
+                 fields = snapshot.setdefault("fields", {})
+                 display = snapshot.setdefault("display_values", {})
+@@ -27751,11 +27785,21 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+                 "original_total": _decimal_storage(gross_total),
+                 "net_total": _decimal_storage(gross_total - discount),
+             }
+-            last_fields = lines[-1].get("fields", {})
+-            last_display = lines[-1].get("display_values", {})
+-            for field in ("VALOR UNITÁRIO", "DESCRIÇÃO"):
+-                state.setdefault("fields", {})[field] = last_fields[field]
+-                state.setdefault("display_values", {})[field] = last_display[field]
++            if selected is not None:
++                state["multi_launch_discount"]["selected_indices"] = selected
++            if lines[-1].get("discount_adjustment"):
++                for key in ("fields", "display_values"):
++                    for field in ("VALOR UNITÁRIO", "DESCRIÇÃO"):
++                        state.setdefault(key, {})[field] = lines[-1][key][field]
++
++    @staticmethod
++    def _remove_launch_discount_line(state: dict, index: int) -> None:
++        state["launch_lines"].pop(index)
++        metadata = state.get("multi_launch_discount", {})
++        if "selected_indices" in metadata:
++            metadata["selected_indices"] = [
++                old - (old > index) for old in metadata["selected_indices"] if old != index
++            ]
+ 
+     def _prompt_revised_multi_launch_discount(
+         self,
+@@ -27772,11 +27816,18 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+         state["step_index"] = value_index
+         state["stage"] = "selecting_fields"
+         state["options"] = []
++        reason = (
++            "O DESCONTO ANTERIOR FICOU MAIOR QUE O NOVO VALOR DOS "
++            f"PRODUTOS ({_currency_display(merchandise_total)})."
++        )
++        if "selected_indices" in state.get("multi_launch_discount", {}):
++            state.pop("multi_launch_discount", None)
++            state.pop("edit_step_indices", None)
++            reason = "A SELEÇÃO ANTERIOR DE LINHAS NÃO COMPORTA MAIS O DESCONTO INFORMADO."
+         self._send_input_question(
+             state,
+             (
+-                "O DESCONTO ANTERIOR FICOU MAIOR QUE O NOVO VALOR DOS "
+-                f"PRODUTOS ({_currency_display(merchandise_total)}).\n"
++                f"{reason}\n"
+                 "💰 INFORME UM NOVO VALOR DE DESCONTO GLOBAL. "
+                 "PARA ACRÉSCIMO GLOBAL, USE UM VALOR NEGATIVO (EX.: -0,06 ACRESCENTA R$ 0,06)."
+             ),
+@@ -28382,9 +28433,102 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+         state["step_index"] += 1
+         return self._prompt_next_or_summary(state, etag)
+ 
++    def _prompt_launch_discount_distribution(self, state, etag, error="") -> dict:
++        pending = state["pending_launch_discount_distribution"]
++        prefix = f"launch_discount:{pending['token']}"
++        value = _currency_display(_parse_decimal(pending["amount"]))
++        if pending.get("indices") is None:
++            question = f"COMO DESEJA DISTRIBUIR O DESCONTO DE {value}?"
++            actions = [
++                {"id": f"{prefix}:all", "title": "Distribuir o desconto igualmente"},
++                {"id": f"{prefix}:lines", "title": "Distribuir o desconto apenas em algumas linhas"},
++            ]
++        else:
++            question = f"MARQUE AS LINHAS QUE RECEBERÃO O DESCONTO DE {value}."
++            values, _, _ = self._multi_launch_original_totals(copy.deepcopy(state))
++            actions = []
++            for index, ((quantity, unit, _), snapshot) in enumerate(zip(values, state["launch_lines"])):
++                product = snapshot.get("display_values", {}).get("PRODUTO") or "PRODUTO"
++                subtotal = _currency_display(quantity * unit)
++                checked = index in pending["indices"]
++                actions.append({
++                    "id": f"{prefix}:line:{index}:{int(checked)}",
++                    "title": f"{'✅ ' if checked else ''}LINHA {index + 1} — {product} — {subtotal}",
++                })
++            actions.append({"id": f"{prefix}:apply", "title": "APLICAR DESCONTO"})
++        if error:
++            question = f"{error}\n\n{question}"
++        state["options"] = []
++        state.pop("option_pagination", None)
++        self._send_actions(state, question, actions)
++        etag = self._save(state, etag)
++        return {"status": "awaiting_launch_discount_distribution", "batch_id": state["batch_id"], "etag": etag}
++
++    def _handle_launch_discount_distribution(self, raw, state, etag, step) -> dict:
++        pending = state["pending_launch_discount_distribution"]
++        prefix = f"launch_discount:{pending['token']}:"
++        action = raw[len(prefix):] if raw.startswith(prefix) else ""
++        selected = pending.get("indices")
++        if selected is None and action == "lines":
++            self._push_navigation_state(state)
++            pending["indices"] = []
++            return self._prompt_launch_discount_distribution(state, etag)
++        if selected is None and action == "all":
++            indices = None
++        elif selected is not None:
++            row = re.fullmatch(r"line:([0-9]{1,8}):[01]", action)
++            if row and int(row[1]) < len(state["launch_lines"]):
++                index = int(row[1])
++                pending["indices"] = sorted(set(selected) ^ {index})
++                return self._prompt_launch_discount_distribution(state, etag)
++            if action == "apply":
++                indices = selected
++            elif re.fullmatch(r"apply:[0-9]{1,8}(?:,[0-9]{1,8})*", action):
++                indices = sorted({int(index) for index in action.split(":", 1)[1].split(",")})
++            else:
++                indices = []
++            if not indices or indices[-1] >= len(state["launch_lines"]):
++                return self._prompt_launch_discount_distribution(state, etag, "MARQUE PELO MENOS UMA LINHA VÁLIDA.")
++        else:
++            return self._prompt_launch_discount_distribution(state, etag, "ESCOLHA COMO DISTRIBUIR O DESCONTO.")
++        value = _parse_decimal(pending["amount"])
++        proposed = self._launch_discount_proposed(state, step, value, indices)
++        try:
++            self._apply_multi_launch_global_discount(proposed)
++        except ValueError as exc:
++            if indices is not None:
++                pending["indices"] = indices
++            return self._prompt_launch_discount_distribution(state, etag, str(exc))
++        if indices is not None:
++            pending["indices"] = indices
++        self._push_navigation_state(state)
++        proposed["navigation_history"] = state["navigation_history"]
++        state.update(proposed)
++        state.pop("pending_launch_discount_distribution", None)
++        state["step_index"] += 1
++        return self._prompt_next_or_summary(state, etag)
++
++    @staticmethod
++    def _launch_discount_proposed(state, step, value, indices=None) -> dict:
++        proposed = copy.deepcopy(state)
++        proposed.pop("pending_launch_discount_distribution", None)
++        metadata = proposed.setdefault("multi_launch_discount", {})
++        if indices is None:
++            metadata.pop("selected_indices", None)
++        else:
++            metadata["selected_indices"] = indices
++        stored = _decimal_storage(value)
++        proposed.setdefault("answers", {})[step["key"]] = stored
++        proposed.setdefault("fields", {})[step["target_field"]] = stored
++        proposed.setdefault("display_values", {})[step["target_field"]] = _currency_display(value)
++        return proposed
++
+     def _handle_launch_global_discount_reply(self, event, state, etag, step) -> dict:
+         with localcontext() as calculation_context:
+             calculation_context.prec = 60
++            if state.get("pending_launch_discount_distribution"):
++                raw = (event.get("reply_id") or event.get("text") or "").strip()
++                return self._handle_launch_discount_distribution(raw, state, etag, step)
+             raw = (event.get("text") or event.get("reply_id") or "").strip()
+             try:
+                 value = parse_global_discount(
+@@ -28395,23 +28539,23 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+                 self._save(state, etag)
+                 return {"status": "invalid_number", "field": step["key"]}
+ 
+-            # Validate against originals in a copy: a rejected input must retain
+-            # the prior approved prices, notes and signed adjustment.
+-            proposed = copy.deepcopy(state)
+-            stored = _decimal_storage(value)
+-            proposed.setdefault("answers", {})[step["key"]] = stored
+-            proposed.setdefault("fields", {})[step["target_field"]] = stored
+-            proposed.setdefault("display_values", {})[step["target_field"]] = _currency_display(value)
++            # Validate without changing approved prices, including when reopening a draft.
++            proposed = self._launch_discount_proposed(state, step, value)
+             try:
+                 self._apply_multi_launch_global_discount(proposed)
+             except ValueError as exc:
+                 self._send_input_question(state, str(exc).upper() + "\n" + step["prompt"])
+                 self._save(state, etag)
+                 return {"status": "invalid_discount", "field": step["key"]}
++            if value > 0 and len(state.get("launch_lines", [])) > 1:
++                self._push_navigation_state(state)
++                state["pending_launch_discount_distribution"] = {
++                    "amount": _decimal_storage(value), "token": secrets.token_hex(8),
++                }
++                return self._prompt_launch_discount_distribution(state, etag)
+             state.update(proposed)
+             state["step_index"] += 1
+             return self._prompt_next_or_summary(state, etag)
+-
+     def _is_provision_price_step(self, state):
+         if state.get("flow") != "payment" or state.get("stage") != "selecting_fields":
+             return False
+@@ -32412,7 +32556,7 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+ 
+         self._remove_multi_launch_discount_adjustments(state)
+         line_index = int(selected["value"])
+-        state["launch_lines"].pop(line_index)
++        self._remove_launch_discount_line(state, line_index)
+         edit_history = state.get("multi_launch_edit_history", {})
+         state["multi_launch_edit_history"] = {
+             str(index - (1 if index > line_index else 0)): values
+@@ -32517,6 +32661,8 @@ class WorkflowEngine(ProvisionDescriptionSettlement, PaymentProvisionFlow):
+             state.pop("pending_past_date_confirmation", None)
+         if state.get("flow") == "launch" and step.get("key") == "fornecedor_lancamento":
+             state.pop("single_launch_order_supplier", None)
++        if step["key"] == "valor_desconto_global_lancamento":
++            state.pop("pending_launch_discount_distribution", None)
+         state["answers"].pop(step["key"], None)
+         if step.get("answer_target"):
+             state["answers"].pop(step["answer_target"], None)

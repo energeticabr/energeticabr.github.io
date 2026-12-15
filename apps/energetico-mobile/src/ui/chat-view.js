@@ -12,6 +12,7 @@ import { postingCompletion } from "../chat/posting-completion.js";
 import { postingCompletionMarkup } from "./posting-completion.js";
 import { provisionSettlementReviewMarkup } from './provision-settlement-review.js';
 import { createProvisionSettlementSelection } from './provision-settlement-selection.js';
+import { createLaunchDiscountSelection, renderLaunchDiscountSelection } from "./launch-discount-selection.js";
 import { provisionSettlementLaunchSummaryMarkup } from './provision-settlement-launch-summary.js';
 import { reportNavigationMarkup } from "./report-navigation.js";
 import { pendingReportPrintMarkup } from "./report-print.js";
@@ -2203,7 +2204,7 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
     ${renderAuditLogTable(auditRows, busy)}
     ${calendarPicker ? datePickerTriggerMarkup(busy) : ""}
     ${compressionMarkup}
-    ${isAttendanceMultiSelect ? attendanceMarkup : isLaunchPayrollMultiSelect ? launchPayrollMarkup : isEpiProductSelection ? epiMarkup : choicesMarkup}
+    ${renderLaunchDiscountSelection(message, { current: currentPoll, busy }) ?? (isAttendanceMultiSelect ? attendanceMarkup : isLaunchPayrollMultiSelect ? launchPayrollMarkup : isEpiProductSelection ? epiMarkup : choicesMarkup)}
     ${recentDiaryActivitiesMarkup}
     ${currentPoll && activeFlow?.id === 'construction_diary_fill' && message.diaryFieldVisitsError ? '<p class="chat-diary-visits-status" role="status">Não foi possível consultar as visitas em campo.</p>' : ''}
     ${currentPoll && activeFlow?.id === 'construction_diary_fill' && message.diaryFieldVisitsLoading ? '<p class="chat-diary-visits-status" role="status">Consultando visitas em campo…</p>' : ''}
@@ -3491,6 +3492,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   const cameraChooser = createCameraChooser(root.ownerDocument);
   const handlers = new Map();
   const provisionSelection = createProvisionSettlementSelection(root, emit);
+  const launchDiscountSelection = createLaunchDiscountSelection(root, emit);
   let messageKey = "";
   let lastState = null;
   const accountingOpeningDelay = ACCOUNTING_PAYSLIPS_FIRST_OPENING - Date.now();
@@ -5222,7 +5224,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     }
     // Checkbox activation can be forwarded from its <label> with the label's
     // coordinates. Let the native change event commit the resulting state.
-    if (event.target?.matches?.('input[data-action="attendance-select-toggle"], input[data-action="attendance-select-all"], input[data-action="attendance-holiday-toggle"], input[data-action="launch-payroll-select-toggle"], input[data-action="epi-product-select-toggle"], input[data-action="epi-product-select-all"]')) return;
+    if (event.target?.matches?.('input[data-action="attendance-select-toggle"], input[data-action="attendance-select-all"], input[data-action="attendance-holiday-toggle"], input[data-action="launch-payroll-select-toggle"], input[data-action="epi-product-select-toggle"], input[data-action="epi-product-select-all"], [data-launch-discount] input[name="line"]')) return;
     const attachmentSummary = event?.target?.closest?.(".chat-attachments > summary");
     if (attachmentSummary && !event.target.closest("[data-action]")) {
       // Toggle explicitly: the iOS WebView may suppress the native <summary>
@@ -6428,6 +6430,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   }
 
   function submit(event) {
+    if (launchDiscountSelection.submit(event)) return;
     if (event.target?.matches?.("[data-payroll-amount]")) {
       event.preventDefault();
       const form = event.target;
@@ -6471,7 +6474,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
         replyId: selected.value, label: selected.textContent });
       return;
     }
-    if (provisionSelection.change(event)) return;
+    if (launchDiscountSelection.change(event) || provisionSelection.change(event)) return;
     if (["rhid-adjustment-time", "rhid-adjustment-reason"].includes(event.target?.dataset?.role)) { input(event); return; }
     const checkbox = event.target;
     if (checkbox?.matches?.('input[data-role="attendance-irregularity-preset"]')) {
@@ -6766,6 +6769,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     for (const layer of root.querySelectorAll('.chat-shell > .sfs-popup-layer')) layer.classList.add('chat-presence-picker');
     bindCustomEditReview(state, previousCustomEdit);
     provisionSelection.sync(state, chatInteractionBusy(state, rhidAttendanceReportBusy));
+    launchDiscountSelection.sync(state);
     syncComposer(state);
     const attachments = root.querySelector?.(".chat-attachments");
     if (attachments) {
