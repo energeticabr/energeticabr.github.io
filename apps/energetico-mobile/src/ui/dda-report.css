@@ -573,6 +573,7 @@ button.ddr-link-cluster:focus-visible { outline:2px solid #105367; outline-offse
 @media print { .ddr-prioritize, .ddr-schedule-payment { display: none !important; } }
 
 .ddr-counts [data-dda-scheduled-count]{color:#16713f}.ddr-counts [data-dda-unscheduled-count]{color:#b00020}
+.ddr-count-total{display:inline-block;font-size:.75em;white-space:nowrap}
 .ddr-overlay .ddr-summary{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
 .ddr-metric-icon { display: none; }
 

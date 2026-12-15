@@ -79,6 +79,7 @@ test('DDA date, nominal amount and linkage clusters fit on phones, desktop and p
     }
     const screen=mediaType==='screen';
     assert.equal(state.metrics.length,screen?10:5);
+    assert.equal(state.metrics.find(metric=>metric.label==='DDAs agendados / não agendados')?.value,'3 / 2 (TOTAL: 5)');
     if(screen){
      const [nominal,balance,scheduled,unscheduled,counts,forecast,today,,,status]=state.metrics;
      assert.equal(balance.value,'R$ 204,33');
