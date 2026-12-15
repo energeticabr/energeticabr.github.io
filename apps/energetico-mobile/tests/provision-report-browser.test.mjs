@@ -169,6 +169,32 @@ test('provision report keeps the original compact tables in landscape and portra
   }
 });
 
+test('provision report X previews the entire linked group and deletes it only after confirmation',{timeout:90000},async t=>{
+  const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome'].find(path=>path&&existsSync(path));
+  if(!browser)return t.skip('Chrome unavailable');
+  const cacheRoot=await mkdtemp(join(tmpdir(),'provision-delete-vite-'));
+  const server=await createServer({root:resolve(fileURLToPath(new URL('..',import.meta.url))),cacheDir:join(cacheRoot,'cache'),optimizeDeps:{noDiscovery:true,include:['decimal.js']},server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'silent'});
+  try{
+    await server.listen();
+    for(const [width,height] of [[568,320],[390,844],[1280,589]]){
+      const {stdout}=await runBrowserLayout(browser,{width,height,url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/provision-report-browser.html?delete`});
+      const dom=new JSDOM(stdout);let result;try{result=JSON.parse(dom.window.document.documentElement.dataset.layout);}finally{dom.window.close();}
+      assert.equal(result.error,undefined);
+      for(const key of ['belowCheck','sameRowHeight','dialogFits','screenOnly','hiddenPaid','readOnlyWhileLoading','reportInert','cancelPreserved','success','deletedGroup']){
+        assert.equal(result[key],true,`${width}×${height}: ${key}`);
+      }
+      assert.deepEqual(result.targets,['Excluir descritivo de provisão de ID 42','Excluir descritivo de provisão de ID 43']);
+      assert.match(result.title,/descritivo de provisão de ID 42/i);
+      assert.deepEqual(result.linked.map(text=>text.match(/^ID \d+/)?.[0]),['ID 301','ID 302','ID 101']);
+      assert.match(result.linked[2],/PAGAMENTO EFETUADO/);
+      assert.deepEqual(result.previews,['42','42']);
+      assert.deepEqual(result.deletions,['42']);
+      assert.deepEqual(result.remainingRows,['303','304']);
+      assert.equal(result.paymentFilter,'PAGAMENTO PREVISTO');
+    }
+  }finally{await server.close();await rm(cacheRoot,{recursive:true,force:true,maxRetries:5,retryDelay:250});}
+});
+
 test('grouped provision rows fit phone and PC canvases when expanded without changing totals',{timeout:90000},async t=>{
   const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome'].find(path=>path&&existsSync(path));
   if(!browser)return t.skip('Chrome unavailable');

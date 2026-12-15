@@ -61,16 +61,31 @@ button.pr-attachment-icon { cursor:pointer; }
 .pr-status-dot--purple { background:#6a1b9a; }
 .pr-status-dot--blue { background:#1565c0; }
 @media screen {
- .pr-table--provisions td[data-column=status]:has(> .pr-settlement-action) { position:relative; padding-inline-end:36px; }
- .pr-settlement-action {
+ .pr-table--provisions td[data-column=status]:has(> .pr-row-actions) { position:relative; padding-inline-end:36px; }
+ .pr-row-actions {
   position:absolute; inset-inline-end:4px; top:50%; transform:translateY(-50%);
-  display:grid; place-items:center; width:28px; height:min(28px,calc(100% - 4px)); min-height:0; margin:0; padding:0;
-  border:1px solid #2e7d32; border-radius:50%; background:white; color:#2e7d32; font:700 18px/1 Arial,sans-serif; cursor:pointer; touch-action:manipulation;
+  display:grid; grid-auto-rows:minmax(0,1fr); gap:2px; width:28px; height:min(28px,calc(100% - 4px));
  }
+ .pr-row-actions:has(> .pr-delete-action) { height:min(58px,calc(100% - 4px)); }
+ .pr-row-actions > button {
+  display:grid; place-items:center; min-height:0; margin:0; padding:0;
+  border:1px solid currentColor; border-radius:50%; background:white; color:#2e7d32;
+  font:700 18px/1 Arial,sans-serif; cursor:pointer; touch-action:manipulation;
+ }
+ .pr-row-actions > .pr-delete-action { color:#b00020; }
+ .pr-delete-action::before { content:'×'; }
 }
 .pr-settlement-action:hover { background:#e8f5e9; }
-.pr-settlement-action:focus-visible { outline:2px solid #173f55; outline-offset:1px; }
+.pr-delete-action:hover { background:#fdecea; }
+.pr-row-actions > button:focus-visible { outline:2px solid #173f55; outline-offset:1px; }
 .pr-settlement-action:disabled { opacity:.5; cursor:wait; }
+.pr-overlay > .gallery-record-overlay { position:absolute; box-sizing:border-box; }
+.pr-overlay[data-report-portrait=true] > .gallery-record-overlay {
+ padding:max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-top));
+}
+.pr-overlay[data-report-portrait=true] > .gallery-record-overlay > .gallery-record-dialog[role=dialog] {
+ width:min(100%,520px)!important; height:auto!important; padding:16px!important; border-radius:12px!important;
+}
 .pr-table .pr-red { color:#b00020; }
 .pr-table .pr-orange { color:#f57c00; }
 .pr-table .pr-green { color:#2e7d32; }
@@ -164,7 +179,7 @@ button.pr-attachment-icon { cursor:pointer; }
  .pr-performance-charts { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
  .pr-performance-chart--wide { grid-column:1/-1; }
 }
-@media print { .pr-performance-backdrop,.pr-performance-trigger,.pr-settlement-action { display:none!important; } }
+@media print { .pr-performance-backdrop,.pr-performance-trigger,.pr-row-actions,.pr-overlay > .gallery-record-overlay { display:none!important; } }
 /* Keep the original spreadsheet layout in every report canvas. Scaling the
    type to the available section width must not replace rows with cards. */
 @media print { body.pr-printing>*:not(.pr-overlay) { display:none!important; } body.pr-printing .pr-overlay { position:static; display:block; padding:0; background:white; } body.pr-printing .pr-dialog,body.pr-printing .pr-report,body.pr-printing .pr-content { display:block; height:auto; max-height:none; overflow:visible; width:100%; padding:0; } body.pr-printing .pr-filters,body.pr-printing .pr-annual-zoom-toolbar { display:none; } body.pr-printing .pr-section-scroll[data-section=annual] { --pr-annual-zoom:1!important; overflow:visible; } body.pr-printing .pr-table { break-inside:auto; } body.pr-printing tr { break-inside:avoid; } }
