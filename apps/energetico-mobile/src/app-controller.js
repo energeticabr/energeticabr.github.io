@@ -12636,7 +12636,7 @@ export function createAppController({
       signingProgress.step('integrity');
       if (placement.kind === 'weekly-payslip') {
         const target = placement.payslip;
-        await target.save(signedBlob, { signal: progress.abort.signal });
+        await target.save(signedBlob, { signal: progress.abort.signal, finalSha256: confirmation.finalSha256 });
         if (!stillCurrent()) return false;
         invalidateSignaturePlacement({ clearOverride: true });
         target.setSigning(false);

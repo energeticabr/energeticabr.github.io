@@ -20,8 +20,8 @@ class PublicSignatureTests(SignatureEvidenceHTTPTests):
         output = io.BytesIO(); image.save(output, format='PNG')
         return output.getvalue()
 
-    def public_prepare(self, with_image=True):
-        status, record, _ = self.request(public_verification="true", signer_name="Nome <informado>", message="public-1")
+    def public_prepare(self, with_image=True, **query):
+        status, record, _ = self.request(public_verification="true", signer_name="Nome <informado>", message="public-1", **query)
         self.assertEqual(status, 200, record)
         self.assertIn("verificationUrl", record)
         self.final = pdf("final", record["id"])
@@ -68,6 +68,23 @@ class PublicSignatureTests(SignatureEvidenceHTTPTests):
             response = exc
         with response:
             return response.status, response.read(), response.headers
+
+    def test_payslip_confirmation_records_ip_privately_and_preserves_first_confirmation(self):
+        record = self.public_prepare(document_id="weekly-payslip:43")
+        self.assertEqual(self.capture(record)[0], 200)
+        for ip in ("2001:0db8::42", "203.0.113.4"):
+            status, result, _ = self.request("finalize", self.final, record_id=record["id"], headers={"X-Forwarded-For": ip})
+            self.assertEqual(status, 200, result)
+            self.assertNotIn("confirmationIp", result)
+        path = self.root / "signature-evidence" / record["id"] / "confirmation" / "confirmed.json"
+        confirmation = json.loads(path.read_bytes())
+        self.assertEqual(confirmation["confirmationIp"], "2001:db8::42")
+        self.handler.portal_signature_evidence_store._check_seal(confirmation)
+        for suffix in ("", "/registro"):
+            self.assertNotIn(b"2001:db8::42", self.public_get(record, suffix)[1])
+        status, result, _ = self.request("verify", pdf("alterado"), record_id=record["id"])
+        self.assertEqual(status, 200, result)
+        self.assertIs(result["matches"], False)
 
     def test_public_receipt_requires_confirmation_and_no_login(self):
         record = self.public_prepare()
