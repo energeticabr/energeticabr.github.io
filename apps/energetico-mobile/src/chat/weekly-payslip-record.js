@@ -422,7 +422,9 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
       if (digitalDocument(fresh.current.fields, target.name)?.pdf !== pdf) {
         if (snapshot(fresh.current.fields) !== snapshot(fields))
           throw new Error('O holerite mudou no SharePoint. Reabra Documento para conferir a versão salva.');
-        await writeDigitalDocument(fresh, row, { ...contents, pdf, ...(replaces ? { replaces } : {}) }, signal);
+        const nextDraft = { ...contents, pdf, ...(replaces ? { replaces } : {}) };
+        if (replaces && draft?.signedDeleted === true) nextDraft.signedDeleted = true;
+        await writeDigitalDocument(fresh, row, nextDraft, signal);
       }
     }
     onSaved();

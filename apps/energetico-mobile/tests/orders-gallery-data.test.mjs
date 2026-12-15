@@ -613,7 +613,11 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
 
   const compactPdf = await PDFDocument.create();
   compactPdf.addPage([595, 310]);
-  for (const [hash, previousLayout, bytes] of [['a', {}, legacyBytes], ['b', { layout: 'single-copy' }, await compactPdf.save()]]) {
+  const previousDrafts = [
+    ['a', {}, legacyBytes],
+    ['b', { layout: 'single-copy', signedDeleted: true }, await compactPdf.save()],
+  ];
+  for (const [hash, previousLayout, bytes] of previousDrafts) {
     const previousPdf = 'Holerite-2026-12-14-255-digital-' + hash.repeat(64) + '.pdf';
     attachments.clear();
     attachments.set(previousPdf, new Blob([bytes], { type: 'application/pdf' }));
@@ -628,9 +632,12 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
     assert.equal((await data.downloadDigitalPayslip(row, previousPdf)).pdf, upgraded.pdf);
     assert.deepEqual(await data.loadDigitalPayslip(row), first);
     assert.deepEqual(await attachments.get(previousPdf).arrayBuffer(), bytes.slice().buffer);
+    const migratedDraft = JSON.parse(current.fields.HOLERITE_REVISAO).digitalDocument;
+    assert.equal(migratedDraft.signedDeleted, previousLayout.signedDeleted);
   }
 
   const changed = await data.saveDigitalPayslip(row, first.pdf, [{ ...entry, unitValue: '32,50' }]);
+  assert.equal(JSON.parse(current.fields.HOLERITE_REVISAO).digitalDocument.signedDeleted, undefined);
   await assert.rejects(data.saveDigitalPayslip(row, first.pdf, [entry]), /modelo mudou/i);
   const nextSession = createData();
   const result = await nextSession.loadFilteredPage('HOLERITE', { groupByDate: true, weeklyFriday: '2026-12-25' });
