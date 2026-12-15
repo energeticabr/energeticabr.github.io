@@ -374,6 +374,8 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
   assert.equal(attempts, 2);
   assert.equal(doc.querySelector('[data-payslip-dialog]'), null);
   assert.equal(badge(), 'Pendente');
+  assert.ok(doc.querySelector('.hr-gallery-card--weekly-payslip.hr-gallery-card--payslip-missing'));
+  assert.equal(doc.querySelector('.hr-gallery-card--payslip-awaiting-signature'), null);
   assert.match(doc.querySelector('.hr-payslip-date-count').textContent, /0\/1 \(0%\) enviados · 1 pendente/);
   assert.equal(action('sign-digital-payslip').hidden, false);
 
@@ -512,8 +514,17 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   };
   const subtotal = id => rubric(id).querySelector('[data-payslip-subtotal]').textContent;
   const sign = '[data-action="sign-digital-payslip"]';
+  const assertCardStatus = (label, stage) => {
+    const card = get('.hr-gallery-card--weekly-payslip');
+    assert.equal(card.querySelector('.hr-payslip-upload-status').textContent, label);
+    for (const status of ['missing', 'awaiting-signature', 'signed']) {
+      assert.equal(card.classList.contains(`hr-gallery-card--payslip-${status}`), status === stage);
+    }
+  };
   await gallery.open();
+  await settle();
   assert.equal(get(sign).hidden, true);
+  assertCardStatus('Pendente', 'missing');
   get('[data-action="payslip-document"]').click();
   await settle();
   const form = get('.hr-payslip-digital-form');
@@ -559,11 +570,12 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   await settle();
   assert.equal(form.hidden, true);
   assert.equal(get(sign).hidden, false);
-  assert.match(get('.hr-payslip-upload-status').textContent, /Aguardando assinatura/);
+  assertCardStatus('Aguardando assinatura', 'awaiting-signature');
   gallery.close();
   await gallery.open();
   await settle();
   assert.equal(get(sign).hidden, false);
+  assertCardStatus('Aguardando assinatura', 'awaiting-signature');
   get('[data-action="payslip-document"]').click();
   await settle();
   assert.equal(get('[name="cpf"]'), null);
@@ -573,7 +585,7 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   get(sign).click();
   await settle();
   assert.equal(get(sign).hidden, true);
-  assert.equal(get('.hr-payslip-upload-status').textContent, 'Via assinada');
+  assertCardStatus('Via assinada', 'signed');
 });
 
 test('holerite da contabilidade abre a última competência e recebe múltiplos documentos no mesmo fornecedor', async t => {

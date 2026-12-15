@@ -83,10 +83,12 @@
 .hr-payslip-generate { color: #fff; background: #123c68; }
 .hr-payslip-generate:hover:not(:disabled) { color: #123c68; }
 .gallery-record-card.hr-gallery-card.hr-gallery-card--payslip-signed { background: #d6efdc; border-color: #8dbb99; }
+.gallery-record-card.hr-gallery-card.hr-gallery-card--payslip-awaiting-signature { background: #fff2c6; border-color: #d8b45a; }
 .gallery-record-card.hr-gallery-card.hr-gallery-card--payslip-missing { background: #fbe1e2; border-color: #d49b9e; }
 .hr-gallery-card--payslip .hr-gallery-card-header { flex-wrap: wrap; }
 .hr-payslip-upload-status { color: #465c6a; font-size: .8rem; font-weight: 750; }
 .hr-gallery-card--payslip-signed .hr-payslip-upload-status { color: #164c2c; }
+.hr-gallery-card--payslip-awaiting-signature .hr-payslip-upload-status { color: #715100; }
 .hr-gallery-card--payslip-missing .hr-payslip-upload-status { color: #832b31; }
 .hr-gallery-card--payslip > .gallery-record-main { grid-column: 2; grid-row: 1; }
 .hr-gallery-card--payslip > .hr-gallery-payslip-pdf {
