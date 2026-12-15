@@ -145,6 +145,44 @@ class PayslipWhatsAppTests(unittest.TestCase):
             self.assertEqual(self.call_api({**self.request, 'email': address}, 'payslip-email-send')[0], 401)
             send.assert_called_once()
 
+    def test_manual_contacts_send_without_saving_or_save_only_the_selected_field(self):
+        self.contact.update(TELEFONECONTATO='', TELEFONE='', EMAIL='')
+        self.sharepoint.get_item_fields_with_etag.return_value = (self.contact, '"1"')
+        scenarios = (
+            ('whatsapp', 'phone', '(31) 99999-9999', 'TELEFONECONTATO', self.phone, 'enqueue', 'queued'),
+            ('email', 'email', 'ada@EXAMPLE.TEST', 'EMAIL', 'ada@example.test', 'send_email', 'sent'),
+        )
+        with patch.object(service, 'read_signed_attachment', return_value=self.pdf), \
+             patch.object(service, 'whatsapp_destination', return_value=self.destination):
+            for channel, key, value, field, destination, method, result in scenarios:
+                with self.subTest(channel=channel), patch.object(service, method, return_value=result) as dispatch:
+                    request = {**self.request, key: value}
+                    operation = f'payslip-{channel}-send'
+                    self.sharepoint.update_item_with_etag.reset_mock()
+                    self.assertEqual(self.call_api({**request, 'saveContact': 'false'}, operation)[0], 422)
+                    dispatch.assert_not_called()
+                    self.assertEqual(self.call_api({**request, 'saveContact': False}, operation), (200, {'status': result}))
+                    self.sharepoint.update_item_with_etag.assert_not_called()
+                    self.assertEqual(dispatch.call_args.args[3], destination)
+                    self.assertEqual(self.call_api({**request, 'saveContact': True}, operation), (200, {'status': result}))
+                    self.sharepoint.update_item_with_etag.assert_called_once_with(40, {field: destination}, '"1"', 'FORNECEDORES')
+                    self.assertEqual(dispatch.call_count, 2)
+
+    def test_concurrent_supplier_contact_is_preserved_and_receipt_is_not_dispatched(self):
+        self.contact['EMAIL'] = ''
+        self.sharepoint.get_item_fields_with_etag.side_effect = [
+            ({'EMAIL': ''}, '"1"'), ({'EMAIL': 'other@example.test'}, '"2"'),
+        ]
+        conflict = service.requests.Response()
+        conflict.status_code = 412
+        self.sharepoint.update_item_with_etag.side_effect = service.requests.HTTPError(response=conflict)
+        with patch.object(service, 'read_signed_attachment', return_value=self.pdf), \
+             patch.object(service, 'send_email') as send:
+            request = {**self.request, 'email': 'ada@example.test', 'saveContact': True}
+            self.assertEqual(self.call_api(request, 'payslip-email-send')[0], 409)
+            self.sharepoint.update_item_with_etag.assert_called_once_with(40, {'EMAIL': 'ada@example.test'}, '"1"', 'FORNECEDORES')
+            send.assert_not_called()
+
     def test_email_dispatch_does_not_repeat_accepted_or_uncertain_requests(self):
         with TemporaryDirectory() as temp, \
              patch.object(service, 'email_flow_config', return_value=('https://test.invalid', 'fixture-key')), \
@@ -163,6 +201,9 @@ class PayslipWhatsAppTests(unittest.TestCase):
                 results = list(pool.map(lambda _: send(), range(4)))
             self.assertTrue(set(results) <= {'sent', 'unknown'})
             self.assertEqual(send(), 'sent')
+            post.assert_called_once()
+            with self.assertRaises(service.EvidenceConflict):
+                service.send_email(directory, '12', self.digest, 'other@example.test', self.pdf, manual=True)
             post.assert_called_once()
             self.assertEqual(post.call_args.kwargs['json'], {
                 'operation': 'send', 'to': 'employee@example.test', 'fileName': 'Holerite-12-assinado.pdf',
