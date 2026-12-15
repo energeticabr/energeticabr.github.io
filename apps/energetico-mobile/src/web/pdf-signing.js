@@ -218,6 +218,7 @@ export async function signPdfAttachment({
   signedAt = new Date(),
   integrityId = "",
   verificationUrl = "",
+  signatureLocation = null,
   onProgress,
   signal,
 } = {}) {
@@ -293,7 +294,7 @@ export async function signPdfAttachment({
   if (hasIntegrity) {
     await drawSignatureRecordCard(pdf, page, signature, {left, bottom, width:markerWidth, height:markerHeight,
       captionRatio:markerGeometry.captionRatio, signerName:printableText(signerName) || 'USUÁRIO',
-      timestamp:`DATA: ${epiDateLabel(signedAt)}`, recordLines, verification, opaqueInk:cardCaption});
+      timestamp:`DATA: ${epiDateLabel(signedAt)}`, signatureLocation, recordLines, verification, opaqueInk:cardCaption});
     const existingKeywords = pdf.getKeywords();
     pdf.setKeywords([...(existingKeywords ? [existingKeywords] : []), `Energetico assinatura registro ${integrityId}`]);
   } else {

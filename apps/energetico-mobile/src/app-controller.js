@@ -2240,6 +2240,10 @@ export function createAppController({
             throw new Error("O servidor ainda não confirmou a localização da assinatura.");
           }
           if (stopped || generation !== signaturePlacementGeneration || signaturePlacementLoad?.key !== request.key) return;
+          if (trace.version === 2) {
+            const { latitude, longitude } = trace.location;
+            signatureEvidence = { ...signatureEvidence, location: { latitude, longitude } };
+          }
         }
         Object.defineProperty(signatureBlob, "signatureEvidence", { value: signatureEvidence, configurable: true });
         if (["attachment", "report", "weekly-payslip"].includes(signaturePlacementOverride?.kind)) {
@@ -12567,6 +12571,7 @@ export function createAppController({
         signedAt: evidence.signedAt,
         integrityId: evidence.id,
         verificationUrl: evidence.verificationUrl || "",
+        signatureLocation: evidence.location,
         onProgress: signingProgress.forward('pdf'),
         signal: progress.abort.signal,
       });
