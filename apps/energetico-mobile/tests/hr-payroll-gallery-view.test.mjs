@@ -104,6 +104,72 @@ test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor qu
   assert.ok(doc.querySelector('[data-action="open-signed-payslip"]'));
 });
 
+test('holerites semanais só excluem após Sim e voltam para Pendente com o modelo disponível', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const doc = dom.window.document;
+  const row = { id: '47', FORNECEDOR: 'Ada', pdfFileName: 'holerite-47.pdf', digitalPayslipPdf: 'modelo.pdf' };
+  const file = { name: 'assinado.pdf' };
+  let files = [file];
+  let attempts = 0;
+  const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
+    request: async (kind, _page, _size, _cursor, { weeklyFriday }) => {
+      const rows = [row];
+      return { ...response(kind, 1, rows), dateGroups: [{ date: weeklyFriday, rows }] };
+    },
+    pickSignedPayslip: async () => [],
+    listSignedPayslips: async () => files,
+    uploadSignedPayslips: async () => files,
+    openSignedPayslip: async () => {},
+    loadDigitalPayslip: async () => ({ pdf: row.digitalPayslipPdf, lines: [] }),
+    saveDigitalPayslip: async () => {},
+    openDigitalPayslip: async () => {},
+    deleteSignedPayslip: async (target, selected) => {
+      assert.equal(target, row);
+      assert.equal(selected, file);
+      if (++attempts === 1) throw new Error('Exclusão não confirmada.');
+      files = [];
+      row.digitalPayslipSignedDeleted = true;
+      return files;
+    },
+  });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const action = name => doc.querySelector('[data-action="' + name + '"]');
+  const badge = () => doc.querySelector('.hr-payslip-upload-status').textContent;
+  await gallery.open();
+  await settle();
+  assert.equal(badge(), 'Enviado');
+  action('payslip-document').click();
+  await settle();
+  const trash = action('delete-signed-payslip');
+  assert.equal(trash.parentElement, action('open-signed-payslip').parentElement);
+  trash.click();
+  assert.match(doc.querySelector('[data-payslip-dialog]').textContent, /Tem certeza que deseja excluir o documento assinado\?/);
+  assert.equal(doc.activeElement, action('cancel-delete-signed-payslip'));
+  action('cancel-delete-signed-payslip').click();
+  assert.equal(doc.activeElement, trash);
+  assert.equal(attempts, 0);
+
+  trash.click();
+  action('confirm-delete-signed-payslip').click();
+  await settle();
+  assert.match(doc.querySelector('[data-payslip-dialog] [role=status]').textContent, /Exclusão não confirmada/);
+  assert.equal(badge(), 'Enviado');
+  action('confirm-delete-signed-payslip').click();
+  action('confirm-delete-signed-payslip').click();
+  await settle();
+  assert.equal(attempts, 2);
+  assert.equal(doc.querySelector('[data-payslip-dialog]'), null);
+  assert.equal(badge(), 'Pendente');
+  assert.match(doc.querySelector('.hr-payslip-date-count').textContent, /0\/1 \(0%\) enviados · 1 pendente/);
+  assert.equal(action('sign-digital-payslip').hidden, false);
+
+  gallery.close();
+  await gallery.open();
+  await settle();
+  assert.equal(badge(), 'Pendente');
+});
+
 test('Documento exibe a tabela semanal com regras fixas, calcula os totais e reabre o PDF salvo para assinatura', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;

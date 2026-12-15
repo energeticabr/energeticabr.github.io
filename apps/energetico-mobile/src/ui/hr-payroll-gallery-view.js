@@ -64,7 +64,7 @@ function displayValue(field, value) {
 export function createHrPayrollGallery({ document: documentOption,
   root: mountRootOption, gallery, presentation, request, requestReport, invalidateRelatedReports, loadEditor, saveEditor, deleteItem, loadPaymentOptions, savePayment, onClose, onHome, onCreate, getReceiptAttachments, readReceiptAttachment, openPayslip, closePayslip, openDatePayslips,
   openDateSignedPayslips, pickSignedPayslip, listSignedPayslips, uploadSignedPayslips, openSignedPayslip, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth,
-  loadDigitalPayslip, saveDigitalPayslip, openDigitalPayslip,
+  loadDigitalPayslip, saveDigitalPayslip, openDigitalPayslip, deleteSignedPayslip,
   loadPayslipSuppliers, loadPayslipPayments, createPayslip, loadBlankPayslipSuppliers, openBlankPayslips } = {}) {
   const documentRef = documentOption || mountRootOption?.ownerDocument || globalThis.document;
   const mountRoot = mountRootOption || documentRef?.body;
@@ -193,6 +193,8 @@ export function createHrPayrollGallery({ document: documentOption,
   const payslipActions = isPayslip ? createWeeklyPayslipActions({ doc, host: root, weekly, accounting, pick: pickSignedPayslip, list: listSignedPayslips,
     upload: typeof uploadSignedPayslips === 'function' ? (...args) => runMutation(() => uploadSignedPayslips(...args)) : undefined,
     open: openSignedPayslip, loadEditor: documentIntake ? undefined : loadPayslipEditor,
+    removeSigned: weekly && typeof deleteSignedPayslip === 'function'
+      ? (...args) => runMutation(() => deleteSignedPayslip(...args)) : undefined,
     loadDigital: loadDigitalPayslip, openDigital: openDigitalPayslip,
     saveDigital: typeof saveDigitalPayslip === 'function' ? (...args) => runMutation(() => saveDigitalPayslip(...args)) : undefined,
     saveEditor: typeof savePayslipEditor === 'function' ? (...args) => runMutation(() => savePayslipEditor(...args)) : undefined,
@@ -379,8 +381,13 @@ export function createHrPayrollGallery({ document: documentOption,
         cardHeader.append(supplier, badge);
         const actions = element('div', 'gallery-record-actions');
         let hasDraft = false;
-        const digital = payslipActions.render(row, actions, signed => submission.update(row, signed ? 'signed' : 'missing'), card, value => {
+        let signedDeleted = row.digitalPayslipSignedDeleted;
+        const digital = payslipActions.render(row, actions, (signed, deleted = false) => {
+          if (deleted) signedDeleted = true;
+          submission.update(row, signed ? 'signed' : 'missing');
+        }, card, (value, newDraft) => {
           hasDraft = value;
+          if (newDraft) signedDeleted = false;
           submission.repaint(row);
         });
         card.append(cardHeader, actions);
@@ -388,7 +395,7 @@ export function createHrPayrollGallery({ document: documentOption,
         submission.observe(row, state => {
           card.classList.toggle('hr-gallery-card--payslip-signed', state === 'signed');
           card.classList.toggle('hr-gallery-card--payslip-missing', state === 'missing');
-          badge.textContent = { signed: 'Enviado', missing: hasDraft ? 'Aguardando assinatura' : 'Pendente',
+          badge.textContent = { signed: 'Enviado', missing: hasDraft && !signedDeleted ? 'Aguardando assinatura' : 'Pendente',
             checking: 'Verificando…', unknown: 'Não verificado' }[state];
           digital?.setSigned(state === 'signed');
         });

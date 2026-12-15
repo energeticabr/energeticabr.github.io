@@ -14,7 +14,7 @@ const identity = fields => ({ supplier: String(fields.FORNECEDOR ?? ''), branch:
 const version = row => String(row?.eTag || row?.['@odata.etag'] || row?.['odata.etag'] || '').trim();
 const sameIdentity = (a, b) => a.supplier === b.supplier && a.branch === b.branch && a.date === b.date;
 const SIGNED_BATCH_LIMIT = 50 * 1024 * 1024;
-const digitalLayout = 'single-copy';
+const digitalLayout = 'single-copy-a4';
 export async function loadWeeklyPayslipLogo({ signal, fetchImpl = globalThis.fetch } = {}) {
   const response = await fetchImpl(new URL('../../../../assets/logo-energetica-oficial.png', import.meta.url), { signal });
   if (!response.ok) throw new Error('Não foi possível carregar a logo do holerite.');
@@ -93,7 +93,8 @@ export function weeklyPayslipDisplay(fields, name) {
   const salaryUnitValue = salaryLines.find(line => line.rubrica === 'salary')?.unitValue;
   return { rubrics, ...(salaryUnitValue ? { salaryUnitValue } : {}), ...(digital ? { digitalPayslipPdf: digital.pdf } : {}),
     ...(saved ? { FORNECEDOR: saved.supplier, FILIAL: saved.branch, DATA_PAGAMENTO: saved.date,
-    ...(saved.lines ? { TOTAL: saved.total } : {}) } : {}) };
+    ...(saved.lines ? { TOTAL: saved.total } : {}) } : {}),
+    ...(digital?.signedDeleted === true ? { digitalPayslipSignedDeleted: true } : {}) };
 }
 
 export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, assertSession = () => {},
@@ -189,6 +190,46 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     const target = await read(row, options.signal);
     if (options.expectedDate || options.expectedThirteenth !== undefined || options.expectedFilters) revisionForPeriod(target, options);
     return signedFiles(target, await listFiles(target, options.signal));
+  }
+
+  async function deleteSignedPayslip(row, attachment, { signal } = {}) {
+    const name = attachment?.name;
+    let target = await read(row, signal);
+    if (name !== weeklySignedName(target.stem) && !generatedAttachment(name, target.stem, 'digital-assinado', 'pdf')
+      && !(generatedAttachment(name, target.stem, 'assinado') && mimeFor(name)))
+      throw new Error('A via assinada não pertence a este holerite.');
+
+    let files = await listFiles(target, signal);
+    function stillSelected() {
+      const matches = files.filter(file => file.name === name);
+      if (!matches.length) return false;
+      const [file] = matches;
+      if (matches.length !== 1 || !signedFiles(target, files).some(signed => signed.name === name)
+        || file.size !== attachment.size || file.uploadedAt !== attachment.uploadedAt)
+        throw new Error('A via assinada mudou. Reabra o documento para conferir o arquivo.');
+      return true;
+    }
+
+    if (!stillSelected()) return signedFiles(target, files);
+    const draft = digitalDocument(target.current.fields, target.name);
+    if (draft && !draft.signedDeleted) {
+      // Set the pending label before deletion. Existing signed attachments still count as sent.
+      target = await writeDigitalDocument(target, row, { ...draft, signedDeleted: true }, signal);
+      files = await listFiles(target, signal);
+      if (!stillSelected()) { onSaved(); return signedFiles(target, files); }
+    }
+
+    check(signal);
+    let failure;
+    try { await repository.deleteAttachment(siteKey, target.list.id, target.id, name); }
+    catch (error) { failure = error; }
+    const fresh = await read(row, signal, target.list);
+    files = await listFiles(fresh, signal);
+    if (files.some(file => file.name === name))
+      throw failure || new Error('O SharePoint ainda não confirmou a exclusão da via assinada.');
+
+    onSaved();
+    return signedFiles(fresh, files);
   }
 
   async function downloadSignedPayslip(row, attachment, options = {}) {
@@ -415,8 +456,8 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     if (!(blob instanceof Blob) || blob.size > SIGNED_BATCH_LIMIT || await blob.slice(0, 5).text() !== '%PDF-')
       throw new Error('A via assinada precisa ser um PDF válido de até 50 MB.');
     const signed = `${target.stem}-digital-assinado-${await sha256(await blob.arrayBuffer())}.pdf`;
-    if (draft.signed !== signed) {
-      const files = await listFiles(target, signal);
+    const files = await listFiles(target, signal);
+    if (draft.signed !== signed || !files.some(file => file.name === signed)) {
       if (signedFiles(target, files).length) throw new Error('Já existe uma via assinada deste holerite.');
       await confirmFile(target, blob, signed, signal, files.some(file => file.name === signed));
       const fresh = await read(row, signal, target.list);
@@ -702,6 +743,6 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return values;
   }
 
-  return { downloadPayslip, listSignedPayslips, downloadSignedPayslip, downloadSignedPayslips, downloadPayslipAttachment, uploadSignedPayslips, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth, saveFromFinance,
+  return { downloadPayslip, listSignedPayslips, deleteSignedPayslip, downloadSignedPayslip, downloadSignedPayslips, downloadPayslipAttachment, uploadSignedPayslips, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth, saveFromFinance,
     loadDigitalPayslip, saveDigitalPayslip, downloadDigitalPayslip, saveSignedDigitalPayslip };
 }

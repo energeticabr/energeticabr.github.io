@@ -12,7 +12,7 @@ const weeklyDocumentRubrics = [
   ['allowance', {}],
 ];
 
-export function createWeeklyPayslipActions({ doc, host, weekly = false, accounting = false, pick, list, upload, open,
+export function createWeeklyPayslipActions({ doc, host, weekly = false, accounting = false, pick, list, upload, open, removeSigned,
   loadEditor, saveEditor, saveAccountingMonth, loadDigital, saveDigital, openDigital, onSaved }) {
   let active;
   let digitalEditor;
@@ -223,15 +223,54 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         if (!signal.aborted) message.textContent = errorMessage(error, 'Não foi possível selecionar a via assinada.');
       } finally { picking = false; if (!signal.aborted) setDisabled(); }
     }
-    function showExisting(files) {
+    function confirmRemoval(file, trigger) {
+      if (signal.aborted || state.writing || picking || previewing) return;
+      message.textContent = '';
+      const prompt = el('p', 'Tem certeza que deseja excluir o documento assinado?');
+      const actions = el('div', '', 'hr-payslip-dialog-options');
+      const cancel = button('Não', 'cancel-delete-signed-payslip', () => {
+        if (state.writing) return;
+        message.textContent = '';
+        body.replaceChildren(choices, preview, send, existing);
+        trigger.focus();
+      });
+      const confirm = button('Sim', 'confirm-delete-signed-payslip', async () => {
+        if (signal.aborted || state.writing) return;
+        state.writing = cancel.disabled = confirm.disabled = true;
+        setDisabled();
+        message.textContent = 'Excluindo documento assinado…';
+        try {
+          const files = await removeSigned(row, file, options);
+          if (signal.aborted) return;
+          showExisting(files, true);
+          if (!files.length) { close(true); return; }
+          body.replaceChildren(choices, preview, send, existing);
+          state.dismiss.focus();
+          message.textContent = 'Documento assinado excluído.';
+        } catch (error) {
+          if (!signal.aborted) message.textContent = errorMessage(error, 'Não foi possível excluir o documento assinado.');
+        } finally {
+          state.writing = cancel.disabled = confirm.disabled = false;
+          if (!signal.aborted) {
+            setDisabled();
+            if (confirm.isConnected) cancel.focus();
+            else state.dismiss.focus();
+          }
+        }
+      }, 'hr-gallery-button hr-payslip-delete-confirm');
+      actions.append(cancel, confirm);
+      body.replaceChildren(prompt, actions);
+      cancel.focus();
+    }
+    function showExisting(files, deleted = false) {
       confirmed = files.length > 0;
-      markSigned(confirmed);
+      markSigned(confirmed, deleted);
       existing.replaceChildren();
       files.forEach((file, index) => {
         const date = file.uploadedAt ? new Date(file.uploadedAt) : null;
         const stamp = date && Number.isFinite(date.getTime()) ? ` · ${date.toLocaleString('pt-BR')}` : '';
         const kind = file.name.endsWith('.pdf') ? 'PDF' : 'Foto';
-        existing.append(button(`Abrir via assinada ${index + 1} (${kind})${stamp}`, 'open-signed-payslip', async () => {
+        const openButton = button(`Abrir via assinada ${index + 1} (${kind})${stamp}`, 'open-signed-payslip', async () => {
           if (signal.aborted || state.writing || picking || previewing) return;
           previewing = true;
           const lifetime = viewing = new AbortController();
@@ -247,7 +286,16 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
           setDisabled();
           try { await open(row, file, { signal: lifetime.signal, onClose: release }); }
           catch (error) { if (!signal.aborted) message.textContent = errorMessage(error, 'Não foi possível abrir a via assinada.'); release(); }
-        }));
+        });
+        if (weekly && removeSigned) {
+          const line = el('div', '', 'hr-payslip-signed-file');
+          const trash = button('🗑️', 'delete-signed-payslip', () => confirmRemoval(file, trash),
+            'hr-gallery-button hr-payslip-signed-trash');
+          trash.title = `Excluir via assinada ${index + 1}`;
+          trash.setAttribute('aria-label', trash.title);
+          line.append(openButton, trash);
+          existing.append(line);
+        } else existing.append(openButton);
       });
       setDisabled();
     }
@@ -486,10 +534,11 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         sign.disabled = false;
       }
     }, 'hr-gallery-button hr-payslip-sign');
-    function setPdf(value) {
+    function setPdf(value, generated = false) {
+      const newDraft = generated && value !== pdf;
       pdf = value;
       sign.hidden = !pdf || signed;
-      onDraft(Boolean(pdf));
+      onDraft(Boolean(pdf), newDraft);
     }
 
     function setSigned(value) {
@@ -547,7 +596,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
           try {
             const result = await saveDigital(row, pdf, lines, { signal });
             if (signal.aborted || !card.isConnected) return;
-            setPdf(result.pdf);
+            setPdf(result.pdf, true);
             state.close();
             message.textContent = 'Documento salvo para assinatura.';
             sign.disabled = false;
