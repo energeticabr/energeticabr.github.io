@@ -23,5 +23,6 @@ export function normalizePayslipCpf(value) {
 }
 
 export function formatPayslipCpf(digits) {
-  return digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+  return [digits.slice(0, 3), digits.slice(3, 6), digits.slice(6, 9)]
+    .filter(Boolean).join('.') + (digits.length > 9 ? `-${digits.slice(9)}` : '');
 }

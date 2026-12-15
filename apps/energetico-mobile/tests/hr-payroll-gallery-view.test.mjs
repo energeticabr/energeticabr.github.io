@@ -330,6 +330,63 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
   assert.equal(badge(), 'Pendente');
 });
 
+test('Assinar digitalmente formata o CPF durante a digitação e envia os onze dígitos', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const doc = dom.window.document;
+  const row = { id: '9', FORNECEDOR: 'Ada', pdfFileName: 'Holerite-9.pdf', digitalPayslipPdf: 'modelo.pdf' };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const saved = [];
+  const opened = [];
+  const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
+    request: async (kind, _page, _size, _cursor, { weeklyFriday }) => ({
+      ...response(kind, 1, [row]), dateGroups: [{ date: weeklyFriday, rows: [row] }],
+    }),
+    loadDigitalPayslip: async () => ({ pdf: row.digitalPayslipPdf, lines: [], needsCpf: true }),
+    saveDigitalPayslip: async (_row, _pdf, _lines, { cpf }) => {
+      saved.push(cpf);
+      return { pdf: row.digitalPayslipPdf };
+    },
+    openDigitalPayslip: async (_row, pdf) => { opened.push(pdf); },
+  });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  await gallery.open();
+  doc.querySelector('[data-action="sign-digital-payslip"]').click();
+  await settle();
+
+  const cpf = doc.querySelector('input[name="cpf"]');
+  assert.equal(doc.activeElement, cpf);
+  assert.equal(cpf.inputMode, 'numeric');
+  const update = (value, caret = value.length, inputType = 'insertText') => {
+    cpf.value = value;
+    cpf.setSelectionRange(caret, caret);
+    cpf.dispatchEvent(new dom.window.InputEvent('input', { inputType, bubbles: true }));
+  };
+  for (const [digit, expected] of [
+    ['0', '0'], ['1', '01'], ['2', '012'], ['3', '012.3'], ['4', '012.34'], ['5', '012.345'],
+    ['6', '012.345.6'], ['7', '012.345.67'], ['8', '012.345.678'], ['9', '012.345.678-9'],
+  ]) {
+    update(cpf.value + digit);
+    assert.equal(cpf.value, expected);
+    assert.equal(cpf.selectionStart, expected.length);
+  }
+  update('012.345.678-', 12, 'deleteContentBackward');
+  assert.equal(cpf.value, '012.345.678');
+  update('012345.678', 3, 'deleteContentBackward');
+  assert.equal(cpf.value, '012.345.678');
+  assert.equal(cpf.selectionStart, 3);
+  update('012345.678', 3, 'deleteContentForward');
+  assert.equal(cpf.selectionStart, 4);
+
+  update('52998224725', 11, 'insertFromPaste');
+  assert.equal(cpf.value, '529.982.247-25');
+  const submit = cpf.form.querySelector('[type="submit"]');
+  assert.equal(submit.textContent, 'Salvar CPF e abrir holerite');
+  submit.click();
+  await settle();
+  assert.deepEqual(saved, ['52998224725']);
+  assert.deepEqual(opened, ['modelo.pdf']);
+});
+
 test('Documento exibe a tabela semanal com regras fixas, calcula os totais e reabre o PDF salvo para assinatura', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;

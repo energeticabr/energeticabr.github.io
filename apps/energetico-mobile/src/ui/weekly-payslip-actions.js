@@ -1,5 +1,5 @@
 import { WEEKLY_PAYSLIP_RUBRICS, weeklyPayslipLines, weeklyPayslipTotal } from '../chat/weekly-payslip-lines.js';
-import { normalizePayslipCpf } from '../chat/weekly-payslip-signature.js';
+import { formatPayslipCpf, normalizePayslipCpf } from '../chat/weekly-payslip-signature.js';
 import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP_ACCOUNTING_MONTH_PATTERN,
   payrollGalleryDay } from '../chat/payroll-gallery-filters.js';
 
@@ -864,7 +864,17 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
           cpf.placeholder = '000.000.000-00';
           cpf.maxLength = 14;
           cpf.required = true;
-          cpf.addEventListener('input', () => cpf.setCustomValidity(''));
+          cpf.addEventListener('input', event => {
+            cpf.setCustomValidity('');
+            const raw = cpf.value;
+            const formatted = formatPayslipCpf(raw.replace(/\D/g, '').slice(0, 11));
+            if (formatted === raw) return;
+            const beforeCaret = raw.slice(0, cpf.selectionStart).replace(/\D/g, '');
+            let caret = Math.min(formatPayslipCpf(beforeCaret).length, formatted.length);
+            if (event.inputType === 'deleteContentForward' && /[.-]/.test(formatted.charAt(caret))) caret++;
+            cpf.value = formatted;
+            cpf.setSelectionRange(caret, caret);
+          });
           field.append(cpf);
           form.append(field);
         }
