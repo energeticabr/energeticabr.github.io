@@ -10,6 +10,21 @@ def replace_once(source, before, after):
     return source.replace(before, after, 1)
 
 
+def patch_preflight(source):
+    failure = '\t\t\tif errors.Is(err, errPermanentOutbound) {\n\t\t\t\tif item.Message.PayslipMessageID != "" {'
+    source = replace_once(source, failure,
+        '\t\t\tif errors.Is(err, errPermanentOutbound) ||\n'
+        '\t\t\t\t(item.Message.PayslipMessageID != "" && errors.Is(err, whatsmeow.ErrRecipientNotOnWhatsApp)) {\n'
+        '\t\t\t\tif item.Message.PayslipMessageID != "" {')
+    startup = '\tdefer client.Disconnect()\n\tgo gateway.run(ctx)\n'
+    return replace_once(source, startup,
+        '\tdefer client.Disconnect()\n'
+        '\tif err = startPayslipLookup(ctx, cfg.gatewayDB, client); err != nil {\n'
+        '\t\tlog.Printf("payslip_lookup_start_failed error=%q", err)\n'
+        '\t}\n'
+        '\tgo gateway.run(ctx)\n')
+
+
 def patch(source):
     source = replace_once(source, '\tTrackCompletionSuccess bool', '\tPayslipMessageID string `json:"payslipMessageId,omitempty"`\n\tTrackCompletionSuccess bool')
     source = replace_once(source, 'statements := []string{\n', 'statements := []string{\n\t\tpayslipMessageIDsSchema,\n\t\tpayslipTransportSchema,\n')
@@ -34,7 +49,7 @@ def patch(source):
         '\t\t\t\t\tif cleanupErr := g.removeOutboundDocument(item.Message); cleanupErr != nil {\n'
         '\t\t\t\t\t\tlog.Printf("payslip_failed_document_cleanup outbox_id=%d error=%q", item.ID, cleanupErr)\n'
         '\t\t\t\t\t}\n\t\t\t\t\tcontinue\n\t\t\t\t}\n' + notice)
-    return source
+    return patch_preflight(source)
 
 
 if __name__ == '__main__':

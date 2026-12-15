@@ -39,16 +39,20 @@ def ensure_schema(db):
         otp_request_count INTEGER NOT NULL DEFAULT 0,
         otp_requested_at INTEGER,
         otp_attempts INTEGER NOT NULL DEFAULT 0,
-        acknowledgment TEXT
+        acknowledgment TEXT,
+        destination TEXT
     )''')
+    if 'destination' not in {column[1] for column in db.execute('PRAGMA table_info(payslip_whatsapp_audit)')}:
+        db.execute('ALTER TABLE payslip_whatsapp_audit ADD COLUMN destination TEXT')
 
 
-def queue_audit(db, completion, phone, record_id, operator_id, now):
+def queue_audit(db, completion, phone, record_id, operator_id, now, *, destination=None):
     token = secrets.token_urlsafe(32)
     ensure_schema(db)
     db.execute('''INSERT INTO payslip_whatsapp_audit
-        (completion_id, record_id, phone, operator_id, queued_at, token_hash) VALUES (?, ?, ?, ?, ?, ?)''',
-        (completion, record_id, phone, operator_id, now, digest(token)))
+        (completion_id, record_id, phone, operator_id, queued_at, token_hash, destination)
+        VALUES (?, ?, ?, ?, ?, ?, ?)''',
+        (completion, record_id, phone, operator_id, now, digest(token), destination))
     return f'Confirme o recebimento deste holerite em {ORIGIN}{PREFIX}{token}'
 
 
@@ -137,8 +141,12 @@ def apply_action(db, token, action, code, ip, seal, now):
         db.execute('''UPDATE payslip_whatsapp_audit SET otp_digest=?, otp_request_count=otp_request_count+1,
             otp_attempts=0, otp_requested_at=? WHERE completion_id=?''', (digest(token + secret), now, completion))
         text = f'Energética · Código para confirmar o recebimento do holerite: {secret}. Válido por 10 minutos.'
+        ensure_schema(db)
+        destination, = db.execute('SELECT destination FROM payslip_whatsapp_audit WHERE completion_id=?',
+                                  (completion,)).fetchone()
         db.execute('INSERT INTO gateway_outbox(message, created_at) VALUES (?, ?)',
-                   (json.dumps({'type': 'text', 'conversation_id': phone, 'text': text}).encode('utf-8'), now))
+                   (json.dumps({'type': 'text', 'conversation_id': destination or phone, 'text': text}).encode('utf-8'),
+                    now))
         return 'code'
     if expected is None or requested is None or now - requested >= CODE_LIFETIME or attempts >= 5:
         return 'expired'

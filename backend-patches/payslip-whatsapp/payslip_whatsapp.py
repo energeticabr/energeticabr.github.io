@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import sqlite3
 import tempfile
 import time
@@ -18,6 +19,7 @@ from payslip_whatsapp_receipt import dispatch_status, queue_audit, track_message
 
 GATEWAY_DIRECTORY = Path('/var/lib/energetica-whatsapp/whatsmeow')
 OPERATIONS = {'payslip-whatsapp-contact', 'payslip-whatsapp-send', 'payslip-whatsapp-status'}
+UNREGISTERED = 'O WhatsApp não reconheceu o telefone cadastrado. Confira o cadastro do fornecedor.'
 
 
 def phone_number(value):
@@ -28,12 +30,26 @@ def phone_number(value):
     if not value.startswith('+') and len(number) in (10, 11):
         number = '55' + number
     if number.startswith('55'):
-        if not re.fullmatch(r'55[1-9][1-9](?:9[0-9]{8}|[2-5][0-9]{7})', number):
+        if not re.fullmatch(r'55[1-9][1-9](?:9[0-9]{8}|[2-9][0-9]{7})', number):
             return None, ''
         return number, f'+55 ({number[2:4]}) {number[4:-4]}-{number[-4:]}'
     if value.startswith('+') and re.fullmatch(r'[1-9][0-9]{7,14}', number):
         return number, f'+{number}'
     return None, ''
+
+
+def whatsapp_destination(directory, phone):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(10)
+        connection.connect(str(directory / 'payslip-lookup.sock'))
+        connection.sendall(phone.encode('ascii') + b'\n')
+        with connection.makefile('rb') as response:
+            answer = response.readline(128)
+    if answer == b'not_registered\n':
+        return None
+    if not re.fullmatch(rb'[1-9][0-9]{7,19}@(s\.whatsapp\.net|lid)\n', answer):
+        raise OSError('WhatsApp lookup unavailable')
+    return answer.strip().decode('ascii')
 
 
 def recipient(sharepoint, payslip_id, confirmation):
@@ -71,7 +87,7 @@ def read_signed_attachment(sharepoint, payslip_id, file_name, expected_hash):
         return data
 
 
-def enqueue(directory, payslip_id, digest, phone, pdf, record_id, operator_id):
+def enqueue(directory, payslip_id, digest, phone, destination, pdf, record_id, operator_id):
     completion = f'payslip-{payslip_id}-{digest}'
     # The dispatch receipt and the gateway message commit together. The gateway
     # may consume and delete the outbox item before the app receives its response.
@@ -98,12 +114,13 @@ def enqueue(directory, payslip_id, digest, phone, pdf, record_id, operator_id):
                 attachment.flush()
                 os.fsync(attachment.fileno())
             message = {
-                'type': 'document', 'conversation_id': phone, 'path': str(path),
+                'type': 'document', 'conversation_id': destination, 'path': str(path),
                 'fileName': f'Holerite-{payslip_id}-assinado.pdf', 'mimeType': 'application/pdf',
                 'completionId': completion, 'trackCompletionSuccess': True,
             }
             now = int(time.time())
-            message['caption'] = queue_audit(db, completion, phone, record_id, operator_id, now)
+            message['caption'] = queue_audit(db, completion, phone, record_id, operator_id, now,
+                                             destination=destination)
             message['payslipMessageId'] = track_message(db, completion)
             outbox = db.execute('INSERT INTO gateway_outbox(message, created_at) VALUES (?, ?)',
                                 (json.dumps(message).encode('utf-8'), now))
@@ -158,12 +175,19 @@ def process_payslip_whatsapp(handler, origin_allowed, operation):
         digest = confirmed['finalSha256']
         sharepoint = handler.bridge.engine.sharepoint
         file_name, phone, display = recipient(sharepoint, payslip_id, confirmed)
-        if not sending:
-            return respond(200, {'phone': phone, 'displayPhone': display})
-        if not phone or phone != request['phone']:
+        if sending and (not phone or phone != request['phone']):
             raise EvidenceConflict('Confirme o telefone atual do fornecedor para enviar.')
+        try:
+            destination = whatsapp_destination(GATEWAY_DIRECTORY, phone) if phone else None
+        except OSError:
+            return respond(503, {'error': 'Não foi possível validar o telefone no WhatsApp. Tente novamente.'})
+        if not sending:
+            return respond(200, {'phone': phone if destination else None, 'displayPhone': display,
+                                 **({'reason': UNREGISTERED} if phone and not destination else {})})
+        if not destination:
+            raise EvidenceConflict(UNREGISTERED)
         pdf = read_signed_attachment(sharepoint, payslip_id, file_name, digest)
-        return respond(200, {'status': enqueue(GATEWAY_DIRECTORY, payslip_id, digest, phone, pdf,
+        return respond(200, {'status': enqueue(GATEWAY_DIRECTORY, payslip_id, digest, phone, destination, pdf,
                                                record_id, identity['oid'])})
     except PermissionError:
         return respond(401, {'error': 'Conta não autorizada'})

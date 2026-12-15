@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import json
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import time
@@ -17,7 +18,8 @@ BRIDGE = 'energetica-channel-bridge'
 GATE = '/var/lib/energetica-deploy/launch-payroll-role-20261211/deployment_gate.sh'
 STATUS = Path('/var/lib/energetica-whatsapp/whatsmeow/status.json')
 STAGE = Path(__file__).resolve().parent
-FILES = {'payslip_whatsapp.py', 'payslip_whatsapp_receipt.py', 'energetica-whatsmeow', 'main.go', 'payslip_transport.go'}
+FILES = {'payslip_whatsapp.py', 'payslip_whatsapp_receipt.py', 'energetica-whatsmeow',
+         'main.go', 'payslip_transport.go', 'payslip_gateway.go'}
 
 
 def patch_bridge(source):
@@ -27,6 +29,8 @@ def patch_bridge(source):
              b'            return process_receipt(self)\n')
     for method in (b'do_GET', b'do_POST'):
         anchor = b'    def ' + method + b'(self):\n' + prefix
+        if source.count(anchor + route) == 1:
+            continue
         if source.count(anchor) != 1:
             raise ValueError(f'Bridge source changed near {method!r}')
         source = source.replace(anchor, anchor + route, 1)
@@ -72,6 +76,7 @@ def build_plan(manifest):
     mirror = ROOTS[1] / 'whatsmeow-gateway'
     add(mirror / 'main.go', candidates['main.go'])
     add(mirror / 'payslip_transport.go', candidates['payslip_transport.go'], mirror / 'main.go')
+    add(mirror / 'payslip_gateway.go', candidates['payslip_gateway.go'], mirror / 'main.go')
     binary = Path('/usr/local/bin/energetica-whatsmeow')
     add(binary, candidates[binary.name])
     return plan
@@ -101,6 +106,12 @@ def check_receipt_routes():
                 continue
         raise RuntimeError('A rota de recebimento não confirmou a rejeição de um token inválido.')
     check_route()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(3)
+        connection.connect(str(STATUS.with_name('payslip-lookup.sock')))
+        connection.sendall(b'health\n')
+        if connection.recv(128):
+            raise RuntimeError('A consulta do WhatsApp aceitou um telefone inválido.')
 
 
 def deploy(plan):

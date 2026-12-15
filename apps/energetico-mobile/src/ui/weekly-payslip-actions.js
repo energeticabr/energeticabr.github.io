@@ -126,7 +126,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         enableLabel.hidden = true;
         skip.textContent = 'Concluir';
         message.textContent = result.status === 'sent' ? 'Recibo enviado pelo WhatsApp.'
-          : 'Recibo encaminhado para envio pelo WhatsApp.';
+          : 'Recibo na fila. O WhatsApp ainda não confirmou o envio.';
       } catch (error) {
         if (!signal.aborted) {
           phone = null;
@@ -149,17 +149,17 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     async function loadContact(feedback = '') {
       updateSendControls();
       phoneField.value = '';
-      message.textContent = 'Consultando telefone…';
+      message.textContent = 'Conferindo o telefone cadastrado no WhatsApp…';
       try {
-        const { phone: registeredPhone, displayPhone } = await contact({ signal });
+        const { phone: registeredPhone, displayPhone, reason } = await contact({ signal });
         if (signal.aborted) return;
         phone = registeredPhone;
         phoneField.value = displayPhone || 'Telefone indisponível';
-        message.textContent = phone ? feedback : 'O cadastro deste fornecedor não tem um telefone válido para envio.';
-      } catch {
+        message.textContent = phone ? feedback : (reason || 'O cadastro deste fornecedor não tem um telefone válido para envio.');
+      } catch (error) {
         if (signal.aborted) return;
         phoneField.value = 'Telefone indisponível';
-        message.textContent = 'Não foi possível consultar o telefone cadastrado.';
+        message.textContent = errorMessage(error, 'Não foi possível consultar o telefone cadastrado no WhatsApp.');
       }
       if (!signal.aborted) updateSendControls();
     }

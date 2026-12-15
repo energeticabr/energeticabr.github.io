@@ -20,6 +20,7 @@ class PayslipWhatsAppTests(unittest.TestCase):
         self.pdf = b'%PDF-1.7\nVia assinada'
         self.digest = sha256(self.pdf).hexdigest()
         self.phone = '5531999999999'
+        self.destination = '123456789123@lid'
         self.record_id = 'a' * 32
         self.request = {'recordId': self.record_id, 'payslipId': '12'}
         self.sharepoint = Mock()
@@ -60,6 +61,7 @@ class PayslipWhatsAppTests(unittest.TestCase):
 
     def test_contact_and_send_require_matching_signed_receipt_and_current_contact(self):
         with patch.object(service, 'read_signed_attachment', return_value=self.pdf) as read, \
+             patch.object(service, 'whatsapp_destination', return_value=self.destination) as lookup, \
              patch.object(service, 'enqueue', return_value='queued') as queue:
             status, contact = self.call_api(self.request, 'payslip-whatsapp-contact')
             self.assertEqual((status, contact['phone']), (200, self.phone))
@@ -69,8 +71,16 @@ class PayslipWhatsAppTests(unittest.TestCase):
                              (200, {'status': 'queued'}))
             self.store._load.assert_called_with(self.record_id, 'signing-account')
             read.assert_called_once_with(self.sharepoint, '12', self.file_name, self.digest)
-            queue.assert_called_once_with(service.GATEWAY_DIRECTORY, '12', self.digest, self.phone, self.pdf,
-                                          self.record_id, 'signing-account')
+            queue.assert_called_once_with(service.GATEWAY_DIRECTORY, '12', self.digest, self.phone,
+                                          self.destination, self.pdf, self.record_id, 'signing-account')
+            self.assertEqual(lookup.call_count, 2)
+            lookup.return_value = None
+            self.assertEqual(self.call_api(self.request, 'payslip-whatsapp-contact'), (200, {
+                'phone': None, 'displayPhone': '+55 (31) 99999-9999', 'reason': service.UNREGISTERED,
+            }))
+            self.assertEqual(self.call_api({**self.request, 'phone': self.phone}, 'payslip-whatsapp-send'),
+                             (409, {'error': service.UNREGISTERED}))
+            read.assert_called_once()
             self.contact['TELEFONECONTATO'] = '31 98888-8888'
             self.assertEqual(self.call_api({**self.request, 'phone': self.phone}, 'payslip-whatsapp-send')[0], 409)
             self.assertEqual(self.call_api({**self.request, 'payslipId': '13'}, 'payslip-whatsapp-contact')[0], 409)
@@ -90,13 +100,14 @@ class PayslipWhatsAppTests(unittest.TestCase):
                     'CREATE TABLE gateway_completion_messages (completion_id TEXT, message_id TEXT, updated_at INTEGER);'
                 )
                 with ThreadPoolExecutor(max_workers=4) as pool:
-                    results = list(pool.map(lambda _: service.enqueue(directory, '12', self.digest, self.phone, self.pdf,
-                                                                      self.record_id, 'signing-account'), range(4)))
+                    results = list(pool.map(lambda _: service.enqueue(directory, '12', self.digest, self.phone,
+                                                                      self.destination, self.pdf, self.record_id,
+                                                                      'signing-account'), range(4)))
                 self.assertEqual(results, ['queued'] * 4)
                 messages = [json.loads(row[0]) for row in db.execute('SELECT message FROM gateway_outbox')]
                 self.assertEqual(len(messages), 1)
                 message = messages[0]
-                self.assertEqual(message['conversation_id'], self.phone)
+                self.assertEqual(message['conversation_id'], self.destination)
                 self.assertEqual(message['mimeType'], 'application/pdf')
                 self.assertTrue(message['trackCompletionSuccess'])
                 self.assertIn(receipt.PREFIX, message['caption'])
@@ -105,7 +116,7 @@ class PayslipWhatsAppTests(unittest.TestCase):
                     db.execute('DELETE FROM gateway_outbox')
                     db.execute('INSERT INTO gateway_completion_messages VALUES (?, ?, ?)',
                                (message['completionId'], message['payslipMessageId'], 100))
-                self.assertEqual(service.enqueue(directory, '12', self.digest, self.phone, self.pdf,
+                self.assertEqual(service.enqueue(directory, '12', self.digest, self.phone, self.destination, self.pdf,
                                                  self.record_id, 'signing-account'), 'sent')
                 self.assertEqual(db.execute('SELECT count(*) FROM gateway_outbox').fetchone()[0], 0)
                 self.assertEqual(receipt.dispatch_status(directory, message['completionId'], 'another-account'),
@@ -116,7 +127,8 @@ class PayslipWhatsAppTests(unittest.TestCase):
         with closing(sqlite3.connect(':memory:')) as db:
             db.execute('CREATE TABLE gateway_outbox (message BLOB, created_at INTEGER)')
             completion = f'payslip-12-{self.digest}'
-            caption = receipt.queue_audit(db, completion, self.phone, self.record_id, 'operator', 100)
+            caption = receipt.queue_audit(db, completion, self.phone, self.record_id, 'operator', 100,
+                                          destination=self.destination)
             message_id = receipt.track_message(db, completion)
             token = caption.rsplit('/', 1)[1]
             seal = Mock(return_value={'signature': 'seal-fixture'})
@@ -125,7 +137,7 @@ class PayslipWhatsAppTests(unittest.TestCase):
             self.assertEqual(receipt.apply_action(db, token, 'request', '', None, seal, 102), 'code')
             encoded, = db.execute('SELECT message FROM gateway_outbox').fetchone()
             otp_message = json.loads(encoded)
-            self.assertEqual(otp_message['conversation_id'], self.phone)
+            self.assertEqual(otp_message['conversation_id'], self.destination)
             code = otp_message['text'].split(': ')[1].split('.')[0]
             bad = '123456' if code != '123456' else '654321'
             self.assertEqual(receipt.apply_action(db, token, 'confirm', bad, '192.0.2.10', seal, 103), 'invalid')
