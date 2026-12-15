@@ -132,8 +132,10 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     output.replaceChildren(...lines);
   }
 
-  function confirmWhatsApp(row, { resolveReturnFocus, contact, send, follow }) {
-    const title = `DESEJA ENVIAR ESSE RECIBO POR WHATSAPP PARA ${row.FORNECEDOR || 'O FUNCIONÁRIO'}?`;
+  function confirmWhatsApp(row, { resolveReturnFocus, contact, send, follow, emailContact, sendEmail }) {
+    const hasEmail = Boolean(emailContact && sendEmail);
+    const channel = hasEmail ? '' : ' POR WHATSAPP';
+    const title = `DESEJA ENVIAR ESSE RECIBO${channel} PARA ${row.FORNECEDOR || 'O FUNCIONÁRIO'}?`;
     const state = dialog(title, row, resolveReturnFocus, true);
     if (!state) return;
     const { body, message, signal } = state;
@@ -149,26 +151,60 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     const enable = el('input');
     enable.type = 'checkbox';
     enable.dataset.action = 'enable-payslip-whatsapp';
-    enableLabel.append(enable, 'Habilitar botão de enviar');
+    enableLabel.append(enable, hasEmail ? 'Enviar por WhatsApp' : 'Habilitar botão de enviar');
+    const emailLabel = el('label', 'E-mail cadastrado', 'hr-gallery-filter-field');
+    const emailField = el('input', '', 'hr-gallery-filter-input');
+    emailField.type = 'email';
+    emailField.readOnly = true;
+    emailLabel.append(emailField);
+    const enableEmailLabel = el('label', '', 'hr-payslip-whatsapp-enable');
+    const enableEmail = el('input');
+    enableEmail.type = 'checkbox';
+    enableEmail.dataset.action = 'enable-payslip-email';
+    enableEmailLabel.append(enableEmail, 'Enviar por e-mail');
+    const emailMessage = el('p', '', 'hr-payslip-dialog-message');
+    emailMessage.setAttribute('role', 'status');
+    const emailAlert = el('p', '', 'hr-payslip-whatsapp-alert');
+    emailAlert.setAttribute('role', 'alert');
     const actions = el('div', '', 'hr-payslip-dialog-options');
     const skip = button('Não enviar', 'skip-payslip-whatsapp', () => close());
     const check = button('Consultar envio', 'check-payslip-whatsapp', () => void followDispatch());
     check.hidden = true;
     let phone;
+    let email;
+    let whatsAppRequested = false;
+    let emailRequested = false;
     const submit = button('Enviar', 'send-payslip-whatsapp', async () => {
-      if (!enable.checked || !phone || signal.aborted || state.writing) return;
+      const sendToPhone = enable.checked && phone && !whatsAppRequested;
+      const sendToEmail = enableEmail.checked && email && !emailRequested;
+      if ((!sendToPhone && !sendToEmail) || signal.aborted || state.writing) return;
       state.writing = true;
       updateSendControls();
       skip.disabled = true;
+      try {
+        await Promise.all([
+          sendToPhone && submitWhatsApp(),
+          sendToEmail && submitEmail(),
+        ]);
+      } finally {
+        state.writing = false;
+        if (!signal.aborted) {
+          skip.disabled = false;
+          if (whatsAppRequested || emailRequested) skip.textContent = 'Fechar';
+          updateSendControls();
+          skip.focus();
+        }
+      }
+    }, 'hr-gallery-button hr-payslip-whatsapp-send');
+
+    async function submitWhatsApp() {
       alert.textContent = '';
       message.textContent = 'Enviando recibo pelo WhatsApp…';
       try {
         const result = await send(phone, { signal });
         if (signal.aborted) return;
-        phone = null;
-        submit.hidden = true;
-        enableLabel.hidden = true;
-        skip.textContent = 'Fechar';
+        whatsAppRequested = true;
+        enable.checked = false;
         message.textContent = result.status === 'sent' ? 'Consultando o resultado do envio…' : whatsAppPending;
         if (follow) void followDispatch();
       } catch (error) {
@@ -178,15 +214,33 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
           enable.checked = false;
           await loadContact();
         }
-      } finally {
-        state.writing = false;
+      }
+    }
+
+    async function submitEmail() {
+      emailAlert.textContent = '';
+      emailMessage.textContent = 'Enviando recibo por e-mail…';
+      try {
+        const result = await sendEmail(email, { signal });
+        if (signal.aborted) return;
+        emailMessage.textContent = '';
+        enableEmail.checked = false;
+        if (result.status === 'sent') {
+          emailRequested = true;
+          emailMessage.textContent = 'Recibo enviado por e-mail.';
+        } else {
+          emailAlert.textContent = result.reason || 'O Outlook ainda não confirmou o envio do recibo.';
+        }
+      } catch (error) {
         if (!signal.aborted) {
-          skip.disabled = false;
-          updateSendControls();
-          skip.focus();
+          emailAlert.textContent = errorMessage(error, 'Não foi possível enviar o recibo por e-mail.');
+          emailMessage.textContent = '';
+          email = null;
+          enableEmail.checked = false;
+          await loadEmailContact();
         }
       }
-    }, 'hr-gallery-button hr-payslip-whatsapp-send');
+    }
     async function followDispatch() {
       if (signal.aborted) return;
       const id = String(row.id);
@@ -225,8 +279,10 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       }
     }
     function updateSendControls() {
-      enable.disabled = !phone || state.writing;
-      submit.disabled = enable.disabled || !enable.checked;
+      enable.disabled = !phone || whatsAppRequested || state.writing;
+      enableEmail.disabled = !email || emailRequested || state.writing;
+      submit.disabled = (enable.disabled || !enable.checked) && (enableEmail.disabled || !enableEmail.checked);
+      submit.hidden = whatsAppRequested && (!hasEmail || emailRequested);
     }
     async function loadContact() {
       updateSendControls();
@@ -245,11 +301,30 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       }
       if (!signal.aborted) updateSendControls();
     }
+    async function loadEmailContact() {
+      emailField.value = '';
+      emailMessage.textContent = 'Consultando o e-mail cadastrado…';
+      try {
+        const result = await emailContact({ signal });
+        if (signal.aborted) return;
+        email = result.email;
+        emailField.value = email || '';
+        emailMessage.textContent = email ? '' : result.reason || 'O fornecedor não tem e-mail cadastrado.';
+      } catch (error) {
+        if (signal.aborted) return;
+        emailMessage.textContent = errorMessage(error, 'Não foi possível consultar o e-mail cadastrado.');
+      }
+      updateSendControls();
+    }
     enable.addEventListener('change', updateSendControls);
+    enableEmail.addEventListener('change', updateSendControls);
     actions.append(submit, check, skip);
-    body.append(label, enableLabel, actions);
+    body.append(label, enableLabel);
+    if (hasEmail) body.append(emailLabel, enableEmailLabel, emailMessage, emailAlert);
+    body.append(actions);
     skip.focus();
     void loadContact();
+    if (hasEmail) void loadEmailContact();
   }
 
   function attachmentChoices(choose, isEditor = false) {

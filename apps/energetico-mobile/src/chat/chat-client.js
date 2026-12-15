@@ -198,23 +198,35 @@ export function createChatClient({
   const verifySignatureEvidence = options => signatureEvidence("verify", options);
   const captureSignatureEvidence = options => signatureEvidence("capture", options);
 
-  async function payslipWhatsApp(operation, { payslipId, recordId, phone, sha256 }, { signal } = {}) {
-    if (apiPrefix !== "/api" || !["contact", "send", "status"].includes(operation)) {
-      throw new Error("O envio pelo WhatsApp não está disponível nesta sessão.");
+  const payslipWhatsApp = (operation, payload, options) => payslipDelivery("whatsapp", operation, payload, options);
+  const payslipEmail = (operation, payload, options) => payslipDelivery("email", operation, payload, options);
+
+  async function payslipDelivery(channel, operation, { payslipId, recordId, phone, email, sha256 }, { signal } = {}) {
+    const isEmail = channel === "email";
+    const operations = isEmail ? ["contact", "send"] : ["contact", "send", "status"];
+    const channelLabel = isEmail ? "por e-mail" : "pelo WhatsApp";
+    if (apiPrefix !== "/api" || !operations.includes(operation)) {
+      throw new Error(`O envio ${channelLabel} não está disponível nesta sessão.`);
     }
     const token = await acquireToken(tokenProvider);
     const destination = new URL(`${apiPrefix}/portal-signature-evidence`, baseUrl);
-    destination.searchParams.set("operation", `payslip-whatsapp-${operation}`);
+    destination.searchParams.set("operation", `payslip-${channel}-${operation}`);
     return request(destination.href, {
       method: "POST", headers: {
         Accept: "application/json", Authorization: `Bearer ${token}`, "Content-Type": "application/json",
       }, body: JSON.stringify(operation === "status" ? { payslipId, sha256 }
-        : { payslipId, recordId, ...(operation === "send" ? { phone } : {}) }),
+        : { payslipId, recordId, ...(operation === "send" ? (isEmail ? { email } : { phone }) : {}) }),
       cache: "no-store", credentials: "omit", signal,
     }, async response => {
       const result = await readJson(response);
       if (!response.ok) {
-        throw Object.assign(new Error(result?.error || "O WhatsApp não confirmou o envio do recibo."), { status: response.status });
+        throw Object.assign(new Error(result?.error || `Não foi possível confirmar o envio do recibo ${channelLabel}.`),
+          { status: response.status });
+      }
+      if (isEmail) {
+        if (operation === "contact" && (result?.email === null || /^[^\s@]+@[^\s@]+$/.test(result?.email))) return result;
+        if (operation === "send" && ["sent", "unknown"].includes(result?.status)) return result;
+        throw new Error("O servidor devolveu uma resposta inválida para o envio por e-mail.");
       }
       if (operation === "contact" && result?.phone === null) {
         return { phone: null, displayPhone: result.displayPhone || "", reason: result.reason || "" };
@@ -1365,6 +1377,7 @@ export function createChatClient({
     createCameraTag: (name, options) => cameraTags({ action: "create-tag", name }, options),
     assignCameraTag: ({ tagId, cameraId, assigned }, options) => cameraTags({ action: "assign-tag", tagId, cameraId, assigned }, options),
     payslipWhatsApp,
+    payslipEmail,
     followPayslipWhatsApp,
     listCameraChannels, listCameraStatusEvents, startCameraPlayback, prepareCameraGrid, renewCameraPlayback, cameraPlaybackIsGone, moveCamera, listCameraRecordings, playCameraRecording, swileRequest, trancidRechargeRequest, getSicoobBalance, getSicoobLatestAttempt, refreshSicoob, getSicoobRefreshStatus, getSicoobRefreshPending, acknowledgeSicoobRefresh, waitForDiaryEvidence, refreshSefaz, getSefazRefreshStatus, getSefazRefreshPending, acknowledgeSefazRefresh, sendText, sendFile, replaceAttachment, transcribeAudio, fetchMedia, getAttachments, launchGalleryRequest, uploadLaunchGalleryFile, getPendingProvisionSnapshot, getPendingNotesSnapshot, getRhidAttendanceReport, startRhidPendingValidation, startRhidDayValidation, getRhidAttendanceMonth, saveRhidAttendanceAdjustment, deleteRhidAttendanceAdjustment, refreshRhidAttendance, getRhidRefreshStatus, refreshRecurringProvisions, getRecurringProvisionRefreshStatus, refreshDda, getDdaRefreshStatus, getDdaRefreshPending, acknowledgeDdaRefresh, confirmDdaPayment, scheduleDdaPayment, deleteAttachment, deleteAllAttachments, compressAttachment, chooseAttachmentCompression, getCompletionMenu, prepareSignatureEvidence, confirmSignatureEvidence, verifySignatureEvidence, captureSignatureEvidence,
   });
