@@ -35,6 +35,8 @@ test('WhatsApp do holerite exige o checkbox e mantém Não enviar disponível', 
   assert.equal(field.readOnly, true);
   assert.equal(button('send').disabled, true);
   assert.equal(button('skip').disabled, false);
+  assert.deepEqual([...button('skip').parentElement.children], [button('skip'), button('send')]);
+  assert.ok(button('send').parentElement.classList.contains('hr-payslip-dialog-options--spread'));
   button('send').click();
   button('skip').click();
   assert.equal(doc.querySelector('[data-payslip-dialog]'), null);
@@ -81,6 +83,7 @@ for (const scenario of [
   const settle = () => new Promise(resolve => setImmediate(resolve));
   const button = action => doc.querySelector(`[data-action="${action}-payslip-whatsapp"]`);
   const tracked = Promise.withResolvers();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   t.after(() => { gallery.destroy(); dom.window.close(); });
   await gallery.open();
   gallery.confirmPayslipWhatsApp(row, {
@@ -103,8 +106,52 @@ for (const scenario of [
     assert.doesNotMatch(output.textContent, /Recibo enviado/);
   } else {
     assert.match(output.querySelector('[role=status]').textContent, /Recibo enviado/);
-    assert.equal(output.querySelector('[role=alert]').textContent, '');
+    assert.equal(output.querySelector('input, button'), null);
+    t.mock.timers.tick(1499);
+    assert.ok(output.isConnected);
+    t.mock.timers.tick(1);
+    assert.equal(output.isConnected, false);
   }
+});
+
+test('aviso compacto lista os dois envios confirmados e fecha após 1,5 segundo', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const dom = new JSDOM('<main id="app"></main>');
+  const doc = dom.window.document;
+  const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
+    request: async kind => response(kind) });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const click = action => doc.querySelector(`[data-action="${action}"]`).click();
+  const popup = () => doc.querySelector('[data-payslip-dialog]');
+  const tracked = Promise.withResolvers();
+  await gallery.open();
+  gallery.confirmPayslipWhatsApp({ id: '9', FORNECEDOR: 'Ada Silva' }, {
+    contact: async () => ({ phone: '5531999999999', displayPhone: '+55 (31) 99999-9999' }),
+    emailContact: async () => ({ email: 'ada@example.test' }),
+    send: async () => ({ status: 'queued' }),
+    sendEmail: async () => ({ status: 'sent' }),
+    follow: ({ onStatus }) => tracked.promise.then(onStatus),
+  });
+  await settle();
+  click('enable-payslip-whatsapp');
+  click('enable-payslip-email');
+  click('send-payslip-whatsapp');
+  await settle();
+  t.mock.timers.tick(1_500);
+  assert.ok(popup().querySelector('input[type=tel]'));
+  assert.match(popup().textContent, /Recibo na fila/);
+  tracked.resolve({ status: 'sent' });
+  await settle();
+  assert.equal(popup().getAttribute('aria-label'), 'Recibo enviado');
+  assert.deepEqual([...popup().querySelector('[role=status]').children].map(line => line.textContent),
+    ['Recibo enviado pelo WhatsApp.', 'Recibo enviado por e-mail.']);
+  assert.equal(popup().querySelector('button'), null);
+  assert.equal(doc.activeElement, popup());
+  t.mock.timers.tick(1499);
+  assert.ok(popup());
+  t.mock.timers.tick(1);
+  assert.equal(popup(), null);
 });
 
 test('holerite envia aos canais marcados e mantém disponível apenas o canal que falhou', async t => {
@@ -307,7 +354,12 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
   trash.click();
   assert.match(doc.querySelector('[data-payslip-dialog]').textContent, /Tem certeza que deseja excluir o documento assinado\?/);
   assert.equal(doc.activeElement, action('cancel-delete-signed-payslip'));
+  assert.equal(action('close-payslip-dialog').hidden, true);
+  assert.deepEqual([...action('cancel-delete-signed-payslip').parentElement.children],
+    [action('cancel-delete-signed-payslip'), action('confirm-delete-signed-payslip')]);
+  assert.ok(action('confirm-delete-signed-payslip').classList.contains('hr-payslip-delete-confirm--affirmative'));
   action('cancel-delete-signed-payslip').click();
+  assert.equal(action('close-payslip-dialog').hidden, false);
   assert.equal(doc.activeElement, trash);
   assert.equal(attempts, 0);
 

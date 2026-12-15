@@ -11,6 +11,9 @@ const whatsAppDate = new Intl.DateTimeFormat('pt-BR', {
 const whatsAppFailure = 'Falha no envio do recibo pelo WhatsApp.';
 const whatsAppRetry = 'Falha na tentativa de envio. O sistema vai tentar novamente.';
 const whatsAppPending = 'Recibo na fila. O WhatsApp ainda não confirmou o envio.';
+const whatsAppSuccess = 'Recibo enviado pelo WhatsApp.';
+const emailSuccess = 'Recibo enviado por e-mail.';
+const receiptSuccessDuration = 1_500;
 const weeklyDocumentRubrics = [
   ['salary', { quantity: '1' }],
   ['meal', { unitValue: '45' }],
@@ -76,6 +79,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       const focusable = [...panel.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled])')]
         .filter(node => !node.closest('[hidden]'));
       const first = focusable[0], last = focusable.at(-1);
+      if (!first) { event.preventDefault(); return; }
       if (event.shiftKey && doc.activeElement === first) { event.preventDefault(); last?.focus(); }
       if (!event.shiftKey && doc.activeElement === last) { event.preventDefault(); first?.focus(); }
     });
@@ -170,14 +174,37 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     emailMessage.setAttribute('role', 'status');
     const emailAlert = el('p', '', 'hr-payslip-whatsapp-alert');
     emailAlert.setAttribute('role', 'alert');
-    const actions = el('div', '', 'hr-payslip-dialog-options');
+    const actions = el('div', '', 'hr-payslip-dialog-options hr-payslip-dialog-options--spread');
     const skip = button('Não enviar', 'skip-payslip-whatsapp', () => close());
-    const check = button('Consultar envio', 'check-payslip-whatsapp', () => void followDispatch());
+    const check = button('Consultar envio', 'check-payslip-whatsapp', () => void followDispatch(),
+      'hr-gallery-button hr-payslip-whatsapp-check');
     check.hidden = true;
     let phone;
     let email;
     let whatsAppRequested = false;
+    let whatsAppSent = false;
     let emailRequested = false;
+    let showingSuccess = false;
+    function showSuccessIfComplete() {
+      if (showingSuccess || signal.aborted || state.writing || alert.textContent || emailAlert.textContent
+          || (!whatsAppSent && !emailRequested) || (whatsAppRequested && !whatsAppSent)) return false;
+      showingSuccess = true;
+      const panel = body.parentElement;
+      const heading = panel.querySelector('h2').parentElement;
+      heading.firstElementChild.textContent = 'Recibo enviado';
+      const receipt = el('div', '', 'hr-payslip-dialog-message');
+      receipt.setAttribute('role', 'status');
+      if (whatsAppSent) receipt.append(el('div', whatsAppSuccess));
+      if (emailRequested) receipt.append(el('div', emailSuccess));
+      panel.classList.add('hr-payslip-dialog--success');
+      panel.setAttribute('aria-label', 'Recibo enviado');
+      panel.tabIndex = -1;
+      panel.replaceChildren(heading, receipt);
+      panel.focus({ preventScroll: true });
+      const timeout = setTimeout(() => close(), receiptSuccessDuration);
+      signal.addEventListener('abort', () => clearTimeout(timeout), { once: true });
+      return true;
+    }
     function typedPhone() {
       const value = phoneField.value.trim().normalize('NFKC');
       const digits = value.replace(/[^0-9]/g, '');
@@ -244,7 +271,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         ]);
       } finally {
         state.writing = false;
-        if (!signal.aborted) {
+        if (!signal.aborted && !showSuccessIfComplete()) {
           skip.disabled = false;
           if (whatsAppRequested || emailRequested) skip.textContent = 'Fechar';
           updateSendControls();
@@ -261,7 +288,10 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         if (signal.aborted) return;
         whatsAppRequested = true;
         enable.checked = false;
-        message.textContent = result.status === 'sent' ? 'Consultando o resultado do envio…' : whatsAppPending;
+        whatsAppSent = result.status === 'sent' && !follow;
+        message.textContent = result.status === 'sent'
+          ? (follow ? 'Consultando o resultado do envio…' : whatsAppSuccess)
+          : whatsAppPending;
         if (follow) void followDispatch();
       } catch (error) {
         if (!signal.aborted) {
@@ -283,7 +313,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         enableEmail.checked = false;
         if (result.status === 'sent') {
           emailRequested = true;
-          emailMessage.textContent = 'Recibo enviado por e-mail.';
+          emailMessage.textContent = emailSuccess;
         } else {
           emailAlert.textContent = result.reason || 'O Outlook ainda não confirmou o envio do recibo.';
         }
@@ -312,14 +342,16 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
           const sent = ['sent', 'delivered', 'read'].includes(result.status);
           const warning = failed ? whatsAppFailure : result.status === 'retrying' ? whatsAppRetry : '';
           finished = failed || sent;
-          if (signal.aborted) {
+          whatsAppSent = sent;
+          if (signal.aborted || showingSuccess) {
             setWhatsAppNotice(row, warning);
           } else {
             setWhatsAppNotice(row, '');
             if (alert.textContent !== warning) alert.textContent = warning;
-            const text = warning ? '' : sent ? 'Recibo enviado pelo WhatsApp.'
+            const text = warning ? '' : sent ? whatsAppSuccess
               : result.status === 'queued' ? whatsAppPending : 'O WhatsApp ainda não confirmou o envio.';
             if (message.textContent !== text) message.textContent = text;
+            showSuccessIfComplete();
           }
         } });
       } catch {
@@ -389,10 +421,10 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     enableEmail.addEventListener('change', updateSendControls);
     phoneField.addEventListener('input', updateSendControls);
     emailField.addEventListener('input', updateSendControls);
-    actions.append(submit, check, skip);
+    actions.append(skip, submit);
     body.append(label, enableLabel);
     if (hasEmail) body.append(emailLabel, enableEmailLabel, emailMessage, emailAlert);
-    body.append(actions);
+    body.append(actions, check);
     skip.focus();
     void loadContact();
     if (hasEmail) void loadEmailContact();
@@ -473,10 +505,14 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       if (signal.aborted || state.writing || picking || previewing) return;
       message.textContent = '';
       const prompt = el('p', 'Tem certeza que deseja excluir o documento assinado?');
-      const actions = el('div', '', 'hr-payslip-dialog-options');
+      const actions = el('div', '', weekly
+        ? 'hr-payslip-dialog-options hr-payslip-dialog-options--spread'
+        : 'hr-payslip-dialog-options');
+      if (weekly) state.dismiss.hidden = true;
       const cancel = button('Não', 'cancel-delete-signed-payslip', () => {
         if (state.writing) return;
         message.textContent = '';
+        state.dismiss.hidden = false;
         body.replaceChildren(choices, preview, send, existing);
         trigger.focus();
       });
@@ -490,6 +526,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
           if (signal.aborted) return;
           showExisting(files, true);
           if (!files.length) { close(true); return; }
+          state.dismiss.hidden = false;
           body.replaceChildren(choices, preview, send, existing);
           state.dismiss.focus();
           message.textContent = 'Documento assinado excluído.';
@@ -503,7 +540,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
             else state.dismiss.focus();
           }
         }
-      }, 'hr-gallery-button hr-payslip-delete-confirm');
+      }, weekly ? 'hr-gallery-button hr-payslip-delete-confirm--affirmative' : 'hr-gallery-button hr-payslip-delete-confirm');
       actions.append(cancel, confirm);
       body.replaceChildren(prompt, actions);
       cancel.focus();
