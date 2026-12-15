@@ -1,12 +1,12 @@
 import {StandardFonts, PDFString, rgb} from 'pdf-lib';
 import {signatureCardIcons, signatureCardIconColors} from './signature-card-icons.js';
-import {layoutSignatureMetadata} from './signature-metadata-layout.js';
+import {layoutSignatureMetadata, signatureLocationLabel} from './signature-metadata-layout.js';
 
 const blue = rgb(.08, .18, .34);
 const green = rgb(.09, .40, .24);
 
 export async function drawSignatureRecordCard(pdf, page, image, {
-  left, bottom, width, height, captionRatio, signerName, timestamp, recordLines, verification, opaqueInk = false,
+  left, bottom, width, height, captionRatio, signerName, timestamp, signatureLocation, recordLines, verification, opaqueInk = false,
 }) {
   const captionHeight = height * captionRatio;
   const inset = Math.max(2, width * .018);
@@ -28,26 +28,29 @@ export async function drawSignatureRecordCard(pdf, page, image, {
   const sealWidth = verification ? width * .21 : 0;
   const sealX = left + width - inset - sealWidth;
   const records = verification ? [recordLines[0]] : recordLines;
-  const labels = [signerName, timestamp, ...records];
+  const location = signatureLocationLabel(signatureLocation);
+  const labels = [signerName, timestamp, ...(location ? [location] : []), ...records];
+  const icons = ['person', 'calendar', ...(location ? ['location'] : []), 'document'];
   const rowHeight = (captionHeight - inset * 2) / labels.length;
   const iconSize = Math.min(width * .07, rowHeight);
   const textX = left + inset + iconSize + width * .02;
   const textWidth = (verification ? sealX - inset : left+width-inset) - textX;
   const rowSize = Math.min(11, rowHeight * .68, width * .05);
-  const wrapped = verification ? layoutSignatureMetadata({width,captionHeight,labels,
+  const wrapped = verification ? layoutSignatureMetadata({width,captionHeight,labels,singleLineIndex:icons.indexOf('location'),
     measure:(text,size)=>font.widthOfTextAtSize(text,size)}) : null;
   let rowTop=bottom+captionHeight-inset;
   for (const [index, label] of labels.entries()) {
     const row=wrapped?.rows[index];
-    const size = wrapped?.size ?? Math.min(rowSize, textWidth / Math.max(1, font.widthOfTextAtSize(label,1)));
+    const size = row?.size ?? Math.min(rowSize, textWidth / Math.max(1, font.widthOfTextAtSize(label,1)));
     const centerY = row ? rowTop-row.height/2 : bottom + captionHeight - inset - (index+.5)*rowHeight;
     const lines=row?.lines ?? [label];
     for(const [lineIndex,line] of lines.entries()) page.drawText(line,{x:left+(wrapped?.textX ?? textX-left),
       y:centerY+(lines.length-1)*size*1.15/2-lineIndex*size*1.15-size*.34,size,font,color:blue});
     if(row) rowTop-=row.height;
-    if (index < 3) page.drawSvgPath(signatureCardIcons[['person','calendar','document'][index]],
+    const icon = icons[index];
+    if (icon) page.drawSvgPath(signatureCardIcons[icon],
       {x:left+inset,y:centerY+iconSize/2,scale:iconSize/24,
-        borderColor:rgb(...signatureCardIconColors[['person','calendar','document'][index]].map(channel=>channel/255)),borderWidth:1.8});
+        borderColor:rgb(...signatureCardIconColors[icon].map(channel=>channel/255)),borderWidth:1.8});
   }
   if (!verification) return;
   page.drawLine({start:{x:sealX-inset*.5,y:bottom+inset},end:{x:sealX-inset*.5,y:bottom+captionHeight-inset},color:rgb(.78,.82,.86),thickness:.6});

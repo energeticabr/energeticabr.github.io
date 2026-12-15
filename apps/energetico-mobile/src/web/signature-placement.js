@@ -1,6 +1,6 @@
 import { loadBernardoStamp } from "./signature-stamp.js";
 import { constrainSignaturePoint, signatureLayoutGeometry, signatureRecordLines } from "./signature-document-layout.js";
-import { layoutSignatureMetadata } from "./signature-metadata-layout.js";
+import { layoutSignatureMetadata, signatureLocationLabel } from "./signature-metadata-layout.js";
 import { appendSignatureCardIcon } from './signature-card-icons.js';
 
 const MAX_CANVAS_PIXELS = 2_000_000;
@@ -271,6 +271,7 @@ export function createSignaturePlacement({
     if(metrics) metrics.font='700 100px Arial';
     const layout=layoutSignatureMetadata({width:geometry.width,captionHeight:geometry.height*geometry.captionRatio,
       labels:rows.map(row=>row.dataset.signatureLabel),
+      singleLineIndex:rows.findIndex(row=>row.dataset.icon==='location'),
       measure:(text,size)=>(metrics?.measureText ? metrics.measureText(text).width : text.length*80)*size/100});
     const percent=value=>`${value/geometry.width*100}%`;
     caption.style.padding=percent(layout.inset);
@@ -278,9 +279,9 @@ export function createSignaturePlacement({
     caption.style.gridTemplateRows=layout.rows.map(row=>`${row.height}fr`).join(' ');
     for(const [index,row] of rows.entries()) {
       row.textContent=layout.rows[index].lines.join('\n');
-      row.style.fontSize=`${layout.size/geometry.width*100}cqw`;
+      row.style.fontSize=`${layout.rows[index].size/geometry.width*100}cqw`;
       row.style.paddingLeft=`${(layout.textX-layout.inset)/(layout.textX-layout.inset+layout.textWidth)*100}%`;
-      appendSignatureCardIcon(documentRef,row,['person','calendar','document'][index]);
+      appendSignatureCardIcon(documentRef,row,row.dataset.icon);
     }
     caption.dataset.layoutWidth=String(geometry.width);
   }
@@ -833,24 +834,29 @@ export function createSignaturePlacement({
     const caption = element(documentRef, "div", "signature-placement-marker__caption");
     const name = String(signerName || "USUÁRIO").trim() || "USUÁRIO";
     const timestamp = signatureDateLabel(signedAt, {timeZone:'America/Sao_Paulo'}).replace(', ', ' às ');
-    if (signatureDocumentLayout === "payment" || signatureDocumentLayout === "epi") {
-      caption.append(element(documentRef, "span", "signature-placement-marker__name", name));
-      if (timestamp) caption.append(element(documentRef, "span", "signature-placement-marker__date", `DATA: ${timestamp}`));
-    } else {
-      const nameLine = element(documentRef, "span", "signature-placement-marker__name", name);
-      caption.append(nameLine);
-      if (timestamp) caption.append(element(documentRef, "span", "signature-placement-marker__date", `DATA: ${timestamp}`));
-    }
+    const nameLine = element(documentRef, "span", "signature-placement-marker__name", name);
+    const dateLine = timestamp ? element(documentRef, "span", "signature-placement-marker__date", `DATA: ${timestamp}`) : null;
+    caption.append(nameLine);
+    if (dateLine) caption.append(dateLine);
     marker.append(caption);
     const integrityId = String(signatureBlob?.signatureEvidence?.id || "");
     if (/^[a-f0-9]{32}$/.test(integrityId)) {
       marker.classList.add("signature-placement-marker--integrity");
       const verifiable = Boolean(signatureBlob?.signatureEvidence?.verificationUrl);
-      caption.append(element(documentRef, "span", "signature-placement-marker__integrity", signatureRecordLines(integrityId).slice(0, verifiable ? 1 : 2).join("\n")));
-      for (const [index, row] of [...caption.children].entries()) {
+      const location = signatureLocationLabel(signatureBlob?.signatureEvidence?.location);
+      const locationLine = location ? element(documentRef, "span", "signature-placement-marker__location", location) : null;
+      const recordLine = element(documentRef, "span", "signature-placement-marker__integrity", signatureRecordLines(integrityId).slice(0, verifiable ? 1 : 2).join("\n"));
+      for (const [row, icon] of [[nameLine, 'person'], [dateLine, 'calendar'], [locationLine, 'location'], [recordLine, 'document']]) {
+        if (!row) continue;
         row.dataset.signatureLabel=row.textContent;
-        appendSignatureCardIcon(documentRef, row, ['person','calendar','document'][index]);
+        row.dataset.icon = icon;
+        appendSignatureCardIcon(documentRef, row, icon);
       }
+      if (locationLine) {
+        marker.classList.add('signature-placement-marker--located');
+        caption.append(locationLine);
+      }
+      caption.append(recordLine);
       if (verifiable) {
         marker.classList.add('signature-placement-marker--verified');
         const seal = element(documentRef, 'div', 'signature-card-seal', 'Documento assinado eletronicamente');
