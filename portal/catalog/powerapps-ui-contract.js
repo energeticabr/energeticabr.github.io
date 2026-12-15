@@ -353,7 +353,11 @@ export function getPowerAppsUiContract(entityId, options = {}) {
           ...(POWERAPPS_FORM_FIELDS[id] || []),
           ...Object.keys(POWERAPPS_FORM_CONTROLS[id] || {}),
         ] : [];
-  const formFields = [...new Set(generatedFields)].filter(fieldName => (
+  const supplierEditor = variant.selected?.id === PRIMARY_FORM_VARIANT_IDS.edit.fornecedores;
+  const orderedFields = supplierEditor
+    ? [...generatedFields.filter(fieldName => canonicalFieldName(fieldName) !== "EMAIL"), "EMAIL"]
+    : generatedFields;
+  const formFields = [...new Set(orderedFields)].filter(fieldName => (
     String(fieldName) === "{Attachments}" ? !variant.selected : !isTechnicalPowerAppsField(fieldName)
   ));
   const hasForm = variant.candidates.length > 0 || formFields.length > 0;
@@ -676,13 +680,18 @@ function applyPowerAppsFormControl(column, powerApps) {
 export function resolvePowerAppsUiContract(entity = {}, columns = [], options = {}) {
   const declared = getPowerAppsUiContract(entity.id, options);
   const variantFields = declared.formVariant?.fields || {};
-  const contractColumns = (columns || []).map(column => (
-    declared.formVariant
+  const supplierEditor = declared.formVariant?.id === PRIMARY_FORM_VARIANT_IDS.edit.fornecedores;
+  const contractColumns = (columns || []).map(column => {
+    const resolved = declared.formVariant
       ? applyPowerAppsFormControl(column, variantFields[column.name])
       : declared.formVariantConflict
         ? ambiguousPowerAppsFormControl(column, declared.formVariants)
-        : column
-  ));
+        : column;
+    if (supplierEditor && canonicalFieldName(column.name) === "EMAIL" && resolved.control === "text") {
+      return Object.freeze({ ...resolved, label: "E-mail", control: "email", uppercase: false });
+    }
+    return resolved;
+  });
   const fallbackSearch = declared.searchFields.length ? declared.searchFields : (entity.searchFields || ["Title"]);
   const fallbackFilters = declared.filterFields.length
     ? declared.filterFields

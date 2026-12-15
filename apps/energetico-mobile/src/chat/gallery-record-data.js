@@ -68,6 +68,7 @@ function comparable(value, column) {
   if (value == null || value === "") return "";
   if (column.control === "date") return String(value).slice(0, 10);
   if (column.control === "datetime-local") return String(value).slice(0, 16);
+  if (column.control === "email") return String(value).trim();
   if (["lookup", "person", "number", "currency"].includes(column.control) && !Array.isArray(value)) return String(Number(value));
   if (Array.isArray(value)) return JSON.stringify(value.map(String));
   return String(value);

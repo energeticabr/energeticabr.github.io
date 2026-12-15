@@ -722,8 +722,10 @@ function controlMarkup(column, value, disabled = false, valueIsDisplay = false, 
   }
   const type = ({ currency: "number", number: "number", date: "date", "datetime-local": "datetime-local" })[column.control] || "text";
   const step = column.control === "currency" || column.control === "number" ? ' step="any"' : "";
-  const hint = "";
-  return `<label class="dynamic-field"><span>${label}${column.required ? " *" : ""}</span><input type="${type}" name="${name}" value="${escapeHtml(valueForInput(value, column.control))}"${required}${readOnly}${step}${disabledAttribute}>${hint}</label>`;
+  // Keep legacy contact values editable without blocking saves to other fields.
+  const emailAttributes = column.control === "email"
+    ? ' inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false"' : "";
+  return `<label class="dynamic-field"><span>${label}${column.required ? " *" : ""}</span><input type="${type}" name="${name}" value="${escapeHtml(valueForInput(value, column.control))}"${required}${readOnly}${step}${emailAttributes}${disabledAttribute}></label>`;
 }
 
 function conflictMarkup(conflict, columns, disabled = false) {

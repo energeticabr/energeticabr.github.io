@@ -186,6 +186,61 @@ test("supplier editor formats the contact phone and submits only changed digits"
   assert.deepEqual(writes.at(-1), { [phone]: null });
 });
 
+test("supplier editor shows the saved email before attachments and can change, clear or add it", async t => {
+  const fields = { Title: "ORIGINAL", EMAIL: " Contact@example.test " };
+  const writes = [];
+  const data = createRegistrationGalleryData({ kind: "supplier", repository: {
+    async resolveList(_site, aliases) { return { status: "resolved", id: aliases[0] }; },
+    async getColumns() { return [{ name: "Title", text: {} }, { name: "EMAIL", text: {} }]; },
+    async getItem(_site, _list, id) { return { id, fields, eTag: '"supplier"' }; },
+    async listAttachments() { return []; },
+    async updateItem(_site, _list, id, changes) {
+      writes.push(changes);
+      Object.assign(fields, changes);
+      return { id, fields };
+    },
+  } });
+  const ctx = await setup(t, { loadEditor: data.loadEditor, saveEditor: data.saveEditor });
+  const open = async () => {
+    ctx.get("[data-gallery-receipt-close]")?.click();
+    click(ctx, "edit"); await settle(); await settle();
+    return ctx.get('[name="EMAIL"]');
+  };
+  const save = async () => {
+    ctx.get("form").requestSubmit();
+    await confirmReview(ctx);
+  };
+
+  let email = await open();
+  assert.equal(email.labels[0].textContent, "E-mail");
+  assert.equal(email.labels[0], ctx.get("[data-form-attachments]").previousElementSibling.lastElementChild);
+  assert.equal(email.getAttribute("inputmode"), "email");
+  assert.equal(email.value, " Contact@example.test ");
+  assert.equal(email.required, false);
+  ctx.get('[name="Title"]').value = "Novo nome";
+  await save();
+  assert.deepEqual(writes, [{ Title: "NOVO NOME" }]);
+
+  email = await open();
+  email.value = " contact@example.test ";
+  ctx.get("form").requestSubmit();
+  assert.match(ctx.get("[data-edit-review]").textContent, /contact@example\.test/);
+  await confirmReview(ctx);
+  assert.deepEqual(writes.at(-1), { EMAIL: "contact@example.test" });
+
+  email = await open();
+  assert.equal(email.value, "contact@example.test");
+  email.value = "";
+  await save();
+  assert.deepEqual(writes.at(-1), { EMAIL: null });
+
+  email = await open();
+  assert.equal(email.value, "");
+  email.value = "New.Contact@example.test";
+  await save();
+  assert.deepEqual(writes.at(-1), { EMAIL: "New.Contact@example.test" });
+});
+
 test('conflict warning synchronizes the server baseline and only saves new edits after review', async t => {
   let version = 1, reads = 0, saves = 0;
   const ctx = await setup(t, {
