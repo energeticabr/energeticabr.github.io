@@ -14,9 +14,10 @@ from clients import HTTP_TIMEOUT
 from local_app import log
 from signature_evidence import EvidenceConflict
 from signature_public import store_for
+from payslip_whatsapp_receipt import dispatch_status, queue_audit, track_message
 
 GATEWAY_DIRECTORY = Path('/var/lib/energetica-whatsapp/whatsmeow')
-OPERATIONS = {'payslip-whatsapp-contact', 'payslip-whatsapp-send'}
+OPERATIONS = {'payslip-whatsapp-contact', 'payslip-whatsapp-send', 'payslip-whatsapp-status'}
 
 
 def phone_number(value):
@@ -70,7 +71,7 @@ def read_signed_attachment(sharepoint, payslip_id, file_name, expected_hash):
         return data
 
 
-def enqueue(directory, payslip_id, digest, phone, pdf):
+def enqueue(directory, payslip_id, digest, phone, pdf, record_id, operator_id):
     completion = f'payslip-{payslip_id}-{digest}'
     # The dispatch receipt and the gateway message commit together. The gateway
     # may consume and delete the outbox item before the app receives its response.
@@ -101,8 +102,11 @@ def enqueue(directory, payslip_id, digest, phone, pdf):
                 'fileName': f'Holerite-{payslip_id}-assinado.pdf', 'mimeType': 'application/pdf',
                 'completionId': completion, 'trackCompletionSuccess': True,
             }
+            now = int(time.time())
+            message['caption'] = queue_audit(db, completion, phone, record_id, operator_id, now)
+            message['payslipMessageId'] = track_message(db, completion)
             outbox = db.execute('INSERT INTO gateway_outbox(message, created_at) VALUES (?, ?)',
-                                (json.dumps(message).encode('utf-8'), int(time.time())))
+                                (json.dumps(message).encode('utf-8'), now))
             db.execute('INSERT INTO payslip_whatsapp_dispatch VALUES (?, ?)', (completion, outbox.lastrowid))
             db.commit()
         except Exception:
@@ -132,9 +136,17 @@ def process_payslip_whatsapp(handler, origin_allowed, operation):
             raise ValueError
         request = json.loads(handler.rfile.read(length))
         sending = operation == 'payslip-whatsapp-send'
-        keys = {'payslipId', 'recordId', 'phone'} if sending else {'payslipId', 'recordId'}
+        tracking = operation == 'payslip-whatsapp-status'
+        keys = {'payslipId', 'sha256'} if tracking else {'payslipId', 'recordId'}
+        if sending:
+            keys.add('phone')
         if not isinstance(request, dict) or set(request) != keys or not all(isinstance(value, str) for value in request.values()):
             raise ValueError
+        if tracking:
+            payslip_id, digest = request['payslipId'], request['sha256']
+            if not re.fullmatch(r'[1-9][0-9]{0,9}', payslip_id) or not re.fullmatch(r'[a-f0-9]{64}', digest):
+                raise ValueError
+            return respond(200, dispatch_status(GATEWAY_DIRECTORY, f'payslip-{payslip_id}-{digest}', identity['oid']))
         payslip_id, record_id = request['payslipId'], request['recordId']
         if not re.fullmatch(r'[1-9][0-9]{0,9}', payslip_id) or not re.fullmatch(r'[0-9a-f]{32}', record_id):
             raise ValueError
@@ -143,15 +155,16 @@ def process_payslip_whatsapp(handler, origin_allowed, operation):
         if metadata.get('documentReference') != f'weekly-payslip:{payslip_id}':
             raise EvidenceConflict('A assinatura não pertence ao holerite selecionado.')
         confirmed = store._confirmation(path, metadata)
+        digest = confirmed['finalSha256']
         sharepoint = handler.bridge.engine.sharepoint
         file_name, phone, display = recipient(sharepoint, payslip_id, confirmed)
         if not sending:
             return respond(200, {'phone': phone, 'displayPhone': display})
         if not phone or phone != request['phone']:
             raise EvidenceConflict('Confirme o telefone atual do fornecedor para enviar.')
-        digest = confirmed['finalSha256']
         pdf = read_signed_attachment(sharepoint, payslip_id, file_name, digest)
-        return respond(200, {'status': enqueue(GATEWAY_DIRECTORY, payslip_id, digest, phone, pdf)})
+        return respond(200, {'status': enqueue(GATEWAY_DIRECTORY, payslip_id, digest, phone, pdf,
+                                               record_id, identity['oid'])})
     except PermissionError:
         return respond(401, {'error': 'Conta não autorizada'})
     except FileNotFoundError:

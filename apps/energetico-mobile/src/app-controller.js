@@ -8031,6 +8031,8 @@ export function createAppController({
               } : {}),
               ...(weekly && ['loadDigitalPayslip', 'saveDigitalPayslip', 'downloadDigitalPayslip', 'saveSignedDigitalPayslip']
                 .every(name => typeof data[name] === 'function') ? {
+                payslipWhatsAppStatus: (row, sha256, options) =>
+                  client.payslipWhatsApp('status', { payslipId: String(row.id), sha256 }, options),
                 loadDigitalPayslip: (row, options) => data.loadDigitalPayslip(row, options),
                 saveDigitalPayslip: (row, pdf, lines, options) => data.saveDigitalPayslip(row, pdf, lines, options),
                 openDigitalPayslip: (row, pdf, { onSigned, resolveReturnFocus }) => {
