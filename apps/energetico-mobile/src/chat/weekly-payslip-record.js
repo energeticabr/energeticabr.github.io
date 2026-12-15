@@ -387,6 +387,8 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     const draft = digitalDocument(target.current.fields, target.name);
     if (!draft || (draft.pdf !== pdf && draft.replaces !== pdf))
       throw new Error('O modelo mudou no SharePoint. Atualize Holerites Semanais.');
+    const supplier = typeof draft.supplier === 'string' ? draft.supplier.trim() : '';
+    if (!supplier) throw new Error('O modelo salvo não informa o nome do fornecedor.');
     const files = await listFiles(target, signal);
     if (signedFiles(target, files).length) throw new Error('Já existe uma via assinada deste holerite.');
     pdf = draft.pdf;
@@ -397,7 +399,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     }
     const blob = await fileBlob(target, pdf, 'application/pdf', { signal, onProgress });
     if (await blob.slice(0, 5).text() !== '%PDF-') throw new Error('O modelo salvo não é um PDF válido.');
-    return { pdf, blob };
+    return { pdf, blob, supplier };
   }
 
   async function saveSignedDigitalPayslip(row, pdf, blob, { signal } = {}) {
