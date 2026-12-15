@@ -641,13 +641,59 @@ export function createPowerAppsOptionSearchController(options = {}) {
   });
 }
 
-function controlMarkup(column, value, disabled = false, valueIsDisplay = false) {
+const SUPPLIER_PHONE_FIELD = "TELEFONECONTATO";
+const BRAZIL_COUNTRY_CODE = "55";
+const phoneDigits = value => String(value ?? "").replace(/\D/g, "");
+
+function supplierNationalNumber(value) {
+  const digits = phoneDigits(value);
+  if (digits.length > 13 && digits.startsWith("0055")) return digits.slice(4);
+  if (digits.startsWith(BRAZIL_COUNTRY_CODE) && (digits.length > 11 || /^\s*\+\s*55/.test(value))) return digits.slice(2);
+  return digits;
+}
+
+const supplierPhoneValue = digits => digits ? BRAZIL_COUNTRY_CODE + digits : "";
+
+function formatNationalPhone(digits) {
+  if (!digits) return "";
+  const areaCode = digits.slice(0, 2);
+  if (digits.length < 3) return digits.length === 2 ? `(${areaCode})` : `(${areaCode}`;
+  const number = digits.slice(2);
+  const split = number.length === 8 ? 4 : 5;
+  return `(${areaCode})${number.slice(0, split)}${number.length > split ? `-${number.slice(split)}` : ""}`;
+}
+
+function maskSupplierPhone({ currentTarget: input, inputType }) {
+  const raw = input.value;
+  const digits = phoneDigits(raw);
+  const national = inputType === "insertFromPaste" || inputType === "insertReplacementText" || /^\s*\+/.test(raw)
+    ? supplierNationalNumber(raw) : digits;
+  const formatted = formatNationalPhone(national);
+  if (raw === formatted) return;
+  const digitsBeforeCaret = phoneDigits(raw.slice(0, input.selectionStart)).length - (digits.length - national.length);
+  let caret = 0, seen = 0;
+  while (caret < formatted.length && seen < digitsBeforeCaret) {
+    if (/\d/.test(formatted[caret])) seen++;
+    caret++;
+  }
+  if (inputType === "deleteContentForward" || inputType?.startsWith("insert")) {
+    while (caret < formatted.length && /\D/.test(formatted[caret])) caret++;
+  }
+  input.value = formatted;
+  input.setSelectionRange(caret, caret);
+}
+
+function controlMarkup(column, value, disabled = false, valueIsDisplay = false, supplierPhone = false) {
   disabled ||= column.disabled===true;
   const name = escapeHtml(column.name);
   const label = escapeHtml(column.label);
   const required = column.required ? " required" : "";
   const readOnly = column.readOnly ? " readonly" : "";
   const disabledAttribute = disabled ? " disabled" : "";
+  if (supplierPhone) {
+    const digits = valueIsDisplay ? phoneDigits(value) : supplierNationalNumber(value);
+    return `<label class="dynamic-field"><span>${label}${column.required ? " *" : ""}</span><span class="dynamic-phone"><span class="dynamic-phone-prefix">+${BRAZIL_COUNTRY_CODE}</span><input type="tel" inputmode="numeric" autocomplete="tel-national" data-supplier-phone name="${name}" value="${formatNationalPhone(digits)}"${required}${readOnly}${disabledAttribute}></span></label>`;
+  }
   if (column.control === "textarea") {
     return `<label class="dynamic-field"><span>${label}${column.required ? " *" : ""}</span><textarea name="${name}"${required}${readOnly}${disabledAttribute}>${escapeHtml(valueForInput(value, column.control))}</textarea></label>`;
   }
@@ -713,8 +759,10 @@ export function formMarkup({ entity, columns = [], mode = "create", values = {},
     if (column.control === "lookup" || column.control === "person") {
       return relationshipControlMarkup(column, displayValues, submitting, relationshipLabels, column.readOnly === true);
     }
-    const control = controlMarkup(column, displayValues[column.name], submitting,
-      Boolean(retryState?.displayValues && Object.hasOwn(retryState.displayValues, column.name)));
+    const supplierPhone = entity?.id === "fornecedores" && column.name === SUPPLIER_PHONE_FIELD;
+    const valueIsDisplay = Boolean(retryState?.displayValues && Object.hasOwn(retryState.displayValues, column.name));
+    const value = supplierPhone && !valueIsDisplay ? values[column.name] : displayValues[column.name];
+    const control = controlMarkup(column, value, submitting, valueIsDisplay, supplierPhone);
     if (entity?.id === "provisoes-de-pagamento" && mode === "create" && column.name === "FORMAPGTO") {
       const hasPaymentDate = provisionDateKey(displayValues.DATAPGTOEFETUADO);
       return `<div data-provisao-payment-method${hasPaymentDate ? "" : " hidden"}>${control}</div>`;
@@ -1877,6 +1925,8 @@ export function renderDynamicForm(root, options = {}) {
   const cancel = root.querySelector("[data-form-cancel]");
   const clear = root.querySelector("[data-form-clear]");
   const reloadConflict = root.querySelector("[data-form-reload-conflict]");
+  const supplierPhone = root.querySelector("[data-supplier-phone]");
+  supplierPhone?.addEventListener("input", maskSupplierPhone);
   const choiceBindings = bindChoiceSelectors(form, descriptors, options);
   const relationshipBindings = bindRelationshipSelectors(form, descriptors, options);
   const attachmentBindings = bindFormAttachments(root, options.attachments);
@@ -1884,6 +1934,8 @@ export function renderDynamicForm(root, options = {}) {
   const recurringExpenseBinding = bindRecurringExpenseRules(form, options);
   const imobilizadoDefaultsBinding = bindImobilizadoPowerAppsDefaults(form, options, choiceBindings);
   const editBaseline = options.editBaseline ?? options.values ?? {};
+  const baselinePhone = supplierPhoneValue(supplierNationalNumber(editBaseline[SUPPLIER_PHONE_FIELD]));
+  const reviewBaseline = supplierPhone ? { ...editBaseline, [SUPPLIER_PHONE_FIELD]: baselinePhone } : editBaseline;
   // Review the persisted baseline, including retries, against the same normalized
   // values used by submission. Search text has no semantic value until selected.
   const editColumns = descriptors.map(column => (options.entity?.messageFields || []).includes(column.name)
@@ -1891,9 +1943,12 @@ export function renderDynamicForm(root, options = {}) {
   const editHighlights = options.mode === "edit" ? bindEditHighlights({
     form,
     columns: editColumns,
-    baseline: editBaseline,
+    baseline: reviewBaseline,
     readFields() {
       const raw = readValues(form, descriptors, { ...choiceBindings.values(), ...relationshipBindings.values() });
+      if (supplierPhone && Object.hasOwn(raw, SUPPLIER_PHONE_FIELD)) {
+        raw[SUPPLIER_PHONE_FIELD] = supplierPhoneValue(phoneDigits(raw[SUPPLIER_PHONE_FIELD]));
+      }
       const validation = validateFormValues(raw, descriptors, options.entity, { mode: "edit" });
       const fields = { ...validation.fields,
         ...choiceBindings.fields(), ...relationshipBindings.fields() };
@@ -1936,6 +1991,11 @@ export function renderDynamicForm(root, options = {}) {
     }
     const relationshipLabels = relationshipProof.labels;
     const valuesForValidation = { ...rawValues };
+    if (supplierPhone && Object.hasOwn(valuesForValidation, SUPPLIER_PHONE_FIELD)) {
+      const phone = supplierPhoneValue(phoneDigits(valuesForValidation[SUPPLIER_PHONE_FIELD]));
+      if (options.mode === "edit" && phone === baselinePhone) delete valuesForValidation[SUPPLIER_PHONE_FIELD];
+      else valuesForValidation[SUPPLIER_PHONE_FIELD] = phone;
+    }
     Object.keys(relationshipValues).forEach(name => { delete valuesForValidation[name]; });
     const validation = validateFormValues(valuesForValidation, descriptors, options.entity, { mode: options.mode });
     if (Object.keys(validation.errors).length) {
@@ -1955,7 +2015,7 @@ export function renderDynamicForm(root, options = {}) {
         deletions: Object.freeze([...(effectiveChanges?.deletions || [])]),
       });
       if (options.mode === "edit") {
-        const changes = buildEditChanges(editColumns, editBaseline, fields, relationshipLabels, attachmentChanges);
+        const changes = buildEditChanges(editColumns, reviewBaseline, fields, relationshipLabels, attachmentChanges);
         if (!await confirmEditChanges({ form, changes }) || disposed || options.isSubmitBlocked?.()) return;
       }
       form?.setAttribute?.("aria-busy", "true");
@@ -1991,6 +2051,7 @@ export function renderDynamicForm(root, options = {}) {
       cancel?.removeEventListener("click", onCancel);
       clear?.removeEventListener("click", onClear);
       reloadConflict?.removeEventListener("click", onReloadConflict);
+      supplierPhone?.removeEventListener("input", maskSupplierPhone);
       form?.removeEventListener("submit", onSubmit);
       choiceBindings.cleanup();
       relationshipBindings.cleanup();

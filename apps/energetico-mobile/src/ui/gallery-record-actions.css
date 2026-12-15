@@ -244,6 +244,9 @@
 .gallery-record-dialog .dynamic-field select,
 .gallery-record-dialog .dynamic-field textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 10px; border: 1px solid #aec2ca; border-radius: 8px; background: #fff; color: #172033; font: inherit; }
 .gallery-record-dialog .dynamic-field input[type="checkbox"] { width: 24px; min-height: 24px; }
+.gallery-record-dialog .dynamic-phone { position: relative; display: block; min-width: 0; }
+.gallery-record-dialog .dynamic-phone-prefix { position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); }
+.gallery-record-dialog .dynamic-field .dynamic-phone input { padding-inline-start: calc(10px + 2.3em); }
 .gallery-record-dialog .dynamic-field textarea { min-height: 110px; resize: vertical; }
 .gallery-record-dialog .dynamic-field small,
 .gallery-record-dialog .dynamic-relationship-status { color: #526672; font-size: .85rem; font-weight: 400; }

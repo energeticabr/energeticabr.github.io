@@ -15,8 +15,13 @@ const chrome = [
 ].filter(Boolean).find(candidate => fs.existsSync(candidate));
 
 const fixture = `<!doctype html>
-<html lang="pt-BR"><body><pre id="result">pending</pre><script type="module">
+<html lang="pt-BR"><body><pre id="result">pending</pre><script>
+window.addEventListener("error", event => { document.querySelector("#result").textContent = event.message; });
+</script><script type="module">
 import { renderDynamicForm } from "/portal/ui/dynamic-form.js";
+import { resolvePowerAppsUiContract } from "/portal/catalog/powerapps-ui-contract.js";
+import entities from "/portal/catalog/entities.js";
+import { mapSharePointColumns } from "/portal/data/column-mapper.js";
 const createRoot = () => document.body.appendChild(document.createElement("section"));
 const submit = async root => {
   root.querySelector("form").dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
@@ -161,6 +166,42 @@ const changedFormulasReapply = data.value === "2026-08-01" && prevista.value ===
 results.provisao = incompatibleDatesCleared && unchangedFormulaPreservesManual && changedFormulasReapply
   && plannedHidesPaymentMethod && paidShowsPaymentMethod && removingPaymentClearsMethod;
 
+const supplierRoot = createRoot();
+const supplier = entities.find(entity => entity.id === "fornecedores");
+const phoneField = "TELEFONECONTATO";
+const supplierColumns = mapSharePointColumns([{ name: phoneField, text: {} }], supplier);
+const supplierContract = resolvePowerAppsUiContract(supplier, supplierColumns, { mode: "create" });
+const creations = [];
+const supplierOptions = {
+  entity: supplier,
+  columns: supplierContract.formColumns,
+  onSubmit(fields, _raw, _labels, _attachments, retryState) { creations.push({ fields, retryState }); },
+};
+renderDynamicForm(supplierRoot, supplierOptions);
+const phoneInput = supplierRoot.querySelector('[name="TELEFONECONTATO"]');
+const phoneForm = phoneInput.form;
+const startsBlank = phoneInput.value === "" && phoneInput.previousElementSibling.textContent === "+55";
+await submit(supplierRoot);
+for (const digit of "31996531267") {
+  phoneInput.value += digit;
+  phoneInput.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
+}
+const typedMobile = phoneInput.value === "(31)99653-1267";
+await submit(supplierRoot);
+phoneInput.value = "(31)3210-9876";
+phoneInput.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }));
+const pastedLandline = phoneInput.value === "(31)3210-9876";
+await submit(supplierRoot);
+phoneForm.reset();
+await submit(supplierRoot);
+renderDynamicForm(supplierRoot, { ...supplierOptions, retryState: creations[1].retryState });
+results.supplier = startsBlank && phoneInput.inputMode === "numeric" && typedMobile && pastedLandline
+  && !Object.hasOwn(creations[0].fields, phoneField)
+  && creations[1].fields[phoneField] === "5531996531267"
+  && creations[2].fields[phoneField] === "553132109876"
+  && !Object.hasOwn(creations[3].fields, phoneField)
+  && supplierRoot.querySelector('[name="TELEFONECONTATO"]').value === "(31)99653-1267";
+
 document.querySelector("#result").textContent = JSON.stringify(results);
 </script></body></html>`;
 
@@ -211,7 +252,7 @@ function dumpDom(url, userDataDir) {
   });
 }
 
-test("ComboBox remoto, recorrência F21 e datas F3 preservam as regras publicadas", { skip: !chrome }, async () => {
+test("ComboBox remoto, recorrência F21, datas F3 e telefone de fornecedor seguem as regras do formulário", { skip: !chrome }, async () => {
   const tempRoot = path.resolve(os.tmpdir());
   const userDataDir = path.join(tempRoot, `chrome-dynamic-powerapps-${process.pid}-${Date.now()}`);
   fs.mkdirSync(userDataDir, { recursive: true });
@@ -221,7 +262,8 @@ test("ComboBox remoto, recorrência F21 e datas F3 preservam as regras publicada
     const dom = await dumpDom(`http://127.0.0.1:${address.port}/dynamic-form-powerapps-rules`, userDataDir);
     const encoded = dom.match(/<pre id="result">([^<]+)<\/pre>/)?.[1] || "";
     const decoded = encoded.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
-    assert.deepEqual(JSON.parse(decoded), { remote: true, recurrence: true, provisao: true });
+    assert.match(decoded, /^\{/, decoded);
+    assert.deepEqual(JSON.parse(decoded), { remote: true, recurrence: true, provisao: true, supplier: true });
   } finally {
     await new Promise(resolve => server.close(resolve));
     if (userDataDir.startsWith(`${tempRoot}${path.sep}`)) fs.rmSync(userDataDir, { recursive: true, force: true });
