@@ -155,7 +155,7 @@ def email_flow_config():
     return url, key
 
 
-def send_email(directory, payslip_id, digest, address, pdf, *, manual=False):
+def send_email(directory, payslip_id, digest, address, pdf, record_id, *, manual=False):
     if len(pdf) > EMAIL_PDF_LIMIT:
         raise EvidenceConflict('O PDF ultrapassa o limite de 10 MB para envio por e-mail.')
     url, key = email_flow_config()
@@ -168,6 +168,10 @@ def send_email(directory, payslip_id, digest, address, pdf, *, manual=False):
                        '(completion_id TEXT PRIMARY KEY, status TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS payslip_email_recipients '
                        '(completion_id TEXT PRIMARY KEY, recipient_hash TEXT NOT NULL)')
+            db.execute('''CREATE TABLE IF NOT EXISTS payslip_email_delivery (
+                completion_id TEXT PRIMARY KEY, record_id TEXT NOT NULL,
+                recipient TEXT NOT NULL, sent_at INTEGER NOT NULL
+            )''')
             existing = db.execute('SELECT status, recipient_hash FROM payslip_email_dispatch '
                                   'LEFT JOIN payslip_email_recipients USING (completion_id) WHERE completion_id=?',
                                   (completion,)).fetchone()
@@ -189,6 +193,8 @@ def send_email(directory, payslip_id, digest, address, pdf, *, manual=False):
                     with db:
                         db.execute('UPDATE payslip_email_dispatch SET status=? WHERE completion_id=?',
                                    ('sent', completion))
+                        db.execute('INSERT INTO payslip_email_delivery VALUES (?, ?, ?, ?)',
+                                   (completion, record_id, address, int(time.time())))
                     return 'sent'
                 if reply.status_code == 400 and result == {'service': 'holerite-email-v1', 'status': 'ready'}:
                     with db:
@@ -332,7 +338,7 @@ def process_payslip_whatsapp(handler, origin_allowed, operation):
                 if len(pdf) > EMAIL_PDF_LIMIT:
                     raise EvidenceConflict('O PDF ultrapassa o limite de 10 MB para envio por e-mail.')
                 address, _ = manual_recipient(sharepoint, supplier_id, request['email'], save_contact, email=True)
-            status = send_email(GATEWAY_DIRECTORY, payslip_id, digest, address, pdf, **manual)
+            status = send_email(GATEWAY_DIRECTORY, payslip_id, digest, address, pdf, record_id, **manual)
             return respond(200, {'status': status, **({'reason': EMAIL_UNCONFIRMED} if status == 'unknown' else {})})
         if manual:
             pdf = read_signed_attachment(sharepoint, payslip_id, file_name, digest)

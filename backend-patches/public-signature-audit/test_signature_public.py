@@ -3,6 +3,8 @@ import base64
 import hashlib
 import json
 import io
+import sqlite3
+from contextlib import closing
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
@@ -110,6 +112,53 @@ class PublicSignatureTests(SignatureEvidenceHTTPTests):
         canonical = json.dumps(receipt["payload"], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
         key = Ed25519PublicKey.from_public_bytes(base64.b64decode(receipt["publicKey"]))
         key.verify(base64.b64decode(receipt["signature"]), canonical)
+
+    def test_payslip_page_shows_confirmed_recipients_for_this_signed_pdf_only(self):
+        from payslip_whatsapp_receipt import queue_audit
+
+        record = self.public_prepare(document_id="weekly-payslip:43")
+        self.assertEqual(self.capture(record)[0], 200)
+        self.assertEqual(self.request("finalize", self.final, record_id=record["id"])[0], 200)
+        record_id = record["id"]
+        pdf_hash = hashlib.sha256(self.final).hexdigest()
+        completion = f"payslip-43-{pdf_hash}"
+        other_pdf = f"payslip-43-{'9' * 64}"
+        other_record = f"payslip-44-{pdf_hash}"
+        sent_at = 1797371287
+        with patch("payslip_whatsapp_receipt.DIRECTORY", self.root):
+            before = self.public_get(record, "/registro")[1]
+            self.assertNotIn(b"Envio da via assinada", self.public_get(record)[1])
+            with closing(sqlite3.connect(self.root / "gateway.db")) as db, db:
+                queue_audit(db, completion, "5531999991111", record_id, "actor-oid", sent_at - 15,
+                            destination="123456789123@lid")
+                queue_audit(db, other_pdf, "5531999992222", record_id, "actor-oid", sent_at - 15)
+                db.execute("CREATE TABLE payslip_whatsapp_transport (completion_id, event, happened_at)")
+                db.executemany("INSERT INTO payslip_whatsapp_transport VALUES (?, ?, ?)", [
+                    (completion, "introduction_sent", sent_at - 5), (other_pdf, "sent", sent_at)])
+                db.execute("CREATE TABLE payslip_email_delivery (completion_id, record_id, recipient, sent_at)")
+                db.executemany("INSERT INTO payslip_email_delivery VALUES (?, ?, ?, ?)", [
+                    (completion, record_id, "via&rh@example.test", sent_at + 15),
+                    (other_record, "b" * 32, "other@example.test", sent_at)])
+            self.assertNotIn(b"5531999991111", self.public_get(record)[1])
+            with closing(sqlite3.connect(self.root / "gateway.db")) as db, db:
+                db.execute("INSERT INTO payslip_whatsapp_transport VALUES (?, 'sent', ?)", (completion, sent_at))
+            with patch.object(self.handler, "log_message") as log:
+                status, page, headers = self.public_get(record)
+                self.assertTrue(log.called)
+                self.assertNotIn(urlsplit(record["verificationUrl"]).path, str(log.call_args_list))
+            self.assertEqual(status, 200)
+            for text in ("Envio da via assinada", "WhatsApp", "+5531999991111", "via&amp;rh@example.test",
+                         "15/12/2026 às 18:48:07", "15/12/2026 às 18:48:22"):
+                self.assertIn(text.encode(), page)
+            for private in (b"5531999992222", b"other@example.test", b"123456789123@lid"):
+                self.assertNotIn(private, page)
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertEqual(self.public_get(record, "/registro")[1], before)
+            wrong_path = urlsplit(record["verificationUrl"]).path[:-64] + "0" * 64
+            status, page, _ = self.public_get(record, path=wrong_path)
+            self.assertEqual(status, 404)
+            self.assertNotIn(b"5531999991111", page)
+            self.assertNotIn(b"via", page)
 
     def test_public_operator_without_name_does_not_fall_back_to_email(self):
         with patch.object(self.handler.portal_authenticator, 'authenticate', return_value={'oid': 'actor-oid', 'email': 'actor@example.com'}):
