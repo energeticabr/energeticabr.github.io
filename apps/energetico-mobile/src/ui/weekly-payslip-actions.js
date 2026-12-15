@@ -3,6 +3,13 @@ import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP
   payrollGalleryDay } from '../chat/payroll-gallery-filters.js';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const weeklyDocumentRubrics = [
+  ['salary', { quantity: '1' }],
+  ['meal', { unitValue: '45' }],
+  ['transport', { unitValue: '11' }],
+  ['award', {}],
+  ['allowance', {}],
+];
 
 export function createWeeklyPayslipActions({ doc, host, weekly = false, accounting = false, pick, list, upload, open,
   loadEditor, saveEditor, saveAccountingMonth, loadDigital, saveDigital, openDigital, onSaved }) {
@@ -197,7 +204,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     }
   }
 
-  function editRubrics(form, lines, chooseRubric = false) {
+  function editRubrics(form, lines) {
     const section = el('section', '', 'hr-payslip-dialog-body');
     const list = el('div', '', 'hr-payslip-dialog-body');
     const total = el('strong');
@@ -229,12 +236,6 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       const select = el('select', '', 'hr-gallery-filter-input');
       select.dataset.payslipLine = 'rubrica';
       select.setAttribute('aria-label', 'Tipo da rubrica');
-      if (chooseRubric) {
-        const placeholder = el('option', 'Selecione a rubrica');
-        placeholder.value = '';
-        select.required = true;
-        select.append(placeholder);
-      }
       for (const { id, label } of WEEKLY_PAYSLIP_RUBRICS) {
         const option = el('option', label);
         option.value = id;
@@ -267,7 +268,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       const used = new Set(readLines().map(row => row.rubrica));
       const rubric = WEEKLY_PAYSLIP_RUBRICS.find(({ id }) => !used.has(id));
       if (!rubric) return;
-      const select = addLine({ rubrica: chooseRubric ? '' : rubric.id, quantity: 1 });
+      const select = addLine({ rubrica: rubric.id, quantity: 1 });
       refresh();
       select.focus();
     });
@@ -278,6 +279,99 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     form.append(section);
     refresh();
     return readLines;
+  }
+
+  function editWeeklyDocumentRubrics(form, lines) {
+    const table = el('table', '', 'hr-payslip-digital-rubrics');
+    table.setAttribute('aria-label', 'Rubricas e valores');
+    const header = table.createTHead().insertRow();
+    for (const label of ['Rubrica', 'Qtd', 'Valor unitário', 'Subtotal']) {
+      const cell = el('th', label);
+      cell.scope = 'col';
+      header.append(cell);
+    }
+    const body = table.createTBody();
+    const footer = table.createTFoot().insertRow();
+    const totalLabel = el('th', 'Total geral');
+    totalLabel.scope = 'row';
+    totalLabel.colSpan = 3;
+    const total = el('td');
+    total.dataset.payslipTotal = '';
+    total.setAttribute('aria-live', 'polite');
+    footer.append(totalLabel, total);
+
+    const payment = el('details', '', 'hr-payslip-digital-payment');
+    const paymentFields = el('div', '', 'hr-gallery-filter-grid');
+    payment.append(el('summary', 'Formas de pagamento'), paymentFields);
+
+    const standardIds = new Set(weeklyDocumentRubrics.map(([id]) => id));
+    const rubrics = [...weeklyDocumentRubrics,
+      ...lines.filter(line => !standardIds.has(line.rubrica)).map(line => [line.rubrica, {}])];
+    const rows = rubrics.map(([rubrica, fixedValues]) => {
+      const { label } = WEEKLY_PAYSLIP_RUBRICS.find(item => item.id === rubrica);
+      const existing = lines.find(line => line.rubrica === rubrica);
+      const row = body.insertRow();
+      row.dataset.payslipRubric = rubrica;
+      const name = el('th', label);
+      name.scope = 'row';
+      if (existing?.freight) name.append(el('small', `Frete ${currency.format(existing.freight)}`));
+      row.append(name);
+      const inputs = {};
+      for (const [key, fieldLabel] of [['quantity', 'Quantidade'], ['unitValue', 'Valor unitário']]) {
+        const cell = row.insertCell();
+        const fixed = fixedValues[key];
+        if (fixed !== undefined) {
+          cell.textContent = key === 'unitValue' ? currency.format(fixed) : fixed;
+          continue;
+        }
+        const input = inputs[key] = el('input', '', 'hr-gallery-filter-input');
+        input.dataset.payslipLine = key;
+        input.setAttribute('aria-label', `${fieldLabel} de ${label}`);
+        input.inputMode = 'decimal';
+        input.maxLength = 32;
+        input.value = String(existing?.[key] ?? '').replace('.', ',');
+        cell.append(input);
+      }
+      const subtotal = row.insertCell();
+      subtotal.dataset.payslipSubtotal = '';
+      const paymentField = el('label', label, 'hr-gallery-filter-field');
+      const paymentInput = el('input', '', 'hr-gallery-filter-input');
+      paymentInput.dataset.payslipLine = 'formaPgto';
+      paymentInput.maxLength = 255;
+      paymentInput.value = existing?.formaPgto ?? '';
+      paymentField.append(paymentInput);
+      paymentFields.append(paymentField);
+
+      return { subtotal, read() {
+        if (Object.values(inputs).every(input => !input.value.trim())) return null;
+        return {
+          rubrica, quantity: fixedValues.quantity ?? inputs.quantity.value,
+          unitValue: fixedValues.unitValue ?? inputs.unitValue.value,
+          formaPgto: paymentInput.value, freight: existing?.freight,
+        };
+      } };
+    });
+    const refresh = () => {
+      let invalid = false;
+      const entered = rows.flatMap(({ read, subtotal }) => {
+        try {
+          const entry = read();
+          const line = entry && weeklyPayslipLines([entry])[0];
+          subtotal.textContent = currency.format(line?.total ?? 0);
+          return line ? [line] : [];
+        } catch {
+          subtotal.textContent = '—';
+          invalid = true;
+          return [];
+        }
+      });
+      try { total.textContent = invalid ? '—' : currency.format(weeklyPayslipTotal(entered)); }
+      catch { total.textContent = '—'; }
+    };
+    for (const section of [table, payment]) section.addEventListener('input', refresh);
+    form.append(table, payment);
+    refresh();
+    return () => rows.map(row => row.read()).filter(Boolean);
   }
 
   function digitalControls(row, actions, card, markSigned, onDraft) {
@@ -344,7 +438,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         const saved = await loadDigital(row, { signal });
         if (signal.aborted || !card.isConnected) return;
         setPdf(saved.pdf);
-        const readLines = editRubrics(form, saved.lines.length ? saved.lines : [{ rubrica: '', quantity: 1 }], true);
+        const readLines = editWeeklyDocumentRubrics(form, saved.lines);
         const controls = el('div', '', 'hr-payslip-dialog-options');
         const generate = el('button', 'Gerar documento digital', 'hr-gallery-button hr-payslip-generate');
         generate.type = 'submit';

@@ -50,7 +50,7 @@ test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor qu
   assert.ok(doc.querySelector('[data-action="open-signed-payslip"]'));
 });
 
-test('Documento expande as rubricas e um PDF salvo volta disponível para assinatura', async t => {
+test('Documento exibe a tabela semanal com regras fixas, calcula os totais e reabre o PDF salvo para assinatura', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;
   const row = { id: '9', FORNECEDOR: 'Ada', pdfFileName: 'Holerite-9.pdf' };
@@ -67,7 +67,12 @@ test('Documento expande as rubricas e um PDF salvo volta disponível para assina
     saveDigitalPayslip: async (selected, expectedPdf, lines) => {
       assert.equal(selected.id, row.id);
       assert.equal(expectedPdf, null);
-      assert.deepEqual(lines.map(line => [line.rubrica, line.quantity, line.unitValue, line.total]), [['meal', '2', '25.5', 51]]);
+      assert.deepEqual(lines.map(line => [line.rubrica, line.quantity, line.unitValue, line.total]), [
+        ['salary', '1', '1200.5', 1200.50],
+        ['meal', '2', '45', 90],
+        ['transport', '3', '11', 33],
+        ['award', '2', '15.25', 30.50],
+      ]);
       return saved = { pdf: 'modelo.pdf', lines };
     },
     openDigitalPayslip: async (selected, pdf, { onSigned }) => {
@@ -79,6 +84,13 @@ test('Documento expande as rubricas e um PDF salvo volta disponível para assina
   });
   t.after(() => { gallery.destroy(); dom.window.close(); });
   const get = selector => doc.querySelector(selector);
+  const rubric = id => get(`[data-payslip-rubric="${id}"]`);
+  const fill = (id, field, value) => {
+    const input = rubric(id).querySelector(`[data-payslip-line="${field}"]`);
+    input.value = value;
+    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  };
+  const subtotal = id => rubric(id).querySelector('[data-payslip-subtotal]').textContent;
   const sign = '[data-action="sign-digital-payslip"]';
   await gallery.open();
   assert.equal(get(sign).hidden, true);
@@ -86,10 +98,28 @@ test('Documento expande as rubricas e um PDF salvo volta disponível para assina
   await settle();
   const form = get('.hr-payslip-digital-form');
   assert.equal(form.hidden, false);
-  assert.equal(get('[data-payslip-line="rubrica"]').value, '');
-  get('[data-payslip-line="rubrica"]').value = 'meal';
-  get('[data-payslip-line="quantity"]').value = '2';
-  get('[data-payslip-line="unitValue"]').value = '25,50';
+  const table = form.querySelector('table');
+  assert.deepEqual([...table.tHead.rows[0].cells].map(cell => cell.textContent), ['Rubrica', 'Qtd', 'Valor unitário', 'Subtotal']);
+  assert.deepEqual([...table.tBodies[0].rows].map(tr => tr.cells[0].textContent),
+    ['Salário', 'Vale alimentação', 'Vale transporte', 'Prêmio', 'Ajuda de custo']);
+  assert.equal(rubric('salary').cells[1].textContent, '1');
+  assert.match(rubric('meal').cells[2].textContent, /^R\$\s45,00$/);
+  assert.match(rubric('transport').cells[2].textContent, /^R\$\s11,00$/);
+  const total = get('[data-payslip-total]');
+  assert.match(total.textContent, /^R\$\s0,00$/);
+  fill('salary', 'unitValue', '1.200,50');
+  fill('meal', 'quantity', '2');
+  fill('transport', 'quantity', '3');
+  fill('award', 'quantity', '2');
+  assert.equal(subtotal('award'), '—');
+  assert.equal(total.textContent, '—');
+  fill('award', 'unitValue', '15,25');
+  assert.match(subtotal('salary'), /^R\$\s1\.200,50$/);
+  assert.match(subtotal('meal'), /^R\$\s90,00$/);
+  assert.match(subtotal('transport'), /^R\$\s33,00$/);
+  assert.match(subtotal('award'), /^R\$\s30,50$/);
+  assert.match(subtotal('allowance'), /^R\$\s0,00$/);
+  assert.match(total.textContent, /^R\$\s1\.354,00$/);
   form.querySelector('[type="submit"]').click();
   await settle();
   assert.equal(form.hidden, true);
@@ -101,7 +131,8 @@ test('Documento expande as rubricas e um PDF salvo volta disponível para assina
   assert.equal(get(sign).hidden, false);
   get('[data-action="payslip-document"]').click();
   await settle();
-  assert.equal(get('[data-payslip-line="rubrica"]').value, 'meal');
+  assert.equal(rubric('meal').querySelector('input').value, '2');
+  assert.match(get('[data-payslip-total]').textContent, /^R\$\s1\.354,00$/);
   get(sign).click();
   await settle();
   assert.equal(get(sign).hidden, true);

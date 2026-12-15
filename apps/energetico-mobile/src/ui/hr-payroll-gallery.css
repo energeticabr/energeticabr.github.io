@@ -54,6 +54,31 @@
 .hr-payslip-sign:hover:not(:disabled) { color: #123c68; }
 .hr-payslip-digital-form, .hr-payslip-digital-message { grid-column: 1 / -1; min-width: 0; margin: 0; }
 .hr-payslip-digital-form { padding-top: 8px; border-top: 1px solid #c5d6df; }
+.hr-payslip-digital-rubrics {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  background: #fff;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.hr-payslip-digital-rubrics th, .hr-payslip-digital-rubrics td {
+  padding: 4px clamp(3px, 1vw, 10px);
+  border: 1px solid #c5d6df;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.hr-payslip-digital-rubrics th[scope="row"], .hr-payslip-digital-rubrics thead th:first-child { text-align: start; }
+.hr-payslip-digital-rubrics thead, .hr-payslip-digital-rubrics tfoot { background: #edf5fa; }
+.hr-payslip-digital-rubrics thead th:nth-child(1) { width: 33%; }
+.hr-payslip-digital-rubrics thead th:nth-child(2) { width: 14%; }
+.hr-payslip-digital-rubrics thead th:nth-child(3) { width: 26%; }
+.hr-payslip-digital-rubrics thead th:nth-child(4) { width: 27%; }
+.hr-payslip-digital-rubrics small { display: block; font-weight: normal; }
+.hr-payslip-digital-rubrics input { padding-inline: 3px; font-size: 1rem; text-align: end; }
+.hr-payslip-digital-rubrics [data-payslip-subtotal], .hr-payslip-digital-rubrics tfoot { font-weight: 700; }
+.hr-payslip-digital-payment summary { width: fit-content; color: #123c68; font-size: .875rem; cursor: pointer; }
+.hr-payslip-digital-payment > div { margin-top: 8px; }
 .hr-payslip-generate { color: #fff; background: #123c68; }
 .hr-payslip-generate:hover:not(:disabled) { color: #123c68; }
 .gallery-record-card.hr-gallery-card.hr-gallery-card--payslip-signed { background: #d6efdc; border-color: #8dbb99; }
