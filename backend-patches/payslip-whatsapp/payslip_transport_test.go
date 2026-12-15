@@ -21,6 +21,7 @@ func TestPayslipIntroductionConfirmsOnlyItsOwnSendAndIsRetriedWithStableID(t *te
 	defer store.db.Close()
 	const documentID = "3EB0123456789000000001"
 	const completionID = "payslip-12-test"
+	const expectedIntroduction = "Olá! Esta é uma mensagem automática. Sua via assinada do holerite segue em PDF.\n\nAtenciosamente"
 	if _, err = store.db.Exec("INSERT INTO payslip_whatsapp_message_ids VALUES (?, ?)", documentID, completionID); err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +32,7 @@ func TestPayslipIntroductionConfirmsOnlyItsOwnSendAndIsRetriedWithStableID(t *te
 	calls := 0
 	send := func(_ context.Context, to types.JID, payload *waE2E.Message, opts ...whatsmeow.SendRequestExtra) (whatsmeow.SendResponse, error) {
 		calls++
-		if to != destination || payload.GetConversation() != payslipIntroduction || len(opts) != 1 || opts[0].ID == documentID {
+		if to != destination || payload.GetConversation() != expectedIntroduction || len(opts) != 1 || opts[0].ID == documentID {
 			t.Fatalf("unexpected introduction message: %v, %v, %v", to, payload, opts)
 		}
 		if calls == 1 {
