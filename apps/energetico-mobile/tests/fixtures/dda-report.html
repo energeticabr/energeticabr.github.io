@@ -227,10 +227,12 @@ if(syncMode){
  const refresh=document.querySelector('.pl-refresh');refresh.click();refresh.click();await new Promise(r=>setTimeout(r,0));
  const lastUpdate=document.querySelector('[data-report-last-update]');
  const status=document.querySelector('[data-report-refresh-status]');
+ const motionEnabled=matchMedia('(prefers-reduced-motion: no-preference)').matches;
+ const animation=()=>getComputedStyle(status.querySelector('svg')).animationName;
  const state={starts:syncStarts,disabledWhileRunning:refresh.disabled,progressVisible:!document.querySelector('.ddr-notice').hidden,
   lastUpdate:lastUpdate.querySelector('time').textContent,metricFits:lastUpdate.scrollWidth<=lastUpdate.clientWidth+1,
   statusFits:status.offsetWidth>0&&status.scrollWidth<=status.clientWidth+1,
-  statusDuring:status.dataset.reportRefreshStatus};
+  statusDuring:status.dataset.reportRefreshStatus,motionEnabled,animationDuring:animation()};
  if(syncMode==='complete'){
   emitSync(false);await new Promise(r=>setTimeout(r,0));
   const receipt=createDdaSyncReceipt({document,host:document.body,global:true,requireAcknowledgement:true,onAcknowledge:()=>{}});
@@ -238,7 +240,7 @@ if(syncMode){
   state.globalVisible=document.querySelector('dialog.dda-sync-overlay--global')?.open===true;
  }
  state.loads=snapshotLoads;state.reportOpen=!report.element.hidden;state.disabledAfter=refresh.disabled;
- state.statusAfter=status.dataset.reportRefreshStatus;
+ state.statusAfter=status.dataset.reportRefreshStatus;state.animationAfter=animation();
  document.documentElement.dataset.sync=JSON.stringify(state);
 }
 if(paymentMode){
