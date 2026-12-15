@@ -3071,6 +3071,7 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
   const supplier = 'João da Silva';
   const source = new Blob(['%PDF-1.7 modelo'], { type: 'application/pdf' });
   const signed = new Blob(['%PDF-1.7 assinado'], { type: 'application/pdf' });
+  const finalSha256 = 'a'.repeat(64);
   const h = makeHarness({
     hrPayrollGalleryFactory: async value => {
       options = value;
@@ -3112,7 +3113,7 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
   h.client.confirmSignatureEvidence = async ({ documentBlob }) => {
     order.push('integridade');
     assert.equal(documentBlob, signed);
-    return { status: 'confirmed' };
+    return { status: 'confirmed', finalSha256 };
   };
   const whatsAppRequests = [];
   h.client.payslipWhatsApp = async (operation, request) => {
@@ -3120,6 +3121,10 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
     assert.equal(typeof request.recordId, 'string');
     whatsAppRequests.push([operation, request.recordId, request.phone]);
     return operation === 'contact' ? { phone: '5531999999999', displayPhone: '+55 (31) 99999-9999' } : { status: 'queued' };
+  };
+  h.client.followPayslipWhatsApp = async (request, { onStatus }) => {
+    assert.deepEqual(request, { payslipId: row.id, sha256: finalSha256 });
+    onStatus({ status: 'failed' });
   };
   h.native.previewMedia = async (load, fileName, settings) => {
     preview = { blob: await load({}), fileName, settings, page: 1 };
@@ -3153,6 +3158,9 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
   assert.deepEqual(whatsAppRequests.map(([operation, , destination]) => [operation, destination]),
     [['contact', undefined], ['send', phone]]);
   assert.equal(whatsAppRequests[0][1], whatsAppRequests[1][1]);
+  const states = [];
+  await delivery.follow({ onStatus: status => states.push(status.status) });
+  assert.deepEqual(states, ['failed']);
 });
 
 test('PDF do holerite abre a via assinada mais recente e inclui as demais vias e o modelo', async t => {

@@ -125,6 +125,9 @@
 .hr-payslip-signed-trash { align-self: center; width: 44px; min-height: 44px; padding: 0; }
 .hr-payslip-whatsapp-status { display: grid; gap: 3px; font-size: .875rem; }
 .hr-payslip-whatsapp-status:empty { display: none; }
+.hr-payslip-dialog .hr-payslip-whatsapp-alert, .hr-payslip-whatsapp-status[role="alert"] { color: #b42318; font-weight: 650; }
+.hr-payslip-whatsapp-notices { flex: 0 0 auto; max-height: 25dvh; overflow: auto; }
+.hr-payslip-whatsapp-alert:empty, .hr-payslip-whatsapp-notices:empty { display: none; }
 .hr-payslip-signed-trash:enabled, .hr-payslip-delete-confirm:enabled { color: #b42318; border-color: #b42318; }
 .hr-payslip-signed-trash:enabled:hover, .hr-payslip-delete-confirm:enabled:hover { background: #fff0ee; }
 .hr-payslip-dialog-options { display: flex; flex-wrap: wrap; gap: 8px; }

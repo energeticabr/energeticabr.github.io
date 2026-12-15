@@ -67,6 +67,45 @@ test('WhatsApp do holerite exige o checkbox e mantém Não enviar disponível', 
   button('skip').click();
 });
 
+for (const scenario of [
+  { label: 'mostra a falha na confirmação aberta', status: 'failed', close: false },
+  { label: 'avisa a falha na galeria após fechar a confirmação', status: 'failed', close: true },
+  { label: 'só mostra sucesso após a confirmação do WhatsApp', status: 'sent', close: false },
+]) test(`um recibo na fila ${scenario.label}`, async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const doc = dom.window.document;
+  const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
+    request: async kind => response(kind) });
+  const row = { id: '9', FORNECEDOR: 'Ada Silva' };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const button = action => doc.querySelector(`[data-action="${action}-payslip-whatsapp"]`);
+  const tracked = Promise.withResolvers();
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  await gallery.open();
+  gallery.confirmPayslipWhatsApp(row, {
+    contact: async () => ({ phone: '5531999999999', displayPhone: '+55 (31) 99999-9999' }),
+    send: async () => ({ status: 'queued' }),
+    follow: ({ onStatus }) => tracked.promise.then(result => onStatus(result)),
+  });
+  await settle();
+  button('enable').click();
+  button('send').click();
+  await settle();
+  assert.match(doc.querySelector('[data-payslip-dialog] [role=status]').textContent, /fila/);
+  assert.doesNotMatch(doc.querySelector('[data-payslip-dialog]').textContent, /Recibo enviado/);
+  if (scenario.close) button('skip').click();
+  tracked.resolve({ status: scenario.status });
+  await settle();
+  const output = doc.querySelector(scenario.close ? '.hr-payslip-whatsapp-notices' : '[data-payslip-dialog]');
+  if (scenario.status === 'failed') {
+    assert.match(output.querySelector('[role=alert]')?.textContent || '', /Falha no envio/);
+    assert.doesNotMatch(output.textContent, /Recibo enviado/);
+  } else {
+    assert.match(output.querySelector('[role=status]').textContent, /Recibo enviado/);
+    assert.equal(output.querySelector('[role=alert]').textContent, '');
+  }
+});
+
 test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor que enviou o documento', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;
@@ -103,7 +142,7 @@ test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor qu
   await settle();
   doc.querySelector('[data-action="confirm-signed-payslip"]').click();
   await settle();
-  assert.deepEqual(cards.map(card => card.querySelector('.hr-payslip-upload-status').textContent), ['Pendente', 'Enviado']);
+  assert.deepEqual(cards.map(card => card.querySelector('.hr-payslip-upload-status').textContent), ['Pendente', 'Via assinada']);
   assert.equal(doc.querySelector('[data-action="confirm-signed-payslip"]').hidden, true);
   assert.ok(doc.querySelector('[data-action="open-signed-payslip"]'));
 });
@@ -148,10 +187,8 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
   const badge = () => doc.querySelector('.hr-payslip-upload-status').textContent;
   await gallery.open();
   await settle();
-  assert.equal(badge(), 'Enviado');
+  assert.equal(badge(), 'Via assinada');
   action('payslip-document').click();
-  await settle();
-  action('status-payslip-whatsapp').click();
   await settle();
   const tracking = doc.querySelector('.hr-payslip-whatsapp-status').textContent;
   assert.match(tracking, /WhatsApp com final 1020/);
@@ -170,7 +207,7 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
   action('confirm-delete-signed-payslip').click();
   await settle();
   assert.match(doc.querySelector('[data-payslip-dialog] [role=status]').textContent, /Exclusão não confirmada/);
-  assert.equal(badge(), 'Enviado');
+  assert.equal(badge(), 'Via assinada');
   action('confirm-delete-signed-payslip').click();
   action('confirm-delete-signed-payslip').click();
   await settle();
@@ -282,7 +319,7 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   get(sign).click();
   await settle();
   assert.equal(get(sign).hidden, true);
-  assert.equal(get('.hr-payslip-upload-status').textContent, 'Enviado');
+  assert.equal(get('.hr-payslip-upload-status').textContent, 'Via assinada');
 });
 
 test('holerite da contabilidade abre a última competência e recebe múltiplos documentos no mesmo fornecedor', async t => {

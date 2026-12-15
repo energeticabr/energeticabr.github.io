@@ -7,6 +7,9 @@ const salarySuggestionFormat = new Intl.NumberFormat('pt-BR', { minimumFractionD
 const whatsAppDate = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short', timeStyle: 'medium', timeZone: 'America/Sao_Paulo',
 });
+const whatsAppFailure = 'Falha no envio do recibo pelo WhatsApp.';
+const whatsAppRetry = 'Falha na tentativa de envio. O sistema vai tentar novamente.';
+const whatsAppPending = 'Recibo na fila. O WhatsApp ainda não confirmou o envio.';
 const weeklyDocumentRubrics = [
   ['salary', { quantity: '1' }],
   ['meal', { unitValue: '45' }],
@@ -16,9 +19,11 @@ const weeklyDocumentRubrics = [
 ];
 
 export function createWeeklyPayslipActions({ doc, host, weekly = false, accounting = false, pick, list, upload, open, removeSigned,
-  loadEditor, saveEditor, saveAccountingMonth, loadDigital, saveDigital, openDigital, whatsAppStatus, onSaved }) {
+  loadEditor, saveEditor, saveAccountingMonth, loadDigital, saveDigital, openDigital, whatsAppStatus, whatsAppNotices, onSaved }) {
   let active;
   let digitalEditor;
+  const whatsAppTracking = new Map();
+  const whatsAppAlerts = new Map();
   const el = (tag, text, className) => {
     const node = doc.createElement(tag);
     if (text) node.textContent = text;
@@ -79,26 +84,62 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
   }
   function errorMessage(error, fallback) { return error?.message || fallback; }
 
+  function setWhatsAppNotice(row, text) {
+    if (!whatsAppNotices) return;
+    const id = String(row.id);
+    let alert = whatsAppAlerts.get(id);
+    if (!text) {
+      alert?.remove();
+      whatsAppAlerts.delete(id);
+      return;
+    }
+    if (!alert) {
+      alert = el('p', '', 'error-banner hr-payslip-whatsapp-alert');
+      alert.setAttribute('role', 'alert');
+      whatsAppNotices.append(alert);
+      whatsAppAlerts.set(id, alert);
+    }
+    const label = `${row.FORNECEDOR || `Holerite ${row.id}`} · ${text}`;
+    if (alert.textContent !== label) alert.textContent = label;
+  }
+
+  function stopWhatsAppTracking() {
+    for (const controller of whatsAppTracking.values()) controller.abort();
+    whatsAppTracking.clear();
+    whatsAppAlerts.clear();
+    whatsAppNotices?.replaceChildren();
+  }
+
   function renderWhatsAppStatus(output, result) {
+    const failed = result.status === 'failed';
+    const retrying = result.status === 'retrying';
+    output.setAttribute('role', failed || retrying ? 'alert' : 'status');
     const events = [
       ['queuedAt', 'Colocado na fila'], ['sentAt', 'Enviado'], ['deliveredAt', 'Entregue'],
-      ['readAt', 'Mensagem lida'], ['failedAt', 'Falha de envio'], ['confirmedAt', 'Recebimento confirmado por código'],
+      ['readAt', 'Mensagem lida'], ['confirmedAt', 'Recebimento confirmado por código'],
     ];
-    const lines = events.filter(([field]) => Number.isSafeInteger(result[field]) && result[field] > 0)
+    const lines = (failed ? [['failedAt', 'Falha de envio']] : events)
+      .filter(([field]) => Number.isSafeInteger(result[field]) && result[field] > 0)
       .map(([field, label]) => el('div', label + ' · ' + whatsAppDate.format(result[field] * 1000)));
     if (/^\d{4}$/.test(result.phoneSuffix)) lines.unshift(el('div', 'WhatsApp com final ' + result.phoneSuffix));
     if (result.status === 'untracked') lines.push(el('div', 'Nenhum envio rastreável por esta conta.'));
-    if (result.status === 'retrying') lines.push(el('div', 'O gateway está tentando enviar novamente.'));
-    if (result.status === 'unknown') lines.push(el('div', 'Envio sem confirmação do gateway.'));
-    if (result.status !== 'untracked' && !result.confirmedAt) lines.push(el('div', 'Aguardando confirmação de recebimento.'));
+    if (failed) lines.push(el('div', whatsAppFailure));
+    if (retrying) lines.push(el('div', whatsAppRetry));
+    if (result.status === 'unknown') lines.push(el('div', 'O WhatsApp ainda não confirmou o envio.'));
+    if (['sent', 'delivered', 'read'].includes(result.status) && !result.confirmedAt) {
+      lines.push(el('div', 'Aguardando confirmação de recebimento.'));
+    }
     output.replaceChildren(...lines);
   }
 
-  function confirmWhatsApp(row, { resolveReturnFocus, contact, send }) {
+  function confirmWhatsApp(row, { resolveReturnFocus, contact, send, follow }) {
     const title = `DESEJA ENVIAR ESSE RECIBO POR WHATSAPP PARA ${row.FORNECEDOR || 'O FUNCIONÁRIO'}?`;
     const state = dialog(title, row, resolveReturnFocus, true);
     if (!state) return;
     const { body, message, signal } = state;
+    const alert = el('p', '', 'hr-payslip-whatsapp-alert');
+    alert.setAttribute('role', 'alert');
+    message.after(alert);
     const label = el('label', 'Telefone cadastrado', 'hr-gallery-filter-field');
     const phoneField = el('input', '', 'hr-gallery-filter-input');
     phoneField.type = 'tel';
@@ -111,12 +152,15 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     enableLabel.append(enable, 'Habilitar botão de enviar');
     const actions = el('div', '', 'hr-payslip-dialog-options');
     const skip = button('Não enviar', 'skip-payslip-whatsapp', () => close());
+    const check = button('Consultar envio', 'check-payslip-whatsapp', () => void followDispatch());
+    check.hidden = true;
     let phone;
     const submit = button('Enviar', 'send-payslip-whatsapp', async () => {
       if (!enable.checked || !phone || signal.aborted || state.writing) return;
       state.writing = true;
       updateSendControls();
       skip.disabled = true;
+      alert.textContent = '';
       message.textContent = 'Enviando recibo pelo WhatsApp…';
       try {
         const result = await send(phone, { signal });
@@ -124,14 +168,15 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         phone = null;
         submit.hidden = true;
         enableLabel.hidden = true;
-        skip.textContent = 'Concluir';
-        message.textContent = result.status === 'sent' ? 'Recibo enviado pelo WhatsApp.'
-          : 'Recibo na fila. O WhatsApp ainda não confirmou o envio.';
+        skip.textContent = 'Fechar';
+        message.textContent = result.status === 'sent' ? 'Consultando o resultado do envio…' : whatsAppPending;
+        if (follow) void followDispatch();
       } catch (error) {
         if (!signal.aborted) {
+          alert.textContent = errorMessage(error, 'O WhatsApp não confirmou o envio do recibo.');
           phone = null;
           enable.checked = false;
-          await loadContact(errorMessage(error, 'O envio não foi confirmado. Confira o telefone antes de tentar novamente.'));
+          await loadContact();
         }
       } finally {
         state.writing = false;
@@ -142,11 +187,48 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         }
       }
     }, 'hr-gallery-button hr-payslip-whatsapp-send');
+    async function followDispatch() {
+      if (signal.aborted) return;
+      const id = String(row.id);
+      whatsAppTracking.get(id)?.abort();
+      const tracker = new AbortController();
+      whatsAppTracking.set(id, tracker);
+      check.hidden = true;
+      let finished = false;
+      try {
+        await follow({ signal: tracker.signal, onStatus: result => {
+          if (tracker.signal.aborted) return;
+          const failed = result.status === 'failed';
+          const sent = ['sent', 'delivered', 'read'].includes(result.status);
+          const warning = failed ? whatsAppFailure : result.status === 'retrying' ? whatsAppRetry : '';
+          finished = failed || sent;
+          if (signal.aborted) {
+            setWhatsAppNotice(row, warning);
+          } else {
+            setWhatsAppNotice(row, '');
+            if (alert.textContent !== warning) alert.textContent = warning;
+            const text = warning ? '' : sent ? 'Recibo enviado pelo WhatsApp.'
+              : result.status === 'queued' ? whatsAppPending : 'O WhatsApp ainda não confirmou o envio.';
+            if (message.textContent !== text) message.textContent = text;
+          }
+        } });
+      } catch {
+        if (!signal.aborted && !tracker.signal.aborted) {
+          alert.textContent ||= 'Não foi possível consultar o envio pelo WhatsApp.';
+          message.textContent = '';
+        }
+      } finally {
+        if (whatsAppTracking.get(id) === tracker) {
+          whatsAppTracking.delete(id);
+          if (!signal.aborted && !finished) check.hidden = false;
+        }
+      }
+    }
     function updateSendControls() {
       enable.disabled = !phone || state.writing;
       submit.disabled = enable.disabled || !enable.checked;
     }
-    async function loadContact(feedback = '') {
+    async function loadContact() {
       updateSendControls();
       phoneField.value = '';
       message.textContent = 'Conferindo o telefone cadastrado no WhatsApp…';
@@ -155,7 +237,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         if (signal.aborted) return;
         phone = registeredPhone;
         phoneField.value = displayPhone || 'Telefone indisponível';
-        message.textContent = phone ? feedback : (reason || 'O cadastro deste fornecedor não tem um telefone válido para envio.');
+        message.textContent = phone ? '' : (reason || 'O cadastro deste fornecedor não tem um telefone válido para envio.');
       } catch (error) {
         if (signal.aborted) return;
         phoneField.value = 'Telefone indisponível';
@@ -164,7 +246,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       if (!signal.aborted) updateSendControls();
     }
     enable.addEventListener('change', updateSendControls);
-    actions.append(submit, skip);
+    actions.append(submit, check, skip);
     body.append(label, enableLabel, actions);
     skip.focus();
     void loadContact();
@@ -319,20 +401,24 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
           const detail = el('div', '', 'hr-payslip-whatsapp-status');
           detail.setAttribute('role', 'status');
           let loading = false;
-          const refresh = button('Acompanhar WhatsApp', 'status-payslip-whatsapp', async () => {
+          const refresh = button('Acompanhar WhatsApp', 'status-payslip-whatsapp', () => void loadWhatsAppStatus(true));
+          async function loadWhatsAppStatus(explicit = false) {
             if (signal.aborted || loading) return;
             loading = true;
-            detail.textContent = 'Consultando o envio…';
+            if (explicit) detail.textContent = 'Consultando o envio…';
             try {
               const result = await whatsAppStatus(row, hash, options);
-              if (!signal.aborted) renderWhatsAppStatus(detail, result);
+              if (detail.isConnected && !signal.aborted && (explicit || result.status !== 'untracked')) {
+                renderWhatsAppStatus(detail, result);
+              }
             } catch {
-              if (!signal.aborted) detail.textContent = 'Não foi possível consultar o envio.';
+              if (explicit && !signal.aborted) detail.textContent = 'Não foi possível consultar o envio.';
             } finally {
               loading = false;
             }
-          });
+          }
           existing.append(refresh, detail);
+          void loadWhatsAppStatus();
         }
       });
       setDisabled();
@@ -849,6 +935,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     accountingMonthControl,
     close,
     confirmWhatsApp,
+    stopWhatsAppTracking,
     closeDigitalEditor() { if (digitalEditor && !digitalEditor.writing) digitalEditor.close(); },
     isWriting: () => Boolean(active?.writing || digitalEditor?.writing),
     render(row, actions, markSigned, card, onDraft) {

@@ -213,7 +213,9 @@ export function createChatClient({
       cache: "no-store", credentials: "omit", signal,
     }, async response => {
       const result = await readJson(response);
-      if (!response.ok) throw new Error(result?.error || "O WhatsApp não confirmou o envio do recibo.");
+      if (!response.ok) {
+        throw Object.assign(new Error(result?.error || "O WhatsApp não confirmou o envio do recibo."), { status: response.status });
+      }
       if (operation === "contact" && result?.phone === null) {
         return { phone: null, displayPhone: result.displayPhone || "", reason: result.reason || "" };
       }
@@ -222,7 +224,18 @@ export function createChatClient({
       if (operation === "status" && ["untracked", "queued", "sent", "retrying", "unknown", "failed",
         "delivered", "read"].includes(result?.status)) return result;
       throw new Error("O servidor devolveu uma resposta inválida para o envio do recibo.");
-    }, operation !== "send");
+    }, operation !== "send", { retryTransient: operation === "status" });
+  }
+
+  async function followPayslipWhatsApp({ payslipId, sha256 }, { signal, onStatus }) {
+    const delays = [0, 2_000, 3_000, 5_000, 10_000, 15_000, 30_000];
+    for (let attempt = 0; ; attempt++) {
+      const delay = delays[Math.min(attempt, delays.length - 1)];
+      if (delay) await withRequestCancellation(() => retryDelay(delay), signal);
+      const result = await payslipWhatsApp("status", { payslipId, sha256 }, { signal });
+      onStatus(result);
+      if (!["queued", "retrying"].includes(result.status)) return;
+    }
   }
 
   async function request(url, options, read, readOnly = false, { retryTransient = false, retryConflictCode, transport = fetchImpl } = {}) {
@@ -1352,6 +1365,7 @@ export function createChatClient({
     createCameraTag: (name, options) => cameraTags({ action: "create-tag", name }, options),
     assignCameraTag: ({ tagId, cameraId, assigned }, options) => cameraTags({ action: "assign-tag", tagId, cameraId, assigned }, options),
     payslipWhatsApp,
+    followPayslipWhatsApp,
     listCameraChannels, listCameraStatusEvents, startCameraPlayback, prepareCameraGrid, renewCameraPlayback, cameraPlaybackIsGone, moveCamera, listCameraRecordings, playCameraRecording, swileRequest, trancidRechargeRequest, getSicoobBalance, getSicoobLatestAttempt, refreshSicoob, getSicoobRefreshStatus, getSicoobRefreshPending, acknowledgeSicoobRefresh, waitForDiaryEvidence, refreshSefaz, getSefazRefreshStatus, getSefazRefreshPending, acknowledgeSefazRefresh, sendText, sendFile, replaceAttachment, transcribeAudio, fetchMedia, getAttachments, launchGalleryRequest, uploadLaunchGalleryFile, getPendingProvisionSnapshot, getPendingNotesSnapshot, getRhidAttendanceReport, startRhidPendingValidation, startRhidDayValidation, getRhidAttendanceMonth, saveRhidAttendanceAdjustment, deleteRhidAttendanceAdjustment, refreshRhidAttendance, getRhidRefreshStatus, refreshRecurringProvisions, getRecurringProvisionRefreshStatus, refreshDda, getDdaRefreshStatus, getDdaRefreshPending, acknowledgeDdaRefresh, confirmDdaPayment, scheduleDdaPayment, deleteAttachment, deleteAllAttachments, compressAttachment, chooseAttachmentCompression, getCompletionMenu, prepareSignatureEvidence, confirmSignatureEvidence, verifySignatureEvidence, captureSignatureEvidence,
   });
 }
