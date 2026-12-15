@@ -107,10 +107,11 @@ test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor qu
 test('Documento exibe a tabela semanal com regras fixas, calcula os totais e reabre o PDF salvo para assinatura', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;
-  const row = { id: '9', FORNECEDOR: 'Ada', pdfFileName: 'Holerite-9.pdf' };
+  const row = { id: '9', FORNECEDOR: 'Ada', pdfFileName: 'Holerite-9.pdf', salaryUnitValueSuggestion: '987.65' };
   const settle = () => new Promise(resolve => setImmediate(resolve));
   let saved = { pdf: null, lines: [] };
   let signed = false;
+  let saves = 0;
   const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
     request: async (kind, _page, _size, _cursor, { weeklyFriday }) => {
       const rows = [{ ...row, digitalPayslipPdf: saved.pdf }];
@@ -119,6 +120,7 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
     listSignedPayslips: async () => signed ? [{ name: 'assinado.pdf' }] : [],
     loadDigitalPayslip: async () => saved,
     saveDigitalPayslip: async (selected, expectedPdf, lines) => {
+      saves++;
       assert.equal(selected.id, row.id);
       assert.equal(expectedPdf, null);
       assert.deepEqual(lines.map(line => [line.rubrica, line.quantity, line.unitValue, line.total]), [
@@ -157,10 +159,17 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   assert.deepEqual([...table.tBodies[0].rows].map(tr => tr.cells[0].textContent),
     ['Salário', 'Vale alimentação', 'Vale transporte', 'Prêmio', 'Ajuda de custo']);
   assert.equal(rubric('salary').cells[1].textContent, '1');
+  const salaryInput = rubric('salary').querySelector('input');
+  assert.equal(salaryInput.placeholder, '987,65');
+  assert.equal(salaryInput.value, '');
+  assert.match(subtotal('salary'), /^R\$\s0,00$/);
   assert.match(rubric('meal').cells[2].textContent, /^R\$\s45,00$/);
   assert.match(rubric('transport').cells[2].textContent, /^R\$\s11,00$/);
   const total = get('[data-payslip-total]');
   assert.match(total.textContent, /^R\$\s0,00$/);
+  form.querySelector('[type="submit"]').click();
+  await settle();
+  assert.equal(saves, 0);
   fill('salary', 'unitValue', '1.200,50');
   fill('meal', 'quantity', '2');
   fill('transport', 'quantity', '3');
@@ -185,6 +194,7 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   assert.equal(get(sign).hidden, false);
   get('[data-action="payslip-document"]').click();
   await settle();
+  assert.equal(rubric('salary').querySelector('input').value, '1200,5');
   assert.equal(rubric('meal').querySelector('input').value, '2');
   assert.match(get('[data-payslip-total]').textContent, /^R\$\s1\.354,00$/);
   get(sign).click();

@@ -85,7 +85,13 @@ export function weeklyPayslipDisplay(fields, name) {
   let rubrics = [];
   try { rubrics = weeklyPayslipLines(saved?.lines ?? JSON.parse(fields.RUBRICAS || '[]')); }
   catch { /* A legacy record without readable rubrics can still show its total and PDF. */ }
-  return { rubrics, ...(digital ? { digitalPayslipPdf: digital.pdf } : {}),
+  let salaryLines = rubrics;
+  if (digital) {
+    try { salaryLines = weeklyPayslipLines(digital.lines); }
+    catch { /* Use the recorded rubrics if the digital document cannot be read. */ }
+  }
+  const salaryUnitValue = salaryLines.find(line => line.rubrica === 'salary')?.unitValue;
+  return { rubrics, ...(salaryUnitValue ? { salaryUnitValue } : {}), ...(digital ? { digitalPayslipPdf: digital.pdf } : {}),
     ...(saved ? { FORNECEDOR: saved.supplier, FILIAL: saved.branch, DATA_PAGAMENTO: saved.date,
     ...(saved.lines ? { TOTAL: saved.total } : {}) } : {}) };
 }
