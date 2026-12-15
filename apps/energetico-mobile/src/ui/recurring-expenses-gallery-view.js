@@ -685,6 +685,15 @@ export function createRecurringExpensesGallery({
   async function open() {
     if (destroyed) throw new Error("A Galeria de Despesas Recorrentes foi encerrada.");
     if (opened) return;
+    const status = controls.get("status");
+    const defaultStatus = "ATIVO";
+    if (![...status.options].some(option => option.value === defaultStatus)) {
+      const option = el("option", "", defaultStatus);
+      option.value = defaultStatus;
+      status.append(option);
+    }
+    status.value = defaultStatus;
+    autoFilters.sync();
     opened = true;
     session += 1;
     returnFocus = doc.activeElement;
