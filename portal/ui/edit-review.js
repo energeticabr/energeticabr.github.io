@@ -71,6 +71,7 @@ function canonical(value, column) {
   if (column.control === 'datetime-local') return String(value).slice(0, 16);
   if ((['number', 'currency'].includes(column.control) || relation(column)) && Number.isFinite(Number(value))) return String(Number(value));
   if (column.control === 'checkbox') return /^(true|1)$/i.test(String(value)) ? 'true' : 'false';
+  if (column.control === 'email') return String(value).trim();
   if (['text', 'textarea'].includes(column.control)) {
     return column.isMessage ? String(value).trim() : normalizeCadastroValue(String(value).trim());
   }
