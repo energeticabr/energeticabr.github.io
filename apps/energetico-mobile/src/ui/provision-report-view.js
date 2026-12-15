@@ -6,6 +6,7 @@ import { provisionDateKey, provisionDueState } from '../chat/pending-provision-d
 import { bindSearchableFilterSelects } from './searchable-filter-selects.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 import { createProvisionPerformanceView } from './provision-performance-view.js';
+import { createGalleryRecordActions, dismissGalleryOverlay } from './gallery-record-actions.js';
 
 const LOGO = new URL('../../../../assets/logo-energetica-oficial.png', import.meta.url).href;
 const FIELDS = [['branch','FILIAL'],['supplier','FORNECEDOR'],['product','PRODUTO'],['paymentStatus','STATUS PAGAMENTOS'],['recurrenceStatus','STATUS']];
@@ -47,6 +48,24 @@ export function createProvisionReportView({document:doc=globalThis.document,data
   const performance = typeof data.loadProvisionReportDdas === 'function'
     ? createProvisionPerformanceView({root, reportPanel:panel, id:`pr-performance-${instance}`,
       loadDdas: options => data.loadProvisionReportDdas(options)})
+    : null;
+  const deletion = typeof data.previewDeletion === 'function' && typeof data.deleteDescription === 'function'
+    ? createGalleryRecordActions({
+      document:doc, host:root, galleryTitle:'DESCRITIVO PROVISÃO', returnLabel:'VOLTAR AO RELATÓRIO',
+      descriptionDeletion: { preview:id=>data.previewDeletion(id), remove:(context,options)=>data.deleteDescription(context,options) },
+      onDialogChange:open=>{panel.inert=open;},
+      onChanged:({id,item})=>{
+        if(!snapshot)return;
+        const deletedIds=new Set(item.deletedChildIds.map(String));
+        snapshot={...snapshot,
+          provisions:snapshot.provisions.filter(row=>!deletedIds.has(String(row.id))),
+          descriptions:snapshot.descriptions?.filter(row=>String(row.id)!==String(id)),
+        };
+        const scrollTop=content.scrollTop;
+        render();
+        content.scrollTop=scrollTop;
+      },
+    })
     : null;
   const showNotice=text=>{notice.textContent=text;notice.hidden=!text;};
   const showAttachmentNotice=text=>{attachmentNotice.textContent=text;attachmentNotice.hidden=!text;};
@@ -233,6 +252,8 @@ export function createProvisionReportView({document:doc=globalThis.document,data
     const grouped=Array.isArray(row.children),descriptionTarget=grouped||(!child&&/^[1-9]\d*$/.test(String(row.descriptionId||'')));
     const settlementId=String(grouped?row.id:descriptionTarget?row.descriptionId:row.id||'').trim();
     if(typeof onSettleProvision==='function'&&hasPending&&/^[1-9]\d*$/.test(settlementId)){
+      const actions=make('div','pr-row-actions');
+      actions.dataset.reportScreenOnly='';
       const label=descriptionTarget?`Iniciar baixa do descritivo ${settlementId}`:`Iniciar baixa da provisão ${settlementId}`;
       const settle=button('pr-settlement-action','✓',label);settle.title='Iniciar baixa';settle.dataset.reportScreenOnly='';
       settle.addEventListener('click',async event=>{
@@ -243,7 +264,20 @@ export function createProvisionReportView({document:doc=globalThis.document,data
         }catch{if(settle.isConnected)showNotice('Não foi possível iniciar a baixa. Tente novamente.');}
         finally{if(settle.isConnected)settle.disabled=false;}
       });
-      status.append(settle);
+      actions.append(settle);
+      if(deletion&&descriptionTarget){
+        const remove=button('pr-delete-action','',`Excluir descritivo de provisão de ID ${settlementId}`);
+        remove.title=remove.getAttribute('aria-label');
+        remove.setAttribute('aria-haspopup','dialog');
+        remove.addEventListener('click',event=>{
+          event.stopPropagation();
+          if(refresh.disabled){showNotice('Aguarde a atualização do relatório para consultar as provisões vinculadas.');return;}
+          pickers?.close();
+          deletion.openDelete({id:settlementId},remove);
+        });
+        actions.append(remove);
+      }
+      status.append(actions);
     }
     return tr;
   }
@@ -360,12 +394,13 @@ export function createProvisionReportView({document:doc=globalThis.document,data
     }finally{if(current===revision){report.setAttribute('aria-busy','false');refresh.disabled=false;}}
   }
   function orientationChanged() { landscape.update();if(win?.requestAnimationFrame)win.requestAnimationFrame(fitAnnualTokens);else fitAnnualTokens(); }
-  function close(){if(root.hidden)return;performance?.close({restoreFocus:false});controller?.abort();resetAttachmentReads();revision++;snapshot=null;pickers?.close();content.replaceChildren();root.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;returnFocus?.focus?.();returnFocus=null;}
+  function close(){if(root.hidden)return;deletion?.close();performance?.close({restoreFocus:false});controller?.abort();resetAttachmentReads();revision++;snapshot=null;pickers?.close();content.replaceChildren();root.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;returnFocus?.focus?.();returnFocus=null;}
   root.addEventListener('click',event=>{if(event.target===root)close();});
   root.addEventListener('keydown',event=>{
     if(root.hidden)return;
     if(event.key==='Escape'){
       event.preventDefault();
+      if(dismissGalleryOverlay(root)){event.stopPropagation();return;}
       if(performance?.isOpen){event.stopPropagation();performance.close();}
       else close();
       return;
@@ -385,5 +420,5 @@ export function createProvisionReportView({document:doc=globalThis.document,data
     pickers?.destroy();pickers=null;for(const [name] of FIELDS){const control=controls.get(name),value=name==='paymentStatus'?'PAGAMENTO PREVISTO':name==='recurrenceStatus'?'ATIVO':'';
       control.replaceChildren(Object.assign(make('option','','Todos'),{value:''}));if(value)control.append(Object.assign(make('option','',value),{value}));control.value=value;}
     root.hidden=false;landscape.update();warning.hidden=true;report.hidden=false;panel.classList.toggle('pl-dialog--portrait',false);panel.focus();await load();
-  },close,destroy(){if(destroyed)return;close();destroyed=true;syncController?.abort();pickers?.destroy();win?.removeEventListener('resize',orientationChanged);win?.removeEventListener('orientationchange',orientationChanged);landscape.destroy();root.remove();}});
+  },close,destroy(){if(destroyed)return;close();destroyed=true;deletion?.destroy();syncController?.abort();pickers?.destroy();win?.removeEventListener('resize',orientationChanged);win?.removeEventListener('orientationchange',orientationChanged);landscape.destroy();root.remove();}});
 }

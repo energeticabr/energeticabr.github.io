@@ -26,7 +26,7 @@ export function dismissGalleryOverlay(host) {
 /** Shared actions for gallery records; persistence remains owned by the gallery data layer. */
 export function createGalleryRecordActions({ document, host, loadEditor, saveEditor, deleteItem, descriptionDeletion, onChanged, onError, onEdit, renderEditorExtra, getReceiptAttachments, readReceiptAttachment,
   galleryTitle, getDeletionSummary = row => galleryDeletionFields(row.fields || row),
-  actions = ["edit", "delete"], deleteConfirmedVersion = false } = {}) {
+  actions = ["edit", "delete"], deleteConfirmedVersion = false, onDialogChange, returnLabel = 'VOLTAR À GALERIA' } = {}) {
   if (!document?.createElement) throw new TypeError("As ações do registro requerem um documento.");
   let disposed = false;
   let epoch = 0;
@@ -68,6 +68,7 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
     previous?.syncAbort?.abort();
     previous?.variantPicker?.destroy();
     previous?.overlay.remove();
+    if (previous) onDialogChange?.(false);
     syncRecordButtons();
     if (previous?.focus?.isConnected && !previous.focus.disabled) previous.focus.focus({ preventScroll: true });
     else if (previous && !disposed && host?.isConnected && !host.hidden) {
@@ -189,6 +190,7 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
     (host || document.body).append(overlay);
     const state = { epoch, row, operation, overlay, dialog, error, body, focus: trigger || document.activeElement, busy: false, controller: null, loadEpoch: 0, mutationAbort: new AbortController() };
     session = state;
+    onDialogChange?.(true);
     if (operation === 'edit') {
       const header = element('header', 'gallery-editor-header');
       const back = button('←', 'data-gallery-editor-back', '', () => {
@@ -299,7 +301,7 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
     receipt.innerHTML = postingCompletionMarkup(deletion
       ? deletionReceipt({ id: state.row.id, galleryTitle, records: state.deletionSummary, confirmedAt: state.confirmedAt })
       : editReceipt({ id: state.row.id, galleryTitle, changes: state.editChanges, confirmedAt: state.confirmedAt }));
-    const dismiss = button('VOLTAR À GALERIA', 'data-gallery-receipt-close', '', () => { if (!state.busy) close(); });
+    const dismiss = button(returnLabel, 'data-gallery-receipt-close', '', () => { if (!state.busy) close(); });
     const buttons = element('div', 'gallery-record-dialog-buttons');
     buttons.append(dismiss);
     state.error.hidden = true;
@@ -367,8 +369,8 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
         }
         if (result.supplier) details.append(element('strong', '', result.supplier));
         status.textContent = result.children.length
-          ? 'O descritivo e as provisões vinculadas abaixo serão excluídos.'
-          : 'O descritivo será excluído. Nenhuma provisão vinculada foi encontrada.';
+          ? 'Deseja excluir este descritivo e as provisões vinculadas abaixo?'
+          : 'Deseja excluir este descritivo? Nenhuma provisão vinculada foi encontrada.';
         if (result.children.length) {
           const items = element('ul');
           for (const child of result.children) {
@@ -635,6 +637,7 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
       }
       return wrapper;
     },
+    openDelete,
     close,
     destroy() {
       disposed = true;
