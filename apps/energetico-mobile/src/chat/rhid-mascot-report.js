@@ -1,4 +1,4 @@
-import { buildRhidAttendanceTable, isRhidAttendanceRowWithoutPunches, isValidRhidReportDate } from './rhid-attendance-table.js';
+import { buildRhidAttendanceTable, isRhidAttendanceDayFinalized, isRhidAttendanceRowDiscrepant, isRhidAttendanceRowWithoutPunches, isValidRhidReportDate } from './rhid-attendance-table.js';
 import { rhidNameKey } from './rhid-monthly-model.js';
 
 export function rhidMascotMonths(start, end, today) {
@@ -62,11 +62,46 @@ export function rhidMascotDay(rows, date, descriptiveRows, ambiguousNames = rhid
     else if (mismatch) label = clockPunch ? 'Ausente no Descritivo, com batida no relógio' : 'Presente no Descritivo, sem batida no relógio';
     else if (pending) label = 'Pendente no Descritivo';
     else if (statuses) label = statuses.has('PRESENTE') ? 'Presente no Descritivo' : 'Ausente no Descritivo';
-    const presenceComparison = descriptiveRows ? { pending, mismatch, matched, label } : null;
+    const missingDescriptive = clockPunch && !ambiguous && !statuses;
+    const presenceComparison = descriptiveRows ? { pending, mismatch, matched, missingDescriptive, label } : null;
     people.push({ ...person, presenceComparison });
     visibleRows.push(row);
   }
   return { ...table, reportDate: date, rows: visibleRows, people };
+}
+
+export function indexRhidMonthlyInconsistencies(days, ambiguousNames) {
+  const index = new Map();
+  const identities = new Map();
+  for (const day of days) {
+    day.people.forEach((person, position) => {
+      const name = rhidNameKey(person.name);
+      if (!identities.has(name)) identities.set(name, new Set());
+      if (person.personKey) identities.get(name).add(person.personKey);
+      const comparison = person.presenceComparison;
+      const row = day.rows[position];
+      const marked = !isRhidAttendanceRowWithoutPunches(row);
+      const partial = marked && /\(parcial\)/i.test(row.at(-1)) && isRhidAttendanceDayFinalized(day.reportDate);
+      if (comparison?.pending || comparison?.mismatch || comparison?.missingDescriptive || person.issues.length
+        || partial || (marked && isRhidAttendanceRowDiscrepant(row, day.reportDate))) {
+        if (!index.has(name)) index.set(name, []);
+        index.get(name).push({ ...day, people: [person], rows: [row] });
+      }
+    });
+  }
+  for (const [name, keys] of identities) {
+    if (keys.size > 1 || ambiguousNames.has(name)) index.set(name, null);
+  }
+  return index;
+}
+
+export function rhidMascotPunchMode(person, slot, date, monthly = false) {
+  const punch = person?.slots?.[slot];
+  if (!person?.personKey || !punch) return '';
+  const empty = punch.source === 'empty' && !punch.rhidCandidates.length;
+  const hasMark = person.rawPunches.length || Object.values(person.slots).some(item => item.effective);
+  if (empty && hasMark) return 'fill';
+  return monthly && isRhidAttendanceDayFinalized(date) ? 'adjust' : '';
 }
 
 export const rhidMascotFilters = { supplier: 'Fornecedor', profession: 'Profissão', branch: 'Filial', property: 'Imóvel' };

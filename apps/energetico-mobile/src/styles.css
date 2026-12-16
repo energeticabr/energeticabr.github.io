@@ -1781,6 +1781,7 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 .chat-rhid-mascot__filters :is(input, select) { font-size: 16px; }
 .chat-rhid-mascot__filters input[type="date"] { appearance: none; }
 .chat-rhid-mascot__filters button[aria-pressed="true"] { background: #1466a3; color: #fff; border-color: #1466a3; font-weight: 700; }
+.chat-rhid-mascot__supplier { display: grid; justify-items: center; gap: 4px; padding: 8px; border-radius: 8px; background: #e7f5f0; text-align: center; overflow-wrap: anywhere; }
 .chat-rhid-mascot__date { margin: 0 0 6px; color: #123b5d; font-size: 1.05rem; }
 .chat-rhid-mascot .chat-rhid-attendance-card__person h3 { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 @media (min-width: 680px) {
@@ -1822,7 +1823,7 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
     max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
   background:rgba(3,28,42,.7);
 }
-.rhid-signing-overlay[hidden] { display:none !important; }
+.rhid-signing-overlay[hidden], .rhid-signing-overlay[data-rhid-suspended] { display:none !important; }
 .rhid-signing-dialog { box-sizing:border-box; width:min(100%,620px); max-height:100%; overflow:auto; padding:clamp(10px,3vw,16px); border:3px solid #2b76ae; border-radius:22px; background:#fff; color:#173b4a; box-shadow:0 15px 40px #0018; }
 .rhid-signing-dialog header { display:grid; grid-template-columns:44px minmax(0,1fr); align-items:start; gap:8px 12px; }
 .rhid-signing-header-actions { grid-column:2; display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
@@ -1847,6 +1848,7 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 .rhid-signing-sources > button { min-height:44px; padding:8px; border:1px solid #a2acb6; border-radius:8px; background:#fff; color:#173b4a; font:inherit; font-weight:700; text-align:center; overflow-wrap:anywhere; }
 .rhid-signing-sources > [data-rhid-source-cancel] { grid-column:1/-1; min-height:40px; background:#f4f4f4; }
 .rhid-signing-action { position:relative; display:grid; place-items:center; justify-self:start; min-height:44px; max-width:100%; padding:8px 12px; border:1px solid #a2acb6; border-radius:8px; background:#fff; color:#173b4a; font-weight:700; text-align:center; }
+.rhid-signing-inconsistencies { border-color: #b49855; color: #684b10; background: #fff8e1; }
 .rhid-signing-action input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
 .rhid-signing-action input:disabled { cursor:default; }
 .rhid-signing-action:has(input:disabled) { opacity:.6; }

@@ -30,7 +30,7 @@ import { attachmentFinishOption, isDiaryAttachmentPrompt, isDocumentAttachmentPr
 import { isDiaryAttachmentFinalization, paintDiaryCompletion } from "./chat/diary-attachment-progress.js";
 import { audioTranscriptionText, isAudioFile, isConstructionDiaryFlow } from "./chat/audio-transcription.js";
 import { buildDailyRhidAttendanceTable, isRhidAttendanceDayFinalized, isValidRhidReportDate, rhidIrregularCountsByDate, rhidOutOfRangeCountsByDate, rhidUpdateLabel, shiftRhidReportDate } from "./chat/rhid-attendance-table.js";
-import { rhidMascotAmbiguousNames, rhidMascotDay, rhidMascotFilters, rhidMascotMonths, rhidMascotPageSize } from './chat/rhid-mascot-report.js';
+import { indexRhidMonthlyInconsistencies, rhidMascotAmbiguousNames, rhidMascotDay, rhidMascotFilters, rhidMascotMonths, rhidMascotPageSize, rhidMascotPunchMode } from './chat/rhid-mascot-report.js';
 import { attendanceDeletablePunchContext, attendanceEditablePunchContext, attendanceRhidOptionContext, attendanceRhidPollEligible, attendanceValidationDate, buildAttendanceRhidBadge, isPendingAttendancePoll, pendingAttendanceDeletionContext } from "./chat/attendance-rhid-badges.js";
 import { createAttendanceIrregularityData } from './chat/attendance-irregularity-data.js';
 import { canCopyAttendanceIrregularity } from './chat/attendance-irregularity.js';
@@ -57,7 +57,7 @@ import { createAcquisitionProgress } from "./chat/acquisition-progress.js";
 import { validateAttachment } from "./chat/file-policy.js";
 import { cameraStatusAlertsEnabled, createCameraStatusNotifications, setCameraStatusAlertsEnabled } from "./chat/camera-status-notifications.js";
 import { createRhidMonthlySigningData, rhidSigningMonth, rhidSigningButtonState } from './chat/rhid-monthly-signing-data.js';
-import { rhidMonthDateBounds } from './chat/rhid-monthly-model.js';
+import { rhidMonthDateBounds, rhidNameKey } from './chat/rhid-monthly-model.js';
 import { createRhidMonthlyPreviewData, rhidDecemberPreviewDate } from './chat/rhid-monthly-preview.js';
 
 async function defaultSignPdfAttachment(input) {
@@ -3193,9 +3193,78 @@ export function createAppController({
     rhidMascot = null;
   }
 
+  function setRhidMascotDays(report, rowsByDay, descriptiveRows) {
+    const descriptiveByDay = new Map();
+    for (const row of descriptiveRows || []) {
+      if (!descriptiveByDay.has(row.date)) descriptiveByDay.set(row.date, []);
+      descriptiveByDay.get(row.date).push(row);
+    }
+    report.comparisonError = descriptiveRows === null;
+    report.descriptiveByDay = descriptiveByDay;
+    for (const [date, rows] of rowsByDay) {
+      rowsByDay.set(date, withConfirmedAttendanceAdjustments({ date, rows }, date, { acknowledge: true }).rows);
+    }
+    report.rowsByDay = rowsByDay;
+    report.ambiguousNames = rhidMascotAmbiguousNames(rowsByDay);
+    report.days = [...rowsByDay].sort(([left], [right]) => right.localeCompare(left))
+      .map(([date, rows]) => rhidMascotDay(rows, date, report.comparisonError ? null : descriptiveByDay.get(date) || [], report.ambiguousNames));
+  }
+
+  async function loadMonthlyRhidInconsistencies(report, { snapshot, signal }) {
+    const { month, start, end, source } = report;
+    const [result, comparison] = await Promise.all([
+      snapshot ?? withTimeout(client.getRhidAttendanceMonth(month, { signal }),
+        rhidReportTimeoutMs, 'A consulta mensal do RHID demorou demais.'),
+      withTimeout(source.then(data => data.loadRhidPresences({ start, end, signal })),
+        rhidReportTimeoutMs, 'A consulta do Descritivo Presença demorou demais.').then(
+        rows => ({ rows }), error => ({ rows: null, authorizationRequired: error?.code === 'AUTH_REQUIRED' }),
+      ),
+    ]);
+    signal.throwIfAborted();
+    if (result?.month !== month || !Array.isArray(result.rows) || result.partial || result.truncated || result.error || result.aborted) {
+      throw new Error('A consulta mensal do RHID veio incompleta. Atualize o relatório.');
+    }
+    const rowsByDay = new Map();
+    for (const row of result.rows) {
+      const date = String(row?.DATA_REFERENCIA ?? '').slice(0, 10);
+      if (!isValidRhidReportDate(date) || date.slice(0, 7) !== month) throw new Error('A consulta mensal do RHID contém datas inválidas.');
+      if (date < start || date > end) continue;
+      if (!rowsByDay.has(date)) rowsByDay.set(date, []);
+      rowsByDay.get(date).push(row);
+    }
+    setRhidMascotDays(report, rowsByDay, comparison.rows);
+    report.comparisonAuthorizationRequired = comparison.authorizationRequired && typeof auth.authorize === 'function';
+    report.monthlyIndex = indexRhidMonthlyInconsistencies(report.days, report.ambiguousNames);
+    report.error = '';
+  }
+
+  async function reloadMonthlyRhidInconsistencies(report) {
+    if (report.busy || report.saving) return false;
+    const query = new AbortController();
+    const current = () => rhidMascot === report && !query.signal.aborted;
+    Object.assign(report, { query, page: 0, busy: true });
+    render();
+    try {
+      await loadMonthlyRhidInconsistencies(report, { signal: query.signal });
+      return current();
+    } catch (error) {
+      if (current()) {
+        report.error = error?.message || 'Não foi possível consultar as inconsistências RHID.';
+        report.monthlyIndex = new Map();
+      }
+      return false;
+    } finally {
+      if (current()) {
+        report.busy = false;
+        render();
+      }
+      query.abort();
+    }
+  }
+
   async function loadRhidMascotPeriod(start, end, mode) {
     const report = rhidMascot;
-    if (!report || report.saving) return false;
+    if (!report || report.saving || report.monthlySupplier) return false;
     report.query?.abort();
     const query = new AbortController();
     const current = () => rhidMascot === report && report.query === query && !query.signal.aborted;
@@ -3230,21 +3299,8 @@ export function createAppController({
       }
       const { rows: descriptiveRows, authorizationRequired } = await comparison;
       if (!current()) return false;
-      const descriptiveByDay = new Map();
-      for (const row of descriptiveRows || []) {
-        if (!descriptiveByDay.has(row.date)) descriptiveByDay.set(row.date, []);
-        descriptiveByDay.get(row.date).push(row);
-      }
-      report.comparisonError = descriptiveRows === null;
+      setRhidMascotDays(report, rowsByDay, descriptiveRows);
       report.comparisonAuthorizationRequired = authorizationRequired && typeof auth.authorize === 'function';
-      report.descriptiveByDay = descriptiveByDay;
-      for (const [date, rows] of rowsByDay) {
-        rowsByDay.set(date, withConfirmedAttendanceAdjustments({ date, rows }, date, { acknowledge: true }).rows);
-      }
-      report.rowsByDay = rowsByDay;
-      report.ambiguousNames = rhidMascotAmbiguousNames(rowsByDay);
-      report.days = [...rowsByDay].sort(([left], [right]) => right.localeCompare(left))
-        .map(([date, rows]) => rhidMascotDay(rows, date, report.comparisonError ? null : descriptiveByDay.get(date) || [], report.ambiguousNames));
       return true;
     } catch (error) {
       if (current()) {
@@ -3298,7 +3354,8 @@ export function createAppController({
       await auth.authorize(['Sites.Read.All'], { resumeAction: RHID_MASCOT_ACTION });
       if (rhidMascot !== report) return false;
       loadRhidMascotDirectory(report);
-      return await loadRhidMascotPeriod(report.start, report.end, report.mode);
+      return report.monthlySupplier ? await reloadMonthlyRhidInconsistencies(report)
+        : await loadRhidMascotPeriod(report.start, report.end, report.mode);
     } catch {
       return false;
     } finally {
@@ -3307,19 +3364,23 @@ export function createAppController({
     }
   }
 
-  async function fillRhidMascotPunch({ messageId, personKey, slot, time, reason }) {
+  function visibleRhidMascotDays(report) {
+    return report.monthlySupplier ? report.monthlyIndex.get(report.monthlySupplier.key) || [] : report.days;
+  }
+
+  async function saveRhidMascotPunch({ messageId, personKey, slot, time, reason }) {
     const report = rhidMascot;
     const date = messageId.slice('rhid-mascot:'.length);
-    const person = report?.days.find(table => table.reportDate === date)?.people.find(item => item.personKey === personKey);
-    const punch = person?.slots[slot];
-    if (!report || report.busy || report.saving || !punch || punch.source !== 'empty' || punch.rhidCandidates.length
+    const person = report && visibleRhidMascotDays(report).find(table => table.reportDate === date)?.people.find(item => item.personKey === personKey);
+    const mode = rhidMascotPunchMode(person, slot, date, Boolean(report?.monthlySupplier));
+    if (!report || report.busy || report.saving || report.error || !mode
       || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(time || '')) || !String(reason || '').trim()) {
       view.setRhidAttendanceAdjustmentStatus?.({ error: 'A batida não está mais disponível. Atualize o relatório RHID.' });
       return false;
     }
     report.saving = true;
     try {
-      const saved = await client.saveRhidAttendanceAdjustment({ date, personKey, slot, time, reason: reason.trim(), fillMissing: true });
+      const saved = await client.saveRhidAttendanceAdjustment({ date, personKey, slot, time, reason: reason.trim(), fillMissing: mode === 'fill' });
       if (rhidMascot !== report) return false;
       if (saved?.time !== time) throw new Error('A VM não confirmou o ajuste de ponto RHID.');
       attendanceRhidConfirmedAdjustments.set(JSON.stringify([date, personKey, slot]), {
@@ -3330,6 +3391,11 @@ export function createAppController({
       report.rowsByDay.set(date, rows);
       const descriptiveRows = report.comparisonError ? null : report.descriptiveByDay.get(date) || [];
       report.days = report.days.map(day => day.reportDate === date ? rhidMascotDay(rows, date, descriptiveRows, report.ambiguousNames) : day);
+      if (report.monthlySupplier) {
+        report.monthlyIndex = indexRhidMonthlyInconsistencies(report.days, report.ambiguousNames);
+        const lastPage = Math.ceil(visibleRhidMascotDays(report).length / rhidMascotPageSize) - 1;
+        report.page = Math.min(report.page, Math.max(0, lastPage));
+      }
       view.closeRhidAttendanceAdjustment?.();
       render();
       return true;
@@ -3674,7 +3740,7 @@ export function createAppController({
 
   async function saveRhidAttendanceAdjustment({ messageId, presenceId, personKey, slot, time, reason, adjustmentId, originalTime, revisionId, remove = false } = {}) {
     if (!remove && String(messageId || '').startsWith('rhid-mascot:')) {
-      return fillRhidMascotPunch({ messageId, personKey, slot, time, reason });
+      return saveRhidMascotPunch({ messageId, personKey, slot, time, reason });
     }
     if (presenceId !== undefined) {
       return changeAttendanceValidationPunch({ messageId, presenceId, personKey, slot, time, reason, adjustmentId, originalTime, revisionId, remove });
@@ -5660,7 +5726,9 @@ export function createAppController({
         Trancid: weeklyRechargeReminders?.Trancid?.visible === true,
       },
       rhidMonthlySigning: rhidPreviewDate ? { month: rhidPreviewDate.slice(0, 7), mode: 'preview' } : rhidSigningState,
-      rhidMascot: rhidMascot ? { ...rhidMascot } : null,
+      rhidMascot: rhidMascot ? { ...rhidMascot, days: visibleRhidMascotDays(rhidMascot),
+        monthlyIdentityError: rhidMascot.monthlySupplier && rhidMascot.monthlyIndex.get(rhidMascot.monthlySupplier.key) === null,
+      } : null,
       attendanceCompletionCount,
       diaryAttachmentProgress,
       attachmentUploadProgress,
@@ -6525,8 +6593,46 @@ export function createAppController({
           loadLogo: rhidReportLogoLoader,
         }) : await signingData(true);
         if (!current()) return false;
+        let monthlyReport;
+        const monthlyCounts = report => report.error || report.comparisonError ? null
+          : new Map([...report.monthlyIndex].map(([name, days]) => [name, days?.length ?? null]));
         const pdfPrefix = previewDate ? 'previa-rhid' : 'relatorios-rhid';
         gallery = await rhidMonthlySigningGalleryFactory({ document: globalThis.document, data, signal: lifetime.signal, signedOnly, previewDate,
+          ...(!signedOnly && {
+            loadInconsistencies: async records => {
+              const { signal } = lifetime;
+              const { startDate, endDate } = rhidMonthDateBounds(month);
+              const report = { month, start: startDate, end: previewDate || endDate, mode: 'period',
+                days: [], directory: [], filters: {}, monthlyIndex: new Map(),
+                source: Promise.resolve().then(() => attendanceSummaryDataFactory({
+                  tokenProvider: async scopes => { signal.throwIfAborted(); return auth.getToken(scopes); },
+                })),
+              };
+              monthlyReport = report;
+              try {
+                await loadMonthlyRhidInconsistencies(report, { snapshot: records[0]?.snapshot, signal });
+              } catch (error) {
+                if (signal.aborted) throw error;
+                report.error = error?.message || 'Não foi possível consultar as inconsistências RHID.';
+              }
+              return monthlyCounts(report);
+            },
+            onOpenInconsistencies: record => {
+              if (!current() || !monthlyReport || rhidMascot) return;
+              const { name } = record.supplier;
+              gallery.suspend();
+              rhidMascot = { ...monthlyReport, page: 0, busy: false, saving: false, lifetime: new AbortController(),
+                monthlySupplier: { name, key: rhidNameKey(name) },
+                returnToMonthlyGallery: report => {
+                  if (!current()) return;
+                  monthlyReport = { ...report, query: null, monthlySupplier: null };
+                  gallery.resume(record.id, monthlyCounts(report));
+                },
+              };
+              loadRhidMascotDirectory(rhidMascot);
+              render();
+            },
+          }),
           onScanSigned: async (_record, { signal } = {}) => {
             if (previewDate || !current() || signal?.aborted) return [];
             const files = await native.scanDocument({ signal });
@@ -13767,9 +13873,11 @@ export function createAppController({
     bind('rhid-mascot-authorize', authorizeRhidMascotComparison);
     bind('close-rhid-mascot-report', () => {
       if (!rhidMascot || rhidMascot.saving) return false;
+      const report = rhidMascot;
       disposeRhidMascot();
       view.closeRhidAttendanceAdjustment?.();
       render();
+      report.returnToMonthlyGallery?.(report);
       return true;
     });
     bind('rhid-mascot-today', () => {
@@ -13788,7 +13896,8 @@ export function createAppController({
     bind('rhid-mascot-apply', ({ start, end }) => loadRhidMascotPeriod(start, end, 'period'));
     bind('rhid-mascot-reload', () => {
       if (!rhidMascot) return false;
-      return loadRhidMascotPeriod(rhidMascot.start, rhidMascot.end, rhidMascot.mode);
+      return rhidMascot.monthlySupplier ? reloadMonthlyRhidInconsistencies(rhidMascot)
+        : loadRhidMascotPeriod(rhidMascot.start, rhidMascot.end, rhidMascot.mode);
     });
     bind('rhid-mascot-filter', ({ field, value }) => {
       if (!rhidMascot || !Object.hasOwn(rhidMascotFilters, field)) return false;
@@ -13800,7 +13909,7 @@ export function createAppController({
     bind('rhid-mascot-page', ({ value }) => {
       if (!rhidMascot || rhidMascot.busy || !['-1', '1'].includes(value)) return false;
       const page = rhidMascot.page + Number(value);
-      if (page < 0 || page * rhidMascotPageSize >= rhidMascot.days.length) return false;
+      if (page < 0 || page * rhidMascotPageSize >= visibleRhidMascotDays(rhidMascot).length) return false;
       rhidMascot.page = page;
       render();
       return true;
