@@ -3198,7 +3198,7 @@ export function createAppController({
     rhidMascot = null;
   }
 
-  function setRhidMascotDays(report, rowsByDay, descriptiveRows) {
+  function setRhidMascotDays(report, rowsByDay, descriptiveRows, { acknowledge = true } = {}) {
     const descriptiveByDay = new Map();
     for (const row of descriptiveRows || []) {
       if (!descriptiveByDay.has(row.date)) descriptiveByDay.set(row.date, []);
@@ -3207,7 +3207,7 @@ export function createAppController({
     report.comparisonError = descriptiveRows === null;
     report.descriptiveByDay = descriptiveByDay;
     for (const [date, rows] of rowsByDay) {
-      rowsByDay.set(date, withConfirmedAttendanceAdjustments({ date, rows }, date, { acknowledge: true }).rows);
+      rowsByDay.set(date, withConfirmedAttendanceAdjustments({ date, rows }, date, { acknowledge }).rows);
     }
     report.rowsByDay = rowsByDay;
     report.ambiguousNames = rhidMascotAmbiguousNames(rowsByDay);
@@ -3237,7 +3237,8 @@ export function createAppController({
       if (!rowsByDay.has(date)) rowsByDay.set(date, []);
       rowsByDay.get(date).push(row);
     }
-    setRhidMascotDays(report, rowsByDay, comparison.rows);
+    // A supplied preview snapshot can already include unacknowledged local adjustments.
+    setRhidMascotDays(report, rowsByDay, comparison.rows, { acknowledge: !snapshot });
     report.snapshot = result;
     report.comparisonAuthorizationRequired = comparison.authorizationRequired && typeof auth.authorize === 'function';
     report.monthlyIndex = indexRhidMonthlyInconsistencies(report.days, report.ambiguousNames);
@@ -6612,7 +6613,8 @@ export function createAppController({
             rowsByDay.get(date).push(row);
           }
           for (const [date, rows] of rowsByDay) {
-            rowsByDay.set(date, updatedDays?.get(date) ?? withConfirmedAttendanceAdjustments({ date, rows }, date).rows);
+            rowsByDay.set(date, updatedDays?.get(date)
+              ?? withConfirmedAttendanceAdjustments({ date, rows }, date, { acknowledge: !updatedDays }).rows);
           }
           return { ...snapshot, rows: [...rowsByDay.values()].flat() };
         }

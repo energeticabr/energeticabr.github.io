@@ -56,10 +56,15 @@ test('December RHID preview preserves signed hours and reloads an unsigned copy 
      BATIDAS_RHID:`${entry};12:00;13:00;17:00`,
     }]};
    },
+   saveRhidAttendanceAdjustment:async ({time})=>({id:'101',time}),
    prepareSignatureEvidence:async()=>({id:'abcdef0123456789abcdef0123456789',signedAt:'2026-12-16T14:00:00Z'}),
    confirmSignatureEvidence:async()=>({mediaUrl:'/signed-preview'}),
   },
   native:{previewMedia:async (...args) => previews.push(args)},
+  attendanceSummaryDataFactory:async()=>({
+   loadSupplierDirectory:async()=>suppliers,
+   loadRhidPresences:async()=>[{date:'2026-12-11',supplier:suppliers[0].name,presence:'AUSENTE'}],
+  }),
   rhidMonthlyDataFactory:async () => ({loadSuppliers:async () => suppliers}),
   rhidMonthlySigningDataFactory:async () => ({
    loadMonth:async () => [{original:true,signed:true}],
@@ -156,6 +161,19 @@ test('December RHID preview preserves signed hours and reloads an unsigned copy 
  assert.ok(dialog.querySelector('li.is-signed'));
  assert.equal(dialog.querySelector('.rhid-signing-discrepancy'),null);
  assert.ok((await pdfText(previews.at(-1)[0])).includes('07:35'));
+ dialog.querySelector('[data-rhid-inconsistencies]').click();
+ assert.equal(await h.view.emit('rhid-attendance-adjust-save',{
+  messageId:'rhid-mascot:2026-12-11', personKey:'rhid:30', slot:'entry1', time:'07:55', reason:'Conferido no espelho',
+ }),true);
+ await h.view.emit('close-rhid-mascot-report');
+ assert.match(dialog.querySelector('.is-divergent .rhid-signing-discrepancy').textContent,/11\/12\/2026/);
+ dialog.querySelector('[data-rhid-close]').click();
+ assert.equal(await h.view.emit('open-rhid-monthly-preview'),true);
+ dialog = document.querySelector('.rhid-signing-dialog');
+ assert.ok(dialog.querySelector('.is-divergent'));
+ dialog.querySelector('summary').click();
+ const [updatedDraft] = await waitForPreview(()=>dialog.querySelector('[data-rhid-edit-signature]').click());
+ assert.ok((await pdfText(updatedDraft)).includes('07:55'));
  assert.deepEqual(writes,[]);
 
  await h.view.emit('sign-out');
