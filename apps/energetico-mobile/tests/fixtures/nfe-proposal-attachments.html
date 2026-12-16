@@ -20,8 +20,19 @@ const fiscal={issueDate:'2026-11-18',dueDate:'2026-11-19',total:'725',lines:[
 const branchLabel='004 - EDIFÍCIO EXEMPLO RESIDENCIAL E COMERCIAL';
 const catalog={suppliers:[{id:'1',label:'FORNECEDOR EXEMPLO COMÉRCIO DE MATERIAIS LTDA'}],branches:[{id:'2',label:branchLabel}],accounts:[{id:'3',label:'ENERGÉTICA SICOOB'}],products:[{id:'4',label:'DENVERTEC 540 FIBRAS IMPERMEABILIZANTE 18 KG',unit:'UN',expenseType:'MATERIAL'}],stages:[{id:'5',label:'ALVENARIA E ESTRUTURAS',branch:branchLabel}]};
 const draft={supplierId:'1',branchId:'2',accountId:'3',date:fiscal.issueDate,lines:fiscal.lines.map(line=>({...line,productId:'4',stageId:'5',date:fiscal.issueDate,dueDate:fiscal.dueDate}))};
-const view=createNfeProposalView({document,host:root,onPosted(){},attachments:{load:async()=>restored,save:async()=>{},pick:async()=>[],open:async()=>{}},service:{load:async()=>({fiscal,catalog,draft})}});
-await view.show({id:'layout-invoice',type:'NF-e',number:'123',pdfName:'nota-fiscal.pdf'});
+const row={id:'layout-invoice',type:'NF-e',number:'123',pdfName:'nota-fiscal.pdf'};
+const options={document,host:root,onPosted(){},attachments:{load:async()=>restored,save:async()=>{},pick:async()=>[],open:async()=>{}},service:{load:async()=>({fiscal,catalog,draft})}};
+const provisionView=createNfeProposalView({...options,provision:true});
+await provisionView.show(row);
+const dueDate=root.querySelector('[name="dueDate"]');
+const proposalBody=root.querySelector('.nfe-proposal-body');
+dueDate.scrollIntoView({block:'center'});
+const dueBounds=dueDate.getBoundingClientRect(), bodyBounds=proposalBody.getBoundingClientRect();
+const dueDateFits=dueBounds.height>=44&&dueBounds.left>=bodyBounds.left&&dueBounds.right<=bodyBounds.right
+  &&dueBounds.top>=bodyBounds.top&&dueBounds.bottom<=bodyBounds.bottom&&proposalBody.scrollWidth<=proposalBody.clientWidth+1;
+provisionView.close();
+const view=createNfeProposalView(options);
+await view.show(row);
 const tray=root.querySelector('.nfe-proposal-attachments'),body=root.querySelector('.nfe-proposal-body');
 tray.querySelector('[data-add-proposal-attachment]').click();
 body.scrollTop=body.scrollHeight;
@@ -34,6 +45,7 @@ const state={
   footerVisible:visible(root.querySelector('.nfe-proposal-footer')),
   fileVisible:visible(tray.querySelector('[data-proposal-file]')),
   restored:await restored[0].text()==='original camera bytes'&&restored[0].sourceId==='layout-share',
+  dueDateFits,
 };
 const firstLine=root.querySelector('.nfe-proposal-line');
 body.scrollTop=firstLine.offsetTop-body.offsetTop;

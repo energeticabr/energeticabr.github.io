@@ -379,9 +379,11 @@ class Service:
 
     def receipt(self, row):
         display = json.loads(row['display'])
+        payload = json.loads(row['payload'])
         return {'reference': row['id'], 'orderCode': row['code'], 'status': row['status'] or 'UNCONFIRMED',
                 'dueDate': display.get('dueDate'), 'paymentMethod': display.get('paymentMethod'),
-                'provisionAvailable': bool(row['code'] and json.loads(row['payload']).get('provisionPeople')),
+                'provisionAvailable': bool(row['code'] and payload.get('provisionPeople')),
+                **({'splitKey': payload['splitKey'], 'orderNumber': payload['orderNumber']} if payload.get('splitKey') else {}),
                 **({'creditTime': display['creditTime']} if 'creditTime' in display else {}),
                 **{key: display[key] for key in ('creditDate', 'creditCents', 'paymentCents', 'totalEmployees')}}
 
@@ -883,7 +885,8 @@ def handle_portal(identity, body):
             value = service.confirm(owner, body.get('id'), body.get('invoiceText', ''))
         elif action == 'swile_provision':
             from swile_provisions import queue_provision
-            value = queue_provision(service, owner, body.get('reference'))
+            value = queue_provision(service, owner, body.get('reference'),
+                                    prepare=body.get('prepare') is True, assignments=body.get('assignments'))
         elif action == 'swile_orders':
             gallery = body.get('gallery')
             if body.get('weeklySubmission') is True:

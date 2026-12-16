@@ -21,7 +21,7 @@ test('proposal attachment bar remains reachable on phones and Windows and restor
    try{state=JSON.parse(dom.window.document.documentElement.dataset.layout);}finally{dom.window.close();}
    assert.equal(state.error,undefined,JSON.stringify(state));assert.equal(state.choices,4);
    for(const key of ['afterLines','noOverflow','footerVisible','fileVisible','restored'])assert.equal(state[key],true,`${key} at ${width}: ${JSON.stringify(state)}`);
-   for(const key of ['summaryFits','wideHeaderFields','headerChipFills'])assert.equal(state[key],true,`${key} at ${width}: ${JSON.stringify(state)}`);
+   for(const key of ['summaryFits','wideHeaderFields','headerChipFills','dueDateFits'])assert.equal(state[key],true,`${key} at ${width}: ${JSON.stringify(state)}`);
    assert.deepEqual(state.summaryValues,['DENVERTEC 540 FIBRAS IMPERMEABILIZANTE 18 KG','ALVENARIA E ESTRUTURAS','2 CX','R$\u00a050,00','R$\u00a0100,00']);
    if(result.screenshot){
     mkdirSync(process.env.NFE_CAPTURE_DIR,{recursive:true});writeFileSync(join(process.env.NFE_CAPTURE_DIR,`proposal-attachments-${width}.png`),result.screenshot);
