@@ -3,9 +3,34 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from swile_provisions import CHILD, PARENT, build_plan, process_provisions, queue_provision, sync_documents
+from swile_provisions import CHILD, PARENT, PAYROLL, build_plan, process_provisions, queue_provision, sync_documents
 from swile_recharges import Service, SwileError
 from test_swile_recharges import Gateway
+
+
+class Catalog:
+    def suppliers(self):
+        return [{'Id': 44, 'Title': 'Pessoa 0', 'DOCUMENTOFORNECEDOR': '12345678900',
+                 'FILIAL': 'OBRA A', 'PROFISSAO': 'PEDREIRO'}]
+
+    def stages(self, branch):
+        assert branch == 'OBRA A'
+        return ['ALVENARIA']
+
+    def rubrics(self):
+        return ['VALE REFEIÇÃO', 'VALE TRANSPORTE']
+
+    def sheets(self):
+        return [{'Id': 21, 'FORNECEDOR': 'Pessoa 0', 'MESREFERENCIA': '12/2026'},
+                {'Id': 22, 'FORNECEDOR': 'Outra pessoa', 'MESREFERENCIA': '12/2026'}]
+
+    def verify_keys(self, *, payroll=False):
+        pass
+
+
+def enrollment(service, owner, reference, sheet_id=None, rubric='VALE REFEIÇÃO', stage='ALVENARIA'):
+    return queue_provision(service, owner, reference, store_factory=Catalog,
+                           assignments={'44': {'stage': stage, 'sheetId': sheet_id, 'rubric': rubric}})
 
 
 class SwileProvisionTests(TestCase):
@@ -40,8 +65,19 @@ class SwileProvisionTests(TestCase):
                 queue_provision(service,'owner',preview['id'])
             service.confirm('owner',preview['id'])
             with self.assertRaises(SwileError):
-                queue_provision(service,'other',preview['id'])
-            self.assertEqual(queue_provision(service,'owner',preview['id']), queue_provision(service,'owner',preview['id']))
+                enrollment(service,'other',preview['id'])
+            with self.assertRaisesRegex(SwileError, 'etapa'):
+                queue_provision(service, 'owner', preview['id'])
+            options = queue_provision(service, 'owner', preview['id'], prepare=True, store_factory=Catalog)
+            self.assertEqual(options['rows'][0]['sheets'], [{'id': 21, 'month': '2026-12'}])
+            with self.assertRaisesRegex(SwileError, 'IDFOLHA'):
+                enrollment(service, 'owner', preview['id'], sheet_id=22)
+            with self.assertRaisesRegex(SwileError, 'etapa da filial'):
+                enrollment(service, 'owner', preview['id'], stage='OUTRA OBRA')
+            with self.assertRaisesRegex(SwileError, 'rubrica cadastrada'):
+                enrollment(service, 'owner', preview['id'], rubric='INEXISTENTE')
+            self.assertNotIn('provision', service.orders('owner')[0])
+            self.assertEqual(enrollment(service,'owner',preview['id']), enrollment(service,'owner',preview['id']))
             self.assertEqual(service.orders('owner')[0]['provision']['state'],'queued')
 
     def test_document_worker_waits_for_invoice_and_uses_only_the_exact_provider_order(self):
@@ -70,16 +106,18 @@ class SwileProvisionTests(TestCase):
             service.confirm('owner', preview['id'])
             with service.db() as db:
                 db.execute("UPDATE orders SET status='DRAFT' WHERE id=?", (preview['id'],))
-            first = queue_provision(service, 'owner', preview['id'])
+            first = enrollment(service, 'owner', preview['id'], sheet_id=21, rubric='VALE TRANSPORTE')
             self.assertEqual(first['state'], 'queued')
-            self.assertEqual(first, queue_provision(service, 'owner', preview['id']))
+            self.assertEqual(first, enrollment(service, 'owner', preview['id']))
             group = {'statusCode':'DRAFT','orderList':[]}
             service.corporate_group = lambda code: group
             # No SharePoint method may be called while Swile still reports DRAFT.
             process_provisions(service, object())
             with service.db() as db:
                 job = db.execute('SELECT * FROM swile_provisions').fetchone()
-                self.assertEqual((job['state'], job['parent'], job['plan']), ('retry', None, None))
+                self.assertEqual((job['state'], job['parent']), ('retry', None))
+                self.assertIn('VALE TRANSPORTE', job['plan'])
+                self.assertNotIn('VALE ALIMENTAÇÃO', job['plan'])
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM swile_provisions').fetchone()[0], 1)
             self.assertEqual(len([call for call in gateway.calls if call[0] == 'order/create']), 1)
 
@@ -101,19 +139,17 @@ class SwileProvisionTests(TestCase):
             with service.db() as db:
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM swile_provisions').fetchone()[0], 0)
 
-    def test_worker_resumes_after_partial_creation_and_attaches_late_pdfs_to_same_parent(self):
-        class FakeStore:
+    def test_worker_resumes_after_uncertain_payroll_creation_and_attaches_late_pdfs_to_same_parent(self):
+        class FakeStore(Catalog):
             rows, uploads = {}, []
             fail = True
-            def suppliers(self):
-                return [{'Id': 44, 'Title':'Pessoa 0', 'DOCUMENTOFORNECEDOR':'12345678900',
-                         'FILIAL':'OBRA A', 'PROFISSAO':'PEDREIRO'}]
-            def verify_keys(self): pass
-            def ensure(self, target, fields):
-                key = target, fields['FOLHAOPERACAO']
+            def verify_sheet(self, fields, month):
+                assert (fields['IDFOLHA'], month) == (21, '2026-12')
+            def ensure(self, target, fields, key_field='FOLHAOPERACAO'):
+                key = target, fields[key_field]
                 if key not in self.rows:
                     self.rows[key] = len(self.rows) + 101, fields
-                if target == CHILD and self.fail:
+                if target == PAYROLL and self.fail:
                     self.fail = False
                     raise OSError('lost reply')
                 return self.rows[key][0]
@@ -133,17 +169,22 @@ class SwileProvisionTests(TestCase):
             service.confirm('owner',preview['id'])
             with service.db() as db:
                 db.execute("UPDATE orders SET status='DRAFT' WHERE id=?", (preview['id'],))
-            queue_provision(service,'owner',preview['id'])
+            enrollment(service,'owner',preview['id'], sheet_id=21, rubric='VALE TRANSPORTE')
             group = {'statusCode':'WAITING_PAYMENT','orderList':[{'code':'ABC','totalValue':225.05}]}
             service.corporate_group = lambda code: group
             store = FakeStore()
             with self.assertLogs(level='ERROR'):
                 process_provisions(service, store)
-            self.assertEqual(len(store.rows), 2)
+            self.assertEqual(len(store.rows), 3)
+            payroll = store.rows[PAYROLL, 102][1]
+            self.assertEqual((payroll['IDFOLHA'], payroll['TIPOPGTO'], payroll['VALORUNITARIO']), ('21', 'VALE TRANSPORTE', '225,05'))
+            self.assertNotIn('IDLANCAMENTO', payroll)
+            child = next(fields for (target, _), (_, fields) in store.rows.items() if target == CHILD)
+            self.assertEqual((child['ETAPA'], child['IDFOLHA'], child['OBS']), ('ALVENARIA', 21, 'VALE TRANSPORTE'))
             now += 600
             process_provisions(service, store)
             self.assertEqual(service.orders('owner')[0]['provision']['state'], 'documents')
-            self.assertEqual(len(store.rows), 2)
+            self.assertEqual(len(store.rows), 3)
             from unittest.mock import patch
             group['orderList'][0].update(slipLink='boleto', invoiceLink='nota')
             from swile_provisions import sync_documents as sync

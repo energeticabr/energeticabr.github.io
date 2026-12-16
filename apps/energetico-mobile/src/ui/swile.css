@@ -156,6 +156,10 @@
 .swile-summary { margin: 0 0 .85rem; padding: .75rem; border: 1px solid #e3e7ef; border-radius: .6rem; }
 .swile-summary h3 { margin: 0; }
 .swile-summary p { margin: .35rem 0; overflow-wrap: anywhere; }
+.swile-provision-fields { display: grid; gap: .65rem; }
+.swile-provision-fields:empty { display: none; }
+.swile-provision-fields label { display: grid; min-width: 0; gap: .25rem; }
+.swile-provision-fields select { width: 100%; min-width: 0; }
 .swile-invoice-description { display: grid; gap: .35rem; margin-top: .9rem; }
 .swile-invoice-description textarea { width: 100%; resize: vertical; }
 .swile-preview-list { list-style: none; padding: 0; max-height: 25dvh; overflow: auto; }
