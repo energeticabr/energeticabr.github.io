@@ -3796,7 +3796,8 @@ for (const presentation of ["accordion", "attendance_multi_select"]) {
 }
 
 for (const [date, minutes] of [
-  ['2026-10-15', [510, 524, 570]],
+  ['2026-10-13', [510, 524, 570]],
+  ['2026-10-15', [450, 480, 510]],
   ['2026-10-16', [450, 502, 510]],
 ]) {
   for (const action of ['checkbox', 'individual', 'todos']) {
