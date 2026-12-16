@@ -334,6 +334,7 @@ test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor qu
     id: String(index + 1), FORNECEDOR: name, pdfFileName: `holerite-${index + 1}.pdf`,
   }));
   const files = new Map();
+  const opened = [];
   const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
     request: async (kind, _page, _size, _cursor, { weeklyFriday }) => {
       assert.equal(new Date(`${weeklyFriday}T12:00:00Z`).getUTCDay(), 5);
@@ -348,6 +349,9 @@ test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor qu
       return documents;
     },
     openSignedPayslip: async () => {},
+    openPayslip: async (row, { signedOnly, resolveReturnFocus }) => {
+      opened.push({ row, signedOnly, button: resolveReturnFocus() });
+    },
   });
   t.after(() => { gallery.destroy(); dom.window.close(); });
   const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -356,6 +360,8 @@ test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor qu
   assert.equal(doc.querySelector('h1').textContent, 'Holerites Semanais');
   const cards = [...doc.querySelectorAll('.hr-gallery-card--weekly-payslip')];
   assert.equal(cards.length, 2);
+  const shortcuts = cards.map(card => card.querySelector('[data-action="open-weekly-signed-payslip"]'));
+  assert.ok(shortcuts.every(button => button.hidden));
   assert.deepEqual(cards.map(card => card.querySelector('.hr-payslip-upload-status').textContent), ['Pendente', 'Pendente']);
   cards[1].querySelector('[data-action="upload-payslip"]').click();
   await settle();
@@ -366,6 +372,13 @@ test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor qu
   assert.deepEqual(cards.map(card => card.querySelector('.hr-payslip-upload-status').textContent), ['Pendente', 'Via assinada']);
   assert.equal(doc.querySelector('[data-action="confirm-signed-payslip"]').hidden, true);
   assert.ok(doc.querySelector('[data-action="open-signed-payslip"]'));
+  doc.querySelector('[data-action="close-payslip-dialog"]').click();
+  assert.deepEqual(shortcuts.map(button => button.hidden), [true, false]);
+  assert.equal(shortcuts[1].nextElementSibling.querySelector('.hr-gallery-id').textContent, 'Bia');
+  shortcuts[1].click();
+  await settle();
+  assert.deepEqual(opened, [{ row: rows[1], signedOnly: true, button: shortcuts[1] }]);
+  assert.equal(doc.querySelector('[data-payslip-dialog]'), null);
 });
 
 test('holerites semanais só excluem após Sim e voltam para Pendente com o modelo disponível', async t => {
@@ -388,6 +401,7 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
     listSignedPayslips: async () => files,
     uploadSignedPayslips: async () => files,
     openSignedPayslip: async () => {},
+    openPayslip: async () => {},
     loadDigitalPayslip: async () => ({ pdf: row.digitalPayslipPdf, lines: [] }),
     saveDigitalPayslip: async () => {},
     openDigitalPayslip: async () => {},
@@ -412,6 +426,7 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
   await gallery.open();
   await settle();
   assert.equal(badge(), 'Via assinada');
+  assert.equal(action('open-weekly-signed-payslip').hidden, false);
   action('payslip-document').click();
   await settle();
   const tracking = doc.querySelector('.hr-payslip-whatsapp-status').textContent;
@@ -450,6 +465,7 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
   assert.equal(attempts, 2);
   assert.equal(doc.querySelector('[data-payslip-dialog]'), null);
   assert.equal(badge(), 'Pendente');
+  assert.equal(action('open-weekly-signed-payslip').hidden, true);
   assert.ok(doc.querySelector('.hr-gallery-card--weekly-payslip.hr-gallery-card--payslip-missing'));
   assert.equal(doc.querySelector('.hr-gallery-card--payslip-awaiting-signature'), null);
   assert.match(doc.querySelector('.hr-payslip-date-count').textContent, /0\/1 \(0%\) enviados · 1 pendente/);
