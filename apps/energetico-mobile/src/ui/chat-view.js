@@ -2438,14 +2438,13 @@ function renderPendingFile(item) {
   </li>`;
 }
 
-function renderAttachments(attachments, busy = false, canBulkDelete = false, canSignExisting = false, showCount = true) {
+function renderAttachments(attachments, busy = false, canBulkDelete = false, canSignExisting = false) {
   if (!attachments.length) return "";
   const hasNewAttachment = attachments.some(item => !(item.existing === true || item.readOnly === true || item.origin === "existing"));
   const bulkDelete = canBulkDelete && hasNewAttachment
     ? `<span class="chat-attachments-danger-cluster"><button class="chat-attachments-delete-all" type="button" data-action="delete-all-attachments" aria-label="Eliminar todos os anexos" title="Eliminar todos os anexos"${busy ? " disabled" : ""}>ELIMINAR</button></span>`
     : "";
-  const count = showCount ? ` (${attachments.length})` : "";
-  return `<details class="chat-attachments"><summary><span>📎 Anexos${count}</span><span class="chat-attachments-summary-actions">${bulkDelete}</span></summary>
+  return `<details class="chat-attachments"><summary><span>📎 Anexos (${attachments.length})</span><span class="chat-attachments-summary-actions">${bulkDelete}</span></summary>
     <ul>${attachments.map(item => {
       // Existing attachments are read-only snapshots loaded from SharePoint.
       // Treat readOnly as existing as a defensive fallback for older API
@@ -3280,7 +3279,6 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
   const latestPoll = [...visibleMessages]
     .reverse()
     .find(message => message?.role !== "user" && message?.type === "poll");
-  const mainMenu = !state.activeFlow && isInitialAreaSelectionMenu(latestPoll);
   const latestAttendanceMessage = [...visibleMessages].reverse().find(message => message?.role !== "user");
   const databaseFilter = databaseFilterForView(visibleMessages);
   const dateInput = !databaseFilter
@@ -3348,7 +3346,7 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
       <button type="button" data-action="retry-session">Retomar conversa</button>
     </div>` : ""}
     ${loading ? `<div class="chat-progress${rhidAttendanceReport?.busy ? " sr-only" : ""}">${loadingIndicatorMarkup(loadingProgress?.label || (rhidAttendanceReport?.busy ? "Consultando relatório RHID…" : state.pendingProvisionOpening ? "Consultando provisões de pagamento…" : state.recoveryUncertain ? "Aguardando sincronização com a VM…" : state.responseTransitionPending ? "Atualizando a próxima pergunta…" : state.resuming ? "Retomando conversa…" : state.activeText ? "Processando sua resposta…" : state.recoveryBlocked ? "Aguardando conexão com a VM…" : "Enviando anexo…"), { compact: true, progress: loadingProgress?.percent, progressLabel: loadingProgress?.progressLabel || (loadingProgress ? (state.activeText ? 'Finalização dos anexos' : 'Envio do anexo') : 'Progresso do carregamento') })}</div>` : ""}
-    ${!generatedSignatureChoice && (attachments.length || pendingFiles.length || state.activeFlow?.launches || state.activeFlow?.measurementLines || provisionLines) ? `<div class="chat-file-tray">${renderAttachments(attachments, busy, state.activeFlow?.allowBulkAttachmentDelete === true, state.activeFlow?.id === "pending_document_attachment", !mainMenu)}${pendingFiles.length ? `<ul class="pending-files" aria-label="Anexos pendentes">${pendingFiles.map(renderPendingFile).join("")}</ul>` : ""}${renderLaunches(state.activeFlow?.launches, busy)}${renderMeasurementLines(state.activeFlow?.measurementLines, busy)}${renderProvisionLines(provisionLines)}</div>` : ""}
+    ${!generatedSignatureChoice && (attachments.length || pendingFiles.length || state.activeFlow?.launches || state.activeFlow?.measurementLines || provisionLines) ? `<div class="chat-file-tray">${renderAttachments(attachments, busy, state.activeFlow?.allowBulkAttachmentDelete === true, state.activeFlow?.id === "pending_document_attachment")}${pendingFiles.length ? `<ul class="pending-files" aria-label="Anexos pendentes">${pendingFiles.map(renderPendingFile).join("")}</ul>` : ""}${renderLaunches(state.activeFlow?.launches, busy)}${renderMeasurementLines(state.activeFlow?.measurementLines, busy)}${renderProvisionLines(provisionLines)}</div>` : ""}
     ${signaturePrompt ? signaturePadTriggerMarkup(busy) : ""}
     <form class="chat-composer" data-chat-form>
       ${generatedSignatureChoice ? "" : `<div class="attachment-actions" aria-label="Adicionar anexo">
