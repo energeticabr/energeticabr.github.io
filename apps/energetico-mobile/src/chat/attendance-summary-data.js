@@ -17,7 +17,7 @@ const SCHEMA = {
   suppliers: [["CADASTRO"], ["STATUS"], ["FILIAL"], ["PROFISSAO", "PROFISSÃO"],
     ["DESCRITIVOETAPA ATUAL", "ETAPA ATUAL"], ["ATIVIDADE EXERCIDA"], ["EMPREITEIRO"]],
   directory: [["CADASTRO"], ["PROFISSAO", "PROFISSÃO"], ["FILIAL"], ["IMOVEL", "IMÓVEL"]],
-  rhid: [["DATA"], ["FORNECEDOR"], ["PRESENCA", "PRESENÇA"]],
+  rhid: [["DATA"], ["FORNECEDOR"], ["PRESENCA", "PRESENÇA"], ["MOTIVACAO", "MOTIVAÇÃO"]],
   presences: [["DATA"], ["FILIAL"], ["FORNECEDOR"], ["PROFISSAO", "PROFISSÃO"], ["PRESENCA", "PRESENÇA"]],
   stages: [["FILIAL"], ["ETAPA"], ["IMOVEL", "IMÓVEL"], ["STATUS"], ["ATIVIDADEEXECUTADA", "ATIVIDADE EXECUTADA"], ["FORNECEDOR"]],
   activities: [["FILIAL"], ["ATIVIDADE EXECUTADA", "ATIVIDADEEXECUTADA"], ["ETAPA"]],
@@ -92,9 +92,9 @@ function normalizeItem(item, columns, kind) {
     return Object.freeze({ id, name: get(0), status: get(1), branch: get(2), profession: get(3), stage, activity: get(5), contractor });
   }
   if (kind === "rhid") {
-    const { date, supplier, presence } = normalizeRhPresence(item, columns);
+    const { date, supplier, presence, motivation } = normalizeRhPresence(item, columns);
     if (!isValidRhidReportDate(date)) throw new TypeError("Registro do Descritivo Presença com data inválida.");
-    return Object.freeze({ date, supplier, presence });
+    return Object.freeze({ date, supplier, presence, motivation });
   }
   const date = normalizeStageProgressDate(get(0));
   if (!isValidRhidReportDate(date) || !get(4)) throw new TypeError("Registro de presença com data ou presença inválida.");

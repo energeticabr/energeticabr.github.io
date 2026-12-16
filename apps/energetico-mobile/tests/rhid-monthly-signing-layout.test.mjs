@@ -31,6 +31,9 @@ test('RHID signing gallery keeps the close and PDF icons on the left and upload 
       assert.ok(layout.previewIcon && preview.width >= 44 && preview.height >= 44 && preview.right <= name.left, context);
       assert.ok(layout.signFits && sign.height >= 44 && sign.left >= name.left && sign.right <= card.right, context);
       assert.ok(layout.nameColor !== layout.cardColor && name.height >= 28, context);
+      assert.equal(layout.collapsed, true, context);
+      assert.equal(layout.hoursLoaded, true, context);
+      assert.ok(layout.hours.height > 0 && layout.hours.left >= card.left && layout.hours.right <= card.right, context);
       assert.match(layout.cardColor, /^rgb\((\d+), \1, \1\)$/, context);
       assert.ok(sources.left >= card.left && sources.right <= card.right && sources.bottom <= card.bottom, context);
       assert.ok(scan.height >= 44 && layout.sourceOptionsFit && !layout.sourceOverflow, context);

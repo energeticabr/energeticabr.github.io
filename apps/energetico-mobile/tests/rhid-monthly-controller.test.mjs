@@ -229,12 +229,16 @@ test('monthly RHID separates suppliers and updates the count after a correction'
    loadSupplierDirectory:async () => suppliers,
    loadRhidPresences:async ({start,end}) => {
     assert.equal(start,'2026-12-01');
-    assert.equal(end,'2026-12-16');
+    assert.equal(end,'2026-12-31');
     if(!comparisonAvailable)throw Error('Descritivo indisponível');
-    return rows.map(row => ({
+    const presences = rows.map(row => ({
      date:row.DATA_REFERENCIA,supplier:row.NOME_COLABORADOR,
      presence:row.DATA_REFERENCIA==='2026-12-09'?'PENDENTE':row.NOME_COLABORADOR===suppliers[1].name?'AUSENTE':'PRESENTE',
     }));
+    const holidays = ['2026-12-01','2026-12-01','2026-12-05','2026-12-25'].map(date => ({
+     date,supplier:'ANA EXEMPLO',presence:'AUSENTE',motivation:'Feriado',
+    }));
+    return [...presences,...holidays];
    },
   }),
   rhidMonthlyDataFactory:async () => ({loadSuppliers:async () => suppliers}),
@@ -246,12 +250,33 @@ test('monthly RHID separates suppliers and updates the count after a correction'
  await handlers.get('open-rhid-monthly-preview')();
  await tick();
  const button = id => document.querySelector('[data-rhid-inconsistencies="'+id+'"]');
+ const details = id => document.querySelector('[data-rhid-supplier-details="'+id+'"]');
+ const hours = id => Object.fromEntries([...details(id).querySelectorAll('dt')].map(term => [
+  term.textContent, term.nextElementSibling.textContent,
+ ]));
  const report = () => root.querySelector('[data-rhid-mascot-report]');
  const dates = () => [...report().querySelectorAll('time')].map(time => time.dateTime);
  assert.deepEqual(reads,['2026-12']);
  assert.match(button(1).textContent,/\(2\)/);
  assert.match(button(2).textContent,/\(1\)/);
  assert.match(button(3).textContent,/\(0\)/);
+ assert.equal(details(1).open,false);
+ details(1).querySelector('summary').click();
+ assert.equal(details(1).open,true);
+ assert.equal(details(2).open,false);
+ assert.deepEqual(hours(1),{
+  'Horas trabalhadas':'17:00',
+  'Horas esperadas no mês':'176:00',
+  'Horas esperadas na prévia':'92:00',
+  'Saldo da prévia':'75:00 abaixo da meta',
+ });
+ assert.match(details(1).textContent,/batidas incompletas/);
+ assert.deepEqual(hours(2),{
+  'Horas trabalhadas':'08:30',
+  'Horas esperadas no mês':'193:00',
+  'Horas esperadas na prévia':'101:00',
+  'Saldo da prévia':'92:30 abaixo da meta',
+ });
 
  button(1).click();
  await tick();
@@ -270,11 +295,16 @@ test('monthly RHID separates suppliers and updates the count after a correction'
  report().querySelector('[data-action="close-rhid-mascot-report"]').click();
  assert.equal(root.inert,true);
  assert.equal(document.activeElement,button(1));
+ assert.equal(details(1).open,true);
+ assert.equal(hours(1)['Horas trabalhadas'],'25:30');
+ assert.equal(hours(1)['Saldo da prévia'],'66:30 abaixo da meta');
  assert.match(button(1).textContent,/\(1\)/);
+ details(3).querySelector('summary').click();
  button(3).click();
  assert.match(report().textContent,/Nenhuma inconsistência encontrada/);
  assert.deepEqual(dates(),[]);
  report().querySelector('[data-action="close-rhid-mascot-report"]').click();
+ details(2).querySelector('summary').click();
  button(2).click();
  report().querySelector('[data-slot="exit2"]').click();
  root.querySelector('[data-role="rhid-adjustment-time"]').value='17:10';
@@ -289,6 +319,9 @@ test('monthly RHID separates suppliers and updates the count after a correction'
  assert.match(report().textContent,/Descritivo Presença indisponível/);
  report().querySelector('[data-action="close-rhid-mascot-report"]').click();
  assert.match(button(2).textContent,/\(—\)/);
+ assert.equal(hours(2)['Horas trabalhadas'],'08:40');
+ assert.equal(hours(2)['Horas esperadas no mês'],'Indisponível');
+ assert.equal(hours(2)['Saldo da prévia'],'Indisponível');
 });
 
 test('home RHID flow saves one separate PDF per selected supplier and opens the pending gallery',async t=>{
