@@ -12,6 +12,7 @@ import {JSDOM} from 'jsdom';
 import {createChatView} from '../src/ui/chat-view.js';
 import {createRhidMonthlySigningView} from '../src/ui/rhid-monthly-signing-view.js';
 import {rhidSigningMonth} from '../src/chat/rhid-monthly-signing-data.js';
+import {portalConfig} from '../../../portal/config.js';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const companyLogo=readFileSync(new URL('../../../assets/logo-energetica-oficial.png',import.meta.url));
 function setup(t,extra={}){
@@ -31,6 +32,57 @@ test('monthly controller opens a read-only local report using the selected calen
  assert.equal(await h.view.emit('open-rhid-monthly-report',{value:'2026-09'}),true);
  const panel=h.panels[0];assert.deepEqual(panel.opens,[{month:'2026-09'}]);assert.deepEqual(await panel.data.loadSuppliers(),[{id:'1',name:'TESTER'}]);
  assert.deepEqual(await panel.data.loadMonth('2026-09'),{month:'2026-09',rows:[],presentDates:[]});assert.equal(h.calls.length,before);assert.equal(h.store.getState().activeFlow,null);
+});
+
+test('December RHID home preview lists actual attendance and opens a local PDF without writes', async t => {
+ const now = new Date('2026-12-16T14:00:00Z');
+ t.mock.timers.enable({apis:['Date'], now});
+ const dom = new JSDOM('<main id="app"></main>');
+ t.after(() => dom.window.close());
+ const document = dom.window.document;
+ const account = {name:'Tester', username:portalConfig.superAdminEmail};
+ const suppliers = [{id:'1',name:'FORNECEDOR EXEMPLO'}, {id:'2',name:'SEM REGISTRO'}];
+ const previews = [], writes = [];
+ const h = setup(t, {
+  auth:{initialize:async () => account, getToken:async () => 'token', signOut:async () => {}},
+  client:{getRhidAttendanceMonth:async month => ({
+   month, presentDates:['2026-12-11'],
+   rows:[{ID_PESSOA_RHID:'30',NOME_COLABORADOR:suppliers[0].name,DATA_REFERENCIA:'2026-12-11',BATIDAS_RHID:'07:00;12:00;13:00;17:00'}],
+  })},
+  native:{previewMedia:async (...args) => previews.push(args)},
+  rhidMonthlyDataFactory:async () => ({loadSuppliers:async () => suppliers}),
+  rhidMonthlySigningDataFactory:async () => ({
+   loadMonth:async () => [{original:true,signed:true}],
+   saveOriginals:async () => writes.push('original'),
+   saveSigned:async () => writes.push('signed'),
+  }),
+  rhidMonthlySigningGalleryFactory:async options => createRhidMonthlySigningView({...options, document}),
+ });
+
+ await h.controller.start();
+ assert.deepEqual(h.renders.at(-1).rhidMonthlySigning,{month:'2026-12',mode:'preview'});
+ assert.equal(await h.view.emit('open-rhid-monthly-preview'),true);
+ const dialog = document.querySelector('.rhid-signing-dialog');
+ assert.match(dialog.textContent,/01\/12\/2026 a 16\/12\/2026/);
+ assert.deepEqual([...dialog.querySelectorAll('li strong')].map(row => row.textContent),[suppliers[0].name]);
+ assert.equal(dialog.querySelector('[data-rhid-add]').disabled,true);
+ assert.equal(dialog.querySelector('[data-rhid-source-toggle]'),null);
+ dialog.querySelector('[data-rhid-download-all]').click();
+ for (let i = 0; i < 100 && !previews.length && !dialog.querySelector('[role="alert"]'); i++) await new Promise(resolve => setTimeout(resolve, 10));
+ assert.equal(dialog.querySelector('[role="alert"]')?.textContent,undefined);
+ assert.equal(previews[0]?.[1],'previa-rhid-2026-12.pdf');
+ assert.equal((await PDFDocument.load(await previews[0][0].arrayBuffer())).getPageCount(),1);
+ assert.deepEqual(writes,[]);
+
+ await h.view.emit('sign-out');
+ const other = setup(t);
+ await other.controller.start();
+ assert.equal(await other.view.emit('open-rhid-monthly-preview'),false);
+ t.mock.timers.setTime(new Date('2027-01-01T03:00:00Z').getTime());
+ const january = setup(t,{auth:{initialize:async () => account}});
+ await january.controller.start();
+ assert.equal(january.renders.at(-1).rhidMonthlySigning?.mode,'generate');
+ assert.equal(await january.view.emit('open-rhid-monthly-preview'),false);
 });
 
 test('home RHID flow saves one separate PDF per selected supplier and opens the pending gallery',async t=>{
