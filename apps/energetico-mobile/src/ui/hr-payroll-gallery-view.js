@@ -8,7 +8,7 @@ import { createHrPayrollReport } from "./hr-payroll-report-view.js";
 import { createMascotReportButton } from "./report-action-button.js";
 import { createPayrollPaymentComposer } from './payroll-payment-view.js';
 import { bindAutoFilterForm } from './auto-filter-form.js';
-import { isThirteenthPayslip, payrollFilterOptions, validatePayrollFilters,
+import { isThirteenthPayslip, payrollFilterOptions, validatePayrollFilters, weeklyPayslipFriday,
   PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL,
   THIRTEENTH_PAYSLIP_LABEL, THIRTEENTH_PAYSLIP_PERIOD } from '../chat/payroll-gallery-filters.js';
 import { createWeeklyPayslipActions } from './weekly-payslip-actions.js';
@@ -18,7 +18,6 @@ import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 import { createGalleryAttachmentCounts } from './gallery-attachment-counts.js';
 import { addReportCloseControl } from './report-close-control.js';
 import { bindReportLandscape } from './report-landscape.js';
-import { provisionDateKey, provisionDayOffset } from '../chat/pending-provision-dates.js';
 
 const REPORT_LOGO = new URL('../../../../assets/logo-energetica-oficial.png', import.meta.url).href;
 
@@ -662,11 +661,7 @@ export function createHrPayrollGallery({ document: documentOption,
       let result;
       const options = { filters, refresh, signal: controller.signal, onProgress: task?.report,
         ...(isPayslip ? { groupByDate: true } : {}), ...(isReport ? { separateThirteenth: true } : {}) };
-      if (weekly) {
-        const today = provisionDateKey();
-        const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
-        options.weeklyFriday = provisionDayOffset(today, (12 - weekday) % 7);
-      }
+      if (weekly) options.weeklyFriday = weeklyPayslipFriday();
       const pageSize = isPayslip ? 5 : 25;
       try { result = await request(gallery, targetPage, pageSize, cursor, options); }
       catch (error) {

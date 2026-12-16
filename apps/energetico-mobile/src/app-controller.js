@@ -24,7 +24,7 @@ import { locatedSignatureFileName } from "./native/signature-location.js";
 import { signatureLayoutGeometry } from './web/signature-document-layout.js';
 import { supportsFullNameDatabaseFilter, latestDatabaseFilter, preserveDatabaseFilterRegistrationOptions } from "./chat/database-filter.js";
 import { normalizePartialDateSubmission } from "./chat/date-input.js";
-import { isRootAreaQuestion } from "./chat/area-menu.js";
+import { isRootAreaQuestion, showsWeeklyPayslipsInMenu } from "./chat/area-menu.js";
 import { recommendEffectivePaymentDate } from "./chat/launch-payment-date-options.js";
 import { attachmentFinishOption, isDiaryAttachmentPrompt, isDocumentAttachmentPrompt } from "./chat/attachment-finish.js";
 import { isDiaryAttachmentFinalization, paintDiaryCompletion } from "./chat/diary-attachment-progress.js";
@@ -2703,6 +2703,7 @@ export function createAppController({
     void refreshContractorMenuAlert();
     if (!cameraStatusNotifications.resume()) startCameraStatusNotificationsIfEnabled();
     refreshWeeklyRechargeReminders();
+    void refreshWeeklyPayslipMenu();
     resumeDdaSync();
     resumeSefazSync();
     await refreshPendingProvisionSnapshot().then(refreshPendingConstructionDiaries);
@@ -5650,6 +5651,7 @@ export function createAppController({
     const state = store.getState();
     const rhidPreviewDate = rhidDecemberPreviewDate(account);
     syncWeeklyRechargeReminders(state);
+    syncWeeklyPayslipMenu(state);
     const currentDiaryPoll = latestAssistantPoll(state.messages);
     const diaryActivityPrompt = /^construction_diary_(?:create|fill)$/.test(String(state.activeFlow?.id || ""))
       && /atividades\s+executadas/i.test(String(currentDiaryPoll?.question || currentDiaryPoll?.prompt || ""));
@@ -5725,6 +5727,7 @@ export function createAppController({
         Swile: weeklyRechargeReminders?.Swile?.visible === true,
         Trancid: weeklyRechargeReminders?.Trancid?.visible === true,
       },
+      weeklyPayslipPendingCount: weeklyPayslipMenu?.count,
       rhidMonthlySigning: rhidPreviewDate ? { month: rhidPreviewDate.slice(0, 7), mode: 'preview' } : rhidSigningState,
       rhidMascot: rhidMascot ? { ...rhidMascot, days: visibleRhidMascotDays(rhidMascot),
         monthlyIdentityError: rhidMascot.monthlySupplier && rhidMascot.monthlyIndex.get(rhidMascot.monthlySupplier.key) === null,
@@ -6977,6 +6980,58 @@ export function createAppController({
     Trancid: 'history',
   };
   let weeklyRechargeReminders = null;
+  let weeklyPayslipMenu = null;
+
+  function stopWeeklyPayslipMenu() {
+    weeklyPayslipMenu?.request?.abort();
+    weeklyPayslipMenu = null;
+  }
+
+  function syncWeeklyPayslipMenu({ activeFlow, messages }) {
+    const swileVisible = weeklyRechargeReminders?.Swile?.visible;
+    if (stopped || !account || sessionStatus !== 'authenticated' || activeFlow
+        || !showsWeeklyPayslipsInMenu(latestAssistantPoll(messages), swileVisible)) {
+      stopWeeklyPayslipMenu();
+      return;
+    }
+    if (weeklyPayslipMenu?.revision === sessionRevision) return;
+    stopWeeklyPayslipMenu();
+    weeklyPayslipMenu = { revision: sessionRevision, count: null, request: null };
+    void refreshWeeklyPayslipMenu();
+  }
+
+  async function refreshWeeklyPayslipMenu(restart = false) {
+    const menu = weeklyPayslipMenu;
+    if (!menu || (menu.request && !restart)) return;
+    menu.request?.abort();
+    const request = menu.request = new AbortController();
+    const current = () => !stopped && account && menu.revision === sessionRevision
+      && weeklyPayslipMenu === menu && menu.request === request && !request.signal.aborted;
+    const assertSession = () => {
+      if (!current()) throw new DOMException('Consulta de holerites cancelada.', 'AbortError');
+    };
+    try {
+      const data = await hrPayrollGalleryDataFactory({
+        assertSession,
+        tokenProvider: async (scopes, options) => {
+          assertSession();
+          const token = await auth.getToken(scopes, options);
+          assertSession();
+          return token;
+        },
+      });
+      assertSession();
+      const count = await data.loadWeeklyPendingCount?.({ signal: request.signal });
+      if (current() && Number.isSafeInteger(count) && count !== menu.count) {
+        menu.count = count;
+        render();
+      }
+    } catch {
+      // Keep the last verified count if the silent SharePoint read fails.
+    } finally {
+      if (menu.request === request) menu.request = null;
+    }
+  }
 
   function isRhMenu(activeFlow) {
     return activeFlow?.id === 'menu:choosing_action'
@@ -8290,6 +8345,7 @@ export function createAppController({
                 hrPayrollGalleryName = "";
                 hrPayrollGalleryData = null;
                 if (hrPayrollGalleryOpening === opening) hrPayrollGalleryOpening = null;
+                if (weekly) void refreshWeeklyPayslipMenu(true);
               }
             },
           });
@@ -12371,6 +12427,7 @@ export function createAppController({
   }
 
   async function signOut() {
+    stopWeeklyPayslipMenu();
     disposeRhidSigningGallery();
     rhidSigningData.clear();
     rhidSigningState = null;
@@ -14130,6 +14187,7 @@ export function createAppController({
     view.closeCameras?.();
     cancelMascotOrientationTransition();
     stopWeeklyRechargeReminders();
+    stopWeeklyPayslipMenu();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
     resetTaxGuidesMenuAlert();

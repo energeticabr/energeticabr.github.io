@@ -27,7 +27,7 @@ const question = withAttachment
   : 'QUAL ÁREA VOCÊ DESEJA ACESSAR?';
 view.render({sessionStatus:'authenticated',account:{name:'Teste'},draft:'',pendingFiles:[],
   attachments:withAttachment ? [{id:'fixture-file',fileName:'Anexo de teste.pdf',mediaUrl:'/test.pdf'}] : [],
-  weeklyRechargeReminders:{Trancid:true,Swile:!trancidOnly},messages:[
+  weeklyRechargeReminders:{Trancid:true,Swile:!trancidOnly},weeklyPayslipPendingCount:128,messages:[
   {id:'home',role:'assistant',type:'poll',question,options}
 ]});
 await document.fonts.ready;
@@ -47,7 +47,7 @@ document.documentElement.dataset.layout=JSON.stringify({
   choices:[...button.parentElement.children].map(choice=>{
     const {top,left,right,width,height}=choice.getBoundingClientRect();
     const fits=choice.scrollWidth<=choice.clientWidth+1 && choice.scrollHeight<=choice.clientHeight+1;
-    return {action:choice.dataset.replyId,top,left,right,width,height,fits};
+    return {action:choice.dataset.replyId,text:choice.textContent,top,left,right,width,height,fits};
   }),
   lines:[...range.getClientRects()].map(r=>({top:r.top,left:r.left,right:r.right})),
 });

@@ -253,6 +253,37 @@ function makeHarness({ account = { homeAccountId: "a1", name: "Bernardo" }, hist
   return { store, view, client, auth, native, controller, chatCalls, discarded, exported };
 }
 
+test('menu consulta holerites pendentes e atualiza a contagem ao fechar a galeria', async t => {
+  let gallery, count = 2, reads = 0;
+  const h = makeHarness({
+    hrPayrollGalleryDataFactory: async () => ({
+      loadPage: async () => ({}),
+      downloadPayslip: async () => new Blob(),
+      loadWeeklyPendingCount: async () => { reads++; return count; },
+    }),
+    hrPayrollGalleryFactory: async options => {
+      gallery = options;
+      return { open() {}, destroy() {} };
+    },
+  });
+  t.after(() => h.controller.stop());
+  await h.controller.start();
+  h.store.ingestRemoteMessages([{
+    type: 'poll', question: 'QUAL ÁREA VOCÊ DESEJA ACESSAR?',
+    options: [{ id: 'group_hr', label: '👥 RECURSOS HUMANOS' }],
+  }], { resetConversation: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.view.renders.at(-1).weeklyPayslipPendingCount, 2);
+  assert.equal(reads, 1);
+
+  await h.view.emit('select-reply', { replyId: 'action_hr_weekly_payslips' });
+  count = 0;
+  gallery.onClose();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.view.renders.at(-1).weeklyPayslipPendingCount, 0);
+  assert.equal(reads, 2);
+});
+
 const observationQuestion = '💬 DESEJA FAZER ALGUMA OBSERVAÇÃO?\nDIGITE DIRETAMENTE A OBSERVAÇÃO OU DESCRIÇÃO, OU SELECIONE UMA DAS OPÇÕES ABAIXO.';
 
 for (const command of ['open-file', 'open-media']) test(`${command} opens the real preview before downloading and forwards measured progress`, async t => {
