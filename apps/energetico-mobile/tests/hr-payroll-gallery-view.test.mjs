@@ -376,6 +376,9 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
   const file = { name: 'Holerite-2026-12-14-47-digital-assinado-' + digest + '.pdf' };
   let files = [file];
   let attempts = 0;
+  const emailDelivery = { recipient: 'ada@example.test', sentAt: 1797310020 };
+  let deliveryStatus = { status: 'delivered', displayPhone: '+55 (31) 98888-1020',
+    phoneSuffix: '1020', sentAt: 1797309900, deliveredAt: 1797310000, emailDelivery };
   const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
     request: async (kind, _page, _size, _cursor, { weeklyFriday }) => {
       const rows = [row];
@@ -391,7 +394,7 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
     payslipWhatsAppStatus: async (target, hash) => {
       assert.equal(target, row);
       assert.equal(hash, digest);
-      return { status: 'delivered', phoneSuffix: '1020', sentAt: 1797309900, deliveredAt: 1797310000 };
+      return deliveryStatus;
     },
     deleteSignedPayslip: async (target, selected) => {
       assert.equal(target, row);
@@ -412,10 +415,16 @@ test('holerites semanais só excluem após Sim e voltam para Pendente com o mode
   action('payslip-document').click();
   await settle();
   const tracking = doc.querySelector('.hr-payslip-whatsapp-status').textContent;
-  assert.match(tracking, /WhatsApp com final 1020/);
+  assert.match(tracking, /WhatsApp: \+55 \(31\) 98888-1020/);
   assert.match(tracking, /Enviado pelo WhatsApp/);
   assert.match(tracking, /Entregue ao destinatário/);
-  assert.doesNotMatch(tracking, /Aguardando|código/);
+  assert.match(tracking, /Enviado por e-mail para ada@example\.test/);
+  assert.doesNotMatch(tracking, /Aguardando|código|com final/);
+  deliveryStatus = { status: 'untracked', emailDelivery };
+  action('close-payslip-dialog').click();
+  action('payslip-document').click();
+  await settle();
+  assert.equal(doc.querySelector('.hr-payslip-whatsapp-status').textContent, 'Enviado por e-mail para ada@example.test');
   const trash = action('delete-signed-payslip');
   assert.equal(trash.parentElement, action('open-signed-payslip').parentElement);
   trash.click();

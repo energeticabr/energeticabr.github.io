@@ -19,7 +19,7 @@ from clients import HTTP_TIMEOUT
 from local_app import log
 from signature_evidence import EvidenceConflict
 from signature_public import store_for
-from payslip_whatsapp_receipt import dispatch_status, ensure_schema, queue_audit, track_message
+from payslip_whatsapp_receipt import dispatch_status, email_delivery, ensure_schema, queue_audit, track_message
 
 GATEWAY_DIRECTORY = Path('/var/lib/energetica-whatsapp/whatsmeow')
 EMAIL_FLOW_FILE = Path('/etc/energetica-whatsapp/payslip-email-flow.json')
@@ -323,7 +323,22 @@ def process_payslip_whatsapp(handler, origin_allowed, operation):
             payslip_id, digest = request['payslipId'], request['sha256']
             if not re.fullmatch(r'[1-9][0-9]{0,9}', payslip_id) or not re.fullmatch(r'[a-f0-9]{64}', digest):
                 raise ValueError
-            return respond(200, dispatch_status(GATEWAY_DIRECTORY, f'payslip-{payslip_id}-{digest}', identity['oid']))
+            completion = f'payslip-{payslip_id}-{digest}'
+            result = dispatch_status(GATEWAY_DIRECTORY, completion, identity['oid'])
+            phone = result.pop('phone', None)
+            if phone:
+                _, result['displayPhone'] = phone_number('+' + phone)
+            delivery = email_delivery(GATEWAY_DIRECTORY, completion)
+            if delivery:
+                record_id, address, sent_at = delivery
+                try:
+                    _, metadata = store_for(handler)._load(record_id, identity['oid'])
+                except (FileNotFoundError, PermissionError):
+                    pass
+                else:
+                    if metadata.get('documentReference') == f'weekly-payslip:{payslip_id}':
+                        result['emailDelivery'] = {'recipient': address, 'sentAt': sent_at}
+            return respond(200, result)
         payslip_id, record_id = request['payslipId'], request['recordId']
         if not re.fullmatch(r'[1-9][0-9]{0,9}', payslip_id) or not re.fullmatch(r'[0-9a-f]{32}', record_id):
             raise ValueError

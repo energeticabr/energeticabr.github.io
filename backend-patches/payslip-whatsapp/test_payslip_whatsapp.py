@@ -126,6 +126,11 @@ class PayslipWhatsAppTests(unittest.TestCase):
                 self.assertEqual(receipt.dispatch_status(directory, message['completionId'], 'another-account'),
                                  {'status': 'untracked'})
                 self.assertEqual(receipt.dispatch_status(directory, message['completionId'], 'signing-account')['sentAt'], 100)
+                with patch.object(service, 'GATEWAY_DIRECTORY', directory):
+                    code, status = self.call_api({'payslipId': '12', 'sha256': self.digest}, 'payslip-whatsapp-status')
+                    self.assertEqual(code, 200)
+                    self.assertEqual(status['displayPhone'], '+55 (31) 99999-9999')
+                    self.assertNotIn('emailDelivery', status)
 
     def test_email_uses_only_form_field_and_requires_current_address_and_matching_pdf(self):
         self.contact.update(EMAIL='', field_4='old@example.test')
@@ -252,6 +257,19 @@ class PayslipWhatsAppTests(unittest.TestCase):
             self.assertEqual(receipt.confirmed_dispatches(directory, self.record_id, self.digest),
                              [('E-mail', 'employee@example.test', 1797371287)])
             self.assertEqual(receipt.confirmed_dispatches(directory, 'b' * 32, self.digest), [])
+            lookup = {'payslipId': '12', 'sha256': self.digest}
+            with patch.object(service, 'GATEWAY_DIRECTORY', directory):
+                self.assertEqual(self.call_api(lookup, 'payslip-whatsapp-status'), (200, {
+                    'status': 'untracked',
+                    'emailDelivery': {'recipient': 'employee@example.test', 'sentAt': 1797371287},
+                }))
+                self.assertEqual(self.call_api({**lookup, 'payslipId': '13'}, 'payslip-whatsapp-status'),
+                                 (200, {'status': 'untracked'}))
+                self.assertEqual(self.call_api({**lookup, 'sha256': 'b' * 64}, 'payslip-whatsapp-status'),
+                                 (200, {'status': 'untracked'}))
+                self.store._load.side_effect = PermissionError
+                self.assertEqual(self.call_api(lookup, 'payslip-whatsapp-status'), (200, {'status': 'untracked'}))
+                self.assertEqual(post.call_count, 2)
 
     def test_legacy_receipt_uses_registered_whatsapp_and_seals_exact_pdf_once(self):
         with closing(sqlite3.connect(':memory:')) as db:

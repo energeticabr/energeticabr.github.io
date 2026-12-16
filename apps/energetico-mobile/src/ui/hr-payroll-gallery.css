@@ -130,7 +130,7 @@
 .hr-payslip-dialog-body, .hr-payslip-dialog-files { display: grid; gap: 10px; }
 .hr-payslip-signed-file { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: stretch; gap: 8px; }
 .hr-payslip-signed-trash { align-self: center; width: 44px; min-height: 44px; padding: 0; }
-.hr-payslip-whatsapp-status { display: grid; gap: 3px; font-size: .875rem; }
+.hr-payslip-whatsapp-status { display: grid; gap: 3px; font-size: .875rem; overflow-wrap: anywhere; }
 .hr-payslip-whatsapp-status:empty { display: none; }
 .hr-payslip-dialog .hr-payslip-whatsapp-alert, .hr-payslip-whatsapp-status[role="alert"] { color: #b42318; font-weight: 650; }
 .hr-payslip-whatsapp-notices { flex: 0 0 auto; max-height: 25dvh; overflow: auto; }
