@@ -502,7 +502,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return { pdf, lines: contents.lines };
   }
 
-  async function downloadDigitalPayslip(row, pdf, { signal, onProgress } = {}) {
+  async function downloadDigitalPayslip(row, pdf, { signal, onProgress, forPreview = false } = {}) {
     const target = await read(row, signal);
     const draft = digitalDocument(target.current.fields, target.name);
     if (!draft || (draft.pdf !== pdf && draft.replaces !== pdf))
@@ -512,10 +512,11 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     const files = await listFiles(target, signal);
     if (signedFiles(target, files).length) throw new Error('Já existe uma via assinada deste holerite.');
     pdf = draft.pdf;
-    if (draft.layout !== digitalLayout) ({ pdf } = await upgradeDigitalPayslip(target, row, draft, files, { signal }));
+    const requiresUpgrade = draft.layout !== digitalLayout;
+    if (requiresUpgrade && !forPreview) ({ pdf } = await upgradeDigitalPayslip(target, row, draft, files, { signal }));
     const blob = await fileBlob(target, pdf, 'application/pdf', { signal, onProgress });
     if (await blob.slice(0, 5).text() !== '%PDF-') throw new Error('O modelo salvo não é um PDF válido.');
-    return { pdf, blob, supplier, signatureSelection: weeklyPayslipSignatureSelection() };
+    return { pdf, blob, supplier, signatureSelection: weeklyPayslipSignatureSelection(), requiresUpgrade: requiresUpgrade && forPreview };
   }
 
   async function saveSignedDigitalPayslip(row, pdf, blob, { signal, finalSha256 } = {}) {

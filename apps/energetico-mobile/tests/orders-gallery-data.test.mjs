@@ -659,6 +659,14 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
     if (previousLayout.signedDeleted) {
       registration = { ...registration, fields: {} };
       assert.deepEqual(await data.loadDigitalPayslip(row, { forSigning: true }), { pdf: previousPdf, lines, needsCpf: true });
+      const beforePreview = current.fields.HOLERITE_REVISAO;
+      const preview = await data.downloadDigitalPayslip(row, previousPdf, { forPreview: true });
+      assert.equal(preview.pdf, previousPdf);
+      assert.equal(preview.requiresUpgrade, true);
+      assert.deepEqual(await preview.blob.arrayBuffer(), bytes.slice().buffer);
+      assert.equal(current.fields.HOLERITE_REVISAO, beforePreview);
+      assert.deepEqual([...attachments.keys()], [previousPdf]);
+      assert.deepEqual(registration.fields, {});
       await assert.rejects(data.downloadDigitalPayslip(row, previousPdf), /Informe o CPF/);
       assert.deepEqual(await data.saveDigitalPayslip(row, previousPdf, undefined, { forSigning: true, cpf: '52998224725' }), first);
     }

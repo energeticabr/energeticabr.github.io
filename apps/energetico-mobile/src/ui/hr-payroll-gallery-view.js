@@ -393,6 +393,7 @@ export function createHrPayrollGallery({ document: documentOption,
           if (newDraft) signedDeleted = false;
           submission.repaint(row);
         });
+        if (digital) card.append(digital.preview);
         card.append(cardHeader, actions);
         if (digital) card.append(digital.form, digital.message);
         submission.observe(row, state => {
@@ -403,7 +404,7 @@ export function createHrPayrollGallery({ document: documentOption,
           badge.textContent = { signed: weekly ? 'Via assinada' : 'Enviado',
             missing: awaitingSignature ? 'Aguardando assinatura' : 'Pendente',
             checking: 'Verificando…', unknown: 'Não verificado' }[state];
-          digital?.setSigned(state === 'signed');
+          digital?.setStatus(state === 'signed', awaitingSignature);
         });
         target.append(card);
         continue;
