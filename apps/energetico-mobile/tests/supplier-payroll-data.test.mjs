@@ -401,10 +401,11 @@ test("fechamento misto guarda as rubricas e cria provisão somente para a penden
     const page = await document.getPage(1);
     const text = (await page.getTextContent()).items.map(item => item.str).join(" ");
     assert.doesNotMatch(text, /Situação|Já pago|Provisionado/i);
-    assert.equal((text.match(/Forma de pgto\./g) || []).length, 2);
-    assert.equal((text.match(/Salário\s+2\s+R\$ 100,50\s+R\$ 201,00\s+—/g) || []).length, 2);
-    assert.equal((text.match(/Vale alimentação\s+3\s+R\$ 10,00\s+R\$ 30,00\s+PIX/g) || []).length, 2);
-    assert.equal((text.match(/Vale transporte\s+5\s+R\$ 11,00\s+R\$ 55,00\s+SWILE/g) || []).length, 2);
+    assert.doesNotMatch(text, /Forma de pgto\.|\b(?:PIX|SWILE)\b/);
+    assert.equal((text.match(/Rubrica\s+Qtd\.\s+Valor unitário\s+Subtotal/g) || []).length, 2);
+    assert.equal((text.match(/Salário\s+2\s+R\$ 100,50\s+R\$ 201,00/g) || []).length, 2);
+    assert.equal((text.match(/Vale alimentação\s+3\s+R\$ 10,00\s+R\$ 30,00/g) || []).length, 2);
+    assert.equal((text.match(/Vale transporte\s+5\s+R\$ 11,00\s+R\$ 55,00/g) || []).length, 2);
     assert.equal((text.match(/Total\s+R\$ 286,00/g) || []).length, 2);
   } finally { await pdf.destroy(); }
   assert.match(posted.holerite.fileName, /^Holerite-2026-09-28-1\.pdf$/);
@@ -1048,7 +1049,8 @@ test('weekly payroll keeps tax in its selected sheet and out of the payslip',asy
     const page=await doc.getPage(1);
     const text=(await page.getTextContent()).items.map(item=>item.str).join(' ');
     assert.doesNotMatch(text,/INSS|FGTS/);
-    assert.match(text,/R\$ 201,00\s+PIX\s+Total\s+R\$ 201,00/);
+    assert.match(text,/R\$ 201,00\s+Total\s+R\$ 201,00/);
+    assert.doesNotMatch(text, /\bPIX\b/);
     assert.equal((text.match(/Assinatura do responsável pela empresa/g) || []).length,2);
     assert.equal((text.match(/Assinatura do funcionário/g) || []).length,2);
     const {fnArray}=await page.getOperatorList();

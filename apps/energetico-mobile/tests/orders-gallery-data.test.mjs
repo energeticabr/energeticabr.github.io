@@ -900,7 +900,8 @@ test("holerite guarda assinaturas no registro exato e publica correções com co
   try {
     const page = await (await revisedTask.promise).getPage(1);
     const text = (await page.getTextContent()).items.map(item => item.str).join(' ');
-    assert.match(text, /123,38.*SWILE.*Vale alimentação.*10,00.*PIX.*133,38/);
+    assert.match(text, /123,38\s+Vale alimentação.*10,00\s+Total\s+R\$\s*133,38/);
+    assert.doesNotMatch(text, /Forma de pgto\.|\b(?:PIX|SWILE)\b/);
   } finally { await revisedTask.destroy(); }
   await data.savePayslipEditor(row, reread, { supplier: reread.supplier, branch: reread.branch, date: reread.date, restored: [signed.name] });
   assert.equal((await data.listSignedPayslips(row))[0].name, signed.name);
