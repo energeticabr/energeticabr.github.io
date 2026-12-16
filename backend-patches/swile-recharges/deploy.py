@@ -68,6 +68,7 @@ def restart():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--expected-bridge', required=True)
+    parser.add_argument('--expected-build-bridge', help='Expected hash when the build bridge differs from production.')
     parser.add_argument('--expected-module', required=True)
     parser.add_argument('--expected-provisions', default='absent')
     parser.add_argument('--apply', action='store_true')
@@ -79,10 +80,11 @@ def main():
     with Path('/tmp/energetica-whatsapp-deploy.lock').open('a+b') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         originals, updates = {}, {}
-        for root in ROOTS:
+        bridge_hashes = (args.expected_bridge, args.expected_build_bridge or args.expected_bridge)
+        for root, expected_bridge in zip(ROOTS, bridge_hashes):
             bridge = root / 'channel_bridge.py'
             before = bridge.read_bytes()
-            if hashlib.sha256(before).hexdigest() != args.expected_bridge:
+            if hashlib.sha256(before).hexdigest() != expected_bridge:
                 raise RuntimeError(f'Bridge changed at {bridge}.')
             originals[bridge] = (before, bridge.stat())
             patched = patch_bridge(before)
