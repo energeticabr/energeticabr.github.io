@@ -35,7 +35,7 @@ test('monthly controller opens a read-only local report using the selected calen
  assert.deepEqual(await panel.data.loadMonth('2026-09'),{month:'2026-09',rows:[],presentDates:[]});assert.equal(h.calls.length,before);assert.equal(h.store.getState().activeFlow,null);
 });
 
-test('December RHID home preview signs a local copy without archiving a partial month', async t => {
+test('December RHID preview preserves signed hours and reloads an unsigned copy only for re-signing', async t => {
  const now = new Date('2026-12-16T14:00:00Z');
  t.mock.timers.enable({apis:['Date'], now});
  const dom = new JSDOM('<main id="app"></main>');
@@ -44,13 +44,18 @@ test('December RHID home preview signs a local copy without archiving a partial 
  const account = {name:'Tester', username:portalConfig.superAdminEmail};
  const suppliers = [{id:'1',name:'FORNECEDOR EXEMPLO'}, {id:'2',name:'SEM REGISTRO'}];
  const previews = [], writes = [];
+ let entry = '07:00';
+ let queryCount = 0;
  const h = setup(t, {
   auth:{initialize:async () => account, getToken:async () => 'token', signOut:async () => {}},
   client:{
-   getRhidAttendanceMonth:async month => ({
-    month, presentDates:['2026-12-11'],
-    rows:[{ID_PESSOA_RHID:'30',NOME_COLABORADOR:suppliers[0].name,DATA_REFERENCIA:'2026-12-11',BATIDAS_RHID:'07:00;12:00;13:00;17:00'}],
-   }),
+   getRhidAttendanceMonth:async month => {
+    queryCount++;
+    return {month, presentDates:['2026-12-11'], rows:[{
+     ID_PESSOA_RHID:'30',NOME_COLABORADOR:suppliers[0].name,DATA_REFERENCIA:'2026-12-11',
+     BATIDAS_RHID:`${entry};12:00;13:00;17:00`,
+    }]};
+   },
    prepareSignatureEvidence:async()=>({id:'abcdef0123456789abcdef0123456789',signedAt:'2026-12-16T14:00:00Z'}),
    confirmSignatureEvidence:async()=>({mediaUrl:'/signed-preview'}),
   },
@@ -67,7 +72,7 @@ test('December RHID home preview signs a local copy without archiving a partial 
  await h.controller.start();
  assert.deepEqual(h.renders.at(-1).rhidMonthlySigning,{month:'2026-12',mode:'preview'});
  assert.equal(await h.view.emit('open-rhid-monthly-preview'),true);
- const dialog = document.querySelector('.rhid-signing-dialog');
+ let dialog = document.querySelector('.rhid-signing-dialog');
  assert.match(dialog.textContent,/01\/12\/2026 a 16\/12\/2026/);
  assert.deepEqual([...dialog.querySelectorAll('li strong')].map(row => row.textContent),[suppliers[0].name]);
  assert.equal(dialog.querySelector('[data-rhid-add]').disabled,true);
@@ -99,10 +104,58 @@ test('December RHID home preview signs a local copy without archiving a partial 
  assert.match(signed[1],/-assinado\.pdf$/);
  assert.equal(signed[2].onSign,undefined);
  assert.match(dialog.querySelector('li').textContent,/Prévia assinada/);
+ assert.ok(dialog.querySelector('li.is-signed'));
  assert.equal(dialog.querySelector('[data-rhid-sign-digital]'),null);
  dialog.querySelector('[data-rhid-original]').click();
  for(let i=0;i<30&&previews.at(-1)===signed;i++)await tick();
  assert.equal(previews.at(-1)[0],signed[0]);
+
+ entry = '07:20';
+ dialog.querySelector('[data-rhid-close]').click();
+ assert.equal(await h.view.emit('open-rhid-monthly-preview'),true);
+ dialog = document.querySelector('.rhid-signing-dialog');
+ assert.equal(dialog.querySelector('details').open,false);
+ assert.match(dialog.querySelector('.is-divergent .rhid-signing-discrepancy').textContent,/Inconsistência.*11\/12\/2026/);
+ const waitForPreview = async click => {
+  const before=previews.length;
+  click();
+  for (let i=0;i<100&&previews.length===before;i++) await tick();
+  assert.equal(previews.length,before+1,dialog.querySelector('[role="alert"]')?.textContent);
+  return previews.at(-1);
+ };
+ const pdfText = async blob => {
+  const task = getDocument({data:new Uint8Array(await blob.arrayBuffer()), useSystemFonts:true});
+  try { return (await (await (await task.promise).getPage(1)).getTextContent()).items.map(item=>item.str); }
+  finally { await task.destroy(); }
+ };
+ assert.equal((await waitForPreview(()=>dialog.querySelector('[data-rhid-original]').click()))[0],signed[0]);
+ const [combined] = await waitForPreview(()=>dialog.querySelector('[data-rhid-download-all]').click());
+ const combinedText = await pdfText(combined);
+ assert.ok(combinedText.includes('07:00'));
+ assert.ok(!combinedText.includes('07:20'));
+ assert.ok(combinedText.some(text=>text.includes('REGISTRO:')));
+
+ dialog.querySelector('summary').click();
+ entry = '07:35';
+ const beforeEdit=queryCount;
+ const [draft,,draftOptions] = await waitForPreview(()=>dialog.querySelector('[data-rhid-edit-signature]').click());
+ assert.equal(queryCount,beforeEdit+1);
+ const draftText=await pdfText(draft);
+ assert.ok(draftText.includes('07:35'));
+ assert.ok(!draftText.includes('07:20'));
+ assert.ok((await pdfText(signed[0])).includes('07:00'));
+ assert.ok((await PDFDocument.load(await draft.arrayBuffer())).getForm().getField('rhid_employee') instanceof PDFSignature);
+ assert.equal(typeof draftOptions.onSign,'function');
+ assert.ok(dialog.querySelector('.is-divergent'),'opening a replacement preserves the previously signed version');
+ assert.equal((await waitForPreview(()=>dialog.querySelector('[data-rhid-original]').click()))[0],signed[0]);
+ const replacement = await waitForPreview(()=>dialog.querySelector('[data-rhid-edit-signature]').click());
+ await replacement[2].onSign();
+ await h.view.emit('signature-captured',{fileId:'rhid-monthly-report',file:signaturePng()});
+ for(let i=0;i<30&&h.renders.at(-1).signaturePlacement?.status!=='ready';i++)await tick();
+ assert.equal(await h.view.emit('signature-placement-position',{point:h.renders.at(-1).signaturePlacement.selection}),true);
+ assert.ok(dialog.querySelector('li.is-signed'));
+ assert.equal(dialog.querySelector('.rhid-signing-discrepancy'),null);
+ assert.ok((await pdfText(previews.at(-1)[0])).includes('07:35'));
  assert.deepEqual(writes,[]);
 
  await h.view.emit('sign-out');

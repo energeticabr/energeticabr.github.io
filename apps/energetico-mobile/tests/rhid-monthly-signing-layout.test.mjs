@@ -46,6 +46,11 @@ test('RHID signing gallery keeps the close and PDF icons on the left and upload 
       assert.equal(layout.draftHasDigitalSign, false, context);
       assert.ok(draftButtons.every(button => button.height >= 44 && button.left >= draft.left && button.right <= draft.right), context);
       assert.equal(layout.draftOverflow, false, context);
+      assert.deepEqual(layout.previewColors,['rgb(199, 234, 210)','rgb(248, 204, 204)'],context);
+      assert.ok(layout.discrepancyVisibleWhenCollapsed,context);
+      assert.ok(layout.edit.height >= 44 && layout.edit.right <= layout.divergentRow.right, context);
+      assert.equal(layout.previewOverflow,false,context);
+      assert.deepEqual(layout.signatureStore,['signed hours','corrected and signed hours',true,0,0],context);
     }
   } finally {
     await server.close();
