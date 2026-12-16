@@ -932,15 +932,13 @@ export function createSignaturePlacement({
         MAX_CANVAS_SIDE / Math.max(1, displayScale * natural.height),
         Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, displayScale * displayScale * natural.width * natural.height)),
       );
-      const displayed = page.getViewport({ scale: displayScale });
       const scaled = page.getViewport({ scale: displayScale * outputRatio });
       const wrapper = element(documentRef, "div", "signature-placement-page");
       wrapper.dataset.pageNumber = String(pageNumberValue);
+      wrapper.style.setProperty("--signature-page-ratio", String(natural.width / natural.height));
       const canvas = element(documentRef, "canvas", "signature-placement-canvas");
       canvas.width = Math.max(1, Math.floor(scaled.width));
       canvas.height = Math.max(1, Math.floor(scaled.height));
-      canvas.style.width = `${Math.floor(displayed.width)}px`;
-      canvas.style.height = `${Math.floor(displayed.height)}px`;
       canvas.setAttribute("role", "img");
       canvas.setAttribute("aria-label", `Página ${pageNumberValue} de ${pdf.numPages}`);
       wrapper.append(canvas);
