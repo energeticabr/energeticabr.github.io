@@ -5316,7 +5316,7 @@ test("cancelar a transferência e voltar preserva anexos não postados", async t
   await h.view.emit("select-reply", { replyId: "navigation_back", label: "VOLTAR" });
 
   assert.deepEqual(h.store.getState().attachments, [attachment]);
-  assert.match(renderChatMarkup(h.view.renders.at(-1)), /<summary><span>📎 Anexos<\/span>/);
+  assert.match(renderChatMarkup(h.view.renders.at(-1)), /<summary><span>📎 Anexos \(1\)<\/span>/);
 });
 
 
@@ -5348,7 +5348,7 @@ test("novo fluxo após inatividade preserva o anexo recém-enviado só depois da
   await h.view.emit("select-reply", { replyId: "portal_draft_exit_discard", label: "SIM, ABANDONAR" });
   assert.deepEqual(calls, ["inactivity_attachment_new_flow", "portal_draft_exit_discard"]);
   assert.equal(h.store.getState().attachments.length, 1);
-  assert.match(renderChatMarkup(h.view.renders.at(-1)), /<summary><span>📎 Anexos<\/span>/);
+  assert.match(renderChatMarkup(h.view.renders.at(-1)), /<summary><span>📎 Anexos \(1\)<\/span>/);
 });
 
 test("quando a data validada não tem pendências mostra resumo e permite ver outras datas", async t => {
