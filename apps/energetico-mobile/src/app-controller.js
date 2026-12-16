@@ -8037,8 +8037,9 @@ export function createAppController({
                   client.payslipWhatsApp('status', { payslipId: String(row.id), sha256 }, options),
                 loadDigitalPayslip: (row, options) => data.loadDigitalPayslip(row, options),
                 saveDigitalPayslip: (row, pdf, lines, options) => data.saveDigitalPayslip(row, pdf, lines, options),
-                openDigitalPayslip: (row, pdf, { onSigned, resolveReturnFocus }) => {
+                openDigitalPayslip: (row, pdf, { onSigned, resolveReturnFocus, onLegacySign }) => {
                   if (!native.previewMedia) throw new Error('O visualizador de PDFs não está disponível.');
+                  let requiresUpgrade = false;
                   const target = {
                     payslipId: String(row.id),
                     isCurrent: () => openingIsCurrent() && hrPayrollGallery === panel,
@@ -8059,14 +8060,20 @@ export function createAppController({
                       });
                     },
                     preview: () => previewPayslip(async options => {
-                      const loaded = await data.downloadDigitalPayslip(row, pdf, options);
+                      const loaded = await data.downloadDigitalPayslip(row, pdf, { ...options, forPreview: Boolean(onLegacySign) });
                       pdf = loaded.pdf;
+                      requiresUpgrade = loaded.requiresUpgrade;
                       target.signerName = loaded.supplier;
                       target.signatureSelection = loaded.signatureSelection;
                       return loaded.blob;
                     },
                       `Holerite-${row.id}.pdf`, { resolveReturnFocus, signLabel: '✍️ Assinar holerite',
-                        onSign: context => startWeeklyPayslipSignature(target, context),
+                        onSign: context => {
+                          if (!requiresUpgrade) return startWeeklyPayslipSignature(target, context);
+                          if (!target.isCurrent()) return false;
+                          closePayslip();
+                          return onLegacySign();
+                        },
                         loadErrorMessage: error => error?.message || 'Não foi possível abrir o PDF salvo.' }),
                   };
                   return target.preview();

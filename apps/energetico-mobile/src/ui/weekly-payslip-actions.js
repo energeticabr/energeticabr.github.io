@@ -2,6 +2,7 @@ import { WEEKLY_PAYSLIP_RUBRICS, weeklyPayslipLines, weeklyPayslipTotal } from '
 import { formatPayslipCpf, normalizePayslipCpf, payslipCpfValidationMessage } from '../chat/weekly-payslip-signature.js';
 import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP_ACCOUNTING_MONTH_PATTERN,
   payrollGalleryDay } from '../chat/payroll-gallery-filters.js';
+import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const salarySuggestionFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 12 });
@@ -870,6 +871,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
   function digitalControls(row, actions, card, markSigned, onDraft) {
     let pdf = row.digitalPayslipPdf ?? null;
     let signed = false;
+    let awaitingSignature = false;
     let opening = false;
     const form = el('form', '', 'hr-payslip-digital-form hr-payslip-dialog-body');
     form.hidden = true;
@@ -878,15 +880,21 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     const trigger = button('Documento ▾', 'payslip-document', () => toggle());
     trigger.setAttribute('aria-expanded', 'false');
     trigger.setAttribute('aria-label', `Documento de ${row.FORNECEDOR || `ID ${row.id}`}`);
-    const sign = button('✍️ ASSINAR DIGITALMENTE', 'sign-digital-payslip', () => startSigning(), 'hr-gallery-button hr-payslip-sign');
-    async function startSigning(confirmCpf = true) {
-      if (!pdf || opening || signed || digitalEditor?.writing) return;
+    const sign = button('✍️ ASSINAR DIGITALMENTE', 'sign-digital-payslip', () => openDocument(), 'hr-gallery-button hr-payslip-sign');
+    const preview = button('', 'preview-digital-payslip', () => openDocument({ previewOnly: true }),
+      'hr-gallery-button hr-gallery-payslip-pdf');
+    preview.innerHTML = PDF_ATTACHMENT_ICON;
+    preview.title = `Ver PDF do holerite de ${row.FORNECEDOR || `ID ${row.id}`}`;
+    preview.setAttribute('aria-label', preview.title);
+
+    async function openDocument({ previewOnly = false, confirmCpf = true } = {}) {
+      if (!pdf || opening || signed || digitalEditor?.writing || !card.isConnected || (previewOnly && !awaitingSignature)) return;
       if (digitalEditor?.form === form) digitalEditor.close();
       opening = true;
-      sign.disabled = true;
+      sign.disabled = preview.disabled = true;
       message.textContent = '';
       try {
-        if (confirmCpf) {
+        if (confirmCpf && !previewOnly) {
           const saved = await loadDigital(row, { forSigning: true });
           if (!card.isConnected || signed) return;
           if (saved.needsCpf) {
@@ -895,13 +903,20 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
             return;
           }
         }
-        await openDigital(row, pdf, { resolveReturnFocus: () => sign.hidden ? trigger : sign,
+        const returnButton = previewOnly ? preview : sign;
+        const opened = openDigital(row, pdf, {
+          ...(previewOnly ? { onLegacySign: async () => {
+            await opened;
+            return openDocument();
+          } } : {}),
+          resolveReturnFocus: () => returnButton.hidden ? trigger : returnButton,
           onSigned: () => markSigned(true) });
+        await opened;
       } catch (error) {
-        message.textContent = errorMessage(error, 'Não foi possível abrir o PDF para assinatura.');
+        message.textContent = errorMessage(error, 'Não foi possível abrir o PDF do holerite.');
       } finally {
         opening = false;
-        sign.disabled = false;
+        sign.disabled = preview.disabled = false;
       }
     }
     function setPdf(value, generated = false) {
@@ -911,10 +926,12 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       onDraft(Boolean(pdf), newDraft);
     }
 
-    function setSigned(value) {
-      signed = value;
+    function setStatus(isSigned, isAwaitingSignature) {
+      signed = isSigned;
+      awaitingSignature = isAwaitingSignature;
       if (signed && digitalEditor?.form === form && !digitalEditor.writing) digitalEditor.close();
       sign.hidden = !pdf || signed;
+      preview.hidden = !awaitingSignature;
     }
 
     async function toggle(loaded) {
@@ -969,7 +986,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
           let lines;
           try { if (readLines) lines = weeklyPayslipLines(readLines()); }
           catch (error) { message.textContent = error.message; return; }
-          const fields = [...form.querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled)'), trigger, sign];
+          const fields = [...form.querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled)'), trigger, sign, preview];
           state.writing = true;
           fields.forEach(field => { field.disabled = true; });
           message.textContent = 'Gerando e salvando o holerite…';
@@ -979,7 +996,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
             setPdf(result.pdf, !forSigning);
             state.close();
             if (forSigning) {
-              await startSigning(false);
+              await openDocument({ confirmCpf: false });
               return;
             }
             message.textContent = 'Documento salvo para assinatura.';
@@ -1001,7 +1018,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     actions.classList.add('hr-payslip-document-actions');
     actions.append(trigger, sign);
     setPdf(pdf);
-    return { form, message, setSigned };
+    return { preview, form, message, setStatus };
   }
 
   function editAttachments(form, row, initial, archived, state) {

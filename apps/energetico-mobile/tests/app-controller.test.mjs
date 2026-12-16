@@ -3064,8 +3064,8 @@ test("botão de holerites abre o PDF pela sessão e interrompe a leitura ao fech
   assert.equal(receivedSignal.aborted, true);
 });
 
-test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após confirmar a integridade', async t => {
-  let options, preview, delivery;
+test('assinar pela prévia do holerite semanal grava a via no SharePoint após confirmar a integridade', async t => {
+  let options, preview, delivery, legacyCalls = 0;
   const order = [], visibility = [];
   const row = { id: '43', pdfFileName: 'Holerite-2026-12-14-255.pdf', FORNECEDOR: 'Nome da listagem' };
   const supplier = 'João da Silva';
@@ -3086,8 +3086,10 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
     hrPayrollGalleryDataFactory: async () => ({
       async loadPage() {}, async downloadPayslip() {},
       async loadDigitalPayslip() {}, async saveDigitalPayslip() {},
-      async downloadDigitalPayslip(item, pdf) {
+      async downloadDigitalPayslip(item, pdf, { forPreview }) {
         assert.equal(item, row);
+        assert.equal(forPreview, true);
+        if (pdf === 'modelo-antigo.pdf') return { pdf, blob: source, requiresUpgrade: true };
         assert.equal(pdf, preview ? 'via-unica.pdf' : 'modelo.pdf');
         return { pdf: 'via-unica.pdf', blob: source, supplier, signatureSelection };
       },
@@ -3138,8 +3140,15 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
   t.after(() => h.controller.stop());
   await h.controller.start();
   await h.view.emit('select-reply', { replyId: 'action_hr_weekly_payslips' });
-  await options.openDigitalPayslip(row, 'modelo.pdf', { onSigned() { order.push('enviado'); } });
+  const onLegacySign = () => { legacyCalls++; };
+  await options.openDigitalPayslip(row, 'modelo-antigo.pdf', { onLegacySign });
+  await preview.settings.onSign(preview);
+  assert.equal(legacyCalls, 1);
+  assert.deepEqual(visibility, []);
+  preview = null;
+  await options.openDigitalPayslip(row, 'modelo.pdf', { onLegacySign, onSigned() { order.push('enviado'); } });
   assert.equal(preview.blob, source);
+  assert.match(preview.settings.signLabel, /Assinar holerite/);
   await preview.settings.onSign(preview);
   await h.view.emit('signature-cancelled', { fileId: 'weekly-payslip' });
   assert.equal(preview.blob, source);
@@ -3159,6 +3168,7 @@ test('assinar o holerite semanal abre o modelo e grava a via no SharePoint após
   assert.equal(await h.view.emit('signature-placement-position', { point: signatureSelection, ...stamp }), true);
   assert.deepEqual(order, ['assinar', 'integridade', 'SharePoint', 'enviado', 'confirmar WhatsApp']);
   assert.deepEqual(visibility, [true, false, true, false]);
+  assert.equal(legacyCalls, 1);
   assert.equal(h.chatCalls.some(([action]) => action === 'file'), false);
   assert.deepEqual(whatsAppRequests, []);
   const { phone } = await delivery.contact({});

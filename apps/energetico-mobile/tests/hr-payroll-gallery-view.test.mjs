@@ -477,6 +477,7 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   let saved = { pdf: null, lines: [], needsCpf: true };
   let signed = false;
   let saves = 0;
+  let preview;
   const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
     request: async (kind, _page, _size, _cursor, { weeklyFriday }) => {
       const rows = [{ ...row, digitalPayslipPdf: saved.pdf }];
@@ -497,9 +498,13 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
       ]);
       return saved = { pdf: 'modelo.pdf', lines };
     },
-    openDigitalPayslip: async (selected, pdf, { onSigned }) => {
+    openDigitalPayslip: async (selected, pdf, { onSigned, onLegacySign, resolveReturnFocus }) => {
       assert.equal(selected.id, row.id);
       assert.equal(pdf, 'modelo.pdf');
+      if (onLegacySign) {
+        preview = { onSigned, resolveReturnFocus };
+        return;
+      }
       signed = true;
       onSigned();
     },
@@ -514,6 +519,7 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   };
   const subtotal = id => rubric(id).querySelector('[data-payslip-subtotal]').textContent;
   const sign = '[data-action="sign-digital-payslip"]';
+  const pdfButton = '[data-action="preview-digital-payslip"]';
   const assertCardStatus = (label, stage) => {
     const card = get('.hr-gallery-card--weekly-payslip');
     assert.equal(card.querySelector('.hr-payslip-upload-status').textContent, label);
@@ -524,6 +530,7 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   await gallery.open();
   await settle();
   assert.equal(get(sign).hidden, true);
+  assert.equal(get(pdfButton).hidden, true);
   assertCardStatus('Pendente', 'missing');
   get('[data-action="payslip-document"]').click();
   await settle();
@@ -570,21 +577,31 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   await settle();
   assert.equal(form.hidden, true);
   assert.equal(get(sign).hidden, false);
+  assert.equal(get(pdfButton).hidden, false);
+  assert.match(get(pdfButton).getAttribute('aria-label'), /Ver PDF do holerite de Ada/);
   assertCardStatus('Aguardando assinatura', 'awaiting-signature');
   gallery.close();
   await gallery.open();
   await settle();
   assert.equal(get(sign).hidden, false);
   assertCardStatus('Aguardando assinatura', 'awaiting-signature');
+  assert.equal(get(pdfButton).hidden, false);
   get('[data-action="payslip-document"]').click();
   await settle();
   assert.equal(get('[name="cpf"]'), null);
   assert.equal(rubric('salary').querySelector('input').value, '1200,5');
   assert.equal(rubric('meal').querySelector('input').value, '2');
   assert.match(get('[data-payslip-total]').textContent, /^R\$\s1\.354,00$/);
-  get(sign).click();
+  get(pdfButton).click();
+  await settle();
+  assert.equal(preview.resolveReturnFocus(), get(pdfButton));
+  assert.equal(get('.hr-payslip-digital-form').hidden, true);
+  assertCardStatus('Aguardando assinatura', 'awaiting-signature');
+  signed = true;
+  preview.onSigned();
   await settle();
   assert.equal(get(sign).hidden, true);
+  assert.equal(get(pdfButton).hidden, true);
   assertCardStatus('Via assinada', 'signed');
 });
 
