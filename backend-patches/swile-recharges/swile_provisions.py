@@ -265,7 +265,10 @@ class Store:
         for field, expected in fields.items():
             if field == 'STATUS':
                 continue
-            value = str(actual.get(field) or '')
+            current = actual.get(field)
+            if type(expected) is int and type(current) in (int, float) and current == expected:
+                continue
+            value = str(current or '')
             if field in ('DATA', 'DATAPREVISTOPGTO'):
                 value, expected = value[:10], expected[:10]
             if value != str(expected):
