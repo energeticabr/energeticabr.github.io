@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {createServer} from 'vite';
 import {JSDOM} from 'jsdom';
 import sharp from 'sharp';
 import {runBrowserLayout} from './helpers/browser-layout-runner.mjs';
+import {createIsolatedViteServer as createServer} from './helpers/isolated-vite-server.mjs';
 
 test('payment column titles keep an opaque, unbroken top border while the rows scroll underneath',{timeout:120000},async t=>{
   const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome'].find(path=>path&&existsSync(path));
@@ -66,7 +66,7 @@ test('payments scroll in batches of 200, reset after filtering, keep PDF complet
 test('payment attachment buttons open PDF, image-only and mixed collections in the horizontal viewer',{timeout:120000},async t=>{
   const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome'].find(path=>path&&existsSync(path));
   if(!browser)return t.skip('Chrome unavailable');
-  const server=await createServer({root:resolve(fileURLToPath(new URL('..',import.meta.url))),optimizeDeps:{noDiscovery:true,include:['decimal.js','pdf-lib']},server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'silent'});
+  const server=await createServer({root:resolve(fileURLToPath(new URL('..',import.meta.url))),optimizeDeps:{noDiscovery:true,include:['decimal.js','pdf-lib','pdfjs-dist/legacy/build/pdf.mjs']},server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'silent'});
   try{
     await server.listen();
     for(const [width,height,safeAreaInsets] of [[320,568],[844,390,{left:47,right:47,bottom:21}],[1280,589]]){
