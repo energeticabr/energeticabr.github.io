@@ -8,7 +8,8 @@ import unicodedata
 PROVISION = "PROVISÃO PGTOS"
 PAYROLL = "FOLHAPGTO"
 SOURCE_FIELDS = ("Title", "OBS", "TIPOPGTO", "IDFOLHA", "FORNECEDOR", "DATAPREVISTOPGTO",
-                 "DATAPGTOEFETUADO", "IDLANCAMENTOS", "VALORTOTAL", "QTD", "FRETE")
+                 "DATAPGTOEFETUADO", "IDLANCAMENTOS", "VALORTOTAL", "QTD", "FRETE",
+                 "FOLHAOPERACAO", "FOLHAPROGRAMADA", "PGTOAGENDADO")
 PAYMENT_FIELDS = ("Title", "IDPROVISAO", "IDFOLHA", "FORNECEDOR", "TIPOPGTO", "IDLANCAMENTO", "DATA",
                   "VALORUNITARIO", "QTD")
 
@@ -71,25 +72,47 @@ def assignment(engine, source):
 
 
 def synchronize(engine, provision_id, launch_id=None):
-    """Return False when a provision has no preassigned payroll destination."""
+    """Return False when the standard payroll questions still apply."""
     sp = engine.sharepoint
     source = sp.get_item_fields(provision_id, SOURCE_FIELDS, target_list=PROVISION)
-    selected = assignment(engine, source)
+    swile = str(source.get("FOLHAOPERACAO") or "").startswith("swile:")
+    planned = str(source.get("FOLHAPROGRAMADA") or "").strip()
+    if swile and not launch_id:
+        # Swile already collected the payroll decision in the order form.
+        return True
+    if swile and not planned:
+        return not source.get("IDFOLHA")
+    if swile:
+        chosen = re.fullmatch(r"([1-9]\d*):(\d{4}-\d{2})", planned)
+        rubric = str(source.get("TIPOPGTO") or "").strip()
+        if not chosen or not rubric or source.get("PGTOAGENDADO") != "PAGO":
+            raise ValueError("Confira a baixa e a folha programada para a provisão Swile")
+        sheet_id = identifier(chosen[1])
+        if source.get("IDFOLHA") and identifier(source["IDFOLHA"]) != sheet_id:
+            raise ValueError("A provisão Swile já possui outro IDFOLHA")
+        competence = engine._launch_payroll_month_key(chosen[2])
+        if not competence:
+            raise ValueError("Competência inválida para a provisão Swile")
+        selected = rubric, competence
+    else:
+        selected = assignment(engine, source)
+        if selected:
+            sheet_id = identifier(source.get("IDFOLHA"))
     if not selected:
         return False
     rubric, competence = selected
-    monthly = str(source.get("Title") or "").strip().startswith("FOLHA-PROVISAO:")
+    monthly = swile or str(source.get("Title") or "").strip().startswith("FOLHA-PROVISAO:")
     amount = amount_for(engine, source.get("VALORTOTAL"), source.get("QTD"), source.get("FRETE") or "0") if monthly else None
-    sheet_id = identifier(source.get("IDFOLHA"))
     supplier = str(source.get("FORNECEDOR") or "").strip()
     if not supplier:
         raise ValueError("Fornecedor da provisão da folha ausente")
     paid = day(source.get("DATAPGTOEFETUADO"))
     sheet = sp.get_item_fields(sheet_id, ("FORNECEDOR", "MESREFERENCIA"), target_list="IDFOLHA")
-    choices = engine._launch_payroll_sheets_for_supplier(supplier, month_key=competence)
     if (folded(sheet.get("FORNECEDOR")) != folded(supplier)
-            or engine._launch_payroll_month_key(sheet.get("MESREFERENCIA")) != competence
-            or len(choices) != 1 or identifier(choices[0]["id"]) != sheet_id):
+            or engine._launch_payroll_month_key(sheet.get("MESREFERENCIA")) != competence):
+        raise ValueError("Confira a folha do fornecedor na competência da provisão")
+    choices = engine._launch_payroll_sheets_for_supplier(supplier, month_key=competence) if not swile else None
+    if choices is not None and (len(choices) != 1 or identifier(choices[0]["id"]) != sheet_id):
         raise ValueError("Confira a folha única do fornecedor na competência da provisão")
 
     linked_launch = str(source.get("IDLANCAMENTOS") or "").strip()
@@ -164,4 +187,19 @@ def synchronize(engine, provision_id, launch_id=None):
             if not (verified is True or isinstance(verified, dict)
                     and verified.get("fields") is True and verified.get("attachments") is True):
                 raise ValueError("Inclusão do pagamento da folha ainda não confirmada")
+        if swile:
+            current, version = sp.get_item_fields_with_etag(provision_id, SOURCE_FIELDS, PROVISION)
+            if any(current.get(field) != source.get(field) for field in
+                   ("FOLHAOPERACAO", "FOLHAPROGRAMADA", "PGTOAGENDADO", "IDLANCAMENTOS", "TIPOPGTO", "FORNECEDOR")):
+                if (not current.get("FOLHAPROGRAMADA") and identifier(current.get("IDFOLHA")) == sheet_id
+                        and identifier(current.get("IDLANCAMENTOS")) == launch_id):
+                    return True
+                raise ValueError("A folha programada da provisão Swile mudou durante a baixa")
+            existing_sheet = current.get("IDFOLHA")
+            if existing_sheet not in ("", None) and identifier(existing_sheet) != sheet_id:
+                raise ValueError("A provisão Swile já possui outro IDFOLHA")
+            sp.update_item_with_etag(provision_id, {"IDFOLHA": sheet_id, "FOLHAPROGRAMADA": ""}, version, PROVISION)
+            confirmed = sp.get_item_fields(provision_id, ("IDFOLHA", "FOLHAPROGRAMADA"), target_list=PROVISION)
+            if identifier(confirmed.get("IDFOLHA")) != sheet_id or confirmed.get("FOLHAPROGRAMADA"):
+                raise ValueError("O vínculo da provisão Swile com a folha ainda não foi confirmado")
     return True

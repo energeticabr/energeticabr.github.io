@@ -368,6 +368,13 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
           throw new Error('Não foi possível conferir o descritivo e suas provisões vinculadas.');
         }
         if (result.supplier) details.append(element('strong', '', result.supplier));
+        if (result.scheduledPayrollWarning) {
+          const warning = element('strong', '', result.scheduledPayrollWarning);
+          warning.setAttribute('role', 'alert');
+          const note = element('p');
+          note.append(warning);
+          details.append(note);
+        }
         status.textContent = result.children.length
           ? 'Deseja excluir este descritivo e as provisões vinculadas abaixo?'
           : 'Deseja excluir este descritivo? Nenhuma provisão vinculada foi encontrada.';

@@ -898,7 +898,7 @@ export function openSwileView({ document: doc, request, gallery = false, preview
         if (rows.some(row => row.sheets.length)) modes.push(['individual',
           rows.length > 1 ? 'Sim, indicar individualmente' : 'Sim, vincular IDFOLHA']);
         const [modeField, mode] = choices('Vínculo com folha', modes, sheetMode);
-        const fields = step('Deseja vincular a um IDFOLHA?', selectStages, () => {
+        const fields = step('Deseja programar o vínculo com um IDFOLHA para quando a provisão for baixada com lançamento?', selectStages, () => {
           sheetMode = mode.value;
           for (const [row, input] of inputs) {
             assignments[row.id].sheetId = sheetMode === 'same'

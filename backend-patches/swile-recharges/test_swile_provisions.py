@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from swile_provisions import CHILD, PARENT, PAYROLL, build_plan, process_provisions, queue_provision, sync_documents
+from swile_provisions import CHILD, PARENT, build_plan, defer_enqueued_payroll, process_provisions, queue_provision, sync_documents
 from swile_recharges import Service, SwileError
 from test_swile_recharges import Gateway
 
@@ -24,7 +24,7 @@ class Catalog:
         return [{'Id': 21, 'FORNECEDOR': 'Pessoa 0', 'MESREFERENCIA': '12/2026'},
                 {'Id': 22, 'FORNECEDOR': 'Outra pessoa', 'MESREFERENCIA': '12/2026'}]
 
-    def verify_keys(self, *, payroll=False):
+    def verify_keys(self):
         pass
 
 
@@ -139,17 +139,16 @@ class SwileProvisionTests(TestCase):
             with service.db() as db:
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM swile_provisions').fetchone()[0], 0)
 
-    def test_worker_resumes_after_uncertain_payroll_creation_and_attaches_late_pdfs_to_same_parent(self):
+    def test_worker_stores_only_the_schedule_and_resumes_after_an_uncertain_provision_write(self):
         class FakeStore(Catalog):
             rows, uploads = {}, []
             fail = True
-            def verify_sheet(self, fields, month):
-                assert (fields['IDFOLHA'], month) == (21, '2026-12')
-            def ensure(self, target, fields, key_field='FOLHAOPERACAO'):
-                key = target, fields[key_field]
+            def ensure(self, target, fields):
+                assert target in {PARENT, CHILD}
+                key = target, fields['FOLHAOPERACAO']
                 if key not in self.rows:
                     self.rows[key] = len(self.rows) + 101, fields
-                if target == PAYROLL and self.fail:
+                if target == CHILD and self.fail:
                     self.fail = False
                     raise OSError('lost reply')
                 return self.rows[key][0]
@@ -175,16 +174,15 @@ class SwileProvisionTests(TestCase):
             store = FakeStore()
             with self.assertLogs(level='ERROR'):
                 process_provisions(service, store)
-            self.assertEqual(len(store.rows), 3)
-            payroll = store.rows[PAYROLL, 102][1]
-            self.assertEqual((payroll['IDFOLHA'], payroll['TIPOPGTO'], payroll['VALORUNITARIO']), ('21', 'VALE TRANSPORTE', '225,05'))
-            self.assertNotIn('IDLANCAMENTO', payroll)
+            self.assertEqual(len(store.rows), 2)
             child = next(fields for (target, _), (_, fields) in store.rows.items() if target == CHILD)
-            self.assertEqual((child['ETAPA'], child['IDFOLHA'], child['OBS']), ('ALVENARIA', 21, 'VALE TRANSPORTE'))
+            self.assertEqual((child['ETAPA'], child['FOLHAPROGRAMADA'], child['OBS']),
+                             ('ALVENARIA', '21:2026-12', 'VALE TRANSPORTE'))
+            self.assertNotIn('IDFOLHA', child)
             now += 600
             process_provisions(service, store)
             self.assertEqual(service.orders('owner')[0]['provision']['state'], 'documents')
-            self.assertEqual(len(store.rows), 3)
+            self.assertEqual(len(store.rows), 2)
             from unittest.mock import patch
             group['orderList'][0].update(slipLink='boleto', invoiceLink='nota')
             from swile_provisions import sync_documents as sync
@@ -196,3 +194,8 @@ class SwileProvisionTests(TestCase):
                 process_provisions(service, store)
             self.assertEqual(service.orders('owner')[0]['provision']['state'], 'done')
             self.assertEqual(store.uploads, [(101,'Boleto Swile ABC.pdf'),(101,'Nota fiscal Swile ABC.pdf')])
+
+    def test_previous_enrollment_plan_becomes_a_schedule_before_posting(self):
+        plan = {'children': [{'FOLHAOPERACAO': 'swile:code:44', 'IDFOLHA': 21}], 'payrollMonths': {'44': '2026-12'}}
+        defer_enqueued_payroll(plan)
+        self.assertEqual(plan, {'children': [{'FOLHAOPERACAO': 'swile:code:44', 'FOLHAPROGRAMADA': '21:2026-12'}]})

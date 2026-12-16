@@ -4,6 +4,7 @@ const key = value => String(value || '').replace(/_x([0-9a-f]{4})_/gi, (_, hex) 
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/gi, '').toUpperCase();
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const authError = error => [401, 403].includes(Number(error?.status));
+const scheduledPayrollWarning = 'Ao excluir este descritivo, o vínculo programado com o IDFOLHA será desfeito imediatamente.';
 
 function stale(message, cause) {
   return Object.assign(new Error(`${message} Abra uma nova prévia e confirme novamente antes de excluir.`, {cause}), {
@@ -88,12 +89,17 @@ export function createProvisionDescriptionDeletion({repository, siteKey = 'perso
     if (!object(link.text) || link.text.allowMultipleLines || link.lookup || link.number || link.calculated || link.computed) {
       throw stale('O vínculo DESCRITIVOPROVISAO requer metadados textuais simples.');
     }
+    const scheduled = childColumns.some(column => key(column.name) === 'FOLHAPROGRAMADA')
+      ? descriptor(childColumns, 'FOLHAPROGRAMADA').name : '';
+    const launch = scheduled && childColumns.some(column => key(column.name) === 'IDLANCAMENTOS')
+      ? descriptor(childColumns, 'IDLANCAMENTOS').name : '';
     return {
       parentList: parent.id, childList: child.id, link: link.name,
       parentSupplier: descriptor(parentColumns, 'FORNECEDOR').name,
       childSupplier: descriptor(childColumns, 'FORNECEDOR').name,
       product: descriptor(childColumns, 'PRODUTO').name,
       status: descriptor(childColumns, 'STATUS').name,
+      scheduled, launch,
     };
   }
   function record(item, schema, isParent = false) {
@@ -105,13 +111,15 @@ export function createProvisionDescriptionDeletion({repository, siteKey = 'perso
     return isParent
       ? {id, eTag, supplier: display(item.fields, schema.parentSupplier)}
       : {id, eTag, supplier: display(item.fields, schema.childSupplier), product: display(item.fields, schema.product),
-        status: display(item.fields, schema.status), link: linkValue(item.fields, schema.link)};
+        status: display(item.fields, schema.status), link: linkValue(item.fields, schema.link),
+        scheduledPayroll: schema.scheduled ? display(item.fields, schema.scheduled).trim() : '',
+        launch: schema.launch ? String(item.fields[schema.launch] ?? '').trim() : ''};
   }
   async function scan(schema, parentId) {
     const children = [], seenIds = new Set(), cursors = new Set();
     // Keep default item metadata (including ETag), but avoid fetching every
     // provision field on every page. The complete, unfiltered set is required.
-    const fields = [...new Set([schema.link, schema.childSupplier, schema.product, schema.status])];
+    const fields = [...new Set([schema.link, schema.childSupplier, schema.product, schema.status, schema.scheduled, schema.launch].filter(Boolean))];
     const query = `$expand=fields($select=${fields.join(',')})&$top=100`;
     let cursor = '';
     // Enumerate the whole child list. Filtering on pending reminders would hide paid children.
@@ -237,7 +245,11 @@ export function createProvisionDescriptionDeletion({repository, siteKey = 'perso
     ]);
     const parent = record(item, schema, true);
     if (parent.id !== id) throw stale('A identidade do descritivo consultado não confere.');
+    if (children.some(child => child.scheduledPayroll && child.launch)) {
+      throw new Error('Uma provisão deste descritivo já possui lançamento e o vínculo com a folha ainda está sendo concluído.');
+    }
     const context = Object.freeze({id, supplier: parent.supplier,
+      ...(children.some(child => child.scheduledPayroll) ? {scheduledPayrollWarning} : {}),
       children: Object.freeze(children.map(child => Object.freeze({id: child.id, supplier: child.supplier, product: child.product, status: child.status}))),
     });
     operations.set(context, {schema, parent: {...parent, attempted: false, done: false},
