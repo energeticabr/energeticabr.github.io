@@ -1,4 +1,4 @@
-import { isValidRhidReportDate } from './rhid-attendance-table.js';
+import { isValidRhidReportDate, rhidStandardWorkday, RHID_ATTENDANCE_TOLERANCE_MINUTES } from './rhid-attendance-table.js';
 import { attendanceClockExempt } from './attendance-bulk-selection.js';
 import { buildAttendanceRhidBadge } from './attendance-rhid-badges.js';
 
@@ -12,6 +12,10 @@ export function isAttendanceHolidayReason(value) {
   return String(value ?? '').trim().toLocaleUpperCase('pt-BR') === 'FERIADO';
 }
 
+function formatWorkMinutes(minutes) {
+  return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`;
+}
+
 /** Allow up to 30 minutes either side of the workday; missing punches still require justification. */
 export function attendanceIrregularity({ date, minutes, punches, status } = {}) {
   if (!isValidRhidReportDate(date)) return null;
@@ -23,14 +27,15 @@ export function attendanceIrregularity({ date, minutes, punches, status } = {}) 
       : [];
   if (missingPunches.length) return { date, missingPunches };
   if (!Number.isInteger(minutes) || minutes < 0) return null;
-  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
-  const range = day === 5 ? [450, 510, '7h30 a 8h30']
-    : day >= 1 && day <= 4 ? [510, 570, '8h30 a 9h30'] : null;
-  if (!range || (minutes >= range[0] && minutes <= range[1])) return null;
+  const workday = rhidStandardWorkday(date);
+  if (!workday) return null;
+  const minimum = workday.workedMinutes - RHID_ATTENDANCE_TOLERANCE_MINUTES;
+  const maximum = workday.workedMinutes + RHID_ATTENDANCE_TOLERANCE_MINUTES;
+  if (minutes >= minimum && minutes <= maximum) return null;
   return {
-    date, minutes, limit: range[2],
-    duration: `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`,
-    direction: minutes < range[0] ? 'below' : 'above',
+    date, minutes, limit: `${formatWorkMinutes(minimum)} a ${formatWorkMinutes(maximum)}`,
+    duration: formatWorkMinutes(minutes),
+    direction: minutes < minimum ? 'below' : 'above',
     completePunches: hasPunches,
   };
 }

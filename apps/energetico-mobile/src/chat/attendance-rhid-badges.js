@@ -1,4 +1,5 @@
-import { buildRhidAttendanceTable, isRhidAttendanceDayFinalized, isValidRhidReportDate } from "./rhid-attendance-table.js";
+import { buildRhidAttendanceTable, isRhidAttendanceDayFinalized, isValidRhidReportDate,
+  rhidStandardWorkday, RHID_ATTENDANCE_TOLERANCE_MINUTES } from "./rhid-attendance-table.js";
 import { canDeleteRhidAdjustment } from "./rhid-adjustment-ownership.js";
 
 const RECORD_ID = /^(?:choice:registro_presenca_pendente:|pending_attendance_record:|(?:choice:sincronizar_atividade_fornecedor_presenca:)?supplier_sync_target:)(\d+)$/;
@@ -256,8 +257,12 @@ function personBadge(person, date) {
     const asMinutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
     minutes += asMinutes(times[index + 1]) - asMinutes(times[index]);
   }
-  const weekday = new Date(`${date}T00:00:00.000Z`).getUTCDay();
-  return dailyBadge(weekday >= 1 && weekday <= 4 && minutes < 510 ? "inconsistent" : "present", minutes);
+  const workday = rhidStandardWorkday(date);
+  // Short workdays can display the duration of one recorded period.
+  // Attendance validation still requires justification for the missing punches.
+  const checkDuration = workday && (!workday.shortDay || times.length >= 4);
+  const belowMinimum = checkDuration && minutes < workday.workedMinutes - RHID_ATTENDANCE_TOLERANCE_MINUTES;
+  return dailyBadge(belowMinimum ? "inconsistent" : "present", minutes);
 }
 
 export function buildAttendanceRhidBadge(context, report) {
