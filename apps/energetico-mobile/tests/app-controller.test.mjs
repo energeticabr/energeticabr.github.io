@@ -7105,6 +7105,42 @@ test("dois cliques em finalizar durante conferência dos anexos enviam uma únic
   assert.equal(h.chatCalls.filter(([kind, payload]) => kind === "text" && payload.text === "FINALIZAR").length, 1);
 });
 
+test("dois envios da quantidade de um lançamento múltiplo não respondem também ao valor unitário", async t => {
+  const h = makeHarness({ historyMode: "current-step" });
+  t.after(() => h.controller.stop());
+  await h.controller.start();
+  const activeFlow = { id: "launch", title: "LANÇAMENTOS MÚLTIPLOS" };
+  const attachment = { id: "photo", fileName: "foto.jpg", mediaUrl: "/api/portal-media/photo" };
+  const quantity = "QUAL É A QUANTIDADE?";
+  const price = "QUAL É O VALOR UNITÁRIO?";
+  h.store.ingestRemoteMessages([{ type: "poll", question: quantity, options: [] }], { activeFlow });
+  h.store.syncAttachments([attachment]);
+  h.store.setDraft("3");
+  const snapshot = deferred();
+  h.client.getAttachments = () => snapshot.promise;
+  const answers = [];
+  h.client.sendText = async ({ text }) => {
+    answers.push(text);
+    const question = answers.length === 1 ? price : "DESEJA ACRESCENTAR OUTRA LINHA?";
+    return {
+      status: "processed", activeFlow, attachments: [attachment],
+      messages: [{ type: "poll", question, options: [] }],
+    };
+  };
+
+  const first = h.view.emit("send-text");
+  const second = h.view.emit("send-text");
+  snapshot.resolve([attachment]);
+  await Promise.all([first, second]);
+  assert.deepEqual(answers, ["3"]);
+  assert.equal(h.store.getState().messages.at(-1).question, price);
+  assert.equal(h.store.getState().draft, "");
+
+  h.store.setDraft("12,50");
+  assert.equal(await h.view.emit("send-text"), true);
+  assert.deepEqual(answers, ["3", "12,50"]);
+});
+
 test("finalizar respeita opção desativada pela VM", async t => {
   const h = makeHarness();
   t.after(() => h.controller.stop());
