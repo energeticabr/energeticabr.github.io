@@ -15,6 +15,7 @@ import {rhidSigningMonth} from '../src/chat/rhid-monthly-signing-data.js';
 import {portalConfig} from '../../../portal/config.js';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const companyLogo=readFileSync(new URL('../../../assets/logo-energetica-oficial.png',import.meta.url));
+const signaturePng=()=>new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==','base64')],{type:'image/png'});
 function setup(t,extra={}){
  const handlers=new Map(),panels=[],calls=[];let n=0;
  const renders=[],pads=[];
@@ -34,7 +35,7 @@ test('monthly controller opens a read-only local report using the selected calen
  assert.deepEqual(await panel.data.loadMonth('2026-09'),{month:'2026-09',rows:[],presentDates:[]});assert.equal(h.calls.length,before);assert.equal(h.store.getState().activeFlow,null);
 });
 
-test('December RHID home preview lists actual attendance and opens a local PDF without writes', async t => {
+test('December RHID home preview signs a local copy without archiving a partial month', async t => {
  const now = new Date('2026-12-16T14:00:00Z');
  t.mock.timers.enable({apis:['Date'], now});
  const dom = new JSDOM('<main id="app"></main>');
@@ -45,10 +46,14 @@ test('December RHID home preview lists actual attendance and opens a local PDF w
  const previews = [], writes = [];
  const h = setup(t, {
   auth:{initialize:async () => account, getToken:async () => 'token', signOut:async () => {}},
-  client:{getRhidAttendanceMonth:async month => ({
-   month, presentDates:['2026-12-11'],
-   rows:[{ID_PESSOA_RHID:'30',NOME_COLABORADOR:suppliers[0].name,DATA_REFERENCIA:'2026-12-11',BATIDAS_RHID:'07:00;12:00;13:00;17:00'}],
-  })},
+  client:{
+   getRhidAttendanceMonth:async month => ({
+    month, presentDates:['2026-12-11'],
+    rows:[{ID_PESSOA_RHID:'30',NOME_COLABORADOR:suppliers[0].name,DATA_REFERENCIA:'2026-12-11',BATIDAS_RHID:'07:00;12:00;13:00;17:00'}],
+   }),
+   prepareSignatureEvidence:async()=>({id:'abcdef0123456789abcdef0123456789',signedAt:'2026-12-16T14:00:00Z'}),
+   confirmSignatureEvidence:async()=>({mediaUrl:'/signed-preview'}),
+  },
   native:{previewMedia:async (...args) => previews.push(args)},
   rhidMonthlyDataFactory:async () => ({loadSuppliers:async () => suppliers}),
   rhidMonthlySigningDataFactory:async () => ({
@@ -72,6 +77,32 @@ test('December RHID home preview lists actual attendance and opens a local PDF w
  assert.equal(dialog.querySelector('[role="alert"]')?.textContent,undefined);
  assert.equal(previews[0]?.[1],'previa-rhid-2026-12.pdf');
  assert.equal((await PDFDocument.load(await previews[0][0].arrayBuffer())).getPageCount(),1);
+ const cardSign=dialog.querySelector('[data-rhid-sign-digital="1"]');
+ assert.match(cardSign.textContent,/Assinar digitalmente/);
+ cardSign.click();
+ for(let i=0;i<100&&!h.pads.length;i++)await tick();
+ assert.deepEqual(h.pads,['rhid-monthly-report']);
+ assert.equal(dialog.parentElement.dataset.rhidSuspended,'true');
+ await h.view.emit('signature-cancelled',{fileId:'rhid-monthly-report'});
+ assert.equal(dialog.parentElement.dataset.rhidSuspended,undefined);
+ const original=previews.at(-1);
+ assert.equal(original[2].signLabel,'✍️ Assinar digitalmente');
+ assert.equal(original[2].onStamp,undefined);
+ await original[2].onSign();
+ await h.view.emit('signature-captured',{fileId:'rhid-monthly-report',file:signaturePng()});
+ for(let i=0;i<30&&h.renders.at(-1).signaturePlacement?.status!=='ready';i++)await tick();
+ const placement=h.renders.at(-1).signaturePlacement;
+ assert.equal(placement.status,'ready');
+ assert.equal(placement.singleSignature,true);
+ assert.equal(await h.view.emit('signature-placement-position',{point:placement.selection}),true);
+ const signed=previews.at(-1);
+ assert.match(signed[1],/-assinado\.pdf$/);
+ assert.equal(signed[2].onSign,undefined);
+ assert.match(dialog.querySelector('li').textContent,/Prévia assinada/);
+ assert.equal(dialog.querySelector('[data-rhid-sign-digital]'),null);
+ dialog.querySelector('[data-rhid-original]').click();
+ for(let i=0;i<30&&previews.at(-1)===signed;i++)await tick();
+ assert.equal(previews.at(-1)[0],signed[0]);
  assert.deepEqual(writes,[]);
 
  await h.view.emit('sign-out');
@@ -83,6 +114,81 @@ test('December RHID home preview lists actual attendance and opens a local PDF w
  await january.controller.start();
  assert.equal(january.renders.at(-1).rhidMonthlySigning?.mode,'generate');
  assert.equal(await january.view.emit('open-rhid-monthly-preview'),false);
+});
+
+test('RHID gallery signs the employee field on its actual page and archives the confirmed PDF', async t => {
+ const dom=new JSDOM('<main id="app"></main>');
+ t.after(()=>dom.window.close());
+ const document=dom.window.document,month=rhidSigningMonth();
+ const supplier={id:'42',name:'FUNCIONÁRIO EXEMPLO'};
+ const record={id:'10',month,supplier,original:true,signed:false};
+ const report=buildRhidMonthlyReport({month,supplier,snapshot:{month,rows:[],presentDates:[]}});
+ const {buildRhidMonthlyPdf}=await import('../src/chat/rhid-monthly-pdf.js');
+ const original=await buildRhidMonthlyPdf({
+  ...report,days:report.days.map((day,index)=>index===0
+   ? {...day,unclassifiedPunches:Array(230).fill('12:00')} : day),
+ });
+ const pdf=await PDFDocument.load(await original.arrayBuffer());
+ const widget=pdf.getForm().getField('rhid_employee').acroField.getWidgets()[0];
+ const pageIndex=pdf.getPages().findIndex(page=>page.ref.toString()===widget.P().toString());
+ assert.ok(pageIndex>0,'the employee field must be on a continuation page');
+ const page=pdf.getPage(pageIndex),box=widget.getRectangle();
+ const previews=[],saved=[],confirmed=[];
+ let current=record;
+ const evidenceId='abcdef0123456789abcdef0123456789';
+ const evidence={id:evidenceId,signedAt:'2026-12-16T14:00:00Z',
+  verificationUrl:`https://example.com/assinaturas/${evidenceId}/${'a'.repeat(64)}`};
+ const location={ latitude:-19.123456, longitude:-43.123456 };
+ const h=setup(t,{
+  native:{importSharedItems:async()=>[],closePreview(){},previewMedia:async(source,name,options)=>{
+   const blob=typeof source==='function'?await source({signal:new AbortController().signal}):source;
+   previews.push({blob,name,options});
+  }},
+  rhidMonthlySigningDataFactory:async()=>({
+   loadMonth:async()=>[current],downloadOriginal:async()=>original,
+   saveSigned:async(row,blob)=>{
+    assert.equal(row,record);
+    assert.equal(blob,confirmed[0]);
+    saved.push(blob);
+    return current={...row,signedAttachment:true,signed:true};
+   },
+   downloadSigned:async row=>{assert.equal(row,current);return saved[0];},
+  }),
+  rhidMonthlySigningGalleryFactory:async options=>createRhidMonthlySigningView({...options,document}),
+ });
+ h.client.prepareSignatureEvidence=async({documentBlob})=>{assert.equal(documentBlob,original);return evidence;};
+ h.client.captureSignatureEvidence=async({recordId,capture})=>{
+  assert.equal(recordId,evidence.id);
+  assert.deepEqual(capture.location,location);
+  return {...evidence,locationRecorded:true};
+ };
+ h.client.confirmSignatureEvidence=async({documentBlob})=>{confirmed.push(documentBlob);return {mediaUrl:'/signed-preview'};};
+ await h.controller.start();
+ assert.equal(await h.view.emit('open-rhid-monthly-signing',{value:month}),true);
+ document.querySelector('[data-rhid-original="10"]').click();
+ for(let i=0;i<30&&!previews.length;i++)await tick();
+ assert.equal(await previews[0].options.onSign({page:1}),true);
+ const signature=Object.assign(signaturePng(),{signatureTrace:{version:2,location}});
+ await h.view.emit('signature-captured',{fileId:'rhid-monthly-report',file:signature});
+ for(let i=0;i<100&&h.renders.at(-1).signaturePlacement?.status==='loading';i++)await new Promise(resolve=>setTimeout(resolve,10));
+ const placement=h.renders.at(-1).signaturePlacement;
+ assert.equal(placement.status,'ready');
+ assert.equal(placement.signerName,supplier.name);
+ assert.equal(placement.selection.page,pageIndex+1);
+ assert.ok(Math.abs(placement.selection.x-(box.x+box.width/2)/page.getWidth())<.001);
+ assert.ok(Math.abs(placement.selection.y-(box.y+box.height/2)/page.getHeight())<.001);
+ assert.equal(saved.length,0);
+ assert.equal(await h.view.emit('signature-placement-position',{point:placement.selection}),true);
+ assert.equal(saved.length,1);
+ assert.equal(previews.at(-1).blob,saved[0]);
+ assert.equal(previews.at(-1).options.initialPage,pageIndex+1);
+ assert.equal(document.querySelector('.rhid-signing-dialog li'),null);
+ assert.match(document.querySelector('.rhid-signing-dialog [role="status"]').textContent,/Todos os documentos foram assinados/);
+ const task=getDocument({data:new Uint8Array(await saved[0].arrayBuffer()),useSystemFonts:true});
+ t.after(()=>task.destroy());
+ const text=(await (await (await task.promise).getPage(pageIndex+1)).getTextContent()).items.map(item=>item.str).join(' ');
+ assert.match(text,/REGISTRO:/);
+ assert.match(text,/-19\.123456, -43\.123456/);
 });
 
 test('monthly RHID separates suppliers and updates the count after a correction', async t => {
@@ -537,7 +643,7 @@ test('monthly signature uses the employee field, preserves the original on cance
 
 test('monthly report inserts Bernardo in the company field after employee signing and preserves both in one PDF',async t=>{
  const previews=[],inputs=[],confirmations=[];
- const signature=new Blob([Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==','base64'))],{type:'image/png'});
+ const signature=signaturePng();
  const h=setup(t,{native:{importSharedItems:async()=>[],closePreview(){},previewMedia:async(blob,name,options)=>previews.push({blob:await blob,name,options})},
  loadBernardoSignature:async()=>signature,signPdfAttachment:async input=>{inputs.push(input);return signPdfAttachment(input);}});
  let n=0;

@@ -2,7 +2,8 @@ import { rhidNameKey } from '../chat/rhid-monthly-model.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 
 export function createRhidMonthlySigningView({document:doc=globalThis.document,data,signal,signedOnly=false,previewDate='',
-  loadInconsistencies=null,onOpenInconsistencies=()=>{},onPreviewOriginal=async()=>{},onPreviewSigned=async()=>{},onPreviewDraft=async()=>{},onAddSuppliers=async()=>{},onDownloadAll=null,onScanSigned=async()=>[],onChange=()=>{},onClose=()=>{}}={}){
+  loadInconsistencies=null,onOpenInconsistencies=()=>{},onPreviewOriginal=async()=>{},onPreviewSigned=async()=>{},onPreviewDraft=async()=>{},onAddSuppliers=async()=>{},onDownloadAll=null,onScanSigned=async()=>[],
+  onSignDigital=null,hasSignedPreview=()=>false,onChange=()=>{},onClose=()=>{}}={}){
   if(!doc?.body||typeof data?.loadMonth!=='function'||(!previewDate&&typeof (signedOnly?data.loadSignedMonths:data.saveSigned)!=='function'))throw new TypeError('Galeria RHID indisponível.');
   const element=doc.createElement('div');element.className='rhid-signing-overlay';element.hidden=true;
   const dialog=doc.createElement('section');dialog.className='rhid-signing-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',previewDate?'Prévia dos relatórios RHID':signedOnly?'Galeria RHID assinados':'Relatórios RHID para assinatura');dialog.tabIndex=-1;
@@ -30,13 +31,16 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   let previewRevision=0;
   const drafts=new Map();
   let attachmentError=null;
+  const canSign = row => !signedOnly && row.original && !row.signed && !row.signedAttachment
+    && !drafts.has(row.id) && !hasSignedPreview(row);
   const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   function renderSupplier(row){
     const id=escape(row.id), name=escape(row.supplier.name);
+    const signedPreview=previewDate && hasSignedPreview(row);
     const disabled=busy||(!signedOnly&&!row.original)?' disabled':'';
-    const preview=previewDate?'Abrir PDF da prévia':signedOnly?'Abrir PDF assinado':'Abrir PDF original';
+    const preview=signedOnly||signedPreview?'Abrir PDF assinado':previewDate?'Abrir PDF da prévia':'Abrir PDF original';
     const previewAttribute=signedOnly?'data-rhid-preview-signed':'data-rhid-original';
-    const status=previewDate?'Prévia do relatório':row.signed?'PDF assinado recebido':row.signedAttachment?'PDF recebido; confirme o registro'
+    const status=signedPreview?'Prévia assinada':previewDate?'Prévia do relatório':row.signed?'PDF assinado recebido':row.signedAttachment?'PDF recebido; confirme o registro'
       :row.original?'PDF original pendente de assinatura':'PDF original ainda não disponível';
     const showingSources=sourceChooserId===String(row.id);
     const draft=drafts.get(row.id);
@@ -55,12 +59,13 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
           <label class="rhid-signing-action">Galeria de arquivos<input type="file" accept="application/pdf,.pdf" aria-label="Selecionar PDF assinado dos arquivos de ${name}" data-rhid-signed="${id}"${disabled}></label>
           <button type="button" data-rhid-source-cancel="${id}"${disabled}>Cancelar</button>
         </div></div>`;
-    return `<li class="${row.signed?'is-signed':''}">
+    return `<li class="${row.signed||signedPreview?'is-signed':''}">
       <button type="button" class="rhid-signing-pdf" ${previewAttribute}="${id}" aria-label="${preview} de ${name}" title="${preview}"${disabled}>${PDF_ATTACHMENT_ICON}</button>
       <div class="rhid-signing-supplier">
         <strong>${name}</strong>
         <span>${status}</span>
         ${showInconsistencies ? `<button type="button" class="rhid-signing-action rhid-signing-inconsistencies" data-rhid-inconsistencies="${id}" aria-haspopup="dialog" aria-label="${inconsistencyLabel(row)} de ${name}"${busy||inconsistencyCounts===undefined?' disabled':''}>${inconsistencyLabel(row)}</button>` : ''}
+        ${onSignDigital && canSign(row) ? `<button type="button" class="rhid-signing-action rhid-signing-digital" data-rhid-sign-digital="${id}" aria-label="Assinar digitalmente o relatório de ${name}"${disabled}>✍️ Assinar digitalmente</button>` : ''}
         ${attachmentAction}
         ${attachmentError?.id===row.id?`<p role="alert" class="rhid-signing-notice">${escape(attachmentError.message)}</p>`:''}
       </div>
@@ -202,7 +207,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
     if(inconsistency){
       if(!busy&&!inconsistency.disabled&&!element.dataset.rhidSuspended){
         const record=rows.find(row=>String(row.id)===inconsistency.dataset.rhidInconsistencies);
-        if(record)onOpenInconsistencies(record);
+        if(record){previewRevision++;onOpenInconsistencies(record);}
       }
       return;
     }
@@ -247,15 +252,23 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
       void Promise.resolve(data.confirmSigned(record,{signal})).then(refresh).then(()=>{busy=false;render();}).catch(error=>{busy=false;if(!signal?.aborted)render(error?.message||'Não foi possível confirmar o PDF.',true);});
       return;
     }
-    const trigger=event.target.closest('[data-rhid-original], [data-rhid-preview-signed]');if(!trigger||busy)return;
-    const record=rows.find(row=>row.id===(signedOnly?trigger.dataset.rhidPreviewSigned:trigger.dataset.rhidOriginal));
-    if(!record||openingSigned)return;
+    const trigger=event.target.closest('[data-rhid-original], [data-rhid-preview-signed], [data-rhid-sign-digital]');
+    if(!trigger||busy||trigger.disabled)return;
+    const signNow=trigger.hasAttribute('data-rhid-sign-digital');
+    const id=trigger.dataset.rhidSignDigital??trigger.dataset.rhidPreviewSigned??trigger.dataset.rhidOriginal;
+    const record=rows.find(row=>String(row.id)===id);
+    if(!record||openingSigned||(signNow&&(!onSignDigital||!canSign(record))))return;
     const revision=++previewRevision;
     const isCurrent=()=>revision===previewRevision&&!signal?.aborted&&!element.hidden&&rows.includes(record);
+    const resolveReturnFocus=()=>!element.hidden&&(
+      (trigger.isConnected?trigger:null)
+      || [...dialog.querySelectorAll('[data-rhid-original]')].find(button=>button.dataset.rhidOriginal===id)
+      || dialog.querySelector('[data-rhid-original]')
+      || dialog.querySelector('[data-rhid-close]'));
     openingSigned=signedOnly;
     const preview=signedOnly
-      ?onPreviewSigned(record,{isCurrent,resolveReturnFocus:()=>isCurrent()&&trigger.isConnected?trigger:null})
-      :onPreviewOriginal(record,{isCurrent});
+      ?onPreviewSigned(record,{isCurrent,resolveReturnFocus})
+      :(signNow?onSignDigital:onPreviewOriginal)(record,{isCurrent,resolveReturnFocus,canSign:()=>isCurrent()&&canSign(record)});
     void Promise.resolve(preview).catch(error=>{
       if(isCurrent())render(error?.message||'Não foi possível abrir o PDF.',true);
     }).finally(()=>{openingSigned=false;});
@@ -316,5 +329,16 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
     delete element.dataset.rhidSuspended;
     if(app)app.inert=true;
     focusSupplierControl('data-rhid-inconsistencies',String(id));
+  },resumePdf(signedRecord){
+    if(element.hidden)return;
+    const suspended=Boolean(element.dataset.rhidSuspended);
+    delete element.dataset.rhidSuspended;
+    if(app)app.inert=true;
+    if(signedRecord){
+      rows=rows.map(row=>row.id===signedRecord.id?signedRecord:row);
+      drafts.delete(signedRecord.id);
+      onChange(rows);
+    }
+    if(suspended||signedRecord)render();
   },destroy(){if(destroyed)return;close();destroyed=true;element.remove();}});
 }
