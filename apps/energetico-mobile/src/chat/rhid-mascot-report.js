@@ -1,5 +1,6 @@
-import { buildRhidAttendanceTable, isRhidAttendanceDayFinalized, isRhidAttendanceRowDiscrepant, isRhidAttendanceRowWithoutPunches, isValidRhidReportDate } from './rhid-attendance-table.js';
-import { rhidNameKey } from './rhid-monthly-model.js';
+import { buildRhidAttendanceTable, isRhidAttendanceDayFinalized, isRhidAttendanceRowDiscrepant, isRhidAttendanceRowWithoutPunches, isValidRhidReportDate, rhidStandardWorkday } from './rhid-attendance-table.js';
+import { isAttendanceHolidayReason } from './attendance-irregularity.js';
+import { rhidMonthlyWorkedMinutes, rhidNameKey } from './rhid-monthly-model.js';
 
 export function rhidMascotMonths(start, end, today) {
   if (!isValidRhidReportDate(start) || !isValidRhidReportDate(end) || start > end || end > today) {
@@ -93,6 +94,66 @@ export function indexRhidMonthlyInconsistencies(days, ambiguousNames) {
     if (keys.size > 1 || ambiguousNames.has(name)) index.set(name, null);
   }
   return index;
+}
+
+export function indexRhidMonthlyHours(records, report, monthEnd) {
+  if (report.error) return null;
+  const workedByPerson = new Map();
+  const personByName = new Map();
+  for (const day of report.days) {
+    day.people.forEach((person, position) => {
+      const name = rhidNameKey(person.name);
+      const key = person.personKey || name;
+      if (personByName.has(name) && personByName.get(name) !== key) personByName.set(name, null);
+      else personByName.set(name, key);
+      const worked = workedByPerson.get(key) ?? { minutes: 0, incompleteDays: 0 };
+      const row = day.rows[position];
+      const minutes = rhidMonthlyWorkedMinutes(day.reportDate, row, person);
+      worked.minutes += minutes ?? 0;
+      if (minutes === null && (person.rawPunches.length || !isRhidAttendanceRowWithoutPunches(row))) worked.incompleteDays++;
+      workedByPerson.set(key, worked);
+    });
+  }
+  let monthMinutes = 0, periodMinutes = 0;
+  const holidaysByName = new Map();
+  for (let day = Number(report.start.slice(-2)); day <= Number(monthEnd.slice(-2)); day++) {
+    const date = `${report.month}-${String(day).padStart(2, '0')}`;
+    const workday = rhidStandardWorkday(date);
+    if (!workday) continue;
+    const { workedMinutes } = workday;
+    const inPeriod = date <= report.end;
+    monthMinutes += workedMinutes;
+    if (inPeriod) periodMinutes += workedMinutes;
+    const names = new Set((report.descriptiveByDay.get(date) ?? [])
+      .filter(row => isAttendanceHolidayReason(row.motivation))
+      .map(row => rhidNameKey(row.supplier)));
+    for (const name of names) {
+      const deduction = holidaysByName.get(name) ?? { month: 0, period: 0 };
+      deduction.month += workedMinutes;
+      if (inPeriod) deduction.period += workedMinutes;
+      holidaysByName.set(name, deduction);
+    }
+  }
+  const seen = new Set(), duplicates = new Set();
+  for (const { supplier } of records) {
+    const name = rhidNameKey(supplier.name);
+    if (seen.has(name)) duplicates.add(name);
+    seen.add(name);
+  }
+  return new Map(records.map(record => {
+    const name = rhidNameKey(record.supplier.name);
+    if (!name || duplicates.has(name) || report.ambiguousNames.has(name) || personByName.get(name) === null) {
+      return [String(record.id), null];
+    }
+    const deduction = holidaysByName.get(name);
+    const worked = workedByPerson.get(personByName.get(name));
+    return [String(record.id), {
+      workedMinutes: worked?.minutes ?? 0,
+      incompleteDays: worked?.incompleteDays ?? 0,
+      expectedMonthMinutes: report.comparisonError ? null : monthMinutes - (deduction?.month ?? 0),
+      expectedPeriodMinutes: report.comparisonError ? null : periodMinutes - (deduction?.period ?? 0),
+    }];
+  }));
 }
 
 export function rhidMascotPunchMode(person, slot, date, monthly = false) {

@@ -13,7 +13,15 @@ export function isRhidReportDateRange(month,startDate,endDate){
  const bounds=rhidMonthDateBounds(month);
  return isValidRhidReportDate(startDate)&&isValidRhidReportDate(endDate)&&startDate>=bounds.startDate&&endDate<=bounds.endDate&&startDate<=endDate;
 }
-const hours=minutes=>`${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
+export const formatRhidMonthlyHours=minutes=>`${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
+
+export function rhidMonthlyWorkedMinutes(date, row, person) {
+ const grossTotal=String(row?.at(-1)??'');
+ if(!person||!/^\d+:\d{2}$/.test(grossTotal)||!Object.values(person.slots).every(slot=>slot.effective))return null;
+ const [hours,minutes]=grossTotal.split(':').map(Number);
+ const weekday=new Date(`${date}T00:00:00Z`).getUTCDay();
+ return Math.max(0,hours*60+minutes-(weekday>=1&&weekday<=4?30:15));
+}
 
 export function buildRhidMonthlyReport({month,supplier,snapshot,startDate:requestedStart,endDate:requestedEnd}={}){
  const bounds=rhidMonthDateBounds(month),startDate=requestedStart??bounds.startDate,endDate=requestedEnd??bounds.endDate;
@@ -42,17 +50,13 @@ export function buildRhidMonthlyReport({month,supplier,snapshot,startDate:reques
   const table=buildRhidAttendanceTable(grouped.get(date)||[]),person=table.people[0];
   const slots=person?Object.values(person.slots).map(slot=>slot.effective||'—'):['—','—','—','—'];
   const recorded=Boolean(person&&(person.rawPunches.length||slots.some(time=>time!=='—')));
-  const rawTotal=String(table.rows[0]?.at(-1)??'');
-  const grossTotal=recorded&&/^\d+:\d{2}$/.test(rawTotal)&&slots.every(time=>time!=='—')?rawTotal:null;
-  const grossMinutes=grossTotal===null?null:grossTotal.split(':').map(Number).reduce((value,part)=>value*60+part,0);
-  const weekday=new Date(`${date}T00:00:00Z`).getUTCDay();
-  const netMinutes=grossMinutes===null?null:Math.max(0,grossMinutes-(weekday>=1&&weekday<=4?30:15));
-  const total=netMinutes===null?null:hours(netMinutes);
+  const netMinutes=rhidMonthlyWorkedMinutes(date,table.rows[0],person);
+  const total=netMinutes===null?null:formatRhidMonthlyHours(netMinutes);
   if(recorded){recordedDays++;if(total===null)incompleteDays++;}
   if(netMinutes!==null)minutes+=netMinutes;
   const classifiedPunches=new Set(person?Object.values(person.slots).map(slot=>slot.rhid).filter(Boolean):[]);
   const unclassifiedPunches=person?.rawPunches.filter(time=>!classifiedPunches.has(time))||[];
   return {date,slots,total,recorded,adjusted:Boolean(person&&Object.values(person.slots).some(slot=>slot.adjustment)),issues:person?.issues||[],unclassifiedPunches};
  });
- return {month,startDate,endDate,supplier:{id:String(supplier.id),name:supplier.name},days,total:hours(minutes),recordedDays,incompleteDays};
+ return {month,startDate,endDate,supplier:{id:String(supplier.id),name:supplier.name},days,total:formatRhidMonthlyHours(minutes),recordedDays,incompleteDays};
 }

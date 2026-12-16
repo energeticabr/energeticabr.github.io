@@ -11,7 +11,7 @@ const create = options => {
   return dataModule.createAttendanceSummaryData(options);
 };
 const names = { FORNECEDORES: ["CADASTRO", "STATUS", "FILIAL", "PROFISSAO", "DESCRITIVOETAPA ATUAL", "ATIVIDADE EXERCIDA", "EMPREITEIRO"],
-  DESCRITIVOPRESENCA: ["DATA", "FILIAL", "FORNECEDOR", "PROFISSAO", "PRESENCA"],
+  DESCRITIVOPRESENCA: ["DATA", "FILIAL", "FORNECEDOR", "PROFISSAO", "PRESENCA", "MOTIVAÇÃO"],
   DEMONSTRATIVOETAPA: ["FILIAL", "ETAPA", "IMOVEL", "STATUS", "ATIVIDADEEXECUTADA", "FORNECEDOR"] };
 const columns = list => names[list].map((displayName, i) => ({ name: `field_${i}`, displayName }));
 const presence = (id = 1, value = "R$ 1.234,56") => ({ id: String(id), fields: { field_0: "2026-10-03T00:00:00-03:00",
@@ -88,18 +88,23 @@ test("RHID reads only the selected period and attendance columns across all page
       assert.equal(list, "DESCRITIVOPRESENCA");
       const params = new URLSearchParams(query);
       assert.equal(params.get("$filter"), "fields/field_0 ge '2026-10-03T00:00:00Z' and fields/field_0 lt '2026-10-05T00:00:00Z'");
-      assert.equal(params.get("$expand"), "fields($select=field_0,field_2,field_4)");
-      if (!options.cursor) return { items: [presence()], hasMore: true, nextLink: "next" };
+      assert.equal(params.get("$expand"), "fields($select=field_0,field_2,field_4,field_5)");
+      if (!options.cursor) {
+        const holiday = presence();
+        Object.assign(holiday.fields, { field_4: "AUSENTE", field_5: "FERIADO" });
+        return { items: [holiday], hasMore: true, nextLink: "next" };
+      }
       assert.equal(options.cursor, "next");
       const pending = presence(2);
       pending.fields.field_0 = "2026-10-04T03:00:00Z";
       pending.fields.field_4 = "PENDENTE";
+      delete pending.fields.field_5;
       return { items: [pending], hasMore: false };
     },
   });
   assert.deepEqual(await create({ repository }).loadRhidPresences({ start: "2026-10-03", end: "2026-10-04" }), [
-    { date: "2026-10-03", supplier: "Ana", presence: "PRESENTE" },
-    { date: "2026-10-04", supplier: "Ana", presence: "PENDENTE" },
+    { date: "2026-10-03", supplier: "Ana", presence: "AUSENTE", motivation: "FERIADO" },
+    { date: "2026-10-04", supplier: "Ana", presence: "PENDENTE", motivation: "" },
   ]);
   assert.deepEqual(calls, [["resolve", "DESCRITIVOPRESENCA"]]);
 });

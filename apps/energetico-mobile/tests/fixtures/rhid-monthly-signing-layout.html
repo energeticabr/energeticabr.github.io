@@ -11,7 +11,11 @@
 <script type="module">
 import {createRhidMonthlySigningView} from '../../src/ui/rhid-monthly-signing-view.js';
 
-const view = createRhidMonthlySigningView({document, onSignDigital: async () => {}, data: {
+const view = createRhidMonthlySigningView({document, onSignDigital: async () => {},
+  loadMonthlySummary: async () => ({ counts: new Map(), hours: new Map([['1', {
+    workedMinutes: 11230, expectedMonthMinutes: 12120, expectedPeriodMinutes: 12120, incompleteDays: 1,
+  }]]) }),
+  data: {
   loadMonth: async () => [
     {id:'1', supplier:{name:'FORNECEDOR EXEMPLO COM NOME COMPRIDO DE OLIVEIRA'}, original:true, signed:false},
     {id:'2', supplier:{name:'FORNECEDOR COM PDF REGISTRADO'}, original:true, signed:true},
@@ -21,12 +25,17 @@ const view = createRhidMonthlySigningView({document, onSignDigital: async () => 
 }});
 await view.open('2026-11');
 await document.fonts.ready;
+await new Promise(requestAnimationFrame);
 
 const dialog = document.querySelector('.rhid-signing-dialog');
+const disclosure = dialog.querySelector('details');
+const hours = disclosure.querySelector('[data-rhid-hours]');
+const collapsed = !disclosure.open && hours.getBoundingClientRect().height === 0;
+disclosure.querySelector('summary').click();
 dialog.querySelector('[data-rhid-source-toggle]').click();
 const close = dialog.querySelector('[data-rhid-close]');
 const card = dialog.querySelector('li');
-const name = card.querySelector('strong');
+const name = card.querySelector('summary');
 const preview = card.querySelector('[data-rhid-original]');
 const sign = card.querySelector('[data-rhid-sign-digital]');
 const sources = card.querySelector('[data-rhid-sources]');
@@ -42,6 +51,8 @@ const color = el => getComputedStyle(el).backgroundColor;
 
 const layout = {
   dialog: box(dialog), close: box(close), title: box(dialog.querySelector('h2')),
+  collapsed, hours: box(card.querySelector('[data-rhid-hours]')),
+  hoursLoaded: hours.textContent.includes('202:00'),
   card: box(card), name: box(name), preview: box(preview), sign: box(sign), sources: box(sources), scan: box(scan), upload: box(upload), input: box(input),
   signFits: sign.scrollWidth <= sign.clientWidth + 1 && sign.scrollHeight <= sign.clientHeight + 1,
   cardColor: color(card), nameColor: color(name), previewIcon: Boolean(preview.querySelector('svg')),

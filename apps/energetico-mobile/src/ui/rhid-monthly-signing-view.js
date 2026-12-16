@@ -1,8 +1,8 @@
-import { rhidNameKey } from '../chat/rhid-monthly-model.js';
+import { formatRhidMonthlyHours, rhidNameKey } from '../chat/rhid-monthly-model.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 
 export function createRhidMonthlySigningView({document:doc=globalThis.document,data,signal,signedOnly=false,previewDate='',
-  loadInconsistencies=null,onOpenInconsistencies=()=>{},onPreviewOriginal=async()=>{},onPreviewSigned=async()=>{},onPreviewDraft=async()=>{},onAddSuppliers=async()=>{},onDownloadAll=null,onScanSigned=async()=>[],
+  loadMonthlySummary=null,onOpenInconsistencies=()=>{},onPreviewOriginal=async()=>{},onPreviewSigned=async()=>{},onPreviewDraft=async()=>{},onAddSuppliers=async()=>{},onDownloadAll=null,onScanSigned=async()=>[],
   onSignDigital=null,hasSignedPreview=()=>false,onChange=()=>{},onClose=()=>{}}={}){
   if(!doc?.body||typeof data?.loadMonth!=='function'||(!previewDate&&typeof (signedOnly?data.loadSignedMonths:data.saveSigned)!=='function'))throw new TypeError('Galeria RHID indisponível.');
   const element=doc.createElement('div');element.className='rhid-signing-overlay';element.hidden=true;
@@ -10,22 +10,44 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   element.append(dialog);doc.body.append(element);
   let month='',months=[],rows=[],busy=false,openingSigned=false,destroyed=false,returnFocus=null,app=null,oldInert=false,oldOverflow='',sourceChooserId='';
   let backdropPressed=false;
-  let inconsistencyCounts;
-  const showInconsistencies = !signedOnly && typeof loadInconsistencies === 'function';
+  let monthlySummary;
+  const expandable = !signedOnly && typeof loadMonthlySummary === 'function';
   function inconsistencyLabel(row) {
     const name = rhidNameKey(row.supplier.name);
+    const inconsistencyCounts = monthlySummary?.counts;
     const count = inconsistencyCounts?.has(name) ? inconsistencyCounts.get(name) : 0;
-    const value = inconsistencyCounts === undefined ? '…' : inconsistencyCounts === null || count === null ? '—' : count;
+    const value = monthlySummary === undefined ? '…' : !inconsistencyCounts || count === null ? '—' : count;
     return `Inconsistências (${value})`;
   }
-  function setInconsistencyCounts(counts) {
-    inconsistencyCounts = counts;
+  function renderHours(id) {
+    if (monthlySummary === undefined) return '<p>Consultando horas…</p>';
+    const hours = monthlySummary?.hours?.get(id);
+    if (!hours) return '<p>Comparação de horas indisponível.</p>';
+    const { workedMinutes, expectedMonthMinutes, expectedPeriodMinutes, incompleteDays } = hours;
+    const format = minutes => minutes === null ? 'Indisponível' : formatRhidMonthlyHours(minutes);
+    const balance = workedMinutes - expectedPeriodMinutes;
+    const difference = expectedPeriodMinutes === null ? 'Indisponível'
+      : balance === 0 ? 'Dentro da meta'
+        : `${format(Math.abs(balance))} ${balance < 0 ? 'abaixo' : 'acima'} da meta`;
+    return `<dl>
+      <div><dt>Horas trabalhadas</dt><dd>${format(workedMinutes)}</dd></div>
+      <div><dt>Horas esperadas no mês</dt><dd>${format(expectedMonthMinutes)}</dd></div>
+      ${previewDate ? `<div><dt>Horas esperadas na prévia</dt><dd>${format(expectedPeriodMinutes)}</dd></div>` : ''}
+      <div><dt>${previewDate ? 'Saldo da prévia' : 'Saldo do mês'}</dt><dd>${difference}</dd></div>
+    </dl>${incompleteDays ? '<p>Dias com batidas incompletas estão fora do total.</p>' : ''}
+    ${expectedMonthMinutes === null ? '<p>Descritivo Presença indisponível para conferir feriados.</p>' : ''}`;
+  }
+  function setMonthlySummary(summary) {
+    monthlySummary = summary;
     const suppliersById = new Map(rows.map(row => [String(row.id), row]));
     for (const button of dialog.querySelectorAll('[data-rhid-inconsistencies]')) {
       const row = suppliersById.get(button.dataset.rhidInconsistencies);
       button.textContent = inconsistencyLabel(row);
       button.setAttribute('aria-label', `${button.textContent} de ${row.supplier.name}`);
       button.disabled = busy;
+    }
+    for (const panel of dialog.querySelectorAll('[data-rhid-hours]')) {
+      panel.innerHTML = renderHours(panel.dataset.rhidHours);
     }
   }
   let previewRevision=0;
@@ -34,7 +56,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   const canSign = row => !signedOnly && row.original && !row.signed && !row.signedAttachment
     && !drafts.has(row.id) && !hasSignedPreview(row);
   const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-  function renderSupplier(row){
+  function renderSupplier(row, expanded){
     const id=escape(row.id), name=escape(row.supplier.name);
     const signedPreview=previewDate && hasSignedPreview(row);
     const disabled=busy||(!signedOnly&&!row.original)?' disabled':'';
@@ -59,16 +81,19 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
           <label class="rhid-signing-action">Galeria de arquivos<input type="file" accept="application/pdf,.pdf" aria-label="Selecionar PDF assinado dos arquivos de ${name}" data-rhid-signed="${id}"${disabled}></label>
           <button type="button" data-rhid-source-cancel="${id}"${disabled}>Cancelar</button>
         </div></div>`;
-    return `<li class="${row.signed||signedPreview?'is-signed':''}">
-      <button type="button" class="rhid-signing-pdf" ${previewAttribute}="${id}" aria-label="${preview} de ${name}" title="${preview}"${disabled}>${PDF_ATTACHMENT_ICON}</button>
-      <div class="rhid-signing-supplier">
-        <strong>${name}</strong>
+    const controls = `
+        ${expandable ? `<div class="rhid-signing-hours" data-rhid-hours="${id}" aria-live="polite">${renderHours(String(row.id))}</div>` : ''}
         <span>${status}</span>
-        ${showInconsistencies ? `<button type="button" class="rhid-signing-action rhid-signing-inconsistencies" data-rhid-inconsistencies="${id}" aria-haspopup="dialog" aria-label="${inconsistencyLabel(row)} de ${name}"${busy||inconsistencyCounts===undefined?' disabled':''}>${inconsistencyLabel(row)}</button>` : ''}
+        ${expandable ? `<button type="button" class="rhid-signing-action rhid-signing-inconsistencies" data-rhid-inconsistencies="${id}" aria-haspopup="dialog" aria-label="${inconsistencyLabel(row)} de ${name}"${busy||monthlySummary===undefined?' disabled':''}>${inconsistencyLabel(row)}</button>` : ''}
         ${onSignDigital && canSign(row) ? `<button type="button" class="rhid-signing-action rhid-signing-digital" data-rhid-sign-digital="${id}" aria-label="Assinar digitalmente o relatório de ${name}"${disabled}>✍️ Assinar digitalmente</button>` : ''}
         ${attachmentAction}
-        ${attachmentError?.id===row.id?`<p role="alert" class="rhid-signing-notice">${escape(attachmentError.message)}</p>`:''}
-      </div>
+        ${attachmentError?.id===row.id?`<p role="alert" class="rhid-signing-notice">${escape(attachmentError.message)}</p>`:''}`;
+    return `<li class="${row.signed||signedPreview?'is-signed':''}">
+      <button type="button" class="rhid-signing-pdf" ${previewAttribute}="${id}" aria-label="${preview} de ${name}" title="${preview}"${disabled}>${PDF_ATTACHMENT_ICON}</button>
+      ${expandable ? `<details class="rhid-signing-supplier" data-rhid-supplier-details="${id}"${expanded?' open':''}>
+        <summary><strong>${name}</strong></summary>
+        <div class="rhid-signing-supplier-body">${controls}</div>
+      </details>` : `<div class="rhid-signing-supplier"><strong>${name}</strong>${controls}</div>`}
     </li>`;
   }
   function archiveFilter(){
@@ -78,6 +103,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   }
   function render(message='',error=false){
     const scrollTop=dialog.scrollTop;
+    const expanded=new Set([...dialog.querySelectorAll('[data-rhid-supplier-details][open]')].map(node=>node.dataset.rhidSupplierDetails));
     const pending=rows.filter(row=>!row.signed);
     const hasExistingPdfs=rows.some(row=>row.original===true||row.signedAttachment===true);
     const status=previewDate
@@ -98,7 +124,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
         :signedOnly?archiveFilter():'<p class="rhid-signing-intro">Abra o PDF de cada fornecedor, recolha a assinatura e envie o documento assinado.</p>'}
       ${message?`<p role="${error?'alert':'status'}" class="rhid-signing-notice">${escape(message)}</p>`:''}
       ${status}
-      <ul>${(signedOnly?rows:pending).map(renderSupplier).join('')}</ul>`;
+      <ul>${(signedOnly?rows:pending).map(row=>renderSupplier(row,expanded.has(String(row.id)))).join('')}</ul>`;
     dialog.scrollTop=scrollTop;
   }
   async function loadRows(){
@@ -314,18 +340,18 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
         if(!month){render('Nenhum PDF assinado foi encontrado.');return;}
       }
       await refresh();
-      if(showInconsistencies&&rows.some(row=>!row.signed)){
-        void Promise.resolve().then(()=>loadInconsistencies(rows)).catch(()=>null).then(counts=>{
-          if(!signal?.aborted&&!element.hidden)setInconsistencyCounts(counts);
+      if(expandable&&rows.some(row=>!row.signed)){
+        void Promise.resolve().then(()=>loadMonthlySummary(rows)).catch(()=>null).then(summary=>{
+          if(!signal?.aborted&&!element.hidden)setMonthlySummary(summary);
         });
       }
     }catch(error){if(!signal?.aborted)render(error?.message||'Não foi possível carregar a galeria.',true);throw error;}
   },close,refresh,suspend(){
     element.dataset.rhidSuspended='true';
     if(app)app.inert=oldInert;
-  },resume(id,counts){
+  },resume(id,summary){
     if(element.hidden)return;
-    setInconsistencyCounts(counts);
+    setMonthlySummary(summary);
     delete element.dataset.rhidSuspended;
     if(app)app.inert=true;
     focusSupplierControl('data-rhid-inconsistencies',String(id));
