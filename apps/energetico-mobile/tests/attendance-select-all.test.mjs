@@ -8,7 +8,7 @@ import { buildAttendanceRhidBadge } from '../src/chat/attendance-rhid-badges.js'
 
 const date = '2026-11-04';
 const empty = { entry1: null, exit1: null, entry2: null, exit2: null };
-const punches = { entry1: '07:00', exit1: '12:00', entry2: '13:00', exit2: '17:00' };
+const punches = { entry1: '07:00', exit1: '12:00', entry2: '13:00', exit2: '16:00' };
 function option(id, name, status = 'absent', extra = {}) {
   return { id: `pending_attendance_record:${id}`, label: `${id} - ${name}`, date,
     rhidBadge: { date, status, label: status, punches: empty, ...extra } };
@@ -32,7 +32,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 for (const presentation of ['attendance_multi_select', 'accordion']) {
   test(`selecionar todos exclui ausentes e inclui apenas Israel e Rafael sem ponto (${presentation})`, async t => {
     const { root, selected, all, reads, replies } = mount(t, [
-      option(1, 'PESSOA PRESENTE', 'present', { punches, minutes: 540 }),
+      option(1, 'PESSOA PRESENTE', 'present', { punches, minutes: 480 }),
       option(2, 'PESSOA AUSENTE'),
       option(3, 'ISRAEL ESCORAMENTO E ARMAÇÕES', 'unregistered'),
       option(4, 'RAFAEL GONTIJO'),
@@ -53,7 +53,7 @@ for (const presentation of ['attendance_multi_select', 'accordion']) {
 }
 
 test('ausente continua selecionável manualmente e preserva justificativa', async t => {
-  const { root, all, reads, selected } = mount(t, [option(1, 'PRESENTE', 'present', { punches, minutes: 540 }), option(2, 'AUSENTE')]);
+  const { root, all, reads, selected } = mount(t, [option(1, 'PRESENTE', 'present', { punches, minutes: 480 }), option(2, 'AUSENTE')]);
   all().click(); await tick();
   root.querySelector('input[data-reply-id="2"]').click(); await tick();
   assert.deepEqual(selected(), ['1']);
@@ -118,7 +118,7 @@ test('horários vazios, inválidos e consultas desconhecidas ficam para seleçã
 });
 
 test('ausente marcado manualmente com justificativa é preservado ao selecionar todos', async t => {
-  const { root, view, all, selected, reads } = mount(t, [option(1, 'PRESENTE', 'present', { punches, minutes: 540 }), option(2, 'AUSENTE')]);
+  const { root, view, all, selected, reads } = mount(t, [option(1, 'PRESENTE', 'present', { punches, minutes: 480 }), option(2, 'AUSENTE')]);
   view.on('attendance-irregularity-save', async () => ({}));
   root.querySelector('input[data-reply-id="2"]').click(); await tick();
   root.querySelector('[data-role="attendance-irregularity-reason"]').value = 'Presente sem ponto';
