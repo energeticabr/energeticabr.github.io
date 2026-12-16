@@ -10,8 +10,8 @@ view.render({ sessionStatus: 'authenticated', account: { name: 'Teste' }, draft:
     id: 'bulk-browser', role: 'assistant', type: 'poll', presentation: 'attendance_multi_select', question: 'VALIDAR PRESENÇAS',
     options: ['FORNECEDOR FICTÍCIO PRESENTE COM NOME EXTENSO PARA VERIFICAÇÃO', 'FORNECEDOR FICTÍCIO AUSENTE', 'ISRAEL ESCORAMENTO E ARMAÇÕES', 'RAFAEL GONTIJO'].map((name, i) => ({
       id: `pending_attendance_record:${i + 1}`, label: `${i + 1} - ${name}`, date,
-      rhidBadge: { status: i ? 'absent' : 'present', date, label: i ? 'AUSENTE' : '09h00', minutes: i ? 0 : 540,
-        punches: i ? { entry1: null, exit1: null, entry2: null, exit2: null } : { entry1: '07:00', exit1: '12:00', entry2: '13:00', exit2: '17:00' } },
+      rhidBadge: { status: i ? 'absent' : 'present', date, label: i ? 'AUSENTE' : '08h00', minutes: i ? 0 : 480,
+        punches: i ? { entry1: null, exit1: null, entry2: null, exit2: null } : { entry1: '07:00', exit1: '12:00', entry2: '13:00', exit2: '16:00' } },
     })),
   }] });
 root.querySelector('[data-action="attendance-select-all"]').click();
