@@ -659,11 +659,12 @@ export function openSwileView({ document: doc, request, gallery = false, preview
     }
 
     function render() {
+      const pending = receipts.every(confirmed) ? receipts.filter(canProvision) : [];
       const blocks = previews.map((preview, index) => {
         const heading = `Pedido ${index + 1}`;
         const receipt = receipts[index];
         if (receipt) {
-          const block = receiptDetails(receipt);
+          const block = receiptDetails(receipt, { hideOffer: pending.length > 1 || !receipts.every(confirmed) });
           block.prepend(make('h3', heading));
           if (receipt.orderCode) block.append(button('Atualizar status', () => run(async () => {
             await checkReceipt(index);
@@ -679,6 +680,8 @@ export function openSwileView({ document: doc, request, gallery = false, preview
       });
       const actions = make('div', '', 'swile-actions');
       if (receipts.every(confirmed)) {
+        if (pending.length > 1) actions.append(button('Cadastrar provisões dos dois pedidos',
+          () => openProvisionOrders(pending, render), true));
         actions.append(button('Voltar para recargas', showForm));
       } else {
         if (!started) actions.append(button('Editar valores', showForm));
@@ -749,7 +752,10 @@ export function openSwileView({ document: doc, request, gallery = false, preview
     content.replaceChildren(details, actions);
   }
 
-  function receiptDetails(order) {
+  const canProvision = order => order?.provisionAvailable && order.orderCode && !order.provision
+    && !['CANCELED', 'CREATION_ERROR', 'PROCESSING_CANCEL'].includes(order.status);
+
+  function receiptDetails(order, { hideOffer = false } = {}) {
     const block = make('section', '', 'swile-summary');
     block.append(make('strong', statuses[order.status] || order.status),
       make('p', `${order.orderCode || order.reference} · ${scheduleLabel(order)} · ${rechargeReais(order.creditCents)} em créditos`));
@@ -758,7 +764,7 @@ export function openSwileView({ document: doc, request, gallery = false, preview
     }
     if (order.statusStale) block.append(make('p', 'Último status registrado. A Swile está indisponível para atualização.'));
     if (order.dueDate) block.append(make('p', `Vencimento previsto em ${dateLabel(order.dueDate)}`));
-    if (!mealItems) {
+    if (!mealItems && (!hideOffer || order.provision)) {
       const provision = make('div');
       renderProvisionOffer(provision, order);
       if (provision.childElementCount) block.append(provision);
@@ -780,16 +786,185 @@ export function openSwileView({ document: doc, request, gallery = false, preview
       section.append(make('strong', provision.parent ? `Descritivo ${provision.parent}` : 'Provisão de pagamento'),
         make('p', labels[provision.state] || 'Cadastro em processamento.'));
       if (provision.error) section.append(make('p', provision.error));
-    } else if (order.provisionAvailable) {
+    } else if (canProvision(order)) {
       section.append(make('p', 'Deseja cadastrar a provisão de pagamento desta recarga?'));
       const actions = make('div', '', 'swile-actions');
       actions.append(button('Não', () => section.replaceChildren()),
-        button('Sim, cadastrar provisões', () => run(async () => {
-          const result = await request('provision', { reference: order.reference }, { signal });
-          if (!signal.aborted) renderProvisionOffer(section, { ...order, provision: result });
-        }), true));
+        button('Sim, cadastrar provisões', () => openProvisionOrders([order],
+          () => renderProvisionOffer(section, order)), true));
       section.append(actions);
     }
+  }
+
+  function openProvisionOrders(orders, onReturn) {
+    const receiptNodes = [...content.childNodes];
+    const oldRefresh = refresh.hidden;
+    refresh.hidden = true;
+    let index = 0;
+    let active = true;
+    const leave = () => {
+      active = false;
+      refresh.hidden = oldRefresh;
+      content.replaceChildren(...receiptNodes);
+      message();
+      onReturn();
+    };
+    const titleFor = order => orders.length > 1
+      ? `Pedido ${index + 1} de ${orders.length} · ${order.orderCode}` : `Pedido ${order.orderCode}`;
+
+    async function advance() {
+      while (index < orders.length && active && !signal.aborted) {
+        const order = orders[index];
+        const section = make('section', '', 'swile-summary');
+        section.append(make('h3', titleFor(order)));
+        const actions = make('div', '', 'swile-actions');
+        actions.append(button('Voltar ao pedido', leave), button('Carregar dados', () => run(advance), true));
+        section.append(actions);
+        content.replaceChildren(section);
+        const options = await request('provision', { reference: order.reference, prepare: true }, { signal });
+        if (signal.aborted || !active) return;
+        if (options.state) {
+          order.provision = options;
+          index++;
+          continue;
+        }
+        if (options.orderCode !== order.orderCode || !options.rows?.length) {
+          throw new Error('Confira o código e os colaboradores do pedido antes de cadastrar as provisões.');
+        }
+        renderQuestions(order, options);
+        return;
+      }
+      if (active && !signal.aborted) leave();
+    }
+
+    function renderQuestions(order, { rows, stages, rubrics }) {
+      const assignments = Object.fromEntries(rows.map(row => [row.id, { stage: '', sheetId: null, rubric: '' }]));
+      const monthLabel = month => month.split('-').reverse().join('/');
+      const rowLabel = row => `${row.name} · R$ ${row.amount}`;
+      const choices = (label, values, value, required = true) => {
+        const select = make('select');
+        select.required = required;
+        select.append(make('option', 'Selecione'));
+        select.firstChild.value = '';
+        for (const [key, caption] of values) {
+          const option = make('option', caption);
+          option.value = key;
+          select.append(option);
+        }
+        select.value = value || '';
+        return [field(label, select), select];
+      };
+      const labels = values => values.map(value => [value, value]);
+      const step = (question, previous, next, caption = 'Continuar') => {
+        const form = make('form', '', 'swile-summary swile-provision-form');
+        const heading = make('h3', titleFor(order));
+        heading.tabIndex = -1;
+        const fields = make('div', '', 'swile-provision-fields');
+        const actions = make('div', '', 'swile-actions');
+        const submit = make('button', caption, 'swile-primary');
+        submit.type = 'submit';
+        actions.append(button(previous ? 'Voltar' : 'Voltar ao pedido', previous || leave), submit);
+        form.append(heading, make('p', question), fields, actions);
+        form.addEventListener('submit', event => {
+          event.preventDefault();
+          if (!busy && form.reportValidity()) next();
+        });
+        content.replaceChildren(form);
+        heading.focus();
+        return fields;
+      };
+
+      function selectStages() {
+        const inputs = Object.entries(stages).map(([branch, options]) => {
+          const first = rows.find(row => row.branch === branch);
+          const input = choices(`Etapa · ${branch}`, labels(options), assignments[first.id].stage);
+          if (!options.length) input[0].append(make('span', 'Cadastre uma etapa para esta filial.'));
+          return [branch, input];
+        });
+        const fields = step('Qual é a etapa vinculada?', null, () => {
+          const selected = Object.fromEntries(inputs.map(([branch, [, input]]) => [branch, input.value]));
+          for (const row of rows) assignments[row.id].stage = selected[row.branch];
+          selectSheets();
+        });
+        fields.append(...inputs.map(([, [label]]) => label));
+      }
+
+      let sheetMode = '';
+      function selectSheets() {
+        const sameMonth = [...new Set(rows[0].sheets.map(sheet => sheet.month))].filter(month =>
+          rows.every(row => row.sheets.filter(sheet => sheet.month === month).length === 1));
+        const modes = [['none', 'Não, sem IDFOLHA']];
+        if (rows.length > 1 && sameMonth.length) modes.push(['same', 'Sim, usar a mesma competência para todos']);
+        if (rows.some(row => row.sheets.length)) modes.push(['individual',
+          rows.length > 1 ? 'Sim, indicar individualmente' : 'Sim, vincular IDFOLHA']);
+        const [modeField, mode] = choices('Vínculo com folha', modes, sheetMode);
+        const fields = step('Deseja vincular a um IDFOLHA?', selectStages, () => {
+          sheetMode = mode.value;
+          for (const [row, input] of inputs) {
+            assignments[row.id].sheetId = sheetMode === 'same'
+              ? row.sheets.find(sheet => sheet.month === input.value).id : Number(input?.value) || null;
+          }
+          selectRubrics();
+        });
+        const details = make('div', '', 'swile-provision-fields');
+        let inputs;
+        function renderSheets() {
+          details.replaceChildren();
+          const [label, month] = choices('Competência para todos', sameMonth.map(value => [value, monthLabel(value)]),
+            rows[0].sheets.find(sheet => sheet.id === assignments[rows[0].id].sheetId)?.month);
+          if (mode.value === 'same') details.append(label);
+          inputs = rows.map(row => {
+            if (mode.value !== 'individual') return [row, mode.value === 'same' ? month : null];
+            const values = [['0', 'Sem IDFOLHA'], ...row.sheets.map(sheet => [sheet.id,
+              `#${sheet.id} · ${monthLabel(sheet.month)}`])];
+            const [rowField, input] = choices(rowLabel(row), values,
+              assignments[row.id].sheetId ?? (row.sheets.length ? '' : '0'));
+            details.append(rowField);
+            return [row, input];
+          });
+        }
+        mode.addEventListener('change', renderSheets);
+        fields.append(modeField, details);
+        renderSheets();
+      }
+
+      let rubricMode = 'same';
+      function selectRubrics() {
+        const [modeField, mode] = choices('Atribuição da rubrica',
+          [['same', 'Atribuir a mesma rubrica a todos'], ['individual', 'Indicar rubrica individualmente']], rubricMode);
+        const fields = step('Qual rubrica deve ser aplicada?', selectSheets, () => run(async () => {
+          rubricMode = mode.value;
+          for (const [row, input] of inputs) assignments[row.id].rubric = input.value;
+          const provision = await request('provision', { reference: order.reference, assignments }, { signal });
+          if (signal.aborted || !active) return;
+          if (!provision.state) throw new Error('O cadastro da provisão ficou sem confirmação.');
+          order.provision = provision;
+          index++;
+          await advance();
+        }), index + 1 < orders.length ? 'Cadastrar e avançar para o próximo pedido' : 'Cadastrar provisões');
+        const details = make('div', '', 'swile-provision-fields');
+        let inputs;
+        function renderRubrics() {
+          details.replaceChildren();
+          const [label, shared] = choices('Rubrica', labels(rubrics), assignments[rows[0].id].rubric);
+          if (mode.value === 'same') details.append(label);
+          inputs = rows.map(row => {
+            if (mode.value === 'same') return [row, shared];
+            const [rowField, input] = choices(rowLabel(row), labels(rubrics), assignments[row.id].rubric);
+            details.append(rowField);
+            return [row, input];
+          });
+        }
+        if (rows.length > 1) fields.append(modeField);
+        mode.addEventListener('change', renderRubrics);
+        fields.append(details);
+        renderRubrics();
+      }
+
+      selectStages();
+    }
+
+    return run(advance);
   }
 
   function resetRecharge() {
@@ -816,17 +991,26 @@ export function openSwileView({ document: doc, request, gallery = false, preview
       const result = await request('orders', reference ? { reference } : {}, { signal });
       if (signal.aborted) return;
       if (!Array.isArray(result)) throw new Error('Lista de pedidos inválida.');
-      const list = make('div', '', 'swile-order-list');
-      for (const order of result) {
-        const block = receiptDetails(order);
-        if (order.orderCode || order.status === 'UNCONFIRMED') {
-          block.append(button('Atualizar status', () => showOrders(order.reference)));
+      function render() {
+        const list = make('div', '', 'swile-order-list');
+        for (const order of result) {
+          const pending = order.splitKey && canProvision(order) ? result
+            .filter(item => item.splitKey === order.splitKey && canProvision(item))
+            .sort((a, b) => a.orderNumber - b.orderNumber) : [];
+          const block = receiptDetails(order, { hideOffer: pending.length > 1 });
+          if (!mealItems && pending.length > 1 && order === pending[0]) {
+            block.append(button('Cadastrar provisões dos dois pedidos', () => openProvisionOrders(pending, render), true));
+          }
+          if (order.orderCode || order.status === 'UNCONFIRMED') {
+            block.append(button('Atualizar status', () => showOrders(order.reference)));
+          }
+          list.append(block);
         }
-        list.append(block);
+        if (!result.length) list.append(make('p', 'Nenhum pedido enviado por você nesta integração.'));
+        content.replaceChildren(mealItems ? button('Voltar ao lançamento', close) : button('Voltar para recargas', showForm),
+          make('h3', 'Pedidos enviados'), list);
       }
-      if (!result.length) list.append(make('p', 'Nenhum pedido enviado por você nesta integração.'));
-      content.replaceChildren(mealItems ? button('Voltar ao lançamento', close) : button('Voltar para recargas', showForm),
-        make('h3', 'Pedidos enviados'), list);
+      render();
     });
   }
 

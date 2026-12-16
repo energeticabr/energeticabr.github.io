@@ -8,6 +8,7 @@ test('Swile groups the same employees by line and resumes the second boleto with
   const { window } = new JSDOM('<body></body>'), { document } = window;
   const confirmations = [];
   const requests = [];
+  const provisions = [];
   let instant = new Date('2026-11-18T23:55:00Z');
   let firstReceipt;
   let submitted;
@@ -27,9 +28,20 @@ test('Swile groups the same employees by line and resumes the second boleto with
       confirmations.push(body.id);
       if (confirmations.length === 2) throw new Error('Falha temporária');
       if (confirmations.length === 3) throw Object.assign(new Error('Resumo expirado'), { status: 400 });
-      const receipt = { reference: body.id, orderCode: 'G' + body.id, status: 'WAITING_PAYMENT', creditCents: 22500 };
+      const receipt = { reference: body.id, orderCode: 'G' + body.id, status: 'WAITING_PAYMENT', creditCents: 22500,
+        provisionAvailable: true };
       if (body.id === '1') firstReceipt = receipt;
       return receipt;
+    }
+    if (operation === 'provision') {
+      provisions.push(body);
+      if (!body.prepare) return { state:'queued' };
+      const ana = { id:'10', name:'Ana', branch:'Obra A', amount:'225,00',
+        sheets:[{ id:10, month:'2026-11' }, { id:11, month:'2026-12' }] };
+      const edgar = { id:'20', name:'Edgar', branch:'Obra A', amount:'225,00',
+        sheets:[{ id:21, month:'2026-12' }] };
+      return { orderCode:'G' + body.reference, stages:{ 'Obra A':['Alvenaria', 'Acabamento'] },
+        rubrics:['VALE REFEIÇÃO', 'VALE TRANSPORTE'], rows:body.reference === '1' ? [ana, edgar] : [ana] };
     }
     assert.fail(operation);
   } });
@@ -71,6 +83,39 @@ test('Swile groups the same employees by line and resumes the second boleto with
   assert.deepEqual(confirmations, ['1', '2', '2', '2']);
   assert.match(document.body.textContent, /G1/);
   assert.match(document.body.textContent, /G2/);
+  const choose = (label, value) => {
+    const field = [...document.querySelectorAll('label')].find(node => node.firstChild?.textContent === label);
+    field.querySelector('select').value = value;
+    field.querySelector('select').dispatchEvent(new window.Event('change'));
+  };
+  click('Cadastrar provisões dos dois pedidos'); await settle();
+  assert.match(document.body.textContent, /Pedido 1 de 2 · G1/);
+  choose('Etapa · Obra A', 'Alvenaria');
+  click('Continuar');
+  choose('Vínculo com folha', 'same');
+  choose('Competência para todos', '2026-12');
+  click('Continuar');
+  choose('Rubrica', 'VALE REFEIÇÃO');
+  assert.deepEqual(provisions, [{ reference:'1', prepare:true }]);
+  click('Cadastrar e avançar para o próximo pedido'); await settle();
+  assert.match(document.body.textContent, /Pedido 2 de 2 · G2/);
+  choose('Etapa · Obra A', 'Acabamento');
+  click('Continuar');
+  choose('Vínculo com folha', 'individual');
+  choose('Ana · R$ 225,00', '10');
+  click('Continuar');
+  choose('Rubrica', 'VALE TRANSPORTE');
+  click('Cadastrar provisões'); await settle();
+  assert.deepEqual(provisions, [
+    { reference:'1', prepare:true },
+    { reference:'1', assignments:{
+      10:{ stage:'Alvenaria', sheetId:11, rubric:'VALE REFEIÇÃO' },
+      20:{ stage:'Alvenaria', sheetId:21, rubric:'VALE REFEIÇÃO' },
+    } },
+    { reference:'2', prepare:true },
+    { reference:'2', assignments:{ 10:{ stage:'Acabamento', sheetId:10, rubric:'VALE TRANSPORTE' } } },
+  ]);
+  assert.equal(document.querySelectorAll('.swile-summary h3').length, 2);
 });
 
 test('Swile recalculates linked employees across search and refresh while preserving individual and zero values', async t => {
@@ -231,7 +276,11 @@ test('recarga direta confirmada solicita provisões somente após a escolha Sim'
       totalEmployees:1, paymentCents:22500, creditCents:22500, items:[{ name:'Ana Silva', amountCents:22500 }] };
     if (operation === 'confirm') return { reference:'local-ref', orderCode:'SWO123', status:'CREATED',
       creditCents:22500, creditDate:'2026-11-20', provisionAvailable:true };
-    if (operation === 'provision') return { state:'queued', reference:'local-ref' };
+    if (operation === 'provision') {
+      if (body.prepare) return { orderCode:'SWO123', stages:{ 'Obra A':['Alvenaria'] }, rubrics:['VALE REFEIÇÃO'],
+        rows:[{ id:'10', name:'Ana Silva', branch:'Obra A', sheets:[] }] };
+      return { state:'queued', reference:'local-ref' };
+    }
   } });
   t.after(() => { view.close(); window.close(); });
   const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -245,7 +294,13 @@ test('recarga direta confirmada solicita provisões somente após a escolha Sim'
   assert.match(document.body.textContent, /Deseja cadastrar a provisão de pagamento desta recarga/);
   assert.equal(calls.at(-1)[0], 'confirm');
   click('Sim, cadastrar provisões'); await settle();
-  assert.deepEqual(calls.at(-1), ['provision', { reference:'local-ref' }]);
+  assert.deepEqual(calls.at(-1), ['provision', { reference:'local-ref', prepare:true }]);
+  const choose = value => { document.querySelector('.swile-provision-form select').value = value; };
+  choose('Alvenaria'); click('Continuar');
+  choose('none'); click('Continuar');
+  choose('VALE REFEIÇÃO'); click('Cadastrar provisões'); await settle();
+  assert.deepEqual(calls.at(-1), ['provision', { reference:'local-ref',
+    assignments:{ 10:{ stage:'Alvenaria', sheetId:null, rubric:'VALE REFEIÇÃO' } } }]);
   assert.match(document.body.textContent, /Cadastro das provisões solicitado/);
 });
 
