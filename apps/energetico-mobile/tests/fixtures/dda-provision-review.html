@@ -19,10 +19,11 @@ const view=createDdaReportView({document,data:{
  unlinkedReview:{save:async({row,reviewed})=>({id:row.id,reviewed})},
  provisionLink:{loadOptions:async()=>[{id:'44',supplier:nameFallback?'FICTÍCIO':'FORNECEDOR FICTÍCIO',label:'#44 · FORNECEDOR FICTÍCIO',amount:720,provisions:[{id:'101',amount:nameFallback?180:360,due:'2026-11-04'},...(alignDue?[]:[{id:'102',amount:nameFallback?540:360,due:'2026-12-04'}])]}],save:async({sharedLinkETag})=>{if(duplicate&&!sharedLinkETag)return {requiresSharedConfirmation:true,eTag:'fixture'};writes++;return {ddaId:'28',provisionId:'44'};},
   loadOrderOptions:async()=>[
-   {id:'44',supplier:'FORNECEDOR FICTÍCIO',amount:360,date:'2026-11-04',dueDates:['2026-11-02']},
+   {id:'44',supplier:'FORNECEDOR FICTÍCIO',amount:360,date:'04/11/2026',dueDates:['2026-11-02']},
    {id:'45',supplier:'PEDIDO FICTÍCIO',amount:'360,00',date:'2026-11-10',dueDates:['2026-10-04','2026-11-05']},
    {id:'46',supplier:'PEDIDO FICTÍCIO',amount:360,date:'2026-11-04',dueDates:['2026-02-30']},
    {id:'47',supplier:'FORNECEDOR FICTÍCIO',amount:359.99,dueDates:['2026-11-04']},
+   {id:'48',supplier:'PEDIDO FICTÍCIO',amount:359.99,date:'2026-11-04T23:30:00-03:00',dueDates:['2026-11-10','04/11/2026']},
   ],
   saveOrder:async()=>({ddaId:'28',orderId:'44'}),
   removeProvision:async()=>{removals++;return {ddaId:'28',provisionId:''};},
@@ -66,6 +67,10 @@ const pickerFiltersFit=Boolean(source&&searchFits&&source.offsetTop===status.off
 source.value='order';source.dispatchEvent(new Event('change'));await frame();
 const orderList=document.querySelector('.dda-provision-options');
 const orderRows=[...orderList.children];
+const chipColor=chip=>{
+ const css=getComputedStyle(chip);
+ return [css.backgroundColor,css.borderTopColor];
+};
 const orderRanking={
  ids:orderRows.map(label=>label.querySelector('input').value),
  stars:orderRows.filter(label=>label.querySelector('.dda-provision-star')).map(label=>label.querySelector('input').value),
@@ -73,6 +78,9 @@ const orderRanking={
  selected:orderList.querySelector('input:checked')?.value??null,
  fits:orderList.scrollWidth<=orderList.clientWidth+1,
 };
+const orderDateChips=orderRows.map(row=>[...row.querySelectorAll('.report-link-comparison')].slice(1).map(chip=>[
+ chip.textContent,chip.title,chipColor(chip),
+]));
 const orderFiltersFit=source.value==='order'&&status.getClientRects().length===0
  &&source.offsetLeft+source.offsetWidth<=source.offsetParent.clientWidth+1
  &&document.querySelector('.dda-provision-options').textContent.includes('PEDIDO FICTÍCIO');
@@ -89,10 +97,7 @@ const pickerGeometry=compact?Object.fromEntries([
  ['dialog',document.querySelector('.dda-provision-dialog')],['search',search],['list',pickerList],
  ['match',match],['header',match.closest('section').querySelector('header')],
 ].map(([key,element])=>[key,element.getBoundingClientRect().toJSON()])):null;
-const chipColors=[...pickerList.querySelectorAll('.report-link-comparison')].map(chip=>{
- const css=getComputedStyle(chip);
- return [css.backgroundColor,css.borderTopColor];
-});
+const chipColors=[...pickerList.querySelectorAll('.report-link-comparison')].map(chipColor);
 document.querySelector('input[type=radio]').click();
 let pickerSubmitReachable=true;
 async function review(){
@@ -173,5 +178,5 @@ document.querySelector('[data-dda-provision-pencil]').click();await frame();
 document.querySelector('input[type=radio]').click();
 const capturedReview=await review();
 if(duplicate){capturedReview.querySelector('[data-edit-review-submit]').click();await frame();}
-document.documentElement.dataset.layout=JSON.stringify({pickerMatch,pickerFits,pickerOverflows,pickerFiltersFit,orderFiltersFit,orderRanking,pickerSubmitReachable,filterWidths,pickerGeometry,chipColors,fits,hit,transform,dimensions,bounds:{left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom},focusInside,writesBefore,cancelled,confirmed,beforePencil,afterPencil,duplicateFits,duplicateNo,duplicateTransform,dueReview,unlinkLayout,unlinkGeometry,reviewLayout});
+document.documentElement.dataset.layout=JSON.stringify({pickerMatch,pickerFits,pickerOverflows,pickerFiltersFit,orderFiltersFit,orderRanking,orderDateChips,pickerSubmitReachable,filterWidths,pickerGeometry,chipColors,fits,hit,transform,dimensions,bounds:{left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom},focusInside,writesBefore,cancelled,confirmed,beforePencil,afterPencil,duplicateFits,duplicateNo,duplicateTransform,dueReview,unlinkLayout,unlinkGeometry,reviewLayout});
 </script></body></html>

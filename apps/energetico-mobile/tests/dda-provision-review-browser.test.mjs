@@ -19,9 +19,12 @@ test('DDA link review follows landscape and keeps cancel and submit usable',{tim
   const dom=new JSDOM(result.stdout);
   try{const state=JSON.parse(dom.window.document.documentElement.dataset.layout);
    for(const key of ['pickerMatch','pickerFits','pickerFiltersFit','orderFiltersFit','pickerSubmitReachable','fits','hit','focusInside','cancelled','confirmed'])assert.equal(state[key],true,JSON.stringify({width,key,state}));
-   assert.deepEqual(state.orderRanking,{ids:['45','44','46','47'],stars:['45'],displaysDue:true,selected:null,fits:true});
+   assert.deepEqual(state.orderRanking,{ids:['45','44','46','47','48'],stars:['45'],displaysDue:true,selected:null,fits:true});
    assert.equal(state.pickerOverflows,false,`${width}px`);
    const orange=['rgb(255, 237, 213)','rgb(215, 121, 41)'],green=['rgb(234, 248, 238)','rgb(83, 167, 118)'];
+   const orderDate=['04/11/2026','Data do pedido confere com o vencimento do DDA',green];
+   const orderDue=['04/11/2026','Vencimento confere com o vencimento do DDA',green];
+   assert.deepEqual(state.orderDateChips,[[],[orderDate],[orderDate],[orderDue],[orderDue,orderDate]]);
    assert.deepEqual(state.chipColors,nameFallback?[orange,orange]:[orange,orange,green,green]);
    assert.equal(state.writesBefore,0);
    assert.deepEqual(state.beforePencil,{inColumn:true,below:false,background:'rgb(181, 31, 51)'});

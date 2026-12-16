@@ -90,8 +90,16 @@ export function createDdaProvisionPicker({service, ...options}){
     node.className='report-link-option-text';
     node.textContent=item.label||`#${item.id} · ${item.supplier}`;
     node.append(' · ',createReportLinkComparison(node.ownerDocument,amount,item.totalMatch,'Valor','o valor do DDA'));
-    if(item.closestDue)node.append(` · Vencimento ${displayDate(item.closestDue)}`);
-    if(item.date)node.append(` · Data do pedido ${displayDate(item.date)}`);
+    for(const [label,date,matches] of [
+     ['Vencimento',item.closestDue,item.dueMatch],
+     ['Data do pedido',item.date,item.dateMatch],
+    ]){
+     if(!date)continue;
+     const formatted=displayDate(date);
+     node.append(` · ${label} `,matches
+      ?createReportLinkComparison(node.ownerDocument,formatted,true,label,'o vencimento do DDA')
+      :formatted);
+    }
    },
   }:null,
   rowAmount:row=>row.amount,

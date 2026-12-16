@@ -62,9 +62,11 @@ export function rankSicoobOrderOptions(options, { supplier, amount, date } = {})
 
 export function rankDdaOrderOptions(options, { supplier, amount, due } = {}) {
   const wanted = sicoobAmountCents(amount);
-  const originalDue = Date.parse(provisionDateKey(due));
+  const ddaDue = provisionDateKey(due);
+  const originalDue = Date.parse(ddaDue);
   const ranked = options.map(option => {
     const totalMatch = wanted > 0 && sicoobAmountCents(option.amount) === wanted;
+    const date = provisionDateKey(option.date);
     let closestDue = '';
     let distance = Infinity;
     for (const value of option.dueDates ?? []) {
@@ -75,7 +77,8 @@ export function rankDdaOrderOptions(options, { supplier, amount, due } = {}) {
         distance = difference;
       }
     }
-    return { ...option, totalMatch, closestDue, distance,
+    return { ...option, date, totalMatch, closestDue, distance,
+      dueMatch: distance === 0, dateMatch: Boolean(date) && date === ddaDue,
       similarity: fiscalSupplierSimilarity(supplier, option.supplier) };
   });
   return ranked.sort((a, b) => Number(b.totalMatch) - Number(a.totalMatch)
