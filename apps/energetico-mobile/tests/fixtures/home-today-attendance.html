@@ -1,8 +1,16 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/src/styles.css"></head>
-<body><main id="app"></main><script type="module">
+<body><main id="app"></main><script>
+const reportFixtureError = error => {
+  document.documentElement.dataset.layout = JSON.stringify({error: String(error?.stack || error)});
+};
+window.addEventListener('error', event => reportFixtureError(event.error || event.message));
+window.addEventListener('unhandledrejection', event => reportFixtureError(event.reason));
+</script><script type="module">
 import { createChatView } from '/src/ui/chat-view.js';
-Date.now = () => Date.parse('2026-12-30T11:15:00Z');
+const params = new URLSearchParams(location.search);
+const trancidOnly = params.has('trancid-only');
+Date.now = () => Date.parse(trancidOnly ? '2026-12-16T11:15:00Z' : '2026-12-30T11:15:00Z');
 const view=createChatView(document.querySelector('#app'));
 const options=[
   ['group_pending','⏳ PENDÊNCIAS (48)'],['group_supplies','📦 SUPRIMENTOS'],
@@ -13,25 +21,17 @@ const options=[
   ['start_pending_construction_diary','📔 COMEÇAR DIÁRIO DE OBRAS (13/10/2026)'],
   ['start_today_pending_attendance','👷 PRESENÇAS (10)'],
 ].map(([id,label])=>({id,reply:id,label,...(id==='start_today_pending_attendance'?{tone:'danger'}:{})}));
-const withAttachment = new URLSearchParams(location.search).has('attachment');
+const withAttachment = params.has('attachment');
 const question = withAttachment
   ? '📎 1 ANEXO(S) RECEBIDO(S), DESEJA UTILIZAR ELES EM QUAL FLUXO?'
   : 'QUAL ÁREA VOCÊ DESEJA ACESSAR?';
 view.render({sessionStatus:'authenticated',account:{name:'Teste'},draft:'',pendingFiles:[],
   attachments:withAttachment ? [{id:'fixture-file',fileName:'Anexo de teste.pdf',mediaUrl:'/test.pdf'}] : [],
-  weeklyRechargeReminders:{Trancid:true,Swile:true},messages:[
+  weeklyRechargeReminders:{Trancid:true,Swile:!trancidOnly},messages:[
   {id:'home',role:'assistant',type:'poll',question,options}
 ]});
 await document.fonts.ready;
-await new Promise(requestAnimationFrame);
 const button=document.querySelector('[data-reply-id="start_today_pending_attendance"]');
-const diary=document.querySelector('[data-reply-id="start_pending_construction_diary"]');
-const powerBi=document.querySelector('[data-reply-id="action_powerbi_dashboard"]');
-const cameras=document.querySelector('[data-reply-id="action_cameras"]');
-const trancid=document.querySelector('[data-reply-id="action_hr_trancid_reminder"]');
-const swile=document.querySelector('[data-reply-id="action_hr_swile_reminder"]');
-const weekly=document.querySelector('[data-reply-id="action_hr_weekly_payslips"]');
-const accounting=document.querySelector('[data-reply-id="action_hr_accounting_payslips"]');
 const box=button.getBoundingClientRect(), range=document.createRange();
 const choiceList=button.parentElement.getBoundingClientRect();
 const pending=document.querySelector('[data-reply-id="group_pending"]');
@@ -43,13 +43,12 @@ document.documentElement.dataset.layout=JSON.stringify({
   pendingTop:pending.getBoundingClientRect().top,bubbleContentTop,
   attachmentSummary:document.querySelector('.chat-attachments summary')?.textContent ?? null,
   text:button.textContent,height:box.height,background:getComputedStyle(button).backgroundColor,
-  left:box.left,right:box.right,bottom:box.bottom,diaryTop:diary.getBoundingClientRect().top,
-  choicesLeft:choiceList.left,choicesRight:choiceList.right,
-  reminders:[trancid,swile,weekly,accounting].filter(Boolean).map(reminder=>{
-    const {top,bottom,left,right}=reminder.getBoundingClientRect();
-    return {action:reminder.dataset.replyId,top,bottom,left,right,fits:reminder.scrollWidth<=reminder.clientWidth+1};
+  left:box.left,right:box.right,choicesLeft:choiceList.left,choicesRight:choiceList.right,
+  choices:[...button.parentElement.children].map(choice=>{
+    const {top,left,right,width,height}=choice.getBoundingClientRect();
+    const fits=choice.scrollWidth<=choice.clientWidth+1 && choice.scrollHeight<=choice.clientHeight+1;
+    return {action:choice.dataset.replyId,top,left,right,width,height,fits};
   }),
-  powerBiBottom:powerBi.getBoundingClientRect().bottom,camerasTop:cameras.getBoundingClientRect().top,
   lines:[...range.getClientRects()].map(r=>({top:r.top,left:r.left,right:r.right})),
 });
 document.documentElement.dataset.ready='true';
