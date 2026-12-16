@@ -88,9 +88,10 @@ def signed_document(sharepoint, payslip_id, confirmation):
     return file_name, supplier_id
 
 
-def registered_phone(supplier):
-    registered = str(supplier['TELEFONECONTATO'] or '').strip() or supplier['TELEFONE']
-    return phone_number(registered)
+def registered_contact(supplier, email=False):
+    if email:
+        return str(supplier['EMAIL'] or '').strip()
+    return str(supplier['TELEFONECONTATO'] or '').strip() or str(supplier['TELEFONE'] or '').strip()
 
 
 def email_address(value):
@@ -105,7 +106,7 @@ def email_address(value):
     return f'{local}@{domain.lower()}', ''
 
 
-def manual_recipient(sharepoint, supplier_id, value, save_contact, *, email=False):
+def manual_recipient(sharepoint, supplier_id, value, save_contact, previous_contact, *, email=False):
     fields = EMAIL_FIELDS if email else PHONE_FIELDS
     kind = 'e-mail' if email else 'telefone'
     if email:
@@ -124,10 +125,14 @@ def manual_recipient(sharepoint, supplier_id, value, save_contact, *, email=Fals
             supplier, etag = sharepoint.get_item_fields_with_etag(supplier_id, fields, 'FORNECEDORES')
         else:
             supplier = sharepoint.get_item_fields(supplier_id, fields, 'FORNECEDORES')
-        registered, _ = email_address(supplier['EMAIL']) if email else registered_phone(supplier)
+        current = registered_contact(supplier, email)
+        registered, _ = email_address(current) if email else phone_number(current)
         if registered == address:
             return address, destination
-        if registered and (email or resolve_whatsapp(registered)):
+        if previous_contact is not None:
+            if current != previous_contact:
+                raise EvidenceConflict(f'O cadastro mudou. Confira o {kind} atual antes de enviar.')
+        elif registered and (email or resolve_whatsapp(registered)):
             raise EvidenceConflict(f'O cadastro já tem um {kind} disponível. Confira o contato atual antes de enviar.')
         if not save_contact:
             return address, destination
@@ -303,10 +308,15 @@ def process_payslip_whatsapp(handler, origin_allowed, operation):
         if not isinstance(request, dict):
             raise ValueError
         save_contact = None
+        previous_contact = None
         if (sending or email_sending) and 'saveContact' in request:
             save_contact = request.pop('saveContact')
             if not isinstance(save_contact, bool):
                 raise ValueError
+            if 'previousContact' in request:
+                previous_contact = request.pop('previousContact')
+                if not isinstance(previous_contact, str):
+                    raise ValueError
         if set(request) != keys or not all(isinstance(value, str) for value in request.values()):
             raise ValueError
         if tracking:
@@ -328,28 +338,30 @@ def process_payslip_whatsapp(handler, origin_allowed, operation):
         manual = {'manual': True} if save_contact is not None else {}
         if email_contact or email_sending:
             if not manual:
-                address, reason = email_address(sharepoint.get_item_fields(supplier_id, EMAIL_FIELDS, 'FORNECEDORES')['EMAIL'])
+                current = registered_contact(sharepoint.get_item_fields(supplier_id, EMAIL_FIELDS, 'FORNECEDORES'), email=True)
+                address, reason = email_address(current)
                 if email_contact:
-                    return respond(200, {'email': address, 'reason': reason})
+                    return respond(200, {'email': address, 'reason': reason, 'registeredContact': current})
                 if not address or address != request['email']:
                     raise EvidenceConflict(reason or 'Confirme o e-mail atual do fornecedor para enviar.')
             pdf = read_signed_attachment(sharepoint, payslip_id, file_name, digest)
             if manual:
                 if len(pdf) > EMAIL_PDF_LIMIT:
                     raise EvidenceConflict('O PDF ultrapassa o limite de 10 MB para envio por e-mail.')
-                address, _ = manual_recipient(sharepoint, supplier_id, request['email'], save_contact, email=True)
+                address, _ = manual_recipient(sharepoint, supplier_id, request['email'], save_contact, previous_contact, email=True)
             status = send_email(GATEWAY_DIRECTORY, payslip_id, digest, address, pdf, record_id, **manual)
             return respond(200, {'status': status, **({'reason': EMAIL_UNCONFIRMED} if status == 'unknown' else {})})
         if manual:
             pdf = read_signed_attachment(sharepoint, payslip_id, file_name, digest)
-            phone, destination = manual_recipient(sharepoint, supplier_id, request['phone'], save_contact)
+            phone, destination = manual_recipient(sharepoint, supplier_id, request['phone'], save_contact, previous_contact)
         else:
-            phone, display = registered_phone(sharepoint.get_item_fields(supplier_id, PHONE_FIELDS, 'FORNECEDORES'))
+            current = registered_contact(sharepoint.get_item_fields(supplier_id, PHONE_FIELDS, 'FORNECEDORES'))
+            phone, display = phone_number(current)
             if sending and (not phone or phone != request['phone']):
                 raise EvidenceConflict('Confirme o telefone atual do fornecedor para enviar.')
             destination = resolve_whatsapp(phone)
             if not sending:
-                return respond(200, {'phone': phone if destination else None, 'displayPhone': display,
+                return respond(200, {'phone': phone if destination else None, 'displayPhone': display, 'registeredContact': current,
                                      **({'reason': UNREGISTERED} if phone and not destination else {})})
             if not destination:
                 raise EvidenceConflict(UNREGISTERED)
