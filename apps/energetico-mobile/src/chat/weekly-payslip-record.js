@@ -15,7 +15,8 @@ const identity = fields => ({ supplier: String(fields.FORNECEDOR ?? ''), branch:
 const version = row => String(row?.eTag || row?.['@odata.etag'] || row?.['odata.etag'] || '').trim();
 const sameIdentity = (a, b) => a.supplier === b.supplier && a.branch === b.branch && a.date === b.date;
 const SIGNED_BATCH_LIMIT = 50 * 1024 * 1024;
-const digitalLayout = 'single-copy-a4-employee';
+const pdfLayoutVersion = 2;
+const digitalLayout = `single-copy-a4-employee-v${pdfLayoutVersion}`;
 const supplierCpfFields = ['CPF', 'DOCUMENTOFORNECEDOR', 'TIPODOCUMENTO'];
 const supplierDocumentType = fields => String(fields.TIPODOCUMENTO ?? '').trim().toUpperCase();
 const registeredCpf = fields => normalizePayslipCpf(fields.CPF)
@@ -578,7 +579,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
   }
 
   async function stagePdf(target, values, week, lines, total, files, signal) {
-    const hash = await sha256(new TextEncoder().encode(JSON.stringify([values, week, lines, total])));
+    const hash = await sha256(new TextEncoder().encode(JSON.stringify([pdfLayoutVersion, values, week, lines, total])));
     const pdf = `${target.stem}-revisao-${hash}.pdf`;
     if (!files.some(file => file.name === pdf)) {
       const { buildSupplierHoleritePdf } = await import('./supplier-holerite-pdf.js');
