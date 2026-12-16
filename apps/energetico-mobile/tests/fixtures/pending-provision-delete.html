@@ -11,7 +11,8 @@ const children = [{id:'332',product:'VALE ALIMENTAÇÃO',supplier:'FORNECEDOR DE
 const evidence = { noWrites: 0, yesWrites: 0 };
 const render = () => view.render({ ...state });
 view.on('request-pending-provision-deletion', ({paymentId}) => {
-  state.pendingProvisionDeletion = { paymentId, supplier: 'FORNECEDOR DE TESTE', status: 'ready', canConfirm: true, children };
+  state.pendingProvisionDeletion = { paymentId, supplier: 'FORNECEDOR DE TESTE', status: 'ready', canConfirm: true, children,
+    scheduledPayrollWarning: 'Ao excluir este descritivo, o vínculo programado com o IDFOLHA será desfeito imediatamente.' };
   render();
 });
 view.on('cancel-pending-provision-deletion', () => { state.pendingProvisionDeletion = null; render(); });
@@ -45,6 +46,7 @@ evidence.linkDialogFits = dialogRect.left >= 0 && dialogRect.right <= innerWidth
 root.querySelector('[data-action="close-pending-provision-link"]').click(); await frame();
 root.querySelector('[data-action="request-pending-provision-deletion"]').click(); await frame();
 evidence.children = [...root.querySelectorAll('[data-deletion-child-id]')].map(el => el.dataset.deletionChildId);
+evidence.payrollWarning = root.querySelector('[data-pending-provision-delete-dialog] [role="alert"]')?.textContent;
 root.querySelector('[data-action="cancel-pending-provision-deletion"]').click(); await frame();
 evidence.afterNoRows = root.querySelectorAll('.chat-pending-provision--payment').length;
 evidence.noWrites = evidence.yesWrites;

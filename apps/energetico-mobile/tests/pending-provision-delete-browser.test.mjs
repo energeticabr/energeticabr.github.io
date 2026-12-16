@@ -29,6 +29,7 @@ test('pending provision X and confirmation fit phone/Windows; No preserves and Y
         assert.equal(layout.underCheck,true); assert.equal(layout.redFill,'rgb(180, 35, 24)');
         assert.equal(layout.linkUnderCheck,true, `${width}px`); assert.equal(layout.linkDialogFits,true, `${width}px`);
         assert.deepEqual(layout.children,['332','333','334']);
+        assert.match(layout.payrollWarning, /vínculo programado com o IDFOLHA será desfeito imediatamente/);
         assert.equal(layout.afterNoRows,1); assert.equal(layout.noWrites,0);
         assert.equal(layout.afterYesRows,0); assert.equal(layout.yesWrites,1);
         assert.equal(layout.fits,true,`${width} ${mode}`); assert.equal(layout.horizontalOverflow,false,`${width} ${mode}`);

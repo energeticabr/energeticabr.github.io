@@ -4421,7 +4421,8 @@ export function createAppController({
       if (String(context?.id) !== id || !Array.isArray(context.children)) throw new Error('Não foi possível conferir todas as provisões vinculadas.');
       pendingProvisionDeletionContext = context;
       pendingProvisionDeletion = { paymentId: id, supplier: context.supplier || row.supplier,
-        status: 'ready', canConfirm: true, children: context.children, error: '' };
+        status: 'ready', canConfirm: true, children: context.children, error: '',
+        ...(context.scheduledPayrollWarning ? { scheduledPayrollWarning: context.scheduledPayrollWarning } : {}) };
       render();
       return true;
     } catch (error) {

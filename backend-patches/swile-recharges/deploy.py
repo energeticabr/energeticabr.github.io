@@ -52,13 +52,18 @@ def install(path, data, metadata):
             temporary.unlink(missing_ok=True)
 
 
-def restart():
-    subprocess.run(['systemctl', 'restart', UNIT], check=True, timeout=20)
+def restart(with_payroll=False):
+    units = ['energetica-whatsapp.service', UNIT] if with_payroll else [UNIT]
+    subprocess.run(['systemctl', 'restart', *units], check=True, timeout=40)
     for _ in range(20):
         try:
             with urlopen('http://127.0.0.1:8765/health', timeout=2) as response:
                 if json.load(response).get('status') == 'ok':
-                    return
+                    if not with_payroll:
+                        return
+                    with urlopen('http://127.0.0.1:8080/health', timeout=2) as worker:
+                        if worker.read().strip() == b'ok':
+                            return
         except (OSError, ValueError):
             pass
         time.sleep(1)
@@ -71,10 +76,14 @@ def main():
     parser.add_argument('--expected-build-bridge', help='Expected hash when the build bridge differs from production.')
     parser.add_argument('--expected-module', required=True)
     parser.add_argument('--expected-provisions', default='absent')
+    parser.add_argument('--expected-payroll-helper', help='Deploy the coordinated settlement helper from this release.')
     parser.add_argument('--apply', action='store_true')
     args = parser.parse_args()
     modules = {name: ((SOURCE / name).read_bytes(), expected) for name, expected in
                [('swile_recharges.py', args.expected_module), ('swile_provisions.py', args.expected_provisions)]}
+    if args.expected_payroll_helper:
+        payroll_source = SOURCE.parent / 'provision-payroll-taxes' / 'payroll_tax_settlement.py'
+        modules['worker/payroll_tax_settlement.py'] = (payroll_source.read_bytes(), args.expected_payroll_helper)
     for name, (module, _) in modules.items():
         compile(module, name, 'exec')
     with Path('/tmp/energetica-whatsapp-deploy.lock').open('a+b') as lock:
@@ -113,7 +122,7 @@ def main():
                     raise RuntimeError(f'File changed during install at {path}.')
                 install(path, updates[path], original[1] if original else (path.parent / 'channel_bridge.py').stat())
                 installed.append(path)
-            restart()
+            restart(bool(args.expected_payroll_helper))
         except BaseException:
             for path in reversed(installed):
                 original = originals[path]
@@ -122,7 +131,7 @@ def main():
                 else:
                     path.unlink(missing_ok=True)
             if installed:
-                restart()
+                restart(bool(args.expected_payroll_helper))
             raise
     print(f'Swile route deployed. Backup: {backup}')
 

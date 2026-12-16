@@ -97,6 +97,22 @@ test('the registration gallery uses the confirmed cascade and keeps unrelated pr
   assert.deepEqual([...f.records.children.keys()], ['9']);
 });
 
+test('the deletion preview flags a scheduled IDFOLHA and only removes it on confirmation', async () => {
+  const f = fixture();
+  f.columns.children.push({name: 'FOLHAPROGRAMADA', text: {}});
+  f.records.children.get('2').fields.FOLHAPROGRAMADA = '21:2026-12';
+  f.records.children.get('9').fields.FOLHAPROGRAMADA = '22:2026-12';
+  const service = f.service();
+  const context = await service.preview('42');
+  assert.match(context.scheduledPayrollWarning, /vínculo programado com o IDFOLHA será desfeito imediatamente/);
+  assert.deepEqual(f.writes, []);
+  f.records.children.get('2').fields.FOLHAPROGRAMADA = '23:2026-12';
+  await assert.rejects(service.remove(context, {confirm: true}), stale);
+  assert.deepEqual(f.writes, []);
+  assert.equal((await service.remove(await service.preview('42'), {confirm: true})).deleted, true);
+  assert.equal(f.records.children.get('9').fields.FOLHAPROGRAMADA, '22:2026-12');
+});
+
 test('the registration gallery preserves incomplete child-page markers during the deletion preview and confirmation', async () => {
   const f = fixture();
   const gallery = createRegistrationGalleryData({kind: 'provisionDescription', repository: f.repository});

@@ -39,6 +39,7 @@ class Worker:
         self.rows = [self.row]
         self.writes = []
         self.creates = []
+        self.provision_writes = []
         self.candidates = None
         self.fail_write = False
         self.uncertain_write = False
@@ -59,6 +60,9 @@ class Worker:
         return {k: data.get(k) for k in fields}
 
     def get_item_fields_with_etag(self, item_id, fields, target_list=None):
+        if target_list == "PROVISÃO PGTOS":
+            assert item_id == self.provision_id
+            return self.get_item_fields(item_id, fields, target_list), '"provision-v1"'
         assert target_list == "FOLHAPGTO" and item_id == 189
         return {k: self.row.get(k) for k in fields}, '"row-v1"'
 
@@ -84,6 +88,11 @@ class Worker:
         yield None
 
     def update_item_with_etag(self, item_id, fields, etag, target_list=None):
+        if target_list == "PROVISÃO PGTOS":
+            assert (item_id, etag) == (self.provision_id, '"provision-v1"')
+            self.provision_writes.append(fields)
+            self.source.update(fields)
+            return
         assert (item_id, etag, target_list) == (189, '"row-v1"', "FOLHAPGTO")
         if self.fail_write:
             raise TimeoutError("SharePoint offline")
@@ -131,6 +140,33 @@ def state(worker):
 
 
 class TaxSettlementTest(unittest.TestCase):
+    def test_swile_schedule_is_used_only_after_paid_provision_and_its_launch(self):
+        w = Worker()
+        w.rows = []
+        w.source.update(Title="VALE TRANSPORTE", TIPOPGTO="VALE TRANSPORTE", IDFOLHA=None,
+                        FOLHAOPERACAO="swile:order:253", FOLHAPROGRAMADA="21:2027-01",
+                        PGTOAGENDADO="PENDENTE", IDLANCAMENTOS=None)
+        no_launch = state(w)
+        no_launch["sharepoint"]["line_items"][0].pop("launch_item")
+        w._maybe_prompt_settlement_payroll(no_launch, None)
+        self.assertEqual((w.candidates, w.creates, w.provision_writes), ([], [], []))
+        self.assertEqual(w.source["FOLHAPROGRAMADA"], "21:2027-01")
+
+        w.source["IDLANCAMENTOS"] = str(w.launch_id)
+        self.assertEqual(w._maybe_prompt_settlement_payroll(state(w), None)["status"], "settlement_payroll_load_failed")
+        self.assertEqual(w.creates, [])
+        w.source["PGTOAGENDADO"] = "PAGO"
+        w.confirm = False
+        self.assertEqual(w._maybe_prompt_settlement_payroll(state(w), None)["status"], "settlement_payroll_load_failed")
+        self.assertEqual(w.provision_writes, [])
+        w.confirm = True
+        for _ in range(2):
+            w._maybe_prompt_settlement_payroll(state(w), None)
+        self.assertEqual(len(w.creates), 1)
+        self.assertEqual((w.row["IDFOLHA"], w.row["IDLANCAMENTO"], w.row["TIPOPGTO"], w.row["DATA"][:10]),
+                         ("21", str(w.launch_id), "VALE TRANSPORTE", "2027-02-18"))
+        self.assertEqual(w.provision_writes, [{"IDFOLHA": 21, "FOLHAPROGRAMADA": ""}])
+
     def test_monthly_provision_uses_its_saved_rubric_and_reference_on_confirmed_payment(self):
         for rubric in ("SALÁRIO", "VALE TRANSPORTE", "INSS"):
             with self.subTest(rubric=rubric):

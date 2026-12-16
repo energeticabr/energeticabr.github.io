@@ -2776,6 +2776,7 @@ function pendingProvisionsMarkup(
       <div class="chat-confirmation chat-pending-provisions chat-pending-provision-delete" role="dialog" aria-modal="true" aria-labelledby="pending-provision-delete-title" data-pending-provision-delete-dialog>
         <h2 id="pending-provision-delete-title">Excluir descritivo ${escapeHtml(id)}</h2>
         <p>Tem certeza que deseja deletar o descritivo ${escapeHtml(id)} de provisão de pgtos?</p>
+        ${loaded && deletion.scheduledPayrollWarning ? `<p role="alert"><strong>${escapeHtml(deletion.scheduledPayrollWarning)}</strong></p>` : ''}
         <p><strong>${escapeHtml(deletion.supplier || '')}</strong></p>
         ${deletion.status === 'loading' ? '<p role="status">Consultando todas as provisões vinculadas…</p>' : ''}
         ${loaded ? `<p>O descritivo e as seguintes provisões vinculadas serão excluídos:</p>

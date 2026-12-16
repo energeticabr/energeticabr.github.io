@@ -15,7 +15,7 @@ from swile_recharges import DOCUMENT_FIELDS, SP, SwileError, cents, date_field, 
 
 PARENT = 'DESCRITIVOPROVISAO'
 CHILD = 'PROVISÃO PGTOS'
-PAYROLL = 'FOLHAPGTO'
+SCHEDULED_PAYROLL = 'FOLHAPROGRAMADA'
 OBS = 'VALE ALIMENTAÇÃO'
 REGISTERING = 'EM CADASTRO'
 SCHEDULED = 'PAGAMENTO PREVISTO'
@@ -105,7 +105,6 @@ def provision_options(store, plan, suppliers, code):
 def apply_assignments(plan, options, assignments):
     if not isinstance(assignments, dict) or set(assignments) != {row['id'] for row in options['rows']}:
         raise SwileError('Confira os colaboradores deste pedido antes de cadastrar as provisões.')
-    months = {}
     for child, row in zip(plan['children'], options['rows']):
         fields = assignments[row['id']]
         if not isinstance(fields, dict) or set(fields) != {'stage', 'sheetId', 'rubric'}:
@@ -119,14 +118,19 @@ def apply_assignments(plan, options, assignments):
             sheet = next((sheet for sheet in row['sheets'] if type(sheet_id) is int and sheet['id'] == sheet_id), None)
             if not sheet:
                 raise SwileError(f"Selecione um IDFOLHA de {row['name']}.")
-            child['IDFOLHA'] = sheet_id
-            months[row['id']] = sheet['month']
+            child[SCHEDULED_PAYROLL] = f"{sheet_id}:{sheet['month']}"
         label = OBS if name_key(rubric) == 'VALE REFEICAO' else rubric
         child.update(ETAPA=stage, TIPOPGTO=rubric, Title=label, OBS=label)
     labels = {child['OBS'] for child in plan['children']}
     label = next(iter(labels)) if len(labels) == 1 else 'RECARGA SWILE'
     plan['parent'].update(Title=label, OBS=label)
-    plan['payrollMonths'] = months
+
+
+def defer_enqueued_payroll(plan):
+    # Plans queued before the switchover already carry their reviewed choices.
+    for supplier, month in plan.pop('payrollMonths', {}).items():
+        child = next(row for row in plan['children'] if supplier_id(row) == supplier)
+        child[SCHEDULED_PAYROLL] = f"{child.pop('IDFOLHA')}:{month}"
 
 
 def queue_provision(service, owner, reference, *, prepare=False, assignments=None, store_factory=None):
@@ -162,7 +166,7 @@ def queue_provision(service, owner, reference, *, prepare=False, assignments=Non
         if prepare:
             return options
         apply_assignments(plan, options, assignments)
-        store.verify_keys(payroll=bool(plan['payrollMonths']))
+        store.verify_keys()
     except (OSError, RuntimeError) as error:
         logging.exception('Falha ao preparar as provisões Swile')
         raise SwileError('Não foi possível validar o cadastro no SharePoint. Tente novamente.', 503) from error
@@ -218,15 +222,8 @@ class Store:
         return self.api.collection(self.client._list_endpoint('IDFOLHA') + '/items',
                                    {'$select': 'Id,FORNECEDOR,MESREFERENCIA', '$top': '5000'})
 
-    def verify_sheet(self, child, month):
-        sheet = self.client.get_item_fields(child['IDFOLHA'], ['FORNECEDOR', 'MESREFERENCIA'], target_list='IDFOLHA')
-        if name_key(sheet.get('FORNECEDOR')) != name_key(child['FORNECEDOR']) or competence(sheet.get('MESREFERENCIA')) != month:
-            raise SwileError(f"O IDFOLHA de {child['FORNECEDOR']} mudou após a confirmação.")
-
-    def verify_keys(self, *, payroll=False):
+    def verify_keys(self):
         keys = [(PARENT, 'FOLHAOPERACAO'), (CHILD, 'FOLHAOPERACAO')]
-        if payroll:
-            keys.append((PAYROLL, 'IDPROVISAO'))
         for target, name in keys:
             field = self.client._request('GET', self.client._list_endpoint(target)
                                          + f"/fields/getbyinternalnameortitle('{name}')",
@@ -239,13 +236,12 @@ class Store:
         if fields['FOLHAOPERACAO'] != marker:
             raise RuntimeError('Origem do descritivo Swile mudou.')
 
-    def ensure(self, target, fields, key_field='FOLHAOPERACAO'):
+    def ensure(self, target, fields):
         endpoint = self.client._list_endpoint(target) + '/items'
-        key = fields[key_field]
-        key_literal = key if type(key) is int else f"'{key}'"
+        key = fields['FOLHAOPERACAO']
 
         def find():
-            return self.api.collection(endpoint, {'$filter': f'{key_field} eq {key_literal}',
+            return self.api.collection(endpoint, {'$filter': f"FOLHAOPERACAO eq '{key}'",
                                                   '$select': ','.join(['Id', *fields]), '$top': '2'})
 
         rows = find()
@@ -312,25 +308,11 @@ def process_provisions(service, store):
                     with service.db() as db:
                         db.execute('UPDATE swile_provisions SET plan=? WHERE reference=?', (json.dumps(plan), ref))
                 if not parent:
-                    months = plan.get('payrollMonths', {})
-                    if months:
-                        store.verify_keys(payroll=True)
-                        for fields in plan['children']:
-                            if 'IDFOLHA' in fields:
-                                store.verify_sheet(fields, months[supplier_id(fields)])
-                    else:
-                        store.verify_keys()
+                    defer_enqueued_payroll(plan)
+                    store.verify_keys()
                     new_parent = store.ensure(PARENT, plan['parent'])
                     children = [store.ensure(CHILD, {**fields, 'DESCRITIVOPROVISAO': str(new_parent)})
                                 for fields in plan['children']]
-                    for child, fields in zip(children, plan['children']):
-                        if 'IDFOLHA' in fields:
-                            store.ensure(PAYROLL, {
-                                'IDPROVISAO': child, 'IDFOLHA': str(fields['IDFOLHA']),
-                                'Title': f'APP-folha-provisao-{child}', 'FORNECEDOR': fields['FORNECEDOR'],
-                                'TIPOPGTO': fields['TIPOPGTO'], 'VALORUNITARIO': fields['VALORTOTAL'],
-                                'QTD': fields['QTD'], 'DATA': fields['DATAPREVISTOPGTO'],
-                            }, key_field='IDPROVISAO')
                     for child in children:
                         store.finish(CHILD, child)
                     store.finish(PARENT, new_parent)
