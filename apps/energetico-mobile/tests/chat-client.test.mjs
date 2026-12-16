@@ -17,12 +17,13 @@ test('envio do holerite preserva a decisão de salvar o contato e o contrato de 
   });
   const email = 'ada@example.test';
   const phone = '(31) 98888-8888';
-  await client.payslipEmail('send', { ...payload, email }, { saveContact: false });
-  await client.payslipWhatsApp('send', { ...payload, phone }, { saveContact: true });
+  const previousEmail = 'original@example.test';
+  await client.payslipEmail('send', { ...payload, email }, { saveContact: false, previousContact: previousEmail });
+  await client.payslipWhatsApp('send', { ...payload, phone }, { saveContact: true, previousContact: '' });
   await client.payslipEmail('send', { ...payload, email });
   assert.deepEqual(requests, [
-    ['payslip-email-send', { ...payload, email, saveContact: false }],
-    ['payslip-whatsapp-send', { ...payload, phone, saveContact: true }],
+    ['payslip-email-send', { ...payload, email, saveContact: false, previousContact: previousEmail }],
+    ['payslip-whatsapp-send', { ...payload, phone, saveContact: true, previousContact: '' }],
     ['payslip-email-send', { ...payload, email }],
   ]);
 });

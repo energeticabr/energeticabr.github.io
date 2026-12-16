@@ -32,7 +32,7 @@ test('WhatsApp do holerite exige o checkbox e mantém Não enviar disponível', 
     'DESEJA ENVIAR ESSE RECIBO POR WHATSAPP PARA Ada Silva?');
   const field = doc.querySelector('[data-payslip-dialog] input[type=tel]');
   assert.equal(field.value, '+55 (31) 99999-9999');
-  assert.equal(field.readOnly, true);
+  assert.equal(field.readOnly, false);
   assert.equal(button('send').disabled, true);
   assert.equal(button('skip').disabled, false);
   assert.deepEqual([...button('skip').parentElement.children], [button('skip'), button('send')]);
@@ -62,7 +62,7 @@ test('WhatsApp do holerite exige o checkbox e mantém Não enviar disponível', 
   }) });
   await settle();
   assert.match(doc.querySelector('[data-payslip-dialog] [role=status]').textContent, /WhatsApp não reconheceu/);
-  assert.equal(doc.querySelector('[data-payslip-dialog] input[type=tel]').value, '');
+  assert.equal(doc.querySelector('[data-payslip-dialog] input[type=tel]').value, '+55 (31) 99999-9999');
   assert.equal(doc.querySelector('[data-payslip-dialog] input[type=tel]').readOnly, false);
   assert.equal(button('enable').disabled, true);
   assert.equal(button('send').disabled, true);
@@ -192,7 +192,7 @@ test('holerite envia aos canais marcados e mantém disponível apenas o canal qu
   await settle();
   const field = doc.querySelector('[data-payslip-dialog] input[type=email]');
   assert.equal(field.value, email);
-  assert.equal(field.readOnly, true);
+  assert.equal(field.readOnly, false);
   assert.equal(find('enable-payslip-email').checked, false);
   assert.equal(find('send-payslip-whatsapp').disabled, true);
   find('enable-payslip-whatsapp').click();
@@ -257,6 +257,73 @@ test('holerite pede uma decisão para cada contato novo antes de enviar', async 
   assert.deepEqual(sent, [
     { value: '(31) 98888-8888', saveContact: true },
     { value: 'ada@example.test', saveContact: false },
+  ]);
+});
+
+test('holerite confirma apenas alterações nos contatos selecionados para o envio', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const doc = dom.window.document;
+  const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
+    request: async kind => response(kind) });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const click = action => doc.querySelector(`[data-action="${action}"]`).click();
+  const edit = (type, value) => {
+    const field = doc.querySelector(`[data-payslip-dialog] input[type=${type}]`);
+    field.value = value;
+    field.dispatchEvent(new dom.window.Event('input'));
+  };
+  const heading = () => doc.querySelector('[data-payslip-dialog] h2').textContent;
+  const sent = [];
+  const phone = '5531999999999';
+  const email = 'ada@example.test';
+  const previousPhone = '(31) 99999-9999';
+  const previousEmail = 'ada@EXAMPLE.TEST';
+  const capture = status => async (value, { saveContact, previousContact }) => {
+    sent.push({ value, saveContact, previousContact });
+    return { status };
+  };
+  const options = {
+    contact: async () => ({ phone, displayPhone: '+55 (31) 99999-9999', registeredContact: previousPhone }),
+    emailContact: async () => ({ email, registeredContact: previousEmail }),
+    send: capture('queued'), sendEmail: capture('sent'),
+  };
+  const row = { id: '9', FORNECEDOR: 'Ada Silva' };
+  await gallery.open();
+  gallery.confirmPayslipWhatsApp(row, options);
+  await settle();
+  edit('tel', previousPhone);
+  edit('email', 'new@example.test');
+  click('enable-payslip-whatsapp');
+  click('send-payslip-whatsapp');
+  await settle();
+  assert.deepEqual(sent, [{ value: phone, saveContact: undefined, previousContact: undefined }]);
+  click('skip-payslip-whatsapp');
+
+  gallery.confirmPayslipWhatsApp(row, options);
+  await settle();
+  edit('tel', '(31) 98888-8888');
+  edit('email', 'new@EXAMPLE.TEST');
+  click('enable-payslip-whatsapp');
+  click('enable-payslip-email');
+  click('send-payslip-whatsapp');
+  assert.equal(heading(), 'Deseja alterar o cadastro de WhatsApp do fornecedor?');
+  click('save-payslip-contact');
+  await settle();
+  assert.equal(heading(), 'Deseja alterar o cadastro de e-mail do fornecedor?');
+  assert.equal(sent.length, 1);
+  click('back-payslip-contact');
+  await settle();
+  assert.equal(sent.length, 1);
+  assert.equal(doc.querySelector('input[type=tel]').value, '(31) 98888-8888');
+  click('send-payslip-whatsapp');
+  click('save-payslip-contact');
+  await settle();
+  click('send-without-saving-payslip-contact');
+  await settle();
+  assert.deepEqual(sent.slice(1), [
+    { value: '(31) 98888-8888', saveContact: true, previousContact: previousPhone },
+    { value: 'new@example.test', saveContact: false, previousContact: previousEmail },
   ]);
 });
 

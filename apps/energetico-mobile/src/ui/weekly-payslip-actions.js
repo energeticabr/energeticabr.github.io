@@ -23,6 +23,15 @@ const weeklyDocumentRubrics = [
   ['allowance', {}],
 ];
 
+function normalizeRecipientPhone(value) {
+  value = value.trim().normalize('NFKC');
+  if (!/^\+?[0-9 ().-]+$/.test(value)) return '';
+  let digits = value.replace(/[^0-9]/g, '');
+  if (!value.startsWith('+') && [10, 11].includes(digits.length)) digits = '55' + digits;
+  if (digits.startsWith('55')) return /^55[1-9][1-9](?:9[0-9]{8}|[2-9][0-9]{7})$/.test(digits) ? digits : '';
+  return value.startsWith('+') && /^[1-9][0-9]{7,14}$/.test(digits) ? digits : '';
+}
+
 export function createWeeklyPayslipActions({ doc, host, weekly = false, accounting = false, pick, list, upload, open, removeSigned,
   loadEditor, saveEditor, saveAccountingMonth, loadDigital, saveDigital, openDigital, whatsAppStatus, whatsAppNotices, onSaved }) {
   let active;
@@ -182,6 +191,8 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     check.hidden = true;
     let phone;
     let email;
+    let registeredPhone = '';
+    let registeredEmail = '';
     let whatsAppRequested = false;
     let whatsAppSent = false;
     let emailRequested = false;
@@ -206,20 +217,27 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       signal.addEventListener('abort', () => clearTimeout(timeout), { once: true });
       return true;
     }
-    function typedPhone() {
-      const value = phoneField.value.trim().normalize('NFKC');
-      const digits = value.replace(/[^0-9]/g, '');
-      return /^\+?[0-9 ().-]+$/.test(value) && digits.length >= 8 && digits.length <= 15 ? value : '';
+    function phoneDestination() {
+      if (phoneField.readOnly) return '';
+      const value = phoneField.value.trim();
+      const normalized = normalizeRecipientPhone(value);
+      if (!normalized) return '';
+      if (normalized === (phone || normalizeRecipientPhone(registeredPhone))) return phone || '';
+      return value;
     }
-    function typedEmail() {
+    function emailDestination() {
+      if (emailField.readOnly) return '';
       const value = emailField.value.trim();
-      return emailField.validity.valid && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? value : '';
+      if (!emailField.validity.valid || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return '';
+      return value.replace(/@[^@]+$/, domain => domain.toLowerCase());
     }
-    function askToSave(kind, value) {
+    function askToSave(kind, value, alreadyRegistered) {
       return new Promise(resolve => {
         const panel = body.parentElement;
         const heading = panel.querySelector('h2');
-        const question = `Deseja acrescentar esse novo ${kind} ao cadastro do fornecedor?`;
+        const question = alreadyRegistered
+          ? `Deseja alterar o cadastro de ${kind} do fornecedor?`
+          : `Deseja acrescentar esse novo ${kind} ao cadastro do fornecedor?`;
         const original = [...body.childNodes];
         const choices = el('div', '', 'hr-payslip-dialog-options');
         const details = el('p', value, 'hr-payslip-contact-value');
@@ -255,16 +273,18 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       });
     }
     const submit = button('Enviar', 'send-payslip-whatsapp', async () => {
-      const sendToPhone = enable.checked && !whatsAppRequested && (phone || (!phoneField.readOnly && typedPhone()));
-      const sendToEmail = enableEmail.checked && !emailRequested && (email || (!emailField.readOnly && typedEmail()));
+      const sendToPhone = enable.checked && !whatsAppRequested && phoneDestination();
+      const sendToEmail = enableEmail.checked && !emailRequested && emailDestination();
       if ((!sendToPhone && !sendToEmail) || signal.aborted || state.writing) return;
       state.writing = true;
       updateSendControls();
       skip.disabled = true;
       try {
-        const savePhone = sendToPhone && !phone ? await askToSave('telefone', sendToPhone) : undefined;
+        const savePhone = sendToPhone && sendToPhone !== phone
+          ? await askToSave(registeredPhone ? 'WhatsApp' : 'telefone', sendToPhone, Boolean(registeredPhone)) : undefined;
         if (savePhone === null || signal.aborted) return;
-        const saveEmail = sendToEmail && !email ? await askToSave('e-mail', sendToEmail) : undefined;
+        const saveEmail = sendToEmail && sendToEmail !== email
+          ? await askToSave('e-mail', sendToEmail, Boolean(registeredEmail)) : undefined;
         if (saveEmail === null || signal.aborted) return;
         await Promise.all([
           sendToPhone && submitWhatsApp(sendToPhone, savePhone),
@@ -285,7 +305,8 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       alert.textContent = '';
       message.textContent = 'Enviando recibo pelo WhatsApp…';
       try {
-        const result = await send(destination, { signal, saveContact });
+        const result = await send(destination, { signal, saveContact,
+          previousContact: saveContact === undefined ? undefined : registeredPhone });
         if (signal.aborted) return;
         whatsAppRequested = true;
         enable.checked = false;
@@ -308,7 +329,8 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       emailAlert.textContent = '';
       emailMessage.textContent = 'Enviando recibo por e-mail…';
       try {
-        const result = await sendEmail(destination, { signal, saveContact });
+        const result = await sendEmail(destination, { signal, saveContact,
+          previousContact: saveContact === undefined ? undefined : registeredEmail });
         if (signal.aborted) return;
         emailMessage.textContent = '';
         enableEmail.checked = false;
@@ -370,8 +392,8 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     function updateSendControls() {
       phoneField.disabled = whatsAppRequested || state.writing;
       emailField.disabled = emailRequested || state.writing;
-      enable.disabled = phoneField.disabled || !(phone || (!phoneField.readOnly && typedPhone()));
-      enableEmail.disabled = emailField.disabled || !(email || (!emailField.readOnly && typedEmail()));
+      enable.disabled = phoneField.disabled || !phoneDestination();
+      enableEmail.disabled = emailField.disabled || !emailDestination();
       submit.disabled = (enable.disabled || !enable.checked) && (enableEmail.disabled || !enableEmail.checked);
       submit.hidden = whatsAppRequested && (!hasEmail || emailRequested);
     }
@@ -382,13 +404,14 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       phoneField.value = '';
       message.textContent = 'Conferindo o telefone cadastrado no WhatsApp…';
       try {
-        const { phone: registeredPhone, displayPhone, reason } = await contact({ signal });
+        const { phone: verifiedPhone, displayPhone, reason, registeredContact } = await contact({ signal });
         if (signal.aborted) return;
-        phone = registeredPhone;
-        phoneField.readOnly = Boolean(phone);
-        phoneLabel.textContent = phone ? 'Telefone cadastrado' : 'Novo telefone';
+        phone = verifiedPhone;
+        registeredPhone = registeredContact ?? (displayPhone || phone || '');
+        phoneField.readOnly = false;
+        phoneLabel.textContent = registeredPhone ? 'Telefone cadastrado' : 'Novo telefone';
         phoneField.placeholder = 'Telefone com DDD';
-        phoneField.value = phone ? displayPhone : draft;
+        phoneField.value = displayPhone || registeredPhone || draft;
         message.textContent = phone ? '' : (reason || 'O fornecedor não tem telefone disponível para envio.');
       } catch (error) {
         if (signal.aborted) return;
@@ -406,10 +429,11 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         const result = await emailContact({ signal });
         if (signal.aborted) return;
         email = result.email;
-        emailField.readOnly = Boolean(email);
-        emailLabelText.textContent = email ? 'E-mail cadastrado' : 'Novo e-mail';
+        registeredEmail = result.registeredContact ?? (email || '');
+        emailField.readOnly = false;
+        emailLabelText.textContent = registeredEmail ? 'E-mail cadastrado' : 'Novo e-mail';
         emailField.placeholder = 'nome@exemplo.com';
-        emailField.value = email || draft;
+        emailField.value = email || registeredEmail || draft;
         emailMessage.textContent = email ? '' : result.reason || 'O fornecedor não tem e-mail cadastrado.';
       } catch (error) {
         if (signal.aborted) return;

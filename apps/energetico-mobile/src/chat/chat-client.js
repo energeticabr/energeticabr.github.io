@@ -201,7 +201,8 @@ export function createChatClient({
   const payslipWhatsApp = (operation, payload, options) => payslipDelivery("whatsapp", operation, payload, options);
   const payslipEmail = (operation, payload, options) => payslipDelivery("email", operation, payload, options);
 
-  async function payslipDelivery(channel, operation, { payslipId, recordId, phone, email, sha256 }, { signal, saveContact } = {}) {
+  async function payslipDelivery(channel, operation, { payslipId, recordId, phone, email, sha256 },
+    { signal, saveContact, previousContact } = {}) {
     const isEmail = channel === "email";
     const operations = isEmail ? ["contact", "send"] : ["contact", "send", "status"];
     const channelLabel = isEmail ? "por e-mail" : "pelo WhatsApp";
@@ -215,7 +216,9 @@ export function createChatClient({
       method: "POST", headers: {
         Accept: "application/json", Authorization: `Bearer ${token}`, "Content-Type": "application/json",
       }, body: JSON.stringify(operation === "status" ? { payslipId, sha256 }
-        : { payslipId, recordId, ...(operation === "send" ? { ...(isEmail ? { email } : { phone }), saveContact } : {}) }),
+        : { payslipId, recordId, ...(operation === "send" ? {
+          ...(isEmail ? { email } : { phone }), saveContact, previousContact,
+        } : {}) }),
       cache: "no-store", credentials: "omit", signal,
     }, async response => {
       const result = await readJson(response);
@@ -229,7 +232,8 @@ export function createChatClient({
         throw new Error("O servidor devolveu uma resposta inválida para o envio por e-mail.");
       }
       if (operation === "contact" && result?.phone === null) {
-        return { phone: null, displayPhone: result.displayPhone || "", reason: result.reason || "" };
+        return { phone: null, displayPhone: result.displayPhone || "", reason: result.reason || "",
+          ...(typeof result.registeredContact === "string" ? { registeredContact: result.registeredContact } : {}) };
       }
       if (operation === "contact" && /^[1-9]\d{7,14}$/.test(result?.phone) && typeof result.displayPhone === "string") return result;
       if (operation === "send" && ["queued", "sent"].includes(result?.status)) return result;
