@@ -200,7 +200,7 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
         clusters.unitPrice.textContent = unitPrice;
         clusters.total.textContent = value;
         dates.textContent = [
-          `Data ${displayDate(line.date)}`, line.dueDate && `Vencimento ${displayDate(line.dueDate)}`,
+          `Data ${displayDate(line.date)}`, !provision && line.dueDate && `Vencimento ${displayDate(line.dueDate)}`,
         ].filter(Boolean).join(' · ');
       });
       const delta = sum.minus(entry.fiscal.total);
@@ -264,7 +264,7 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
       const headerFields = el('fieldset', 'nfe-proposal-fields nfe-proposal-header-fields');
       body.append(reference, attachment, headerFields);
       if (!fiscal.dueDate) body.append(el('p', 'nfe-proposal-hint', provision
-        ? 'O XML não informa o vencimento. Informe a data de cada item.'
+        ? 'O XML não informa o vencimento. Preencha o campo em cada item.'
         : 'O XML não informa um vencimento único. Confira a data de cada item.'));
       if (catalog.historyUnavailable) body.append(el('p', 'nfe-proposal-hint', 'Histórico de uso indisponível. Selecione as etapas pelo cadastro da filial.'));
       const supplier = field(headerFields, 'Fornecedor', 'supplierId', 'select', value => {
@@ -297,7 +297,8 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
       const list = el('div', 'nfe-proposal-lines');
       body.append(list);
       fiscal.lines.forEach((original, index) => {
-        const details = el('details', 'nfe-proposal-line');
+        const card = el('div', 'nfe-proposal-line');
+        const details = el('details');
         const summary = el('summary');
         const meta = el('span', 'nfe-proposal-line-summary');
         const clusters = {};
@@ -314,7 +315,18 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
         summary.append(el('strong', '', `Item ${original.number} · ${original.description}`), meta, dates);
         const editor = el('div', 'nfe-proposal-line-editor');
         details.append(summary, editor);
-        list.append(details);
+        card.append(details);
+        list.append(card);
+        if (provision) {
+          const dueFields = el('fieldset', 'nfe-proposal-fields nfe-proposal-line-due');
+          const dueDate = field(dueFields, 'Data de vencimento', 'dueDate', 'date', value => {
+            entry.draft.lines[index].dueDate = value;
+          });
+          dueDate.setAttribute('aria-label', `Data de vencimento do item ${original.number}`);
+          dueDate.value = draft.lines[index].dueDate || '';
+          dueDate.required = true;
+          card.append(dueFields);
+        }
         details.addEventListener('toggle', () => {
           if (!isCurrent() || !body.contains(editor)) return;
           if (!details.open) {
@@ -357,7 +369,8 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
           updateStages();
           for (const [label, name, type] of [
             ['Quantidade','quantity','decimal'], ['Valor unitário','unitPrice','decimal'], ['Desconto','discount','decimal'],
-            ['Acréscimos / ajustes','adjustment','decimal'], [provision ? 'Data da provisão' : 'Data do lançamento','date','date'], ['Vencimento','dueDate','date'],
+            ['Acréscimos / ajustes','adjustment','decimal'], [provision ? 'Data da provisão' : 'Data do lançamento','date','date'],
+            ...(!provision ? [['Vencimento','dueDate','date']] : []),
           ]) {
             const control = field(fields, label, name, type, value => { entry.draft.lines[index][name] = value; });
             control.value = line[name] || '';
@@ -455,7 +468,7 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
       if (!isCurrent()) return;
       Object.assign(entry, proposal);
       feedback(entry.reserved ? 'Há um envio pendente para esta nota. Retome para concluir a gravação.' :
-        provision ? 'Revise o descritivo e abra cada item para conferir a provisão e o vencimento.' :
+        provision ? 'Confira o vencimento e abra cada item para editar os dados da provisão.' :
           'Revise o pedido e abra cada item para editar a proposta.');
       render();
     } catch (error) {

@@ -417,6 +417,7 @@
 .nfe-proposal-cluster-value { font-size: 14px; font-weight: 800; overflow-wrap: anywhere; }
 .nfe-proposal-line-dates { display: block; margin-top: 7px; font-size: 13px; font-weight: 600; line-height: 1.4; color: #294f63; }
 .nfe-proposal-line-editor { padding: 0 10px; }
+.nfe-proposal-line-due { width: min(222px, 100%); margin: 0; padding: 0 10px 8px; box-sizing: border-box; }
 .nfe-proposal-footer strong { min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
 .nfe-proposal-dialog :is(.nfe-proposal-header,.nfe-proposal-footer) button {
   min-height: 44px;

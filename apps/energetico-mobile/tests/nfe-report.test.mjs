@@ -940,7 +940,7 @@ test('NFE opens the same proposal from the pencil and directly below it, and sub
   assert.equal(root.querySelector('[name="accountId"]').value, '');
   root.querySelector('[name="accountId"]').value = '40';
   root.querySelector('[name="accountId"]').dispatchEvent(new Event('change',{ bubbles:true }));
-  const line = root.querySelector('.nfe-proposal-line');
+  const line = root.querySelector('.nfe-proposal-line details');
   line.open = true;
   line.dispatchEvent(new Event('toggle'));
   const stage = line.querySelector('[name="stageId"]');
@@ -961,11 +961,11 @@ test('NFE opens the same proposal from the pencil and directly below it, and sub
   assert.equal(document.activeElement, root.querySelector('.nfe-link-edit'));
 });
 
-test('NFE shows the provision shortcut and links the description after saving without an account', async t => {
+const testProvisionDueDate = invoiceDueDate => async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const { document } = dom.window;
   const writes = [];
-  const fiscal = { issueDate:'2026-11-06', dueDate:'2026-11-15', total:'1500.00', lines:[
+  const fiscal = { issueDate:'2026-11-06', dueDate:invoiceDueDate, total:'1500.00', lines:[
     { number:'1', description:'CIMENTO EXEMPLO', unit:'SC', quantity:'3', unitPrice:'500', adjustment:'0', discount:'0' },
   ] };
   const catalog = {
@@ -995,7 +995,13 @@ test('NFE shows the provision shortcut and links the description after saving wi
   shortcut.click();
   await new Promise(resolve => setImmediate(resolve));
   assert.match(root.querySelector('.nfe-proposal-dialog').getAttribute('aria-label'), /provisão/i);
-  const line = root.querySelector('.nfe-proposal-line');
+  const card = root.querySelector('.nfe-proposal-line');
+  const line = card.querySelector('details');
+  const dueDate = card.querySelector('[name="dueDate"]');
+  assert.equal(line.open, false);
+  assert.equal(dueDate.closest('details'), null);
+  assert.equal(dueDate.value, invoiceDueDate);
+  assert.equal(dueDate.matches(':disabled'), false);
   assert.match(line.querySelector('[data-proposal-summary="quantity"]').textContent, /3 SC/);
   assert.match(line.querySelector('[data-proposal-summary="unitPrice"]').textContent, /500,00/);
   line.open = true;
@@ -1004,15 +1010,27 @@ test('NFE shows the provision shortcut and links the description after saving wi
   const product = line.querySelector('[name="productId"]');
   product.dispatchEvent(new dom.window.Event('change'));
   assert.match(line.querySelector('[data-proposal-summary="quantity"]').textContent, /3 SC/);
+  assert.equal(card.querySelectorAll('[name="dueDate"]').length, 1);
+  line.open = false;
+  line.dispatchEvent(new dom.window.Event('toggle'));
   const account = root.querySelector('[name="accountId"]');
   assert.match(account.options[0].textContent, /opcional/i);
   account.value = '';
   account.dispatchEvent(new dom.window.Event('change'));
+  if (!invoiceDueDate) {
+    root.querySelector('[data-nfe-proposal-submit]').click();
+    assert.match(root.querySelector('.nfe-proposal-status[role="alert"]').textContent, /vencimento do item 1/i);
+  }
   assert.equal(writes.length, 0);
+  dueDate.value = '2026-11-20';
+  dueDate.dispatchEvent(new dom.window.Event('change', { bubbles:true }));
   root.querySelector('[data-nfe-proposal-submit]').click();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(writes, [['10','2026-11-15','']]);
+  assert.deepEqual(writes, [['10','2026-11-20','']]);
   assert.match(root.querySelector('.nfe-link-linked').textContent, /Descritivo.*73/i);
   assert.equal(root.querySelector('.nfe-link-propose'), null);
   assert.equal(root.querySelector('.nfe-link-pencil'), null);
-});
+};
+
+test('NFE copies its due date to the editable provision field on a collapsed item', testProvisionDueDate('2026-11-15'));
+test('NFE without a due date opens with a blank provision field and requires a date to save', testProvisionDueDate(''));
