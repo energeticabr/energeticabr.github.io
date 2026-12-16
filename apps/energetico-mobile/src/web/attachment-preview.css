@@ -159,7 +159,7 @@
     height: 100vw;
     transform: translate(-50%, -50%) rotate(90deg);
   }
-  .attachment-preview-dialog:is([data-layout="provision-report-pdf"], [data-layout="payslip-report-pdf"]) {
+  .attachment-preview-dialog:is([data-layout="provision-report-pdf"], [data-layout="payslip-report-pdf"], [data-layout="contractor-report-pdf"]) {
     top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);
     width: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
@@ -196,6 +196,13 @@
 .attachment-preview-dialog[data-compact-report-pdf] .attachment-preview-footer button { flex: 0 0 auto; padding: 4px 10px; }
 .attachment-preview-dialog[data-compact-report-pdf] .attachment-preview-collection-nav { flex: 0 0 auto; gap: 8px; }
 .attachment-preview-dialog[data-compact-report-pdf] .attachment-preview-pdf-navigation { padding-top: 2px; }
+.attachment-preview-dialog[data-layout="contractor-report-pdf"] .attachment-preview-status:empty { display: none; }
+.attachment-preview-dialog[data-layout="contractor-report-pdf"] .attachment-preview-footer {
+  flex-wrap: nowrap;
+  justify-content: safe center;
+  overflow-x: auto;
+}
+.attachment-preview-dialog[data-layout="contractor-report-pdf"] .attachment-preview-footer button { white-space: nowrap; }
 
 @media (max-width: 620px) and (orientation: landscape), (max-height: 620px) and (orientation: portrait) {
   .attachment-preview-dialog:is([data-layout="nfe-report-pdf"], [data-layout="payslip-report-pdf"]) :is(.attachment-preview-footer, .attachment-preview-collection-nav) { gap: 6px; }
@@ -217,7 +224,7 @@
 }
 
 @media (orientation: landscape) {
-  .attachment-preview-dialog:is([data-layout="provision-report-pdf"], [data-layout="payslip-report-pdf"]) .attachment-preview-footer {
+  .attachment-preview-dialog:is([data-layout="provision-report-pdf"], [data-layout="payslip-report-pdf"], [data-layout="contractor-report-pdf"]) .attachment-preview-footer {
     padding-bottom: max(4px, env(safe-area-inset-bottom));
   }
 }

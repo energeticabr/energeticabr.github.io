@@ -10523,7 +10523,7 @@ export function createAppController({
         options.signal.throwIfAborted();
         if (!items.length) return false;
         await native.previewMediaCollection(items, {
-          ...options, returnLabel: 'Voltar aos pedidos e medições', loadErrorMessage: 'Não foi possível abrir o PDF do SharePoint.',
+          ...options, layout: 'contractor-report-pdf', returnLabel: 'Voltar', loadErrorMessage: 'Não foi possível abrir o PDF do SharePoint.',
         });
         return true;
       } : undefined;
