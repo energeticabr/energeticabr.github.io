@@ -100,8 +100,8 @@ test('the correction popup preserves both original punches and defaults to the s
   const root = dom.window.document.querySelector('#app');
   const view = createChatView(root);
   try {
-    // A shorter day remains editable under the existing correction UI policy.
-    const table = { ...buildRhidAttendanceTable([row('07:00;11:56;12:03;13:00;16:00')]), reportDate: '2026-10-01' };
+    // Keep the Thursday total below the report threshold so the row is editable.
+    const table = { ...buildRhidAttendanceTable([row('07:00;11:56;12:03;13:00;15:30')]), reportDate: '2026-10-01' };
     view.render({ sessionStatus: 'authenticated', account: { name: 'Tester' }, draft: '', pendingFiles: [],
       messages: [{ id: 'duplicate', role: 'assistant', type: 'poll', question: 'RHID', options: [], detail_table: table }] });
     root.querySelector('[data-action="rhid-attendance-adjust-open"][data-slot="exit1"]').click();
