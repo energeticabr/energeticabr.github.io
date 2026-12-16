@@ -7877,7 +7877,7 @@ export function createAppController({
             native.closePreview?.();
           }
           async function previewPayslip(source, fileName, { signal, resolveReturnFocus, loadErrorMessage,
-            row, onSigned, onSign, signLabel } = {}) {
+            row, onSigned, signedOnly = false, onSign, signLabel } = {}) {
             assertSession();
             if (payslipPreview || signal?.aborted || hrPayrollGallery !== panel) return;
             const preview = payslipPreview = new AbortController();
@@ -7921,7 +7921,7 @@ export function createAppController({
                 onSigned?.(files.length > 0);
                 if (files.length) {
                   const sorted = [...files].sort((a, b) => (Date.parse(b.uploadedAt) || 0) - (Date.parse(a.uploadedAt) || 0));
-                  if (typeof native.previewMediaCollection !== 'function') {
+                  if (typeof native.previewMediaCollection !== 'function' || (signedOnly && sorted.length === 1)) {
                     const [first] = sorted;
                     await showMedia(bindSource(options => data.downloadSignedPayslip(row, first, options)), first.name, settings);
                     return;
@@ -7932,11 +7932,12 @@ export function createAppController({
                     label: sorted.length === 1 ? 'Assinado' : `Assinado ${index + 1} de ${sorted.length}`,
                     source: bindSource(options => data.downloadSignedPayslip(row, file, options), true),
                   }));
-                  items.push({ fileName, label: 'Modelo', source: bindSource(source, true) });
+                  if (!signedOnly) items.push({ fileName, label: 'Modelo', source: bindSource(source, true) });
                   await native.previewMediaCollection(items, { ...settings, signal: preview.signal });
                   return;
                 }
               }
+              if (signedOnly) throw new Error('Não há via assinada disponível para este holerite.');
               await showMedia(bindSource(source), fileName, settings);
             } catch (error) {
               const cancelled = preview.signal.aborted;

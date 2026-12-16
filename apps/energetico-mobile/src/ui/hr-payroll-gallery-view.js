@@ -371,6 +371,36 @@ export function createHrPayrollGallery({ document: documentOption,
     return details;
   }
 
+  function payslipPreviewButton(row, card, onSigned, { signedOnly = false } = {}) {
+    const pdf = element('button', 'hr-gallery-button hr-gallery-payslip-pdf');
+    pdf.type = 'button';
+    pdf.dataset.action = signedOnly ? 'open-weekly-signed-payslip' : 'open-payslip-pdf';
+    const label = signedOnly ? 'Abrir via assinada do holerite' : 'Ver PDF do holerite';
+    pdf.title = `${label} de ${row.FORNECEDOR || 'funcionário'}, ID ${row.id}`;
+    pdf.setAttribute('aria-label', pdf.title);
+    pdf.innerHTML = PDF_ATTACHMENT_ICON;
+    pdf.disabled = !row.pdfFileName || typeof openPayslip !== 'function';
+    pdf.addEventListener('click', async () => {
+      if (!opened || destroyed || busy || rowPreview || pdf.hidden || !card.isConnected) return;
+      const controller = rowPreview = new AbortController();
+      pdf.setAttribute('aria-busy', 'true');
+      try {
+        await openPayslip(row, { signal: controller.signal, onSigned, signedOnly,
+          resolveReturnFocus: () => {
+            if (!pdf.isConnected) return root;
+            return pdf.hidden ? card.querySelector('.gallery-record-actions button') || root : pdf;
+          } });
+      } catch (error) {
+        if (!controller.signal.aborted && card.isConnected)
+          status.textContent = error?.message || (signedOnly ? 'Não foi possível abrir a via assinada.' : 'Não foi possível abrir o PDF do holerite.');
+      } finally {
+        if (rowPreview === controller) rowPreview = null;
+        pdf.removeAttribute('aria-busy');
+      }
+    });
+    return pdf;
+  }
+
   function drawRows(rows, target = cards, submission, thirteenth = false) {
     const periodLabels = { SEMANA_INICIO: 'Início do período', SEMANA_FIM: 'Fim do período', DATA_PAGAMENTO: 'Data do recibo' };
     for (const row of rows) {
@@ -385,14 +415,18 @@ export function createHrPayrollGallery({ document: documentOption,
         const actions = element('div', 'gallery-record-actions');
         let hasDraft = false;
         let signedDeleted = row.digitalPayslipSignedDeleted;
-        const digital = payslipActions.render(row, actions, (signed, deleted = false) => {
+        const markSigned = (signed, deleted = false) => {
           if (deleted) signedDeleted = true;
           submission.update(row, signed ? 'signed' : 'missing');
-        }, card, (value, newDraft) => {
+        };
+        const signedPreview = weekly && row.pdfFileName && typeof openPayslip === 'function'
+          ? payslipPreviewButton(row, card, markSigned, { signedOnly: true }) : null;
+        const digital = payslipActions.render(row, actions, markSigned, card, (value, newDraft) => {
           hasDraft = value;
           if (newDraft) signedDeleted = false;
           submission.repaint(row);
         });
+        if (signedPreview) card.append(signedPreview);
         if (digital) card.append(digital.preview);
         card.append(cardHeader, actions);
         if (digital) card.append(digital.form, digital.message);
@@ -404,6 +438,7 @@ export function createHrPayrollGallery({ document: documentOption,
           badge.textContent = { signed: weekly ? 'Via assinada' : 'Enviado',
             missing: awaitingSignature ? 'Aguardando assinatura' : 'Pendente',
             checking: 'Verificando…', unknown: 'Não verificado' }[state];
+          if (signedPreview) signedPreview.hidden = state !== 'signed';
           digital?.setStatus(state === 'signed', awaitingSignature);
         });
         target.append(card);
@@ -428,13 +463,8 @@ export function createHrPayrollGallery({ document: documentOption,
       if (isPayslip) card.classList.add('hr-gallery-card--payslip');
       const actions = recordActions?.render(row) || element('div', 'gallery-record-actions');
       if (isPayslip) {
-        const pdf = element('button', 'hr-gallery-button hr-gallery-payslip-pdf');
-        pdf.type = 'button';
-        pdf.dataset.action = 'open-payslip-pdf';
-        pdf.setAttribute('aria-label', `Ver PDF do holerite de ${row.FORNECEDOR || 'funcionário'}, ID ${row.id}`);
-        pdf.title = pdf.getAttribute('aria-label');
-        pdf.innerHTML = PDF_ATTACHMENT_ICON;
-        pdf.disabled = !row.pdfFileName || typeof openPayslip !== 'function';
+        const markSigned = signed => submission.update(row, signed ? 'signed' : 'missing');
+        const pdf = payslipPreviewButton(row, card, markSigned);
         const badge = element('span', 'hr-payslip-upload-status');
         cardHeader.append(badge);
         const paintStatus = state => {
@@ -444,22 +474,6 @@ export function createHrPayrollGallery({ document: documentOption,
           badge.textContent = { signed: 'Enviado', missing: 'Falta enviar', checking: 'Verificando…', unknown: 'Não verificado' }[state];
         };
         submission.observe(row, paintStatus);
-        const markSigned = signed => submission.update(row, signed ? 'signed' : 'missing');
-        pdf.addEventListener('click', async () => {
-          if (!opened || destroyed || busy || rowPreview) return;
-          const controller = rowPreview = new AbortController();
-          pdf.setAttribute('aria-busy', 'true');
-          try {
-            await openPayslip(row, { signal: controller.signal, onSigned: markSigned,
-              resolveReturnFocus: () => pdf.isConnected ? pdf : root });
-          } catch (error) {
-            if (!controller.signal.aborted && card.isConnected)
-              status.textContent = error?.message || 'Não foi possível abrir o PDF do holerite.';
-          } finally {
-            if (rowPreview === controller) rowPreview = null;
-            pdf.removeAttribute('aria-busy');
-          }
-        });
         card.append(pdf);
         payslipActions.render(row, actions, markSigned);
         const deleteButton = payslipDeleteActions?.render(row).firstElementChild;

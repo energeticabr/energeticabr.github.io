@@ -3181,15 +3181,16 @@ test('assinar pela prévia do holerite semanal grava a via no SharePoint após c
   assert.deepEqual(states, ['failed']);
 });
 
-test('PDF do holerite abre a via assinada mais recente e inclui as demais vias e o modelo', async t => {
+test('PDF do holerite abre a via assinada mais recente e inclui o modelo apenas na galeria geral', async t => {
   let options, entries, settings;
   const older = { name: 'via-antiga.pdf', uploadedAt: '2026-11-12T12:00:00Z' };
   const newer = { name: 'via-atual.jpg', uploadedAt: '2026-11-13T12:00:00Z' };
   const downloads = [];
+  const singlePreviews = [];
   const h = makeHarness({
     hrPayrollGalleryDataFactory: async () => ({
       async loadPage() { return { rows: [] }; },
-      async listSignedPayslips(row) { return row.id === '9' ? [older, newer] : []; },
+      async listSignedPayslips(row) { return row.id === '9' ? [older, newer] : row.id === '11' ? [newer] : []; },
       async downloadPayslip(row) { downloads.push(['modelo', row.id]); return new Blob(['modelo']); },
       async downloadSignedPayslip(row, file) { downloads.push([file.name, row.id]); return new Blob([file.name]); },
     }),
@@ -3198,7 +3199,7 @@ test('PDF do holerite abre a via assinada mais recente e inclui as demais vias e
   t.after(() => h.controller.stop());
   h.native.previewMediaCollection = async (items, options) => { entries = items; settings = options; };
   h.native.previewMedia = async (source, name, { onClose }) => {
-    assert.equal(name, 'Holerite-sem-assinatura.pdf');
+    singlePreviews.push(name);
     await source();
     onClose();
   };
@@ -3216,7 +3217,22 @@ test('PDF do holerite abre a via assinada mais recente e inclui as demais vias e
   assert.deepEqual(downloads, [[newer.name, '9'], ['modelo', '9'], [older.name, '9']]);
   settings.onClose();
   await options.openPayslip({ id: '10', pdfFileName: 'Holerite-sem-assinatura.pdf' });
+  assert.deepEqual(singlePreviews, ['Holerite-sem-assinatura.pdf']);
   assert.deepEqual(downloads.at(-1), ['modelo', '10']);
+
+  await h.view.emit('select-reply', { replyId: 'action_hr_weekly_payslips' });
+  assert.equal(options.presentation, 'weekly');
+  const openSigned = (id, onSigned) => options.openPayslip({ id, pdfFileName: `Holerite-${id}.pdf` }, { signedOnly: true, onSigned });
+  await openSigned('9');
+  assert.deepEqual(entries.map(({ fileName }) => fileName), [newer.name, older.name]);
+  settings.onClose();
+  await openSigned('11');
+  assert.deepEqual(singlePreviews, ['Holerite-sem-assinatura.pdf', newer.name]);
+  assert.deepEqual(downloads.at(-1), [newer.name, '11']);
+  let signed = true;
+  await assert.rejects(openSigned('10', value => { signed = value; }), /Não há via assinada/);
+  assert.equal(signed, false);
+  assert.deepEqual(downloads.at(-1), [newer.name, '11']);
 });
 
 test('PDF em branco usa o visualizador do relatório e mantém o mesmo sinal até fechar', async t => {
