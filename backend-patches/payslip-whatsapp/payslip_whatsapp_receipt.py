@@ -101,10 +101,18 @@ def dispatch_status(directory, completion, operator_id):
             if stage + 'At' in result:
                 result['status'] = stage
                 break
-        result.update(phoneSuffix=audit[0][-4:], queuedAt=audit[1])
+        result.update(phone=audit[0], phoneSuffix=audit[0][-4:], queuedAt=audit[1])
         if audit[2]:
             result['confirmedAt'] = json.loads(audit[2])['payload']['confirmedAt']
         return result
+
+
+def email_delivery(directory, completion):
+    with closing(connect(directory)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payslip_email_delivery'").fetchone():
+            return None
+        return db.execute('''SELECT record_id, recipient, sent_at FROM payslip_email_delivery
+            WHERE completion_id=?''', (completion,)).fetchone()
 
 
 def confirmed_dispatches(directory, record_id, pdf_digest):
