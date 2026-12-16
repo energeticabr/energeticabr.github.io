@@ -679,6 +679,7 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
   const previousDrafts = [
     ['a', {}, legacyBytes],
     ['b', { layout: 'single-copy-a4', signedDeleted: true }, await compactPdf.save()],
+    ['c', { layout: 'single-copy-a4-employee' }, new Uint8Array(await attachments.get(first.pdf).arrayBuffer())],
   ];
   for (const [hash, previousLayout, bytes] of previousDrafts) {
     const previousPdf = 'Holerite-2026-12-14-255-digital-' + hash.repeat(64) + '.pdf';
@@ -751,7 +752,8 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
     assert.equal(text.match(/HOLERITE SEMANAL/g)?.length, 1);
     assert.doesNotMatch(text, /Assinatura do funcionário|responsável pela empresa/u);
     assert.match(text, /João da Silva\s+CPF: 529\.982\.247-25/u);
-    assert.match(text, /VIA ÚNICA.*João da Silva.*Rubrica.*PIX.*Total\s+R\$\s*65,00/u);
+    assert.match(text, /VIA ÚNICA.*João da Silva.*Rubrica\s+Qtd\.\s+Valor unitário\s+Subtotal.*Total\s+R\$\s*65,00/u);
+    assert.doesNotMatch(text, /Forma de pgto\.|\bPIX\b/u);
     assert.equal(text.match(/João da Silva/g)?.length, 3);
     assert.doesNotMatch(text, /USUÁRIO/u);
     assert.doesNotMatch(text, /VIA — EMPRESA|VIA — FUNCIONÁRIO/u);
