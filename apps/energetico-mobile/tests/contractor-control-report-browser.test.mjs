@@ -9,6 +9,46 @@ import {createServer} from 'vite';
 import {JSDOM} from 'jsdom';
 import {runBrowserLayout} from './helpers/browser-layout-runner.mjs';
 
+test('order and measurement PDFs keep one action row and reserve the rest for the document', {timeout:120000}, async t => {
+  const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium']
+    .find(path => path && existsSync(path));
+  if (!browser) return t.skip('Chrome unavailable');
+  const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
+  const server = await createServer({
+    root, cacheDir:'node_modules/.vite-contractor-order-pdf',
+    optimizeDeps:{noDiscovery:true,include:['pdf-lib','pdfjs-dist']},
+    server:{host:'127.0.0.1',port:0,hmr:false,watch:null}, logLevel:'silent',
+  });
+  try {
+    await server.listen();
+    const url = `http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/contractor-order-pdf.html`;
+    for (const [width, height, safeAreaInsets] of [
+      [1280,589], [844,390,{left:47,right:47,bottom:21}], [568,320], [320,568], [390,844], [1365,900],
+    ]) {
+      const {stdout} = await runBrowserLayout(browser, {width,height,safeAreaInsets,url});
+      const dom = new JSDOM(stdout);
+      try {
+        const state = JSON.parse(dom.window.document.documentElement.dataset.layout);
+        const details = JSON.stringify({width,height,state});
+        assert.equal(state.error, undefined, details);
+        for (const layout of [state.order,state.measurement]) {
+          assert.ok(layout.heightRatio >= .60 && layout.footerHeight <= 72, details);
+          assert.ok(layout.aligned && layout.footerFits && layout.headerCompact && layout.fits, details);
+        }
+        assert.equal(state.order.actions, 2, details);
+        assert.equal(state.measurement.actions, 4, details);
+        assert.equal(state.count, '1 de 2', details);
+        assert.deepEqual(state.exported, ['Medicao.pdf'], details);
+        assert.ok(state.singleNoArrows && state.orderScrolled && state.previousWorked && state.orderFocused && state.measurementFocused, details);
+      } finally {
+        dom.window.close();
+      }
+    }
+  } finally {
+    await server.close();
+  }
+});
+
 // Break: doubled safe-area margins or a needless two-row landscape toolbar waste report space;
 // the brand banner regresses to pink, or the table/toolbar, picker, navigation or PDF clips.
 test('contractor report fits tablet and Windows with phone scroll and complete colored PDF',{timeout:180000},async t=>{

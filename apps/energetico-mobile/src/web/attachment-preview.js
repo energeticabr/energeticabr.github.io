@@ -8,6 +8,7 @@ const compactReportPdfLocations = new Map([
   ['nfe-report-pdf', 'no relatório de notas fiscais'],
   ['payslip-report-pdf', 'no relatório de holerites'],
   ['compact-report-pdf', 'no relatório'],
+  ['contractor-report-pdf', 'no relatório de contratos'],
   ['provision-report-pdf', 'no relatório de provisões'],
 ]);
 
@@ -457,7 +458,7 @@ export function createAttachmentPreview({
     session.progressTask.complete();
     session.previewReady = true;
     const badge = session.loader.querySelector('[role="progressbar"]');
-    if (session.layout === 'nfe-report-pdf' || (session.layout === 'provision-report-pdf' && session.kind === 'pdf')) {
+    if (['nfe-report-pdf', 'contractor-report-pdf'].includes(session.layout) || (session.layout === 'provision-report-pdf' && session.kind === 'pdf')) {
       badge?.setAttribute('data-preview-complete', '');
     }
     if (session.layout === 'payslip-report-pdf') {
@@ -502,7 +503,7 @@ export function createAttachmentPreview({
     closeButton.setAttribute('aria-label', compactReport ? 'Fechar PDF' : reportLayout ? 'Fechar relatório' : 'Fechar');
     previousButton.textContent = compactReport ? '‹ PDF anterior' : '‹ Anterior';
     nextButton.textContent = compactReport ? 'Próximo PDF ›' : 'Próximo ›';
-    backButton.hidden = reportLayout;
+    backButton.hidden = reportLayout && layout !== 'contractor-report-pdf';
     const session = { abort: new AbortController(), urls: new Set(), blob: null, pdf: null, zoom: null, kind: null, fileName: String(fileName || "arquivo"), onClose, onSign, onStamp, onAppendPages, layout,
       progress: 0, failed: false, loader: createLoadingIndicator(documentRef, 'Carregando arquivo…', { progress: 0, progressLabel: 'Carregamento do anexo' }) };
     active = session;

@@ -69,7 +69,10 @@ test('PDFs da medição pedem permissões do SharePoint e o visualizador mantém
    },
    authorize:async ([scope],options)=>{seen.push([scope,options]);granted.add(scope);},
   },
-  native:{previewMediaCollection:async ([entry])=>{opened.push(entry.fileName);source=entry.source;}},
+  native:{previewMediaCollection:async ([entry], options)=>{
+   assert.equal(options.layout,'contractor-report-pdf');
+   opened.push(entry.fileName);source=entry.source;
+  }},
   contractorControlReportDataFactory:async ({tokenProvider})=>({
    async uploadOrderMeasurementPdfs(contractId,orderId,files,{signal}) {
     assert.deepEqual([contractId,orderId,files.length],['237','625',1]);

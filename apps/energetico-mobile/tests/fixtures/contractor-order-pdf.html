@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prévia de PDFs de pedidos e medições</title>
+<link rel="stylesheet" href="/src/styles.css">
+<link rel="stylesheet" href="/src/web/attachment-preview.css">
+<button id="order">Pedido</button>
+<button id="measurement">Medição</button>
+<script type="module">
+import { PDFDocument } from 'pdf-lib';
+import { createAttachmentPreview } from '/src/web/attachment-preview.js';
+
+const find = selector => document.querySelector(selector);
+const order = find('#order');
+const measurement = find('#measurement');
+const exported = [];
+const preview = createAttachmentPreview({
+  documentRef: document,
+  exportMedia: async (_blob, name) => { exported.push(name); },
+});
+const dialog = find('.attachment-preview-dialog');
+const footer = find('.attachment-preview-footer');
+const nav = find('.attachment-preview-collection-nav');
+const close = find('.attachment-preview-close');
+const back = find('.attachment-preview-back');
+const forward = find('.attachment-preview-export');
+const status = find('.attachment-preview-status');
+const next = find('.attachment-preview-collection-next');
+const previous = find('.attachment-preview-collection-previous');
+const title = find('.attachment-preview-title');
+
+async function makePdf(fileName, label, pageCount) {
+  const pdf = await PDFDocument.create();
+  for (let page = 1; page <= pageCount; page++) {
+    pdf.addPage([595,842]).drawText(label + ' ' + page, { x:32, y:786, size:24 });
+  }
+  return { fileName, source:new Blob([await pdf.save()], {type:'application/pdf'}) };
+}
+
+async function waitForPdf(fileName) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if (title.textContent === fileName && dialog.querySelector('canvas') && status.querySelector('[data-preview-complete]')) return;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw Error('A prévia não terminou de renderizar ' + fileName);
+}
+
+function measureLayout() {
+  const viewport = dialog.querySelector('.attachment-preview-pdf-viewport');
+  const actions = [...footer.querySelectorAll('button')].filter(button => button.offsetWidth > 0);
+  const bounds = dialog.getBoundingClientRect();
+  return {
+    heightRatio: viewport.clientHeight / dialog.clientHeight,
+    footerHeight: footer.offsetHeight,
+    fits: bounds.left >= -1 && bounds.top >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
+    footerFits: footer.scrollWidth <= footer.clientWidth + 1,
+    aligned: actions.every(button => Math.abs(button.offsetTop - forward.offsetTop) <= 1),
+    actions: actions.length,
+    headerCompact: close.textContent === '×' && close.offsetLeft < title.offsetLeft,
+  };
+}
+
+const state = {};
+try {
+  const originals = [await makePdf('Pedido-' + 'nome-longo-'.repeat(15) + '625.pdf', 'PEDIDO FICTICIO', 2)];
+  const measurements = [
+    await makePdf('Detalhamento.pdf', 'DETALHAMENTO FICTICIO', 1),
+    await makePdf('Medicao.pdf', 'MEDICAO FICTICIA', 2),
+  ];
+  const open = (items, button) => {
+    button.focus();
+    return preview.openCollection(items, {
+      layout:'contractor-report-pdf', returnLabel:'Voltar', resolveReturnFocus:() => button,
+    });
+  };
+  await open(originals, order);
+  await waitForPdf(originals[0].fileName);
+  const viewport = dialog.querySelector('.attachment-preview-pdf-viewport');
+  viewport.scrollTop = viewport.scrollHeight;
+  state.order = measureLayout();
+  state.orderScrolled = viewport.scrollTop > 0 && viewport.querySelectorAll('canvas').length === 2;
+  state.singleNoArrows = nav.hidden;
+  back.click();
+  state.orderFocused = !dialog.open && document.activeElement === order;
+
+  await open(measurements, measurement);
+  await waitForPdf(measurements[0].fileName);
+  state.measurement = measureLayout();
+  state.count = nav.querySelector('span').textContent;
+  next.click();
+  await waitForPdf(measurements[1].fileName);
+  forward.click();
+  state.exported = exported;
+  previous.click();
+  await waitForPdf(measurements[0].fileName);
+  state.previousWorked = true;
+  close.click();
+  state.measurementFocused = !dialog.open && document.activeElement === measurement;
+} catch (error) {
+  state.error = String(error.stack || error);
+}
+document.documentElement.dataset.layout = JSON.stringify(state);
+</script>
