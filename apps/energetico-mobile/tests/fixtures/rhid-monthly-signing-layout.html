@@ -10,6 +10,7 @@
 <main id="app"></main>
 <script type="module">
 import {createRhidMonthlySigningView} from '../../src/ui/rhid-monthly-signing-view.js';
+import {createRhidPreviewSignatureStore} from '../../src/chat/rhid-preview-signature-store.js';
 
 const view = createRhidMonthlySigningView({document, onSignDigital: async () => {},
   loadMonthlySummary: async () => ({ counts: new Map(), hours: new Map([['1', {
@@ -80,6 +81,39 @@ layout.draftCard = box(draft.closest('li'));
 layout.draftButtons = [...draft.querySelectorAll('button')].map(box);
 layout.draftHasDigitalSign = Boolean(draft.closest('li').querySelector('[data-rhid-sign-digital]'));
 layout.draftOverflow = draft.scrollWidth > draft.clientWidth + 1 || dialog.scrollWidth > dialog.clientWidth;
+view.destroy();
+
+const previewView = createRhidMonthlySigningView({document, previewDate:'2026-12-16', onEditSignature:async()=>{},
+  loadMonthlySummary:async()=>null, data:{loadMonth:async()=>[
+    {id:'1',supplier:{name:'FORNECEDOR COM PRÉVIA ASSINADA'},original:true,signed:true},
+    {id:'2',supplier:{name:'FORNECEDOR COM HORÁRIOS AJUSTADOS'},original:true,signed:true,
+      changedDates:['2026-12-08','2026-12-09','2026-12-10','2026-12-11']},
+  ]},
+});
+await previewView.open('2026-12');
+const previewDialog = previewView.element.querySelector('section');
+const [signedRow, divergentRow] = previewDialog.querySelectorAll('li');
+const discrepancy = divergentRow.querySelector('.rhid-signing-discrepancy');
+layout.previewColors = [signedRow, divergentRow].map(row => color(row.querySelector('summary')));
+layout.discrepancyVisibleWhenCollapsed = box(discrepancy).height > 0 && !divergentRow.querySelector('details').open;
+divergentRow.querySelector('summary').click();
+layout.edit = box(divergentRow.querySelector('[data-rhid-edit-signature]'));
+layout.divergentRow = box(divergentRow);
+layout.previewOverflow = previewDialog.scrollWidth > previewDialog.clientWidth;
+
+const account = crypto.randomUUID();
+const row = {month:'2026-12',id:'1'};
+const firstCopy = {revision:'first',blob:new Blob(['signed hours']),report:{supplier:{id:row.id}}};
+const store = createRhidPreviewSignatureStore();
+await store.save(account, row, firstCopy);
+const reopened = createRhidPreviewSignatureStore();
+const [saved] = await reopened.loadMonth(account, row.month);
+const replacement = {revision:'second',blob:new Blob(['corrected and signed hours']),report:firstCopy.report};
+await reopened.save(account, {...row,signedCopy:saved}, replacement);
+const stale = await store.save(account, {...row,signedCopy:saved}, firstCopy).then(()=>false,()=>true);
+const [retained] = await store.loadMonth(account, row.month);
+layout.signatureStore = [await saved.blob.text(), await retained.blob.text(), stale,
+  (await store.loadMonth(account,'2026-11')).length, (await store.loadMonth('other account',row.month)).length];
 document.documentElement.dataset.layout = JSON.stringify(layout);
 </script>
 </body>

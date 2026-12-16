@@ -1835,15 +1835,16 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
 .rhid-signing-intro { line-height:1.45; }
 .rhid-signing-dialog ul { display:grid; gap:12px; margin:0; padding:0; list-style:none; }
 .rhid-signing-dialog li { display:grid; grid-template-columns:44px minmax(0,1fr); align-items:start; gap:8px; padding:8px; border:1px solid #d3d3d3; border-radius:12px; background:#f4f4f4; }
-.rhid-signing-dialog li.is-signed { border-color:#91b7a0; }
+.rhid-signing-dialog li.is-signed { --rhid-supplier-fill:#c7ead2; border-color:#91b7a0; }
+.rhid-signing-dialog li.is-divergent { --rhid-supplier-fill:#f8cccc; border-color:#c77f7f; }
 .rhid-signing-pdf { display:grid; place-items:center; width:44px; height:44px; min-height:44px; padding:8px; border:0; border-radius:6px; background:transparent; color:#1c3c7b; }
 .rhid-signing-pdf svg { width:100%; height:auto; }
 .rhid-signing-supplier { display:grid; gap:6px; min-width:0; }
-.rhid-signing-supplier strong { padding:6px 8px; border-radius:6px; background:#e1edf5; color:#163955; font-weight:800; overflow-wrap:anywhere; }
+.rhid-signing-supplier strong { padding:6px 8px; border-radius:6px; background:var(--rhid-supplier-fill,#e1edf5); color:#163955; font-weight:800; overflow-wrap:anywhere; }
 details.rhid-signing-supplier { display:block; }
 .rhid-signing-supplier summary {
   display:flex; justify-content:space-between; align-items:center; gap:10px; min-height:44px;
-  padding:6px 10px; border-radius:6px; background:#e1edf5; color:#163955; cursor:pointer; list-style:none;
+  padding:6px 10px; border-radius:6px; background:var(--rhid-supplier-fill,#e1edf5); color:#163955; cursor:pointer; list-style:none;
 }
 .rhid-signing-supplier summary::-webkit-details-marker { display:none; }
 .rhid-signing-supplier summary::after { content:""; flex:none; width:8px; height:8px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg); }
@@ -1859,6 +1860,7 @@ details.rhid-signing-supplier { display:block; }
 .rhid-signing-hours dl + p { margin-top:8px; }
 .rhid-signing-supplier span { padding-inline:8px; color:#465c68; }
 .is-signed .rhid-signing-supplier span { color:#2f6747; }
+.rhid-signing-discrepancy { grid-column:2; margin:0; padding-inline:8px; color:#8d1c20; font-size:.9rem; font-weight:700; overflow-wrap:anywhere; }
 .rhid-signing-attachment { display:grid; justify-items:start; gap:6px; min-width:0; }
 .rhid-signing-sources { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; width:min(100%,370px); }
 .rhid-signing-sources[hidden] { display:none !important; }

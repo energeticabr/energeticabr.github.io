@@ -3,7 +3,7 @@ import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 
 export function createRhidMonthlySigningView({document:doc=globalThis.document,data,signal,signedOnly=false,previewDate='',
   loadMonthlySummary=null,onOpenInconsistencies=()=>{},onPreviewOriginal=async()=>{},onPreviewSigned=async()=>{},onPreviewDraft=async()=>{},onAddSuppliers=async()=>{},onDownloadAll=null,onScanSigned=async()=>[],
-  onSignDigital=null,hasSignedPreview=()=>false,onChange=()=>{},onClose=()=>{}}={}){
+  onSignDigital=null,onEditSignature=null,onChange=()=>{},onClose=()=>{}}={}){
   if(!doc?.body||typeof data?.loadMonth!=='function'||(!previewDate&&typeof (signedOnly?data.loadSignedMonths:data.saveSigned)!=='function'))throw new TypeError('Galeria RHID indisponível.');
   const element=doc.createElement('div');element.className='rhid-signing-overlay';element.hidden=true;
   const dialog=doc.createElement('section');dialog.className='rhid-signing-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',previewDate?'Prévia dos relatórios RHID':signedOnly?'Galeria RHID assinados':'Relatórios RHID para assinatura');dialog.tabIndex=-1;
@@ -54,11 +54,17 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   const drafts=new Map();
   let attachmentError=null;
   const canSign = row => !signedOnly && row.original && !row.signed && !row.signedAttachment
-    && !drafts.has(row.id) && !hasSignedPreview(row);
+    && !drafts.has(row.id);
   const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   function renderSupplier(row, expanded){
     const id=escape(row.id), name=escape(row.supplier.name);
-    const signedPreview=previewDate && hasSignedPreview(row);
+    const signedPreview=previewDate && row.signed;
+    const changedDates=row.changedDates || [];
+    const divergent=signedPreview && (changedDates.length || row.changedSupplier);
+    const dates=changedDates.map(date=>date.split('-').reverse().join('/')).join(', ');
+    const discrepancy=divergent
+      ? `Inconsistência: dados alterados após a assinatura.${dates ? ` Datas: ${dates}.` : ''}${row.changedSupplier ? ' O nome do fornecedor mudou.' : ''}`
+      : row.comparisonUnavailable ? 'Não foi possível conferir os dados da prévia assinada.' : '';
     const disabled=busy||(!signedOnly&&!row.original)?' disabled':'';
     const preview=signedOnly||signedPreview?'Abrir PDF assinado':previewDate?'Abrir PDF da prévia':'Abrir PDF original';
     const previewAttribute=signedOnly?'data-rhid-preview-signed':'data-rhid-original';
@@ -86,14 +92,16 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
         <span>${status}</span>
         ${expandable ? `<button type="button" class="rhid-signing-action rhid-signing-inconsistencies" data-rhid-inconsistencies="${id}" aria-haspopup="dialog" aria-label="${inconsistencyLabel(row)} de ${name}"${busy||monthlySummary===undefined?' disabled':''}>${inconsistencyLabel(row)}</button>` : ''}
         ${onSignDigital && canSign(row) ? `<button type="button" class="rhid-signing-action rhid-signing-digital" data-rhid-sign-digital="${id}" aria-label="Assinar digitalmente o relatório de ${name}"${disabled}>✍️ Assinar digitalmente</button>` : ''}
+        ${onEditSignature && signedPreview ? `<button type="button" class="rhid-signing-action" data-rhid-edit-signature="${id}" aria-label="Editar assinatura de ${name}"${disabled}>Editar assinatura</button>` : ''}
         ${attachmentAction}
         ${attachmentError?.id===row.id?`<p role="alert" class="rhid-signing-notice">${escape(attachmentError.message)}</p>`:''}`;
-    return `<li class="${row.signed||signedPreview?'is-signed':''}">
+    return `<li class="${divergent?'is-divergent':row.comparisonUnavailable?'':row.signed?'is-signed':''}">
       <button type="button" class="rhid-signing-pdf" ${previewAttribute}="${id}" aria-label="${preview} de ${name}" title="${preview}"${disabled}>${PDF_ATTACHMENT_ICON}</button>
       ${expandable ? `<details class="rhid-signing-supplier" data-rhid-supplier-details="${id}"${expanded?' open':''}>
         <summary><strong>${name}</strong></summary>
         <div class="rhid-signing-supplier-body">${controls}</div>
       </details>` : `<div class="rhid-signing-supplier"><strong>${name}</strong>${controls}</div>`}
+      ${discrepancy ? `<p class="rhid-signing-discrepancy">${escape(discrepancy)}</p>` : ''}
     </li>`;
   }
   function archiveFilter(){
@@ -124,7 +132,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
         :signedOnly?archiveFilter():'<p class="rhid-signing-intro">Abra o PDF de cada fornecedor, recolha a assinatura e envie o documento assinado.</p>'}
       ${message?`<p role="${error?'alert':'status'}" class="rhid-signing-notice">${escape(message)}</p>`:''}
       ${status}
-      <ul>${(signedOnly?rows:pending).map(row=>renderSupplier(row,expanded.has(String(row.id)))).join('')}</ul>`;
+      <ul>${(signedOnly||previewDate?rows:pending).map(row=>renderSupplier(row,expanded.has(String(row.id)))).join('')}</ul>`;
     dialog.scrollTop=scrollTop;
   }
   async function loadRows(){
@@ -278,12 +286,13 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
       void Promise.resolve(data.confirmSigned(record,{signal})).then(refresh).then(()=>{busy=false;render();}).catch(error=>{busy=false;if(!signal?.aborted)render(error?.message||'Não foi possível confirmar o PDF.',true);});
       return;
     }
-    const trigger=event.target.closest('[data-rhid-original], [data-rhid-preview-signed], [data-rhid-sign-digital]');
+    const trigger=event.target.closest('[data-rhid-original], [data-rhid-preview-signed], [data-rhid-sign-digital], [data-rhid-edit-signature]');
     if(!trigger||busy||trigger.disabled)return;
     const signNow=trigger.hasAttribute('data-rhid-sign-digital');
-    const id=trigger.dataset.rhidSignDigital??trigger.dataset.rhidPreviewSigned??trigger.dataset.rhidOriginal;
+    const edit=trigger.hasAttribute('data-rhid-edit-signature');
+    const id=trigger.dataset.rhidEditSignature??trigger.dataset.rhidSignDigital??trigger.dataset.rhidPreviewSigned??trigger.dataset.rhidOriginal;
     const record=rows.find(row=>String(row.id)===id);
-    if(!record||openingSigned||(signNow&&(!onSignDigital||!canSign(record))))return;
+    if(!record||openingSigned||(signNow&&(!onSignDigital||!canSign(record)))||(edit&&(!onEditSignature||!record.signed)))return;
     const revision=++previewRevision;
     const isCurrent=()=>revision===previewRevision&&!signal?.aborted&&!element.hidden&&rows.includes(record);
     const resolveReturnFocus=()=>!element.hidden&&(
@@ -291,10 +300,11 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
       || [...dialog.querySelectorAll('[data-rhid-original]')].find(button=>button.dataset.rhidOriginal===id)
       || dialog.querySelector('[data-rhid-original]')
       || dialog.querySelector('[data-rhid-close]'));
-    openingSigned=signedOnly;
+    openingSigned=signedOnly||edit;
     const preview=signedOnly
       ?onPreviewSigned(record,{isCurrent,resolveReturnFocus})
-      :(signNow?onSignDigital:onPreviewOriginal)(record,{isCurrent,resolveReturnFocus,canSign:()=>isCurrent()&&canSign(record)});
+      :(edit?onEditSignature:signNow?onSignDigital:onPreviewOriginal)(
+        record,{isCurrent,resolveReturnFocus,canSign:()=>isCurrent()&&(edit||canSign(record))});
     void Promise.resolve(preview).catch(error=>{
       if(isCurrent())render(error?.message||'Não foi possível abrir o PDF.',true);
     }).finally(()=>{openingSigned=false;});
@@ -340,7 +350,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
         if(!month){render('Nenhum PDF assinado foi encontrado.');return;}
       }
       await refresh();
-      if(expandable&&rows.some(row=>!row.signed)){
+      if(expandable&&rows.some(row=>previewDate||!row.signed)){
         void Promise.resolve().then(()=>loadMonthlySummary(rows)).catch(()=>null).then(summary=>{
           if(!signal?.aborted&&!element.hidden)setMonthlySummary(summary);
         });
@@ -349,11 +359,13 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   },close,refresh,suspend(){
     element.dataset.rhidSuspended='true';
     if(app)app.inert=oldInert;
-  },resume(id,summary){
+  },resume(id,summary,updatedRows){
     if(element.hidden)return;
+    if(updatedRows)rows=updatedRows;
     setMonthlySummary(summary);
     delete element.dataset.rhidSuspended;
     if(app)app.inert=true;
+    if(updatedRows)render();
     focusSupplierControl('data-rhid-inconsistencies',String(id));
   },resumePdf(signedRecord){
     if(element.hidden)return;
