@@ -1,5 +1,7 @@
 import { isExcludedFromDailyRhidReport, isExcludedFromRegularRhidReports } from "./rhid-report-participants.js";
 
+export const RHID_ATTENDANCE_TOLERANCE_MINUTES = 30;
+
 function punchText(value) {
   if (Array.isArray(value)) return value.flatMap(punchText);
   if (value && typeof value === "object") {
@@ -18,6 +20,21 @@ export function isValidRhidReportDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
   const parsed = new Date(`${text}T00:00:00.000Z`);
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text;
+}
+
+export function rhidStandardWorkday(date) {
+  if (!isValidRhidReportDate(date)) return null;
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  if (weekday === 0 || weekday === 6) return null;
+
+  const shortDay = weekday >= 3;
+  const endHour = shortDay ? 16 : 17;
+  return {
+    shortDay,
+    entry1: "07:00",
+    exit2: `${endHour}:00`,
+    workedMinutes: (endHour - 7 - 1) * 60, // Exclude the one-hour lunch break.
+  };
 }
 
 export function shiftRhidReportDate(value, days) {
@@ -49,11 +66,9 @@ export function isRhidAttendanceDayFinalized(reportDate, now = new Date()) {
 
 export function isRhidAttendanceRowDiscrepant(row, reportDate, now = new Date()) {
   if (!Array.isArray(row) || row.length < 6 || !isRhidAttendanceDayFinalized(reportDate, now)) return false;
-  const day = new Date(`${reportDate}T00:00:00.000Z`);
-  const weekday = day.getUTCDay();
-  if (weekday === 0 || weekday === 6) return false;
-
-  const requiredMinutes = weekday === 5 ? 7 * 60 + 45 : 8 * 60 + 45;
+  const workday = rhidStandardWorkday(reportDate);
+  if (!workday) return false;
+  const requiredMinutes = workday.workedMinutes - 15;
   const slots = row.slice(1, -1).map(value => String(value ?? "").trim());
   const isTime = value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
   const isBlank = value => !value || value === "—" || value === "-";
@@ -272,9 +287,10 @@ export function suggestedRhidAdjustmentTime(slot, reportDate, slots) {
     if ((dayStart && suggestion <= dayStart) || (dayEnd && suggestion >= dayEnd)) return "";
     return suggestion;
   }
-  const day = new Date(`${reportDate}T12:00:00Z`).getUTCDay();
-  if (day === 0 || day === 6) return "";
-  return { entry1: "07:00", exit2: day === 5 ? "16:00" : "17:00" }[slot] || "";
+  const workday = rhidStandardWorkday(reportDate);
+  if (slot === "entry1") return workday?.entry1 ?? "";
+  if (slot === "exit2") return workday?.exit2 ?? "";
+  return "";
 }
 
 export function rhidIrregularCountsByDate(rows = [], month = "") {

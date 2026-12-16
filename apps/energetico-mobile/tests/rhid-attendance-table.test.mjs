@@ -5,11 +5,14 @@ import * as rhid from "../src/chat/rhid-attendance-table.js";
 
 const { buildRhidAttendanceTable, isRhidAttendanceDayFinalized, isRhidAttendanceRowDiscrepant, shiftRhidReportDate, suggestedRhidAdjustmentTime } = rhid;
 
-test("sugere horários apenas para dias úteis e diferencia a saída de sexta-feira", () => {
+test("sugere a saída às 17h na segunda e terça e às 16h da quarta à sexta", () => {
   assert.equal(suggestedRhidAdjustmentTime("entry1", "2026-09-29"), "07:00");
   assert.equal(suggestedRhidAdjustmentTime("exit1", "2026-09-29"), "11:00");
   assert.equal(suggestedRhidAdjustmentTime("entry2", "2026-09-29"), "12:00");
   assert.equal(suggestedRhidAdjustmentTime("exit2", "2026-09-28"), "17:00");
+  assert.equal(suggestedRhidAdjustmentTime("exit2", "2026-09-29"), "17:00");
+  assert.equal(suggestedRhidAdjustmentTime("exit2", "2026-09-30"), "16:00");
+  assert.equal(suggestedRhidAdjustmentTime("exit2", "2026-10-01"), "16:00");
   assert.equal(suggestedRhidAdjustmentTime("exit2", "2026-10-02"), "16:00");
   assert.equal(suggestedRhidAdjustmentTime("exit2", "2026-10-03"), "");
   assert.equal(suggestedRhidAdjustmentTime("entry1", "2026-02-30"), "");
@@ -161,8 +164,10 @@ test("marca discrepância por batidas incompletas ou carga semanal abaixo do mí
   const afterClose = new Date("2026-09-26T12:00:00Z");
   const row = (...punches) => ["PESSOA", ...punches, "08:45"];
 
-  assert.equal(isRhidAttendanceRowDiscrepant(row("07:00", "12:00", "13:00", "16:44"), "2026-09-24", afterClose), true);
-  assert.equal(isRhidAttendanceRowDiscrepant(row("07:00", "12:00", "13:00", "16:45"), "2026-09-24", afterClose), false);
+  assert.equal(isRhidAttendanceRowDiscrepant(row("07:00", "12:00", "13:00", "16:44"), "2026-09-22", afterClose), true);
+  assert.equal(isRhidAttendanceRowDiscrepant(row("07:00", "12:00", "13:00", "16:45"), "2026-09-22", afterClose), false);
+  assert.equal(isRhidAttendanceRowDiscrepant(row("07:00", "12:00", "13:00", "16:00"), "2026-09-23", afterClose), false);
+  assert.equal(isRhidAttendanceRowDiscrepant(row("07:00", "12:00", "13:00", "15:45"), "2026-09-24", afterClose), false);
   assert.equal(isRhidAttendanceRowDiscrepant(row("07:00", "12:00", "13:00", "15:44"), "2026-09-25", afterClose), true);
   assert.equal(isRhidAttendanceRowDiscrepant(row("07:00", "12:00", "13:00", "15:45"), "2026-09-25", afterClose), false);
   assert.equal(isRhidAttendanceRowDiscrepant(row("07:00", "16:00", "—", "—"), "2026-09-25", afterClose), true);

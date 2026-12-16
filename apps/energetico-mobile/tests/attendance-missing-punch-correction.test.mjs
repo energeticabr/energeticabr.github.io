@@ -6,7 +6,7 @@ import { createAppController } from '../src/app-controller.js';
 import { createConversationStore } from '../src/chat/conversation-store.js';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const day = '2020-10-15';
+const day = '2020-10-13';
 const reason = 'NÃO BATEU PONTO, APESAR DE ESTAR PRESENTE';
 const row = (extra = {}) => ({ Id: '10', ID_PESSOA_RHID: '23', NOME_COLABORADOR: 'HELISON ROSA LUIS',
   DATA_REFERENCIA: day, BATIDAS_RHID: '06:52', ...extra });
@@ -270,15 +270,16 @@ test('a disabled presence does not offer an empty E1 correction', async t => {
   assert.deepEqual(h.saves, []);
 });
 
-test('Friday keeps the RHID standard exit of 16:00', async t => {
-  const date = '2020-10-16';
-  const message = poll();
-  message.options[0].source_values.DATA = date;
-  const h = await harness(t, { message, rows: [row({ DATA_REFERENCIA: date })] });
-  assert.ok(correctionButton(h, 'exit2'));
-  correctionButton(h, 'exit2').click();
-  assert.equal(h.root.querySelector('[data-role="rhid-adjustment-time"]').value, '16:00');
-});
+for (const date of ['2026-12-02', '2026-12-03', '2026-12-04']) {
+  test(`${date} suggests the standard RHID exit of 16:00`, async t => {
+    const message = poll();
+    message.options[0].source_values.DATA = date;
+    const h = await harness(t, { message, rows: [row({ DATA_REFERENCIA: date })] });
+    assert.ok(correctionButton(h, 'exit2'));
+    correctionButton(h, 'exit2').click();
+    assert.equal(h.root.querySelector('[data-role="rhid-adjustment-time"]').value, '16:00');
+  });
+}
 
 test('a failed save keeps the dialog and the missing punch, allowing retry without advancing', async t => {
   const h = await harness(t, { save: async () => { throw new Error('Falha de teste'); } });

@@ -4,7 +4,7 @@ import { attendanceIrregularity } from '../src/chat/attendance-irregularity.js';
 import { listUnjustifiedAttendance, readAttendanceIrregularity, saveAttendanceIrregularity } from '../src/chat/attendance-irregularity-data.js';
 import { buildAttendanceRhidBadge } from '../src/chat/attendance-rhid-badges.js';
 
-for (const date of ['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15']) {
+for (const date of ['2026-12-14', '2026-12-15']) {
   test(`${date}: jornada de 9h só exige justificativa acima de 30 minutos de variação`, () => {
     for (const minutes of [510, 511, 524, 525, 540, 569, 570]) {
       assert.equal(attendanceIrregularity({ date, minutes }), null, `${minutes} minutos dentro da tolerância`);
@@ -16,16 +16,17 @@ for (const date of ['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15']) {
   });
 }
 
-test('sexta aceita inclusive 7h30 e 8h30 e o exemplo de 8h22 sem justificativa', () => {
-  const date = '2026-10-16';
-  for (const minutes of [450, 451, 459, 460, 480, 500, 501, 502, 509, 510]) {
-    assert.equal(attendanceIrregularity({ date, minutes }), null, `${minutes} minutos dentro da tolerância`);
-  }
-  assert.deepEqual(attendanceIrregularity({ date, minutes: 449 }),
-    { date, minutes: 449, limit: '7h30 a 8h30', duration: '7h29', direction: 'below', completePunches: false });
-  assert.deepEqual(attendanceIrregularity({ date, minutes: 511 }),
-    { date, minutes: 511, limit: '7h30 a 8h30', duration: '8h31', direction: 'above', completePunches: false });
-});
+for (const date of ['2026-12-16', '2026-12-17', '2026-12-18']) {
+  test(`${date}: jornada de 8h aceita inclusive 7h30 e 8h30 sem justificativa`, () => {
+    for (const minutes of [450, 451, 459, 460, 480, 500, 501, 502, 509, 510]) {
+      assert.equal(attendanceIrregularity({ date, minutes }), null, `${minutes} minutos dentro da tolerância`);
+    }
+    assert.deepEqual(attendanceIrregularity({ date, minutes: 449 }),
+      { date, minutes: 449, limit: '7h30 a 8h30', duration: '7h29', direction: 'below', completePunches: false });
+    assert.deepEqual(attendanceIrregularity({ date, minutes: 511 }),
+      { date, minutes: 511, limit: '7h30 a 8h30', duration: '8h31', direction: 'above', completePunches: false });
+  });
+}
 
 test('fim de semana e jornadas desconhecidas não disparam', () => {
   assert.equal(attendanceIrregularity({ date: '2026-10-17', minutes: 100 }), null);
