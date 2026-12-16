@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Posicionamento da assinatura</title>
+</head>
+<body>
+  <main id="app"></main>
+  <script type="module">
+    import '../../src/styles.css';
+    import { createChatView } from '../../src/ui/chat-view.js';
+    import { PageSizes, PDFDocument, degrees, rgb } from 'pdf-lib';
+
+    const pdf = await PDFDocument.create();
+    const separatePages = new URLSearchParams(location.search).has('multipage');
+    const first = pdf.addPage(PageSizes.A4);
+    first.drawRectangle({ x: 15, y: 15, width: first.getWidth() - 30, height: first.getHeight() - 30,
+      borderColor: rgb(0, 0, 0), borderWidth: 2 });
+    if (separatePages) pdf.addPage(PageSizes.A4).setRotation(degrees(90));
+
+    const signature = document.createElement('canvas');
+    signature.getContext('2d').fillRect(30, 30, 90, 8);
+    const view = createChatView(document.querySelector('#app'));
+    view.on('signature-placement-position', command => {
+      window.placedSignature = command.point;
+    });
+    view.render({
+      sessionStatus: 'authenticated',
+      account: { name: 'Pessoa de teste' },
+      signaturePlacement: {
+        status: 'ready',
+        key: 'fixture:assinatura',
+        singleSignature: true,
+        document: { fileName: 'holerite-semanal-teste.pdf', blob: new Blob([await pdf.save()]) },
+        signature: { blob: await new Promise(resolve => signature.toBlob(resolve)) },
+        selection: { page: 1, x: 0.5, y: 0.14, scale: 0.5 },
+      },
+    });
+  </script>
+</body>
+</html>
