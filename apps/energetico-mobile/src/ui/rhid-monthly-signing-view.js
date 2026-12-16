@@ -1,13 +1,32 @@
+import { rhidNameKey } from '../chat/rhid-monthly-model.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 
 export function createRhidMonthlySigningView({document:doc=globalThis.document,data,signal,signedOnly=false,previewDate='',
-  onPreviewOriginal=async()=>{},onPreviewSigned=async()=>{},onPreviewDraft=async()=>{},onAddSuppliers=async()=>{},onDownloadAll=null,onScanSigned=async()=>[],onChange=()=>{},onClose=()=>{}}={}){
+  loadInconsistencies=null,onOpenInconsistencies=()=>{},onPreviewOriginal=async()=>{},onPreviewSigned=async()=>{},onPreviewDraft=async()=>{},onAddSuppliers=async()=>{},onDownloadAll=null,onScanSigned=async()=>[],onChange=()=>{},onClose=()=>{}}={}){
   if(!doc?.body||typeof data?.loadMonth!=='function'||(!previewDate&&typeof (signedOnly?data.loadSignedMonths:data.saveSigned)!=='function'))throw new TypeError('Galeria RHID indisponível.');
   const element=doc.createElement('div');element.className='rhid-signing-overlay';element.hidden=true;
   const dialog=doc.createElement('section');dialog.className='rhid-signing-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',previewDate?'Prévia dos relatórios RHID':signedOnly?'Galeria RHID assinados':'Relatórios RHID para assinatura');dialog.tabIndex=-1;
   element.append(dialog);doc.body.append(element);
   let month='',months=[],rows=[],busy=false,openingSigned=false,destroyed=false,returnFocus=null,app=null,oldInert=false,oldOverflow='',sourceChooserId='';
   let backdropPressed=false;
+  let inconsistencyCounts;
+  const showInconsistencies = !signedOnly && typeof loadInconsistencies === 'function';
+  function inconsistencyLabel(row) {
+    const name = rhidNameKey(row.supplier.name);
+    const count = inconsistencyCounts?.has(name) ? inconsistencyCounts.get(name) : 0;
+    const value = inconsistencyCounts === undefined ? '…' : inconsistencyCounts === null || count === null ? '—' : count;
+    return `Inconsistências (${value})`;
+  }
+  function setInconsistencyCounts(counts) {
+    inconsistencyCounts = counts;
+    const suppliersById = new Map(rows.map(row => [String(row.id), row]));
+    for (const button of dialog.querySelectorAll('[data-rhid-inconsistencies]')) {
+      const row = suppliersById.get(button.dataset.rhidInconsistencies);
+      button.textContent = inconsistencyLabel(row);
+      button.setAttribute('aria-label', `${button.textContent} de ${row.supplier.name}`);
+      button.disabled = busy;
+    }
+  }
   let previewRevision=0;
   const drafts=new Map();
   let attachmentError=null;
@@ -41,6 +60,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
       <div class="rhid-signing-supplier">
         <strong>${name}</strong>
         <span>${status}</span>
+        ${showInconsistencies ? `<button type="button" class="rhid-signing-action rhid-signing-inconsistencies" data-rhid-inconsistencies="${id}" aria-haspopup="dialog" aria-label="${inconsistencyLabel(row)} de ${name}"${busy||inconsistencyCounts===undefined?' disabled':''}>${inconsistencyLabel(row)}</button>` : ''}
         ${attachmentAction}
         ${attachmentError?.id===row.id?`<p role="alert" class="rhid-signing-notice">${escape(attachmentError.message)}</p>`:''}
       </div>
@@ -171,13 +191,21 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   function close(){
     if(element.hidden)return;
     previewRevision++;drafts.clear();attachmentError=null;sourceChooserId='';
-    backdropPressed=false;element.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;
+    backdropPressed=false;delete element.dataset.rhidSuspended;element.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;
     onClose();returnFocus?.focus?.({preventScroll:true});returnFocus=null;
   }
   dialog.addEventListener('click',event=>{
     if(event.target.closest('[data-rhid-close]')){close();return;}
     if(event.target.closest('[data-rhid-add]')){if(!busy)void Promise.resolve(onAddSuppliers()).catch(error=>render(error?.message||'Não foi possível adicionar fornecedores.',true));return;}
     if(event.target.closest('[data-rhid-download-all]')){void downloadAll();return;}
+    const inconsistency=event.target.closest('[data-rhid-inconsistencies]');
+    if(inconsistency){
+      if(!busy&&!inconsistency.disabled&&!element.dataset.rhidSuspended){
+        const record=rows.find(row=>String(row.id)===inconsistency.dataset.rhidInconsistencies);
+        if(record)onOpenInconsistencies(record);
+      }
+      return;
+    }
     const toggle=event.target.closest('[data-rhid-source-toggle]');
     if(toggle){if(busy)return;const id=toggle.dataset.rhidSourceToggle;attachmentError=null;sourceChooserId=sourceChooserId===id?'':id;render();
       focusSupplierControl(sourceChooserId?'data-rhid-source-scan':'data-rhid-source-toggle',id);return;}
@@ -273,6 +301,20 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
         if(!month){render('Nenhum PDF assinado foi encontrado.');return;}
       }
       await refresh();
+      if(showInconsistencies&&rows.some(row=>!row.signed)){
+        void Promise.resolve().then(()=>loadInconsistencies(rows)).catch(()=>null).then(counts=>{
+          if(!signal?.aborted&&!element.hidden)setInconsistencyCounts(counts);
+        });
+      }
     }catch(error){if(!signal?.aborted)render(error?.message||'Não foi possível carregar a galeria.',true);throw error;}
-  },close,refresh,destroy(){if(destroyed)return;close();destroyed=true;element.remove();}});
+  },close,refresh,suspend(){
+    element.dataset.rhidSuspended='true';
+    if(app)app.inert=oldInert;
+  },resume(id,counts){
+    if(element.hidden)return;
+    setInconsistencyCounts(counts);
+    delete element.dataset.rhidSuspended;
+    if(app)app.inert=true;
+    focusSupplierControl('data-rhid-inconsistencies',String(id));
+  },destroy(){if(destroyed)return;close();destroyed=true;element.remove();}});
 }

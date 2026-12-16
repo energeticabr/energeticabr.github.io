@@ -7,7 +7,7 @@ import { fieldChangesMarkup, provisionVariationChangesMarkup } from './provision
 import { loadingIndicatorMarkup } from "./loading-indicator.js";
 import { createCameraChooser } from './document-scanner.js';
 import { canDeleteRhidAdjustment } from '../chat/rhid-adjustment-ownership.js';
-import { filterRhidMascotDays, rhidMascotFilters, rhidMascotPageSize } from '../chat/rhid-mascot-report.js';
+import { filterRhidMascotDays, rhidMascotFilters, rhidMascotPageSize, rhidMascotPunchMode } from '../chat/rhid-mascot-report.js';
 import { postingCompletion } from "../chat/posting-completion.js";
 import { postingCompletionMarkup } from "./posting-completion.js";
 import { provisionSettlementReviewMarkup } from './provision-settlement-review.js';
@@ -1338,6 +1338,7 @@ function rhidReportDateLabel(date) {
 
 function rhidAttendanceTableMarkup(table, messageId, rhidRefresh = null, activeFlow = null, mascotMode = "") {
   const mascot = Boolean(mascotMode);
+  const monthlyInconsistencies = mascotMode === 'inconsistencies';
   if (table?.kind !== "rhid_attendance" || !Array.isArray(table.headers) || !Array.isArray(table.rows)) return "";
   const headers = table.headers;
   const rows = table.rows.filter(Array.isArray);
@@ -1370,7 +1371,7 @@ function rhidAttendanceTableMarkup(table, messageId, rhidRefresh = null, activeF
   </section>`;
   return `<section class="chat-rhid-attendance-table chat-rhid-attendance-report" aria-label="Relatório de presenças RHID">
     ${navigation}
-    ${mascot ? (mascotMode === "period" ? `<h2 class="chat-rhid-mascot__date"><time datetime="${escapeHtml(date)}">${dateLabel}</time></h2>` : "") : `<header class="chat-rhid-attendance-report__header">
+    ${mascot ? (mascotMode !== "day" ? `<h2 class="chat-rhid-mascot__date"><time datetime="${escapeHtml(date)}">${dateLabel}</time></h2>` : "") : `<header class="chat-rhid-attendance-report__header">
       <div class="chat-rhid-attendance-report__identity">${Number.isSafeInteger(table.pendingValidationCount) && table.pendingValidationCount > 0 && dateLabel && messageId
         ? '<button class="chat-rhid-attendance-report__validate" type="button" data-action="rhid-day-validation-open" data-message-id="' + escapeHtml(messageId) + '" aria-label="Validar presenças pendentes de ' + escapeHtml(dateLabel) + '"' + (table.navigationBusy === true ? " disabled" : "") + '>VALIDAR PRESENÇAS</button>'
         : '<span class="chat-rhid-attendance-report__kicker">RELATÓRIO DIÁRIO</span><h2>Presenças RHID</h2>'}</div>
@@ -1379,12 +1380,12 @@ function rhidAttendanceTableMarkup(table, messageId, rhidRefresh = null, activeF
       <div class="chat-rhid-attendance-report__date"><span>DATA DO RELATÓRIO</span><time datetime="${escapeHtml(date)}">${escapeHtml(dateLabel || "—")}</time></div>
     </header>
     ${updateLabel ? `<p class="chat-rhid-attendance-report__updated-detail">${escapeHtml(updateLabel)}</p>` : ""}`}
-    <div class="chat-rhid-attendance-report__summary" aria-label="Resumo do relatório RHID">
+    ${monthlyInconsistencies ? "" : `<div class="chat-rhid-attendance-report__summary" aria-label="Resumo do relatório RHID">
       <div><strong class="chat-rhid-attendance-report__summary-value">${String(summary.collaborators).padStart(2, "0")}</strong><span>COLABORADORES</span></div>
       <div><strong class="chat-rhid-attendance-report__summary-value">${String(summary.withPunches).padStart(2, "0")}</strong><span>COM MARCAÇÃO</span></div>
       <div><strong class="chat-rhid-attendance-report__summary-value chat-rhid-attendance-report__summary-value--missing">${String(summary.withoutPunches).padStart(2, "0")}</strong><span>SEM MARCAÇÃO</span></div>
     </div>
-    <div class="chat-rhid-attendance-report__toolbar"><strong>📋 ${mascot ? 'PRESENÇAS E AUSÊNCIAS' : 'PRESENÇAS'}</strong></div>
+    <div class="chat-rhid-attendance-report__toolbar"><strong>📋 ${mascot ? 'PRESENÇAS E AUSÊNCIAS' : 'PRESENÇAS'}</strong></div>`}
     ${rows.length ? `<div class="chat-rhid-attendance-report__cards" role="list" aria-label="Cartões de presenças RHID">
       ${rows.map((row, rowIndex) => {
         const person = table.people?.[rowIndex];
@@ -1426,7 +1427,7 @@ function rhidAttendanceTableMarkup(table, messageId, rhidRefresh = null, activeF
             const className = `chat-rhid-attendance-card__cluster chat-rhid-attendance-card__cluster--${tone}`;
             const content = `<span>${escapeHtml(label)}</span><strong class="${valueClass}">${escapeHtml(value)}${marker}</strong>`;
             const canEdit = mascot
-              ? person?.personKey && (person.rawPunches.length || !noPunches) && slotDetail?.source === 'empty' && !slotDetail.rhidCandidates.length
+              ? rhidMascotPunchMode(person, slot, date, monthlyInconsistencies)
               : editable;
             return canEdit
               ? `<button class="${className}" type="button" data-action="rhid-attendance-adjust-open" data-message-id="${escapeHtml(messageId)}" data-person-key="${escapeHtml(person.personKey)}" data-slot="${slot}" aria-label="Editar ${escapeHtml(label)} de ${escapeHtml(name)}: ${escapeHtml(value)}${provisional ? ` (${warning})` : ""}">${content}</button>`
@@ -1443,6 +1444,7 @@ function rhidAttendanceTableMarkup(table, messageId, rhidRefresh = null, activeF
           : "";
         return `<article class="chat-rhid-attendance-card ${rowClass}${comparison?.matched ? ' chat-rhid-attendance-card--presence-match' : ''}" role="listitem">
           <div class="chat-rhid-attendance-card__main"><div class="chat-rhid-attendance-card__person"><h3>${escapeHtml(heading)}</h3>${validateButton}${(mascot ? !person.rawPunches.length : noPunches) ? `<span class="chat-rhid-attendance-card__missing">${missingLabel}</span>` : ""}</div>
+          ${monthlyInconsistencies && !noPunches && discrepant && !isPartial && !person.issues.length ? '<p class="chat-rhid-mascot__comparison">Total de horas abaixo da jornada prevista.</p>' : ''}
           ${comparison ? `<p class="chat-rhid-mascot__comparison">${escapeHtml(comparison.label)}${comparison.mismatch && comparison.pending ? ' <span>Pendente também no Descritivo</span>' : ''}</p>` : ''}
           <div class="chat-rhid-attendance-card__details"><div class="chat-rhid-attendance-card__slots">${slots}</div><div class="chat-rhid-attendance-card__total"><span>TOTAL DE HORAS/DIA</span><strong>${escapeHtml(displayTotal)}</strong>${isPartial ? `<small>PARCIAL</small>` : ""}</div></div></div>
           ${person?.issues?.length ? `<ul class="chat-rhid-attendance-card__issues" aria-label="Inconsistências">${person.issues.map(issue => `<li>${escapeHtml(issue)}</li>`).join("")}</ul>` : ""}
@@ -1455,6 +1457,7 @@ function rhidAttendanceTableMarkup(table, messageId, rhidRefresh = null, activeF
 function rhidMascotReportMarkup(report) {
   const { days, options } = filterRhidMascotDays(report.days, report.directory, report.filters);
   const period = report.mode === 'period';
+  const monthly = report.monthlySupplier;
   const page = report.page || 0;
   const pageCount = Math.ceil(days.length / rhidMascotPageSize);
   const visibleDays = days.slice(page * rhidMascotPageSize, (page + 1) * rhidMascotPageSize);
@@ -1464,10 +1467,14 @@ function rhidMascotReportMarkup(report) {
       <div class="report-close-bar">
         <header class="chat-rhid-mascot__header report-close-tools">
           <button type="button" data-action="rhid-mascot-reload" aria-label="Atualizar relatório" title="Atualizar relatório"${report.busy ? ' disabled' : ''}>↻</button>
-          <h2 id="rhid-mascot-title">Relatório de presenças RHID</h2>
+          <h2 id="rhid-mascot-title">${monthly ? 'Inconsistências RHID' : 'Relatório de presenças RHID'}</h2>
         </header>
         <button class="report-close-control" type="button" data-action="close-rhid-mascot-report" aria-label="Fechar relatório RHID" title="Fechar relatório RHID">❌</button>
       </div>
+      ${monthly ? `<div class="chat-rhid-mascot__supplier">
+        <strong>${escapeHtml(monthly.name)}</strong>
+        <span>${rhidReportDateLabel(report.start)} a ${rhidReportDateLabel(report.end)}</span>
+      </div>` : ''}
       ${period ? '' : `<nav class="chat-rhid-date-navigation" aria-label="Navegação por data do relatório RHID">
         <button class="chat-rhid-date-navigation__button" type="button" data-action="rhid-mascot-day" data-value="-1" aria-label="Dia anterior" title="Dia anterior">←</button>
         <time datetime="${escapeHtml(report.start)}" aria-live="polite">${rhidReportDateLabel(report.start)}</time>
@@ -1475,7 +1482,7 @@ function rhidMascotReportMarkup(report) {
       </nav>`}
     </div>
     <div class="chat-rhid-mascot__body" data-page="${page}" role="region" aria-label="Presenças e filtros RHID" tabindex="0">
-    <div class="chat-rhid-mascot__filters">
+    ${monthly ? "" : `<div class="chat-rhid-mascot__filters">
       <div class="chat-rhid-mascot__modes">
         <button type="button" data-action="rhid-mascot-today" aria-pressed="${!period && report.start === report.today}">Hoje</button>
         <button type="button" data-action="rhid-mascot-period" aria-pressed="${period}">Diversas datas</button>
@@ -1497,22 +1504,26 @@ function rhidMascotReportMarkup(report) {
       ${report.directoryBusy ? '<p role="status">Carregando filtros do cadastro…</p>'
         : report.directoryError ? '<p role="status">Cadastro indisponível. O filtro por nome continua disponível.</p>'
           : period ? '<p>Profissão, filial e imóvel seguem o cadastro atual.</p>' : ''}
-    </div>
+    </div>`}
     ${report.comparisonError ? '<p class="error-banner" role="status">Descritivo Presença indisponível. As batidas do RHID estão visíveis sem comparação.</p>' : ''}
     ${report.comparisonAuthorizationRequired ? `<div class="chat-rhid-mascot__filters">
       <button type="button" data-action="rhid-mascot-authorize"${report.authorizing ? ' disabled' : ''}>Autorizar leitura do Descritivo Presença</button>
     </div>` : ''}
     ${report.busy ? loadingIndicatorMarkup('Consultando presenças RHID…', { compact: true }) : report.error
       ? `<p class="error-banner" role="alert">${escapeHtml(report.error)}</p>`
-      : visibleDays.length ? visibleDays.map(table => rhidAttendanceTableMarkup(table, `rhid-mascot:${table.reportDate}`, null, null, period ? 'period' : 'day')).join('')
-        : '<p class="chat-rhid-attendance-table__empty" role="status">Nenhuma presença encontrada com estes filtros.</p>'}
+      : report.monthlyIdentityError ? '<p class="error-banner" role="alert">Há mais de uma pessoa com este nome no RHID. Confira o cadastro do fornecedor.</p>'
+        : visibleDays.length ? visibleDays.map(table => rhidAttendanceTableMarkup(table, `rhid-mascot:${table.reportDate}`,
+          null, null, monthly ? 'inconsistencies' : period ? 'period' : 'day')).join('')
+          : `<p class="chat-rhid-attendance-table__empty" role="status">${monthly ? report.comparisonError
+            ? 'Nenhuma inconsistência de batida encontrada. A comparação com o Descritivo está indisponível.'
+            : 'Nenhuma inconsistência encontrada no período.' : 'Nenhuma presença encontrada com estes filtros.'}</p>`}
     ${!report.busy && !report.error && pageCount > 1 ? `<nav class="chat-rhid-mascot__header" aria-label="Páginas do período RHID">
       <button type="button" data-action="rhid-mascot-page" data-value="-1" aria-label="Página anterior"${page === 0 ? ' disabled' : ''}>←</button>
       <span class="chat-rhid-mascot__page">Página ${page + 1} de ${pageCount}</span>
       <button type="button" data-action="rhid-mascot-page" data-value="1" aria-label="Próxima página"${page + 1 === pageCount ? ' disabled' : ''}>→</button>
     </nav>` : ''}
     </div>
-    ${report.saving ? '' : reportNavigationMarkup('open-rhid-mascot-report')}
+    ${monthly || report.saving ? '' : reportNavigationMarkup('open-rhid-mascot-report')}
   </section></div>`;
 }
 
@@ -5558,7 +5569,8 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
         : message?.detail_table || message?.detailTable;
       const person = table?.people?.find(item => item.personKey === command.personKey);
       const slot = person?.slots?.[command.slot];
-      if (!person || !slot || (mascotDate ? slot.source !== 'empty' || slot.rhidCandidates.length
+      const monthly = Boolean(mascotDate && lastState?.rhidMascot?.monthlySupplier);
+      if (!person || !slot || (mascotDate ? !rhidMascotPunchMode(person, command.slot, mascotDate, monthly)
         : !isRhidAttendanceDayFinalized(table.reportDate))) return;
       const label = { entry1: "Entrada 1", exit1: "Saída 1", entry2: "Entrada 2", exit2: "Saída 2" }[command.slot];
       if (!label) return;
@@ -5569,7 +5581,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
         effective: slot.effective || (suggestTime ? suggestedRhidAdjustmentTime(command.slot, table.reportDate, person.slots) : ""),
         currentEffective: slot.adjustment?.time || "", previous: slot.adjustment || null,
         reason: slot.adjustment?.reason ?? (!slot.rhid && !slot.rhidCandidates?.length ? "NÃO APONTADO" : ""), busy: false, error: "",
-        canDelete: canDeleteRhidAdjustment(slot.adjustment, lastState?.account),
+        canDelete: !monthly && canDeleteRhidAdjustment(slot.adjustment, lastState?.account),
         ...(mascotDate ? { reportDate: mascotDate } : {}),
       };
       if (lastState) { const state = lastState; lastState = null; render(state); }

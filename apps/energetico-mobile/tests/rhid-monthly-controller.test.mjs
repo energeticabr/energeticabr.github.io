@@ -85,6 +85,106 @@ test('December RHID home preview lists actual attendance and opens a local PDF w
  assert.equal(await january.view.emit('open-rhid-monthly-preview'),false);
 });
 
+test('monthly RHID separates suppliers and updates the count after a correction', async t => {
+ const now = new Date('2026-12-16T14:00:00Z');
+ t.mock.timers.enable({apis:['Date'], now});
+ const dom = new JSDOM('<main id="app"></main>');
+ const document = dom.window.document;
+ const root = document.getElementById('app');
+ const chatView = createChatView(root);
+ const handlers = new Map();
+ const view = {...chatView,on(type,handler){handlers.set(type,handler);return chatView.on(type,handler);}};
+ const account = {name:'Tester', username:portalConfig.superAdminEmail};
+ const suppliers = [{id:'1',name:'Ana Exemplo'},{id:'2',name:'Beto Exemplo'},{id:'3',name:'Caio Exemplo'}];
+ const full = '07:00;11:30;12:30;17:00';
+ const attendance = (supplier, date, punches=full) => ({
+  ID_PESSOA_RHID:supplier.id, NOME_COLABORADOR:supplier.name, DATA_REFERENCIA:date, BATIDAS_RHID:punches,
+ });
+ const rows = [
+  attendance(suppliers[0],'2026-12-07'),
+  attendance(suppliers[0],'2026-12-08','07:00;11:30;12:30'),
+  attendance(suppliers[0],'2026-12-09'),
+  attendance(suppliers[0],'2026-12-17','07:00'),
+  attendance(suppliers[1],'2026-12-08'),
+  attendance(suppliers[2],'2026-12-07'),
+ ];
+ const writes = [], reads = [];
+ let comparisonAvailable = true;
+ const {controller} = setup(t, {
+  view, auth:{initialize:async () => account,getToken:async () => 'token'},
+  client:{
+   getRhidAttendanceMonth:async month => {
+    reads.push(month);
+    return {month, rows, presentDates:[...new Set(rows.map(row => row.DATA_REFERENCIA))]};
+   },
+   saveRhidAttendanceAdjustment:async adjustment => { writes.push(adjustment); return {time:adjustment.time,id:'1'}; },
+  },
+  attendanceSummaryDataFactory: async () => ({
+   loadSupplierDirectory:async () => suppliers,
+   loadRhidPresences:async ({start,end}) => {
+    assert.equal(start,'2026-12-01');
+    assert.equal(end,'2026-12-16');
+    if(!comparisonAvailable)throw Error('Descritivo indisponível');
+    return rows.map(row => ({
+     date:row.DATA_REFERENCIA,supplier:row.NOME_COLABORADOR,
+     presence:row.DATA_REFERENCIA==='2026-12-09'?'PENDENTE':row.NOME_COLABORADOR===suppliers[1].name?'AUSENTE':'PRESENTE',
+    }));
+   },
+  }),
+  rhidMonthlyDataFactory:async () => ({loadSuppliers:async () => suppliers}),
+  rhidMonthlySigningDataFactory:async () => ({loadMonth:async () => []}),
+  rhidMonthlySigningGalleryFactory:async options => createRhidMonthlySigningView({...options,document}),
+ });
+ t.after(() => dom.window.close());
+ await controller.start();
+ await handlers.get('open-rhid-monthly-preview')();
+ await tick();
+ const button = id => document.querySelector('[data-rhid-inconsistencies="'+id+'"]');
+ const report = () => root.querySelector('[data-rhid-mascot-report]');
+ const dates = () => [...report().querySelectorAll('time')].map(time => time.dateTime);
+ assert.deepEqual(reads,['2026-12']);
+ assert.match(button(1).textContent,/\(2\)/);
+ assert.match(button(2).textContent,/\(1\)/);
+ assert.match(button(3).textContent,/\(0\)/);
+
+ button(1).click();
+ await tick();
+ assert.equal(root.inert,false);
+ assert.ok(document.querySelector('[data-rhid-suspended]'));
+ assert.deepEqual(dates(),['2026-12-09','2026-12-08']);
+ assert.match(report().textContent,/Pendente no Descritivo/);
+ assert.doesNotMatch(report().textContent,/Beto|Caio/);
+ report().querySelector('[data-message-id="rhid-mascot:2026-12-08"][data-slot="exit2"]').click();
+ root.querySelector('[data-role="rhid-adjustment-time"]').value='17:00';
+ root.querySelector('[data-action="rhid-attendance-adjust-save"]').click();
+ await tick();
+ assert.deepEqual(writes,[{date:'2026-12-08',personKey:'rhid:1',slot:'exit2',time:'17:00',reason:'NÃO APONTADO',fillMissing:true}]);
+ assert.deepEqual(dates(),['2026-12-09']);
+
+ report().querySelector('[data-action="close-rhid-mascot-report"]').click();
+ assert.equal(root.inert,true);
+ assert.equal(document.activeElement,button(1));
+ assert.match(button(1).textContent,/\(1\)/);
+ button(3).click();
+ assert.match(report().textContent,/Nenhuma inconsistência encontrada/);
+ assert.deepEqual(dates(),[]);
+ report().querySelector('[data-action="close-rhid-mascot-report"]').click();
+ button(2).click();
+ report().querySelector('[data-slot="exit2"]').click();
+ root.querySelector('[data-role="rhid-adjustment-time"]').value='17:10';
+ root.querySelector('[data-role="rhid-adjustment-reason"]').value='Conferido no espelho de ponto';
+ root.querySelector('[data-action="rhid-attendance-adjust-save"]').click();
+ await tick();
+ assert.deepEqual(writes[1],{date:'2026-12-08',personKey:'rhid:2',slot:'exit2',time:'17:10',reason:'Conferido no espelho de ponto',fillMissing:false});
+ assert.match(report().textContent,/Ausente no Descritivo/);
+ comparisonAvailable = false;
+ report().querySelector('[data-action="rhid-mascot-reload"]').click();
+ await tick();
+ assert.match(report().textContent,/Descritivo Presença indisponível/);
+ report().querySelector('[data-action="close-rhid-mascot-report"]').click();
+ assert.match(button(2).textContent,/\(—\)/);
+});
+
 test('home RHID flow saves one separate PDF per selected supplier and opens the pending gallery',async t=>{
  const month=rhidSigningMonth();
  const saved=[],gallery=[];let rows=[],galleryActions;
