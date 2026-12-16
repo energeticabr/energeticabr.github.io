@@ -295,6 +295,38 @@ test("paginação de holerites preserva datas inteiras e o PDF inclui todos do d
   await assert.rejects(data.downloadPayslipsByDate("2026-11-13"), /José/);
 });
 
+test('conta apenas os holerites semanais fechados sem via assinada', async () => {
+  const row = (id, week, state = 'FECHADO') => ({ id, fields: {
+    CHAVE: `${week}-${id}`, IDFORNECEDOR: id, FORNECEDOR: `Colaborador ${id}`,
+    SEMANA_INICIO: week, DATA_PAGAMENTO: '2026-12-18', SITUACAO: state,
+  } });
+  const current = '2026-12-14';
+  const rows = [row('1', current), row('2', current), row('3', '2026-12-07'), row('4', current, 'ABERTO')];
+  const signed = new Set(['1']);
+  let readFails = false;
+  const data = galleryData.createHrPayrollGalleryData({
+    now: () => new Date('2026-12-16T15:00:00Z'),
+    repository: {
+      async resolveList() { return { status: 'resolved', id: 'holerites' }; },
+      async getItemsPage() { return { items: rows }; },
+      async getItem(_site, _list, id) { return rows.find(row => row.id === id); },
+      async listAttachments(_site, _list, id) {
+        if (readFails) throw new Error('SharePoint indisponível');
+        assert.ok(id === '1' || id === '2');
+        const stem = `Holerite-${current}-${id}`;
+        return [{ name: `${stem}.pdf` }, ...(signed.has(id) ? [{ name: `${stem}-assinado-semanal.pdf` }] : [])];
+      },
+    },
+  });
+  assert.equal(await data.loadWeeklyPendingCount(), 1);
+  signed.add('2');
+  assert.equal(await data.loadWeeklyPendingCount(), 0);
+  signed.delete('1');
+  assert.equal(await data.loadWeeklyPendingCount(), 1);
+  readFails = true;
+  await assert.rejects(data.loadWeeklyPendingCount(), /SharePoint indisponível/);
+});
+
 test('holerites semanais sugerem o último valor unitário de salário da semana anterior por ID de fornecedor', async () => {
   const salary = unitValue => [{ rubrica: 'salary', quantity: '2', unitValue }];
   const row = (id, supplier, week, date, unitValue, extra = {}) => ({ id: String(id), fields: {

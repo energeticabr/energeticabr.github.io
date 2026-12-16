@@ -7,7 +7,7 @@ import { createSharePointRepository } from "../../../../portal/data/sharepoint-r
 import { provisionDateKey, provisionDayOffset, provisionDueState, provisionTotal } from "./pending-provision-dates.js";
 import { createOrdersLinkedReportData } from './orders-linked-report-data.js';
 import { createPayrollSourceReader } from './payroll-editor-policy.js';
-import { filterPayrollRows, payrollFilterOptions, validatePayrollFilters, payrollGalleryDay,
+import { filterPayrollRows, payrollFilterOptions, validatePayrollFilters, payrollGalleryDay, weeklyPayslipFriday,
   isThirteenthPayslip, PAYSLIP_ACCOUNTING_MONTH_FIELD, THIRTEENTH_PAYSLIP_LABEL, THIRTEENTH_PAYSLIP_PERIOD } from './payroll-gallery-filters.js';
 import { createRegistrationGalleryFilterData } from './registration-gallery-filter-data.js';
 import { loadProvisionDescriptionGroup, provisionDescriptionLinkColumn, publishedProvisionRows } from './provision-description-detail-data.js';
@@ -758,6 +758,21 @@ export function createHrPayrollGalleryData({
     loadLogo: loadHoleriteLogo, onSaved: () => filterSnapshots.delete('HOLERITE'),
     assertDateAvailable: async (supplierId, date) => (await manualPayslips()).assertNoManualHolerite(supplierId, date),
   });
+  async function loadWeeklyPendingCount({ signal } = {}) {
+    const { rows } = await loadFilteredPage('HOLERITE', {
+      groupByDate: true, weeklyFriday: weeklyPayslipFriday(now()), refresh: true, signal,
+    });
+    const checkable = rows.filter(row => row.pdfFileName);
+    let pending = 0;
+    for (let start = 0; start < checkable.length; start += 4) {
+      signal?.throwIfAborted();
+      const files = await Promise.all(checkable.slice(start, start + 4)
+        .map(row => payslips.listSignedPayslips(row, { signal })));
+      pending += files.filter(attachments => attachments.length === 0).length;
+    }
+    return pending;
+  }
+
   async function payslipRowsForPeriod(period, { signal, separateThirteenth, filters = {} }) {
     const thirteenth = period === THIRTEENTH_PAYSLIP_PERIOD;
     if (!thirteenth && (!period || payrollGalleryDay(period) !== period)) throw new RangeError('Data da folha inválida.');
@@ -929,7 +944,7 @@ export function createHrPayrollGalleryData({
     const { listSignedPayslips, downloadSignedPayslip, uploadSignedPayslips } = payslips;
     return Object.freeze({ loadPage, loadFilteredPage, listSignedPayslips, downloadSignedPayslip, uploadSignedPayslips });
   }
-  return Object.freeze({ loadPage, loadFilteredPage, ...payslips, downloadPayslipsByDate, downloadSignedPayslipsByDate, loadPaymentsForPayrollId, loadEditor, saveEditor,
+  return Object.freeze({ loadPage, loadFilteredPage, ...payslips, loadWeeklyPendingCount, downloadPayslipsByDate, downloadSignedPayslipsByDate, loadPaymentsForPayrollId, loadEditor, saveEditor,
     invalidateRelatedReports: () => { filterSnapshots.delete('FOLHAPGTO'); listRequests.delete('FOLHAPGTO'); },
     loadPaymentOptions: async options => (await payments()).loadOptions(options),
     loadBlankPayslipSuppliers, downloadBlankPayslips,

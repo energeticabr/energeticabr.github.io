@@ -1,4 +1,5 @@
 import { matchesGallerySearch } from './gallery-quick-search.js';
+import { provisionDateKey, provisionDayOffset } from './pending-provision-dates.js';
 
 export const PAYSLIP_ACCOUNTING_MONTH_FIELD = 'HOLERITE_MES_ANO_CONTABILIDADE';
 export const PAYSLIP_ACCOUNTING_MONTH_LABEL = 'HOLERITE MÊS/ANO CONTABILIDADE';
@@ -6,6 +7,12 @@ export const PAYSLIP_ACCOUNTING_MONTH_PATTERN = '(0[1-9]|1[0-2])/(?!0000)[0-9]{4
 
 export const THIRTEENTH_PAYSLIP_PERIOD = '13-salario';
 export const THIRTEENTH_PAYSLIP_LABEL = '13º SALÁRIO';
+
+export function weeklyPayslipFriday(now) {
+  const today = provisionDateKey(now);
+  const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
+  return provisionDayOffset(today, (12 - weekday) % 7);
+}
 
 export function isThirteenthPayslip(row) {
   return row.rubrics?.length === 1 && row.rubrics[0].rubrica === 'thirteenth';
