@@ -1130,6 +1130,7 @@ export function createAppController({
   let account = null;
   let pendingHomeExit = null;
   let finishingFlow = false;
+  let verifyingTextAttachments = false;
   // Render an actionable login immediately. Session restoration is silent and
   // must never leave the first screen disabled while a native bridge responds.
   let sessionStatus = "signed-out";
@@ -5316,7 +5317,8 @@ export function createAppController({
 
   function flowBusy({ allowUncertainRecovery = false } = {}) {
     const state = store.getState();
-    return resuming || attachmentActionBusy || Boolean(attachmentUploadProgress) || responseTransitionTimer !== null
+    return resuming || attachmentActionBusy || verifyingTextAttachments
+      || Boolean(attachmentUploadProgress) || responseTransitionTimer !== null
       || Boolean(state.activeText) || state.pendingFiles.some(item => item.status === "sending")
       || (!allowUncertainRecovery && (recoveryUncertain || microsoftRenewalRevision === sessionRevision));
   }
@@ -11276,7 +11278,17 @@ export function createAppController({
     if (!continuingWithoutAttachment && behavior.autoDiscardExit !== true
       && behavior.allowAttachmentTrayNavigation !== true) {
       const attachmentVerification = verifyAttachmentSnapshotBeforeSubmit();
-      if (attachmentVerification !== true && !await attachmentVerification) return false;
+      if (attachmentVerification !== true) {
+        // Reserve the current answer before yielding to attachment verification.
+        // A second submit could otherwise answer the next question with the same draft.
+        verifyingTextAttachments = true;
+        try {
+          if (!await attachmentVerification) return false;
+        } finally {
+          verifyingTextAttachments = false;
+        }
+        if (stopped || account !== sendingAccount || sessionRevision !== sendingRevision || flowBusy()) return false;
+      }
     }
     // Attachment verification may have yielded while the pending-note popup was closed.
     if (behavior.isCurrent?.() === false) return false;
