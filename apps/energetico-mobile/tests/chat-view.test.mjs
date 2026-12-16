@@ -424,7 +424,7 @@ test('menu de escolha de fluxo para anexos mantém os mascotes clicáveis e a ba
   assert.deepEqual(shortcuts.map(button => button.dataset.action), returnedHomeActions);
   assert.ok(shortcuts.every(button => !button.disabled && button.closest('.chat-bubble') === null));
   assert.ok(root.querySelector('.chat-flow-status [data-reply-id="navigation_back"]'));
-  assert.equal(root.querySelector('.chat-attachments summary').textContent, '📎 Anexos');
+  assert.equal(root.querySelector('.chat-attachments summary').textContent, '📎 Anexos (1)');
   assert.match(root.querySelector('.chat-attachments').textContent, /Anexo de teste\.pdf/);
   const gantt = shortcuts.at(-1);
   const holerite = gantt.previousElementSibling;
@@ -459,6 +459,14 @@ test('menu de escolha de fluxo para anexos mantém os mascotes clicáveis e a ba
   assert.ok(root.querySelector('[data-reply-id="action_hr_weekly_payslips"]'));
   view.render({ ...state, messages: [{ ...menu, options: [{ id: 'confirm', label: 'CONFIRMAR' }] }] });
   assert.equal(root.querySelector('.chat-transcript button[data-action^="open-"]'), null);
+
+  const secondAttachment = { ...state.attachments[0], id: 'second-test', fileName: 'Segundo anexo.pdf' };
+  view.render({ ...state, messages: [home], attachments: [...state.attachments, secondAttachment] });
+  assert.equal(root.querySelector('.chat-attachments summary').textContent, '📎 Anexos (2)');
+  view.render({ ...state, messages: [home] });
+  assert.equal(root.querySelector('.chat-attachments summary').textContent, '📎 Anexos (1)');
+  view.render({ ...state, messages: [home], attachments: [] });
+  assert.equal(root.querySelector('.chat-attachments'), null);
 });
 
 test('retorno com aviso preserva restrições de contexto, permissão e busy dos mascotes', t => {

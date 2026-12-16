@@ -19,7 +19,7 @@ test('the main menu fills equal-sized cells in reading order on phones and deskt
   });
   try{
     await server.listen();
-    for (const [width, mode] of [[320, 'all'], [390, 'attachment'], [1280, 'trancid-only'], [1280, 'all'], [1280, 'attachment']]) {
+    for (const [width, mode] of [[320, 'all'], [320, 'attachment'], [390, 'attachment'], [1280, 'trancid-only'], [1280, 'all'], [1280, 'attachment']]) {
       const withAttachment = mode === 'attachment';
       const query = mode === 'all' ? '' : '?' + mode;
       const {stdout}=await runBrowserLayout(browser,{width,height:844,url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/home-today-attendance.html${query}`});
@@ -29,7 +29,7 @@ test('the main menu fills equal-sized cells in reading order on phones and deskt
         assert.equal(l.error, undefined);
         assert.equal(l.question, null);
         assert.equal(l.pendingTop, l.bubbleContentTop);
-        assert.equal(l.attachmentSummary, withAttachment ? '📎 Anexos' : null);
+        assert.equal(l.attachmentSummary, withAttachment ? '📎 Anexos (1)' : null);
         assert.equal(l.text,'👷 PRESENÇAS (10)');
         assert.equal(l.background,'rgb(165, 39, 39)');
         assert.ok(l.height>=44);
