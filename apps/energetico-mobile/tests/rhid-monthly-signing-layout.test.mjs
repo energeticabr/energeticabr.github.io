@@ -22,13 +22,14 @@ test('RHID signing gallery keeps the close and PDF icons on the left and upload 
       const {window} = new JSDOM(stdout);
       const layout = JSON.parse(window.document.documentElement.dataset.layout);
       window.close();
-      const {dialog, close, title, card, name, preview, sources, scan, upload, input, draft, draftCard, draftButtons} = layout;
+      const {dialog, close, title, card, name, preview, sign, sources, scan, upload, input, draft, draftCard, draftButtons} = layout;
       const context = JSON.stringify({width, height, ...layout});
 
       assert.ok(dialog.top >= safeTop && dialog.bottom <= height - (safeAreaInsets?.bottom ?? 0) && dialog.right <= width, context);
       assert.ok(close.left - dialog.left <= 20 && close.top - dialog.top <= 20, context);
       assert.ok(close.width >= 44 && close.height >= 44 && close.right <= title.left, context);
       assert.ok(layout.previewIcon && preview.width >= 44 && preview.height >= 44 && preview.right <= name.left, context);
+      assert.ok(layout.signFits && sign.height >= 44 && sign.left >= name.left && sign.right <= card.right, context);
       assert.ok(layout.nameColor !== layout.cardColor && name.height >= 28, context);
       assert.match(layout.cardColor, /^rgb\((\d+), \1, \1\)$/, context);
       assert.ok(sources.left >= card.left && sources.right <= card.right && sources.bottom <= card.bottom, context);
@@ -39,6 +40,7 @@ test('RHID signing gallery keeps the close and PDF icons on the left and upload 
       assert.equal(layout.horizontalOverflow, false, context);
       assert.ok(draft.left >= draftCard.left && draft.right <= draftCard.right && draft.bottom <= draftCard.bottom, context);
       assert.equal(draftButtons.length, 3, context);
+      assert.equal(layout.draftHasDigitalSign, false, context);
       assert.ok(draftButtons.every(button => button.height >= 44 && button.left >= draft.left && button.right <= draft.right), context);
       assert.equal(layout.draftOverflow, false, context);
     }

@@ -1173,6 +1173,7 @@ export function createAppController({
   let rhidSigningGallery = null;
   let rhidSigningGalleryOpening = null;
   let rhidSigningGallerySession = null;
+  let rhidGalleryPdf = null;
   let rhidSigningObservedMonth = '';
   let rhidSigningDateTimer = null;
   let rhidSignatureCapture = null;
@@ -2113,7 +2114,7 @@ export function createAppController({
       ).trim() || "USUÁRIO",
       signedAt: placement.signedAt || state.activeFlow?.signedAt || null,
       selection: placement.selection || null,
-      singleSignature: placement.kind === 'weekly-payslip',
+      singleSignature: placement.kind === 'weekly-payslip' || placement.singleSignature === true,
       preserveSource: placement.preserveSource === true,
       ...(targetAttachment?.id ? { targetAttachmentId: String(targetAttachment.id) } : {}),
     };
@@ -6352,33 +6353,45 @@ export function createAppController({
 
   function disposeRhidMonthlyReport() {
     const session = rhidMonthlySession, panel = rhidMonthlyReport;
-    const hadPdf = Boolean(rhidMonthlyPdf), hadCapture = Boolean(rhidSignatureCapture);
+    const target = rhidMonthlyPdf;
     rhidMonthlySession = rhidMonthlyReport = rhidMonthlyOpening = null;
-    rhidMonthlyPdf = rhidSignatureCapture = null;
-    rhidSignatureBernardo = false;
-    rhidStampLoading = null;
-    // Reuse the pad's cancellation path without changing protected gestures.
-    if (hadCapture) view.cancelSignaturePad?.();
-    if (hadPdf) native.closePreview?.();
-    if (signaturePlacementOverride?.kind === "report") invalidateSignaturePlacement({ clearOverride: true });
+    rhidMonthlyPdf = null;
+    disposeRhidPdf(target);
     session?.abort();
     panel?.destroy?.();
   }
 
+  function disposeRhidPdf(target) {
+    if (!target) return;
+    if (rhidSignatureCapture === target) {
+      rhidSignatureCapture = null;
+      rhidSignatureBernardo = false;
+      view.cancelSignaturePad?.();
+    }
+    if (rhidStampLoading?.target === target) rhidStampLoading = null;
+    if (signaturePlacementOverride?.reportSession === target) invalidateSignaturePlacement({ clearOverride: true });
+    native.closePreview?.();
+  }
+
   function currentRhidPdf(target) {
-    return Boolean(target && target === rhidMonthlyPdf && !stopped && account === target.account
-      && sessionRevision === target.revision && rhidMonthlySession === target.lifetime
+    return Boolean(target && !stopped && account === target.account && sessionRevision === target.revision
+      && (target.gallery ? target === rhidGalleryPdf && rhidSigningGallerySession === target.lifetime
+        : target === rhidMonthlyPdf && rhidMonthlySession === target.lifetime)
       && !target.lifetime.signal.aborted && !target.signal?.aborted);
   }
 
-  async function previewRhidPdf(target) {
+  async function previewRhidPdf(target, signedRecord) {
     if (!currentRhidPdf(target)) return false;
-    rhidMonthlyReport?.resume?.();
-    await showMedia(target.blob, target.signed ? signedPdfFileName(target.fileName) : target.fileName, {
-      layout: "report-pdf", returnLabel: "Voltar ao relatório", resolveReturnFocus: target.resolveReturnFocus,
+    if (target.gallery) target.gallery.resumePdf(signedRecord);
+    else rhidMonthlyReport?.resume?.();
+    const canSign = !target.gallery || (!target.signed && target.canSign());
+    await showMedia(target.signedSource || target.blob, target.signed ? signedPdfFileName(target.fileName) : target.fileName, {
+      layout: "report-pdf", returnLabel: target.gallery ? "Voltar à galeria" : "Voltar ao relatório",
+      resolveReturnFocus: target.resolveReturnFocus,
       initialPage: target.previewPage || 1,
-      onSign: context => startRhidPdfSignature(target, false, false, context?.page),
-      onStamp: context => startRhidPdfSignature(target, true, false, context?.page),
+      onSign: canSign ? context => startRhidPdfSignature(target, false, false, context?.page) : undefined,
+      signLabel: target.gallery ? "✍️ Assinar digitalmente" : undefined,
+      onStamp: target.gallery ? undefined : context => startRhidPdfSignature(target, true, false, context?.page),
       onClose: () => {
         if (rhidStampLoading?.target === target) {
           rhidStampLoading = null;
@@ -6392,14 +6405,16 @@ export function createAppController({
 
   async function startRhidPdfSignature(target, bernardo = false, redraw = false, page = target.previewPage || 1) {
     if (!currentRhidPdf(target) || attachmentSigningBusy || rhidSignatureCapture
-      || signaturePlacementOverride?.kind === "report") return false;
+      || weeklyPayslipSignatureCapture || signaturePlacementOverride
+      || (target.gallery && (target.signed || bernardo || !target.canSign()))) return false;
     if (!Number.isInteger(page) || page < 1 || (target.reports.length > 1 && page > target.reports.length)) return false;
     target.previewPage = page;
     rhidSignatureCapture = target;
     rhidSignatureBernardo = bernardo;
     if (!bernardo || redraw) {
       native.closePreview?.();
-      rhidMonthlyReport?.suspend?.();
+      if (target.gallery) target.gallery.suspend();
+      else rhidMonthlyReport?.suspend?.();
       if (view.openSignaturePad?.("rhid-monthly-report")) return true;
       rhidSignatureCapture = null;
       return previewRhidPdf(target);
@@ -6442,6 +6457,7 @@ export function createAppController({
       signaturePlacementOverride = {
         kind: "report", reportSession: target, representative: bernardo, messageId: newUploadMessageId(),
         stage: "document_signing_waiting_position",
+        singleSignature: Boolean(target.gallery),
         document: { id: newUploadMessageId(), fileName: target.fileName, mimeType: "application/pdf", blob: target.blob },
         signature: { id: newUploadMessageId(), fileName: signature.name || "assinatura.png", mimeType: signature.type || "image/png", blob: signature },
         signerName: bernardo ? "BERNARDO NOTINI" : report.supplier.name,
@@ -6566,9 +6582,12 @@ export function createAppController({
 
   function disposeRhidSigningGallery() {
     const gallery = rhidSigningGallery;
+    const target = rhidGalleryPdf;
+    rhidGalleryPdf = null;
     rhidSigningGallery = null;
     rhidSigningGallerySession?.abort();
     rhidSigningGallerySession = null;
+    disposeRhidPdf(target);
     gallery?.destroy?.();
   }
 
@@ -6602,6 +6621,39 @@ export function createAppController({
         const monthlyCounts = report => report.error || report.comparisonError ? null
           : new Map([...report.monthlyIndex].map(([name, days]) => [name, days?.length ?? null]));
         const pdfPrefix = previewDate ? 'previa-rhid' : 'relatorios-rhid';
+        const signedPreviews = new Map();
+        async function openOriginal(record, {
+          isCurrent = () => true, canSign = () => record.original && !record.signed && !record.signedAttachment, resolveReturnFocus,
+        } = {}, signNow = false) {
+          if (!current() || !isCurrent()) return false;
+          const signedPreview = signedPreviews.get(record.id);
+          const blob = signedPreview?.blob ?? await data.downloadOriginal(record, { signal: lifetime.signal });
+          if (!current() || !isCurrent()) return false;
+          const prefix = previewDate ? pdfPrefix : 'rhid-original';
+          const target = {
+            reports: [record], blob, fileName: `${prefix}-${record.month}-${record.supplier.id}.pdf`,
+            account: openingAccount, revision: openingRevision, lifetime, gallery, canSign, resolveReturnFocus,
+            signed: Boolean(signedPreview), previewPage: signedPreview?.page,
+            async saveSigned(signedBlob, operation) {
+              if (previewDate) {
+                signedPreviews.set(record.id, { blob: signedBlob, page: target.previewPage });
+                return;
+              }
+              lifetime.signal.throwIfAborted();
+              const cancel = () => operation.abort();
+              lifetime.signal.addEventListener('abort', cancel, { once: true });
+              try {
+                const signedRecord = await data.saveSigned(record, signedBlob, { signal: operation.signal });
+                target.signedSource = ({ signal = lifetime.signal } = {}) => data.downloadSigned(signedRecord, { signal });
+                return signedRecord;
+              } finally {
+                lifetime.signal.removeEventListener('abort', cancel);
+              }
+            },
+          };
+          rhidGalleryPdf = target;
+          return signNow ? startRhidPdfSignature(target) : previewRhidPdf(target);
+        }
         gallery = await rhidMonthlySigningGalleryFactory({ document: globalThis.document, data, signal: lifetime.signal, signedOnly, previewDate,
           ...(!signedOnly && {
             loadInconsistencies: async records => {
@@ -6657,12 +6709,9 @@ export function createAppController({
               layout: 'report-pdf', returnLabel: 'Voltar à galeria', resolveReturnFocus,
             });
           },
-          onPreviewOriginal: async (record, { isCurrent = () => true } = {}) => {
-            if (!current() || !isCurrent()) return;
-            const pdf = await data.downloadOriginal(record, { signal: lifetime.signal });
-            const prefix = previewDate ? pdfPrefix : 'rhid-original';
-            if (current() && isCurrent()) await showMedia(pdf, `${prefix}-${record.month}-${record.supplier.id}.pdf`, { layout: 'report-pdf', returnLabel: 'Voltar à galeria' });
-          },
+          onPreviewOriginal: openOriginal,
+          onSignDigital: signedOnly ? null : (record, options) => openOriginal(record, options, true),
+          hasSignedPreview: record => signedPreviews.has(record.id),
           onPreviewDraft: async (file, { resolveReturnFocus } = {}) => {
             if (current()) {
               await showMedia(file, file.name, { layout: 'report-pdf', returnLabel: 'Voltar à galeria', resolveReturnFocus });
@@ -12860,11 +12909,17 @@ export function createAppController({
       }
       if (placement.kind === "report") {
         const target = placement.reportSession;
+        let signedRecord;
+        if (target.saveSigned) {
+          target.previewPage = point.page;
+          signedRecord = await target.saveSigned(signedBlob, progress.abort);
+          if (!stillCurrent()) return false;
+        }
         target.blob = signedBlob;
         target.signed = true;
         invalidateSignaturePlacement({ clearOverride: true });
         render();
-        await previewRhidPdf(target);
+        await previewRhidPdf(target, signedRecord);
         completeProgress();
         return true;
       }
