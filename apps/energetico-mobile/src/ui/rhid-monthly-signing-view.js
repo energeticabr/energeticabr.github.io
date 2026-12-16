@@ -1,10 +1,10 @@
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 
-export function createRhidMonthlySigningView({document:doc=globalThis.document,data,signal,signedOnly=false,
+export function createRhidMonthlySigningView({document:doc=globalThis.document,data,signal,signedOnly=false,previewDate='',
   onPreviewOriginal=async()=>{},onPreviewSigned=async()=>{},onPreviewDraft=async()=>{},onAddSuppliers=async()=>{},onDownloadAll=null,onScanSigned=async()=>[],onChange=()=>{},onClose=()=>{}}={}){
-  if(!doc?.body||typeof data?.loadMonth!=='function'||typeof (signedOnly?data.loadSignedMonths:data.saveSigned)!=='function')throw new TypeError('Galeria RHID indisponível.');
+  if(!doc?.body||typeof data?.loadMonth!=='function'||(!previewDate&&typeof (signedOnly?data.loadSignedMonths:data.saveSigned)!=='function'))throw new TypeError('Galeria RHID indisponível.');
   const element=doc.createElement('div');element.className='rhid-signing-overlay';element.hidden=true;
-  const dialog=doc.createElement('section');dialog.className='rhid-signing-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',signedOnly?'Galeria RHID assinados':'Relatórios RHID para assinatura');dialog.tabIndex=-1;
+  const dialog=doc.createElement('section');dialog.className='rhid-signing-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',previewDate?'Prévia dos relatórios RHID':signedOnly?'Galeria RHID assinados':'Relatórios RHID para assinatura');dialog.tabIndex=-1;
   element.append(dialog);doc.body.append(element);
   let month='',months=[],rows=[],busy=false,openingSigned=false,destroyed=false,returnFocus=null,app=null,oldInert=false,oldOverflow='',sourceChooserId='';
   let backdropPressed=false;
@@ -15,13 +15,13 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   function renderSupplier(row){
     const id=escape(row.id), name=escape(row.supplier.name);
     const disabled=busy||(!signedOnly&&!row.original)?' disabled':'';
-    const preview=signedOnly?'Abrir PDF assinado':'Abrir PDF original';
+    const preview=previewDate?'Abrir PDF da prévia':signedOnly?'Abrir PDF assinado':'Abrir PDF original';
     const previewAttribute=signedOnly?'data-rhid-preview-signed':'data-rhid-original';
-    const status=row.signed?'PDF assinado recebido':row.signedAttachment?'PDF recebido; confirme o registro'
+    const status=previewDate?'Prévia do relatório':row.signed?'PDF assinado recebido':row.signedAttachment?'PDF recebido; confirme o registro'
       :row.original?'PDF original pendente de assinatura':'PDF original ainda não disponível';
     const showingSources=sourceChooserId===String(row.id);
     const draft=drafts.get(row.id);
-    const attachmentAction=row.signed?'':row.signedAttachment
+    const attachmentAction=previewDate?'<button type="button" class="rhid-signing-action" disabled>Anexar PDF assinado</button>':row.signed?'':row.signedAttachment
       ?`<button type="button" class="rhid-signing-action" data-rhid-confirm="${id}"${busy?' disabled':''}>Confirmar recebimento</button>`
       :draft?`<section class="rhid-signing-draft" aria-label="PDF selecionado de ${name}" data-rhid-draft="${id}">
         <button type="button" class="rhid-signing-draft-file" data-rhid-draft-preview="${id}"${disabled}>${PDF_ATTACHMENT_ICON}${escape(draft.name)}</button>
@@ -55,7 +55,9 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
     const scrollTop=dialog.scrollTop;
     const pending=rows.filter(row=>!row.signed);
     const hasExistingPdfs=rows.some(row=>row.original===true||row.signedAttachment===true);
-    const status=signedOnly
+    const status=previewDate
+      ? !rows.length&&!message?'<p role="status">Nenhum fornecedor com registros RHID neste período.</p>':''
+      : signedOnly
       ? !rows.length&&!message?'<p role="status">Nenhum PDF assinado encontrado nesta competência.</p>':''
       : !rows.length?'<p role="status">Nenhum documento RHID foi encontrado para esta competência.</p>'
         : !pending.length?'<p role="status">Todos os documentos foram assinados.</p>':'';
@@ -63,11 +65,12 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
       <button type="button" data-rhid-close aria-label="Fechar galeria RHID">×</button>
       <h2>${signedOnly?'Galeria RHID assinados':`Relatórios RHID • ${escape(month)}`}</h2>
       ${signedOnly?'':`<div class="rhid-signing-header-actions">
-        <button type="button" data-rhid-add${busy?' disabled':''}>Adicionar fornecedores</button>
+        <button type="button" data-rhid-add${busy||previewDate?' disabled':''}>Adicionar fornecedores</button>
         <button type="button" data-rhid-download-all aria-label="Baixar todos os PDFs em um único arquivo" title="Abre os PDFs disponíveis em um único arquivo"${busy||!hasExistingPdfs||typeof onDownloadAll!=='function'?' disabled':''}>Baixar todos</button>
       </div>`}
     </header>
-      ${signedOnly?archiveFilter():'<p class="rhid-signing-intro">Abra o PDF de cada fornecedor, recolha a assinatura e envie o documento assinado.</p>'}
+      ${previewDate?`<p class="rhid-signing-intro">Prévia de 01/12/2026 a ${escape(previewDate.split('-').reverse().join('/'))}. Consulta dos registros de presença.</p>`
+        :signedOnly?archiveFilter():'<p class="rhid-signing-intro">Abra o PDF de cada fornecedor, recolha a assinatura e envie o documento assinado.</p>'}
       ${message?`<p role="${error?'alert':'status'}" class="rhid-signing-notice">${escape(message)}</p>`:''}
       ${status}
       <ul>${(signedOnly?rows:pending).map(renderSupplier).join('')}</ul>`;
@@ -79,7 +82,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
     rows=signedOnly?loaded.filter(row=>row.signed===true):loaded;
     const pendingIds=new Set(rows.filter(row=>row.original&&!row.signed&&!row.signedAttachment).map(row=>row.id));
     for(const id of drafts.keys())if(!pendingIds.has(id))drafts.delete(id);
-    if(!signedOnly)onChange(rows);
+    if(!signedOnly&&!previewDate)onChange(rows);
   }
   async function refresh(){
     await loadRows();

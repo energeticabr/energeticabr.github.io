@@ -58,6 +58,7 @@ import { validateAttachment } from "./chat/file-policy.js";
 import { cameraStatusAlertsEnabled, createCameraStatusNotifications, setCameraStatusAlertsEnabled } from "./chat/camera-status-notifications.js";
 import { createRhidMonthlySigningData, rhidSigningMonth, rhidSigningButtonState } from './chat/rhid-monthly-signing-data.js';
 import { rhidMonthDateBounds } from './chat/rhid-monthly-model.js';
+import { createRhidMonthlyPreviewData, rhidDecemberPreviewDate } from './chat/rhid-monthly-preview.js';
 
 async function defaultSignPdfAttachment(input) {
   const module = await import("./web/pdf-signing.js");
@@ -5581,6 +5582,7 @@ export function createAppController({
       waiters.forEach(resolve => resolve());
     }
     const state = store.getState();
+    const rhidPreviewDate = rhidDecemberPreviewDate(account);
     syncWeeklyRechargeReminders(state);
     const currentDiaryPoll = latestAssistantPoll(state.messages);
     const diaryActivityPrompt = /^construction_diary_(?:create|fill)$/.test(String(state.activeFlow?.id || ""))
@@ -5657,7 +5659,7 @@ export function createAppController({
         Swile: weeklyRechargeReminders?.Swile?.visible === true,
         Trancid: weeklyRechargeReminders?.Trancid?.visible === true,
       },
-      rhidMonthlySigning: rhidSigningState,
+      rhidMonthlySigning: rhidPreviewDate ? { month: rhidPreviewDate.slice(0, 7), mode: 'preview' } : rhidSigningState,
       rhidMascot: rhidMascot ? { ...rhidMascot } : null,
       attendanceCompletionCount,
       diaryAttachmentProgress,
@@ -6497,7 +6499,7 @@ export function createAppController({
     gallery?.destroy?.();
   }
 
-  async function openRhidSigningGallery(month, { signedOnly = false } = {}) {
+  async function openRhidSigningGallery(month, { signedOnly = false, previewDate = '' } = {}) {
     if (!account || stopped) return false;
     if (rhidSigningGallery) return true;
     if (rhidSigningGalleryOpening) return rhidSigningGalleryOpening;
@@ -6506,16 +6508,32 @@ export function createAppController({
     const opening = Promise.resolve().then(async () => {
       let gallery;
       try {
-        const data = await signingData(true);
+        const data = previewDate ? createRhidMonthlyPreviewData({
+          endDate: previewDate,
+          loadSuppliers: async ({ signal }) => {
+            const source = await rhidMonthlyDataFactory({
+              tokenProvider: async scopes => {
+                const token = await auth.getToken(scopes);
+                signal?.throwIfAborted();
+                return token;
+              },
+            });
+            return source.loadSuppliers({ signal });
+          },
+          loadAttendance: (month, { signal }) => withTimeout(
+            client.getRhidAttendanceMonth(month, { signal }), rhidReportTimeoutMs, 'A consulta mensal demorou demais. Tente novamente.'),
+          loadLogo: rhidReportLogoLoader,
+        }) : await signingData(true);
         if (!current()) return false;
-        gallery = await rhidMonthlySigningGalleryFactory({ document: globalThis.document, data, signal: lifetime.signal, signedOnly,
+        const pdfPrefix = previewDate ? 'previa-rhid' : 'relatorios-rhid';
+        gallery = await rhidMonthlySigningGalleryFactory({ document: globalThis.document, data, signal: lifetime.signal, signedOnly, previewDate,
           onScanSigned: async (_record, { signal } = {}) => {
-            if (!current() || signal?.aborted) return [];
+            if (previewDate || !current() || signal?.aborted) return [];
             const files = await native.scanDocument({ signal });
             return current() && !signal?.aborted ? files || [] : [];
           },
           onAddSuppliers: async () => {
-            if (!current()) return;
+            if (previewDate || !current()) return;
             disposeRhidSigningGallery();
             await openRhidMonthlyReport({ value: month, signing: true });
           },
@@ -6524,14 +6542,15 @@ export function createAppController({
             if (!native.previewMedia) throw new Error('O visualizador de PDF está indisponível.');
             const pdf = await data.downloadExistingPdfs(records, { signal: lifetime.signal });
             if (!current()) return;
-            await native.previewMedia(pdf, `relatorios-rhid-${month}.pdf`, {
+            await native.previewMedia(pdf, `${pdfPrefix}-${month}.pdf`, {
               layout: 'report-pdf', returnLabel: 'Voltar à galeria', resolveReturnFocus,
             });
           },
           onPreviewOriginal: async (record, { isCurrent = () => true } = {}) => {
             if (!current() || !isCurrent()) return;
             const pdf = await data.downloadOriginal(record, { signal: lifetime.signal });
-            if (current() && isCurrent()) await showMedia(pdf, `rhid-original-${record.month}-${record.supplier.id}.pdf`, { layout: 'report-pdf', returnLabel: 'Voltar à galeria' });
+            const prefix = previewDate ? pdfPrefix : 'rhid-original';
+            if (current() && isCurrent()) await showMedia(pdf, `${prefix}-${record.month}-${record.supplier.id}.pdf`, { layout: 'report-pdf', returnLabel: 'Voltar à galeria' });
           },
           onPreviewDraft: async (file, { resolveReturnFocus } = {}) => {
             if (current()) {
@@ -6546,7 +6565,7 @@ export function createAppController({
             }
           },
           onChange: rows => {
-            if (!current()) return;
+            if (previewDate || !current()) return;
             rememberRhidSigningCompletion(month, rows);
             const state = rhidSigningButtonState(month, rows);
             rhidSigningState = state ? { month, ...state } : null;
@@ -6569,6 +6588,12 @@ export function createAppController({
     }).finally(() => { if (rhidSigningGalleryOpening === opening) rhidSigningGalleryOpening = null; });
     rhidSigningGalleryOpening = opening;
     return opening;
+  }
+
+  async function openRhidMonthlyPreview() {
+    if (!account || stopped || flowBusy()) return false;
+    const previewDate = rhidDecemberPreviewDate(account);
+    return previewDate ? openRhidSigningGallery(previewDate.slice(0, 7), { previewDate }) : false;
   }
 
   async function openRhidMonthlySigning({ value: month } = {}) {
@@ -13735,6 +13760,7 @@ export function createAppController({
       replaceMessageId: command.messageId || "",
     }));
     bind("open-rhid-monthly-report", openRhidMonthlyReport);
+    bind("open-rhid-monthly-preview", openRhidMonthlyPreview);
     bind("open-rhid-monthly-signing", openRhidMonthlySigning);
     bind("open-rhid-signed-gallery", () => flowBusy() ? false : openRhidSigningGallery(rhidSigningMonth(), { signedOnly:true }));
     bind(RHID_MASCOT_ACTION, openRhidMascotReport);

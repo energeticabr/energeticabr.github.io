@@ -831,7 +831,8 @@ function pollButton(option, busy, { deleteButton = false, deleteClass = "chat-dr
     return `<button class="chat-choice-button" type="button" data-action="open-rhid-attendance-report" data-reply-id="${escapeHtml(replyId)}" aria-label="Abrir relatório de presenças RHID"${disabled ? " disabled" : ""}>${formatChatText(label)}</button>`;
   }
   if (replyId === 'action_rhid_monthly_signing') {
-    return `<button class="chat-choice-button chat-choice-button--danger" type="button" data-action="open-rhid-monthly-signing" data-value="${escapeHtml(option.month)}" aria-label="Abrir relatórios mensais RHID"${disabled ? " disabled" : ""}>${escapeHtml(label)}</button>`;
+    const action = option.preview ? 'open-rhid-monthly-preview' : 'open-rhid-monthly-signing';
+    return `<button class="chat-choice-button chat-choice-button--danger" type="button" data-action="${action}" data-value="${escapeHtml(option.month)}" aria-label="Abrir relatórios mensais RHID"${disabled ? " disabled" : ""}>${escapeHtml(label)}</button>`;
   }
   if (replyId === RHID_SIGNED_GALLERY_ID) {
     return `<button class="chat-choice-button${galleryClass}" type="button" data-action="open-rhid-signed-gallery" data-reply-id="${RHID_SIGNED_GALLERY_ID}"${galleryAttribute}${disabled ? " disabled" : ""}>${content}</button>`;
@@ -1844,7 +1845,8 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
     if (rhidMonthlySigning?.month && rhidMonthlySigning?.mode) {
       const index=options.findIndex(option=>draftReplyId(option).trim().toLowerCase()==='start_today_pending_attendance');
       options.splice(index<0?options.length:index+1,0,{id:'action_rhid_monthly_signing',reply:'action_rhid_monthly_signing',
-        label:`📄 RHID${rhidMonthlySigning.pending?` (${rhidMonthlySigning.pending})`:''}`,tone:'danger',month:rhidMonthlySigning.month});
+        label:`📄 RHID${rhidMonthlySigning.pending?` (${rhidMonthlySigning.pending})`:''}`,tone:'danger',
+        month:rhidMonthlySigning.month,preview:rhidMonthlySigning.mode==='preview'});
     }
   }
   const isHrGalleryMenu = isHrPayrollGalleryMenu(message);
