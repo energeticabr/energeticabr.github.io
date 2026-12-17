@@ -5,6 +5,10 @@ const SITE = 'personal';
 const CONTRACT = 'CONTRATOGLOBALMEDICAO';
 const DESCRIPTION = 'DETALHAMENTOMEDICAO';
 const EXCLUDED_LAUNCHES = 'LANCAMENTOSFORAMEDICAO';
+const PARTIAL = 'MEDICAOPARCIAL';
+const ORIGIN_ORDER = 'PEDIDOORIGEMMEDICAO';
+const START_DATE = 'DATAIN_x00cd_CIO';
+const END_DATE = 'DATAFIM';
 export const MEASUREMENT_DESCRIPTION_LIMIT = 10000;
 const idPattern = /^[1-9]\d{0,14}$/;
 const clean = value => String(value ?? '').trim();
@@ -12,6 +16,22 @@ const comparable = value => clean(value).normalize('NFC').toLocaleUpperCase('pt-
 const numericId = value => idPattern.test(clean(value)) ? clean(value) : '';
 const newestFirst = (left,right) => Number(right.id)-Number(left.id);
 const excludedLaunches = order => new Set(clean(order.fields[EXCLUDED_LAUNCHES]).split(',').map(numericId).filter(Boolean));
+const orderTotal = rows => rows.some(row=>row.total===null) ? null
+  : rows.reduce((sum,row)=>sum.plus(new Decimal(row.total).toDecimalPlaces(2)),new Decimal(0)).toNumber();
+
+function partialLink(order, launches) {
+  const references = [...new Set([order.fields[PARTIAL], ...launches.map(row=>row.partial)].map(numericId).filter(Boolean))];
+  return {id:references.length===1 ? references[0] : '', conflict:references.length>1,
+    pendingStart:clean(order.fields[PARTIAL]).match(/^NOVA:(\d{4}-\d{2}-\d{2})$/)?.[1] ?? ''};
+}
+
+function dateValue(value, label) {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T03:00:00Z`) : null;
+  if (!date || !Number.isFinite(date.valueOf()) || date.toISOString().slice(0,10)!==value) {
+    throw new Error(`Informe uma data de ${label} válida.`);
+  }
+  return date.toISOString();
+}
 
 function orderLinkedElsewhere(orderId, contractId) {
   return Object.assign(new Error(`O pedido ${orderId} já está vinculado ao contrato ${contractId}.`), {linkedOrderId:orderId});
@@ -46,7 +66,7 @@ function validColumn(column) {
   return Boolean(column?.text && !column.readOnly && !column.required);
 }
 
-export function createContractorOrderMeasurements({ repository, graph, resolve, allItems, readLegacyLinks }) {
+export function createContractorOrderMeasurements({ repository, graph, resolve, allItems, readLegacyLinks, partialList }) {
   async function launchSource(signal) {
     const list = await resolve('launches',signal);
     const columns = await repository.getColumns(SITE,list,{signal});
@@ -61,6 +81,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         ...contractorPaymentContext(item,columns),
         contract:numericId(item.fields[contract.name]),
         orderId:numericId(item.fields[group.name]),
+        partial:numericId(item.fields[PARTIAL]),
         direct:item.fields.VINCULOEMPREITEIROS===DIRECT_CONTRACT_LINK,
         paymentInProgress:hasLegacyContractorPaymentReservation(item.fields.VINCULOEMPREITEIROS),
         paymentDiscarded:item.fields.VINCULOEMPREITEIROS===DISCARDED_CONTRACTOR_PAYMENT,
@@ -97,8 +118,9 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     if (!contracts.length) return result;
     const source = launchSource(signal);
     const contractIds = new Set(contracts.map(row=>row.id));
-    const [orders, contractLaunches] = await Promise.all([
+    const [orders, contractLaunches, partials] = await Promise.all([
       readOrders(signal),source.then(read=>readLinked(contractIds,id=>read('contract',id))),
+      partialList?.(signal).then(list=>list ? allItems(list,queryFor(),signal) : null),
     ]);
     const byOrder = new Map(orders.map(order => [String(order.id),{order, launches:[]}]));
     const orderIds = new Set(orders.filter(order=>contractIds.has(numericId(order.fields[CONTRACT]))).map(order=>String(order.id)));
@@ -136,10 +158,20 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
       const excluded = excludedLaunches(order);
       const included = launches.filter(row=>!excluded.has(row.id));
       const excludedLaunchIds = launches.filter(row=>excluded.has(row.id)).map(row=>row.id);
-      const total = included.some(row=>row.total===null) ? null
-        : included.reduce((sum,row)=>sum.plus(new Decimal(row.total).toDecimalPlaces(2)),new Decimal(0)).toNumber();
-      summary.orders.push({...measurement, total, description:clean(order.fields[DESCRIPTION]), launches:included.sort(newestFirst),
+      const link = partialLink(order,included);
+      summary.orders.push({...measurement, total:orderTotal(included), description:clean(order.fields[DESCRIPTION]), launches:included.sort(newestFirst),
+        ...(link.id ? {measurementId:link.id} : {}), ...(link.conflict ? {measurementConflict:true} : {}),
+        ...(link.pendingStart ? {measurementPendingStart:link.pendingStart} : {}),
+        ...(numericId(order.fields[PARTIAL]) && included.some(row=>!row.partial) ? {measurementSyncPending:true} : {}),
         ...(excludedLaunchIds.length ? {excludedLaunchIds} : {})});
+    }
+    if (partials) {
+      for (const item of partials.sort(newestFirst)) {
+        const summary = result[numericId(item.fields.NUMEROCONTRATO)];
+        if (!summary) continue;
+        (summary.partialMeasurements ??= []).push({id:String(item.id), startDate:clean(item.fields[START_DATE]),
+          endDate:clean(item.fields[END_DATE]), status:comparable(item.fields.STATUS)});
+      }
     }
     for (const summary of Object.values(result)) {
       const excluded = new Set(summary.orders.flatMap(order=>order.excludedLaunchIds ?? []));
@@ -147,24 +179,34 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
       summary.orders.sort(newestFirst);
       summary.unresolvedLaunchIds = [...new Set(summary.unresolvedLaunchIds)].sort((left,right)=>Number(right)-Number(left));
       summary.pendingCount = summary.orders.filter(order=>!order.description && (order.launches.length || !order.excludedLaunchIds?.length)).length;
-      summary.totalMeasurements = summary.orders.some(order=>order.total===null) ? null
-        : summary.orders.reduce((sum,order)=>sum.plus(order.total),new Decimal(0)).toNumber();
+      summary.totalMeasurements = orderTotal(summary.orders);
+      if (partials) {
+        summary.partialMeasurements ??= [];
+        const byId = new Map(summary.partialMeasurements.map(row=>[row.id,[]]));
+        for (const order of summary.orders) {
+          byId.get(order.measurementId)?.push(order);
+          if (order.measurementId && !byId.has(order.measurementId)) order.measurementConflict = true;
+        }
+        for (const partial of summary.partialMeasurements) partial.total = orderTotal(byId.get(partial.id));
+      }
     }
     return result;
   }
 
   async function ensureColumns(list, fields, signal) {
     let columns = await repository.getColumns(SITE,list,{signal});
-    for (const [name,allowMultipleLines] of fields) {
+    for (const [name,allowMultipleLines,unique] of fields) {
       const readColumn = () => columns.find(column=>column.name===name);
-      if (validColumn(readColumn())) continue;
+      const valid = column => validColumn(column) && (!unique || column.enforceUniqueValues===true && column.indexed===true);
+      if (valid(readColumn())) continue;
       if (readColumn() || !graph) throw new Error(`A coluna ${name} está indisponível para edição no SharePoint.`);
       const {personal} = await repository.resolveSites();
       let failure;
       try {
         await graph.request(`/sites/${personal.id}/lists/${encodeURIComponent(list)}/columns`, {
           method:'POST', scopes:['Sites.Manage.All'], signal,
-          body:{name,displayName:name,required:false,text:{allowMultipleLines}},
+          body:{name,displayName:name,required:false,text:{allowMultipleLines},
+            ...(unique ? {indexed:true,enforceUniqueValues:true} : {})},
         });
       } catch (error) {
         if (signal?.aborted) throw error;
@@ -172,7 +214,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
       }
       repository.clearCache();
       columns = await repository.getColumns(SITE,list,{signal});
-      if (!validColumn(readColumn())) throw failure || new Error(`O SharePoint não confirmou a coluna ${name}.`);
+      if (!valid(readColumn())) throw failure || new Error(`O SharePoint não confirmou a coluna ${name}.`);
     }
   }
 
@@ -293,7 +335,126 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     await updateMeasurement(contractId,orderId,{description,previousDescription,signal});
   }
 
+  async function updatePartialFields(list, item, fields, signal) {
+    const confirms = row => Object.entries(fields).every(([name,value])=>{
+      const actual = clean(row?.fields?.[name]);
+      return name===END_DATE ? actual.slice(0,10)===value.slice(0,10) : actual===value;
+    });
+    let failure;
+    try {
+      const version = item.eTag ?? item['@odata.etag'] ?? item.fields['@odata.etag'];
+      if (!version || version==='*') throw new Error('Não foi possível verificar a versão do registro.');
+      const saved = await repository.updateItem(SITE,list,item.id,fields,{eTag:version,signal});
+      if (confirms(saved)) return;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      failure = error;
+    }
+    const current = await repository.getItem(SITE,list,item.id,'$expand=fields',{signal});
+    if (!confirms(current)) throw failure || new Error('O SharePoint não confirmou a atualização da medição.');
+  }
+
+  async function getPartial(list, contractId, measurementId, signal) {
+    if (!idPattern.test(measurementId)) throw new Error('Informe uma medição válida.');
+    const item = await repository.getItem(SITE,list,measurementId,'$expand=fields',{signal});
+    if (numericId(item?.fields?.NUMEROCONTRATO)!==contractId) throw new Error('A medição não pertence a este contrato.');
+    return item;
+  }
+
+  async function findOrCreatePartial(list, contract, orderId, date, signal) {
+    const read = async () => (await allItems(list,queryFor(`fields/${ORIGIN_ORDER} eq '${orderId}'`),signal))
+      .find(item=>clean(item.fields[ORIGIN_ORDER])===orderId);
+    let item = await read();
+    if (!item) {
+      const fields = {Title:`Medição do pedido ${orderId}`, [ORIGIN_ORDER]:orderId, NUMEROCONTRATO:String(contract.id),
+        [START_DATE]:dateValue(date,'início'), STATUS:'ATIVO', FILIAL:clean(contract.fields.FILIAL)};
+      const {supplier,stage} = normalizeContractorRow(contract);
+      if (supplier) fields.FORNECEDOR = supplier;
+      if (stage) fields.ETAPAOBRA = stage;
+      try {
+        const saved = await repository.createItem(SITE,list,fields,{signal});
+        if (numericId(saved?.id)) item = await repository.getItem(SITE,list,String(saved.id),'$expand=fields',{signal});
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        item = await read();
+        if (!item) throw error;
+      }
+      item ??= await read();
+    }
+    if (!numericId(item?.id) || numericId(item.fields.NUMEROCONTRATO)!==String(contract.id)
+      || clean(item.fields[ORIGIN_ORDER])!==orderId || clean(item.fields[START_DATE]).slice(0,10)!==date) {
+      throw new Error('A medição criada para o pedido não pôde ser confirmada.');
+    }
+    return String(item.id);
+  }
+
+  async function assignOrderToPartial(contractId, orderId, {measurementId='', startDate='', signal} = {}) {
+    if (Boolean(measurementId)===Boolean(startDate)) throw new Error('Informe uma medição existente ou a data de início da nova medição.');
+    if (startDate) dateValue(startDate,'início');
+    const [{list,order,contract,launches,association},partials] = await Promise.all([
+      readMeasurement(contractId,orderId,signal),resolve('measurements',signal),
+    ]);
+    if (association.id!==contractId) throw new Error('O pedido não pertence a este contrato.');
+    const excluded = excludedLaunches(order);
+    const included = launches.filter(row=>!excluded.has(row.id));
+    if (included.some(row=>row.contract && row.contract!==contractId)) {
+      throw new Error('O pedido contém lançamentos de outro contrato.');
+    }
+    const link = partialLink(order,included);
+    const resumed = startDate && link.id && await getPartial(partials,contractId,link.id,signal);
+    if (resumed && clean(resumed.fields[ORIGIN_ORDER])===orderId && clean(resumed.fields[START_DATE]).slice(0,10)===startDate) {
+      measurementId = link.id;
+      startDate = '';
+    }
+    if (link.conflict || link.id && link.id!==measurementId || link.pendingStart && startDate!==link.pendingStart) {
+      throw new Error('O pedido já tem outro vínculo de medição. Atualize o relatório.');
+    }
+    await ensureColumns(list,[[PARTIAL,false]],signal);
+    let currentOrder = order;
+    if (startDate) {
+      await ensureColumns(partials,[[ORIGIN_ORDER,false,true]],signal);
+      if (!link.pendingStart) {
+        await updatePartialFields(list,order,{[PARTIAL]:`NOVA:${startDate}`},signal);
+        currentOrder = await repository.getItem(SITE,list,orderId,'$expand=fields',{signal});
+      }
+      measurementId = await findOrCreatePartial(partials,contract,orderId,startDate,signal);
+      if (![measurementId,`NOVA:${startDate}`].includes(clean(currentOrder.fields[PARTIAL]))) {
+        throw new Error('O pedido mudou durante a criação da medição. Atualize o relatório.');
+      }
+    } else {
+      await getPartial(partials,contractId,measurementId,signal);
+    }
+    if (clean(currentOrder.fields[PARTIAL])!==measurementId) {
+      await updatePartialFields(list,currentOrder,{[PARTIAL]:measurementId},signal);
+    }
+    if (included.some(row=>row.partial!==measurementId)) {
+      const launchesList = await resolve('launches',signal);
+      for (const row of included.filter(row=>row.partial!==measurementId)) {
+        const item = await repository.getItem(SITE,launchesList,row.id,'$expand=fields',{signal});
+        if (numericId(item?.fields?.AGRUPAR)!==orderId || numericId(item.fields[PARTIAL]) && numericId(item.fields[PARTIAL])!==measurementId) {
+          throw new Error('O pedido mudou durante a vinculação. Atualize o relatório para conferir os lançamentos.');
+        }
+        if (numericId(item.fields[PARTIAL])!==measurementId) {
+          await updatePartialFields(launchesList,item,{[PARTIAL]:measurementId},signal);
+        }
+      }
+    }
+    return measurementId;
+  }
+
+  async function finishPartialMeasurement(contractId, measurementId, endDate, {signal} = {}) {
+    const date = dateValue(endDate,'fim');
+    const list = await resolve('measurements',signal);
+    const item = await getPartial(list,contractId,measurementId,signal);
+    if (endDate<clean(item.fields[START_DATE]).slice(0,10)) throw new Error('A data de fim deve ser igual ou posterior à data de início.');
+    if (comparable(item.fields.STATUS)!=='ATIVO') {
+      if (comparable(item.fields.STATUS)==='INATIVO' && clean(item.fields[END_DATE]).slice(0,10)===endDate) return;
+      throw new Error('A medição já foi finalizada. Atualize o relatório.');
+    }
+    await updatePartialFields(list,item,{STATUS:'INATIVO',[END_DATE]:date},signal);
+  }
+
   const linkOrder = (contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier} = {}) =>
     updateMeasurement(contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier});
-  return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,unlinkOrderLaunch,readLinkedOrder};
+  return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,unlinkOrderLaunch,readLinkedOrder,assignOrderToPartial,finishPartialMeasurement};
 }
