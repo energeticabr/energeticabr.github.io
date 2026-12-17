@@ -11,6 +11,7 @@ import { createCargosView } from '../src/ui/cargos-view.js';
 import { createHrPayrollGallery } from '../src/ui/hr-payroll-gallery-view.js';
 import { createContractorControlReportView } from '../src/ui/contractor-control-report-view.js';
 import { createStageGanttView } from '../src/ui/stage-gantt-view.js';
+import { createCamerasView } from '../src/ui/cameras-view.js';
 
 // Literal routes catch wrong dispatch and cross-color navigation independently
 // of the helper's neighbor calculation. Only UI/network boundaries are doubled.
@@ -235,6 +236,37 @@ function harness(t, options = {}, { dom = true, orientation, cameraView } = {}) 
   t.after(() => { controller.stop(); document.defaultView.close(); });
   return { controller, view, handlers, store, calls, renders, panels, document };
 }
+
+test('the Cameras shortcut always opens on saved visuals, including after leaving the camera list', async t => {
+  const catalog = deferred();
+  const h = harness(t, { client: {
+    sendText: async () => ({ status: 'processed', messages: [] }),
+    listCameraChannels: () => catalog.promise,
+    listCameraVisuals: async () => [{ id: 'visual-1', name: 'Obras', cameraIds: ['cam-1'] }],
+  } });
+  const { document } = h;
+  document.defaultView.HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
+  const cameras = createCamerasView(document);
+  Object.assign(h.view, { openCameras: cameras.open, closeCameras: cameras.close, isCamerasOpen: cameras.isOpen });
+  const selectedTab = () => document.querySelector('[data-camera-tab][aria-selected="true"]')?.dataset.cameraTab;
+
+  await h.controller.start();
+  assert.equal(await h.view.emit('select-reply', { replyId: 'action_cameras' }), true);
+  assert.equal(selectedTab(), 'visuals');
+  assert.equal(document.querySelector('[role="tabpanel"]').getAttribute('aria-labelledby'), 'camera-tab-visuals');
+  assert.equal(document.querySelector('[data-camera-filters]').hidden, true);
+  catalog.resolve([{ id: 'cam-1', label: 'Portaria' }]);
+  await tick();
+  assert.ok(document.querySelector('[aria-label="Abrir visual Obras"]:enabled'));
+
+  document.querySelector('[data-camera-tab="cameras"]').click();
+  assert.equal(selectedTab(), 'cameras');
+  assert.ok(document.querySelector('[data-camera-open="cam-1"]'));
+  document.querySelector('[data-camera-back]').click();
+
+  assert.equal(await h.view.emit('select-reply', { replyId: 'action_cameras' }), true);
+  assert.equal(selectedTab(), 'visuals');
+});
 
 test('entering Cameras cancels a main menu report that is still loading', async t => {
   const loading = deferred(), started = deferred();

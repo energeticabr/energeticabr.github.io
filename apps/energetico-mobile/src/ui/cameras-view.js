@@ -141,7 +141,7 @@ export function createCamerasView(documentRef) {
     } catch { /* Preview storage is optional. */ }
   }
 
-  function open({ accountKey, list, listVisuals, createVisual, importVisual, renameVisual, editVisualCameras, deleteVisual,
+  function open({ accountKey, initialTab = 'cameras', list, listVisuals, createVisual, importVisual, renameVisual, editVisualCameras, deleteVisual,
     listTags, createTag, assignTag, addCamera, deleteCamera, listYooseeCameras, importYooseeCamera,
     start, prepareGrid, renewLive, playbackIsGone, move, listRecordings, playRecording }) {
     if (dialog) return true;
@@ -157,7 +157,7 @@ export function createCamerasView(documentRef) {
     let leaseRenewal = null, nextLeaseRenewal = 0;
     let cameraGroups = [];
     const cameraHues = new Map();
-    let activeTab = 'cameras', creatingVisual = false, camerasLoaded = false, visuals = [];
+    let activeTab = initialTab, creatingVisual = false, camerasLoaded = false, visuals = [];
     let editingVisual = null;
     let visualRefresh, visualSyncError = false, visualsLoaded = !listVisuals, savingVisual = false;
     const staleVisualOrders = new Set();
@@ -2659,9 +2659,10 @@ export function createCamerasView(documentRef) {
       if (creatingVisual) openVisualNameEditor(gridOpen, { cameraIds: chosen.map(channel => String(channel.id)) });
       else openPlayer(chosen, gridOpen);
     });
+    status.textContent = activeTab === 'visuals' ? savedVisualStatus() : 'Carregando câmeras…';
+    render();
     documentRef.body.append(dialog); dialog.showModal();
     cameraOrientationBinding = reportOrientation.bindCameraPlayer(dialog);
-    status.textContent = 'Carregando câmeras…';
     Promise.resolve().then(() => {
       if (page.signal.aborted) return;
       visuals = loadVisuals();

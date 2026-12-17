@@ -12550,6 +12550,7 @@ export function createAppController({
     try {
       opened = view.openCameras?.({
         accountKey,
+        initialTab: 'visuals',
         list: client.listCameraChannels,
         addCamera: client.addCamera,
         listYooseeCameras: client.listYooseeCameras,
