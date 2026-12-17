@@ -9,6 +9,7 @@ const measurementSymbols = Object.freeze({
 const measurementPdfCharacter = char => measurementSymbols[char] ?? `[U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')}]`;
 
 export const isContractorMeasurementPdf = name => storagePattern.test(name);
+const isPdf = name => /\.pdf$/i.test(name);
 
 async function preparePdf(file) {
   const name = validateAttachment(file).normalize('NFC');
@@ -24,10 +25,35 @@ async function preparePdf(file) {
   return {name:`${STORAGE_PREFIX}${hex}_${name}`,file};
 }
 
-export function createContractorMeasurementPdfs({repository,readLinkedOrder}) {
-  const names = async (list,orderId,signal) => (await repository.listAttachments(SITE,list,orderId,{
-    signal, requireCollection:true, namesOnly:true,
+export function createContractorMeasurementPdfs({repository,readLinkedOrder,resolveOrders}) {
+  const names = async (list,orderId,signal,interactive) => (await repository.listAttachments(SITE,list,orderId,{
+    signal, requireCollection:true, namesOnly:true, ...(interactive===false ? {interactive} : {}),
   })).map(file=>file.name);
+
+  async function loadOrderPdfAvailability(orderIds,{signal,interactive=false}={}) {
+    if (!Array.isArray(orderIds) || orderIds.some(id=>!/^[1-9]\d{0,14}$/.test(id))) {
+      throw new Error('Informe pedidos válidos para consultar os PDFs.');
+    }
+    const list = await resolveOrders(signal);
+    const ids = [...new Set(orderIds)];
+    const availability = {};
+    let next = 0;
+    await Promise.all(Array.from({length:Math.min(4,ids.length)},async()=>{
+      while (next<ids.length) {
+        signal?.throwIfAborted();
+        const id = ids[next++];
+        try {
+          const stored = (await names(list,id,signal,interactive)).filter(isPdf);
+          availability[id] = {original:stored.some(name=>!isContractorMeasurementPdf(name)),
+            measurement:stored.some(isContractorMeasurementPdf)};
+        } catch (error) {
+          if (signal?.aborted || error?.code==='AUTH_REQUIRED') throw error;
+          availability[id] = null;
+        }
+      }
+    }));
+    return availability;
+  }
 
   async function loadPdfs(contractId,orderId,measurement,signal) {
     const {list,description} = await readLinkedOrder(contractId,orderId,signal);
@@ -53,7 +79,7 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder}) {
     }
     for (const name of stored) {
       const match = storagePattern.exec(name);
-      if (!/\.pdf$/i.test(name) || Boolean(match)!==measurement) continue;
+      if (!isPdf(name) || Boolean(match)!==measurement) continue;
       items.push({
         fileName:match?.[1] ?? name,
         async source({signal:downloadSignal,onProgress} = {}) {
@@ -96,6 +122,7 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder}) {
   }
 
   return {
+    loadOrderPdfAvailability,
     loadOrderOriginalPdfs:(contractId,orderId,{signal} = {}) => loadPdfs(contractId,orderId,false,signal),
     loadOrderMeasurementPdfs:(contractId,orderId,{signal} = {}) => loadPdfs(contractId,orderId,true,signal),
     uploadOrderMeasurementPdfs,

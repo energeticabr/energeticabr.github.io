@@ -211,5 +211,6 @@ export function normalizeOrderMeasurement(item) {
   return {
     id: String(item.id), date: scalar(fields.DATAPEDIDO), supplier: scalar(fields.FORNECEDOR),
     total: money(fields.VALORTOTAL), status: scalar(fields.STATUS) || "PENDENTE",
+    ...(typeof fields.Attachments==='boolean' ? {hasAttachments:fields.Attachments} : {}),
   };
 }

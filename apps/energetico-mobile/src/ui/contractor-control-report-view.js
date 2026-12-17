@@ -88,6 +88,9 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   const linkedOrderIds = new Set(), linkedLaunchIds = new Set();
   const measurementFormVersions = new WeakMap();
   const orderModels = new WeakMap();
+  const orderPdfRows = new WeakMap();
+  const orderPdfAvailability = new Map(), confirmedPdfUploads = new Set();
+  let pdfAvailabilityRequest = null;
   const failedMeasurementReads = new Map();
   const hasOrderMeasurements = () => Boolean(snapshot && Object.hasOwn(snapshot,'measurementsByContract'));
   const landscape = bindReportLandscape(root);
@@ -293,6 +296,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function finishPaymentAction() {paymentAction=false;refresh.disabled=false;}
   function cancelDetails() {detailController?.abort();detailController=null;detailRevision++;detailPromise=null;}
   function clearDetails() {
+    pdfAvailabilityRequest?.abort();pdfAvailabilityRequest=null;
+    orderPdfAvailability.clear();confirmedPdfUploads.clear();
     if (externalGallery.open) closeExternalOrders(false);
     orderPreview?.controller.abort();orderPreview=null;
     cancelDetails();detailState='idle';detailId='';detailSnapshot=null;focusBeforeClear(detail);detail.replaceChildren();detail.hidden=true;
@@ -453,7 +458,10 @@ export function createContractorControlReportView({document:doc=globalThis.docum
           if (openOrderId) expandedOrders.add(openOrderId);
           if (openPartialId) expandedPartials.add(openPartialId);
           const orders=detail.querySelector('.ccr-order-entries');
-          if (orders) syncMeasurementGroups(orders,summary,contractId,savedOrderId);
+          if (orders) {
+            syncMeasurementGroups(orders,summary,contractId,savedOrderId);
+            refreshOrderPdfAvailability();
+          }
           else renderSelectedContract();
           renderLinkWarning();
         }
@@ -522,6 +530,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       renderMain();
       detail.querySelector('.ccr-contract-fields').replaceWith(renderContractFields(snapshot.rows.find(row=>String(row.id)===selectedContract)));
       syncMeasurementGroups(existing,contract,selectedContract,savedOrderId);
+      refreshOrderPdfAvailability();
       renderContractLaunches();
       return;
     }
@@ -545,6 +554,13 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     }
     const list = make('section','ccr-order-list');
     list.append(make('h2','ccr-detail-title','PEDIDOS E MEDIÇÕES'));
+    if (data.loadOrderPdfAvailability && (data.previewOrderOriginalPdfs || data.previewOrderMeasurementPdfs)) {
+      const retry = button('ccr-detail-retry ccr-order-pdf-retry','Consultar PDFs');
+      retry.hidden = true;
+      retry.setAttribute('data-report-screen-only','');
+      retry.addEventListener('click',()=>refreshOrderPdfAvailability(true));
+      list.append(retry);
+    }
     const orders=make('div','ccr-order-entries');
     syncMeasurementGroups(orders,contract,selectedContract);
     list.append(orders);
@@ -559,6 +575,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       list.append(externalLink);
     }
     detail.append(list);
+    refreshOrderPdfAvailability();
     if (pending) detail.append(pending);
     renderContractLaunches();
     if (pending) void loadLaunchQueue();
@@ -875,14 +892,17 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const previewStatus = make('span','ccr-order-preview-status');
     previewStatus.setAttribute('role','status');
     previewStatus.setAttribute('data-report-screen-only','');
-    if (data.previewOrderOriginalPdfs) identity.append(orderPdfButton(data.previewOrderOriginalPdfs,{
-      className:'ccr-order-pdf--original',label:'Abrir PDFs do pedido',badge:'PEDIDO',icon:PDF_ATTACHMENT_ICON,
+    const original = data.previewOrderOriginalPdfs && orderPdfButton(data.previewOrderOriginalPdfs,{
+      kind:'original',className:'ccr-order-pdf--original',label:'Abrir PDFs do pedido',badge:'PEDIDO',icon:PDF_ATTACHMENT_ICON,
       empty:'Nenhum PDF anexado ao pedido.',error:'Não foi possível abrir os PDFs do pedido.',
-    },contractId,order.id,previewStatus));
-    if (data.previewOrderMeasurementPdfs) identity.append(orderPdfButton(data.previewOrderMeasurementPdfs,{
-      className:'ccr-order-pdf--measurement',label:'Abrir PDFs da medição',badge:'MEDIÇÃO',icon:MEASUREMENT_PDF_ICON,
+    },contractId,order.id,previewStatus);
+    const measurement = data.previewOrderMeasurementPdfs && orderPdfButton(data.previewOrderMeasurementPdfs,{
+      kind:'measurement',className:'ccr-order-pdf--measurement',label:'Abrir PDFs da medição',badge:'MEDIÇÃO',icon:MEASUREMENT_PDF_ICON,
       empty:'Nenhum detalhamento ou PDF anexado à medição.',error:'Não foi possível abrir os PDFs da medição.',
-    },contractId,order.id,previewStatus));
+    },contractId,order.id,previewStatus);
+    if (original) identity.append(original);
+    if (measurement) identity.append(measurement);
+    if (original || measurement) orderPdfRows.set(panel,{order,original,measurement});
     identity.append(make('strong','',`Pedido ${order.id}`));
     const date = make('span','ccr-order-field ccr-order-field--date');
     date.append(make('span','ccr-order-field-label','Data'),make('strong','',formatReportDate(order.date)));
@@ -937,14 +957,61 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     return panel;
   }
 
+  function refreshOrderPdfAvailability(interactive=false) {
+    const retry = detail.querySelector('.ccr-order-pdf-retry');
+    if (interactive && !pdfAvailabilityRequest) {
+      for (const [id,value] of orderPdfAvailability) if (value===null) orderPdfAvailability.delete(id);
+    }
+    const pending = [];
+    let failed = false;
+    const setAvailable = (control,available)=>{
+      if (!control) return;
+      control.dataset.available=String(available);
+      control.disabled=!available || control.dataset.previewing==='true';
+      control.title=available ? control.getAttribute('aria-label') : control.dataset.unavailable;
+    };
+    for (const row of detail.querySelectorAll('.ccr-order')) {
+      const entry=orderPdfRows.get(row);
+      if (!entry) continue;
+      const {order,original,measurement}=entry;
+      const availability=orderPdfAvailability.get(order.id);
+      setAvailable(original,availability?.original===true);
+      setAvailable(measurement,Boolean(order.description) || confirmedPdfUploads.has(order.id) || availability?.measurement===true);
+      if (order.hasAttachments===false || (!original && order.description)) continue;
+      if (availability===null) failed=true;
+      if (availability===undefined) pending.push(order.id);
+    }
+    if (!retry) return;
+    retry.hidden=!failed;
+    if (pdfAvailabilityRequest || !pending.length) return;
+    const request=pdfAvailabilityRequest=new AbortController();
+    const batch=pending.slice(0,12);
+    retry.disabled=true;
+    void abortable(Promise.resolve().then(()=>data.loadOrderPdfAvailability(batch,{signal:request.signal,interactive})),request.signal)
+      .then(result=>{
+        if (pdfAvailabilityRequest!==request) return;
+        for (const id of batch) orderPdfAvailability.set(id,result?.[id] ?? null);
+      },()=>{
+        if (pdfAvailabilityRequest!==request) return;
+        for (const id of pending) orderPdfAvailability.set(id,null);
+      }).finally(()=>{
+        if (pdfAvailabilityRequest!==request) return;
+        pdfAvailabilityRequest=null;
+        retry.disabled=false;
+        refreshOrderPdfAvailability();
+      });
+  }
+
   function orderPdfButton(open, config, contractId, orderId, status) {
     const preview=button(`ccr-action ccr-order-pdf ${config.className}`,config.label);
-    preview.title=config.label;
+    preview.disabled=true;
+    preview.title=preview.dataset.unavailable=config.empty;
     preview.innerHTML=config.icon;
     preview.append(make('span','ccr-order-pdf-badge',config.badge));
     preview.setAttribute('data-report-screen-only','');
     preview.addEventListener('click',async event=>{
       event.preventDefault();
+      if (preview.disabled) return;
       if (orderPreview) {
         orderPreview.status.textContent='';
         orderPreview.controller.abort();
@@ -953,18 +1020,29 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       orderPreview={controller,status};
       const release=()=>{if (orderPreview?.controller===controller) orderPreview=null;};
       preview.disabled=true;
+      preview.dataset.previewing='true';
       status.textContent='Consultando PDFs…';
       try {
         const opened=await open(contractId,orderId,{
           signal:controller.signal,onClose:release,resolveReturnFocus:()=>preview.isConnected?preview:panel,
         });
         if (!opened) release();
-        if (!controller.signal.aborted) status.textContent=opened?'':config.empty;
+        if (!controller.signal.aborted) {
+          status.textContent=opened?'':config.empty;
+          if (!opened) {
+            const availability=orderPdfAvailability.get(orderId);
+            if (availability) orderPdfAvailability.set(orderId,{...availability,[config.kind]:false});
+            if (config.kind==='measurement') confirmedPdfUploads.delete(orderId);
+            preview.dataset.available='false';
+            preview.title=config.empty;
+          }
+        }
       } catch {
         release();
         if (!controller.signal.aborted) status.textContent=config.error;
       } finally {
-        preview.disabled=false;
+        delete preview.dataset.previewing;
+        preview.disabled=preview.dataset.available!=='true';
       }
     });
     return preview;
@@ -992,6 +1070,10 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         const count=await data.uploadOrderMeasurementPdfs(contractId,orderId,Array.from(input.files));
         input.value='';
         status.textContent=count===1?'PDF anexado à medição.':`${count} PDFs anexados à medição.`;
+        if (count && selectedContract===contractId && form.isConnected) {
+          confirmedPdfUploads.add(orderId);
+          refreshOrderPdfAvailability();
+        }
       } catch (error) {
         const message=String(error?.message ?? '');
         status.textContent=/^(Selecione|O arquivo|O nome|O pedido|O SharePoint não confirmou)/.test(message)
@@ -1485,6 +1567,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   async function loadOverview() {
     if (root.hidden || destroyed || paymentAction) return;
     invalidatePrint();pickers?.close();
+    pdfAvailabilityRequest?.abort();pdfAvailabilityRequest=null;
+    orderPdfAvailability.clear();confirmedPdfUploads.clear();
     cancelOverview();cancelDetails();const active=new AbortController(),current=overviewRevision;overviewController=active;
     if (!snapshot) showNotice('Carregando controle de empreiteiros…');
     updateBusy();
