@@ -303,6 +303,28 @@ test('isola PDFs da medição no pedido, aceita múltiplos e recupera upload con
   assert.ok(existing.has('NF.pdf'));
 });
 
+test('confere nomes de anexos sem baixar arquivos e separa pedidos e medições',async()=>{
+  const files={
+    '624':['Anotação.docx'],
+    '625':['Pedido.PDF'],
+    '626':[`MEDICAO_${'f'.repeat(64)}_Boletim.pdf`],
+  };
+  const pdfs=createContractorMeasurementPdfs({resolveOrders:async()=>'orders',repository:{
+    async listAttachments(site,list,id,{namesOnly,interactive}) {
+      assert.equal(site,'personal');
+      assert.equal(list,'orders');
+      assert.equal(namesOnly,true);
+      assert.equal(interactive,false);
+      if (!files[id]) throw new Error('Falha temporária');
+      return files[id].map(name=>({name}));
+    },
+  }});
+  assert.deepEqual(await pdfs.loadOrderPdfAvailability(['624','625','626','627']),{
+    '624':{original:false,measurement:false},'625':{original:true,measurement:false},
+    '626':{original:false,measurement:true},'627':null,
+  });
+});
+
 test('desvincula somente a linha selecionada da medição, inclusive em pedidos legados', async () => {
   const orders=[order('577',{FORNECEDOR:'DIVERSOS',DETALHAMENTOMEDICAO:'Serviços'})];
   const launches=[launch('3874','237','577'),launch('3873','','577'),launch('3900','237','578')];

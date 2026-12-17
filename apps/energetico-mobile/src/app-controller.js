@@ -10656,10 +10656,16 @@ export function createAppController({
         if (session.queries.get(method) === controller) session.queries.delete(method);
       }
     }
-    async function attachmentSource(signal, attachmentPermission) {
+    async function attachmentSource(signal, attachmentPermission, interactive=true) {
       const assertCurrent = () => { assertSession(); signal?.throwIfAborted(); };
       assertCurrent();
-      const tokenProvider = ordersGalleryTokenProvider(assertCurrent, CONTRACTOR_CONTROL_REPORT_ID, () => ({ interaction: 'popup' }));
+      const tokenProvider = interactive ? ordersGalleryTokenProvider(assertCurrent, CONTRACTOR_CONTROL_REPORT_ID, () => ({ interaction: 'popup' }))
+        : async (scopes, {forceRefresh}={})=>{
+          assertCurrent();
+          const token = await auth.getToken(scopes,forceRefresh ? {forceRefresh:true} : undefined);
+          assertCurrent();
+          return token;
+        };
       const permission = attachmentPermission === 'write' ? 'Write' : 'Read';
       await tokenProvider([`https://${SHAREPOINT_SITES.personal.host}/AllSites.${permission}`]);
       const source = await contractorControlReportDataFactory({tokenProvider,attachmentPermission});
@@ -10682,6 +10688,10 @@ export function createAppController({
       loadOverview: options => query('loadOverview', null, options),
       loadDetails: (id, options) => query('loadDetails', id, options),
       loadPendingPayments: options => query('loadPendingPayments', null, options),
+      async loadOrderPdfAvailability(orderIds,{signal,interactive=false}={}) {
+        const source = await attachmentSource(signal,'read',interactive);
+        return source.loadOrderPdfAvailability(orderIds,{signal,interactive});
+      },
       async uploadOrderMeasurementPdfs(id, orderId, files) {
         const signal = session.lifetime.signal;
         const source = await attachmentSource(signal,'write');

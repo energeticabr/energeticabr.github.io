@@ -1026,15 +1026,22 @@ test('a galeria externa permite buscar, cancelar e confirmar um pedido compatív
   assert.ok(root.querySelector('[data-order-id="678"]'));
 });
 
-test('os ícones no pedido fechado abrem coleções separadas e o formulário anexa PDFs à medição',async t=>{
+test('habilita cada tipo de PDF pelo conteúdo disponível e atualiza o botão após anexar',async t=>{
   const calls=[];
+  const lookup=deferred();
   const {view,root,dom}=setup(t,{
     loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:{
       pendingCount:0,totalMeasurements:10,orders:[
-        {id:'625',date:'',description:'Fôrmas',total:10,status:'PENDENTE',launches:[]},
-        {id:'626',date:'',description:'Ferragem',total:0,status:'PENDENTE',launches:[]},
+        {id:'624',date:'',description:'',total:0,status:'PENDENTE',launches:[],hasAttachments:false},
+        {id:'625',date:'',description:'Fôrmas',total:10,status:'PENDENTE',launches:[],hasAttachments:false},
+        {id:'626',date:'',description:'',total:0,status:'PENDENTE',launches:[],hasAttachments:true},
       ],
     }}}),
+    loadOrderPdfAvailability:async(ids,{interactive})=>{
+      assert.deepEqual(ids,['626']);
+      assert.equal(interactive,false);
+      return lookup.promise;
+    },
     uploadOrderMeasurementPdfs:async (contractId,orderId,files)=>{
       calls.push(['upload',contractId,orderId,...files.map(file=>file.name)]);
       return files.length;
@@ -1057,11 +1064,20 @@ test('os ícones no pedido fechado abrem coleções separadas e o formulário an
   assert.equal(original.nextElementSibling,measurement);
   assert.equal(measurement.nextElementSibling.tagName,'STRONG');
   assert.notEqual(original.innerHTML,measurement.innerHTML);
+  assert.equal(original.disabled,true);
+  assert.equal(measurement.disabled,true);
+  assert.equal(root.querySelector('[data-order-id="624"] .ccr-order-pdf--original').disabled,true);
+  assert.equal(root.querySelector('[data-order-id="624"] .ccr-order-pdf--measurement').disabled,true);
+  assert.equal(root.querySelector('[data-order-id="625"] .ccr-order-pdf--measurement').disabled,false);
+  lookup.resolve({'626':{original:true,measurement:false}});
+  await tick();
+  assert.equal(original.disabled,false);
   original.click();await tick();
   assert.match(header.textContent,/Nenhum PDF anexado ao pedido/);
+  assert.equal(original.disabled,true);
   measurement.click();await tick();
   assert.equal(order.open,false);
-  assert.deepEqual(calls.map(args=>args.slice(0,3)),[['original','1','626'],['preview','1','626']]);
+  assert.deepEqual(calls.map(args=>args.slice(0,3)),[['original','1','626']]);
   order.open=true;
   const form=order.querySelector('.ccr-measurement-pdfs'),input=form.querySelector('input[type=file]');
   assert.equal(input.multiple,true);
@@ -1071,8 +1087,40 @@ test('os ícones no pedido fechado abrem coleções separadas e o formulário an
   form.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
   await tick();
   assert.match(form.textContent,/2 PDFs anexados/);
-  assert.deepEqual(calls[2],['upload','1','626','A.pdf','B.pdf']);
+  assert.deepEqual(calls[1],['upload','1','626','A.pdf','B.pdf']);
   assert.equal(form.querySelector('[aria-label="Abrir PDFs da medição"]'),null);
+  assert.equal(measurement.disabled,false);
+  assert.equal(original.disabled,true);
+  measurement.click();await tick();
+  assert.deepEqual(calls[2].slice(0,3),['preview','1','626']);
   view.close();
-  assert.equal(calls[1][3].aborted,true);
+  assert.equal(calls[2][3].aborted,true);
+});
+
+test('uma consulta de PDFs indisponível mantém os botões desativados até a nova leitura',async t=>{
+  const prompts=[];
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:{totalMeasurements:0,orders:[
+      {id:'626',description:'',total:0,launches:[],hasAttachments:true},
+    ]}}}),
+    loadOrderPdfAvailability:async(_ids,{interactive})=>{
+      prompts.push(interactive);
+      if (!interactive) throw new Error('Autorização de leitura pendente');
+      return {'626':{original:false,measurement:true}};
+    },
+    previewOrderOriginalPdfs:async()=>true,
+    previewOrderMeasurementPdfs:async()=>true,
+  });
+  await view.open();
+  root.querySelector('.ccr-select-row').click();await tick();
+  const original=root.querySelector('.ccr-order-pdf--original'),measurement=root.querySelector('.ccr-order-pdf--measurement');
+  assert.equal(original.disabled,true);
+  assert.equal(measurement.disabled,true);
+  const retry=root.querySelector('.ccr-order-pdf-retry');
+  assert.equal(retry.hidden,false);
+  retry.click();await tick();
+  assert.deepEqual(prompts,[false,true]);
+  assert.equal(original.disabled,true);
+  assert.equal(measurement.disabled,false);
+  assert.equal(retry.hidden,true);
 });
