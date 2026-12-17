@@ -88,7 +88,7 @@ const previewView = createRhidMonthlySigningView({document, previewDate:'2026-12
     {id:'1',supplier:{name:'FORNECEDOR COM PRÉVIA ASSINADA'},original:true,signed:true},
     {id:'2',supplier:{name:'FORNECEDOR COM HORÁRIOS AJUSTADOS'},original:true,signed:true,
       changedDates:['2026-12-08','2026-12-09','2026-12-10','2026-12-11']},
-  ]},
+  ], deleteSigned:async row=>({...row,signed:false,changedDates:[]})},
 });
 await previewView.open('2026-12');
 const previewDialog = previewView.element.querySelector('section');
@@ -98,8 +98,18 @@ layout.previewColors = [signedRow, divergentRow].map(row => color(row.querySelec
 layout.discrepancyVisibleWhenCollapsed = box(discrepancy).height > 0 && !divergentRow.querySelector('details').open;
 divergentRow.querySelector('summary').click();
 layout.edit = box(divergentRow.querySelector('[data-rhid-edit-signature]'));
+const deleteButton = divergentRow.querySelector('[data-rhid-delete-signature]');
+layout.deleteButton = box(deleteButton);
 layout.divergentRow = box(divergentRow);
 layout.previewOverflow = previewDialog.scrollWidth > previewDialog.clientWidth;
+deleteButton.click();
+const confirmation = previewView.element.querySelector('dialog[open]');
+layout.deleteDialog = box(confirmation);
+layout.deleteChoices = [...confirmation.querySelectorAll('button')].map(box);
+layout.deleteCancelFocused = document.activeElement.textContent === 'Não';
+confirmation.querySelector('[data-rhid-cancel-delete]').click();
+layout.deleteCancelRestoredFocus = !confirmation.open && document.activeElement === deleteButton;
+previewView.destroy();
 
 const account = crypto.randomUUID();
 const row = {month:'2026-12',id:'1'};
@@ -114,6 +124,12 @@ const stale = await store.save(account, {...row,signedCopy:saved}, firstCopy).th
 const [retained] = await store.loadMonth(account, row.month);
 layout.signatureStore = [await saved.blob.text(), await retained.blob.text(), stale,
   (await store.loadMonth(account,'2026-11')).length, (await store.loadMonth('other account',row.month)).length];
+const otherRow = {...row,id:'2'};
+await store.save(account, otherRow, {...firstCopy,report:{supplier:{id:otherRow.id}}});
+const rejectedStaleDelete = await store.remove(account, {...row,signedCopy:saved}).then(()=>false,()=>true);
+await reopened.remove(account, {...row,signedCopy:retained});
+const remaining = await createRhidPreviewSignatureStore().loadMonth(account, row.month);
+layout.signatureDelete = [rejectedStaleDelete, remaining.map(copy=>copy.report.supplier.id)];
 document.documentElement.dataset.layout = JSON.stringify(layout);
 </script>
 </body>

@@ -50,7 +50,15 @@ test('RHID signing gallery keeps the close and PDF icons on the left and upload 
       assert.ok(layout.discrepancyVisibleWhenCollapsed,context);
       assert.ok(layout.edit.height >= 44 && layout.edit.right <= layout.divergentRow.right, context);
       assert.equal(layout.previewOverflow,false,context);
+      assert.ok(layout.deleteButton.height >= 44 && layout.deleteButton.right <= layout.divergentRow.right, context);
+      const {deleteDialog, deleteChoices} = layout;
+      assert.ok(deleteDialog.left >= 16 && deleteDialog.right <= width - 16 && deleteDialog.bottom <= height, context);
+      assert.equal(deleteChoices.length, 2, context);
+      assert.ok(deleteChoices.every(button=>button.height >= 44 && button.left >= deleteDialog.left && button.right <= deleteDialog.right), context);
+      assert.equal(layout.deleteCancelFocused, true, context);
+      assert.equal(layout.deleteCancelRestoredFocus, true, context);
       assert.deepEqual(layout.signatureStore,['signed hours','corrected and signed hours',true,0,0],context);
+      assert.deepEqual(layout.signatureDelete,[true,['2']],context);
     }
   } finally {
     await server.close();
