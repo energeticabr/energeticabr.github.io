@@ -1042,6 +1042,7 @@ export function createAppController({
   rhidMonthlyDataFactory = async options => (await import('./chat/rhid-monthly-data.js')).createRhidMonthlyData(options),
   rhidMonthlySigningDataFactory = async options => createRhidMonthlySigningData(options),
   rhidMonthlySigningGalleryFactory = async options => (await import('./ui/rhid-monthly-signing-view.js')).createRhidMonthlySigningView(options),
+  rhidInconsistencyValidationsFactory = async options => (await import('./chat/rhid-inconsistency-validations.js')).createRhidInconsistencyValidations(options),
   rhidReportLogoLoader = defaultLoadRhidReportLogo,
   stageProgressFactory = defaultStageProgressFactory,
   ganttFactory = defaultGanttFactory,
@@ -3217,13 +3218,15 @@ export function createAppController({
 
   async function loadMonthlyRhidInconsistencies(report, { snapshot, signal }) {
     const { month, start, end, monthEnd, source } = report;
-    const [result, comparison] = await Promise.all([
+    const [result, comparison, validations] = await Promise.all([
       snapshot ?? withTimeout(client.getRhidAttendanceMonth(month, { signal }),
         rhidReportTimeoutMs, 'A consulta mensal do RHID demorou demais.'),
       withTimeout(source.then(data => data.loadRhidPresences({ start, end: monthEnd, signal })),
         rhidReportTimeoutMs, 'A consulta do Descritivo Presença demorou demais.').then(
         rows => ({ rows }), error => ({ rows: null, authorizationRequired: error?.code === 'AUTH_REQUIRED' }),
       ),
+      withTimeout(report.validationStore().then(store => store.loadMonth(month, { signal })),
+        rhidReportTimeoutMs, 'A consulta das validações RHID demorou demais.').catch(() => null),
     ]);
     signal.throwIfAborted();
     if (result?.month !== month || !Array.isArray(result.rows) || result.partial || result.truncated || result.error || result.aborted) {
@@ -3241,7 +3244,11 @@ export function createAppController({
     setRhidMascotDays(report, rowsByDay, comparison.rows, { acknowledge: !snapshot });
     report.snapshot = result;
     report.comparisonAuthorizationRequired = comparison.authorizationRequired && typeof auth.authorize === 'function';
-    report.monthlyIndex = indexRhidMonthlyInconsistencies(report.days, report.ambiguousNames);
+    report.validationsUnavailable = !validations;
+    report.validatedKeys = validations ?? report.validatedKeys;
+    const index = await indexRhidMonthlyInconsistencies(report.days, report.ambiguousNames, report.validatedKeys);
+    signal.throwIfAborted();
+    report.monthlyIndex = index;
     report.error = '';
   }
 
@@ -3375,12 +3382,52 @@ export function createAppController({
     return report.monthlySupplier ? report.monthlyIndex.get(report.monthlySupplier.key) || [] : report.days;
   }
 
+  function startRhidInconsistencyValidation({ value: key }) {
+    const report = rhidMascot;
+    if (!report?.monthlySupplier || report.busy || report.saving || report.error || report.validation
+      || report.validationsUnavailable || report.comparisonError || !key) return false;
+    const day = visibleRhidMascotDays(report).find(day => day.validationKey === key);
+    if (!day) return false;
+    report.validation = { key, date: day.reportDate, name: day.people[0].name };
+    render();
+    return true;
+  }
+
+  async function confirmRhidInconsistencyValidation() {
+    const report = rhidMascot;
+    const validation = report?.validation;
+    if (!validation || report.saving || report.busy
+      || !visibleRhidMascotDays(report).some(day => day.validationKey === validation.key)) return false;
+    report.validation = { ...validation, error: '' };
+    report.saving = true;
+    render();
+    try {
+      const { signal } = report.lifetime;
+      const store = await report.validationStore();
+      await store.save(validation, { signal });
+      if (rhidMascot !== report || signal.aborted) return false;
+      report.validatedKeys.add(validation.key);
+      const { key } = report.monthlySupplier;
+      const remaining = visibleRhidMascotDays(report).filter(day => day.validationKey !== validation.key);
+      report.monthlyIndex.set(key, remaining);
+      report.page = Math.min(report.page, Math.max(0, Math.ceil(remaining.length / rhidMascotPageSize) - 1));
+      report.validation = null;
+      return true;
+    } catch {
+      report.validation = { ...validation, error: 'Não foi possível registrar a validação. Tente novamente.' };
+      return false;
+    } finally {
+      report.saving = false;
+      if (rhidMascot === report) render();
+    }
+  }
+
   async function saveRhidMascotPunch({ messageId, personKey, slot, time, reason }) {
     const report = rhidMascot;
     const date = messageId.slice('rhid-mascot:'.length);
     const person = report && visibleRhidMascotDays(report).find(table => table.reportDate === date)?.people.find(item => item.personKey === personKey);
     const mode = rhidMascotPunchMode(person, slot, date, Boolean(report?.monthlySupplier));
-    if (!report || report.busy || report.saving || report.error || !mode
+    if (!report || report.busy || report.saving || report.error || report.validation || !mode
       || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(time || '')) || !String(reason || '').trim()) {
       view.setRhidAttendanceAdjustmentStatus?.({ error: 'A batida não está mais disponível. Atualize o relatório RHID.' });
       return false;
@@ -3399,11 +3446,14 @@ export function createAppController({
       const descriptiveRows = report.comparisonError ? null : report.descriptiveByDay.get(date) || [];
       report.days = report.days.map(day => day.reportDate === date ? rhidMascotDay(rows, date, descriptiveRows, report.ambiguousNames) : day);
       if (report.monthlySupplier) {
-        report.monthlyIndex = indexRhidMonthlyInconsistencies(report.days, report.ambiguousNames);
+        const index = await indexRhidMonthlyInconsistencies(report.days, report.ambiguousNames, report.validatedKeys);
+        if (rhidMascot !== report) return false;
+        report.monthlyIndex = index;
         const lastPage = Math.ceil(visibleRhidMascotDays(report).length / rhidMascotPageSize) - 1;
         report.page = Math.min(report.page, Math.max(0, lastPage));
       }
       view.closeRhidAttendanceAdjustment?.();
+      report.saving = false;
       render();
       return true;
     } catch (error) {
@@ -6643,6 +6693,22 @@ export function createAppController({
         if (!current()) return false;
         let monthlyReport;
         let monthlyRecords = [];
+        let validationStore;
+        const getValidationStore = () => validationStore ??= Promise.resolve().then(() =>
+          rhidInconsistencyValidationsFactory({ tokenProvider: async (scopes, options) => {
+            lifetime.signal.throwIfAborted();
+            try {
+              return await auth.getToken(scopes, options);
+            } catch (error) {
+              if (error?.code !== 'AUTH_REQUIRED' || !scopes.includes('Sites.ReadWrite.All') || typeof auth.authorize !== 'function') throw error;
+              lifetime.signal.throwIfAborted();
+              options?.signal?.throwIfAborted();
+              await auth.authorize(scopes, { interaction: 'popup' });
+              return auth.getToken(scopes, options);
+            } finally {
+              lifetime.signal.throwIfAborted();
+            }
+          } }));
         const monthlySummary = report => ({
           counts: report.error || report.comparisonError ? null
             : new Map([...report.monthlyIndex].map(([name, days]) => [name, days?.length ?? null])),
@@ -6687,6 +6753,7 @@ export function createAppController({
               const { startDate, endDate } = rhidMonthDateBounds(month);
               const report = { month, start: startDate, end: previewDate || endDate, monthEnd: endDate, mode: 'period',
                 days: [], directory: [], filters: {}, monthlyIndex: new Map(),
+                validationStore: getValidationStore,
                 source: Promise.resolve().then(() => attendanceSummaryDataFactory({
                   tokenProvider: async scopes => { signal.throwIfAborted(); return auth.getToken(scopes); },
                 })),
@@ -6709,7 +6776,7 @@ export function createAppController({
                 monthlySupplier: { name, key: rhidNameKey(name) },
                 returnToMonthlyGallery: report => {
                   if (!current()) return;
-                  monthlyReport = { ...report, query: null, monthlySupplier: null };
+                  monthlyReport = { ...report, query: null, monthlySupplier: null, validation: null };
                   if (previewDate && report.snapshot && !report.error) {
                     monthlyRecords = data.updateRows(monthlyRecords, applyPreviewAdjustments(report.snapshot, report.rowsByDay));
                   }
@@ -14029,6 +14096,14 @@ export function createAppController({
     bind("open-rhid-signed-gallery", () => flowBusy() ? false : openRhidSigningGallery(rhidSigningMonth(), { signedOnly:true }));
     bind(RHID_MASCOT_ACTION, openRhidMascotReport);
     bind('rhid-mascot-authorize', authorizeRhidMascotComparison);
+    bind('rhid-inconsistency-validate', startRhidInconsistencyValidation);
+    bind('rhid-inconsistency-confirm', confirmRhidInconsistencyValidation);
+    bind('rhid-inconsistency-cancel', () => {
+      if (!rhidMascot?.validation || rhidMascot.saving) return false;
+      rhidMascot.validation = null;
+      render();
+      return true;
+    });
     bind('close-rhid-mascot-report', () => {
       if (!rhidMascot || rhidMascot.saving) return false;
       const report = rhidMascot;
@@ -14053,7 +14128,7 @@ export function createAppController({
     });
     bind('rhid-mascot-apply', ({ start, end }) => loadRhidMascotPeriod(start, end, 'period'));
     bind('rhid-mascot-reload', () => {
-      if (!rhidMascot) return false;
+      if (!rhidMascot || rhidMascot.validation) return false;
       return rhidMascot.monthlySupplier ? reloadMonthlyRhidInconsistencies(rhidMascot)
         : loadRhidMascotPeriod(rhidMascot.start, rhidMascot.end, rhidMascot.mode);
     });
