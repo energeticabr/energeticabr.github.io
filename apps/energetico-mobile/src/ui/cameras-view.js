@@ -16,6 +16,7 @@ const PENCIL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="fals
 const HLS_MIME = 'application/vnd.apple.mpegurl';
 const H264_MIME = 'video/mp4; codecs="avc1.42E01E"';
 const HEVC_MIME = 'video/mp4; codecs="hvc1.1.6.L120.B0"';
+const GRID_NETWORK_RETRIES = 3;
 const GRID_RECONNECT_DELAY_MS = 30_000;
 const GRID_RECONNECT_JITTER_MS = 5_000;
 const CAMERA_STATUS_REFRESH_MS = 60_000;
@@ -1673,15 +1674,16 @@ export function createCamerasView(documentRef) {
         if (item.playingSince !== null && pauseStarted - item.playingSince >= LIVE_STABLE_MS) {
           item.networkRetries = 0;
         }
+        const online = windowRef.navigator.onLine !== false;
+        item.playlistFailures = playlistUnavailable ? item.playlistFailures + 1 : 0;
+        if (online && item.playlistFailures > LIVE_NETWORK_RETRIES) setStreamUnavailable(item, true);
         if (!resumeOfflineAttempt) {
-          if (!item.preview && item.networkRetries >= LIVE_NETWORK_RETRIES) return false;
-          item.networkRetries = Math.min(item.networkRetries + 1, LIVE_NETWORK_RETRIES + 1);
+          const limit = item.preview ? GRID_NETWORK_RETRIES : LIVE_NETWORK_RETRIES;
+          if (item.networkRetries >= limit) return false;
+          item.networkRetries++;
         }
         item.playingSince = null;
-        item.playlistFailures = playlistUnavailable ? item.playlistFailures + 1 : 0;
         if (!keepUnavailableState) clearUnavailableDeadline(item);
-        const online = windowRef.navigator.onLine !== false;
-        if (online && item.playlistFailures > LIVE_NETWORK_RETRIES) setStreamUnavailable(item, true);
         showWaiting(item, true, {
           warning: online && item.networkRetries > LIVE_NETWORK_RETRIES ? warning : '',
           watchVideo: false,
@@ -1699,7 +1701,7 @@ export function createCamerasView(documentRef) {
           }
           reopenLive(previousUrl, keepUnavailableState);
         }
-        // Keep trying a failed tile without restarting the grid or sending bursts during an outage.
+        // Spread the last grid retry across channels during a shared outage.
         const retryDelay = item.networkRetries > LIVE_NETWORK_RETRIES
           ? GRID_RECONNECT_DELAY_MS + Math.floor(windowRef.Math.random() * GRID_RECONNECT_JITTER_MS)
           : item.networkRetries > 1 ? LIVE_RETRY_DELAY_MS : 0;
@@ -1716,11 +1718,11 @@ export function createCamerasView(documentRef) {
         item.reconnect = () => {
           item.networkRetries = 0;
           item.playlistFailures = 0;
-          reopenLive();
+          reopenLive(item.liveUrl);
         };
         item.retry.textContent = 'Tentar novamente';
         item.retry.onclick = item.reconnect;
-        if (!item.preview) item.retry.hidden = false;
+        if (!item.preview || item.networkRetries >= GRID_NETWORK_RETRIES) item.retry.hidden = false;
         else if (!item.streamUnavailable) item.status.textContent += ' Toque no vídeo para tentar novamente.';
       }
       const showDisconnected = (message, network) => {
@@ -1814,7 +1816,7 @@ export function createCamerasView(documentRef) {
           warning: playlistUnavailable ? '' : status === 429 ? 'Serviço ocupado' : 'Falha ao conectar',
         })) return;
         item.connected = false; item.connectionState = 'error'; item.failureLabel = 'Falha ao conectar';
-        const retriesExhausted = recoverable && status !== 429 && item.networkRetries >= LIVE_NETWORK_RETRIES;
+        const retriesExhausted = !item.preview && recoverable && status !== 429 && item.networkRetries >= LIVE_NETWORK_RETRIES;
         const catalogOffline = !recoverable && channels.find(entry => entry.id === channel.id)?.status === 'offline'
           && !hasRecentLiveVideo(channel.id);
         setStreamUnavailable(item, !recordingId && status !== 401 && status !== 403 && status !== 429

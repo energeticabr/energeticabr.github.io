@@ -1730,8 +1730,8 @@ test('reabre um canal da grade que perde a playlist antes do primeiro quadro', a
 
 test('a grade distingue falhas do serviço de perdas consecutivas da playlist', async t => {
   const failures = [
-    ...Array(3).fill({ status: 503 }),
-    ...Array(3).fill({ status: 404, code: 'CAMERA_PLAYLIST_UNAVAILABLE' }),
+    ...Array(4).fill({ status: 503 }),
+    ...Array(4).fill({ status: 404, code: 'CAMERA_PLAYLIST_UNAVAILABLE' }),
   ];
   const { document, grids } = setup(t, { useGrid: true, catalog: [
     { id: 'site-1', label: 'Obra 1', status: 'offline' },
@@ -1758,18 +1758,28 @@ test('a grade distingue falhas do serviço de perdas consecutivas da playlist', 
   const [slow, healthy] = document.querySelectorAll('[data-camera-video]');
   healthy.dispatchEvent(new window.Event('playing'));
   const status = slow.parentElement.querySelector('.cameras-player__status');
+  const retryButton = slow.parentElement.querySelector('[data-camera-play-retry]');
   await retry();
   assert.equal(status.textContent, 'Falha ao conectar');
   assert.equal(status.hasAttribute('data-offline'), false);
   await retry();
-  assert.equal(status.textContent, 'Reconectando…');
-  await retry();
+  assert.equal(status.textContent, 'Falha de teste');
+  assert.equal(status.hasAttribute('data-offline'), false);
+  assert.equal(retryButton.hidden, false);
+  assert.equal(timers.size, 0);
+  retryButton.click();
+  await flush();
   assert.equal(status.textContent, 'Reconectando…');
   await retry();
   assert.equal(status.textContent, 'OFF-LINE');
   assert.equal(status.hasAttribute('data-offline'), true);
   await retry();
-  assert.equal(status.textContent, 'Reconectando…');
+  assert.equal(status.textContent, 'OFF-LINE');
+  assert.equal(retryButton.hidden, false);
+  assert.equal(timers.size, 0);
+  retryButton.click();
+  await flush();
+  assert.equal(status.textContent, 'Conectando…');
   slow.dispatchEvent(new window.Event('playing'));
   assert.equal(document.querySelector('.cameras-player__live-state').textContent, 'AO VIVO');
   assert.ok(grids.slice(1).every(({ ids }) => ids.length === 1 && ids[0] === 'site-1'));
@@ -1790,7 +1800,7 @@ test('recupera a grade de um erro 502 na abertura sem repetir canais saudáveis'
   assert.deepEqual(starts.map(item => item.id), ['site-1', 'site-2', 'site-1']);
 });
 
-test('a grade reconecta uma transmissão interrompida sem reabrir os demais canais', async t => {
+test('a grade limita as reconexões de um canal e permite retomá-lo sem reabrir os demais', async t => {
   const { document, grids, starts } = setup(t, { useGrid: true, supportsHevc: true });
   await flush();
   document.querySelector('[data-camera-grid]').click();
@@ -1846,15 +1856,25 @@ test('a grade reconecta uma transmissão interrompida sem reabrir os demais cana
   await flush();
   assert.equal(grids.length, 4);
   assert.equal(starts.filter(item => item.id === 'site-2').length, 1);
+  const lastPlaylist = video.src;
   Object.defineProperty(video, 'error', { value: { code: 2 } });
   video.dispatchEvent(new Event('error'));
-  assert.equal(notice.textContent, 'Falha ao reproduzir');
+  assert.equal(notice.textContent, 'Sem vídeo');
   assert.equal(notice.dataset.loading, 'false');
-  elapse();
+  assert.equal(timers.size, 0);
+  assert.equal(grids.length, 4);
+  const retry = video.parentElement.querySelector('[data-camera-play-retry]');
+  assert.equal(retry.hidden, false);
+  retry.click();
   await flush();
-  assert.equal(notice.textContent, 'Reconectando…');
+  assert.equal(grids.length, 5);
+  assert.equal(grids.at(-1).previousUrl, lastPlaylist);
+  assert.equal(notice.textContent, 'Conectando…');
   video.dispatchEvent(new Event('playing'));
   assert.equal(notice.textContent, '');
+  assert.equal(retry.hidden, true);
+  video.dispatchEvent(new Event('error'));
+  await flush();
   video.dispatchEvent(new Event('error'));
   assert.equal(timers.size, 1);
   document.querySelector('[data-camera-dismiss]').click();
