@@ -125,7 +125,12 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-measurement-form label { display:grid; gap:4px; margin-bottom:6px; font-weight:600; }
 .ccr-measurement-form :is(textarea,input,select) { box-sizing:border-box; width:100%; padding:7px; border:1px solid var(--ccr-border); border-radius:4px; font:inherit; }
 .ccr-partial-editor label[hidden] { display:none; }
-.ccr-external-order-trigger { margin-block:8px; }
+.ccr-external-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-block:8px; }
+.ccr-external-order-trigger { margin-block:0; }
+.ccr-provision { border-color:#d58a45; background:#fff4e7; }
+.ccr-provision > .ccr-order-summary { background:#ffdbb3; color:#69320c; }
+.ccr-provision-badge { border-radius:12px; padding:4px 8px; background:#a94b09; color:#fff; font-size:.78em; font-weight:800; }
+.ccr-provision-line { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; padding:6px 0; border-top:1px solid #e1bd94; }
 .ccr-measurement-pdfs { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin:12px 0 4px; }
 .ccr-measurement-pdfs label { display:grid; gap:4px; min-width:0; max-width:100%; font-weight:600; }
 .ccr-measurement-pdfs input { min-width:0; width:100%; font:inherit; }

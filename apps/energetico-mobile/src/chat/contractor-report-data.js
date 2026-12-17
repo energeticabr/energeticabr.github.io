@@ -18,6 +18,8 @@ const ALIASES = Object.freeze({
   orders: ["NOTASPENDENTES"],
   measurements: ["DESCRICAOMEDICOES", "DESCRIÇÃO MEDIÇÕES"],
   lines: ["LINHASMEDICAO"],
+  provisionDescriptions: ["DESCRITIVOPROVISAO"],
+  provisions: ["PROVISÃO PGTOS", "PROVISAO PGTOS", "PROVISAO PAGAMENTOS"],
 });
 
 function key(value) {
@@ -95,6 +97,7 @@ export function createContractorReportData({
   const readLegacyLinks = signal => readContractorLegacyLinks({resolve,allItems,queryFor},signal);
   const orderMeasurements = createContractorOrderMeasurements({ repository, graph, resolve, allItems, readLegacyLinks,
     partialList: signal => resolve('measurements',signal,false),
+    provisionList: signal => resolve('provisionDescriptions',signal,false),
   });
   const measurementPdfs = createContractorMeasurementPdfs({ repository, readLinkedOrder:orderMeasurements.readLinkedOrder,
     resolveOrders:signal=>resolve('orders',signal),readPartialMeasurement:orderMeasurements.readPartialMeasurement,
@@ -268,6 +271,7 @@ export function createContractorReportData({
   return Object.freeze({
     loadOverview, loadDetails, loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines, linkLaunch,
     hasPendingMeasurements, loadMeasurementSummaries, saveOrderMeasurement: orderMeasurements.saveOrderMeasurement, linkOrder: orderMeasurements.linkOrder,
+    loadExternalProvisions: orderMeasurements.loadExternalProvisions, linkProvision: orderMeasurements.linkProvision,
     assignOrderToPartial: orderMeasurements.assignOrderToPartial, finishPartialMeasurement: orderMeasurements.finishPartialMeasurement,
     savePartialMeasurementNotes: orderMeasurements.savePartialMeasurementNotes,
     unlinkOrderLaunch: orderMeasurements.unlinkOrderLaunch, ...measurementPdfs,

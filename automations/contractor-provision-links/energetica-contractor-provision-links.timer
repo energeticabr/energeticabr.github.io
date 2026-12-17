@@ -1,0 +1,11 @@
+[Unit]
+Description=Atualizar vínculos de provisões baixadas nas medições
+
+[Timer]
+OnBootSec=30sec
+OnUnitInactiveSec=60sec
+AccuracySec=10sec
+Unit=energetica-contractor-provision-links.service
+
+[Install]
+WantedBy=timers.target

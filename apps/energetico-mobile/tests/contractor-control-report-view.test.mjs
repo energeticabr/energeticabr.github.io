@@ -1189,3 +1189,46 @@ test('edita observações e adiciona anexos no grupo da medição',async t=>{
   root.querySelector('.ccr-select-row').click();
   assert.equal(root.querySelector('[data-partial-id="99"] .ccr-partial-attachment-icon').disabled,false);
 });
+
+test('vincula descritivo externo diretamente à medição e troca o cartão pela baixa',async t=>{
+  const calls=[];
+  const provision={id:'provision:7',provisionId:'7',branch:'BH',supplier:'Loja externa',date:'2026-12-22',total:100,
+    status:'PAGAMENTO PREVISTO',description:'',launches:[],provisions:[{id:'11',product:'Serviço',dueDate:'2026-12-22',total:100}]};
+  const generated={id:'625',date:'2026-12-22',total:100,status:'PAGO',description:'',launches:[],measurementId:'98'};
+  let settled=false;
+  const summary=()=>({orders:calls.length?[settled?generated:{...provision,measurementId:'98'}]:[],
+    partialMeasurements:[{id:'98',startDate:'2026-12-01',status:'ATIVO',total:calls.length?100:0}],
+    totalMeasurements:calls.length?100:0,pendingCount:0,unresolvedLaunchIds:[]});
+  const {view,root,dom}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:summary()}}),
+    loadDetails:async()=>summary(),
+    loadPendingPayments:async()=>({pending:[],linkedByContract:{},externalOrders:[]}),
+    linkOrder:async()=>{},
+    loadExternalProvisions:async()=>[provision,{...provision,id:'provision:8',provisionId:'8',branch:'SP'}],
+    linkProvision:async(...args)=>{calls.push(args);return '98';},
+    assignOrderToPartial:async()=>{},
+  });
+  await view.open();
+  cell(root,'1','id').querySelector('button').click();
+  const actions=root.querySelector('.ccr-external-actions');
+  assert.deepEqual([...actions.querySelectorAll('button')].map(button=>button.textContent),
+    ['Vincular Pedido Externo','Vincular Descritivo Provisão Externo']);
+  actions.lastElementChild.click();await tick();
+  const gallery=root.querySelector('.ccr-external-orders');
+  assert.equal(gallery.querySelectorAll('.ccr-external-order-option').length,1);
+  gallery.querySelector('.ccr-external-order-option').click();
+  const editor=root.querySelector('.ccr-partial-editor');
+  assert.equal(editor.open,true);
+  editor.querySelector('select').value='98';
+  editor.querySelector('select').dispatchEvent(new dom.window.Event('change'));
+  editor.querySelector('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  await tick();await tick();
+  assert.deepEqual(calls,[['1','provision:7',{measurementId:'98'}]]);
+  const badge=root.querySelector('[data-partial-id="98"] .ccr-provision-badge');
+  assert.equal(badge?.textContent,'DESCRITIVO PROVISÃO');
+  assert.equal(badge.closest('details.ccr-provision').dataset.orderId,'provision:7');
+  settled=true;
+  root.querySelector('[aria-label^="Atualizar"]').click();await tick();await tick();
+  assert.equal(root.querySelector('.ccr-provision'),null);
+  assert.ok(root.querySelector('[data-partial-id="98"] [data-order-id="625"]'));
+});

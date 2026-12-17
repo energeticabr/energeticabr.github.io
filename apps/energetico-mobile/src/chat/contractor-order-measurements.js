@@ -1,6 +1,10 @@
 import Decimal from 'decimal.js';
 import { contractorPaymentContext, DIRECT_CONTRACT_LINK, DISCARDED_CONTRACTOR_PAYMENT, hasLegacyContractorPaymentReservation, normalizeContractorRow, normalizeOrderMeasurement, PARTIAL_NOTES_LIMIT } from './contractor-report-model.js';
 
+import { normalizeProvisionReportDescription, normalizeProvisionReportRow } from './provision-report-model.js';
+import { provisionDescriptionLinkColumn, publishedProvisionRows } from './provision-description-detail-data.js';
+import { PROVISION_FISCAL_DRAFT_STATUS } from '../../../../portal/forms/provision-parent-due.js';
+
 const SITE = 'personal';
 const CONTRACT = 'CONTRATOGLOBALMEDICAO';
 const DESCRIPTION = 'DETALHAMENTOMEDICAO';
@@ -15,6 +19,10 @@ const idPattern = /^[1-9]\d{0,14}$/;
 const clean = value => String(value ?? '').trim();
 const comparable = value => clean(value).normalize('NFC').toLocaleUpperCase('pt-BR');
 const numericId = value => idPattern.test(clean(value)) ? clean(value) : '';
+const provisionKey = id => `provision:${id}`;
+const provisionId = key => /^provision:([1-9]\d{0,14})$/.exec(key)?.[1] ?? '';
+const isPendingProvision = row => comparable(row.status)==='PAGAMENTO PREVISTO' && !row.paidDate && comparable(row.schedule)!=='PAGO';
+const isPaidProvision = row => Boolean(row.paidDate) && (comparable(row.schedule)==='PAGO' || ['PAGO','PAGAMENTO EFETUADO'].includes(comparable(row.status)));
 const newestFirst = (left,right) => Number(right.id)-Number(left.id);
 const excludedLaunches = order => new Set(clean(order.fields[EXCLUDED_LAUNCHES]).split(',').map(numericId).filter(Boolean));
 const orderTotal = rows => rows.some(row=>row.total===null) ? null
@@ -67,7 +75,114 @@ function validColumn(column) {
   return Boolean(column?.text && !column.readOnly && !column.required);
 }
 
-export function createContractorOrderMeasurements({ repository, graph, resolve, allItems, readLegacyLinks, partialList }) {
+export function createContractorOrderMeasurements({ repository, graph, resolve, allItems, readLegacyLinks, partialList, provisionList }) {
+  async function provisionChildren(parents, signal, scoped = true) {
+    if (!parents.length) return new Map();
+    const list = await resolve('provisions',signal);
+    const columns = await repository.getColumns(SITE,list,{signal});
+    const link = provisionDescriptionLinkColumn(columns);
+    const ids = new Set(parents.map(parent=>String(parent.id)));
+    const rows = scoped
+      ? await readLinked(ids,async id=>{
+        try { return (await allItems(list,queryFor(`fields/${link} eq '${id}'`),signal)).filter(item=>numericId(item.fields[link])===id); }
+        catch (error) {
+          if (Number(error?.status ?? error?.statusCode)!==400) throw error;
+          return (await allItems(list,queryFor(),signal)).filter(item=>numericId(item.fields[link])===id);
+        }
+      })
+      : await allItems(list,queryFor(),signal);
+    const published = await publishedProvisionRows(rows,{repository,siteKey:SITE,signal,parents,linkName:link});
+    const result = new Map();
+    for (const item of published) {
+      const parentId = numericId(item.fields[link]);
+      if (!ids.has(parentId)) continue;
+      const row = normalizeProvisionReportRow(item,columns);
+      const readId = name => numericId(item.fields[columns.find(column=>column.name===name || column.displayName===name)?.name ?? name]);
+      const child = {...row, orderId:readId('IDPEDIDO'), launchId:readId('IDLANCAMENTOS')};
+      const group = result.get(parentId) ?? [];
+      group.push(child);
+      result.set(parentId,group);
+    }
+    return result;
+  }
+
+  function provisionMeasurement(parent, children) {
+    const row = normalizeProvisionReportDescription(parent);
+    const partial = clean(parent.fields[PARTIAL]);
+    return {id:provisionKey(row.id), provisionId:row.id, supplier:row.supplier, branch:row.branch,
+      date:row.dueDate, total:orderTotal(children), status:children.some(isPaidProvision) ? 'BAIXA EM SINCRONIZAÇÃO' : 'PAGAMENTO PREVISTO', description:'', launches:[], provisions:children,
+      ...(numericId(partial) ? {measurementId:partial} : {}),
+      ...(partial.startsWith('NOVA:') ? {measurementPendingStart:partial.slice(5)} : {})};
+  }
+
+  async function loadExternalProvisions({signal} = {}) {
+    const list = await provisionList?.(signal);
+    if (!list) throw new Error('A lista de descritivos de provisão está indisponível.');
+    const parents = (await allItems(list,queryFor(),signal)).filter(parent=>!clean(parent.fields[CONTRACT])
+      && !parent.fields.DATAPGTOEFETUADO && parent.fields.STATUS!==PROVISION_FISCAL_DRAFT_STATUS);
+    const groups = await provisionChildren(parents,signal,false);
+    return parents.flatMap(parent=>{
+      const children = groups.get(String(parent.id)) ?? [];
+      if (!children.length || !children.every(isPendingProvision)) return [];
+      return [provisionMeasurement(parent,children)];
+    }).sort((a,b)=>b.date.localeCompare(a.date) || Number(b.provisionId)-Number(a.provisionId));
+  }
+
+  async function linkedProvisions(contractIds, signal) {
+    const list = await provisionList?.(signal);
+    if (!list) return [];
+    const columns = await repository.getColumns(SITE,list,{signal});
+    if (!Array.isArray(columns) || !columns.some(column=>column.name===CONTRACT)) return [];
+    const parents = (await allItems(list,queryFor(),signal)).filter(parent=>contractIds.has(numericId(parent.fields[CONTRACT])));
+    const groups = await provisionChildren(parents,signal);
+    return parents.map(parent=>({parent,children:groups.get(String(parent.id)) ?? []}));
+  }
+
+  async function linkProvision(contractId, id, {measurementId='', startDate='', signal} = {}) {
+    id = provisionId(id) || numericId(id);
+    if (!id || !idPattern.test(contractId) || Boolean(measurementId)===Boolean(startDate)) {
+      throw new Error('Informe um descritivo e uma medição válida.');
+    }
+    if (startDate) dateValue(startDate,'início');
+    const [list,contracts,partials] = await Promise.all([provisionList(signal),resolve('contractors',signal),resolve('measurements',signal)]);
+    if (!list) throw new Error('A lista de descritivos de provisão está indisponível.');
+    const [parent,contract] = await Promise.all([
+      repository.getItem(SITE,list,id,'$expand=fields',{signal}),
+      repository.getItem(SITE,contracts,contractId,'$expand=fields',{signal}),
+    ]);
+    if (!parent?.fields || !contract?.fields || comparable(parent.fields.FILIAL)!==comparable(contract.fields.FILIAL)
+      || !clean(contract.fields.FILIAL)) throw new Error('A filial do descritivo deve ser a mesma do contrato.');
+    const existing = clean(parent.fields[CONTRACT]), partial = clean(parent.fields[PARTIAL]);
+    if (existing && existing!==contractId) throw new Error('O descritivo já está vinculado a outro contrato.');
+    if (!existing) {
+      const children = (await provisionChildren([parent],signal)).get(id) ?? [];
+      if (parent.fields.DATAPGTOEFETUADO || parent.fields.STATUS===PROVISION_FISCAL_DRAFT_STATUS
+        || !children.length || !children.every(isPendingProvision)) throw new Error('O descritivo não está mais disponível para vinculação.');
+    }
+    if (startDate && numericId(partial)) {
+      const resumed = await getPartial(partials,contractId,partial,signal);
+      if (clean(resumed.fields[ORIGIN_ORDER])===provisionKey(id) && clean(resumed.fields[START_DATE]).slice(0,10)===startDate) return partial;
+    }
+    if (partial && partial!==measurementId && partial!==`NOVA:${startDate}`) {
+      throw new Error('O descritivo já tem outra medição vinculada.');
+    }
+    if (measurementId) await getPartial(partials,contractId,measurementId,signal);
+    await ensureColumns(list,[[CONTRACT,false],[PARTIAL,false]],signal);
+    const reservation = measurementId || `NOVA:${startDate}`;
+    if (existing!==contractId || partial!==reservation) {
+      await updatePartialFields(list,parent,{[CONTRACT]:contractId,[PARTIAL]:reservation},signal);
+    }
+    if (!startDate) return measurementId;
+    await ensureColumns(partials,[[ORIGIN_ORDER,false,true]],signal);
+    measurementId = await findOrCreatePartial(partials,contract,provisionKey(id),startDate,signal);
+    const current = await repository.getItem(SITE,list,id,'$expand=fields',{signal});
+    if (clean(current.fields[CONTRACT])!==contractId || ![reservation,measurementId].includes(clean(current.fields[PARTIAL]))) {
+      throw new Error('O descritivo mudou durante a criação da medição.');
+    }
+    if (clean(current.fields[PARTIAL])!==measurementId) await updatePartialFields(list,current,{[PARTIAL]:measurementId},signal);
+    return measurementId;
+  }
+
   async function launchSource(signal) {
     const list = await resolve('launches',signal);
     const columns = await repository.getColumns(SITE,list,{signal});
@@ -83,6 +198,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         contract:numericId(item.fields[contract.name]),
         orderId:numericId(item.fields[group.name]),
         partial:numericId(item.fields[PARTIAL]),
+        ...(item.fields.IDPGTOAGENDADO ? {provisionSourceId:numericId(item.fields.IDPGTOAGENDADO)} : {}),
         direct:item.fields.VINCULOEMPREITEIROS===DIRECT_CONTRACT_LINK,
         paymentInProgress:hasLegacyContractorPaymentReservation(item.fields.VINCULOEMPREITEIROS),
         paymentDiscarded:item.fields.VINCULOEMPREITEIROS===DISCARDED_CONTRACTOR_PAYMENT,
@@ -119,9 +235,10 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     if (!contracts.length) return result;
     const source = launchSource(signal);
     const contractIds = new Set(contracts.map(row=>row.id));
-    const [orders, contractLaunches, partials] = await Promise.all([
+    const [orders, contractLaunches, partials, provisions] = await Promise.all([
       readOrders(signal),source.then(read=>readLinked(contractIds,id=>read('contract',id))),
       partialList?.(signal).then(list=>list ? allItems(list,queryFor(),signal) : null),
+      linkedProvisions(contractIds,signal),
     ]);
     const byOrder = new Map(orders.map(order => [String(order.id),{order, launches:[]}]));
     const orderIds = new Set(orders.filter(order=>contractIds.has(numericId(order.fields[CONTRACT]))).map(order=>String(order.id)));
@@ -130,9 +247,49 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
       if (byOrder.has(row.orderId)) orderIds.add(row.orderId);
       else result[row.contract]?.unresolvedLaunchIds.push(row.id);
     }
+    for (const {children} of provisions) for (const child of children) {
+      if (isPaidProvision(child) && byOrder.has(child.orderId)) orderIds.add(child.orderId);
+    }
     const read = await source;
     for (const row of await readLinked(orderIds,id=>read('order',id))) {
       byOrder.get(row.orderId).launches.push(row);
+    }
+    const legacyLinks = provisions.some(({children})=>children.some(isPaidProvision)) && readLegacyLinks
+      ? await readLegacyLinks(signal) : new Map();
+    // A paid child names both the generated order and its launch. Resolve the
+    // entire order before transferring anything, including interrupted settlements.
+    for (const {parent,children} of provisions) {
+      const contractId = numericId(parent.fields[CONTRACT]), measurementId = numericId(parent.fields[PARTIAL]);
+      const remaining = new Set(children);
+      const grouped = new Map();
+      for (const child of children.filter(isPaidProvision)) {
+        if (!child.orderId || !child.launchId) continue;
+        const group = grouped.get(child.orderId) ?? [];
+        group.push(child);
+        grouped.set(child.orderId,group);
+      }
+      for (const [orderId, group] of grouped) {
+        const entry = byOrder.get(orderId);
+        if (!entry || !measurementId || !partials?.some(item=>String(item.id)===measurementId && numericId(item.fields.NUMEROCONTRATO)===contractId)) continue;
+        const {order,launches} = entry;
+        const association = orderAssociation(order,launches), partial = partialLink(order,launches);
+        if (association.conflict || association.id && association.id!==contractId || partial.conflict
+          || partial.id && partial.id!==measurementId || partial.pendingStart
+          || comparable(order.fields.FILIAL)!==comparable(parent.fields.FILIAL)
+          || launches.some(row=>row.contract && row.contract!==contractId || row.paymentInProgress || comparable(row.branch)!==comparable(parent.fields.FILIAL)
+            || [...(legacyLinks.get(row.id) ?? [])].some(id=>id!==contractId))
+          || group.length!==launches.length || new Set(group.map(row=>row.launchId)).size!==group.length
+          || !group.every(row=>launches.some(launch=>launch.id===row.launchId && launch.provisionSourceId===row.id))) continue;
+
+        const provisionTransferPending = clean(order.fields[CONTRACT])!==contractId || clean(order.fields[PARTIAL])!==measurementId
+          || launches.some(row=>row.partial!==measurementId);
+        entry.order = {...order,provisionTransferPending,fields:{...order.fields,[CONTRACT]:contractId,[PARTIAL]:measurementId}};
+        entry.launches = launches.map(row=>({...row,partial:measurementId}));
+        for (const child of group) remaining.delete(child);
+      }
+      if (remaining.size || !children.length) {
+        result[contractId].orders.push(provisionMeasurement(parent,[...remaining]));
+      }
     }
     for (const {order,launches} of byOrder.values()) {
       const association = orderAssociation(order,launches);
@@ -160,7 +317,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
       const included = launches.filter(row=>!excluded.has(row.id));
       const excludedLaunchIds = launches.filter(row=>excluded.has(row.id)).map(row=>row.id);
       const link = partialLink(order,included);
-      summary.orders.push({...measurement, total:orderTotal(included), description:clean(order.fields[DESCRIPTION]), launches:included.sort(newestFirst),
+      summary.orders.push({...measurement, ...(order.provisionTransferPending ? {provisionTransferPending:true} : {}), total:orderTotal(included), description:clean(order.fields[DESCRIPTION]), launches:included.sort(newestFirst),
         ...(link.id ? {measurementId:link.id} : {}), ...(link.conflict ? {measurementConflict:true} : {}),
         ...(link.pendingStart ? {measurementPendingStart:link.pendingStart} : {}),
         ...(numericId(order.fields[PARTIAL]) && included.some(row=>!row.partial) ? {measurementSyncPending:true} : {}),
@@ -178,9 +335,9 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     for (const summary of Object.values(result)) {
       const excluded = new Set(summary.orders.flatMap(order=>order.excludedLaunchIds ?? []));
       if (excluded.size) summary.launches = summary.launches.filter(row=>!excluded.has(row.id));
-      summary.orders.sort(newestFirst);
+      summary.orders.sort((a,b)=> Number(b.provisionId ?? b.id)-Number(a.provisionId ?? a.id));
       summary.unresolvedLaunchIds = [...new Set(summary.unresolvedLaunchIds)].sort((left,right)=>Number(right)-Number(left));
-      summary.pendingCount = summary.orders.filter(order=>!order.description && (order.launches.length || !order.excludedLaunchIds?.length)).length;
+      summary.pendingCount = summary.orders.filter(order=>!order.provisionId && !order.description && (order.launches.length || !order.excludedLaunchIds?.length)).length;
       summary.totalMeasurements = orderTotal(summary.orders);
       if (partials) {
         summary.partialMeasurements ??= [];
@@ -368,7 +525,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
       .find(item=>clean(item.fields[ORIGIN_ORDER])===orderId);
     let item = await read();
     if (!item) {
-      const fields = {Title:`Medição do pedido ${orderId}`, [ORIGIN_ORDER]:orderId, NUMEROCONTRATO:String(contract.id),
+      const fields = {Title:provisionId(orderId) ? `Medição do descritivo provisão ${provisionId(orderId)}` : `Medição do pedido ${orderId}`, [ORIGIN_ORDER]:orderId, NUMEROCONTRATO:String(contract.id),
         [START_DATE]:dateValue(date,'início'), STATUS:'ATIVO', FILIAL:clean(contract.fields.FILIAL)};
       const {supplier,stage} = normalizeContractorRow(contract);
       if (supplier) fields.FORNECEDOR = supplier;
@@ -391,6 +548,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
   }
 
   async function assignOrderToPartial(contractId, orderId, {measurementId='', startDate='', signal} = {}) {
+    if (provisionId(orderId)) return linkProvision(contractId,orderId,{measurementId,startDate,signal});
     if (Boolean(measurementId)===Boolean(startDate)) throw new Error('Informe uma medição existente ou a data de início da nova medição.');
     if (startDate) dateValue(startDate,'início');
     const [{list,order,contract,launches,association},partials] = await Promise.all([
@@ -477,5 +635,5 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
   const linkOrder = (contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier} = {}) =>
     updateMeasurement(contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier});
   return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,unlinkOrderLaunch,readLinkedOrder,assignOrderToPartial,finishPartialMeasurement,
-    readPartialMeasurement,savePartialMeasurementNotes};
+    readPartialMeasurement,savePartialMeasurementNotes,loadExternalProvisions,linkProvision};
 }

@@ -201,3 +201,32 @@ test('the expanded contract and link and unlink confirmations fit on phone and d
     await rm(cacheRoot,{recursive:true,force:true,maxRetries:5,retryDelay:250});
   }
 });
+
+test('descritivo de provisão aparece ao lado do vínculo externo e em laranja dentro da medição', {timeout:60000}, async t=>{
+  const browser=[process.env.CHROME_BIN,'C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/google-chrome','/usr/bin/chromium']
+    .find(path=>path&&existsSync(path));
+  if(!browser)return t.skip('Chrome unavailable');
+  const server=await createServer({root:resolve(fileURLToPath(new URL('..',import.meta.url))),
+    cacheDir:'node_modules/.vite-contractor-provision',optimizeDeps:{noDiscovery:true,include:['decimal.js','pdf-lib']},
+    server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'silent'});
+  try {
+    await server.listen();
+    const url=`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/contractor-control-report-browser.html?provision`;
+    for(const [width,height,safeAreaInsets] of [[568,320],[844,390,{left:47,right:47,bottom:21}],[1280,589]]) {
+      const {stdout}=await runBrowserLayout(browser,{width,height,safeAreaInsets,url});
+      const dom=new JSDOM(stdout);let result;try{result=JSON.parse(dom.window.document.documentElement.dataset.layout);}finally{dom.window.close();}
+      const detail=JSON.stringify({width,height,result});
+      assert.equal(result.error,undefined,detail);
+      assert.equal(result.documentOverflow,0,detail);
+      assert.ok(result.galleryFits&&result.actionFits&&result.cardFits,detail);
+      assert.equal(result.inMeasurement,'98',detail);
+      assert.equal(result.badge,'DESCRITIVO PROVISÃO',detail);
+      assert.equal(result.fill,'rgb(255, 219, 179)',detail);
+      assert.equal(result.badgeFill,'rgb(169, 75, 9)',detail);
+      if(width>=844) {
+        assert.equal(result.orderRect.top,result.provisionRect.top,detail);
+        assert.ok(result.orderRect.right<result.provisionRect.left,detail);
+      }
+    }
+  } finally {await server.close();}
+});
