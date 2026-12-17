@@ -1,0 +1,18 @@
+{
+  "files": {
+    "/opt/energetica-whatsapp/worker/workflow.py": {
+      "before": "d4fd0df720081ad58fa7fe11711b98897bca7c350cc43d8874b3ce812dbcc3ec",
+      "after": "402558fa6a5be6036cffa113e343201d36714bd54ddee8f82f0df23a9a868ed1"
+    },
+    "/home/opc/energetica-build/worker/workflow.py": {
+      "before": "2c0d38f970bee5f67252c2f63903b3279f14763025b39c11364e4dbc1a30ec8f",
+      "after": "d4ac5a55e3d3df4c34d96c7ada3259d2814458c82cd7d3a9e07a11efd68d7ea6"
+    }
+  },
+  "inputs": {
+    "deploy.py": "46afdab1940cce7b461604b356e46cd5515dceb6d137eea1ec6f19d73a10b05b",
+    "deploy.sh": "cc92683e084a10a33a3d5626401af511eca172ffd92b64093773182d47f1b6c8",
+    "deployment_gate.sh": "ae5ed44ab6d6ab1edfecbc14dd3bbd59505e9f991962d1410f488e4a029eefb6",
+    "source.patch": "fb5e78af8894f41c8c22655289e4fb54b0046632295a23701ca89234e2d9b4eb"
+  }
+}
