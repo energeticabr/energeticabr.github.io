@@ -69,6 +69,13 @@ test('abre medição, pedidos e lançamentos e permite atribuir, criar e finaliz
   assert.equal(group('98').querySelector('summary').dataset.tone,'active');
 
   order('624').querySelector('.ccr-partial-action').click();
+  const dom = root.ownerDocument.defaultView;
+  editor().dispatchEvent(new dom.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  assert.equal(root.hidden,false);
+  editor().dispatchEvent(new dom.Event('cancel',{cancelable:true}));
+  assert.equal(editor(),null);
+
+  order('624').querySelector('.ccr-partial-action').click();
   change(editor(),'measurementId','98');
   assert.equal(editor().querySelector('input[type=date]').parentElement.hidden,true);
   editor().querySelector('button[type=submit]').click();
@@ -95,6 +102,15 @@ test('abre medição, pedidos e lançamentos e permite atribuir, criar e finaliz
   await tick();
   assert.equal(group('99').querySelector('summary').dataset.tone,'finalized');
   assert.deepEqual(calls,[['1','624',{measurementId:'98'}],['1','623',{startDate:'2026-12-17'}],['1','99','2026-12-18']]);
+
+  group('98').open=false;
+  group('99').open=false;
+  const restore=await view.preparePrint();
+  assert.equal(group('98').open,true);
+  assert.equal(group('99').open,true);
+  restore();
+  assert.equal(group('98').open,false);
+  assert.equal(group('99').open,false);
 });
 
 const unlinked = {id:'72',supplier:'Ana',product:'Fôrmas',total:55.25,paidDate:'2026-10-03'};

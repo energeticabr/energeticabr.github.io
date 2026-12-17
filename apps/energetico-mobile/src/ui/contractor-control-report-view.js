@@ -111,7 +111,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   partialEditor.setAttribute('data-report-screen-only','');
   panel.append(partialEditor);
   partialEditor.addEventListener('cancel',event=>{
-    if (paymentAction) event.preventDefault();
+    event.preventDefault();
+    if (!paymentAction) closePartialEditor();
   });
   function closePartialEditor() {
     if (typeof partialEditor.close==='function') partialEditor.close();
@@ -1452,11 +1453,11 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     }
     const positions=scrollPositions(),focus=doc.activeElement;let restored=false;
     pickers?.close();renderMain(true);
-    const collapsedOrders=[...detail.querySelectorAll('.ccr-order:not([open])')];
-    for (const order of collapsedOrders) order.open=true;
+    const collapsedDetails=[...detail.querySelectorAll(':is(.ccr-partial,.ccr-order):not([open])')];
+    for (const disclosure of collapsedDetails) disclosure.open=true;
     const restore=()=>{
       if (restored) return;restored=true;if (printRestore===restore) printRestore=null;
-      for (const order of collapsedOrders) order.open=false;
+      for (const disclosure of collapsedDetails) disclosure.open=false;
       if (current!==stateRevision || root.hidden || destroyed) return;
       renderMain();restoreScroll(positions);
       if (focus?.isConnected && !focus.closest('[hidden]') && root.contains(focus)) focus.focus({preventScroll:true});
@@ -1468,7 +1469,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   root.addEventListener('click',event=>{if (event.target===root) close();});
   root.addEventListener('keydown',event=>{
     if (root.hidden || event.defaultPrevented) return;
-    if (confirmation.hasAttribute('open')) return;
+    if (confirmation.open || partialEditor.open) return;
     if (event.key==='Escape') {event.preventDefault();close();return;}
     if (event.key!=='Tab') return;
     const nodes=[...panel.querySelectorAll('button,input,select,[tabindex="0"]')].filter(node=>!node.disabled&&!node.closest('[hidden]')&&node.tabIndex>=0),first=nodes[0],last=nodes.at(-1);
