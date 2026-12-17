@@ -33,6 +33,70 @@ const ids=root=>rows(root).map(node=>node.dataset.rowId);
 const cell=(root,id,name)=>root.querySelector(`.ccr-main-table [data-row-id="${id}"] [data-column="${name}"]`);
 const metric=(root,name)=>root.querySelector(`[data-metric="${name}"]`).textContent;
 
+test('abre medição, pedidos e lançamentos e permite atribuir, criar e finalizar',async t=>{
+  const partialMeasurements=[{id:'98',status:'ATIVO',startDate:'2026-08-10',endDate:'',total:100}];
+  const orders=['627','625','624','623'].map((id,index)=>({id,status:'FINALIZADO',description:'',total:50,
+    launches:[{...details('1').launches[0],id:String(71+index)}],...(index<2 ? {measurementId:'98'} : {})}));
+  const calls=[];
+  const summary=()=>structuredClone({partialMeasurements,orders,totalMeasurements:200});
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{'1':summary()}}),
+    loadMeasurementSummaries:async()=>({'1':summary()}),
+    assignOrderToPartial:async(id,orderId,options)=>{
+      calls.push([id,orderId,options]);
+      const measurementId = options.measurementId || '99';
+      if (options.startDate) partialMeasurements.unshift({id:measurementId,status:'ATIVO',startDate:options.startDate,endDate:'',total:50});
+      orders.find(entry=>entry.id===orderId).measurementId = measurementId;
+      return measurementId;
+    },
+    finishPartialMeasurement:async(id,measurementId,endDate)=>{
+      calls.push([id,measurementId,endDate]);
+      Object.assign(partialMeasurements.find(entry=>entry.id===measurementId),{status:'INATIVO',endDate});
+    },
+  });
+  await view.open();
+  root.querySelector('[data-row-id="1"] button').click();
+  const group=id=>root.querySelector(`[data-partial-id="${id}"]`);
+  const order=id=>root.querySelector(`[data-order-id="${id}"]`);
+  const editor=()=>root.querySelector('.ccr-partial-editor[open]');
+  assert.equal(group('98').open,false);
+  group('98').querySelector('summary').click();
+  assert.equal(group('98').open,true);
+  assert.deepEqual([...group('98').querySelectorAll('.ccr-order')].map(node=>node.dataset.orderId),['627','625']);
+  order('627').querySelector('summary').click();
+  assert.equal(order('627').open,true);
+  assert.match(order('627').querySelector('.ccr-launches').textContent,/71/);
+  assert.equal(group('98').querySelector('summary').dataset.tone,'active');
+
+  order('624').querySelector('.ccr-partial-action').click();
+  change(editor(),'measurementId','98');
+  assert.equal(editor().querySelector('input[type=date]').parentElement.hidden,true);
+  editor().querySelector('button[type=submit]').click();
+  await tick();
+  assert.equal(editor(),null);
+  assert.equal(order('624').closest('.ccr-partial'),group('98'));
+  assert.equal(order('627').open,true);
+
+  order('623').querySelector('.ccr-partial-action').click();
+  change(editor(),'measurementId','new');
+  const start=editor().querySelector('[name=startDate]');
+  assert.equal(start.required,true);
+  start.value='2026-12-17';
+  editor().querySelector('button[type=submit]').click();
+  await tick();
+  assert.equal(order('623').closest('.ccr-partial'),group('99'));
+
+  group('99').querySelector('.ccr-partial-action').click();
+  const end=editor().querySelector('[name=endDate]');
+  assert.equal(end.required,true);
+  assert.equal(end.min,'2026-12-17');
+  end.value='2026-12-18';
+  editor().querySelector('button[type=submit]').click();
+  await tick();
+  assert.equal(group('99').querySelector('summary').dataset.tone,'finalized');
+  assert.deepEqual(calls,[['1','624',{measurementId:'98'}],['1','623',{startDate:'2026-12-17'}],['1','99','2026-12-18']]);
+});
+
 const unlinked = {id:'72',supplier:'Ana',product:'Fôrmas',total:55.25,paidDate:'2026-10-03'};
 test('mostra pagamentos legados apenas no detalhe do próprio contrato',async t=>{
   let globalReads=0;

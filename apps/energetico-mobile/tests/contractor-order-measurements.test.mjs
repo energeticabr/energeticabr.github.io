@@ -15,34 +15,87 @@ const schema = {
   orders:[text('CONTRATOGLOBALMEDICAO'),text('DETALHAMENTOMEDICAO'),text('LANCAMENTOSFORAMEDICAO')],
   launches:[text('CONTRATO'),text('AGRUPAR'), ...['field_8','field_9','field_10'].map(name=>({name,number:{}}))],
 };
-function makeSource({orders, launches, rejectProjection = false, beforeWrite}) {
+function makeSource({orders, launches, partials, rejectProjection = false, beforeWrite}) {
   const calls = [];
+  const entries = {orders,launches,measurements:partials,contractors:contracts.map(contract=>({
+    id:contract.id,fields:{FORNECEDOR:contract.supplier,FILIAL:contract.branch},
+  }))};
   const service = createContractorOrderMeasurements({
     resolve:async kind => kind,
+    ...(partials ? {partialList:async ()=>'measurements'} : {}),
     allItems:async (list,query) => {
       if (rejectProjection && new URLSearchParams(query).has('$select')) throw Object.assign(new Error('Graph rejected projection'),{status:400});
       if (list === 'orders') return orders;
       const filter = new URLSearchParams(query).get('$filter');
+      if (list === 'measurements') return filter ? partials.filter(item=>`fields/PEDIDOORIGEMMEDICAO eq '${item.fields.PEDIDOORIGEMMEDICAO}'`===filter) : [...partials];
       assert.ok(filter, 'launches must use a scoped query even when projection is rejected');
       const [, field, id] = /^fields\/(CONTRATO|AGRUPAR) eq '(\d+)'$/.exec(filter);
       return launches.filter(item=>item.fields[field]===id);
     },
     repository:{
-      async getColumns(_site,list) { return schema[list]; },
-      async getItem(_site,list,id) { return structuredClone((list === 'orders' ? orders : contracts.map(contract=>({
-        id:contract.id,fields:{FORNECEDOR:contract.supplier,FILIAL:contract.branch},
-      }))).find(item=>item.id===id)); },
+      async getColumns(_site,list) {
+        if (list==='measurements') return [{...text('PEDIDOORIGEMMEDICAO'),enforceUniqueValues:true,indexed:true}];
+        return [...schema[list],text('MEDICAOPARCIAL')];
+      },
+      async getItem(_site,list,id) { return structuredClone(entries[list].find(item=>item.id===id)); },
       async updateItem(_site,list,id,fields,options) {
         calls.push({list,id,fields,eTag:options.eTag});
-        const item=orders.find(order=>order.id===id);
-        beforeWrite?.(item,fields,options);
+        const item=entries[list].find(item=>item.id===id);
+        beforeWrite?.(item,fields,options,list);
         Object.assign(item.fields,fields);
+        return item;
+      },
+      async createItem(_site,list,fields) {
+        assert.equal(list,'measurements');
+        assert.ok(partials.every(item=>item.fields.PEDIDOORIGEMMEDICAO!==fields.PEDIDOORIGEMMEDICAO));
+        const item = {id:'99',eTag:'"99,1"',fields};
+        partials.push(item);
         return item;
       },
     },
   });
   return {service,calls};
 }
+
+test('agrupa os pedidos 625 e 627 pela medição legada e mantém o 624 disponível para vincular', async () => {
+  const a=launch('3959','237','625'), b=launch('3961','237','627'), c=launch('3958','237','624');
+  a.fields.MEDICAOPARCIAL=b.fields.MEDICAOPARCIAL='98';
+  c.eTag='"3958,1"';
+  const {service}=makeSource({orders:['624','625','627'].map(id=>order(id)),launches:[a,b,c],
+    partials:[{id:'98',eTag:'"98,1"',fields:{NUMEROCONTRATO:'237',STATUS:'ATIVO',DATAIN_x00cd_CIO:'2026-08-10'}}]});
+  const read = async ()=>(await service.loadOrderMeasurements(contracts))['237'];
+  assert.deepEqual((await read()).orders.map(row=>[row.id,row.measurementId]),[['627','98'],['625','98'],['624',undefined]]);
+  assert.equal((await read()).partialMeasurements[0].total,100);
+  await service.assignOrderToPartial('237','624',{measurementId:'98'});
+  assert.equal(c.fields.MEDICAOPARCIAL,'98');
+  assert.equal((await read()).partialMeasurements[0].total,150);
+  await assert.rejects(service.finishPartialMeasurement('237','98','2026-08-09'),/igual ou posterior/);
+  await service.finishPartialMeasurement('237','98','2026-08-21');
+  const [finished]=(await read()).partialMeasurements;
+  assert.equal(finished.status,'INATIVO');
+  assert.match(finished.endDate,/^2026-08-21/);
+});
+
+test('retoma a criação quando um lançamento ainda não recebeu o vínculo, sem duplicar medições', async () => {
+  const entry=launch('3958','237','624');
+  entry.eTag='"3958,1"';
+  const partials=[];
+  let offline=true;
+  const {service}=makeSource({orders:[order('624')],launches:[entry],partials,
+    beforeWrite(_item,_fields,_version,list) {
+      if (list==='launches' && offline) throw new Error('SharePoint indisponível');
+    },
+  });
+  const options={startDate:'2026-12-17'};
+  await assert.rejects(service.assignOrderToPartial('237','624',options),/indisponível/);
+  const summary=(await service.loadOrderMeasurements(contracts))['237'];
+  assert.equal(summary.orders[0].measurementId,'99');
+  assert.equal(summary.orders[0].measurementSyncPending,true);
+  offline=false;
+  assert.equal(await service.assignOrderToPartial('237','624',options),'99');
+  assert.equal(partials.length,1);
+  assert.equal(entry.fields.MEDICAOPARCIAL,'99');
+});
 
 test('cada pedido é uma única medição com todos os seus lançamentos e texto independente', async () => {
   const {service}=makeSource({

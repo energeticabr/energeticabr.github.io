@@ -10628,7 +10628,8 @@ export function createAppController({
           assertQuery();
           if (payment) {
             const possiblyCommitted = method === 'linkLaunch' || method === 'linkOrder' ||
-              method === 'createPaymentLines' || method === 'unlinkOrderLaunch';
+              method === 'createPaymentLines' || method === 'unlinkOrderLaunch' ||
+              method === 'assignOrderToPartial' || method === 'finishPartialMeasurement';
             let result;
             try {
               result = await rawSource[method](id, ...payment, { ...options, signal });
@@ -10697,6 +10698,8 @@ export function createAppController({
       createPaymentLines: (id, paymentId, lines, options) => query('createPaymentLines', id, options, [paymentId, lines]),
       loadMeasurementSummaries: options => query('loadMeasurementSummaries', null, options),
       saveOrderMeasurement: (id, orderId, description, options) => query('saveOrderMeasurement', id, options, [orderId, description]),
+      assignOrderToPartial: (id, orderId, options) => query('assignOrderToPartial', id, options, [orderId]),
+      finishPartialMeasurement: (id, measurementId, endDate, options) => query('finishPartialMeasurement', id, options, [measurementId, endDate]),
       linkOrder: (id, orderId, options) => query('linkOrder', id, options, [orderId]),
       unlinkOrderLaunch: (id, orderId, launchId, options) => query('unlinkOrderLaunch', id, options, [orderId, launchId]),
     };
