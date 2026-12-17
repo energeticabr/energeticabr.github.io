@@ -94,9 +94,19 @@ try {
     const dialog=overlay.querySelector('[role=dialog]');
     const dialogBox=dialog.getBoundingClientRect();
     const dialogFits=dialogBox.top>=0&&dialogBox.left>=0&&dialogBox.bottom<=innerHeight&&dialogBox.right<=innerWidth;
+    const cancel=overlay.querySelector('[data-gallery-confirm=no]'),confirm=overlay.querySelector('[data-gallery-confirm=yes]');
+    const landscapeBounds=node=>{
+      const {left,right,top,bottom}=node.getBoundingClientRect();
+      return portrait?{left:top,right:bottom,top:-right}:{left,right,top};
+    };
+    const footerBox=landscapeBounds(cancel.parentElement);
+    const cancelBox=landscapeBounds(cancel),confirmBox=landscapeBounds(confirm);
+    const buttonsAtEdges=cancelBox.right>cancelBox.left&&confirmBox.right>confirmBox.left&&cancelBox.right<confirmBox.left
+      &&Math.abs(cancelBox.top-confirmBox.top)<1
+      &&Math.abs(cancelBox.left-footerBox.left)<1&&Math.abs(confirmBox.right-footerBox.right)<1;
     const title=dialog.querySelector('h2').textContent,linked=[...dialog.querySelectorAll('li')].map(node=>node.textContent);
     const reportInert=reportPanel.inert;
-    overlay.querySelector('[data-gallery-confirm=no]').click();
+    cancel.click();
     const cancelPreserved=deletions.length===0&&parent.isConnected&&!reportPanel.inert&&document.activeElement===remove;
     remove.click();
     await new Promise(requestAnimationFrame);
@@ -107,7 +117,7 @@ try {
     const belowCheck=portrait?removeBox.right<=checkBox.left+1:removeBox.top>=checkBox.bottom-1;
     document.documentElement.dataset.layout=JSON.stringify({belowCheck,sameRowHeight,targets,hiddenPaid,
       screenOnly:!captureText.includes('✓')&&!captureText.includes('×'),
-      readOnlyWhileLoading,title,linked,dialogFits,reportInert,cancelPreserved,previews,deletions,success,
+      readOnlyWhileLoading,title,linked,dialogFits,buttonsAtEdges,reportInert,cancelPreserved,previews,deletions,success,
       deletedGroup:!root.querySelector('[data-description-id="42"]'),
       remainingRows:[...root.querySelectorAll('.pr-table--provisions tr[data-id]')].map(row=>row.dataset.id),
       paymentFilter:root.querySelector('select[name=paymentStatus]').value,

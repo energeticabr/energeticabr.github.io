@@ -339,14 +339,14 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
     const status = element('p');
     status.setAttribute('role', 'status');
     const details = element('div');
-    const actions = element('div', 'gallery-record-dialog-buttons');
+    const actions = element('div', 'gallery-record-dialog-buttons gallery-record-dialog-buttons--description-delete');
     const cancel = button('Cancelar', 'data-gallery-confirm', 'no', () => {
       if (active(state) && !state.busy) close();
     });
     const confirm = button('Excluir', 'data-gallery-confirm', 'yes', () => { void remove(); });
     confirm.classList.add('gallery-record-dialog-button--danger');
     const refresh = button('Atualizar confirmação', 'data-gallery-delete-refresh-preview', '', () => { void preview(); });
-    actions.append(confirm, refresh, cancel);
+    actions.append(cancel, refresh, confirm);
     state.body.append(status, details, actions);
 
     async function preview() {
