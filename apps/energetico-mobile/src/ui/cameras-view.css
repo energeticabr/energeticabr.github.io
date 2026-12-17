@@ -1025,6 +1025,14 @@ dialog.camera-name-editor[data-camera-player-picker] {
   font-size: 13px;
 }
 .cameras-player__retry[hidden] { display: none !important; }
+.cameras-player[data-camera-grid-view] .cameras-player__retry {
+  top: auto;
+  bottom: 4px;
+  width: max-content;
+  max-width: calc(100% - 8px);
+  padding: 4px 6px;
+  font-size: 12px;
+}
 .cameras-player__actions {
   z-index: 3;
   display: flex;
