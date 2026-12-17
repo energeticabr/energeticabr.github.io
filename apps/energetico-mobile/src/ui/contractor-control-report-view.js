@@ -110,6 +110,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   confirmation.append(confirmTitle,confirmMessage,confirmFeedback,confirmActions);
   panel.append(confirmation);
   const externalGallery=make('dialog','ccr-link-confirmation ccr-external-orders');
+  externalGallery.hidden=true;
   const externalTitle='Vincular Pedido Externo';
   externalGallery.setAttribute('aria-label',externalTitle);
   externalGallery.setAttribute('data-report-screen-only','');
@@ -598,6 +599,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (linkTarget?.externalOrderId) closeLinkConfirmation(false);
     if (typeof externalGallery.close==='function') externalGallery.close();
     else externalGallery.removeAttribute('open');
+    externalGallery.hidden=true;
     externalResults.replaceChildren();
     if (restoreFocus && picker?.trigger.isConnected) picker.trigger.focus({preventScroll:true});
   }
@@ -606,6 +608,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (paymentAction || externalPicker || selectedContract!==String(contract.id)) return;
     externalPicker={trigger,contract};
     externalSearch.value='';
+    externalGallery.hidden=false;
     if (typeof externalGallery.showModal==='function') externalGallery.showModal();
     else externalGallery.setAttribute('open','');
     if (Array.isArray(launchQueue?.externalOrders)) renderExternalOrders();

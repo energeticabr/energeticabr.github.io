@@ -1002,10 +1002,12 @@ test('a galeria externa permite buscar, cancelar e confirmar um pedido compatív
   await view.open();
   cell(root,'1','id').querySelector('button').click();
   assert.equal(root.querySelector('[name=orderId]'),null);
+  assert.equal(root.querySelector('.ccr-external-orders').hidden,true);
   root.querySelector('.ccr-external-order-trigger').click();await tick();
   const gallery=root.querySelector('.ccr-external-orders');
   const shown=()=>[...gallery.querySelectorAll('[data-external-order-id]')].map(node=>node.dataset.externalOrderId);
   assert.equal(gallery.open,true);
+  assert.equal(gallery.hidden,false);
   assert.deepEqual(shown(),['678','677']);
   gallery.querySelector('input').value='Loja externa';
   gallery.querySelector('input').dispatchEvent(new dom.window.Event('input'));
@@ -1020,6 +1022,7 @@ test('a galeria externa permite buscar, cancelar e confirmar um pedido compatív
   root.querySelector('[data-action=confirm-external-contractor-link]').click();await tick();
   assert.deepEqual(calls,[['1','678']]);
   assert.equal(gallery.open,false);
+  assert.equal(gallery.hidden,true);
   assert.ok(root.querySelector('[data-order-id="678"]'));
 });
 
