@@ -990,8 +990,11 @@ test('mostra a divergência de filial ao vincular pela fila ou pela galeria exte
 
 test('a galeria externa permite buscar, cancelar e confirmar um pedido compatível com o contrato',async t=>{
   const calls=[];
-  const order={id:'678',branch:'BH',supplier:'Loja externa',date:'2026-12-17',total:100,status:'ATIVO',description:'',launches:[]};
-  const orders=[order,{...order,id:'677',supplier:'Outra loja'},{...order,id:'676',branch:'SP'}];
+  const order={id:'678',branch:'BH',supplier:'Loja externa',date:'2026-12-17',total:100,status:'ATIVO',description:'',launches:[],
+    fields:{FORNECEDOR:'Loja externa',FILIAL:'BH',DATAPEDIDO:'2026-12-17T12:00:00Z',VALORTOTAL:100,
+      STATUS:'PENDENTE AUDITORIA',FORMAPGTO:'ENERGÉTICA SICOOB',NOTAFISCAL:'NF 123',OBS:'Locação de fôrmas','Modificado por':'Maria Silva'}};
+  const orders=[order,{...order,id:'677',supplier:'Outra loja',fields:{FORNECEDOR:'Outra loja',FILIAL:'BH',VALORTOTAL:80}},
+    {...order,id:'676',branch:'SP'}];
   const summary=()=>({orders:calls.length?[order]:[],totalMeasurements:calls.length?100:0,pendingCount:0,unresolvedLaunchIds:[]});
   const {view,root,dom}=setup(t,{
     loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:summary()}}),
@@ -1008,6 +1011,32 @@ test('a galeria externa permite buscar, cancelar e confirmar um pedido compatív
   const shown=()=>[...gallery.querySelectorAll('[data-external-order-id]')].map(node=>node.dataset.externalOrderId);
   assert.equal(gallery.open,true);
   assert.equal(gallery.hidden,false);
+  assert.deepEqual(shown(),['678','677']);
+  const search=gallery.querySelector('input');
+  for (const query of ['678','17/12/2026','100,00','pendente auditoria','energetica sicoob',
+    'nf 123','locacao formas','maria silva','sicoob 678 17/12/2026']) {
+    search.value=query;
+    search.dispatchEvent(new dom.window.Event('input'));
+    assert.deepEqual(shown(),['678'],query);
+  }
+  assert.match(search.placeholder,/Pesquisar em todos os campos/);
+  gallery.querySelector('[aria-label="Fechar galeria"]').click();
+  assert.equal(gallery.hidden,true);
+  assert.equal(root.hidden,false);
+  const trigger=root.querySelector('.ccr-external-order-trigger');
+  assert.equal(dom.window.document.activeElement,trigger);
+  trigger.click();
+  gallery.getBoundingClientRect=()=>({left:20,right:220,top:20,bottom:220});
+  const clickAt=(target,x,y)=>{
+    for (const type of ['pointerdown','click']) target.dispatchEvent(new dom.window.MouseEvent(type,{bubbles:true,clientX:x,clientY:y}));
+  };
+  clickAt(gallery,30,30);
+  assert.equal(gallery.open,true);
+  clickAt(gallery,10,10);
+  assert.equal(gallery.hidden,true);
+  assert.equal(root.hidden,false);
+  assert.equal(dom.window.document.activeElement,trigger);
+  trigger.click();
   assert.deepEqual(shown(),['678','677']);
   gallery.querySelector('input').value='Loja externa';
   gallery.querySelector('input').dispatchEvent(new dom.window.Event('input'));

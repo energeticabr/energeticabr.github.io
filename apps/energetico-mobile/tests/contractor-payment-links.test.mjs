@@ -220,7 +220,7 @@ test("vincula o pedido pelo lançamento sem pagamento efetuado e preserva os dad
 test("oferece pedidos externos livres, inclusive de outro fornecedor e sem lançamentos", async () => {
   const {repository,table}=fixture();
   const base={FORNECEDOR:'FORNECEDOR EXTERNO',FILIAL:contract.branch,DATAPEDIDO:'2026-12-04',VALORTOTAL:'1.250,00'};
-  table.NOTASPENDENTES.push(sample('101',{...base}),sample('102',{...base,CONTRATOGLOBALMEDICAO:'238'}),
+  table.NOTASPENDENTES.push({...sample('101',{...base,FORMAPGTO:'SICOOB',NOTAFISCAL:'NF 123',OBS:'Locação'}),lastModifiedBy:{user:{displayName:'Maria Silva'}}},sample('102',{...base,CONTRATOGLOBALMEDICAO:'238'}),
     sample('103',{...base}),sample('104',{...base}),sample('105',{...base,DATAPEDIDO:'2026-12-03'}));
   table.LANCAMENTOS.find(row=>row.id==='13').fields.AGRUPAR='103';
   table.LANCAMENTOS.find(row=>row.id==='12').fields.AGRUPAR='104';
@@ -230,6 +230,10 @@ test("oferece pedidos externos livres, inclusive de outro fornecedor e sem lanç
   assert.deepEqual(externalOrders.map(row=>[row.id,row.supplier,row.total]),[
     ['101','FORNECEDOR EXTERNO',1250],['105','FORNECEDOR EXTERNO',1250],
   ]);
+  assert.equal(externalOrders[0].fields.FORMAPGTO,'SICOOB');
+  assert.equal(externalOrders[0].fields.NOTAFISCAL,'NF 123');
+  assert.equal(externalOrders[0].fields.OBS,'Locação');
+  assert.equal(externalOrders[0].fields['Modificado por'],'Maria Silva');
   await data.linkOrder('237','101');
   assert.deepEqual((await data.loadPendingPayments({includeLaunches:true})).externalOrders.map(row=>row.id),['105']);
 });
