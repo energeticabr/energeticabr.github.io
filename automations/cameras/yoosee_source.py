@@ -193,6 +193,10 @@ class Hub:
         self.catalog_refresh = None
         self.login_lock = asyncio.Lock()
         self.start_lock = asyncio.Lock()
+        self.stream_qualities = json.loads(os.environ.get("YOOSEE_DEVICE_STREAM_QUALITIES", "{}"))
+        if (not isinstance(self.stream_qualities, dict)
+                or any(profile not in ("hd", "sd") for profile in self.stream_qualities.values())):
+            raise ValueError("Invalid Yoosee stream qualities")
 
     async def access(self):
         from yoosee_cloud.login import account_login, load_app_keys
@@ -322,10 +326,25 @@ class Hub:
         return result
 
     async def pump(self, device, watchers):
+        private_state = None
+        if device in self.on_demand:
+            private_state = tempfile.mkdtemp(prefix="on-demand-", dir=os.environ["STATE_DIRECTORY"])
+        try:
+            quality = self.stream_qualities.get(str(device))
+            environment = dict(os.environ) if private_state or quality else None
+            if private_state:
+                environment["YOOSEE_DEVICE_STATE"] = private_state
+            if quality:
+                environment["YOOSEE_STREAM_QUALITY"] = quality
+            await self.stream_worker(device, watchers, environment)
+        finally:
+            if private_state is not None:
+                shutil.rmtree(private_state, ignore_errors=True)
+
+    async def stream_worker(self, device, watchers, environment):
         while True:
             process = None
             logger = None
-            private_state = None
             phase = "access"
             if not self.observer_confirmed[device]:
                 self.observer_usable[device] = False
@@ -334,10 +353,6 @@ class Hub:
                     started = time.monotonic()
                     session = await self.access()
                     phase = "launch"
-                    environment = None
-                    if device in self.on_demand:
-                        private_state = tempfile.mkdtemp(prefix="on-demand-", dir=os.environ["STATE_DIRECTORY"])
-                        environment = {**os.environ, "YOOSEE_DEVICE_STATE": private_state}
                     print(f"Yoosee {device % 10000:04d}: abrindo vídeo", file=sys.stderr, flush=True)
                     process = await asyncio.create_subprocess_exec(
                         sys.executable, "-B", __file__, str(self.root), "worker", str(device),
@@ -382,8 +397,6 @@ class Hub:
                         with contextlib.suppress(ProcessLookupError):
                             process.kill()
                         await process.communicate()
-                if private_state is not None:
-                    shutil.rmtree(private_state, ignore_errors=True)
             await asyncio.sleep(5)
 
     async def report(self, stream, device):
