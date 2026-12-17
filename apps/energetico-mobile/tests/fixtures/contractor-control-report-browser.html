@@ -45,6 +45,7 @@ try {
       async saveOrderMeasurement(){},
       async unlinkOrderLaunch(_contract,_order,id){excluded=id;},
       async uploadOrderMeasurementPdfs(){return 0;},
+      async loadOrderPdfAvailability(){return {'625':{original:true,measurement:true}};},
       async previewOrderOriginalPdfs(contract,order){pdfCalls.push(['pedido',contract,order]);return false;},
       async previewOrderMeasurementPdfs(contract,order){pdfCalls.push(['medição',contract,order]);return true;}}:{})
   }}),{action}),{action});await view.open();const root=view.element;
