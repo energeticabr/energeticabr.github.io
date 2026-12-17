@@ -1,5 +1,7 @@
 import Decimal from "decimal.js";
 
+export const PARTIAL_NOTES_LIMIT = 255;
+
 const UNRESOLVED = Symbol("unresolved SharePoint column");
 export const DIRECT_CONTRACT_LINK = "VINCULADO_DIRETO";
 export const DISCARDED_CONTRACTOR_PAYMENT = "DESCARTADO";

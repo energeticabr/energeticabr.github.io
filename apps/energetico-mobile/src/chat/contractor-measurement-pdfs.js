@@ -3,6 +3,7 @@ import { validateAttachment } from './file-policy.js';
 const SITE = 'personal';
 const STORAGE_PREFIX = 'MEDICAO_';
 const storagePattern = /^MEDICAO_[0-9a-f]{64}_(.+\.pdf)$/i;
+const partialStoragePattern = /^ANEXO_[0-9a-f]{64}_(.+)$/i;
 const measurementSymbols = Object.freeze({
   '≥':'>=', '≤':'<=', '−':'-', '⌀':'Ø', '≠':'!=', '≈':'~', '→':'->', '←':'<-', '↔':'<->',
 });
@@ -20,12 +21,24 @@ async function preparePdf(file) {
   if (!new TextDecoder().decode(bytes.slice(0,1024)).includes('%PDF-')) {
     throw new Error(`O arquivo "${name}" não é um PDF válido.`);
   }
-  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256',bytes));
-  const hex = Array.from(hash,byte=>byte.toString(16).padStart(2,'0')).join('');
-  return {name:`${STORAGE_PREFIX}${hex}_${name}`,file};
+  return storedFile(file,name,bytes,STORAGE_PREFIX);
 }
 
-export function createContractorMeasurementPdfs({repository,readLinkedOrder,resolveOrders}) {
+async function storedFile(file, name, bytes, prefix) {
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256',bytes));
+  const hex = Array.from(hash,byte=>byte.toString(16).padStart(2,'0')).join('');
+  return {name:`${prefix}${hex}_${name}`,file};
+}
+
+async function preparePartialAttachment(file) {
+  const name = validateAttachment(file).normalize('NFC');
+  if (/["*:<>?\\/|\u0000-\u001f]/.test(name) || typeof file.arrayBuffer!=='function') {
+    throw new Error('O nome ou o conteúdo do arquivo é inválido.');
+  }
+  return storedFile(file,name,await file.arrayBuffer(),'ANEXO_');
+}
+
+export function createContractorMeasurementPdfs({repository,readLinkedOrder,resolveOrders,readPartialMeasurement}) {
   const names = async (list,orderId,signal,interactive) => (await repository.listAttachments(SITE,list,orderId,{
     signal, requireCollection:true, namesOnly:true, ...(interactive===false ? {interactive} : {}),
   })).map(file=>file.name);
@@ -94,29 +107,28 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder,reso
     return items;
   }
 
-  async function uploadOrderMeasurementPdfs(contractId,orderId,files,{signal} = {}) {
-    const {list} = await readLinkedOrder(contractId,orderId,signal);
+  async function uploadAttachments(list,id,files,prepare,signal) {
     const selected = new Map();
     for (const file of files) {
       signal?.throwIfAborted();
-      const entry = await preparePdf(file);
+      const entry = await prepare(file);
       selected.set(entry.name.toLowerCase(),entry);
     }
     if (!selected.size) return 0;
-    const readNames = async () => new Set((await names(list,orderId,signal)).map(name=>name.normalize('NFC').toLowerCase()));
+    const readNames = async () => new Set((await names(list,id,signal)).map(name=>name.normalize('NFC').toLowerCase()));
     const existing = await readNames();
     for (const [key,{file,name}] of selected) {
       signal?.throwIfAborted();
       if (existing.has(key)) continue;
       try {
-        await repository.uploadAttachment(SITE,list,orderId,file,name,{signal});
+        await repository.uploadAttachment(SITE,list,id,file,name,{signal});
       } catch (error) {
         if (signal?.aborted || !(await readNames()).has(key)) throw error;
       }
     }
     const confirmed = await readNames();
     if ([...selected.keys()].some(key=>!confirmed.has(key))) {
-      throw new Error('O SharePoint não confirmou todos os PDFs. Selecione os mesmos arquivos para tentar novamente.');
+      throw new Error('O SharePoint não confirmou todos os arquivos. Selecione os mesmos arquivos para tentar novamente.');
     }
     return selected.size;
   }
@@ -125,6 +137,24 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder,reso
     loadOrderPdfAvailability,
     loadOrderOriginalPdfs:(contractId,orderId,{signal} = {}) => loadPdfs(contractId,orderId,false,signal),
     loadOrderMeasurementPdfs:(contractId,orderId,{signal} = {}) => loadPdfs(contractId,orderId,true,signal),
-    uploadOrderMeasurementPdfs,
+    async uploadOrderMeasurementPdfs(contractId,orderId,files,{signal} = {}) {
+      const {list} = await readLinkedOrder(contractId,orderId,signal);
+      return uploadAttachments(list,orderId,files,preparePdf,signal);
+    },
+    async loadPartialMeasurementAttachments(contractId,id,{signal} = {}) {
+      const {list} = await readPartialMeasurement(contractId,id,signal);
+      return (await names(list,id,signal)).map(name=>({
+        fileName:partialStoragePattern.exec(name)?.[1] ?? name,
+        async source({signal:downloadSignal,onProgress} = {}) {
+          signal?.throwIfAborted();
+          const bytes = await repository.downloadAttachment(SITE,list,id,name,{signal:downloadSignal ?? signal,onProgress});
+          return bytes instanceof Blob ? bytes : new Blob([bytes]);
+        },
+      }));
+    },
+    async uploadPartialMeasurementAttachments(contractId,id,files,{signal} = {}) {
+      const {list} = await readPartialMeasurement(contractId,id,signal);
+      return uploadAttachments(list,id,files,preparePartialAttachment,signal);
+    },
   };
 }

@@ -110,6 +110,7 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-order-pdf svg { width:24px; height:24px; }
 .ccr-order-summary .ccr-order-pdf--original { --ccr-pdf-color:#a12429; }
 .ccr-order-summary .ccr-order-pdf:disabled { --ccr-pdf-color:#65717e; background:#e9edf1; opacity:1; }
+.ccr-order-summary .ccr-partial-attachment-icon { width:44px; }
 .ccr-order-pdf-retry { margin-block:4px; }
 .ccr-order-pdf-badge {
   padding:2px 4px; border-radius:2px; background:var(--ccr-pdf-color); color:#fff;
@@ -129,6 +130,8 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-measurement-pdfs label { display:grid; gap:4px; min-width:0; max-width:100%; font-weight:600; }
 .ccr-measurement-pdfs input { min-width:0; width:100%; font:inherit; }
 .ccr-measurement-pdfs .ccr-payment-status { flex-basis:100%; }
+.ccr-partial-documents { margin:8px 10px; padding:8px; background:#fff; border:1px solid var(--ccr-border); border-radius:5px; }
+.ccr-partial-documents .ccr-measurement-form { margin-top:0; }
 .ccr-main-table .ccr-contract-disclosure > td { text-align:start; padding:0 8px 8px; background:var(--ccr-blue-wash); }
 .ccr-contract-disclosure .ccr-detail {
   position:sticky;

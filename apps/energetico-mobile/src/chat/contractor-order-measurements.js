@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { contractorPaymentContext, DIRECT_CONTRACT_LINK, DISCARDED_CONTRACTOR_PAYMENT, hasLegacyContractorPaymentReservation, normalizeContractorRow, normalizeOrderMeasurement } from './contractor-report-model.js';
+import { contractorPaymentContext, DIRECT_CONTRACT_LINK, DISCARDED_CONTRACTOR_PAYMENT, hasLegacyContractorPaymentReservation, normalizeContractorRow, normalizeOrderMeasurement, PARTIAL_NOTES_LIMIT } from './contractor-report-model.js';
 
 const SITE = 'personal';
 const CONTRACT = 'CONTRATOGLOBALMEDICAO';
@@ -9,6 +9,7 @@ const PARTIAL = 'MEDICAOPARCIAL';
 const ORIGIN_ORDER = 'PEDIDOORIGEMMEDICAO';
 const START_DATE = 'DATAIN_x00cd_CIO';
 const END_DATE = 'DATAFIM';
+const NOTES = 'OBSERVACAO';
 export const MEASUREMENT_DESCRIPTION_LIMIT = 10000;
 const idPattern = /^[1-9]\d{0,14}$/;
 const clean = value => String(value ?? '').trim();
@@ -170,7 +171,8 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         const summary = result[numericId(item.fields.NUMEROCONTRATO)];
         if (!summary) continue;
         (summary.partialMeasurements ??= []).push({id:String(item.id), startDate:clean(item.fields[START_DATE]),
-          endDate:clean(item.fields[END_DATE]), status:comparable(item.fields.STATUS)});
+          endDate:clean(item.fields[END_DATE]), status:comparable(item.fields.STATUS), notes:clean(item.fields[NOTES]),
+          ...(typeof item.fields.Attachments==='boolean' ? {hasAttachments:item.fields.Attachments} : {})});
       }
     }
     for (const summary of Object.values(result)) {
@@ -454,7 +456,26 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     await updatePartialFields(list,item,{STATUS:'INATIVO',[END_DATE]:date},signal);
   }
 
+  async function readPartialMeasurement(contractId, id, signal) {
+    const list = await resolve('measurements',signal);
+    const item = await getPartial(list,contractId,id,signal);
+    return {list,item};
+  }
+
+  async function savePartialMeasurementNotes(contractId, id, value, {previousNotes,signal} = {}) {
+    const notes = clean(value).replace(/[\r\n]+/g,' ');
+    if (notes.length>PARTIAL_NOTES_LIMIT) throw new Error(`Informe uma observação de até ${PARTIAL_NOTES_LIMIT} caracteres.`);
+    const {list,item} = await readPartialMeasurement(contractId,id,signal);
+    const current = clean(item.fields[NOTES]);
+    if (current!==notes) {
+      if (current!==clean(previousNotes)) throw new Error('A observação mudou em outra sessão. Confira a versão atual antes de salvar.');
+      await updatePartialFields(list,item,{[NOTES]:notes},signal);
+    }
+    return notes;
+  }
+
   const linkOrder = (contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier} = {}) =>
     updateMeasurement(contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier});
-  return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,unlinkOrderLaunch,readLinkedOrder,assignOrderToPartial,finishPartialMeasurement};
+  return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,unlinkOrderLaunch,readLinkedOrder,assignOrderToPartial,finishPartialMeasurement,
+    readPartialMeasurement,savePartialMeasurementNotes};
 }
