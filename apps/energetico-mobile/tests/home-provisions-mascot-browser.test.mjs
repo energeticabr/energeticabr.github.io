@@ -6,7 +6,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
-import { build, createServer } from 'vite';
+import { build } from 'vite';
+import { createIsolatedViteServer } from './helpers/isolated-vite-server.mjs';
 
 test('mascote externo preserva largura de Pendências e abre provisões em celular/tablet/PC/PWA', {timeout:120000}, async t=>{
   const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome'].find(p=>p&&existsSync(p));
@@ -23,7 +24,12 @@ test('mascote externo preserva largura de Pendências e abre provisões em celul
   assert.match(css,/\.cm-milestones/,'PWA delivers commercial milestones table styles');
   assert.match(css,/\.cd-properties/,'PWA delivers commercial document pending table styles');
   assert.match(css,/\.dcr-table/,'PWA delivers the document control table and status colors');
-  const server=await createServer({root:app,server:{host:'127.0.0.1',port:0},logLevel:'silent'});
+  const server=await createIsolatedViteServer({
+    root:app,
+    optimizeDeps:{noDiscovery:true,include:['decimal.js','pdf-lib','pako','@capacitor/core','pdfjs-dist/legacy/build/pdf.mjs']},
+    server:{host:'127.0.0.1',port:0,hmr:false,watch:null},
+    logLevel:'silent',
+  });
   const profile=mkdtempSync(join(tmpdir(),'home-provisions-'));
   const pending=new Map();let child,socket;
   try {
@@ -149,10 +155,12 @@ assert.deepEqual(shortcuts.map(s=>s.action),['open-pending-provisions','open-sic
         choices[1].click();
         generate.click();
         let preview;
-        for (let i = 0; i < 100; i++) {
+        for (let i = 0; i < 200; i++) {
           preview = document.querySelector('.attachment-preview-dialog[open]');
           if (preview?.querySelectorAll('.attachment-preview-pdf-page canvas').length === 2
             && preview.querySelector('.attachment-preview-pdf')?.getAttribute('aria-busy') === 'false' && !generate.disabled) break;
+          const error = picker.querySelector('.hr-gallery-status').textContent.trim();
+          if (error) throw new Error(error);
           await new Promise(resolve => setTimeout(resolve, 50));
         }
         const canForward = preview?.querySelector('[data-preview-action=export]:enabled')?.textContent.includes('ENCAMINHAR');
@@ -174,7 +182,7 @@ assert.deepEqual(shortcuts.map(s=>s.action),['open-pending-provisions','open-sic
       assert.deepEqual(payslip, { title: 'Relatório de Holerites', wasInert: true, closeReachable: true, count: '1/2 (50%) enviados · 1 pendente', collapsed: 'false',
         colors: ['rgb(214, 239, 220)', 'rgb(251, 225, 226)'], overflow: false, compact: true,
         signedAtRight: true, signedReachable: true, green: 'rgb(32, 102, 56)', date: '2026-11-13',
-        blankInHeader: true, blankTextColor: 'rgb(18, 60, 104)', blankReachable: true, pickerFits: true, canForward: true, forwardedBlank: 'Holerites-em-branco.pdf application/pdf', blankPages: 2, blankRendered: true, blankRefocused: true, blankReturn: true, closed: true, menuRestored: true });
+        blankInHeader: true, blankTextColor: 'rgb(18, 60, 104)', blankReachable: true, pickerFits: true, canForward: true, forwardedBlank: 'Holerites-em-branco.pdf application/pdf', blankPages: 2, blankRendered: true, blankRefocused: true, blankReturn: true, closed: true, menuRestored: true }, `prévia de holerites em ${width}px (PWA=${pwa})`);
       const ganttShortcut = await evaluate(`(() => {
         const button = document.querySelector('[data-action=open-stage-gantt]');
         const r = button.getBoundingClientRect(), holerite = button.previousElementSibling.getBoundingClientRect();
