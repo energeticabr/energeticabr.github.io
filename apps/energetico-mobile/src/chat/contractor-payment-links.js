@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { contractorPaymentContext, DIRECT_CONTRACT_LINK, DISCARDED_CONTRACTOR_PAYMENT as DISCARDED, formatReportDate, hasLegacyContractorPaymentReservation, normalizeContractorRow } from "./contractor-report-model.js";
+import { contractorPaymentContext, DIRECT_CONTRACT_LINK, DISCARDED_CONTRACTOR_PAYMENT as DISCARDED, formatReportDate, hasLegacyContractorPaymentReservation, normalizeContractorRow, normalizeOrderMeasurement } from "./contractor-report-model.js";
 import { contractorLaunchColumn } from "./contractor-order-measurements.js";
 
 const SITE = "personal";
@@ -109,13 +109,13 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
 
   async function orderLinks(rows, schema, group, legacyLinks, signal) {
     const grouped = rows.filter(item => groupId(item, group));
-    if (!grouped.length) return new Map();
     const list = await resolve('orders', signal);
     const orders = await allItems(list, queryFor(), signal);
     const links = new Map(orders.map(item => {
       const orderLinked = Boolean(ids(item.fields.CONTRATOGLOBALMEDICAO).length);
-      return [String(item.id),{linked:orderLinked,orderLinked,branch:item.fields.FILIAL,processing:false}];
+      return [String(item.id),{item,linked:orderLinked,orderLinked,branch:item.fields.FILIAL,processing:false}];
     }));
+    if (!grouped.length) return links;
     const contract = contractorLaunchColumn(schema, 'CONTRATO');
     for (const item of grouped) {
       const orderId = groupId(item,group);
@@ -129,7 +129,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
 
   async function listPending(contracts, signal, { overview = false, includeLaunches = false } = {}) {
     const valid = contracts.filter(row => includeLaunches ? row.supplier || row.branch : row.supplier && (overview || row.branch));
-    if (!valid.length) return includeLaunches ? {pending:[],linkedByContract:{}} : [];
+    if (!valid.length) return includeLaunches ? {pending:[],linkedByContract:{},externalOrders:[]} : [];
     const list = await resolve("launches", signal);
     const schema = await columns(list, signal);
     const field = columnNamed(schema, ["FORNECEDOR"]);
@@ -205,7 +205,10 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
         if (allowed.has(contractId)) (linkedByContract[contractId] ??= []).push(launch);
       }
     }
-    return {pending,linkedByContract};
+    const externalOrders = [...linkedGroups.values()].filter(order=>!order.linked && !order.processing && NORMAL(order.branch))
+      .map(({item,branch})=>({...normalizeOrderMeasurement(item),branch}))
+      .sort((a,b)=>day(b.date).localeCompare(day(a.date)) || Number(b.id)-Number(a.id));
+    return {pending,linkedByContract,externalOrders};
   }
 
   async function loadContracts(signal) {

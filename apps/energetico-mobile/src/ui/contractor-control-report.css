@@ -122,7 +122,7 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-measurement-form label { display:grid; gap:4px; margin-bottom:6px; font-weight:600; }
 .ccr-measurement-form :is(textarea,input,select) { box-sizing:border-box; width:100%; padding:7px; border:1px solid var(--ccr-border); border-radius:4px; font:inherit; }
 .ccr-partial-editor label[hidden] { display:none; }
-.ccr-measurement-link input { max-width:16em; }
+.ccr-external-order-trigger { margin-block:8px; }
 .ccr-measurement-pdfs { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin:12px 0 4px; }
 .ccr-measurement-pdfs label { display:grid; gap:4px; min-width:0; max-width:100%; font-weight:600; }
 .ccr-measurement-pdfs input { min-width:0; width:100%; font:inherit; }
@@ -145,16 +145,23 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-link-unavailable { display:block; margin-top:4px; font-size:.9em; font-weight:400; }
 .ccr-launch-message { margin:8px 0; }
 .ccr-link-confirmation {
-  box-sizing:border-box; width:min(420px,calc(100% - 24px)); max-height:calc(100% - 24px); overflow:auto;
+  box-sizing:border-box; width:min(var(--ccr-modal-width,420px),calc(100% - 24px)); max-height:calc(100% - 24px); overflow:auto;
   padding:16px; border:1px solid var(--ccr-border); border-radius:8px; background:white; color:var(--ccr-ink);
   font:14px/1.4 Arial,sans-serif;
 }
 .ccr-link-confirmation::backdrop { background:#0d213780; }
 .ccr-overlay[data-report-portrait="true"] .ccr-link-confirmation:modal {
-  width:min(420px,calc(100dvh - 24px)); max-height:calc(100dvw - 24px); transform:rotate(90deg);
+  width:min(var(--ccr-modal-width,420px),calc(100dvh - 24px)); max-height:calc(100dvw - 24px); transform:rotate(90deg);
 }
 .ccr-link-confirmation h2 { margin:0 0 8px; font-size:18px; }
 .ccr-link-confirmation .ccr-payment-actions { margin-top:12px; justify-content:flex-end; }
+.ccr-external-orders { --ccr-modal-width:640px; }
+.ccr-external-search { width:100%; box-sizing:border-box; min-height:40px; padding:6px 9px; border:1px solid var(--ccr-border); border-radius:5px; font:inherit; }
+.ccr-external-results { margin-block:10px; }
+.ccr-external-order-list { display:grid; gap:6px; margin:0; padding:0; list-style:none; }
+.ccr-external-order-option { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; width:100%; min-height:44px; text-align:start; overflow-wrap:anywhere; }
+.ccr-external-order-option span:nth-child(2) { flex:1 1 12em; }
+.ccr-external-order-option:hover { background:var(--ccr-blue-wash); }
 /* Breakpoints refer to the report canvas, not the physical phone orientation. */
 .ccr-overlay:not([data-report-width-mode="wide"]) .ccr-brand { padding:5px; }
 .ccr-overlay:not([data-report-width-mode="wide"]) .ccr-title { margin:6px 0; }
