@@ -94,6 +94,11 @@ export function createRhidMonthlyPreviewData({ endDate, loadSuppliers, loadAtten
     return updateRow(row, row.snapshot, copy);
   }
 
+  async function deleteSigned(row, { signal } = {}) {
+    await signatures.remove(account, row, { signal });
+    return updateRow(row, row.snapshot, null);
+  }
+
   async function downloadExistingPdfs(rows, { signal } = {}) {
     if (!rows.some(row => row.signed)) return renderReports(rows.map(row => reportFor(row)), { signal });
     const { PDFDocument } = await import('pdf-lib');
@@ -114,6 +119,7 @@ export function createRhidMonthlyPreviewData({ endDate, loadSuppliers, loadAtten
     updateRows,
     openUnsigned,
     saveSigned,
+    deleteSigned,
     downloadExistingPdfs,
   };
 }

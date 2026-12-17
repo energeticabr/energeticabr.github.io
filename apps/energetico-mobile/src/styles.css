@@ -1872,6 +1872,17 @@ details.rhid-signing-supplier { display:block; }
 .rhid-signing-action { position:relative; display:grid; place-items:center; justify-self:start; min-height:44px; max-width:100%; padding:8px 12px; border:1px solid #a2acb6; border-radius:8px; background:#fff; color:#173b4a; font-weight:700; text-align:center; }
 .rhid-signing-inconsistencies { border-color: #b49855; color: #684b10; background: #fff8e1; }
 .rhid-signing-digital { border-color:#07566b; background:#07566b; color:#fff; font-size:.8rem; text-transform:uppercase; }
+.rhid-signing-danger { border-color:#a02536; color:#a02536; }
+.rhid-signing-delete-confirmation {
+  box-sizing:border-box; position:fixed; inset:0; margin:auto; width:min(420px,calc(100% - 32px));
+  max-height:calc(100% - 32px); padding:clamp(16px,5vw,24px); overflow:auto; border:2px solid #2b76ae;
+  border-radius:16px; background:#fff; color:#173b4a;
+}
+.rhid-signing-delete-confirmation::backdrop { background:#031c2a99; }
+.rhid-signing-delete-confirmation h2 { margin:0; font-size:clamp(18px,5vw,22px); line-height:1.3; }
+.rhid-signing-delete-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:16px; }
+.rhid-signing-delete-actions button { min-width:72px; }
+.rhid-signing-delete-actions [data-rhid-confirm-delete] { background:#a02536; color:#fff; }
 .rhid-signing-action input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
 .rhid-signing-action input:disabled { cursor:default; }
 .rhid-signing-action:has(input:disabled) { opacity:.6; }

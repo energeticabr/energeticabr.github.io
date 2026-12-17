@@ -7,7 +7,22 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   if(!doc?.body||typeof data?.loadMonth!=='function'||(!previewDate&&typeof (signedOnly?data.loadSignedMonths:data.saveSigned)!=='function'))throw new TypeError('Galeria RHID indisponível.');
   const element=doc.createElement('div');element.className='rhid-signing-overlay';element.hidden=true;
   const dialog=doc.createElement('section');dialog.className='rhid-signing-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',previewDate?'Prévia dos relatórios RHID':signedOnly?'Galeria RHID assinados':'Relatórios RHID para assinatura');dialog.tabIndex=-1;
-  element.append(dialog);doc.body.append(element);
+  const canDeleteSigned = Boolean(previewDate && typeof data.deleteSigned === 'function');
+  const deleteConfirmation = doc.createElement('dialog');
+  deleteConfirmation.className = 'rhid-signing-delete-confirmation';
+  deleteConfirmation.setAttribute('role', 'alertdialog');
+  deleteConfirmation.setAttribute('aria-modal', 'true');
+  deleteConfirmation.setAttribute('aria-labelledby', 'rhid-signing-delete-question');
+  deleteConfirmation.innerHTML = `
+    <h2 id="rhid-signing-delete-question">tem certeza que deseja deletar o documento assinado?</h2>
+    <div class="rhid-signing-delete-actions">
+      <button type="button" class="rhid-signing-action" data-rhid-cancel-delete autofocus>Não</button>
+      <button type="button" class="rhid-signing-action rhid-signing-danger" data-rhid-confirm-delete>Sim</button>
+    </div>`;
+  element.append(dialog);
+  if (canDeleteSigned) element.append(deleteConfirmation);
+  doc.body.append(element);
+  let deleteTarget = null;
   let month='',months=[],rows=[],busy=false,openingSigned=false,destroyed=false,returnFocus=null,app=null,oldInert=false,oldOverflow='',sourceChooserId='';
   let backdropPressed=false;
   let monthlySummary;
@@ -93,6 +108,7 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
         ${expandable ? `<button type="button" class="rhid-signing-action rhid-signing-inconsistencies" data-rhid-inconsistencies="${id}" aria-haspopup="dialog" aria-label="${inconsistencyLabel(row)} de ${name}"${busy||monthlySummary===undefined?' disabled':''}>${inconsistencyLabel(row)}</button>` : ''}
         ${onSignDigital && canSign(row) ? `<button type="button" class="rhid-signing-action rhid-signing-digital" data-rhid-sign-digital="${id}" aria-label="Assinar digitalmente o relatório de ${name}"${disabled}>✍️ Assinar digitalmente</button>` : ''}
         ${onEditSignature && signedPreview ? `<button type="button" class="rhid-signing-action" data-rhid-edit-signature="${id}" aria-label="Editar assinatura de ${name}"${disabled}>Editar assinatura</button>` : ''}
+        ${canDeleteSigned && signedPreview ? `<button type="button" class="rhid-signing-action rhid-signing-danger" data-rhid-delete-signature="${id}" aria-haspopup="dialog" aria-label="Deletar assinatura de ${name}"${disabled}>Deletar assinatura</button>` : ''}
         ${attachmentAction}
         ${attachmentError?.id===row.id?`<p role="alert" class="rhid-signing-notice">${escape(attachmentError.message)}</p>`:''}`;
     return `<li class="${divergent?'is-divergent':row.comparisonUnavailable?'':row.signed?'is-signed':''}">
@@ -188,6 +204,46 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   function focusSupplierControl(attribute,id){
     [...dialog.querySelectorAll(`[${attribute}]:enabled`)].find(node=>node.getAttribute(attribute)===id)?.focus({preventScroll:true});
   }
+  function dismissDeleteConfirmation(restoreFocus = false) {
+    if (!deleteTarget) return;
+    const { id } = deleteTarget;
+    deleteTarget = null;
+    dialog.inert = false;
+    if (typeof deleteConfirmation.close === 'function') deleteConfirmation.close();
+    else deleteConfirmation.removeAttribute('open');
+    if (restoreFocus) focusSupplierControl('data-rhid-delete-signature', String(id));
+  }
+  async function deleteSigned() {
+    const record = deleteTarget;
+    if (!record || busy || signal?.aborted || element.hidden || !rows.includes(record)) return;
+    busy = true;
+    attachmentError = null;
+    dismissDeleteConfirmation();
+    render('Deletando documento assinado…');
+    let deleted = false;
+    try {
+      const updated = await data.deleteSigned(record, { signal });
+      signal?.throwIfAborted();
+      if (element.hidden) return;
+      rows = rows.map(row => row.id === record.id ? updated : row);
+      deleted = true;
+      onChange(rows);
+    } catch (error) {
+      if (!signal?.aborted) attachmentError = { id: record.id, message: error?.message || 'Não foi possível deletar o documento assinado.' };
+    } finally {
+      busy = false;
+      if (!signal?.aborted && !element.hidden) {
+        render(deleted ? 'Documento assinado deletado.' : '');
+        focusSupplierControl(deleted ? 'data-rhid-original' : 'data-rhid-delete-signature', String(record.id));
+      }
+    }
+  }
+  deleteConfirmation.querySelector('[data-rhid-confirm-delete]').addEventListener('click', () => void deleteSigned());
+  deleteConfirmation.querySelector('[data-rhid-cancel-delete]').addEventListener('click', () => dismissDeleteConfirmation(true));
+  deleteConfirmation.addEventListener('cancel', event => {
+    event.preventDefault();
+    dismissDeleteConfirmation(true);
+  });
   async function stageSigned(record,selectFile,readingMessage){
     if(busy||signal?.aborted||element.hidden)return;
     attachmentError=null;busy=true;render(readingMessage);
@@ -229,14 +285,29 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
   }
   function close(){
     if(element.hidden)return;
+    dismissDeleteConfirmation();
     previewRevision++;drafts.clear();attachmentError=null;sourceChooserId='';
     backdropPressed=false;delete element.dataset.rhidSuspended;element.hidden=true;doc.body.style.overflow=oldOverflow;if(app)app.inert=oldInert;
     onClose();returnFocus?.focus?.({preventScroll:true});returnFocus=null;
   }
   dialog.addEventListener('click',event=>{
+    if (deleteTarget) return;
     if(event.target.closest('[data-rhid-close]')){close();return;}
     if(event.target.closest('[data-rhid-add]')){if(!busy)void Promise.resolve(onAddSuppliers()).catch(error=>render(error?.message||'Não foi possível adicionar fornecedores.',true));return;}
     if(event.target.closest('[data-rhid-download-all]')){void downloadAll();return;}
+    const deleteButton = event.target.closest('[data-rhid-delete-signature]');
+    if (deleteButton) {
+      if (!canDeleteSigned || busy || deleteButton.disabled || signal?.aborted || element.dataset.rhidSuspended) return;
+      const record = rows.find(row => String(row.id) === deleteButton.dataset.rhidDeleteSignature && row.signed);
+      if (!record) return;
+      previewRevision++;
+      deleteTarget = record;
+      dialog.inert = true;
+      if (typeof deleteConfirmation.showModal === 'function') deleteConfirmation.showModal();
+      else deleteConfirmation.setAttribute('open', '');
+      deleteConfirmation.querySelector('[data-rhid-cancel-delete]').focus({ preventScroll: true });
+      return;
+    }
     const inconsistency=event.target.closest('[data-rhid-inconsistencies]');
     if(inconsistency){
       if(!busy&&!inconsistency.disabled&&!element.dataset.rhidSuspended){
@@ -335,9 +406,14 @@ export function createRhidMonthlySigningView({document:doc=globalThis.document,d
     // The tap that opens the gallery can deliver its later click to this backdrop.
     const dismiss=backdropPressed&&event.target===element;
     backdropPressed=false;
-    if(dismiss)close();
+    if(dismiss&&!deleteTarget)close();
   });
-  element.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close();}});
+  element.addEventListener('keydown',event=>{
+    if(event.key!=='Escape')return;
+    event.preventDefault();
+    if(deleteTarget)dismissDeleteConfirmation(true);
+    else close();
+  });
   return Object.freeze({element,async open(selectedMonth){
     if(destroyed)throw new Error('Galeria RHID encerrada.');
     month=selectedMonth;returnFocus=doc.activeElement;app=doc.getElementById('app');oldInert=Boolean(app?.inert);oldOverflow=doc.body.style.overflow;

@@ -23,15 +23,17 @@ export function createRhidPreviewSignatureStore(indexedDB = globalThis.indexedDB
     });
   }
 
-  async function save(account, row, copy, { signal } = {}) {
+  async function write(account, row, copy, { signal } = {}) {
     const id = key(account, row);
     const expected = row.signedCopy?.revision;
+    const removing = copy === null;
     const conflict = new Error('A assinatura foi atualizada em outra janela. Reabra a galeria RHID.');
     signal?.throwIfAborted();
     if (!indexedDB) {
       const memoryKey = JSON.stringify(id);
       if (memory.get(memoryKey)?.copy.revision !== expected) throw conflict;
-      memory.set(memoryKey, { account, month: row.month, copy });
+      if (removing) memory.delete(memoryKey);
+      else memory.set(memoryKey, { account, month: row.month, copy });
       return;
     }
     const db = await open();
@@ -46,6 +48,7 @@ export function createRhidPreviewSignatureStore(indexedDB = globalThis.indexedDB
       request.onsuccess = () => {
         stale = request.result?.revision !== expected;
         if (stale) tx.abort();
+        else if (removing) store.delete(id);
         else store.put(copy, id);
       };
       tx.oncomplete = () => {
@@ -54,10 +57,17 @@ export function createRhidPreviewSignatureStore(indexedDB = globalThis.indexedDB
       };
       tx.onabort = () => {
         signal?.removeEventListener('abort', cancel);
-        reject(signal?.reason || (stale ? conflict : tx.error || new Error('Não foi possível guardar a assinatura da prévia.')));
+        reject(signal?.reason || (stale ? conflict : tx.error || new Error(removing
+          ? 'Não foi possível deletar o documento assinado.'
+          : 'Não foi possível guardar a assinatura da prévia.')));
       };
     });
   }
 
-  return { loadMonth, save };
+  async function remove(account, row, options) {
+    if (!row.signedCopy?.revision) throw new Error('O documento assinado não está disponível para exclusão.');
+    await write(account, row, null, options);
+  }
+
+  return { loadMonth, save: write, remove };
 }
