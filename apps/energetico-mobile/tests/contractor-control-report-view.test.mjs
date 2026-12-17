@@ -33,6 +33,58 @@ const ids=root=>rows(root).map(node=>node.dataset.rowId);
 const cell=(root,id,name)=>root.querySelector(`.ccr-main-table [data-row-id="${id}"] [data-column="${name}"]`);
 const metric=(root,name)=>root.querySelector(`[data-metric="${name}"]`).textContent;
 
+test('seleciona pedidos pelo checkbox e retoma apenas os pendentes na única medição do lote',async t=>{
+  const orders=['589','577','576','575'].map(id=>({id,status:'FINALIZADO',description:'',total:50,launches:[]}));
+  const partialMeasurements=[];
+  const calls=[];
+  let fail = true;
+  const summary=()=>structuredClone({partialMeasurements,orders,totalMeasurements:200});
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{'1':summary()}}),
+    loadMeasurementSummaries:async()=>({'1':summary()}),
+    assignOrderToPartial:async(contractId,id,options)=>{
+      calls.push([contractId,id,options]);
+      if (id==='577' && fail) throw new Error('SharePoint indisponível');
+      if (options.startDate) partialMeasurements.push({id:'99',status:'ATIVO',startDate:options.startDate,endDate:'',total:50});
+      orders.find(entry=>entry.id===id).measurementId = '99';
+      return '99';
+    },
+  });
+  await view.open();
+  root.querySelector('[data-row-id="1"] button').click();
+  const order=id=>root.querySelector(`[data-order-id="${id}"]`);
+  const group=()=>root.querySelector('[data-partial-id="99"]');
+  const editor=()=>root.querySelector('.ccr-partial-editor[open]');
+  for (const id of ['589','577','576']) {
+    const checkbox=order(id).querySelector('.ccr-order-select');
+    assert.equal(checkbox.nextElementSibling.classList.contains('ccr-plus'),true);
+    checkbox.click();
+    assert.equal(checkbox.checked,true);
+    assert.equal(order(id).open,false);
+  }
+  order('575').querySelector('.ccr-partial-action').click();
+  assert.match(editor().querySelector('h2').textContent,/Atribuir pedidos 589, 577, 576 a uma medição/);
+  change(editor(),'measurementId','new');
+  editor().querySelector('[name=startDate]').value='2026-12-17';
+  editor().querySelector('[type=submit]').click();
+  await tick();
+  assert.match(editor().textContent,/medição 99 já recebeu os pedidos 589.*Ainda faltam os pedidos 577, 576/);
+  assert.equal(editor().querySelector('select').disabled,true);
+  assert.equal(order('589').closest('.ccr-partial'),group());
+  assert.equal(order('589').querySelector('.ccr-order-select'),null);
+
+  fail=false;
+  editor().querySelector('[type=submit]').click();
+  await tick();
+  assert.equal(editor(),null);
+  assert.deepEqual(calls,[['1','589',{startDate:'2026-12-17'}],['1','577',{measurementId:'99'}],
+    ['1','577',{measurementId:'99'}],['1','576',{measurementId:'99'}]]);
+  assert.equal(partialMeasurements.length,1);
+  assert.deepEqual([...group().querySelectorAll('.ccr-order')].map(node=>node.dataset.orderId),['589','577','576']);
+  assert.equal(order('575').closest('.ccr-partial'),null);
+  assert.equal(order('575').querySelector('.ccr-order-select').checked,false);
+});
+
 test('abre medição, pedidos e lançamentos e permite atribuir, criar e finalizar',async t=>{
   const partialMeasurements=[{id:'98',status:'ATIVO',startDate:'2026-08-10',endDate:'',total:100}];
   const orders=['627','625','624','623'].map((id,index)=>({id,status:'FINALIZADO',description:'',total:50,

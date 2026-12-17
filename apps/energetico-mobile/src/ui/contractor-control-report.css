@@ -83,6 +83,7 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-order { margin:8px 0; border:1px solid var(--ccr-border); border-radius:5px; background:#fff; }
 .ccr-order-summary { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; cursor:pointer; padding:8px; color:var(--ccr-ink); background:var(--ccr-blue-wash); list-style:none; }
 .ccr-order-summary::-webkit-details-marker { display:none; }
+.ccr-order-select { inline-size:20px; block-size:20px; flex:none; margin:0; accent-color:var(--ccr-blue); cursor:pointer; }
 .ccr-partial { margin:8px 0; border:1px solid var(--ccr-border); border-radius:5px; }
 .ccr-partial-summary[data-tone=active] { background:#ffd0a6; color:#612a09; }
 .ccr-partial-summary[data-tone=finalized] { background:#c6ecd2; color:#104e2d; }
