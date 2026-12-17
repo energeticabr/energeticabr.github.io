@@ -10628,7 +10628,7 @@ export function createAppController({
           assertQuery();
           if (payment) {
             const possiblyCommitted = method === 'linkLaunch' || method === 'linkOrder' ||
-              method === 'createPaymentLines' || method === 'unlinkOrderLaunch' ||
+              method === 'createPaymentLines' || method === 'unlinkOrderLaunch' || method === 'linkProvision' ||
               method === 'assignOrderToPartial' || method === 'finishPartialMeasurement' || method === 'savePartialMeasurementNotes';
             let result;
             try {
@@ -10641,7 +10641,9 @@ export function createAppController({
             void refreshContractorMenuAlert({ replace: true });
             return result;
           }
-          const source = cachedReportSource('open-contractor-control-report', rawSource, assertQuery);
+          // Provision settlement can happen outside this session. Read the latest measurements.
+          const fresh = options.fresh || (method==='loadDetails' && options.measurementOrders);
+          const source = fresh ? rawSource : cachedReportSource('open-contractor-control-report', rawSource, assertQuery);
           const result = method === 'loadDetails'
             ? await source.loadDetails(id, { ...options, signal })
             : await source[method]({ ...options, signal, includeOrderMeasurements: method === 'loadOverview' });
@@ -10715,6 +10717,8 @@ export function createAppController({
       finishPartialMeasurement: (id, measurementId, endDate, options) => query('finishPartialMeasurement', id, options, [measurementId, endDate]),
       savePartialMeasurementNotes: (id, measurementId, notes, options) => query('savePartialMeasurementNotes', id, options, [measurementId, notes]),
       linkOrder: (id, orderId, options) => query('linkOrder', id, options, [orderId]),
+      loadExternalProvisions: options => query('loadExternalProvisions', null, options),
+      linkProvision: (id, provisionId, options) => query('linkProvision', id, options, [provisionId]),
       unlinkOrderLaunch: (id, orderId, launchId, options) => query('unlinkOrderLaunch', id, options, [orderId, launchId]),
     };
     let cancelOpening;

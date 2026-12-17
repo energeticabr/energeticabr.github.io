@@ -1,0 +1,16 @@
+[Unit]
+Description=Reconciliação de provisões vinculadas às medições de empreiteiros
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/energetica-contractor-provision-links
+ExecStart=/opt/energetica-whatsapp/.venv/bin/python /opt/energetica-contractor-provision-links/run.py --apply
+TimeoutStartSec=180
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

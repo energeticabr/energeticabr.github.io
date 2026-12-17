@@ -8,24 +8,30 @@ const order = (id, fields = {}) => ({id, eTag:`"${id},1"`, fields:{
   FORNECEDOR:'Israel', FILIAL:'Xavante', VALORTOTAL:'100,00', ...fields,
 }});
 const launch = (id, contract, group) => ({id, fields:{
-  CONTRATO:contract, AGRUPAR:group, field_9:50, field_8:1, field_10:0,
+  CONTRATO:contract, AGRUPAR:group, Title:'Xavante', field_9:50, field_8:1, field_10:0,
 }});
 const text = name => ({name,text:{}});
 const schema = {
   orders:[text('CONTRATOGLOBALMEDICAO'),text('DETALHAMENTOMEDICAO'),text('LANCAMENTOSFORAMEDICAO')],
-  launches:[text('CONTRATO'),text('AGRUPAR'), ...['field_8','field_9','field_10'].map(name=>({name,number:{}}))],
+  launches:[text('CONTRATO'),text('AGRUPAR'),{...text('Title'),displayName:'FILIAL'}, ...['field_8','field_9','field_10'].map(name=>({name,number:{}}))],
 };
-function makeSource({orders, launches, partials, rejectProjection = false, beforeWrite}) {
+function makeSource({orders, launches, partials, descriptions, provisions, rejectProjection = false, beforeWrite}) {
   const calls = [];
-  const entries = {orders,launches,measurements:partials,contractors:contracts.map(contract=>({
+  const entries = {orders,launches,measurements:partials,provisionDescriptions:descriptions,provisions,contractors:contracts.map(contract=>({
     id:contract.id,fields:{FORNECEDOR:contract.supplier,FILIAL:contract.branch},
   }))};
   const service = createContractorOrderMeasurements({
     resolve:async kind => kind,
     ...(partials ? {partialList:async ()=>'measurements'} : {}),
+    ...(descriptions ? {provisionList:async ()=>'provisionDescriptions'} : {}),
     allItems:async (list,query) => {
       if (rejectProjection && new URLSearchParams(query).has('$select')) throw Object.assign(new Error('Graph rejected projection'),{status:400});
       if (list === 'orders') return orders;
+      if (list === 'provisionDescriptions') return structuredClone(descriptions);
+      if (list === 'provisions') {
+        const parent = new URLSearchParams(query).get('$filter')?.match(/eq '([0-9]+)'/)?.[1];
+        return structuredClone(parent ? provisions.filter(row=>row.fields.DESCRITIVOPROVISAO===parent) : provisions);
+      }
       const filter = new URLSearchParams(query).get('$filter');
       if (list === 'measurements') return filter ? partials.filter(item=>`fields/PEDIDOORIGEMMEDICAO eq '${item.fields.PEDIDOORIGEMMEDICAO}'`===filter) : [...partials];
       assert.ok(filter, 'launches must use a scoped query even when projection is rejected');
@@ -35,6 +41,8 @@ function makeSource({orders, launches, partials, rejectProjection = false, befor
     repository:{
       async getColumns(_site,list) {
         if (list==='measurements') return [{...text('PEDIDOORIGEMMEDICAO'),enforceUniqueValues:true,indexed:true}];
+        if (list==='provisionDescriptions') return [text('CONTRATOGLOBALMEDICAO'),text('MEDICAOPARCIAL')];
+        if (list==='provisions') return ['DESCRITIVOPROVISAO','IDPEDIDO','IDLANCAMENTOS'].map(text);
         return [...schema[list],text('MEDICAOPARCIAL')];
       },
       async getItem(_site,list,id) { return structuredClone(entries[list].find(item=>item.id===id)); },
@@ -397,4 +405,69 @@ test('salva e limpa a observação da medição usando o contrato correto e conf
   assert.equal(partial.notes,'Observação resumida');assert.equal(partial.hasAttachments,true);
   assert.equal(await service.savePartialMeasurementNotes('237','99','',{previousNotes:'Observação resumida'}),'');
   assert.equal(item.fields.OBSERVACAO,'');
+});
+
+test('descritivo externo entra na medição e a baixa substitui o cartão pelo pedido e seus lançamentos', async () => {
+  const parent=order('7',{DATAPREVISTOPGTO:'2026-12-22'});
+  const paid=()=>({STATUS:'PAGAMENTO EFETUADO',PGTOAGENDADO:'PAGO',DATAPGTOEFETUADO:'2026-12-22'});
+  const children=['11','12'].map(id=>order(id,{DESCRITIVOPROVISAO:'7',STATUS:'PAGAMENTO PREVISTO',QTD:'1',VALORTOTAL:'50',FRETE:'0'}));
+  const other=order('8',{DATAPGTOEFETUADO:'2026-12-01'});
+  const partials=[{id:'98',eTag:'"98,1"',fields:{NUMEROCONTRATO:'237',STATUS:'ATIVO',DATAIN_x00cd_CIO:'2026-12-01'}}];
+  const orders=[], launches=[];
+  const {service,calls}=makeSource({orders,launches,partials,descriptions:[parent,other],provisions:children});
+  const read=async ()=>(await service.loadOrderMeasurements(contracts))['237'];
+  assert.deepEqual((await service.loadExternalProvisions()).map(row=>[row.provisionId,row.total]),[['7',100]]);
+  assert.equal(await service.linkProvision('237','provision:7',{measurementId:'98'}),'98');
+  assert.equal((await service.loadExternalProvisions()).length,0);
+  await assert.rejects(service.linkProvision('238','7',{measurementId:'98'}),/outro contrato/);
+  let summary=await read();
+  assert.deepEqual(summary.orders.map(row=>[row.id,row.measurementId,row.total]),[['provision:7','98',100]]);
+  assert.equal(summary.partialMeasurements[0].total,100);
+  orders.push(order('625'));
+  const first=launch('3959','','625'), second=launch('3960','','625');
+  first.eTag='"3959,1"'; second.eTag='"3960,1"';
+  first.fields.IDPGTOAGENDADO='11'; second.fields.IDPGTOAGENDADO='12';
+  launches.push(first,second);
+  Object.assign(children[0].fields,paid(),{IDPEDIDO:'625',IDLANCAMENTOS:'3959'});
+  summary=await read();
+  assert.deepEqual(summary.orders.map(row=>row.id),['provision:7'],'espera o pedido completo antes da substituição');
+  Object.assign(children[1].fields,paid(),{IDPEDIDO:'625',IDLANCAMENTOS:'3960'});
+  summary=await read();
+  assert.deepEqual(summary.orders.map(row=>[row.id,row.measurementId,row.total,row.launches.map(launch=>launch.id)]),
+    [['625','98',100,['3960','3959']]]);
+  assert.equal(summary.partialMeasurements[0].total,100);
+  assert.equal(summary.orders[0].provisionTransferPending,true);
+  // Simulate the independently tested server reconciliation completing.
+  Object.assign(parent.fields,{CONTRATOGLOBALMEDICAO:'',MEDICAOPARCIAL:''});
+  Object.assign(orders[0].fields,{CONTRATOGLOBALMEDICAO:'237',MEDICAOPARCIAL:'98'});
+  first.fields.MEDICAOPARCIAL=second.fields.MEDICAOPARCIAL='98';
+  const writes=calls.length;
+  assert.deepEqual((await read()).orders.map(row=>row.id),['625']);
+  assert.equal(calls.length,writes);
+});
+
+test('baixa de parte do descritivo mantém somente a parcela ainda pendente e não duplica valor', async () => {
+  const parent=order('7',{CONTRATOGLOBALMEDICAO:'237',MEDICAOPARCIAL:'98'});
+  const children=[order('11',{DESCRITIVOPROVISAO:'7',STATUS:'PAGAMENTO EFETUADO',PGTOAGENDADO:'PAGO',DATAPGTOEFETUADO:'2026-12-22',
+    QTD:'1',VALORTOTAL:'50',IDPEDIDO:'625',IDLANCAMENTOS:'3959'}),order('12',{DESCRITIVOPROVISAO:'7',STATUS:'PAGAMENTO PREVISTO',QTD:'1',VALORTOTAL:'50'})];
+  const paidLaunch=launch('3959','','625'); paidLaunch.eTag='"3959,1"'; paidLaunch.fields.IDPGTOAGENDADO='11';
+  const partials=[{id:'98',fields:{NUMEROCONTRATO:'237',STATUS:'ATIVO'}}];
+  const {service}=makeSource({orders:[order('625')],launches:[paidLaunch],partials,descriptions:[parent],provisions:children});
+  const summary=(await service.loadOrderMeasurements(contracts))['237'];
+  assert.deepEqual(summary.orders.map(row=>[row.id,row.total]),[['625',50],['provision:7',50]]);
+  assert.equal(summary.totalMeasurements,100);
+  assert.equal(parent.fields.CONTRATOGLOBALMEDICAO,'237');
+});
+
+test('sessão de consulta resolve a baixa sem solicitar escrita e mantém origem para reconciliação posterior', async () => {
+  const parent=order('7',{CONTRATOGLOBALMEDICAO:'237',MEDICAOPARCIAL:'98'});
+  const child=order('11',{DESCRITIVOPROVISAO:'7',STATUS:'PAGAMENTO EFETUADO',PGTOAGENDADO:'PAGO',DATAPGTOEFETUADO:'2026-12-22',
+    QTD:'1',VALORTOTAL:'50',IDPEDIDO:'625',IDLANCAMENTOS:'3959'});
+  const paidLaunch=launch('3959','','625'); paidLaunch.fields.IDPGTOAGENDADO='11';
+  const {service,calls}=makeSource({orders:[order('625')],launches:[paidLaunch],partials:[{id:'98',fields:{NUMEROCONTRATO:'237'}}],
+    descriptions:[parent],provisions:[child]});
+  const summary=(await service.loadOrderMeasurements(contracts))['237'];
+  assert.deepEqual(summary.orders.map(row=>[row.id,row.measurementId,row.total]),[['625','98',50]]);
+  assert.equal(calls.length,0);
+  assert.equal(parent.fields.CONTRATOGLOBALMEDICAO,'237');
 });
