@@ -1,4 +1,5 @@
 import { bindReportLandscape } from './report-landscape.js';
+import { matchesOrderGallerySearch } from '../chat/order-gallery-search.js';
 import { addReportCloseControl } from './report-close-control.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 import {contractorReport, documentCell, formatReportDate, formatReportMoney, PARTIAL_NOTES_LIMIT} from '../chat/contractor-report-model.js';
@@ -118,14 +119,27 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   const externalTitle='Vincular Pedido Externo';
   externalGallery.setAttribute('aria-label',externalTitle);
   externalGallery.setAttribute('data-report-screen-only','');
-  const externalSearch=Object.assign(make('input','ccr-external-search'),{type:'search',placeholder:'Buscar por número ou fornecedor'});
-  externalSearch.setAttribute('aria-label','Buscar pedido externo');
+  const externalSearch=Object.assign(make('input','ccr-external-search'),{type:'search',placeholder:'Pesquisar em todos os campos (ID, nome, descrição…)'});
+  externalSearch.setAttribute('aria-label','Pesquisar em todos os campos dos pedidos externos');
   const externalResults=make('div','ccr-external-results');
-  const externalClose=button('ccr-action','Fechar galeria','Fechar');
-  externalGallery.append(make('h2','',externalTitle),externalSearch,externalResults,externalClose);
+  const externalClose=button('ccr-external-close','Fechar galeria','×');
+  const externalHeader=make('header','ccr-external-header');
+  externalHeader.append(make('h2','',externalTitle),externalClose);
+  externalGallery.append(externalHeader,externalSearch,externalResults);
   panel.append(externalGallery);
   externalSearch.addEventListener('input',renderExternalOrders);
   externalClose.addEventListener('click',()=>closeExternalOrders());
+  const isExternalBackdrop = event => {
+    if (event.target!==externalGallery) return false;
+    const {left,right,top,bottom}=externalGallery.getBoundingClientRect();
+    return event.clientX<left || event.clientX>right || event.clientY<top || event.clientY>bottom;
+  };
+  let backdropPressed=false;
+  externalGallery.addEventListener('pointerdown',event=>{backdropPressed=isExternalBackdrop(event);});
+  externalGallery.addEventListener('click',event=>{
+    if (backdropPressed && isExternalBackdrop(event) && !paymentAction) closeExternalOrders();
+    backdropPressed=false;
+  });
   externalGallery.addEventListener('cancel',event=>{
     event.preventDefault();
     if (!paymentAction) closeExternalOrders();
@@ -626,6 +640,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (paymentAction || externalPicker || selectedContract!==String(contract.id)) return;
     externalPicker={trigger,contract};
     externalSearch.value='';
+    backdropPressed=false;
     externalGallery.hidden=false;
     if (typeof externalGallery.showModal==='function') externalGallery.showModal();
     else externalGallery.setAttribute('open','');
@@ -651,10 +666,13 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function renderExternalOrders() {
     if (!externalPicker || !Array.isArray(launchQueue?.externalOrders)) return;
     const {contract}=externalPicker;
-    const branch=comparable(contract.branch),query=comparable(externalSearch.value);
+    const branch=comparable(contract.branch),query=externalSearch.value.trim();
     const alreadyListed = new Set(Object.values(snapshot.measurementsByContract ?? {}).flatMap(entry=>entry?.orders?.map(order=>order.id) ?? []));
     const orders=launchQueue.externalOrders.filter(order=>branch && comparable(order.branch)===branch
-      && !alreadyListed.has(order.id) && !linkedOrderIds.has(order.id) && comparable(`${order.id} ${order.supplier}`).includes(query));
+      && !alreadyListed.has(order.id) && !linkedOrderIds.has(order.id)
+      && matchesOrderGallerySearch(query,{id:order.id,fields:order.fields ?? {
+        FORNECEDOR:order.supplier,FILIAL:order.branch,DATAPEDIDO:order.date,VALORTOTAL:order.total,STATUS:order.status,OBS:order.description,
+      }}));
     if (!orders.length) {
       externalResults.replaceChildren(make('p','ccr-launch-message',query?'Nenhum pedido encontrado.':'Nenhum pedido externo disponível nesta filial.'));
       return;

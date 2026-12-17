@@ -41,7 +41,9 @@ try {
     async loadDetails(id){return {launches:[{id:'71',date:'2026-10-02',supplier:'Ana',contract:id,total:212.5,paymentStatus:'APROVADO',paymentTone:'success'}],
       measurements:[{id:'51',supplier:'Ana',contract:id,status:'ATIVO',statusTone:'success'}]};},
     ...(expanded?{async loadMeasurementSummaries(){return {1:measurement()};},
-      async loadPendingPayments(){return {pending:linked?[]:[launch],linkedByContract:{}};},async linkLaunch(){linked=true;},
+      async loadPendingPayments(){return {pending:linked?[]:[launch],linkedByContract:{},
+        externalOrders:Array.from({length:30},(_,i)=>({id:String(700+i),branch:'BH',supplier:'Fornecedor externo',date:'2026-12-17',total:100}))};},
+      async linkLaunch(){linked=true;},async linkOrder(){},
       async saveOrderMeasurement(){},
       async unlinkOrderLaunch(_contract,_order,id){excluded=id;},
       async uploadOrderMeasurementPdfs(){return 0;},
@@ -82,6 +84,19 @@ try {
     const disclosure=root.querySelector('.ccr-select-row');
     disclosure.click();await tick();
     const detail=root.querySelector('.ccr-detail'),main=root.querySelector('.ccr-table-scroll');
+    const externalTrigger=detail.querySelector('.ccr-external-order-trigger');
+    externalTrigger.click();await tick();
+    const external=root.querySelector('.ccr-external-orders'),externalClose=external.querySelector('.ccr-external-close');
+    const externalResults=external.querySelector('.ccr-external-results');
+    const externalBounds=external.getBoundingClientRect(),closeBefore=externalClose.getBoundingClientRect();
+    externalResults.scrollTop=externalResults.scrollHeight;
+    const closeAfter=externalClose.getBoundingClientRect();
+    const externalFits=externalBounds.left>=0 && externalBounds.right<=innerWidth &&
+      externalBounds.top>=0 && externalBounds.bottom<=innerHeight;
+    const externalScrolls=externalResults.scrollTop>0 && closeBefore.top===closeAfter.top &&
+      closeBefore.left===closeAfter.left && closeAfter.width>=40 && closeAfter.height>=40;
+    externalClose.click();
+    const closedByX=external.hidden && !external.open && !root.hidden;
     const add=root.querySelector('[data-launch-id="81"] button');
     add.click();
     const dialog=root.querySelector('dialog[open]');
@@ -96,7 +111,7 @@ try {
       dialog.querySelector('[data-action=confirm-contractor-link]').click();await tick();await tick();
     }
     const remove=detail.querySelector('.ccr-order[open] .ccr-unlink');
-    const layout={dialogFits,focusInDialog,dialogRotated,cancelledWithoutWrite,linked,
+    const layout={externalFits,externalScrolls,closedByX,dialogFits,focusInDialog,dialogRotated,cancelledWithoutWrite,linked,
       documentOverflow:document.documentElement.scrollWidth-innerWidth,
       detailFits:detail.offsetWidth<=main.clientWidth,fields:detail.querySelectorAll('.ccr-contract-fields dt').length,
       linkedVisible:remove?.nextElementSibling.textContent==='81',

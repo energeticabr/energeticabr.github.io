@@ -175,7 +175,7 @@ test('the expanded contract and link and unlink confirmations fit on phone and d
       try {
         const result=JSON.parse(dom.window.document.documentElement.dataset.layout);
         assert.equal(result.error,undefined,`${width}px: ${result.error}`);
-        assert.deepEqual(result,{dialogFits:true,focusInDialog:true,dialogRotated:height>width,cancelledWithoutWrite:true,linked:true,documentOverflow:0,
+        assert.deepEqual(result,{externalFits:true,externalScrolls:true,closedByX:true,dialogFits:true,focusInDialog:true,dialogRotated:height>width,cancelledWithoutWrite:true,linked:true,documentOverflow:0,
           detailFits:true,fields:6,linkedVisible:true,pdfFits:true,pendingVisible:false,
           orderFields:[['Data','02/10/2026'],['Valor','R$ 212,50']],orderFieldsFit:true,pdfBadges:['PEDIDO','MEDIÇÃO'],pdfBadgesFit:true,launchesBeforeDescription:true,
           pdfIconsFit:true,pdfIconsKeepOrderClosed:true,pdfCalls:[['pedido','1','625'],['medição','1','625']],overviewReads:1,

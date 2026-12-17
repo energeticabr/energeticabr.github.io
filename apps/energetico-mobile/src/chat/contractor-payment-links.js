@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { normalizeGalleryItem } from "./orders-gallery-data.js";
 import { contractorPaymentContext, DIRECT_CONTRACT_LINK, DISCARDED_CONTRACTOR_PAYMENT as DISCARDED, formatReportDate, hasLegacyContractorPaymentReservation, normalizeContractorRow, normalizeOrderMeasurement } from "./contractor-report-model.js";
 import { contractorLaunchColumn } from "./contractor-order-measurements.js";
 
@@ -206,7 +207,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
       }
     }
     const externalOrders = [...linkedGroups.values()].filter(order=>!order.linked && !order.processing && NORMAL(order.branch))
-      .map(({item,branch})=>({...normalizeOrderMeasurement(item),branch}))
+      .map(({item,branch})=>({...normalizeOrderMeasurement(item),branch,fields:normalizeGalleryItem(item)?.fields ?? item.fields}))
       .sort((a,b)=>day(b.date).localeCompare(day(a.date)) || Number(b.id)-Number(a.id));
     return {pending,linkedByContract,externalOrders};
   }

@@ -1,5 +1,5 @@
 import { placeGalleryQuickSearch } from './gallery-quick-search.js';
-import { matchesGallerySearch } from '../chat/gallery-quick-search.js';
+import { orderGalleryText as text, formatOrderGalleryDate as formatDate, matchesOrderGallerySearch } from '../chat/order-gallery-search.js';
 import { applyScreenNavigation } from "./screen-navigation.js";
 import { attachGalleryRefreshButton } from './gallery-refresh.js';
 import { createGalleryCreationToolbar } from './gallery-create-shortcut.js';
@@ -28,7 +28,6 @@ const FILTERS = [
   ["paymentForm", "Forma de pagamento", "FORMAPGTO"],
   ["invoice", "Nota fiscal", "NOTA FISCAL"],
 ];
-const DATE_FIELD = /(data|date|criad|modific|modified|pagamento|pgto|liquid|venc|audit)/i;
 const FIELD_ALIASES = Object.freeze({
   branch: ["FILIAL"], supplier: ["FORNECEDOR"], status: ["STATUS"], total: ["VALORTOTAL", "VALOR TOTAL"],
   paymentForm: ["FORMAPGTO", "FORMA PGTO", "FORMA DE PAGAMENTO"], invoice: ["NOTAFISCAL", "NOTA FISCAL"],
@@ -46,29 +45,8 @@ function field(fields, aliases) {
   const entry = Object.entries(fields || {}).find(([name, value]) => accepted.has(key(name)) && value != null);
   return entry?.[1];
 }
-function text(value) {
-  if (value == null) return "";
-  if (Array.isArray(value)) return value.map(text).filter(Boolean).join(", ");
-  if (typeof value === "object") {
-    for (const name of ["LookupValue", "Value", "value", "DisplayName", "displayName", "Title", "title", "Email", "email"]) {
-      if (value[name] != null) return text(value[name]);
-    }
-    return "";
-  }
-  return String(value);
-}
 function normalized(value) {
   return text(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("pt-BR");
-}
-function formatDate(name, value) {
-  if (!DATE_FIELD.test(name) || value == null || value === "") return null;
-  const raw = text(value).trim();
-  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
-  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
-  if (/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) return raw;
-  const instant = new Date(raw);
-  if (Number.isNaN(instant.getTime())) return null;
-  return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" }).format(instant);
 }
 function formatValue(name, value) {
   const date = formatDate(name, value);
@@ -322,8 +300,7 @@ export function createOrdersGallery({
     filteredRows = sortRows(rows.filter(row => {
       const fields = row.fields || {};
       const fieldFor = name => field(fields, FIELD_ALIASES[name] || [name]);
-      if (query && !matchesGallerySearch(query, [row.id,
-        ...Object.entries(fields).flatMap(([name, value]) => [value, formatDate(name, value)])])) return false;
+      if (query && !matchesOrderGallerySearch(query, row)) return false;
       for (const [filterName, , fieldName] of FILTERS) {
         const selected = filterValues[filterName];
         if (selected && normalized(field(fields, [fieldName])) !== normalized(selected)) return false;
