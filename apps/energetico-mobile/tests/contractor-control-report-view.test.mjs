@@ -964,14 +964,15 @@ test('retira da fila o pedido vinculado em outra sessão e explica qual contrato
   assert.equal(root.querySelector('dialog[open]'),null);
 });
 
-test('mostra a divergência de filial ao vincular pela fila ou pelo número do pedido',async t=>{
+test('mostra a divergência de filial ao vincular pela fila ou pela galeria externa',async t=>{
   const branchError='A filial do pedido deve ser a mesma do contrato.';
   const rejectLink=async()=>{throw new Error(branchError);};
   const measurement={orders:[],totalMeasurements:0,pendingCount:0,unresolvedLaunchIds:[]};
-  const {view,root,dom}=setup(t,{
+  const {view,root}=setup(t,{
     loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:measurement}}),
     loadDetails:async()=>measurement,
-    loadPendingPayments:async()=>({pending:[{...unlinked,branch:'BH',orderId:'625',contractIds:['1']}],linkedByContract:{}}),
+    loadPendingPayments:async()=>({pending:[{...unlinked,branch:'BH',orderId:'625',contractIds:['1']}],linkedByContract:{},
+      externalOrders:[{id:'625',branch:'BH',supplier:'Fornecedor externo'}]}),
     linkLaunch:rejectLink,
     linkOrder:rejectLink,
   });
@@ -981,10 +982,45 @@ test('mostra a divergência de filial ao vincular pela fila ou pelo número do p
   root.querySelector('[data-action=confirm-contractor-link]').click();await tick();
   assert.equal(root.querySelector('.ccr-link-confirmation [role=alert]').textContent,branchError);
   root.querySelector('[data-action=cancel-contractor-link]').click();
-  const form=root.querySelector('.ccr-measurement-link');
-  form.elements.orderId.value='625';
-  form.dispatchEvent(new dom.window.Event('submit',{cancelable:true,bubbles:true}));await tick();
-  assert.equal(form.querySelector('[role=status]').textContent,branchError);
+  root.querySelector('.ccr-external-order-trigger').click();
+  root.querySelector('[data-external-order-id="625"]').click();
+  root.querySelector('[data-action=confirm-external-contractor-link]').click();await tick();
+  assert.equal(root.querySelector('.ccr-link-confirmation [role=alert]').textContent,branchError);
+});
+
+test('a galeria externa permite buscar, cancelar e confirmar um pedido compatível com o contrato',async t=>{
+  const calls=[];
+  const order={id:'678',branch:'BH',supplier:'Loja externa',date:'2026-12-17',total:100,status:'ATIVO',description:'',launches:[]};
+  const orders=[order,{...order,id:'677',supplier:'Outra loja'},{...order,id:'676',branch:'SP'}];
+  const summary=()=>({orders:calls.length?[order]:[],totalMeasurements:calls.length?100:0,pendingCount:0,unresolvedLaunchIds:[]});
+  const {view,root,dom}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:summary()}}),
+    loadDetails:async()=>summary(),
+    loadPendingPayments:async()=>({pending:[],linkedByContract:{},externalOrders:orders}),
+    linkOrder:async(...args)=>{calls.push(args);},
+  });
+  await view.open();
+  cell(root,'1','id').querySelector('button').click();
+  assert.equal(root.querySelector('[name=orderId]'),null);
+  root.querySelector('.ccr-external-order-trigger').click();await tick();
+  const gallery=root.querySelector('.ccr-external-orders');
+  const shown=()=>[...gallery.querySelectorAll('[data-external-order-id]')].map(node=>node.dataset.externalOrderId);
+  assert.equal(gallery.open,true);
+  assert.deepEqual(shown(),['678','677']);
+  gallery.querySelector('input').value='Loja externa';
+  gallery.querySelector('input').dispatchEvent(new dom.window.Event('input'));
+  assert.deepEqual(shown(),['678']);
+  gallery.querySelector('[data-external-order-id="678"]').click();
+  assert.match(root.querySelector('.ccr-link-confirmation[open]').textContent,/Tem certeza que deseja vincular o pedido 678 ao contrato 1\?/);
+  assert.deepEqual(calls,[]);
+  root.querySelector('[data-action=cancel-contractor-link]').click();
+  assert.equal(gallery.open,true);
+  assert.deepEqual(shown(),['678']);
+  gallery.querySelector('[data-external-order-id="678"]').click();
+  root.querySelector('[data-action=confirm-external-contractor-link]').click();await tick();
+  assert.deepEqual(calls,[['1','678']]);
+  assert.equal(gallery.open,false);
+  assert.ok(root.querySelector('[data-order-id="678"]'));
 });
 
 test('os ícones no pedido fechado abrem coleções separadas e o formulário anexa PDFs à medição',async t=>{

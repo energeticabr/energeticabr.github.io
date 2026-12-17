@@ -81,6 +81,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   let paymentAction = false, selectedContract = '', summaryRequest = null;
   let launchQueue = null, launchRequest = null, launchQueueError = false;
   let linkTarget = null, orderPreview = null, measurementRefresh = null;
+  let externalPicker = null;
   const expandedOrders = new Set();
   const expandedPartials = new Set();
   const selectedOrdersForMeasurement = new Set();
@@ -108,6 +109,22 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   confirmActions.append(cancelLink,confirmLink);
   confirmation.append(confirmTitle,confirmMessage,confirmFeedback,confirmActions);
   panel.append(confirmation);
+  const externalGallery=make('dialog','ccr-link-confirmation ccr-external-orders');
+  const externalTitle='Vincular Pedido Externo';
+  externalGallery.setAttribute('aria-label',externalTitle);
+  externalGallery.setAttribute('data-report-screen-only','');
+  const externalSearch=Object.assign(make('input','ccr-external-search'),{type:'search',placeholder:'Buscar por número ou fornecedor'});
+  externalSearch.setAttribute('aria-label','Buscar pedido externo');
+  const externalResults=make('div','ccr-external-results');
+  const externalClose=button('ccr-action','Fechar galeria','Fechar');
+  externalGallery.append(make('h2','',externalTitle),externalSearch,externalResults,externalClose);
+  panel.append(externalGallery);
+  externalSearch.addEventListener('input',renderExternalOrders);
+  externalClose.addEventListener('click',()=>closeExternalOrders());
+  externalGallery.addEventListener('cancel',event=>{
+    event.preventDefault();
+    if (!paymentAction) closeExternalOrders();
+  });
   const partialEditor = make('dialog','ccr-link-confirmation ccr-partial-editor');
   partialEditor.setAttribute('data-report-screen-only','');
   panel.append(partialEditor);
@@ -144,8 +161,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   confirmLink.addEventListener('click',async()=>{
     const target=linkTarget;
     if (paymentAction || !target || confirmLink.hidden) return;
-    const {row,order,contractId,batch}=target;
-    if (batch && contractId!==selectedContract) {
+    const {row,order,contractId,batch,externalOrderId}=target;
+    if ((batch || externalOrderId) && contractId!==selectedContract) {
       closeLinkConfirmation();
       return;
     }
@@ -158,7 +175,10 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         return;
       }
       let orderId;
-      if (order) await data.unlinkOrderLaunch(contractId,order.id,row.id);
+      if (externalOrderId) {
+        await data.linkOrder(contractId,externalOrderId);
+        orderId=externalOrderId;
+      } else if (order) await data.unlinkOrderLaunch(contractId,order.id,row.id);
       else if (row.inProgress) await data.createPaymentLines(contractId,row.id);
       else {
         const linked=await linkLaunchForOrder(contractId,row);
@@ -166,15 +186,17 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       }
       if (!root.hidden && !destroyed) {
         keepScroll(()=>{
-          closeLinkConfirmation();
-          if (!order) recordConfirmedLink(orderId,row.inProgress ? row.id : undefined);
+          closeLinkConfirmation(!externalOrderId);
+          if (externalOrderId) closeExternalOrders();
+          if (!order) recordConfirmedLink(orderId,row?.inProgress ? row.id : undefined);
         });
         await refreshMeasurements(contractId,{openOrderId:orderId,refreshQueue:!order});
       }
     } catch (error) {
       if (linkTarget && !order && error?.linkedOrderId) {
         keepScroll(()=>{
-          closeLinkConfirmation();
+          closeLinkConfirmation(!externalOrderId);
+          if (externalOrderId) closeExternalOrders();
           recordConfirmedLink(error.linkedOrderId);
           showNotice(error.message);
         });
@@ -270,6 +292,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function finishPaymentAction() {paymentAction=false;refresh.disabled=false;}
   function cancelDetails() {detailController?.abort();detailController=null;detailRevision++;detailPromise=null;}
   function clearDetails() {
+    if (externalGallery.open) closeExternalOrders(false);
     orderPreview?.controller.abort();orderPreview=null;
     cancelDetails();detailState='idle';detailId='';detailSnapshot=null;focusBeforeClear(detail);detail.replaceChildren();detail.hidden=true;
     focusBeforeClear(pendingSummary);pendingSummary.hidden=true;showPending.textContent='';updateBusy();
@@ -528,7 +551,12 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     warning.setAttribute('role','status');
     warning.hidden=true;
     list.append(warning);
-    if (typeof data.linkOrder === 'function') list.append(renderLinkForm(selectedContract));
+    if (data.linkOrder && data.loadPendingPayments) {
+      const externalLink = button('ccr-action ccr-external-order-trigger',externalTitle);
+      externalLink.setAttribute('data-report-screen-only','');
+      externalLink.addEventListener('click',()=>openExternalOrders(externalLink,row));
+      list.append(externalLink);
+    }
     detail.append(list);
     if (pending) detail.append(pending);
     renderContractLaunches();
@@ -564,32 +592,71 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     }
   }
 
-  function renderLinkForm(contractId) {
-    const form = make('form','ccr-measurement-form ccr-measurement-link');
-    form.setAttribute('data-report-screen-only','');
-    const label = make('label','','Número do pedido');
-    const field = Object.assign(make('input'),{name:'orderId',inputMode:'numeric',pattern:'[1-9][0-9]{0,14}',required:true});
-    label.append(field);
-    const submit = button('ccr-action','Vincular pedido');
-    submit.type = 'submit';
-    const feedback = make('p','ccr-payment-status');
-    feedback.setAttribute('role','status');
-    form.append(label,submit,feedback);
-    form.addEventListener('submit',event=>{
-      event.preventDefault();
-      if (!form.reportValidity()) return;
-      const orderId = field.value;
-      void applyOrderAction(form,feedback,async () => {
-        await data.linkOrder(contractId,orderId);
-        keepScroll(()=>recordConfirmedLink(orderId));
-        const updated=await refreshMeasurements(contractId,{openOrderId:orderId,refreshQueue:true,feedback});
-        if (form.isConnected) {
-          field.value='';
-          if (updated) feedback.textContent='Pedido vinculado.';
-        }
+  function closeExternalOrders(restoreFocus=true) {
+    const picker=externalPicker;
+    externalPicker=null;
+    if (linkTarget?.externalOrderId) closeLinkConfirmation(false);
+    if (typeof externalGallery.close==='function') externalGallery.close();
+    else externalGallery.removeAttribute('open');
+    externalResults.replaceChildren();
+    if (restoreFocus && picker?.trigger.isConnected) picker.trigger.focus({preventScroll:true});
+  }
+
+  function openExternalOrders(trigger,contract) {
+    if (paymentAction || externalPicker || selectedContract!==String(contract.id)) return;
+    externalPicker={trigger,contract};
+    externalSearch.value='';
+    if (typeof externalGallery.showModal==='function') externalGallery.showModal();
+    else externalGallery.setAttribute('open','');
+    if (Array.isArray(launchQueue?.externalOrders)) renderExternalOrders();
+    else void loadExternalOrders();
+    externalClose.focus();
+  }
+
+  async function loadExternalOrders() {
+    const picker=externalPicker;
+    if (!picker) return;
+    externalResults.replaceChildren(make('p','ccr-launch-message','Carregando pedidos…'));
+    await loadLaunchQueue({reload:Boolean(launchQueue) || launchQueueError});
+    if (externalPicker!==picker) return;
+    if (Array.isArray(launchQueue?.externalOrders)) renderExternalOrders();
+    else {
+      const retry=button('ccr-detail-retry','Tentar novamente');
+      retry.addEventListener('click',()=>void loadExternalOrders());
+      externalResults.replaceChildren(make('p','ccr-detail-error','Não foi possível carregar os pedidos externos.'),retry);
+    }
+  }
+
+  function renderExternalOrders() {
+    if (!externalPicker || !Array.isArray(launchQueue?.externalOrders)) return;
+    const {contract}=externalPicker;
+    const branch=comparable(contract.branch),query=comparable(externalSearch.value);
+    const alreadyListed = new Set(Object.values(snapshot.measurementsByContract ?? {}).flatMap(entry=>entry?.orders?.map(order=>order.id) ?? []));
+    const orders=launchQueue.externalOrders.filter(order=>branch && comparable(order.branch)===branch
+      && !alreadyListed.has(order.id) && !linkedOrderIds.has(order.id) && comparable(`${order.id} ${order.supplier}`).includes(query));
+    if (!orders.length) {
+      externalResults.replaceChildren(make('p','ccr-launch-message',query?'Nenhum pedido encontrado.':'Nenhum pedido externo disponível nesta filial.'));
+      return;
+    }
+    const list=make('ul','ccr-external-order-list');
+    for (const order of orders) {
+      const item=make('li');
+      const selectOrder=button('ccr-action ccr-external-order-option',`Selecionar pedido ${order.id}`,'');
+      selectOrder.dataset.externalOrderId=order.id;
+      selectOrder.append(make('strong','',`Pedido ${order.id}`),make('span','',text(order.supplier)),
+        make('span','',formatReportDate(order.date)),make('strong','',formatReportMoney(order.total)));
+      selectOrder.addEventListener('click',()=>{
+        if (paymentAction || linkTarget || selectedContract!==String(contract.id)) return;
+        linkTarget={trigger:selectOrder,externalOrderId:order.id,contractId:selectedContract};
+        setConfirmationAction('Confirmar vinculação','confirm-external-contractor-link');
+        confirmMessage.textContent=`Tem certeza que deseja vincular o pedido ${order.id} ao contrato ${contract.id}?`;
+        confirmFeedback.textContent='';
+        openConfirmation(cancelLink);
       });
-    });
-    return form;
+      item.append(selectOrder);
+      list.append(item);
+    }
+    externalResults.replaceChildren(list);
   }
 
   function syncMeasurementGroups(container, summary, contractId, savedOrderId) {
@@ -1519,7 +1586,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   root.addEventListener('click',event=>{if (event.target===root) close();});
   root.addEventListener('keydown',event=>{
     if (root.hidden || event.defaultPrevented) return;
-    if (confirmation.open || partialEditor.open) return;
+    if (confirmation.open || partialEditor.open || externalGallery.open) return;
     if (event.key==='Escape') {event.preventDefault();close();return;}
     if (event.key!=='Tab') return;
     const nodes=[...panel.querySelectorAll('button,input,select,[tabindex="0"]')].filter(node=>!node.disabled&&!node.closest('[hidden]')&&node.tabIndex>=0),first=nodes[0],last=nodes.at(-1);

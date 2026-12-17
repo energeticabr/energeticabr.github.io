@@ -217,6 +217,23 @@ test("vincula o pedido pelo lançamento sem pagamento efetuado e preserva os dad
   await assert.rejects(data.linkLaunch("237", "13"), /disponível/i);
 });
 
+test("oferece pedidos externos livres, inclusive de outro fornecedor e sem lançamentos", async () => {
+  const {repository,table}=fixture();
+  const base={FORNECEDOR:'FORNECEDOR EXTERNO',FILIAL:contract.branch,DATAPEDIDO:'2026-12-04',VALORTOTAL:'1.250,00'};
+  table.NOTASPENDENTES.push(sample('101',{...base}),sample('102',{...base,CONTRATOGLOBALMEDICAO:'238'}),
+    sample('103',{...base}),sample('104',{...base}),sample('105',{...base,DATAPEDIDO:'2026-12-03'}));
+  table.LANCAMENTOS.find(row=>row.id==='13').fields.AGRUPAR='103';
+  table.LANCAMENTOS.find(row=>row.id==='12').fields.AGRUPAR='104';
+  table.LANCAMENTOS.find(row=>row.id==='9').fields.AGRUPAR='105';
+  const data=createContractorReportData({repository});
+  const {externalOrders}=await data.loadPendingPayments({includeLaunches:true});
+  assert.deepEqual(externalOrders.map(row=>[row.id,row.supplier,row.total]),[
+    ['101','FORNECEDOR EXTERNO',1250],['105','FORNECEDOR EXTERNO',1250],
+  ]);
+  await data.linkOrder('237','101');
+  assert.deepEqual((await data.loadPendingPayments({includeLaunches:true})).externalOrders.map(row=>row.id),['105']);
+});
+
 test("oferece contratos ativos da filial e vincula mesmo com fornecedores diferentes", async () => {
   const {repository,table}=fixture();
   const fields=table.EMPREITEIRO[0].fields;
