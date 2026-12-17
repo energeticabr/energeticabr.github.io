@@ -351,3 +351,50 @@ test('desvincula somente a linha selecionada da medição, inclusive em pedidos 
   assert.equal(empty.pendingCount,0);
   assert.deepEqual(launches,original);
 });
+
+test('consulta os tipos de PDF por pedido e armazena anexos em um registro de medição independente',async()=>{
+  const files=new Map([
+    ['orders:492',new Map([['Foto.jpg',new ArrayBuffer(0)]])],
+    ['orders:624',new Map([['Pedido.pdf',new ArrayBuffer(0)],['MEDICAO_'+'a'.repeat(64)+'_Memória.pdf',new ArrayBuffer(0)]])],
+    ['measurements:99',new Map([['Externo.pdf',new ArrayBuffer(0)]])],
+  ]);
+  let writes=0;
+  const repository={
+    async listAttachments(_site,list,id,{namesOnly}) {
+      assert.equal(namesOnly,true);
+      return [...files.get(`${list}:${id}`).keys()].map(name=>({name}));
+    },
+    async uploadAttachment(_site,list,id,file,name) {
+      assert.equal(`${list}:${id}`,'measurements:99');
+      files.get(`${list}:${id}`).set(name,await file.arrayBuffer());
+      if (++writes===1) throw new Error('Resposta perdida');
+    },
+    async downloadAttachment(_site,list,id,name) {return files.get(`${list}:${id}`).get(name);},
+  };
+  const pdfs=createContractorMeasurementPdfs({repository,resolveOrders:async()=> 'orders',readPartialMeasurement:async (contract,id)=>{
+    assert.deepEqual([contract,id],['237','99']);return {list:'measurements'};
+  }});
+  assert.deepEqual(await pdfs.loadOrderPdfAvailability(['492','624']),{
+    492:{original:false,measurement:false},624:{original:true,measurement:true},
+  });
+  const photo=new File(['conteúdo'],'Foto.jpg',{type:'image/jpeg'});
+  assert.equal(await pdfs.uploadPartialMeasurementAttachments('237','99',[photo]),1);
+  assert.equal(await pdfs.uploadPartialMeasurementAttachments('237','99',[photo]),1);
+  assert.equal(writes,1);
+  const attachments=await pdfs.loadPartialMeasurementAttachments('237','99');
+  assert.deepEqual(attachments.map(file=>file.fileName),['Externo.pdf','Foto.jpg']);
+  assert.equal(await (await attachments[1].source()).text(),'conteúdo');
+});
+
+test('salva e limpa a observação da medição usando o contrato correto e conferindo alterações concorrentes',async()=>{
+  const item={id:'99',eTag:'"99,1"',fields:{NUMEROCONTRATO:'237',OBSERVACAO:'Anterior',Attachments:true}};
+  const {service}=makeSource({orders:[],launches:[],partials:[item]});
+  await assert.rejects(service.savePartialMeasurementNotes('238','99','Nova',{previousNotes:'Anterior'}),/não pertence/);
+  await assert.rejects(service.savePartialMeasurementNotes('237','99','Nova',{previousNotes:'Desatualizada'}),/mudou/);
+  await assert.rejects(service.savePartialMeasurementNotes('237','99','x'.repeat(256),{previousNotes:'Anterior'}),/255/);
+  assert.equal(await service.savePartialMeasurementNotes('237','99','Observação\nresumida',{previousNotes:'Anterior'}),'Observação resumida');
+  const [partial]=(await service.loadOrderMeasurements(contracts))['237'].partialMeasurements;
+  assert.equal(partial.notes,'Observação resumida');assert.equal(partial.hasAttachments,true);
+  assert.equal(await service.savePartialMeasurementNotes('237','99','',{previousNotes:'Observação resumida'}),'');
+  assert.equal(item.fields.OBSERVACAO,'');
+});

@@ -10629,7 +10629,7 @@ export function createAppController({
           if (payment) {
             const possiblyCommitted = method === 'linkLaunch' || method === 'linkOrder' ||
               method === 'createPaymentLines' || method === 'unlinkOrderLaunch' ||
-              method === 'assignOrderToPartial' || method === 'finishPartialMeasurement';
+              method === 'assignOrderToPartial' || method === 'finishPartialMeasurement' || method === 'savePartialMeasurementNotes';
             let result;
             try {
               result = await rawSource[method](id, ...payment, { ...options, signal });
@@ -10672,7 +10672,7 @@ export function createAppController({
       assertCurrent();
       return source;
     }
-    const previewContractorPdfs = method => typeof native.previewMediaCollection === 'function'
+    const previewContractorAttachments = method => typeof native.previewMediaCollection === 'function'
       ? async (id, orderId, options) => {
         const source = await attachmentSource(options.signal,'read');
         const items = await source[method](id, orderId, {signal:options.signal});
@@ -10680,10 +10680,19 @@ export function createAppController({
         options.signal.throwIfAborted();
         if (!items.length) return false;
         await native.previewMediaCollection(items, {
-          ...options, layout: 'contractor-report-pdf', returnLabel: 'Voltar', loadErrorMessage: 'Não foi possível abrir o PDF do SharePoint.',
+          ...options, layout: 'contractor-report-pdf', returnLabel: 'Voltar', loadErrorMessage: 'Não foi possível abrir o arquivo do SharePoint.',
         });
         return true;
       } : undefined;
+    const uploadContractorAttachments = method => async (id, itemId, files) => {
+      const signal = session.lifetime.signal;
+      const source = await attachmentSource(signal,'write');
+      try {
+        return await source[method](id, itemId, files, {signal});
+      } finally {
+        invalidateGalleryReportSources();
+      }
+    };
     const data = {
       loadOverview: options => query('loadOverview', null, options),
       loadDetails: (id, options) => query('loadDetails', id, options),
@@ -10692,17 +10701,11 @@ export function createAppController({
         const source = await attachmentSource(signal,'read',interactive);
         return source.loadOrderPdfAvailability(orderIds,{signal,interactive});
       },
-      async uploadOrderMeasurementPdfs(id, orderId, files) {
-        const signal = session.lifetime.signal;
-        const source = await attachmentSource(signal,'write');
-        try {
-          return await source.uploadOrderMeasurementPdfs(id, orderId, files, {signal});
-        } finally {
-          invalidateGalleryReportSources();
-        }
-      },
-      previewOrderOriginalPdfs: previewContractorPdfs('loadOrderOriginalPdfs'),
-      previewOrderMeasurementPdfs: previewContractorPdfs('loadOrderMeasurementPdfs'),
+      uploadOrderMeasurementPdfs: uploadContractorAttachments('uploadOrderMeasurementPdfs'),
+      previewOrderOriginalPdfs: previewContractorAttachments('loadOrderOriginalPdfs'),
+      previewOrderMeasurementPdfs: previewContractorAttachments('loadOrderMeasurementPdfs'),
+      uploadPartialMeasurementAttachments: uploadContractorAttachments('uploadPartialMeasurementAttachments'),
+      previewPartialMeasurementAttachments: previewContractorAttachments('loadPartialMeasurementAttachments'),
       linkLaunch: (id, launchId, options) => query('linkLaunch', id, options, [launchId]),
       discardPayment: (id, paymentId, options) => query('discardPayment', id, options, [paymentId]),
       createPaymentLines: (id, paymentId, lines, options) => query('createPaymentLines', id, options, [paymentId, lines]),
@@ -10710,6 +10713,7 @@ export function createAppController({
       saveOrderMeasurement: (id, orderId, description, options) => query('saveOrderMeasurement', id, options, [orderId, description]),
       assignOrderToPartial: (id, orderId, options) => query('assignOrderToPartial', id, options, [orderId]),
       finishPartialMeasurement: (id, measurementId, endDate, options) => query('finishPartialMeasurement', id, options, [measurementId, endDate]),
+      savePartialMeasurementNotes: (id, measurementId, notes, options) => query('savePartialMeasurementNotes', id, options, [measurementId, notes]),
       linkOrder: (id, orderId, options) => query('linkOrder', id, options, [orderId]),
       unlinkOrderLaunch: (id, orderId, launchId, options) => query('unlinkOrderLaunch', id, options, [orderId, launchId]),
     };

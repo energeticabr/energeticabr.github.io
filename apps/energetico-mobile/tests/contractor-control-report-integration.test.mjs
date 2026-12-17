@@ -74,6 +74,9 @@ test('PDFs da medição pedem permissões do SharePoint e o visualizador mantém
    opened.push(entry.fileName);source=entry.source;
   }},
   contractorControlReportDataFactory:async ({tokenProvider})=>({
+   async loadOrderPdfAvailability(ids){
+    assert.deepEqual(ids,['625']);return {625:{original:true,measurement:false}};
+   },
    async uploadOrderMeasurementPdfs(contractId,orderId,files,{signal}) {
     assert.deepEqual([contractId,orderId,files.length],['237','625',1]);
     uploadSignal=signal;
@@ -92,9 +95,12 @@ test('PDFs da medição pedem permissões do SharePoint e o visualizador mantém
  });
  await h.controller.start();await h.view.emit(action);
  const panel=h.panels[0], controller=new AbortController();
+ await assert.rejects(panel.data.loadOrderPdfAvailability(['625'],{signal:controller.signal,interactive:false}),{code:'AUTH_REQUIRED'});
+ assert.equal(seen.length,0);
  assert.equal(await panel.data.uploadOrderMeasurementPdfs('237','625',[new Blob()]),1);
  assert.equal(await panel.data.previewOrderMeasurementPdfs('237','625',{signal:controller.signal}),true);
  assert.equal(await panel.data.previewOrderOriginalPdfs('237','625',{signal:controller.signal}),true);
+ assert.deepEqual(await panel.data.loadOrderPdfAvailability(['625'],{signal:controller.signal,interactive:false}),{625:{original:true,measurement:false}});
  assert.deepEqual(opened,['medição.pdf','nota fiscal.pdf']);
  assert.equal(await source(),`${site}/AllSites.Read`);
  assert.deepEqual(seen.map(([scope,options])=>[scope,options.interaction]),[

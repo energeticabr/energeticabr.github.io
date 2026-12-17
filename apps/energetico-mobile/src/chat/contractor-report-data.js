@@ -97,7 +97,7 @@ export function createContractorReportData({
     partialList: signal => resolve('measurements',signal,false),
   });
   const measurementPdfs = createContractorMeasurementPdfs({ repository, readLinkedOrder:orderMeasurements.readLinkedOrder,
-    resolveOrders:signal=>resolve('orders',signal),
+    resolveOrders:signal=>resolve('orders',signal),readPartialMeasurement:orderMeasurements.readPartialMeasurement,
   });
   const paymentLinks = createContractorPaymentLinks({
     repository, graph, resolve, allItems, queryFor, fieldValue, columnNamed, isBadFilter, linkOrder:orderMeasurements.linkOrder, readLegacyLinks,
@@ -269,6 +269,7 @@ export function createContractorReportData({
     loadOverview, loadDetails, loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines, linkLaunch,
     hasPendingMeasurements, loadMeasurementSummaries, saveOrderMeasurement: orderMeasurements.saveOrderMeasurement, linkOrder: orderMeasurements.linkOrder,
     assignOrderToPartial: orderMeasurements.assignOrderToPartial, finishPartialMeasurement: orderMeasurements.finishPartialMeasurement,
+    savePartialMeasurementNotes: orderMeasurements.savePartialMeasurementNotes,
     unlinkOrderLaunch: orderMeasurements.unlinkOrderLaunch, ...measurementPdfs,
   });
 }
