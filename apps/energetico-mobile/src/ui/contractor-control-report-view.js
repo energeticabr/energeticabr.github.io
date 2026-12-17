@@ -83,6 +83,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   let linkTarget = null, orderPreview = null, measurementRefresh = null;
   const expandedOrders = new Set();
   const expandedPartials = new Set();
+  const selectedOrdersForMeasurement = new Set();
   const linkedOrderIds = new Set(), linkedLaunchIds = new Set();
   const measurementFormVersions = new WeakMap();
   const orderModels = new WeakMap();
@@ -331,7 +332,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
             select.addEventListener('click',()=>{
               invalidatePrint();
               selectedContract = selectedContract===String(row.id) ? '' : String(row.id);
-              expandedOrders.clear();expandedPartials.clear();
+              expandedOrders.clear();expandedPartials.clear();selectedOrdersForMeasurement.clear();
               keepScroll(renderSelectedContract);
               main.body.querySelector(`tr[data-row-id="${row.id}"] button`)?.focus({preventScroll:true});
             });
@@ -488,7 +489,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function renderSelectedContract({preserve=false,savedOrderId}={}) {
     if (selectedContract && !result().rows.some(row => String(row.id) === selectedContract)) {
       selectedContract = '';
-      expandedOrders.clear();expandedPartials.clear();
+      expandedOrders.clear();expandedPartials.clear();selectedOrdersForMeasurement.clear();
     }
     const contract=snapshot.measurementsByContract?.[selectedContract];
     const existing=preserve && contract && detail.dataset.contractId===selectedContract && detail.querySelector('.ccr-order-entries');
@@ -609,6 +610,10 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       const group = !order.measurementConflict && assigned.get(order.measurementId);
       (group || pending).push(order);
     }
+    const selectable = new Set(pending.filter(canSelectOrderForMeasurement).map(order=>order.id));
+    for (const id of selectedOrdersForMeasurement) {
+      if (!selectable.has(id)) selectedOrdersForMeasurement.delete(id);
+    }
     for (const partial of summary.partialMeasurements) {
       const group = existing.get(partial.id) ?? make('details','ccr-partial');
       group.dataset.partialId = partial.id;
@@ -657,8 +662,17 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     return header;
   }
 
-  function openPartialEditor(contractId, {partial,order}) {
-    const title = partial ? `Finalizar medição ${partial.id}` : `Atribuir pedido ${order.id} a uma medição`;
+  function canSelectOrderForMeasurement(order) {
+    return !order.measurementId && !order.measurementConflict && !order.measurementPendingStart;
+  }
+
+  function openPartialEditor(contractId, {partial,orders=[]}) {
+    const order = orders[0];
+    const multiple = orders.length>1;
+    const remaining = new Set(orders.map(entry=>entry.id));
+    let confirmedMeasurement = '';
+    const title = partial ? `Finalizar medição ${partial.id}`
+      : `Atribuir ${multiple ? 'pedidos' : 'pedido'} ${[...remaining].join(', ')} a uma medição`;
     partialEditor.setAttribute('aria-label',title);
     const form = make('form','ccr-measurement-form');
     const feedback = make('p','ccr-payment-status');
@@ -701,7 +715,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const actions = make('div','ccr-payment-actions');
     const cancel = button('ccr-action','Cancelar');
     cancel.addEventListener('click',closePartialEditor);
-    const submit = button('ccr-action ccr-action--primary',partial ? 'Finalizar medição' : 'Vincular pedido');
+    const submit = button('ccr-action ccr-action--primary',partial ? 'Finalizar medição' : multiple ? 'Vincular pedidos' : 'Vincular pedido');
     submit.type = 'submit';
     actions.append(cancel,submit);
     form.append(dateLabel,feedback,actions);
@@ -712,12 +726,34 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       void applyOrderAction(form,feedback,async ()=>{
         let id = partial?.id;
         if (partial) await data.finishPartialMeasurement(contractId,id,date.value);
-        else id = await data.assignOrderToPartial(contractId,order.id,options);
+        else {
+          try {
+            for (const orderId of remaining) {
+              confirmedMeasurement = await data.assignOrderToPartial(contractId,orderId,
+                confirmedMeasurement ? {measurementId:confirmedMeasurement} : options);
+              remaining.delete(orderId);
+              selectedOrdersForMeasurement.delete(orderId);
+            }
+          } catch (error) {
+            if (remaining.size===orders.length) throw error;
+            await refreshMeasurements(contractId,{openPartialId:confirmedMeasurement});
+            const confirmedOrders = orders.filter(entry=>!remaining.has(entry.id)).map(entry=>entry.id).join(', ');
+            feedback.textContent = `A medição ${confirmedMeasurement} já recebeu os pedidos ${confirmedOrders}. `+
+              `Ainda faltam os pedidos ${[...remaining].join(', ')}. Clique em Vincular pedidos para continuar.`;
+            return;
+          }
+          id = confirmedMeasurement;
+        }
         await refreshMeasurements(contractId,{openPartialId:id,feedback,onReadback:()=>{
           if (!form.isConnected || !partialEditor.open) return;
           closePartialEditor();
           detail.querySelector(`[data-partial-id="${id}"] > summary`)?.focus({preventScroll:true});
         }});
+      }).finally(()=>{
+        if (multiple && confirmedMeasurement && remaining.size) {
+          selection.disabled = true;
+          date.disabled = true;
+        }
       });
     });
     partialEditor.replaceChildren(make('h2','',title),form);
@@ -783,6 +819,17 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const total = make('span','ccr-order-field ccr-order-field--total');
     total.append(make('span','ccr-order-field-label','Valor'),make('strong','',formatReportMoney(order.total)));
     const empty = !order.launches.length && order.excludedLaunchIds?.length;
+    if (partialEnabled && data.assignOrderToPartial && canSelectOrderForMeasurement(order)) {
+      const checkbox = Object.assign(make('input','ccr-order-select'),{type:'checkbox',checked:selectedOrdersForMeasurement.has(order.id)});
+      checkbox.setAttribute('aria-label',`Selecionar pedido ${order.id}`);
+      checkbox.setAttribute('data-report-screen-only','');
+      checkbox.addEventListener('click',event=>event.stopPropagation());
+      checkbox.addEventListener('change',()=>{
+        if (checkbox.checked) selectedOrdersForMeasurement.add(order.id);
+        else selectedOrdersForMeasurement.delete(order.id);
+      });
+      header.append(checkbox);
+    }
     header.append(make('span','ccr-plus ccr-disclosure-icon'),identity,date,total,
       make('span',order.description || empty ? '' : 'ccr-measurement-pending',
         empty ? 'Sem lançamentos na medição' : order.description ? 'Medição detalhada' : 'Detalhamento pendente'),previewStatus);
@@ -793,7 +840,10 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       assign.setAttribute('data-report-screen-only','');
       assign.addEventListener('click',event=>{
         event.preventDefault();
-        openPartialEditor(contractId,{order});
+        const selected = canSelectOrderForMeasurement(order) && selectedOrdersForMeasurement.size
+          ? snapshot.measurementsByContract[contractId].orders.filter(entry=>selectedOrdersForMeasurement.has(entry.id)
+            && canSelectOrderForMeasurement(entry)) : [];
+        openPartialEditor(contractId,{orders:selected.length ? selected : [order]});
       });
       header.append(assign);
     }
@@ -1403,7 +1453,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     invalidatePrint();cancelSummary();
     if (hasOrderMeasurements() && event?.target?.name==='id') {
       const id=controls.get('id').value;
-      if (selectedContract!==id) {expandedOrders.clear();expandedPartials.clear();}
+      if (selectedContract!==id) {expandedOrders.clear();expandedPartials.clear();selectedOrdersForMeasurement.clear();}
       selectedContract=id;
     }
     if (overviewController) {void loadOverview();return;}
@@ -1418,7 +1468,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function close() {
     if (root.hidden) return;
     closeLinkConfirmation(false);
-    selectedContract='';expandedOrders.clear();expandedPartials.clear();
+    selectedContract='';expandedOrders.clear();expandedPartials.clear();selectedOrdersForMeasurement.clear();
     if (partialEditor.open) closePartialEditor();
     invalidatePrint();cancelOverview();clearDetails();pickers?.close();root.hidden=true;snapshot=null;launchQueue=null;
     failedMeasurementReads.clear();
