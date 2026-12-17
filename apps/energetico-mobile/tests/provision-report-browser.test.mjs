@@ -180,7 +180,7 @@ test('provision report X previews the entire linked group and deletes it only af
       const {stdout}=await runBrowserLayout(browser,{width,height,url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/provision-report-browser.html?delete`});
       const dom=new JSDOM(stdout);let result;try{result=JSON.parse(dom.window.document.documentElement.dataset.layout);}finally{dom.window.close();}
       assert.equal(result.error,undefined);
-      for(const key of ['belowCheck','sameRowHeight','dialogFits','screenOnly','hiddenPaid','readOnlyWhileLoading','reportInert','cancelPreserved','success','deletedGroup']){
+      for(const key of ['belowCheck','sameRowHeight','dialogFits','buttonsAtEdges','screenOnly','hiddenPaid','readOnlyWhileLoading','reportInert','cancelPreserved','success','deletedGroup']){
         assert.equal(result[key],true,`${width}×${height}: ${key}`);
       }
       assert.deepEqual(result.targets,['Excluir descritivo de provisão de ID 42','Excluir descritivo de provisão de ID 43']);

@@ -150,6 +150,7 @@
 .gallery-record-dialog-error--conflict > .gallery-conflict-sync:disabled { opacity: .65; cursor: wait; }
 .gallery-sync-status { padding: 12px; border-radius: 8px; color: #145c37; background: #e5f5ec; }
 .gallery-record-dialog-buttons { display: flex; justify-content: flex-end; gap: 12px; }
+.gallery-record-dialog-buttons--description-delete { justify-content: space-between; }
 .gallery-record-dialog-button {
   min-height: 44px;
   min-width: 72px;
