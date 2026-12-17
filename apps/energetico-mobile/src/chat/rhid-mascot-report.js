@@ -71,7 +71,18 @@ export function rhidMascotDay(rows, date, descriptiveRows, ambiguousNames = rhid
   return { ...table, reportDate: date, rows: visibleRows, people };
 }
 
-export function indexRhidMonthlyInconsistencies(days, ambiguousNames) {
+async function inconsistencyKey(date, person, row) {
+  if (!person.personKey) return '';
+  const comparison = person.presenceComparison;
+  const presenceIssue = comparison?.pending || comparison?.mismatch || comparison?.missingDescriptive
+    ? [comparison.label, comparison.pending, comparison.mismatch, comparison.missingDescriptive] : null;
+  const data = JSON.stringify([date, person.personKey, row.slice(1), [...person.rawPunches].sort(),
+    [...person.issues].sort(), presenceIssue]);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function indexRhidMonthlyInconsistencies(days, ambiguousNames, validations = new Set()) {
   const index = new Map();
   const identities = new Map();
   for (const day of days) {
@@ -93,6 +104,13 @@ export function indexRhidMonthlyInconsistencies(days, ambiguousNames) {
   for (const [name, keys] of identities) {
     if (keys.size > 1 || ambiguousNames.has(name)) index.set(name, null);
   }
+  await Promise.all([...index].map(async ([name, entries]) => {
+    if (!entries) return;
+    const keyed = await Promise.all(entries.map(async day => ({
+      ...day, validationKey: await inconsistencyKey(day.reportDate, day.people[0], day.rows[0]),
+    })));
+    index.set(name, keyed.filter(day => !validations.has(day.validationKey)));
+  }));
   return index;
 }
 

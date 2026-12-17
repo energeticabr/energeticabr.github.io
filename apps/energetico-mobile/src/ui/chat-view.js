@@ -1322,7 +1322,7 @@ function rhidReportDateLabel(date) {
   return isValidRhidReportDate(date) ? `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : "";
 }
 
-function rhidAttendanceTableMarkup(table, messageId, rhidRefresh = null, activeFlow = null, mascotMode = "") {
+function rhidAttendanceTableMarkup(table, messageId, rhidRefresh = null, activeFlow = null, mascotMode = "", validationDisabled = false) {
   const mascot = Boolean(mascotMode);
   const monthlyInconsistencies = mascotMode === 'inconsistencies';
   if (table?.kind !== "rhid_attendance" || !Array.isArray(table.headers) || !Array.isArray(table.rows)) return "";
@@ -1434,6 +1434,7 @@ function rhidAttendanceTableMarkup(table, messageId, rhidRefresh = null, activeF
           ${comparison ? `<p class="chat-rhid-mascot__comparison">${escapeHtml(comparison.label)}${comparison.mismatch && comparison.pending ? ' <span>Pendente também no Descritivo</span>' : ''}</p>` : ''}
           <div class="chat-rhid-attendance-card__details"><div class="chat-rhid-attendance-card__slots">${slots}</div><div class="chat-rhid-attendance-card__total"><span>TOTAL DE HORAS/DIA</span><strong>${escapeHtml(displayTotal)}</strong>${isPartial ? `<small>PARCIAL</small>` : ""}</div></div></div>
           ${person?.issues?.length ? `<ul class="chat-rhid-attendance-card__issues" aria-label="Inconsistências">${person.issues.map(issue => `<li>${escapeHtml(issue)}</li>`).join("")}</ul>` : ""}
+          ${monthlyInconsistencies && table.validationKey ? `<button class="chat-confirmation__confirm chat-rhid-mascot__validate" type="button" data-action="rhid-inconsistency-validate" data-value="${escapeHtml(table.validationKey)}" aria-label="Validar inconsistência de ${dateLabel}"${validationDisabled ? ' disabled' : ''}>Validar inconsistência</button>` : ''}
         </article>`;
       }).join("")}
     </div>` : `<p class="chat-rhid-attendance-table__empty" role="status">Nenhuma presença foi encontrada para esta data.</p>`}
@@ -1492,6 +1493,7 @@ function rhidMascotReportMarkup(report) {
           : period ? '<p>Profissão, filial e imóvel seguem o cadastro atual.</p>' : ''}
     </div>`}
     ${report.comparisonError ? '<p class="error-banner" role="status">Descritivo Presença indisponível. As batidas do RHID estão visíveis sem comparação.</p>' : ''}
+    ${monthly && report.validationsUnavailable && !report.busy ? '<p class="error-banner" role="status">Não foi possível consultar as validações RHID. Atualize o relatório para tentar novamente.</p>' : ''}
     ${report.comparisonAuthorizationRequired ? `<div class="chat-rhid-mascot__filters">
       <button type="button" data-action="rhid-mascot-authorize"${report.authorizing ? ' disabled' : ''}>Autorizar leitura do Descritivo Presença</button>
     </div>` : ''}
@@ -1499,7 +1501,8 @@ function rhidMascotReportMarkup(report) {
       ? `<p class="error-banner" role="alert">${escapeHtml(report.error)}</p>`
       : report.monthlyIdentityError ? '<p class="error-banner" role="alert">Há mais de uma pessoa com este nome no RHID. Confira o cadastro do fornecedor.</p>'
         : visibleDays.length ? visibleDays.map(table => rhidAttendanceTableMarkup(table, `rhid-mascot:${table.reportDate}`,
-          null, null, monthly ? 'inconsistencies' : period ? 'period' : 'day')).join('')
+          null, null, monthly ? 'inconsistencies' : period ? 'period' : 'day',
+          report.saving || report.validationsUnavailable || report.comparisonError)).join('')
           : `<p class="chat-rhid-attendance-table__empty" role="status">${monthly ? report.comparisonError
             ? 'Nenhuma inconsistência de batida encontrada. A comparação com o Descritivo está indisponível.'
             : 'Nenhuma inconsistência encontrada no período.' : 'Nenhuma presença encontrada com estes filtros.'}</p>`}
@@ -1511,6 +1514,24 @@ function rhidMascotReportMarkup(report) {
     </div>
     ${monthly || report.saving ? '' : reportNavigationMarkup('open-rhid-mascot-report')}
   </section></div>`;
+}
+
+function rhidInconsistencyConfirmationMarkup(report) {
+  const validation = report?.validation;
+  if (!validation) return '';
+  const disabled = report.saving ? ' disabled' : '';
+  return `<div class="chat-confirmation-backdrop" data-popup-backdrop="true" data-popup-close-action="rhid-inconsistency-cancel" data-rhid-inconsistency-confirmation>
+    <section class="chat-confirmation" role="dialog" aria-modal="true" aria-labelledby="rhid-inconsistency-question" aria-describedby="rhid-inconsistency-date" tabindex="-1">
+      <h2 id="rhid-inconsistency-question">Tem certeza que deseja validar a inconsistência?</h2>
+      <p id="rhid-inconsistency-date">${escapeHtml(validation.name)} · ${rhidReportDateLabel(validation.date)}</p>
+      ${report.saving ? '<p role="status">Validando inconsistência…</p>'
+        : validation.error ? `<p class="chat-attendance-irregularity__error" role="alert">${escapeHtml(validation.error)}</p>` : ''}
+      <div class="chat-confirmation__actions">
+        <button class="chat-confirmation__cancel" type="button" data-action="rhid-inconsistency-cancel"${disabled}>Não</button>
+        <button class="chat-confirmation__confirm" type="button" data-action="rhid-inconsistency-confirm"${disabled}>Sim</button>
+      </div>
+    </section>
+  </div>`;
 }
 
 function paymentAuditValue(row, keys, fallback = "-") {
@@ -3373,6 +3394,7 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
     ${showPendingReminders && !state.pendingProvisions && !state.pendingConstructionDiaries ? pendingNotesMarkup(state.pendingNotes, state.pendingNoteLaunchOrderId, state.pendingNoteLaunchFailed ? state.error : "") : ""}
     ${attachmentSource ? attachmentSourceMarkup(typeof attachmentSource === "string" ? attachmentSource : "") : ""}
     ${state.rhidMascot ? rhidMascotReportMarkup(state.rhidMascot) : ""}
+    ${rhidInconsistencyConfirmationMarkup(state.rhidMascot)}
     ${rhidAttendanceAdjustmentMarkup(rhidAttendanceAdjustment)}
     ${attendanceCompletionMarkup(state.attendanceCompletionCount)}
   </section>`;
@@ -6690,6 +6712,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     const previousLinkFields = sameProvisionLink ? ['pending-provision-launch-id', 'pending-provision-link-child']
       .map(id => root.querySelector(`#${id}`)).filter(Boolean) : [];
     const mascotFocus = previousFocus?.closest('[data-rhid-mascot-report]') ? previousFocus : null;
+    const previousRhidValidation = lastState?.rhidMascot?.validation;
     const mascotPunch = root.querySelector('[data-rhid-adjustment-dialog][data-message-id]')?.dataset;
     const mascotDateDraft = state.rhidMascot && (!state.rhidMascot.busy || state.rhidMascot.query === lastState?.rhidMascot?.query)
       ? ['rhid-start', 'rhid-end'].map(name => previousMascotBody?.querySelector(`[name="${name}"]`)).filter(Boolean)
@@ -6825,6 +6848,9 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       if (layer?.parentElement === composerControls.shell) {
         for (const child of layer.parentElement.children) child.toggleAttribute('inert', child !== layer);
         const previousControl = dialog === panel && [...panel.querySelectorAll('button:enabled, input:enabled, select:enabled')].find(control => {
+          if (previousRhidValidation) {
+            return control.dataset.action === 'rhid-inconsistency-validate' && control.dataset.value === previousRhidValidation.key;
+          }
           if (mascotPunch) {
             return ['messageId', 'personKey', 'slot'].every(key => control.dataset[key] === mascotPunch[key]);
           }
@@ -6832,7 +6858,8 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
           return mascotFocus?.dataset.action && ['action', 'value', 'messageId', 'personKey', 'slot', 'reportDirection']
             .every(key => control.dataset[key] === mascotFocus.dataset[key]);
         });
-        (previousControl || dialog.querySelector('[data-role="rhid-adjustment-time"]:enabled') || dialog).focus({ preventScroll: true });
+        (previousControl || dialog.querySelector('[data-action="rhid-inconsistency-cancel"]:enabled, [data-role="rhid-adjustment-time"]:enabled') || dialog)
+          .focus({ preventScroll: true });
       }
     } else if (previousMascotBody) {
       composerControls.composer?.removeAttribute('inert');

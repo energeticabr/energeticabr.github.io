@@ -14,6 +14,13 @@ import {createRhidMonthlySigningView} from '../src/ui/rhid-monthly-signing-view.
 import {rhidSigningMonth} from '../src/chat/rhid-monthly-signing-data.js';
 import {portalConfig} from '../../../portal/config.js';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+async function until(condition) {
+ for (let attempt=0; attempt<100; attempt++) {
+  if (condition()) return;
+  await new Promise(resolve=>setTimeout(resolve,10));
+ }
+ assert.ok(condition(), 'O relatório RHID não chegou ao estado esperado.');
+}
 const companyLogo=readFileSync(new URL('../../../assets/logo-energetica-oficial.png',import.meta.url));
 const signaturePng=()=>new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==','base64')],{type:'image/png'});
 function setup(t,extra={}){
@@ -25,7 +32,8 @@ function setup(t,extra={}){
  const client={sendText:async payload=>{calls.push(payload);return {status:'processed',messages:[]};},getRhidAttendanceMonth:async month=>({month,rows:[],presentDates:[]})};
  const controller=createAppController({view,store,auth,client,native:{importSharedItems:async()=>[]},rhidReportLogoLoader:async()=>companyLogo,pendingProvisionAttachmentsDataFactory:async()=>({loadUpcomingPayments:async()=>[]}),rhidMonthlyDataFactory:async()=>({loadSuppliers:async()=>[{id:'1',name:'TESTER'}]}),rhidMonthlyFactory:async({data,onClose,onReport})=>{
   const panel={data,onClose,onReport,opens:[],destroyed:0,suspended:false,suspend(){this.suspended=true;},resume(){this.suspended=false;},open(options){this.opens.push(options);},close(){this.onClose();},destroy(){this.destroyed++;}};panels.push(panel);return panel;
- },...extra});t.after(()=>controller.stop());return {controller,view,store,auth,client,panels,calls,renders,pads};
+ },rhidInconsistencyValidationsFactory:async()=>({loadMonth:async()=>new Set()}),
+ ...extra});t.after(()=>controller.stop());return {controller,view,store,auth,client,panels,calls,renders,pads};
 }
 test('monthly controller opens a read-only local report using the selected calendar month',async t=>{
  const h=setup(t,{rhidMonthlyDataFactory:async({tokenProvider})=>({loadSuppliers:async()=>{await tokenProvider(['Sites.Read.All']);return [{id:'1',name:'TESTER'}];}})});
@@ -262,7 +270,7 @@ test('RHID gallery signs the employee field on its actual page and archives the 
  assert.match(text,/-19\.123456, -43\.123456/);
 });
 
-test('monthly RHID separates suppliers and updates the count after a correction', async t => {
+test('monthly RHID updates the count after correcting or validating a supplier inconsistency', async t => {
  const now = new Date('2026-12-16T14:00:00Z');
  t.mock.timers.enable({apis:['Date'], now});
  const dom = new JSDOM('<main id="app"></main>');
@@ -286,6 +294,9 @@ test('monthly RHID separates suppliers and updates the count after a correction'
   attendance(suppliers[2],'2026-12-07'),
  ];
  const writes = [], reads = [];
+ const validated = new Set();
+ let attempts = 0;
+ const failedSave = Promise.withResolvers();
  let comparisonAvailable = true;
  const {controller} = setup(t, {
   view, auth:{initialize:async () => account,getToken:async () => 'token'},
@@ -314,6 +325,18 @@ test('monthly RHID separates suppliers and updates the count after a correction'
   }),
   rhidMonthlyDataFactory:async () => ({loadSuppliers:async () => suppliers}),
   rhidMonthlySigningDataFactory:async () => ({loadMonth:async () => []}),
+  rhidInconsistencyValidationsFactory:async () => ({
+   loadMonth:async month => {
+    assert.equal(month,'2026-12');
+    return new Set(validated);
+   },
+   save:async ({key,date,name}) => {
+    assert.equal(date,'2026-12-09');
+    assert.equal(name,'Ana Exemplo');
+    if (++attempts === 1) await failedSave.promise;
+    validated.add(key);
+   },
+  }),
   rhidMonthlySigningGalleryFactory:async options => createRhidMonthlySigningView({...options,document}),
  });
  t.after(() => dom.window.close());
@@ -327,6 +350,7 @@ test('monthly RHID separates suppliers and updates the count after a correction'
  ]));
  const report = () => root.querySelector('[data-rhid-mascot-report]');
  const dates = () => [...report().querySelectorAll('time')].map(time => time.dateTime);
+ await until(() => button(1)?.textContent.includes('(2)'));
  assert.deepEqual(reads,['2026-12']);
  assert.match(button(1).textContent,/\(2\)/);
  assert.match(button(2).textContent,/\(1\)/);
@@ -359,7 +383,7 @@ test('monthly RHID separates suppliers and updates the count after a correction'
  report().querySelector('[data-message-id="rhid-mascot:2026-12-08"][data-slot="exit2"]').click();
  root.querySelector('[data-role="rhid-adjustment-time"]').value='17:00';
  root.querySelector('[data-action="rhid-attendance-adjust-save"]').click();
- await tick();
+ await until(() => dates().length === 1);
  assert.deepEqual(writes,[{date:'2026-12-08',personKey:'rhid:1',slot:'exit2',time:'17:00',reason:'NÃO APONTADO',fillMissing:true}]);
  assert.deepEqual(dates(),['2026-12-09']);
 
@@ -370,6 +394,45 @@ test('monthly RHID separates suppliers and updates the count after a correction'
  assert.equal(hours(1)['Horas trabalhadas'],'25:30');
  assert.equal(hours(1)['Saldo da prévia'],'66:30 abaixo da meta');
  assert.match(button(1).textContent,/\(1\)/);
+ button(1).click();
+ const validationButton = () => report().querySelector('[data-action="rhid-inconsistency-validate"]');
+ const confirmation = () => root.querySelector('[data-rhid-inconsistency-confirmation]');
+ const answer = action => confirmation().querySelector(`[data-action="rhid-inconsistency-${action}"]`);
+ validationButton().click();
+ assert.match(confirmation().textContent,/Tem certeza que deseja validar a inconsistência\?/);
+ assert.equal(document.activeElement,answer('cancel'));
+ answer('cancel').click();
+ assert.equal(confirmation(),null);
+ assert.equal(document.activeElement,validationButton());
+ assert.deepEqual(dates(),['2026-12-09']);
+ assert.equal(attempts,0);
+
+ validationButton().click();
+ answer('confirm').click();
+ assert.equal(answer('confirm').disabled,true);
+ assert.deepEqual(dates(),['2026-12-09']);
+ failedSave.reject(new Error('SharePoint indisponível'));
+ await until(() => confirmation()?.querySelector('[role="alert"]'));
+ assert.deepEqual(dates(),['2026-12-09']);
+ answer('confirm').click();
+ await until(() => !confirmation());
+ assert.deepEqual(dates(),[]);
+ assert.equal(attempts,2);
+ assert.equal(validated.size,1);
+ report().querySelector('[data-action="rhid-mascot-reload"]').click();
+ await until(() => !report().querySelector('[data-action="rhid-mascot-reload"]').disabled);
+ assert.deepEqual(dates(),[]);
+ report().querySelector('[data-action="close-rhid-mascot-report"]').click();
+ assert.match(button(1).textContent,/\(0\)/);
+
+ rows.find(row => row.DATA_REFERENCIA === '2026-12-09').BATIDAS_RHID = '07:00;11:30;12:30;16:45';
+ button(1).click();
+ report().querySelector('[data-action="rhid-mascot-reload"]').click();
+ await until(() => validationButton());
+ assert.deepEqual(dates(),['2026-12-09']);
+ report().querySelector('[data-action="close-rhid-mascot-report"]').click();
+ assert.match(button(1).textContent,/\(1\)/);
+
  details(3).querySelector('summary').click();
  button(3).click();
  assert.match(report().textContent,/Nenhuma inconsistência encontrada/);
@@ -381,12 +444,12 @@ test('monthly RHID separates suppliers and updates the count after a correction'
  root.querySelector('[data-role="rhid-adjustment-time"]').value='17:10';
  root.querySelector('[data-role="rhid-adjustment-reason"]').value='Conferido no espelho de ponto';
  root.querySelector('[data-action="rhid-attendance-adjust-save"]').click();
- await tick();
+ await until(() => !root.querySelector('[data-rhid-adjustment-dialog]'));
  assert.deepEqual(writes[1],{date:'2026-12-08',personKey:'rhid:2',slot:'exit2',time:'17:10',reason:'Conferido no espelho de ponto',fillMissing:false});
  assert.match(report().textContent,/Ausente no Descritivo/);
  comparisonAvailable = false;
  report().querySelector('[data-action="rhid-mascot-reload"]').click();
- await tick();
+ await until(() => !report().querySelector('[data-action="rhid-mascot-reload"]').disabled);
  assert.match(report().textContent,/Descritivo Presença indisponível/);
  report().querySelector('[data-action="close-rhid-mascot-report"]').click();
  assert.match(button(2).textContent,/\(—\)/);
