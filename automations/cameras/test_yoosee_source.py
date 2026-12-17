@@ -47,6 +47,49 @@ def make_hub(device):
 
 class YooseeReconnectTest(unittest.IsolatedAsyncioTestCase):
 
+    async def test_on_demand_profile_applies_to_one_device_and_reuses_its_wine_state(self):
+        device, other = 7312456789, 7312456788
+        profiles = json.dumps({str(device): "hd"})
+        with patch.dict("os.environ", {"YOOSEE_DEVICE_STREAM_QUALITIES": profiles}):
+            hub = Hub(Path("."), [other], allow_on_demand=True)
+        hub.on_demand.add(device)
+        hub.clients[device] = set()
+        hub.buffers[device] = bytearray()
+        hub.observer_confirmed[device] = False
+        hub.access = AsyncMock(return_value=SimpleNamespace(access_id="10", access_token="a" * 128))
+
+        def process(*args, env=None, **kwargs):
+            path = (env or {}).get("YOOSEE_DEVICE_STATE")
+            attempted.append((env, bool(path and Path(path).is_dir())))
+            return SimpleNamespace(
+                stdin=Mock(drain=AsyncMock()),
+                stdout=Mock(read=AsyncMock(return_value=b"")),
+                stderr=Mock(readline=AsyncMock(return_value=b"")),
+                communicate=AsyncMock(),
+            )
+
+        with tempfile.TemporaryDirectory() as state:
+            attempted = []
+            with (patch.dict("os.environ", {"STATE_DIRECTORY": state, "YOOSEE_STREAM_QUALITY": "sd"}),
+                  patch("yoosee_source.asyncio.create_subprocess_exec", side_effect=process),
+                  patch("yoosee_source.asyncio.sleep", side_effect=[None, asyncio.CancelledError])):
+                with self.assertRaises(asyncio.CancelledError):
+                    await hub.pump(device, hub.clients[device])
+            self.assertEqual(len(attempted), 2)
+            (first, first_exists), (second, second_exists) = attempted
+            self.assertTrue(first_exists and second_exists)
+            self.assertEqual((first["YOOSEE_STREAM_QUALITY"], second["YOOSEE_STREAM_QUALITY"]), ("hd", "hd"))
+            self.assertEqual(first["YOOSEE_DEVICE_STATE"], second["YOOSEE_DEVICE_STATE"])
+            self.assertFalse(Path(first["YOOSEE_DEVICE_STATE"]).exists())
+
+            attempted.clear()
+            with (patch.dict("os.environ", {"STATE_DIRECTORY": state, "YOOSEE_STREAM_QUALITY": "sd"}),
+                  patch("yoosee_source.asyncio.create_subprocess_exec", side_effect=process),
+                  patch("yoosee_source.asyncio.sleep", side_effect=asyncio.CancelledError)):
+                with self.assertRaises(asyncio.CancelledError):
+                    await hub.pump(other, hub.clients[other])
+            self.assertEqual(attempted, [(None, False)])
+
     async def test_catalog_reuses_existing_session_and_does_not_open_video_or_log_in(self):
         hub = Hub(Path("."), [123], allow_on_demand=True)
         reader = SimpleNamespace(readline=AsyncMock(return_value=b"CATALOG\n"), read=AsyncMock())
