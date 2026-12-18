@@ -542,7 +542,9 @@ test('o relatório reúne recibos exclusivos de 13º de várias datas e mantém 
   const bea = row(2, 'Bea', '2025-11-28', [thirteenth]);
   const mixed = row(3, 'Cris', date, [salary, thirteenth]);
   const diego = row(4, 'Diego', date, [thirteenth]);
-  const items = [diego, mixed, ana, bea];
+  const acerto = row(5, 'Eva', date, [thirteenth]);
+  acerto.fields.CHAVE = `manual-acerto-13-${date}-5`;
+  const items = [diego, mixed, ana, bea, acerto];
   ana.fields.HOLERITE_REVISAO = JSON.stringify({ supplier: 'Ana', branch: 'Obra A', date,
     pdf: `Holerite-${ana.fields.CHAVE}.pdf`, lines: [thirteenth], total: 225 });
   const files = new Map();
@@ -556,7 +558,7 @@ test('o relatório reúne recibos exclusivos de 13º de várias datas e mantém 
   const repository = {
     async resolveList() { return { status: 'resolved', id: 'holerites' }; },
     async getItemsPage(_site, _list, _query, { cursor }) {
-      return cursor ? { items: [bea, ana] } : { items: [diego, mixed], hasMore: true, nextLink: 'next' };
+      return cursor ? { items: [bea, ana, acerto] } : { items: [diego, mixed], hasMore: true, nextLink: 'next' };
     },
     async getItem(_site, _list, id) { return items.find(item => item.id === id); },
     async listAttachments(_site, _list, id) {
@@ -572,11 +574,14 @@ test('o relatório reúne recibos exclusivos de 13º de várias datas e mantém 
   const groups = async overrides => (await data.loadFilteredPage('HOLERITE', { ...options, ...overrides }))
     .dateGroups.map(group => [group.date, group.rows.map(item => item.id)]);
   const pages = async blob => (await PDFDocument.load(await blob.arrayBuffer())).getPages().map(page => page.getWidth());
-  assert.deepEqual(await groups(), [['13-salario', ['1', '2', '4']]]);
-  assert.deepEqual(await groups({ page: 2 }), [[date, ['3']]]);
-  assert.deepEqual(await groups({ separateThirteenth: false }), [[date, ['1', '3', '4']]]);
+  assert.deepEqual(await groups(), [['acerto-13-salario', ['5']]]);
+  assert.deepEqual(await groups({ page: 2 }), [['13-salario', ['1', '2', '4']]]);
+  assert.deepEqual(await groups({ page: 3 }), [[date, ['3']]]);
+  assert.deepEqual(await groups({ separateThirteenth: false }), [[date, ['1', '3', '4', '5']]]);
   assert.deepEqual(await groups({ filters: { search: 'Diego' } }), [['13-salario', ['4']]]);
   assert.deepEqual(await pages(await data.downloadSignedPayslipsByDate('13-salario')), [501, 502, 504]);
+  assert.deepEqual(await pages(await data.downloadSignedPayslipsByDate('acerto-13-salario')), [505]);
+  assert.deepEqual(await pages(await data.downloadSignedPayslipsByDate('acerto-13-salario', { filters: { search: 'Eva' } })), [505]);
   assert.deepEqual(await pages(await data.downloadSignedPayslipsByDate('13-salario', { filters: { search: 'Diego' } })), [504]);
   assert.deepEqual(await pages(await data.downloadSignedPayslipsByDate(date, { separateThirteenth: true })), [503]);
   assert.deepEqual(await pages(await data.downloadPayslipsByDate(date, { separateThirteenth: true })), [503]);

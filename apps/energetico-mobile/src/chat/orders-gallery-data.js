@@ -8,7 +8,7 @@ import { provisionDateKey, provisionDayOffset, provisionDueState, provisionTotal
 import { createOrdersLinkedReportData } from './orders-linked-report-data.js';
 import { createPayrollSourceReader } from './payroll-editor-policy.js';
 import { filterPayrollRows, payrollFilterOptions, validatePayrollFilters, payrollGalleryDay, weeklyPayslipFriday,
-  isThirteenthPayslip, PAYSLIP_ACCOUNTING_MONTH_FIELD, THIRTEENTH_PAYSLIP_LABEL, THIRTEENTH_PAYSLIP_PERIOD } from './payroll-gallery-filters.js';
+  thirteenthPayslipPeriod, thirteenthPeriodLabel, PAYSLIP_ACCOUNTING_MONTH_FIELD, THIRTEENTH_SETTLEMENT_PERIOD } from './payroll-gallery-filters.js';
 import { createRegistrationGalleryFilterData } from './registration-gallery-filter-data.js';
 import { loadProvisionDescriptionGroup, provisionDescriptionLinkColumn, publishedProvisionRows } from './provision-description-detail-data.js';
 import { PROVISION_FISCAL_DRAFT_STATUS } from '../../../../portal/forms/provision-parent-due.js';
@@ -526,6 +526,7 @@ export function createHrPayrollGalleryData({
       if (gallery === 'HOLERITE') {
         if (fields.SITUACAO !== 'FECHADO' || !/^[1-9]\d{0,14}$/.test(row.id)) return null;
         row.pdfFileName = weeklyPayslipName(fields);
+        if (fields.CHAVE) row.CHAVE = fields.CHAVE;
         const supplierId = String(fields.IDFORNECEDOR ?? '');
         if (/^[1-9]\d*$/.test(supplierId)) row.IDFORNECEDOR = supplierId;
       }
@@ -637,13 +638,13 @@ export function createHrPayrollGalleryData({
       const byId = new Map(filtered.map(row => [row.id, row]));
       for (const row of byId.values()) {
         const date = weeklyFriday ? provisionDayOffset(payrollGalleryDay(row.SEMANA_INICIO), 4)
-          : separateThirteenth && isThirteenthPayslip(row) ? THIRTEENTH_PAYSLIP_PERIOD
-            : payrollGalleryDay(accounting ? row.SEMANA_INICIO : row.DATA_PAGAMENTO);
+          : (separateThirteenth && thirteenthPayslipPeriod(row))
+            || payrollGalleryDay(accounting ? row.SEMANA_INICIO : row.DATA_PAGAMENTO);
         if (!byDate.has(date)) byDate.set(date, []);
         byDate.get(date).push(row);
       }
-      const dates = [...byDate.keys()].sort((a, b) =>
-        Number(b === THIRTEENTH_PAYSLIP_PERIOD) - Number(a === THIRTEENTH_PAYSLIP_PERIOD) || b.localeCompare(a));
+      const groupPriority = date => date === THIRTEENTH_SETTLEMENT_PERIOD ? 2 : Number(Boolean(thirteenthPeriodLabel(date)));
+      const dates = [...byDate.keys()].sort((a, b) => groupPriority(b) - groupPriority(a) || b.localeCompare(a));
       const offset = (page - 1) * pageSize;
       const dateGroups = (weeklyFriday ? dates : dates.slice(offset, offset + pageSize)).map(date => {
         const rows = byDate.get(date).sort((a, b) =>
@@ -774,10 +775,10 @@ export function createHrPayrollGalleryData({
   }
 
   async function payslipRowsForPeriod(period, { signal, separateThirteenth, filters = {} }) {
-    const thirteenth = period === THIRTEENTH_PAYSLIP_PERIOD;
+    const thirteenth = Boolean(thirteenthPeriodLabel(period));
     if (!thirteenth && (!period || payrollGalleryDay(period) !== period)) throw new RangeError('Data da folha inválida.');
     const { dateGroups } = await loadFilteredPage('HOLERITE', {
-      pageSize: thirteenth ? 1 : 2,
+      pageSize: thirteenth ? 2 : 3,
       filters: thirteenth ? filters : { DATA_PAGAMENTO: period },
       groupByDate: true, separateThirteenth: separateThirteenth || thirteenth, refresh: true, signal,
     });
@@ -814,10 +815,12 @@ export function createHrPayrollGalleryData({
 
   async function downloadSignedPayslipsByDate(period, { signal, onProgress, separateThirteenth, filters } = {}) {
     const progress = createAcquisitionProgress({ signal, onProgress }, ['list', 'files', 'pdf', 'verify'], assertSession);
-    const thirteenth = period === THIRTEENTH_PAYSLIP_PERIOD;
+    const label = thirteenthPeriodLabel(period);
+    const thirteenth = Boolean(label);
     const rows = await payslipRowsForPeriod(period, { signal, separateThirteenth, filters });
     const readOptions = row => ({ signal, expectedDate: thirteenth ? payrollGalleryDay(row.DATA_PAGAMENTO) : period,
       ...(thirteenth || separateThirteenth ? { expectedThirteenth: thirteenth } : {}),
+      ...(thirteenth ? { expectedThirteenthPeriod: period } : {}),
       ...(thirteenth && filters ? { expectedFilters: filters } : {}) });
     progress.step('list');
     const { mergeAttachmentPdf, PDF_COMPOSITION_MAX_BYTES, PDF_COMPOSITION_MAX_PAGES } = await import('../web/append-attachment-pdf.js');
@@ -849,7 +852,7 @@ export function createHrPayrollGalleryData({
       progress.units('files', index + 1, rows.length, 'holerites');
     }
     if (!entries.length) {
-      const error = new Error(thirteenth ? `Nenhuma via assinada encontrada no grupo ${THIRTEENTH_PAYSLIP_LABEL}.`
+      const error = new Error(thirteenth ? `Nenhuma via assinada encontrada no grupo ${label}.`
         : 'Nenhuma via assinada foi enviada para esta data.');
       error.code = 'NO_SIGNED_PAYSLIPS';
       throw error;

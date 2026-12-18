@@ -7,6 +7,8 @@ export const PAYSLIP_ACCOUNTING_MONTH_PATTERN = '(0[1-9]|1[0-2])/(?!0000)[0-9]{4
 
 export const THIRTEENTH_PAYSLIP_PERIOD = '13-salario';
 export const THIRTEENTH_PAYSLIP_LABEL = '13º SALÁRIO';
+export const THIRTEENTH_SETTLEMENT_PERIOD = 'acerto-13-salario';
+export const THIRTEENTH_SETTLEMENT_LABEL = 'ACERTO 13 SALÁRIO';
 
 export function weeklyPayslipFriday(now) {
   const today = provisionDateKey(now);
@@ -16,6 +18,18 @@ export function weeklyPayslipFriday(now) {
 
 export function isThirteenthPayslip(row) {
   return row.rubrics?.length === 1 && row.rubrics[0].rubrica === 'thirteenth';
+}
+
+export function thirteenthPayslipPeriod(row) {
+  if (!isThirteenthPayslip(row)) return '';
+  return /^manual-acerto-13-\d{4}-\d{2}-\d{2}-[1-9]\d*$/.test(row.CHAVE ?? '')
+    ? THIRTEENTH_SETTLEMENT_PERIOD : THIRTEENTH_PAYSLIP_PERIOD;
+}
+
+export function thirteenthPeriodLabel(period) {
+  if (period === THIRTEENTH_SETTLEMENT_PERIOD) return THIRTEENTH_SETTLEMENT_LABEL;
+  if (period === THIRTEENTH_PAYSLIP_PERIOD) return THIRTEENTH_PAYSLIP_LABEL;
+  return '';
 }
 
 const COLUMNS = {

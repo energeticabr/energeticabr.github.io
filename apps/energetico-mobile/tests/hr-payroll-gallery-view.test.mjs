@@ -984,11 +984,13 @@ test('o relatório abre o grupo de 13º salário como um período com suas vias 
   const root = dom.window.document.querySelector('#app');
   const receipt = { id: '34', FORNECEDOR: 'Ana', pdfFileName: 'Holerite-34.pdf' };
   const weekly = { id: '35', FORNECEDOR: 'Bruno', pdfFileName: 'Holerite-35.pdf' };
+  const settlement = { id: '36', FORNECEDOR: 'Carla', pdfFileName: 'Holerite-36.pdf' };
   const requests = [], exports = [];
   const gallery = createHrPayrollGallery({ root, gallery: 'HOLERITE', presentation: 'report',
     request: async (kind, _page, _size, _cursor, options) => {
       requests.push(options);
-      return { ...response(kind, 1, [receipt, weekly]), dateGroups: [
+      return { ...response(kind, 1, [settlement, receipt, weekly]), dateGroups: [
+        { date: 'acerto-13-salario', rows: [settlement] },
         { date: '13-salario', rows: [receipt] }, { date: '2026-11-30', rows: [weekly] },
       ] };
     },
@@ -1001,7 +1003,12 @@ test('o relatório abre o grupo de 13º salário como um período com suas vias 
   query.value = 'Ana';
   await gallery.open();
   assert.equal(requests[0].separateThirteenth, true);
-  const [thirteenth, normal] = root.querySelectorAll('.hr-payslip-date');
+  const [acerto, thirteenth, normal] = root.querySelectorAll('.hr-payslip-date');
+  const acertoToggle = acerto.querySelector('[data-action=toggle-payslip-date]');
+  assert.match(acertoToggle.textContent, /^ACERTO 13 SALÁRIO/);
+  assert.equal(acerto.querySelector('[data-action=open-payslip-date]'), null);
+  acertoToggle.click();
+  assert.match(acerto.querySelector('.hr-gallery-card').textContent, /Carla/);
   const toggle = thirteenth.querySelector('[data-action=toggle-payslip-date]');
   assert.match(toggle.textContent, /^13º SALÁRIO/);
   assert.equal(thirteenth.querySelector('[data-action=open-payslip-date]'), null);
@@ -1012,8 +1019,10 @@ test('o relatório abre o grupo de 13º salário como um período com suas vias 
   query.value = '';
   query.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
   thirteenth.querySelector('[data-action=open-signed-payslip-date]').click();
+  await Promise.resolve();
+  acerto.querySelector('[data-action=open-signed-payslip-date]').click();
   assert.equal(requests[0].filters.search, 'Ana');
-  assert.deepEqual(exports, [['13-salario', requests[0].filters]]);
+  assert.deepEqual(exports, [['13-salario', requests[0].filters], ['acerto-13-salario', requests[0].filters]]);
 });
 
 test('o total de cada holerite expande apenas suas próprias rubricas', async t => {
