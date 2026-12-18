@@ -177,5 +177,33 @@ class MonthlyTaxModelTests(unittest.TestCase):
         self.assertNotIn('DATAPGTOEFETUADO', child)
         self.assertNotIn('IDLANCAMENTO', payment)
 
+    def test_stage_uses_distinct_present_days_and_applies_to_both_taxes(self):
+        args = inputs()
+        person = args['suppliers'][0]
+        def presence(day, stage, **extra):
+            return dict(FORNECEDOR=person['Title'], FILIAL=person['FILIAL'],
+                        PRESENCA='PRESENTE', DATA=day, ETAPA=stage) | extra
+        args['presences'] = [
+            presence('2026-09-24', 'ALVENARIA'), presence('2026-09-25', 'ALVENARIA'),
+            presence('2026-09-28', 'FUNDAÇÃO'), presence('2026-09-28', 'FUNDAÇÃO'),
+            presence('2026-09-29', 'FUNDAÇÃO', PRESENCA='AUSENTE'),
+            presence('2026-09-30', 'FUNDAÇÃO', FILIAL='OUTRA'),
+            presence('2026-10-01', 'FUNDAÇÃO'), presence('2026-09-30', 'FUNDAÇÃO', FORNECEDOR='OUTRO'),
+        ]
+        plan = model.plan_month(**args)
+        row = plan['rows'][0]
+        self.assertEqual(row['stage'], 'ALVENARIA')
+        for tax in ('INSS', 'FGTS'):
+            fields = model.provision_fields(plan, row, tax, 1)
+            self.assertEqual(fields['ETAPA'], 'ALVENARIA')
+            self.assertEqual(fields['VALORTOTAL'], model.money(model.row_amount(row, tax)))
+        args['presences'].append(presence('2026-09-30', 'FUNDAÇÃO'))
+        self.assertEqual(model.plan_month(**args)['rows'][0]['stage'], 'FUNDAÇÃO')
+        args['presences'] = []
+        missing = model.plan_month(**args)
+        fields = model.provision_fields(missing, missing['rows'][0], 'INSS', 1)
+        self.assertEqual(fields['ETAPA'], '')
+        self.assertIn('ETAPA PENDENTE', fields['OBS'])
+
 
 if __name__ == '__main__': unittest.main()

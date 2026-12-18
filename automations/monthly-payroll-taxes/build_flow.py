@@ -13,6 +13,7 @@ HR = '8311a380-ee1e-42eb-a529-7452a47b0ae3'
 SALARIES = '1bae74a2-dd35-4abf-8a13-899da1000e6a'
 SHEETS = '73576660-a385-49c3-b003-337fbc58104c'
 PAYROLL = '673fb201-4af4-48b3-a003-fe9a35f580fb'
+PRESENCES = '567286e4-3783-4562-b9bc-f91f487c395e'
 NS = uuid.UUID('e13f3b0e-3a02-4b46-b3ab-412578fe5ee8')
 after, compose, api, http, variable = w.after, w.compose, w.api, w.http, w.variable
 
@@ -61,19 +62,23 @@ def collection(guid, fields):
     return f"_api/web/lists(guid'{guid}')/items?$select={','.join(fields)}&$orderby=Id&$top=500"
 
 
-def paginated(label, guid, fields, previous, target=None):
+def paginated(label, guid, fields, previous, target=None, initial=None):
     base = collection(guid, fields)
     path = base.split('?')[0].replace("'", "''")
+    # SharePoint returns URL-encoded GUID quotes in continuation URLs.
+    encoded_path = path.replace("''", "%27")
     page_var = 'Pagina'+label
-    actions = {'Iniciar_Pagina_'+label:variable(page_var, base, previous)}
-    reads = {'Destino_'+label:require("@or(startsWith(variables('"+page_var+"'), '"+path+"?'), startsWith(variables('"+page_var+"'), '"+SITE+'/'+path+"?'))",message='Continuação fora da lista autorizada.'),
-             'Nao_Repetir_'+label:require("@not(contains(variables('Visitadas"+label+"'), variables('"+page_var+"')))",'Destino_'+label),
+    actions = {'Iniciar_Pagina_'+label:variable(page_var, initial or base, previous)}
+    allowed = (path, SITE+'/'+path, encoded_path, SITE+'/'+encoded_path)
+    matches = ", ".join("startsWith(variables('"+page_var+"'), '"+prefix+"?')" for prefix in allowed)
+    reads = {'Destino_'+label:validate("@or("+matches+")",message='Continuação fora da lista autorizada.'),
+             'Nao_Repetir_'+label:validate("@not(contains(variables('Visitadas"+label+"'), variables('"+page_var+"')))",'Destino_'+label),
              'Registrar_Pagina_'+label:append('Visitadas'+label,"@variables('"+page_var+"')",'Nao_Repetir_'+label),
              'Ler_'+label:http("@replace(variables('"+page_var+"'), '"+SITE+"/', '')",'Registrar_Pagina_'+label)}
     reads['Acumular_'+label] = loop("@body('Ler_"+label+"')?['value']",{'Adicionar_'+label:append(target or label,'@item()')},'Ler_'+label)
     reads['Proxima_'+label] = variable(page_var,"@coalesce(body('Ler_"+label+"')?['odata.nextLink'], body('Ler_"+label+"')?['@odata.nextLink'], '')",'Acumular_'+label)
     actions['Paginar_'+label] = {'type':'Until','expression':"@equals(variables('"+page_var+"'), '')",'limit':{'count':200,'timeout':'PT1H'},'actions':reads,'runAfter':after('Iniciar_Pagina_'+label)}
-    actions['Completo_'+label] = require("@equals(variables('"+page_var+"'), '')",'Paginar_'+label,'Paginação incompleta não é uma lista vazia.')
+    actions['Completo_'+label] = validate("@equals(variables('"+page_var+"'), '')",'Paginar_'+label,'Paginação incompleta não é uma lista vazia.')
     return actions, 'Completo_'+label
 
 
@@ -93,6 +98,10 @@ def record_checks(actual, fields):
             checks.append("equals(substring(coalesce("+value+", '0000-00-00'), 0, 10), substring("+right+", 0, 10))")
         elif name in ('QTD','FRETE','VALORTOTAL','VALORUNITARIO','IDFOLHA','IDPROVISAO'):
             checks.append("equals(float(coalesce("+value+", '-1')), float("+right+"))")
+        elif name == 'ETAPA':
+            # Older frozen manifests did not include a stage. Preserve their
+            # existing assignments while enforcing the stage on new manifests.
+            checks.append("or(equals("+right+", null), equals(string(coalesce("+value+", '')), string("+right+")))")
         else: checks.append("equals(string(coalesce("+value+", '')), string("+right+"))")
     for name in ('IDLANCAMENTO','IDLANCAMENTOS','IDPEDIDO','IDPEDIDOS','DATAPGTOEFETUADO','DATAPAGAMENTO','DATAPGTO'):
         checks.append("empty(trim(string(coalesce("+actual+"?['"+name+"'], ''))))")
@@ -152,7 +161,8 @@ def provision_payload(row, tax, parent_id):
     key = "concat('ENCARGOS:', variables('Manifesto')?['competence'], ':', "+tax+", ':', string("+row+"?['supplierId']))"
     amount = "formatNumber(div("+planned_tax_amount(row, tax)+", 100.0), 'F2', 'en-US')"
     return {'Title':'@'+key,'FOLHAOPERACAO':'@'+key,'FILIAL':'@'+row+"?['branch']",'FORNECEDOR':'@'+row+"?['name']",'PRODUTO':'@'+row+"?['profession']",
-        'OBS':"@concat("+tax+", ' - ', "+row+"?['name'], ' - COMPETÊNCIA ', variables('Manifesto')?['competence'], "+salary_family_notice(row, tax, ' | ', '.')+")",'IMOVEL':'TODOS','FORMAPGTO':'','QTD':'1','VALORTOTAL':'@'+amount,'FRETE':'0',
+        'ETAPA':'@'+row+"?['stage']",
+        'OBS':"@concat("+tax+", ' - ', "+row+"?['name'], ' - COMPETÊNCIA ', variables('Manifesto')?['competence'], "+salary_family_notice(row, tax, ' | ', '.')+", if(equals("+row+"?['stage'], ''), ' | ETAPA PENDENTE: sem presença confirmada na competência', ''))",'IMOVEL':'TODOS','FORMAPGTO':'','QTD':'1','VALORTOTAL':'@'+amount,'FRETE':'0',
         'STATUS':'PAGAMENTO PREVISTO','PGTOAGENDADO':'PENDENTE','DATA':"@concat(variables('Manifesto')?['createdDate'], 'T12:00:00Z')",'DATAPREVISTOPGTO':"@concat(variables('Manifesto')?['dueDate'], 'T12:00:00Z')",
         'DESCRITIVOPROVISAO':'@string('+parent_id+')','IDFOLHA':'@'+row+"?['sheetId']"}
 
@@ -234,6 +244,38 @@ def attachments(guid, label, item_id, previous, fields):
     return acts, checked
 
 
+def predominant_stage_actions(previous):
+    """Choose one stage by distinct confirmed days, with stable tie breaking."""
+    employee = "body('Ler_Fornecedor')"
+    stage = "toUpper(trim(coalesce(item()?['ETAPA'], '')))"
+    actions = {
+        'Presencas_Do_Fornecedor': query("@variables('Presencas')",
+            "@and(equals(toUpper(trim(coalesce(item()?['FORNECEDOR'], ''))), toUpper(trim("+employee+"?['Title']))), "
+            "equals(toUpper(trim(coalesce(item()?['FILIAL'], ''))), toUpper(trim("+employee+"?['FILIAL']))), "
+            "equals(toUpper(trim(coalesce(item()?['PRESENCA'], ''))), 'PRESENTE'), "
+            "equals(substring(coalesce(item()?['DATA'], '0000-00-00'), 0, 7), outputs('Competencia')), "
+            "not(empty("+stage+")))", previous),
+        'Etapas_Do_Fornecedor': select("@body('Presencas_Do_Fornecedor')", "@"+stage, 'Presencas_Do_Fornecedor'),
+        'Zerar_Ranking_Etapas': variable('RankingEtapas', [], 'Etapas_Do_Fornecedor'),
+    }
+    candidate = {
+        'Presencas_Da_Etapa': query("@body('Presencas_Do_Fornecedor')",
+            "@equals("+stage+", items('Cada_Etapa_Presenca'))"),
+        'Dias_Da_Etapa': select("@body('Presencas_Da_Etapa')", "@substring(item()?['DATA'], 0, 10)", 'Presencas_Da_Etapa'),
+        'Classificar_Etapa': append('RankingEtapas', {
+            'stage': "@items('Cada_Etapa_Presenca')",
+            'priority': "@concat(formatNumber(length(union(body('Dias_Da_Etapa'), body('Dias_Da_Etapa'))), '00000', 'en-US'), '|', "
+                        "last(sort(body('Dias_Da_Etapa'))), '|', items('Cada_Etapa_Presenca'))"
+        }, 'Dias_Da_Etapa'),
+    }
+    actions['Cada_Etapa_Presenca'] = loop("@union(body('Etapas_Do_Fornecedor'), body('Etapas_Do_Fornecedor'))",
+                                         candidate, 'Zerar_Ranking_Etapas')
+    actions['Etapa_Predominante'] = compose(
+        "@if(empty(variables('RankingEtapas')), '', last(sort(variables('RankingEtapas'), 'priority'))?['stage'])",
+        'Cada_Etapa_Presenca')
+    return actions
+
+
 def calculation_actions(previous):
     """Native integer-cent implementation of model.plan_month's data contract."""
     actions = {}; prev = previous
@@ -242,6 +284,12 @@ def calculation_actions(previous):
         ('Salarios',SALARIES,['Id','CARGO','SALARIO','DATAREFERENCIA']),
         ('Folhas',SHEETS,['Id','FORNECEDOR','MESREFERENCIA'])]:
         new,prev = paginated(label,guid,fields,prev); actions.update(new)
+    fields = ['Id','DATA','FORNECEDOR','FILIAL','ETAPA','PRESENCA']
+    path = collection(PRESENCES, fields).replace("'", "''")
+    initial = ("@concat('"+path+"&$filter=DATA%20ge%20datetime%27', outputs('Inicio_Competencia'), "
+               "'T00:00:00Z%27%20and%20DATA%20lt%20datetime%27', "
+               "formatDateTime(addDays(outputs('Fim_Competencia'), 1), 'yyyy-MM-dd'), 'T00:00:00Z%27')")
+    new,prev = paginated('Presencas',PRESENCES,fields,prev,initial=initial); actions.update(new)
     actions['Ativos'] = query("@variables('Cadastros')","@and(equals(toUpper(trim(coalesce(item()?['STATUS'], ''))), 'ATIVO'), equals(toUpper(trim(coalesce(item()?['EMPREITEIRO'], ''))), 'SIM'), empty(item()?['DATADESLIGAMENTO']))",prev)
     actions['Elegiveis'] = query("@body('Ativos')","@lessOrEquals(ticks(item()?['DATAADMISSAO']), ticks(concat(outputs('Fim_Competencia'), 'T23:59:59Z')))",'Ativos')
     person = {
@@ -268,7 +316,8 @@ def calculation_actions(previous):
              'Contribuicao_Faixa':increment('Empregado',"@div(mul(outputs('Largura_Faixa'), items('Cada_Faixa')?['rateBps']), 10000)",'Largura_Faixa'),
              'Guardar_Limite':variable('LimiteAnterior',"@items('Cada_Faixa')?['limitCents']",'Contribuicao_Faixa')}
     person['Cada_Faixa'] = loop("@variables('Regras')?['employeeBrackets']",bands,'Zerar_Faixa')
-    person['Linha_Bruta'] = compose({'supplierId':"@body('Ler_Fornecedor')?['Id']",'employeeId':"@items('Cada_Cadastro')?['Id']",'name':"@trim(body('Ler_Fornecedor')?['Title'])",'branch':"@trim(body('Ler_Fornecedor')?['FILIAL'])",'profession':"@trim(body('Ler_Fornecedor')?['PROFISSAO'])",'cargo':"@items('Cada_Cadastro')?['CARGO']",'admission':"@substring(items('Cada_Cadastro')?['DATAADMISSAO'], 0, 10)",'sheetId':"@first(body('Folhas_Do_Funcionario'))?['Id']",'salaryCents':"@outputs('Salario_Centavos')",'days':"@outputs('Dias')",'divisor':"@outputs('Divisor')",'baseCents':"@outputs('Base_Centavos')",'employeeCents':"@variables('Empregado')",'salaryFamilyReview':f"@coalesce(items('Cada_Cadastro')?['{SALARY_FAMILY_FIELD}'], false)",'fgtsCents':"@div(mul(outputs('Base_Centavos'), variables('Regras')?['fgtsBps']), 10000)"},'Cada_Faixa')
+    person.update(predominant_stage_actions('Cada_Faixa'))
+    person['Linha_Bruta'] = compose({'supplierId':"@body('Ler_Fornecedor')?['Id']",'employeeId':"@items('Cada_Cadastro')?['Id']",'name':"@trim(body('Ler_Fornecedor')?['Title'])",'branch':"@trim(body('Ler_Fornecedor')?['FILIAL'])",'profession':"@trim(body('Ler_Fornecedor')?['PROFISSAO'])",'cargo':"@items('Cada_Cadastro')?['CARGO']",'stage':"@outputs('Etapa_Predominante')",'admission':"@substring(items('Cada_Cadastro')?['DATAADMISSAO'], 0, 10)",'sheetId':"@first(body('Folhas_Do_Funcionario'))?['Id']",'salaryCents':"@outputs('Salario_Centavos')",'days':"@outputs('Dias')",'divisor':"@outputs('Divisor')",'baseCents':"@outputs('Base_Centavos')",'employeeCents':"@variables('Empregado')",'salaryFamilyReview':f"@coalesce(items('Cada_Cadastro')?['{SALARY_FAMILY_FIELD}'], false)",'fgtsCents':"@div(mul(outputs('Base_Centavos'), variables('Regras')?['fgtsBps']), 10000)"},'Etapa_Predominante')
     person['Acumular_Linha'] = append('LinhasBrutas',"@outputs('Linha_Bruta')",'Linha_Bruta')
     actions['Cada_Cadastro'] = loop("@body('Elegiveis')",person,'Elegiveis')
     actions['IDs_Calculados'] = select("@variables('LinhasBrutas')","@item()?['supplierId']",'Cada_Cadastro')
@@ -489,7 +538,8 @@ def build_definition():
         ('Caminho_Reserva',"@concat('/ENCARGOS-', if(equals(dayOfMonth(outputs('Agora_Brasilia')), 1), 'RESERVA-', 'PREVIA-RESERVA-'), outputs('Competencia'), '.json')",'Chave_Lote')]: a[name] = compose(value,prev)
     variables = {'Manifesto':('object',{}),'Reserva':('object',{}),'Regras':('object',{}),'PDFs':('object',{}),'PDFsValidados':('object',{}),'IDsValidados':('object',{}),'Ajustes':('object',{}),'Componentes':('object',{}),
                  'LinhasBrutas':('array',[]),'Linhas':('array',[]),'Empregado':('integer',0),'LimiteAnterior':('integer',0),'BaseGrupo':('integer',0),'PisosGrupo':('integer',0),'IndiceResiduo':('integer',0),'INSSLinha':('integer',0),'TotalINSS':('integer',0),'TotalINSSLiquido':('integer',0),'TotalFGTS':('integer',0),'HTMLRows':('string',''),'HTMLComponentes':('string',''),'PDFBase64':('string','')}
-    for label in ['Cadastros','Salarios','Folhas','Provisoes','Pagamentos']:
+    variables['RankingEtapas'] = ('array', [])
+    for label in ['Cadastros','Salarios','Folhas','Presencas','Provisoes','Pagamentos']:
         variables.update({label:('array',[]),'Pagina'+label:('string',''),'Visitadas'+label:('array',[])})
     variables['IDsDesteEncargo'] = ('array',[])
     for label in ['Cadastros_Recuperacao','Folhas_Recuperacao']:

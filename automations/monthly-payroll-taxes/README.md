@@ -14,6 +14,14 @@ Produto é PROFISSAO da origem (não CARGO), QTD=1, imóvel TODOS, forma de paga
 vazia. Provisões permanecem pendentes até a baixa normal; não gravar IDLANCAMENTO
 ou DATAPGTOEFETUADO para simular pagamento.
 
+INSS e FGTS de cada fornecedor recebem integralmente a mesma etapa. A rotina lê
+todas as páginas de DESCRITIVOPRESENCA da competência, considera apenas registros
+PRESENTE da pessoa e filial com etapa preenchida e escolhe a etapa com mais dias
+distintos. Em empate, prevalece a etapa com presença mais recente e, persistindo
+o empate, a última em ordem alfabética. A etapa escolhida integra o manifesto
+congelado e o campo ETAPA das duas provisões. Se não houver presença elegível,
+a obrigação é criada com etapa em branco e uma observação de pendência.
+
 FUNCIONARIOSRH é lida por todas as páginas. A origem é conferida por
 IDFORNECEDORORIGEM, e a folha por pessoa e competência. Ausência/duplicidade de
 folha, salário sem vigência, cadastro alterado ou regime não coberto bloqueiam o
