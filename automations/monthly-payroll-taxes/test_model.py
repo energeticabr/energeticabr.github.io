@@ -35,6 +35,23 @@ class MonthlyTaxModelTests(unittest.TestCase):
     def setUp(self):
         self.assertIsNotNone(model, 'The monthly individual calculation is not implemented')
 
+    def test_weekend_due_date_and_all_provision_payloads(self):
+        for payment_month, expected in (
+                (date(2026, 11, 1), '2026-11-20'),
+                (date(2026, 6, 1), '2026-06-19'),
+                (date(2026, 12, 1), '2026-12-18'),
+                (date(2027, 1, 1), '2027-01-20')):
+            self.assertEqual(model.weekday_due_date(payment_month).isoformat(), expected)
+        args = inputs()
+        args['execution_date'] = date(2026, 12, 1)
+        args['sheets'][0]['MESREFERENCIA'] = '11/2026'
+        plan = model.plan_month(**args)
+        self.assertEqual(plan['createdDate'], '2026-12-01')
+        for tax in ('INSS', 'FGTS'):
+            self.assertEqual(model.parent_fields(plan, tax)['DATAPREVISTOPGTO'], '2026-12-18T12:00:00Z')
+            self.assertEqual(model.provision_fields(plan, plan['rows'][0], tax, 1)['DATAPREVISTOPGTO'], '2026-12-18T12:00:00Z')
+            self.assertEqual(model.payroll_fields(plan, plan['rows'][0], tax, 1)['DATA'], '2026-12-18T12:00:00Z')
+
     def test_only_the_configured_marked_employee_gets_the_provisional_credit(self):
         args = inputs()
         args['employees'][0].update(DATAADMISSAO='2026-01-01', CONCILIARSALARIOFAMILIA=True)

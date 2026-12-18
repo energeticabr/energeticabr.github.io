@@ -34,7 +34,7 @@ class MonthlyGuidesTests(unittest.TestCase):
         new_rows = [row for row in december if row['CHAVE'] not in old_keys]
         self.assertEqual(len(november), 2)
         self.assertEqual([row['TIPO'] for row in new_rows], ['INSS', 'FGTS'])
-        self.assertTrue(all(row['COMPETENCIA'][:10] == '2026-11-20' and row['VENCIMENTO'][:10] == '2026-12-20' and row['STATUS'] == 'PENDENTE' for row in new_rows))
+        self.assertTrue(all(row['COMPETENCIA'][:10] == '2026-11-20' and row['VENCIMENTO'][:10] == '2026-12-18' and row['STATUS'] == 'PENDENTE' for row in new_rows))
         self.assertEqual({row['CHAVE'] for row in module.plan(date(2026, 12, 31), [BRANCH])}, {row['CHAVE'] for row in december})
 
     def test_january_uses_previous_year_and_backfills_missed_months(self):
@@ -43,6 +43,11 @@ class MonthlyGuidesTests(unittest.TestCase):
         self.assertEqual(rows[-1]['CHAVE'], 'GUIA:2026-12:5:FGTS')
         self.assertEqual(rows[-1]['COMPETENCIA'], '2026-12-20T12:00:00Z')
         self.assertEqual(rows[-1]['VENCIMENTO'], '2027-01-20T12:00:00Z')
+
+    def test_saturday_due_date_is_advanced_to_friday(self):
+        rows = module.plan(date(2027, 2, 1), [BRANCH])
+        self.assertEqual([row['VENCIMENTO'] for row in rows[-2:]],
+                         ['2027-02-19T12:00:00Z', '2027-02-19T12:00:00Z'])
 
     def test_retries_never_change_values_dates_or_attachments(self):
         class Store:

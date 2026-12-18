@@ -7,8 +7,9 @@ esta automação, isoladamente, não exige uma nova versão binária dos aplicat
 
 ## Rotina
 
-Dia 01 às 06h Brasília, a partir de 01/11/2026: competência anterior, vencimento
-dia 20, um descritivo INSS e um FGTS. Cada fornecedor elegível possui sua própria
+Dia 01 às 06h Brasília, a partir de 01/11/2026: competência anterior e vencimento
+no dia 20 ou na sexta-feira anterior quando o dia 20 cair no sábado ou domingo,
+um descritivo INSS e um FGTS. Cada fornecedor elegível possui sua própria
 provisão e linha FOLHAPGTO, com IDPROVISAO único e o mesmo fornecedor/IDFOLHA.
 Produto é PROFISSAO da origem (não CARGO), QTD=1, imóvel TODOS, forma de pagamento
 vazia. Provisões permanecem pendentes até a baixa normal; não gravar IDLANCAMENTO

@@ -105,6 +105,11 @@ def row_amount(row, tax):
     return row['fgtsCents']
 
 
+def weekday_due_date(payment_month):
+    twentieth = payment_month.replace(day=20)
+    return twentieth - timedelta(days=max(0, twentieth.weekday() - 4))
+
+
 def plan_total(plan, tax):
     totals = plan['totals']
     return totals.get('INSSNet', totals['INSS']) if tax == 'INSS' else totals['FGTS']
@@ -217,7 +222,7 @@ def plan_month(employees, suppliers, salaries, sheets, rules, execution_date, pr
     if family_policy:
         totals['INSSNet'] = sum(row_amount(row, 'INSS') for row in rows)
     return dict(version=1, competence=competence, createdDate=execution_date.isoformat(),
-                dueDate=execution_date.replace(day=20).isoformat(), rulesVersion=rules['version'],
+                dueDate=weekday_due_date(execution_date).isoformat(), duePolicy='weekday20', rulesVersion=rules['version'],
                 rules=rules, rows=rows, totals=totals)
 
 
