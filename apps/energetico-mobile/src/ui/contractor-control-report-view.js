@@ -828,10 +828,19 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         empty:'Nenhum anexo na medição.',error:'Não foi possível abrir os anexos da medição.',loading:'Consultando anexos…',
       },contractId,partial.id,status));
     }
-    header.append(make('strong','',`Medição ${partial.id}`),
-      make('span','',`Início ${formatReportDate(partial.startDate)}`),
-      make('span','',`Fim ${formatReportDate(partial.endDate)}`),
-      make('strong','',formatReportMoney(partial.total)),make('span','',active ? 'Ativa' : finalized ? 'Finalizada' : text(partial.status)));
+    header.append(make('strong','',`Medição ${partial.id}`));
+    const fields = [
+      ['Início',formatReportDate(partial.startDate),'success'],
+      ['Fim',formatReportDate(partial.endDate),'danger'],
+      ['Valor',formatReportMoney(partial.total),'danger'],
+      ['Status',active ? 'Ativo' : partial.status==='INATIVO' ? 'Inativo' : finalized ? 'Finalizada' : text(partial.status),
+        active ? 'success' : finalized ? 'danger' : 'neutral'],
+    ];
+    for (const [label,value,tone] of fields) {
+      const field = make('span',`ccr-order-field ccr-order-field--${tone}`);
+      field.append(make('span','ccr-order-field-label',label),make('strong','',value));
+      header.append(field);
+    }
     const actions=make('span','ccr-partial-actions');
     actions.setAttribute('data-report-screen-only','');
     if (data.savePartialMeasurementNotes || data.uploadPartialMeasurementAttachments) {

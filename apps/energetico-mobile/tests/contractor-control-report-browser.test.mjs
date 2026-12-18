@@ -212,7 +212,7 @@ test('descritivo de provisão aparece ao lado do vínculo externo e em laranja d
   try {
     await server.listen();
     const url=`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/contractor-control-report-browser.html?provision`;
-    for(const [width,height,safeAreaInsets] of [[568,320],[844,390,{left:47,right:47,bottom:21}],[1280,589]]) {
+    for(const [width,height,safeAreaInsets] of [[320,640],[390,844],[568,320],[844,390,{left:47,right:47,bottom:21}],[1280,589]]) {
       const {stdout}=await runBrowserLayout(browser,{width,height,safeAreaInsets,url});
       const dom=new JSDOM(stdout);let result;try{result=JSON.parse(dom.window.document.documentElement.dataset.layout);}finally{dom.window.close();}
       const detail=JSON.stringify({width,height,result});
@@ -223,6 +223,14 @@ test('descritivo de provisão aparece ao lado do vínculo externo e em laranja d
       assert.equal(result.badge,'DESCRITIVO PROVISÃO',detail);
       assert.equal(result.fill,'rgb(255, 219, 179)',detail);
       assert.equal(result.badgeFill,'rgb(169, 75, 9)',detail);
+      assert.equal(result.partialsFit,true,detail);
+      const green='rgb(225, 243, 231)',red='rgb(251, 227, 228)';
+      assert.deepEqual(result.partialFields,[
+        [{label:'Início',value:'01/12/2026',fill:green},{label:'Fim',value:'PENDENTE',fill:red},
+          {label:'Valor',value:'R$ 212,50',fill:red},{label:'Status',value:'Ativo',fill:green}],
+        [{label:'Início',value:'01/11/2026',fill:green},{label:'Fim',value:'30/11/2026',fill:red},
+          {label:'Valor',value:'R$ 300,00',fill:red},{label:'Status',value:'Inativo',fill:red}],
+      ],detail);
       if(width>=844) {
         assert.equal(result.orderRect.top,result.provisionRect.top,detail);
         assert.ok(result.orderRect.right<result.provisionRect.left,detail);
