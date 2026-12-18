@@ -1,5 +1,5 @@
 import { validateAttachment } from '../../../../portal/data/attachments.js';
-import { filterPayrollRows, isThirteenthPayslip, payrollGalleryDay,
+import { filterPayrollRows, isThirteenthPayslip, thirteenthPayslipPeriod, payrollGalleryDay,
   PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_PATTERN } from './payroll-gallery-filters.js';
 import { weeklyPayslipLines, weeklyPayslipTotal } from './weekly-payslip-lines.js';
 import { createWeeklyPayslipProvisionSync } from './weekly-payslip-provision-sync.js';
@@ -72,6 +72,8 @@ export function weeklyPayslipName(fields) {
   if (fields?.CHAVE === key) return `Holerite-${key}.pdf`;
   const day = payrollGalleryDay(fields?.DATA_PAGAMENTO);
   const manual = `manual-${day}-${supplier}`;
+  const settlement = `manual-acerto-13-${day}-${supplier}`;
+  if (day && fields?.CHAVE === settlement) return `Holerite-${settlement}.pdf`;
   return day && fields?.CHAVE === manual ? `Holerite-${manual}.pdf` : '';
 }
 
@@ -252,15 +254,17 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return asBlob(value, type);
   }
 
-  function revisionForPeriod(target, { expectedDate, expectedThirteenth, expectedFilters } = {}) {
+  function revisionForPeriod(target, { expectedDate, expectedThirteenth, expectedThirteenthPeriod, expectedFilters } = {}) {
     const fields = target.current.fields;
     const saved = revision(fields, target.name);
     if (expectedDate && (saved?.date || payrollGalleryDay(fields.DATA_PAGAMENTO)) !== expectedDate)
       throw new Error('A data deste holerite mudou. Atualize a galeria.');
-    if (expectedThirteenth !== undefined || expectedFilters) {
+    if (expectedThirteenth !== undefined || expectedThirteenthPeriod || expectedFilters) {
       const row = { ...fields, id: target.id, ...weeklyPayslipDisplay(fields, target.name) };
       if (expectedThirteenth !== undefined && isThirteenthPayslip(row) !== expectedThirteenth)
         throw new Error('As rubricas deste holerite mudaram. Atualize o relatório.');
+      if (expectedThirteenthPeriod && thirteenthPayslipPeriod(row) !== expectedThirteenthPeriod)
+        throw new Error('O grupo deste recibo mudou. Atualize o relatório.');
       if (expectedFilters && !filterPayrollRows('HOLERITE', [row], expectedFilters).length)
         throw new Error('Este holerite deixou de corresponder aos filtros. Atualize o relatório.');
     }
@@ -305,7 +309,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
 
   async function listSignedPayslips(row, options = {}) {
     const target = await read(row, options.signal);
-    if (options.expectedDate || options.expectedThirteenth !== undefined || options.expectedFilters) revisionForPeriod(target, options);
+    if (options.expectedDate || options.expectedThirteenth !== undefined || options.expectedThirteenthPeriod || options.expectedFilters) revisionForPeriod(target, options);
     return signedFiles(target, await listFiles(target, options.signal));
   }
 
