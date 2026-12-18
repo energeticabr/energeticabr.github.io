@@ -110,7 +110,26 @@ def plan_total(plan, tax):
     return totals.get('INSSNet', totals['INSS']) if tax == 'INSS' else totals['FGTS']
 
 
-def plan_month(employees, suppliers, salaries, sheets, rules, execution_date):
+def predominant_stage(presences, name, branch, competence):
+    """Count distinct confirmed attendance days per stage in the payroll month."""
+    days_by_stage = {}
+    for presence in presences:
+        if (str(presence.get('FORNECEDOR') or '').strip().upper() != name.strip().upper()
+                or str(presence.get('FILIAL') or '').strip().upper() != branch.strip().upper()
+                or str(presence.get('PRESENCA') or '').strip().upper() != 'PRESENTE'):
+            continue
+        presence_day = str(presence.get('DATA') or '')[:10]
+        stage = str(presence.get('ETAPA') or '').strip().upper()
+        if not stage or presence_day[:7] != competence:
+            continue
+        days_by_stage.setdefault(stage, set()).add(day(presence_day))
+    if not days_by_stage:
+        return ''
+    return max(days_by_stage, key=lambda stage: (
+        len(days_by_stage[stage]), max(days_by_stage[stage]), stage))
+
+
+def plan_month(employees, suppliers, salaries, sheets, rules, execution_date, presences=None):
     execution_date = day(execution_date)
     end = execution_date.replace(day=1) - timedelta(days=1)
     start = end.replace(day=1)
@@ -168,6 +187,8 @@ def plan_month(employees, suppliers, salaries, sheets, rules, execution_date):
                          admission=admission.isoformat(), sheetId=sheet_id, salaryCents=salary_cents,
                          days=worked_days, divisor=divisor, baseCents=base, components=components,
                          inssCents=sum(components.values()), fgtsCents=tax_cents(base, rules['fgtsBps']))
+        if presences is not None:
+            row['stage'] = predominant_stage(presences, name, branch, competence)
         row['salaryFamilyReview'] = employee.get('CONCILIARSALARIOFAMILIA') is True
         if family_policy and row['salaryFamilyReview'] and str(employee.get('Id')) == str(family_policy['employeeId']):
             if start.year == family_policy['year'] and salary_cents <= family_policy['limitCents']:
@@ -213,12 +234,17 @@ def parent_fields(plan, tax):
 def provision_fields(plan, row, tax, parent_id):
     key = f'ENCARGOS:{plan["competence"]}:{tax}:{row["supplierId"]}'
     amount = row_amount(row, tax)
-    return dict(Title=key, FOLHAOPERACAO=key, FILIAL=row['branch'], FORNECEDOR=row['name'],
+    fields = dict(Title=key, FOLHAOPERACAO=key, FILIAL=row['branch'], FORNECEDOR=row['name'],
                 PRODUTO=row['profession'], OBS=f'{tax} - {row["name"]} - COMPETÊNCIA {plan["competence"]}',
                 IMOVEL='TODOS', FORMAPGTO='', QTD='1', VALORTOTAL=money(amount), FRETE='0',
                 STATUS='PAGAMENTO PREVISTO', PGTOAGENDADO='PENDENTE', DATA=plan['createdDate']+'T12:00:00Z',
                 DATAPREVISTOPGTO=plan['dueDate']+'T12:00:00Z', DESCRITIVOPROVISAO=str(positive_id(parent_id)),
                 IDFOLHA=positive_id(row['sheetId']))
+    if 'stage' in row:
+        fields['ETAPA'] = row['stage']
+        if not row['stage']:
+            fields['OBS'] += ' | ETAPA PENDENTE: sem presença confirmada na competência'
+    return fields
 
 
 def payroll_fields(plan, row, tax, provision_id):

@@ -75,12 +75,15 @@ class NativePreflight:
                 'string':lambda value:'' if value is None else json.dumps(value, separators=(',',':')) if isinstance(value,(dict,list)) else str(value),
                 'coalesce':lambda *values:next((value for value in values if value is not None),None),
                 'trim':lambda value:value.strip(), 'toUpper':lambda value:value.upper(), 'length':len,
-                'first':lambda value:value[0] if value else None, 'float':float, 'int':int,
+                'first':lambda value:value[0] if value else None, 'last':lambda value:value[-1] if value else None,
+                'sort':lambda values, key=None:sorted(values, key=(lambda row:row[key]) if key else None),
+                'float':float, 'int':int,
                 'lessOrEquals':lambda a,b:a <= b, 'greater':lambda a,b:a > b,
                 'startsWith':lambda value,prefix:value.startswith(prefix), 'contains':lambda value,part:part in value,
                 'concat':lambda *values:''.join(str(value) for value in values), 'substring':lambda value,start,size:value[start:start+size],
                 'createArray':lambda *values:list(values), 'union':lambda a,b:list(dict.fromkeys(a+b)),
-                'div':lambda a,b:a//b if type(a) is type(b) is int else a/b, 'formatNumber':lambda value,pattern,locale:format(value,'.2f'),
+                'div':lambda a,b:a//b if type(a) is type(b) is int else a/b,
+                'formatNumber':lambda value,pattern,locale:format(value, '0'+str(len(pattern))+'d') if set(pattern) == {'0'} else format(value,'.2f'),
                 'add':lambda a,b:a+b, 'sub':lambda a,b:a-b, 'mul':lambda a,b:a*b, 'min':min, 'base64ToBinary':lambda value:base64.b64decode(value,validate=True),
                 'formatDateTime':lambda value,pattern:date.fromisoformat(value[:10]).strftime({'dd/MM/yyyy':'%d/%m/%Y'}[pattern]),
                 'json':json.loads, 'uriComponent':lambda value:quote(str(value),safe=''), 'decodeUriComponent':unquote,
@@ -143,6 +146,8 @@ class NativePreflight:
                     self.items[name] = row; self.run(action['actions'])
             elif kind == 'Scope': self.run(action['actions'])
             elif kind == 'SetVariable': self.variables[action['inputs']['name']] = self.evaluate(action['inputs']['value'])
+            elif kind == 'AppendToArrayVariable':
+                self.variables[action['inputs']['name']].append(self.evaluate(action['inputs']['value']))
             elif kind == 'OpenApiConnection':
                 code,result = self.connector(action['inputs']); status = 'Succeeded' if code == 200 else 'Failed'
                 self.outputs[name] = {'statusCode':code,'body':result}
@@ -194,6 +199,47 @@ def preflight_fixture():
 
 class MonthlyFlowTests(unittest.TestCase):
     def setUp(self): self.assertIsNotNone(flow, 'The native monthly flow is not implemented')
+
+    def test_predominant_stage_actions_and_frozen_provision_payload(self):
+        fixture = preflight_fixture()
+        row = fixture['plan']['rows'][0]
+        engine = NativePreflight(fixture)
+        engine.values.update(Competencia='2026-09', Descritivo=1)
+        engine.bodies['Ler_Fornecedor'] = fixture['lists'][flow.SUPPLIERS][0]
+        def presence(day, stage, **extra):
+            return dict(FORNECEDOR=row['name'], FILIAL=row['branch'], DATA=day,
+                        ETAPA=stage, PRESENCA='PRESENTE') | extra
+        engine.variables['Presencas'] = [
+            presence('2026-09-24', 'ALVENARIA'), presence('2026-09-25', 'ALVENARIA'),
+            presence('2026-09-29', 'FUNDAÇÃO'), presence('2026-09-29', 'FUNDAÇÃO'),
+            presence('2026-09-30', 'FUNDAÇÃO', PRESENCA='AUSENTE'),
+            presence('2026-10-01', 'FUNDAÇÃO'), presence('2026-09-30', 'FUNDAÇÃO', FILIAL='OUTRA'),
+            presence('2026-09-30', 'FUNDAÇÃO', FORNECEDOR='OUTRA PESSOA'),
+        ]
+        actions = flow.predominant_stage_actions(None)
+        engine.run(actions)
+        self.assertEqual(engine.values['Etapa_Predominante'], 'ALVENARIA')
+        engine.variables['Presencas'].append(presence('2026-09-30', 'FUNDAÇÃO'))
+        engine.run(actions)
+        self.assertEqual(engine.values['Etapa_Predominante'], 'FUNDAÇÃO')
+        engine.items['row'] = dict(row, stage=engine.values['Etapa_Predominante'])
+        for tax in ('INSS', 'FGTS'):
+            fields = flow.provision_payload("items('row')", repr(tax), "outputs('Descritivo')")
+            actual = engine.evaluate(fields)
+            self.assertEqual(actual['ETAPA'], 'FUNDAÇÃO')
+            engine.items['actual'] = actual
+            self.assertTrue(engine.evaluate(flow.record_checks("items('actual')", fields)))
+            engine.items['actual']['ETAPA'] = 'OUTRA'
+            self.assertFalse(engine.evaluate(flow.record_checks("items('actual')", fields)))
+        engine.variables['Presencas'] = []
+        engine.run(actions)
+        self.assertEqual(engine.values['Etapa_Predominante'], '')
+        engine.items['row']['stage'] = ''
+        self.assertIn('ETAPA PENDENTE', engine.evaluate(fields)['OBS'])
+        engine.items['row'].pop('stage')
+        engine.items['actual'] = engine.evaluate(fields)
+        engine.items['actual']['ETAPA'] = 'ETAPA HISTÓRICA'
+        self.assertTrue(engine.evaluate(flow.record_checks("items('actual')", fields)))
 
     def test_salary_family_review_preserves_amount_and_appears_only_in_flagged_inss(self):
         fixture = preflight_fixture()
@@ -621,9 +667,11 @@ class MonthlyFlowTests(unittest.TestCase):
     def test_pagination_allowlist_escapes_the_odata_quotes_inside_wdl_literals(self):
         actions = dict(actions_in(flow.build_definition()['actions']))
         for label, guid in [('Cadastros', flow.HR), ('Salarios', flow.SALARIES),
-                            ('Folhas', flow.SHEETS), ('Provisoes', flow.CHILD), ('Pagamentos', flow.PAYROLL)]:
-            expression = actions['Destino_'+label]['expression']
+                            ('Folhas', flow.SHEETS), ('Presencas', flow.PRESENCES),
+                            ('Provisoes', flow.CHILD), ('Pagamentos', flow.PAYROLL)]:
+            expression = actions['Destino_'+label]['inputs']['content']['ok']
             self.assertIn("lists(guid''"+guid+"'')/items?", expression)
+            self.assertIn("lists(guid%27"+guid+"%27)/items?", expression)
             self.assertNotIn("lists(guid'"+guid+"')/items?", expression)
 
     def test_action_names_and_initializers_are_valid_for_power_automate(self):
