@@ -28,6 +28,19 @@ function links(fields) {
   });
 }
 
+function isDigitalOnlyPayslip(fields) {
+  try {
+    const revision = JSON.parse(fields.HOLERITE_REVISAO || 'null');
+    return fields.SITUACAO === 'FECHADO' && !fields.OPERACAO
+      && ['PROVISOES', 'RUBRICAS'].every(name => {
+        const rows = JSON.parse(fields[name]);
+        return Array.isArray(rows) && rows.length === 0;
+      })
+      && ['TOTAL', 'TOTAL_PROVISOES', 'TOTAL_JA_PAGO'].every(name => fields[name] != null && Number(fields[name]) === 0)
+      && revision && Object.keys(revision).length === 1 && Boolean(revision.digitalDocument);
+  } catch { return false; }
+}
+
 function version(item) {
   const tag = item?.eTag || item?.['@odata.etag'] || item?.['odata.etag'];
   if (!tag || tag === '*') throw conflict();
@@ -91,7 +104,7 @@ export function createWeeklyPayslipProvisionSync({ repository, siteKey, assertSe
     }
   }
 
-  async function pair(fields, link, signal) {
+  async function pair(fields, link, signal, allowPaid = false) {
     const [childList, parentList] = await Promise.all([list(CHILD, signal), list(PARENT, signal)]);
     if (childList === parentList) throw invalid();
     const [child, parent, members] = await Promise.all([
@@ -104,7 +117,7 @@ export function createWeeklyPayslipProvisionSync({ repository, siteKey, assertSe
       || id(child.fields.DESCRITIVOPROVISAO) !== link.parentId
       || payrollKey(child.fields.TIPOPGTO) !== payrollKey(rubric?.payrollType)
       || members.length !== 1 || id(members[0].id) !== link.id) throw invalid();
-    if ([child, parent].some(row => dateOrPaid(row.fields))) {
+    if (!allowPaid && [child, parent].some(row => dateOrPaid(row.fields))) {
       throw new Error('A provisão da rubrica está paga ou baixada. Revise o pagamento antes de alterar o valor.');
     }
     return { childList, parentList, child, parent };
@@ -156,6 +169,22 @@ export function createWeeklyPayslipProvisionSync({ repository, siteKey, assertSe
     const [,key,rubric] = match;
     const holeriteList = await list(['HOLERITE'], signal);
     const found = await query(holeriteList, 'CHAVE', key, signal);
+    const standalone = rows => rows.length === 0 || rows.length === 1 && isDigitalOnlyPayslip(rows[0].fields);
+    if (standalone(found)) {
+      // Automatic salary provisions and digital signature documents can exist
+      // independently of a posted weekly payslip. Prove the financial pair
+      // before letting its ordinary editor synchronize the two records.
+      const childList = await list(CHILD, signal);
+      const children = await query(childList, 'FOLHAOPERACAO', origin, signal);
+      if (children.length !== 1) throw invalid();
+      const link = { id: id(children[0].id), parentId: id(children[0].fields.DESCRITIVOPROVISAO), rubric };
+      if (!link.id || !link.parentId || (kind === 'child' ? link.id : link.parentId) !== id(item.id)) throw invalid();
+      await pair({ CHAVE: key }, link, signal, !amountEdit);
+      return { standalone: true, ensure: async () => {
+        if (!standalone(await query(holeriteList, 'CHAVE', key, signal))) throw conflict();
+        await pair({ CHAVE: key }, link, signal, !amountEdit);
+      } };
+    }
     if (found.length !== 1 || !id(found[0].id)) throw invalid();
     return { holeriteList, row: found[0], amountEdit, prepare: async fields => {
       const link = links(fields).find(link => link.rubric === rubric);

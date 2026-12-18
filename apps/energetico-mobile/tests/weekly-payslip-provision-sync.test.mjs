@@ -149,6 +149,53 @@ test('an ordinary provision edit does not look up or write a payslip', async () 
   assert.equal(f.revision(), null);
 });
 
+function makeDigitalOnly(f) {
+  const digital = JSON.stringify({ digitalDocument: {
+    pdf: `${name.slice(0, -4)}-digital-${'a'.repeat(64)}.pdf`,
+    signed: `${name.slice(0, -4)}-digital-assinado-${'b'.repeat(64)}.pdf`,
+    lines: [{ rubrica: 'salary', quantity: '1', unitValue: '100' }], total: 100,
+  } });
+  Object.assign(f.records.HOLERITE['2'].fields, {
+    PROVISOES: '[]', RUBRICAS: '[]', TOTAL: 0, TOTAL_PROVISOES: 0, TOTAL_JA_PAGO: 0,
+    HOLERITE_REVISAO: digital,
+  });
+  return digital;
+}
+
+test('a weekly provision can be edited when the payslip is an independent digital signature document', async () => {
+  const f = fixture();
+  const signedDocument = makeDigitalOnly(f);
+  await f.payment.saveEditor(await f.payment.loadEditor('463'), { VALORTOTAL: '55' });
+  assert.equal(f.records.children['463'].fields.VALORTOTAL, '55');
+  assert.equal(f.records.parents['80'].fields.VALORTOTAL, '110');
+  assert.equal(f.records.HOLERITE['2'].fields.HOLERITE_REVISAO, signedDocument);
+  assert.ok(f.writes.every(([list]) => list !== 'HOLERITE'));
+});
+
+test('a standalone weekly provision description can be updated before a payslip exists', async () => {
+  const f = fixture();
+  delete f.records.HOLERITE['2'];
+  await f.description.saveEditor(await f.description.loadEditor('80'), { VALORTOTAL: '126' });
+  assert.equal(f.records.children['463'].fields.VALORTOTAL, '63');
+  assert.equal(f.records.parents['80'].fields.VALORTOTAL, '126');
+});
+
+test('a digital-only payslip does not bypass an invalid financial origin or paid provision', async () => {
+  for (const options of [{ mismatch: true }, { paid: true }]) {
+    const f = fixture(options);
+    makeDigitalOnly(f);
+    await assert.rejects(f.payment.saveEditor(await f.payment.loadEditor('463'), { VALORTOTAL: '55' }), /vínculo|origem|paga|baixada/i);
+    assert.deepEqual(f.writes, []);
+  }
+});
+
+test('a posted payslip missing its provision reference cannot be treated as a standalone provision', async () => {
+  const f = fixture();
+  f.records.HOLERITE['2'].fields.PROVISOES = '[]';
+  await assert.rejects(f.payment.saveEditor(await f.payment.loadEditor('463'), { VALORTOTAL: '55' }), /vínculo|origem/i);
+  assert.deepEqual(f.writes, []);
+});
+
 test('a mismatch is rejected before the financial save', async () => {
   const f = fixture({ mismatch: true });
   await assert.rejects(f.payment.saveEditor(await f.payment.loadEditor('463'), { VALORTOTAL: '55' }), /vínculo|origem/i);
