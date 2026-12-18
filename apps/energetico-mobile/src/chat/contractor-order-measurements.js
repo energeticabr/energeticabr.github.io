@@ -403,16 +403,35 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     return {list,description:clean(order.fields[DESCRIPTION])};
   }
 
-  async function updateMeasurement(contractId, orderId, {description,previousDescription,launchId,legacyLinks,signal,requiredLaunchSupplier}) {
+  async function updateMeasurement(contractId, orderId, {description,previousDescription,launchId,legacyLinks,signal,requiredLaunchSupplier,selectedLaunchIds,expectedSelection}) {
     const linking = description === undefined;
     const {list,order,contract,launches,association,contractColumns} = await readMeasurement(contractId,orderId,signal,{
-      linking,includeContractColumns:requiredLaunchSupplier !== undefined,
+      linking,includeContractColumns:requiredLaunchSupplier !== undefined || selectedLaunchIds !== undefined,
     });
     const branch = comparable(contract.fields.FILIAL);
     if (launchId && (!branch || !launches.some(row=>row.id===launchId && comparable(row.branch)===branch))) {
       throw new Error('O lançamento mudou de pedido ou filial. Atualize o relatório.');
     }
     if (!linking && association.id !== contractId) throw new Error('O pedido não pertence a este contrato.');
+    let selection;
+    if (selectedLaunchIds !== undefined) {
+      if (!Array.isArray(selectedLaunchIds) || !selectedLaunchIds.length || !selectedLaunchIds.every(id=>idPattern.test(id))) {
+        throw new Error('Informe os lançamentos a vincular.');
+      }
+      selection = new Set(selectedLaunchIds);
+      if (selection.size!==selectedLaunchIds.length || !selection.has(launchId)) throw new Error('Informe os lançamentos a vincular.');
+      const selected = launches.filter(row=>selection.has(row.id));
+      if (selected.length!==selection.size || selected.some(row=>comparable(row.branch)!==branch || row.paymentDiscarded || row.paymentInProgress)) {
+        throw new Error('O pedido contém lançamentos selecionados indisponíveis. Atualize o relatório.');
+      }
+      if (comparable(normalizeContractorRow(contract,contractColumns).status)!=='ATIVO') {
+        throw new Error('O pedido só pode ser vinculado a um contrato ativo.');
+      }
+      if (expectedSelection && selected.some(row=>{
+        const expected = expectedSelection.find(entry=>entry.id===row.id);
+        return !expected || ['supplier','branch','total','product','date','paidDate'].some(name=>row[name]!==expected[name]);
+      })) throw new Error('O pedido contém lançamentos selecionados que mudaram desde a consulta. Atualize o relatório.');
+    }
     if (linking) {
       if (requiredLaunchSupplier !== undefined) {
         const currentContract = normalizeContractorRow(contract,contractColumns);
@@ -424,7 +443,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
           throw new Error('O pedido só pode ser vinculado a um contrato ativo.');
         }
         const excluded = excludedLaunches(order);
-        const included = launches.filter(row=>!excluded.has(row.id) || row.id===launchId);
+        const included = launches.filter(row=>selection ? selection.has(row.id) : !excluded.has(row.id) || row.id===launchId);
         if (included.some(row=>comparable(row.supplier)!==supplier)) {
           throw new Error('O pedido contém lançamentos de outro fornecedor.');
         }
@@ -435,7 +454,13 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
           throw new Error('O pedido contém um lançamento descartado.');
         }
       }
-      if (clean(order.fields[CONTRACT]) === contractId) return;
+      if (clean(order.fields[CONTRACT]) === contractId) {
+        const excluded = excludedLaunches(order);
+        if (selection && launches.some(row=>selection.has(row.id)===excluded.has(row.id))) {
+          throw new Error('O pedido já foi vinculado com uma seleção diferente. Atualize o relatório.');
+        }
+        return;
+      }
       if (launches.some(row=>row.paymentInProgress)) {
         throw new Error('O pedido tem um lançamento com pagamento em processamento. Conclua a retomada antes de vinculá-lo.');
       }
@@ -451,8 +476,16 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     if (previousDescription !== undefined && clean(order.fields[DESCRIPTION]) !== clean(previousDescription)) {
       throw new Error('O detalhamento foi alterado em outra sessão. Atualize o relatório antes de editar.');
     }
-    await ensureColumns(list,[[CONTRACT,false],[DESCRIPTION,true]],signal);
+    await ensureColumns(list,[[CONTRACT,false],[DESCRIPTION,true],...(selection ? [[EXCLUDED_LAUNCHES,true]] : [])],signal);
     const fields = {[CONTRACT]:contractId};
+    if (selection) {
+      const excluded = excludedLaunches(order);
+      for (const row of launches) {
+        if (selection.has(row.id)) excluded.delete(row.id);
+        else excluded.add(row.id);
+      }
+      fields[EXCLUDED_LAUNCHES] = [...excluded].join(',');
+    }
     if (!linking) fields[DESCRIPTION] = description;
     try {
       await writeMeasurementFields(list,orderId,order,fields,signal);
@@ -463,6 +496,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
       const linkedContract = numericId(current?.fields?.[CONTRACT]);
       if (!linkedContract || signal?.aborted) throw error;
       if (linkedContract!==contractId) throw orderLinkedElsewhere(orderId,linkedContract);
+      if (selection && launches.some(row=>selection.has(row.id)===excludedLaunches(current).has(row.id))) throw error;
     }
   }
 
@@ -632,8 +666,8 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     return notes;
   }
 
-  const linkOrder = (contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier} = {}) =>
-    updateMeasurement(contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier});
+  const linkOrder = (contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier,selectedLaunchIds,expectedSelection} = {}) =>
+    updateMeasurement(contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier,selectedLaunchIds,expectedSelection});
   return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,unlinkOrderLaunch,readLinkedOrder,assignOrderToPartial,finishPartialMeasurement,
     readPartialMeasurement,savePartialMeasurementNotes,loadExternalProvisions,linkProvision};
 }

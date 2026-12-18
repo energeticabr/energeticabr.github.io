@@ -157,6 +157,8 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-contract-fields dd { margin:0; padding:6px; font-weight:600; overflow-wrap:anywhere; }
 .ccr-contract-unlinked > .ccr-payment-actions { justify-content:flex-start; margin-bottom:8px; }
 .ccr-unlinked-table td[data-column=action] { padding-inline:2px; }
+.ccr-launch-checkbox { width:18px; height:18px; margin:2px 4px; vertical-align:middle; accent-color:#31558d; }
+.ccr-unlinked-order-start td { border-top:2px solid #94a8c5; }
 .ccr-link-unavailable { display:block; margin-top:4px; font-size:.9em; font-weight:400; }
 .ccr-launch-message { margin:8px 0; }
 .ccr-link-confirmation {
