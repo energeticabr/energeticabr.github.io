@@ -2769,6 +2769,7 @@ function pendingProvisionsMarkup(
   uploadsByPayment = {},
   linkOpen = false,
   recoveries = [],
+  sync = null,
 ) {
   if (!snapshot || !snapshot.due) return "";
   if (reminderOpen) {
@@ -2793,7 +2794,9 @@ function pendingProvisionsMarkup(
       </div>
     </div>`;
   }
-  const uploadsBusy = Object.values(uploadsByPayment || {}).some(item => item?.busy);
+  const syncing = sync?.busy === true;
+  const uploadsBusy = syncing || Object.values(uploadsByPayment || {}).some(item => item?.busy);
+  const hasQueuedUploads = Object.values(uploadsByPayment || {}).some(item => item?.picking || item?.items?.length);
   const rows = Array.isArray(snapshot.rows) ? snapshot.rows : [];
   if (deletion?.paymentId) {
     const id = String(deletion.paymentId), busy = deletion.status === 'deleting';
@@ -2846,14 +2849,16 @@ function pendingProvisionsMarkup(
         ${pendingReportPrintMarkup()}
         <button class="chat-date-picker__close" type="button" data-action="dismiss-pending-provisions" ${uploadsBusy ? "disabled" : ""} data-immediate-action="true" aria-label="Fechar avisos de provisões pendentes" title="Fechar avisos">×</button>
         <button class="chat-pending-provisions__settings" type="button" data-action="close-pending-provisions" ${uploadsBusy ? "disabled" : ""} data-immediate-action="true" aria-label="Configurar lembrete das provisões" title="Configurar quando lembrar novamente">⚙️</button>
+        <button class="chat-pending-provisions__sync" type="button" data-action="sync-pending-provisions" data-immediate-action="true" aria-label="Sincronizar provisões de pagamento e descritivos" title="Sincronizar provisões de pagamento e descritivos" aria-busy="${syncing}"${uploadsBusy || hasQueuedUploads || settlingPaymentId || linkOpen ? ' disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-4M4 4v5h5M4 13a8 8 0 0 0 14.9 4M20 20v-5h-5"/></svg></button>
         <div class="chat-pending-provisions__title"><h2 id="pending-provisions-title">Provisões de pagamento pendentes</h2><p>Provisões ${dueWindow} (${rows.length}).</p></div>
       </div>
+      ${syncing ? '<p class="chat-pending-provisions__sync-status" role="status" data-report-screen-only>Sincronizando provisões e descritivos…</p>' : sync?.error ? `<p class="chat-pending-provision__error" role="alert" data-report-screen-only>${escapeHtml(sync.error)}</p>` : ''}
       ${!rows.length ? '<p class="chat-pending-provisions__empty" role="status">Nenhuma provisão pendente no período.</p>' : ""}
-      ${(recoveries || []).map(({id, launchId}) => `<button type="button" class="chat-pending-provision__retry" data-action="resume-pending-provision-link" data-payment-id="${escapeHtml(id)}" data-value="${escapeHtml(launchId)}">Retomar vínculo do descritivo ${escapeHtml(id)} com o lançamento ${escapeHtml(launchId)}</button>`).join('')}
+      ${(recoveries || []).map(({id, launchId}) => `<button type="button" class="chat-pending-provision__retry" data-action="resume-pending-provision-link" data-payment-id="${escapeHtml(id)}" data-value="${escapeHtml(launchId)}"${syncing ? ' disabled' : ''}>Retomar vínculo do descritivo ${escapeHtml(id)} com o lançamento ${escapeHtml(launchId)}</button>`).join('')}
       ${snapshot.upcomingUnavailable || snapshot.totalsUnavailable ? `<p class="chat-pending-provision__error" role="status">${snapshot.sourceKind === "provision-description" && !snapshot.upcomingUnavailable
         ? "Há descritivos com valores não conferidos. Valores desconhecidos aparecem como —."
         : "Não foi possível conferir todos os valores e vencimentos. Valores não conferidos aparecem como —."}</p>` : ""}
-      <div class="chat-pending-provisions__list" role="list" aria-label="Provisões ${dueWindow}">
+      <div class="chat-pending-provisions__list" role="list" aria-label="Provisões ${dueWindow}" aria-busy="${syncing}"${syncing ? ' inert' : ''}>
         ${rows.map(row => {
           const paymentId = String(row.id ?? "").trim();
           const grouped = snapshot.sourceKind === "provision-description" || row.sourceKind === "provision-description";
@@ -3393,7 +3398,7 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
     ${signaturePad ? signaturePadMarkup(signaturePadError) : ""}
     ${placement?.status === "ready" && placement.open === false ? signaturePlacementReopenMarkup() : ""}
     ${placement && placement.open !== false ? signaturePlacementMarkup(placement, busy, signaturePlacementStampApplied) : ""}
-    ${showPendingReminders ? pendingProvisionsMarkup(state.pendingProvisions, state.pendingProvisionReminderOpen, state.pendingProvisionReminderError, state.pendingProvisionAttachments, state.pendingProvisionExpandedPaymentId, state.pendingProvisionSettlementPaymentId, state.pendingProvisionDateEditPaymentId, state.pendingProvisionDateEditValue, state.pendingProvisionDateEditError, state.pendingProvisionDateEditBusy, state.pendingProvisionDeletion, state.pendingProvisionUploads, Boolean(state.pendingProvisionLink), state.pendingProvisionLinkRecoveries) : ""}
+    ${showPendingReminders ? pendingProvisionsMarkup(state.pendingProvisions, state.pendingProvisionReminderOpen, state.pendingProvisionReminderError, state.pendingProvisionAttachments, state.pendingProvisionExpandedPaymentId, state.pendingProvisionSettlementPaymentId, state.pendingProvisionDateEditPaymentId, state.pendingProvisionDateEditValue, state.pendingProvisionDateEditError, state.pendingProvisionDateEditBusy, state.pendingProvisionDeletion, state.pendingProvisionUploads, Boolean(state.pendingProvisionLink), state.pendingProvisionLinkRecoveries, state.pendingProvisionSync) : ""}
     ${showPendingReminders ? pendingProvisionLinkMarkup(state.pendingProvisionLink) : ""}
     ${showPendingReminders && !state.pendingProvisions ? pendingConstructionDiariesMarkup(state.pendingConstructionDiaries, state.pendingConstructionDiaryFillingId, state.pendingConstructionDiaryError, state.busy) : ""}
     ${showPendingReminders && !state.pendingProvisions && !state.pendingConstructionDiaries ? pendingNotesMarkup(state.pendingNotes, state.pendingNoteLaunchOrderId, state.pendingNoteLaunchFailed ? state.error : "") : ""}
@@ -4739,7 +4744,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
          "pendingProvisionMenuAlert", "taxGuidesMenuAlert", "rhidMonthlySigning", "rhidMonthlyPreview", "weeklyPayslipPendingCount",
          "contractorMenuAlert",
          "recoveryReferenceCount", "recoveryWarning", "recoveryBlocked", "recoveryUncertain", "signaturePlacement",
-         "pendingProvisions", "pendingProvisionOpening", "pendingConstructionDiaries", "pendingConstructionDiaryFillingId", "pendingConstructionDiaryError", "pendingNotes", "pendingNoteLaunchOrderId", "pendingProvisionReminderOpen",
+         "pendingProvisions", "pendingProvisionOpening", "pendingProvisionSync", "pendingConstructionDiaries", "pendingConstructionDiaryFillingId", "pendingConstructionDiaryError", "pendingNotes", "pendingNoteLaunchOrderId", "pendingProvisionReminderOpen",
          "pendingProvisionReminderError", "pendingProvisionAttachmentRevision",
          "pendingProvisionExpandedPaymentId", "pendingProvisionSettlementPaymentId",
          "pendingProvisionDateEditPaymentId", "pendingProvisionDateEditValue",

@@ -108,6 +108,33 @@ test('orders gallery sync makes a cached order validation report read its source
   assert.equal(h.panels.at(-1).latest.rows[0].version, 2);
 });
 
+test('pending provisions sync invalidates cached provision payment and description report data', async t => {
+  let revision = 1, reads = 0;
+  const h = harness(t, {
+    client: {
+      sendText: async () => ({ status: 'processed', messages: [] }),
+      getPendingProvisionSnapshot: async () => ({ sourceKind: 'provision-description', rows: [{ id: '306', dueDate: '2020-01-01' }] }),
+    },
+    paymentLedgerDataFactory: async () => ({ loadProvisionReportSnapshot: async () => {
+      reads++;
+      return { provisions: [{ id: '91', revision }], descriptions: [{ id: '306', revision }] };
+    } }),
+  });
+  await h.controller.start();
+  await h.view.emit('open-pending-provisions');
+  await h.view.emit('open-provision-report');
+  const panel = h.panels.at(-1);
+  assert.equal(panel.latest.provisions[0].revision, 1);
+  assert.equal(panel.latest.descriptions[0].revision, 1);
+  panel.close();
+  revision = 2;
+  assert.equal(await h.view.emit('sync-pending-provisions'), true);
+  await h.view.emit('open-provision-report');
+  assert.equal(h.panels.at(-1).latest.provisions[0].revision, 2);
+  assert.equal(h.panels.at(-1).latest.descriptions[0].revision, 2);
+  assert.equal(reads, 2);
+});
+
 test('launch gallery sync discards the supplier payroll report source and snapshot', async t => {
   let reads = 0, galleryOptions;
   const h = harness(t, {

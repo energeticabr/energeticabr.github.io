@@ -2608,6 +2608,26 @@ test('grouped pending rows keep the red deletion X after the settlement and link
   dom.window.close();
 });
 
+test('pending provisions sync button follows the settings gear and shows an in-place loading state', () => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const root = dom.window.document.querySelector('#app');
+  const view = createChatView(root);
+  const pendingProvisions = groupedProvisionsWithBlockedAmounts();
+  const actions = [];
+  view.on('sync-pending-provisions', command => actions.push(command));
+  view.render(signedInState({ pendingProvisions }));
+  const button = () => root.querySelector('[data-action="sync-pending-provisions"]');
+  assert.equal(button().previousElementSibling.dataset.action, 'close-pending-provisions');
+  button().click();
+  assert.equal(actions.length, 1);
+  view.render(signedInState({ pendingProvisions, pendingProvisionSync: { busy: true } }));
+  assert.equal(button().disabled, true);
+  assert.equal(root.querySelector('.chat-pending-provisions__list').getAttribute('aria-busy'), 'true');
+  assert.equal(root.querySelectorAll('.chat-pending-provisions__list [role="listitem"]').length, pendingProvisions.rows.length);
+  view.destroy();
+  dom.window.close();
+});
+
 test('delete confirmation identifies parent and every linked provision with escaped text and No/Yes actions', () => {
   const dom = new JSDOM(renderChatMarkup(signedInState({ pendingProvisions: groupedProvisionsWithBlockedAmounts(),
     pendingProvisionDeletion: { paymentId: '306', status: 'ready', canConfirm: true, supplier: 'COFER', children: [
