@@ -1,4 +1,4 @@
-import { WEEKLY_PAYSLIP_RUBRICS, weeklyPayslipLines, weeklyPayslipTotal } from '../chat/weekly-payslip-lines.js';
+import { WEEKLY_PAYSLIP_OBSERVATION_MAX_LENGTH, WEEKLY_PAYSLIP_RUBRICS, weeklyPayslipLines, weeklyPayslipTotal } from '../chat/weekly-payslip-lines.js';
 import { formatPayslipCpf, normalizePayslipCpf, payslipCpfValidationMessage } from '../chat/weekly-payslip-signature.js';
 import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP_ACCOUNTING_MONTH_PATTERN,
   payrollGalleryDay } from '../chat/payroll-gallery-filters.js';
@@ -759,8 +759,9 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     const readLines = () => [...list.children].map(fieldset => {
       const entry = Object.fromEntries([...fieldset.querySelectorAll('[data-payslip-line]')]
         .map(input => [input.dataset.payslipLine, input.value]));
-      const freight = lines.find(line => line.rubrica === entry.rubrica)?.freight;
-      return freight ? { ...entry, freight } : entry;
+      const existing = lines.find(line => line.rubrica === entry.rubrica);
+      return { ...entry, ...(existing?.freight ? { freight: existing.freight } : {}),
+        ...(existing?.observation ? { observation: existing.observation } : {}) };
     });
     const refresh = () => {
       const rows = readLines();
@@ -884,6 +885,18 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       }
       const subtotal = row.insertCell();
       subtotal.dataset.payslipSubtotal = '';
+      const observationRow = body.insertRow();
+      observationRow.className = 'hr-payslip-observation-row';
+      const observationCell = observationRow.insertCell();
+      observationCell.colSpan = 4;
+      const observationLabel = el('label', 'Obs.', 'hr-payslip-observation');
+      const observationInput = el('input', '', 'hr-gallery-filter-input');
+      observationInput.dataset.payslipLine = 'observation';
+      observationInput.setAttribute('aria-label', `Observação de ${label}`);
+      observationInput.maxLength = WEEKLY_PAYSLIP_OBSERVATION_MAX_LENGTH;
+      observationInput.value = existing?.observation ?? '';
+      observationLabel.append(observationInput);
+      observationCell.append(observationLabel);
       const paymentField = el('label', label, 'hr-gallery-filter-field');
       const paymentInput = el('input', '', 'hr-gallery-filter-input');
       paymentInput.dataset.payslipLine = 'formaPgto';
@@ -893,11 +906,11 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       paymentFields.append(paymentField);
 
       return { subtotal, read() {
-        if (Object.values(inputs).every(input => !input.value.trim())) return null;
+        if (!observationInput.value.trim() && Object.values(inputs).every(input => !input.value.trim())) return null;
         return {
           rubrica, quantity: fixedValues.quantity ?? inputs.quantity.value,
           unitValue: fixedValues.unitValue ?? inputs.unitValue.value,
-          formaPgto: paymentInput.value, freight: existing?.freight,
+          formaPgto: paymentInput.value, freight: existing?.freight, observation: observationInput.value,
         };
       } };
     });
