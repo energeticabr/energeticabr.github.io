@@ -145,18 +145,36 @@ def plan_month(employees, suppliers, salaries, sheets, rules, execution_date, pr
     for employee in employees:
         if normalized(employee.get('STATUS')) != 'ATIVO' or normalized(employee.get('EMPREITEIRO')) != 'SIM': continue
         if str(employee.get('DATADESLIGAMENTO') or '').strip(): continue
+        cargo = str(employee.get('CARGO') or '').strip()
+        regime = normalized(employee.get('VINCULO'))
+        if not cargo or regime in {'INFORMAL', 'TERCEIRIZADO'}: continue
         admission = day(employee.get('DATAADMISSAO'))
         if admission > end: continue
-        if normalized(employee.get('VINCULO')) != 'CLT':
+        first_day = max(start, admission)
+        applicable = [(day(salary.get('DATAREFERENCIA')), salary) for salary in salaries
+                      if normalized(salary.get('CARGO')) == normalized(cargo)
+                      and str(salary.get('DATAREFERENCIA') or '').strip()
+                      and day(salary.get('DATAREFERENCIA')) <= end]
+        if not applicable: continue
+        latest = max(effective for effective, _ in applicable)
+        current = [salary for effective, salary in applicable if effective == latest]
+        if len(current) != 1: raise ValueError(f'Salário vigente ambíguo para {cargo}.')
+        salary_value = current[0].get('SALARIO')
+        if salary_value is None or not str(salary_value).strip(): continue
+        salary_cents = money_cents(salary_value)
+        if salary_cents == 0: continue
+        if latest > first_day:
+            raise ValueError(f'Vigência de salário alterada durante a competência para {cargo}.')
+        if regime != 'CLT':
             raise ValueError('Vínculo CLT não confirmado; regime não coberto pelas regras.')
         sid = positive_id(employee.get('IDFORNECEDORORIGEM'))
         sources = [source for source in suppliers if str(source.get('Id')) == str(sid)]
         if sid in seen_ids or len(sources) != 1: raise ValueError('Identidade de fornecedor ausente ou duplicada.')
         source = sources[0]
-        name, branch, profession, cargo = [str(value or '').strip() for value in
-            (source.get('Title'), source.get('FILIAL'), source.get('PROFISSAO'), employee.get('CARGO'))]
-        if not all((name, branch, profession, cargo)) or normalized(name) in seen_names:
-            raise ValueError('Nome, filial, profissão ou cargo ausente/duplicado.')
+        name, branch, profession = [str(value or '').strip() for value in
+            (source.get('Title'), source.get('FILIAL'), source.get('PROFISSAO'))]
+        if not all((name, branch, profession)) or normalized(name) in seen_names:
+            raise ValueError('Nome, filial ou profissão ausente/duplicado.')
         if employee.get('Title') and normalized(employee['Title']) != normalized(name):
             raise ValueError('Identidade do cadastro RH diverge do fornecedor.')
         if normalized(source.get('STATUS')) != 'ATIVO' or normalized(source.get('EMPREITEIRO')) != 'SIM':
@@ -166,17 +184,6 @@ def plan_month(employees, suppliers, salaries, sheets, rules, execution_date, pr
                    and month(sheet.get('MESREFERENCIA')) == competence]
         if len(matches) != 1: raise ValueError(f'ID da folha não é único para fornecedor {sid} e competência {competence}.')
         sheet_id = positive_id(matches[0].get('Id'))
-        first_day = max(start, admission)
-        applicable = [(day(salary.get('DATAREFERENCIA')), salary) for salary in salaries
-                      if normalized(salary.get('CARGO')) == normalized(cargo)
-                      and day(salary.get('DATAREFERENCIA')) <= end]
-        if not applicable or any(effective > first_day for effective, _ in applicable):
-            raise ValueError(f'Vigência de salário ausente/alterada durante a competência para {cargo}.')
-        latest = max(effective for effective, _ in applicable)
-        current = [salary for effective, salary in applicable if effective == latest]
-        if len(current) != 1: raise ValueError(f'Salário vigente ambíguo para {cargo}.')
-        salary_cents = money_cents(current[0].get('SALARIO'))
-        if salary_cents <= 0: raise ValueError(f'Salário não informado para {cargo}.')
         divisor = 30 if rules['divisor'] == 30 else monthrange(start.year, start.month)[1]
         worked_days = divisor if admission <= start else min(divisor, (end - admission).days + 1)
         base = int((Decimal(salary_cents) * worked_days / divisor).to_integral_value(rounding=ROUND_HALF_UP))

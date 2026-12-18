@@ -276,6 +276,22 @@ def predominant_stage_actions(previous):
     return actions
 
 
+def salary_eligibility_actions():
+    """Resolve the recorded salary before accessing a supplier or payroll sheet."""
+    return {
+        'Cargos_Do_Funcionario': query("@variables('Salarios')",
+            "@and(equals(toUpper(trim(coalesce(item()?['CARGO'], ''))), toUpper(trim(items('Cada_Cadastro')?['CARGO']))), "
+            "lessOrEquals(ticks(coalesce(item()?['DATAREFERENCIA'], '9999-12-31T00:00:00Z')), ticks(concat(outputs('Fim_Competencia'), 'T23:59:59Z'))))"),
+        'Ultimo_Salario': compose("@if(empty(body('Cargos_Do_Funcionario')), json('{}'), last(sort(body('Cargos_Do_Funcionario'), 'DATAREFERENCIA')))", 'Cargos_Do_Funcionario'),
+        'Mesmo_Salario': query("@body('Cargos_Do_Funcionario')", "@equals(item()?['DATAREFERENCIA'], outputs('Ultimo_Salario')?['DATAREFERENCIA'])", 'Ultimo_Salario'),
+        'Salario_Vigente_Unico': validate("@or(empty(body('Cargos_Do_Funcionario')), equals(length(body('Mesmo_Salario')), 1))",
+                                         'Mesmo_Salario', 'Salário vigente ambíguo para o cargo.'),
+        'Salario_Texto': compose("@trim(if(contains(string(coalesce(outputs('Ultimo_Salario')?['SALARIO'], '')), ','), "
+            "replace(replace(string(outputs('Ultimo_Salario')?['SALARIO']), '.', ''), ',', '.'), string(coalesce(outputs('Ultimo_Salario')?['SALARIO'], ''))))", 'Salario_Vigente_Unico'),
+        'Salario_Apontado': compose("@if(empty(outputs('Salario_Texto')), false, not(equals(float(outputs('Salario_Texto')), 0)))", 'Salario_Texto'),
+    }
+
+
 def calculation_actions(previous):
     """Native integer-cent implementation of model.plan_month's data contract."""
     actions = {}; prev = previous
@@ -290,21 +306,16 @@ def calculation_actions(previous):
                "'T00:00:00Z%27%20and%20DATA%20lt%20datetime%27', "
                "formatDateTime(addDays(outputs('Fim_Competencia'), 1), 'yyyy-MM-dd'), 'T00:00:00Z%27')")
     new,prev = paginated('Presencas',PRESENCES,fields,prev,initial=initial); actions.update(new)
-    actions['Ativos'] = query("@variables('Cadastros')","@and(equals(toUpper(trim(coalesce(item()?['STATUS'], ''))), 'ATIVO'), equals(toUpper(trim(coalesce(item()?['EMPREITEIRO'], ''))), 'SIM'), empty(item()?['DATADESLIGAMENTO']))",prev)
+    actions['Ativos'] = query("@variables('Cadastros')","@and(equals(toUpper(trim(coalesce(item()?['STATUS'], ''))), 'ATIVO'), equals(toUpper(trim(coalesce(item()?['EMPREITEIRO'], ''))), 'SIM'), empty(item()?['DATADESLIGAMENTO']), not(empty(trim(coalesce(item()?['CARGO'], '')))), not(contains(createArray('INFORMAL', 'TERCEIRIZADO'), toUpper(trim(coalesce(item()?['VINCULO'], ''))))))",prev)
     actions['Elegiveis'] = query("@body('Ativos')","@lessOrEquals(ticks(item()?['DATAADMISSAO']), ticks(concat(outputs('Fim_Competencia'), 'T23:59:59Z')))",'Ativos')
     person = {
         'Ler_Fornecedor':http("@concat('_api/web/lists(guid''"+SUPPLIERS+"'')/items(', string(int(items('Cada_Cadastro')?['IDFORNECEDORORIGEM'])), ')?$select=Id,Title,FILIAL,PROFISSAO,STATUS,EMPREITEIRO')"),
         'Fornecedor_Valido':require("@and(equals(string(body('Ler_Fornecedor')?['Id']), string(items('Cada_Cadastro')?['IDFORNECEDORORIGEM'])), equals(toUpper(trim(body('Ler_Fornecedor')?['Title'])), toUpper(trim(items('Cada_Cadastro')?['Title']))), equals(toUpper(trim(body('Ler_Fornecedor')?['STATUS'])), 'ATIVO'), equals(toUpper(trim(body('Ler_Fornecedor')?['EMPREITEIRO'])), 'SIM'), equals(toUpper(trim(items('Cada_Cadastro')?['VINCULO'])), 'CLT'), not(empty(trim(body('Ler_Fornecedor')?['FILIAL']))), not(empty(trim(body('Ler_Fornecedor')?['PROFISSAO']))))",'Ler_Fornecedor','Fornecedor/RH divergente ou regime não coberto pelas regras de CLT.'),
         'Inicio_Trabalhado':compose("@if(greater(ticks(items('Cada_Cadastro')?['DATAADMISSAO']), ticks(concat(outputs('Inicio_Competencia'), 'T23:59:59Z'))), substring(items('Cada_Cadastro')?['DATAADMISSAO'], 0, 10), outputs('Inicio_Competencia'))",'Fornecedor_Valido'),
-        'Cargos_Do_Funcionario':query("@variables('Salarios')","@and(equals(toUpper(trim(coalesce(item()?['CARGO'], ''))), toUpper(trim(items('Cada_Cadastro')?['CARGO']))), lessOrEquals(ticks(coalesce(item()?['DATAREFERENCIA'], '9999-12-31T00:00:00Z')), ticks(concat(outputs('Fim_Competencia'), 'T23:59:59Z'))))",'Inicio_Trabalhado'),
-        'Salario_Disponivel':require("@greater(length(body('Cargos_Do_Funcionario')), 0)",'Cargos_Do_Funcionario','Salário não cadastrado para esse cargo/competência.'),
-        'Ultimo_Salario':compose("@last(sort(body('Cargos_Do_Funcionario'), 'DATAREFERENCIA'))",'Salario_Disponivel'),
-        'Mesmo_Salario':query("@body('Cargos_Do_Funcionario')","@equals(item()?['DATAREFERENCIA'], outputs('Ultimo_Salario')?['DATAREFERENCIA'])",'Ultimo_Salario'),
-        'Salario_Vigente_Unico':require("@and(equals(length(body('Mesmo_Salario')), 1), lessOrEquals(ticks(outputs('Ultimo_Salario')?['DATAREFERENCIA']), ticks(concat(outputs('Inicio_Trabalhado'), 'T23:59:59Z'))))",'Mesmo_Salario','Salário ambíguo ou alterado no meio da competência.'),
-        'Folhas_Do_Funcionario':query("@variables('Folhas')","@and(equals(toUpper(trim(coalesce(item()?['FORNECEDOR'], ''))), toUpper(trim(body('Ler_Fornecedor')?['Title']))), or(equals(trim(coalesce(item()?['MESREFERENCIA'], '')), outputs('Competencia')), equals(trim(coalesce(item()?['MESREFERENCIA'], '')), formatDateTime(concat(outputs('Inicio_Competencia'), 'T12:00:00Z'), 'MM/yyyy'))))",'Salario_Vigente_Unico'),
+        'Salario_Efetivo_No_Mes':require("@lessOrEquals(ticks(outputs('Ultimo_Salario')?['DATAREFERENCIA']), ticks(concat(outputs('Inicio_Trabalhado'), 'T23:59:59Z')))",'Inicio_Trabalhado','Salário alterado no meio da competência.'),
+        'Folhas_Do_Funcionario':query("@variables('Folhas')","@and(equals(toUpper(trim(coalesce(item()?['FORNECEDOR'], ''))), toUpper(trim(body('Ler_Fornecedor')?['Title']))), or(equals(trim(coalesce(item()?['MESREFERENCIA'], '')), outputs('Competencia')), equals(trim(coalesce(item()?['MESREFERENCIA'], '')), formatDateTime(concat(outputs('Inicio_Competencia'), 'T12:00:00Z'), 'MM/yyyy'))))",'Salario_Efetivo_No_Mes'),
         'Folha_Unica_Do_Fornecedor':require("@equals(length(body('Folhas_Do_Funcionario')), 1)",'Folhas_Do_Funcionario','IDFOLHA ausente/duplicado para fornecedor e competência; nenhuma provisão sem vínculo.'),
-        'Salario_Texto':compose("@if(contains(string(outputs('Ultimo_Salario')?['SALARIO']), ','), replace(replace(string(outputs('Ultimo_Salario')?['SALARIO']), '.', ''), ',', '.'), string(outputs('Ultimo_Salario')?['SALARIO']))",'Folha_Unica_Do_Fornecedor'),
-        'Salario_Centavos':compose("@int(formatNumber(mul(float(outputs('Salario_Texto')), 100), '0', 'en-US'))",'Salario_Texto'),
+        'Salario_Centavos':compose("@int(formatNumber(mul(float(outputs('Salario_Texto')), 100), '0', 'en-US'))",'Folha_Unica_Do_Fornecedor'),
         'Salario_Centavos_Valido':require("@and(greater(outputs('Salario_Centavos'), 0), lessOrEquals(outputs('Salario_Centavos'), 1000000000000), equals(float(outputs('Salario_Texto')), div(outputs('Salario_Centavos'), 100.0)))",'Salario_Centavos'),
         'Divisor':compose("@if(equals(variables('Regras')?['divisor'], 'calendar'), int(formatDateTime(concat(outputs('Fim_Competencia'), 'T12:00:00Z'), 'dd')), 30)",'Salario_Centavos_Valido'),
         'Dias':compose("@if(lessOrEquals(ticks(items('Cada_Cadastro')?['DATAADMISSAO']), ticks(concat(outputs('Inicio_Competencia'), 'T23:59:59Z'))), outputs('Divisor'), min(outputs('Divisor'), add(1, div(sub(ticks(concat(outputs('Fim_Competencia'), 'T12:00:00Z')), ticks(concat(outputs('Inicio_Trabalhado'), 'T12:00:00Z'))), 864000000000))))",'Divisor'),
@@ -319,7 +330,10 @@ def calculation_actions(previous):
     person.update(predominant_stage_actions('Cada_Faixa'))
     person['Linha_Bruta'] = compose({'supplierId':"@body('Ler_Fornecedor')?['Id']",'employeeId':"@items('Cada_Cadastro')?['Id']",'name':"@trim(body('Ler_Fornecedor')?['Title'])",'branch':"@trim(body('Ler_Fornecedor')?['FILIAL'])",'profession':"@trim(body('Ler_Fornecedor')?['PROFISSAO'])",'cargo':"@items('Cada_Cadastro')?['CARGO']",'stage':"@outputs('Etapa_Predominante')",'admission':"@substring(items('Cada_Cadastro')?['DATAADMISSAO'], 0, 10)",'sheetId':"@first(body('Folhas_Do_Funcionario'))?['Id']",'salaryCents':"@outputs('Salario_Centavos')",'days':"@outputs('Dias')",'divisor':"@outputs('Divisor')",'baseCents':"@outputs('Base_Centavos')",'employeeCents':"@variables('Empregado')",'salaryFamilyReview':f"@coalesce(items('Cada_Cadastro')?['{SALARY_FAMILY_FIELD}'], false)",'fgtsCents':"@div(mul(outputs('Base_Centavos'), variables('Regras')?['fgtsBps']), 10000)"},'Etapa_Predominante')
     person['Acumular_Linha'] = append('LinhasBrutas',"@outputs('Linha_Bruta')",'Linha_Bruta')
-    actions['Cada_Cadastro'] = loop("@body('Elegiveis')",person,'Elegiveis')
+    eligibility = salary_eligibility_actions()
+    eligibility['Calcular_Se_Salario_Apontado'] = {'type':'If','expression':"@equals(outputs('Salario_Apontado'), true)",
+        'actions':person,'else':{'actions':{'Ignorar_Sem_Salario':compose('Sem salário vigente informado; não criar encargos para este vínculo.')}},'runAfter':after('Salario_Apontado')}
+    actions['Cada_Cadastro'] = loop("@body('Elegiveis')",eligibility,'Elegiveis')
     actions['IDs_Calculados'] = select("@variables('LinhasBrutas')","@item()?['supplierId']",'Cada_Cadastro')
     actions['Nomes_Calculados'] = select("@variables('LinhasBrutas')","@toUpper(trim(item()?['name']))",'IDs_Calculados')
     actions['Identidades_Unicas'] = require("@and(equals(length(union(body('IDs_Calculados'), body('IDs_Calculados'))), length(variables('LinhasBrutas'))), equals(length(union(body('Nomes_Calculados'), body('Nomes_Calculados'))), length(variables('LinhasBrutas'))))",'Nomes_Calculados')

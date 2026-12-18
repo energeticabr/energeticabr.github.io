@@ -23,10 +23,13 @@ o empate, a última em ordem alfabética. A etapa escolhida integra o manifesto
 congelado e o campo ETAPA das duas provisões. Se não houver presença elegível,
 a obrigação é criada com etapa em branco e uma observação de pendência.
 
-FUNCIONARIOSRH é lida por todas as páginas. A origem é conferida por
-IDFORNECEDORORIGEM, e a folha por pessoa e competência. Ausência/duplicidade de
-folha, salário sem vigência, cadastro alterado ou regime não coberto bloqueiam o
-lote. A automação não inventa nem cria uma folha ausente por suposição.
+FUNCIONARIOSRH é lida por todas as páginas. Somente pessoas com cargo atribuído
+e salário positivo vigente são encaminhadas ao cálculo. Vínculos informais e
+terceirizados ficam fora da rotina de CLT. A seleção é feita antes de consultar
+o fornecedor e a folha, para que cadastros sem cargo ou salário não interrompam
+os encargos dos demais. A origem é conferida por IDFORNECEDORORIGEM, e a folha
+por pessoa e competência. Folha ausente/duplicada de pessoa elegível, salário
+ambíguo, alteração salarial no mês ou cadastro divergente bloqueiam o lote.
 
 O campo Sim/Não `CONCILIARSALARIOFAMILIA` de `FUNCIONARIOSRH` sinaliza
 a conciliação mensal. Provisões e memórias de INSS identificam o vínculo

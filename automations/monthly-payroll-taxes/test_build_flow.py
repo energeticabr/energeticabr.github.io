@@ -2,7 +2,7 @@
 import ast
 import base64
 from copy import deepcopy
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import importlib.util
 import json
 from pathlib import Path
@@ -88,6 +88,7 @@ class NativePreflight:
                 'formatDateTime':lambda value,pattern:date.fromisoformat(value[:10]).strftime({'dd/MM/yyyy':'%d/%m/%Y','yyyy-MM-dd':'%Y-%m-%d','yyyy-MM':'%Y-%m'}[pattern]),
                 'dayOfWeek':lambda value:(date.fromisoformat(value[:10]).weekday()+1)%7,
                 'addDays':lambda value,days:(date.fromisoformat(value[:10])+timedelta(days=days)).isoformat(),
+                'ticks':lambda value:datetime.fromisoformat(value.replace('Z','+00:00')).replace(tzinfo=None),
                 'json':json.loads, 'uriComponent':lambda value:quote(str(value),safe=''), 'decodeUriComponent':unquote,
                 'replace':lambda value,old,new:value.replace(old,new), 'workflow':lambda:{'run':{'name':'RUN123'}},
                 'base64':lambda value:value['$content'] if isinstance(value,dict) else base64.b64encode(value if isinstance(value,bytes) else value.encode()).decode(),
@@ -202,6 +203,37 @@ def preflight_fixture():
 
 class MonthlyFlowTests(unittest.TestCase):
     def setUp(self): self.assertIsNotNone(flow, 'The native monthly flow is not implemented')
+
+    def test_employment_and_salary_gates_precede_financial_calculation(self):
+        fixture = preflight_fixture()
+        actions = flow.calculation_actions(None)
+        current = NativePreflight(fixture)
+        for updates, expected in (({}, True), ({'CARGO':None}, False), ({'CARGO':' '}, False),
+                                  ({'VINCULO':'INFORMAL'}, False), ({'VINCULO':'TERCEIRIZADO'}, False)):
+            current.items['item'] = dict(fixture['hr'][0], **updates)
+            self.assertEqual(current.evaluate(actions['Ativos']['inputs']['where']), expected)
+        selector = flow.salary_eligibility_actions()
+        for values, expected in (([], False), ([None], False), ([''], False),
+                                 (['0,00'], False), (['1800,00'], True)):
+            engine = NativePreflight(fixture)
+            engine.items['Cada_Cadastro'] = fixture['hr'][0]
+            engine.variables['Salarios'] = [
+                dict(CARGO='CARGO RH', SALARIO=value, DATAREFERENCIA='2026-09-01T00:00:00Z') for value in values
+            ]
+            engine.run(selector)
+            self.assertEqual(engine.values['Salario_Apontado'], expected)
+        engine = NativePreflight(fixture)
+        engine.items['Cada_Cadastro'] = fixture['hr'][0]
+        engine.variables['Salarios'] = [
+            dict(CARGO='CARGO RH', SALARIO='1800', DATAREFERENCIA='2026-09-01T00:00:00Z'),
+            dict(CARGO='CARGO RH', SALARIO='', DATAREFERENCIA='2026-09-01T00:00:00Z')]
+        with self.assertRaises(PreflightRejected):
+            engine.run(selector)
+        person = actions['Cada_Cadastro']['actions']
+        gate = person['Calcular_Se_Salario_Apontado']
+        self.assertNotIn('Ler_Fornecedor', person)
+        self.assertIn('Ler_Fornecedor', gate['actions'])
+        self.assertIn('Acumular_Linha', gate['actions'])
 
     def test_due_date_weekend_and_legacy_frozen_manifest(self):
         definition = flow.build_definition()['actions']

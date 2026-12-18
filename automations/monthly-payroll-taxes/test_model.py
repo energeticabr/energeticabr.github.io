@@ -128,12 +128,38 @@ class MonthlyTaxModelTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 model.plan_month(**args)
 
-    def test_missing_salary_duplicate_effective_salary_or_midmonth_change_is_not_guessed(self):
-        for salaries in [[], [*inputs()['salaries'], *inputs()['salaries']],
+    def test_duplicate_effective_salary_or_midmonth_change_is_not_guessed(self):
+        for salaries in [[*inputs()['salaries'], *inputs()['salaries']],
                          [dict(Id=2, CARGO='PEDREIRO I', SALARIO='4000', DATAREFERENCIA='2026-09-26')]]:
             args = inputs(); args['salaries'] = salaries
             with self.subTest(salaries=salaries), self.assertRaisesRegex(ValueError, '(?i)sal.rio'):
                 model.plan_month(**args)
+
+    def test_without_cargo_or_recorded_salary_is_excluded_before_supplier_validation(self):
+        args = inputs()
+        original = args['employees'][0]
+        for change in (dict(CARGO=None), dict(CARGO='   '), dict(CARGO='SEM TABELA'),
+                       dict(CARGO='SEM VALOR'), dict(CARGO='SALARIO ZERO'),
+                       dict(VINCULO='INFORMAL'), dict(VINCULO='TERCEIRIZADO')):
+            person = dict(original, Id=99, IDFORNECEDORORIGEM='999')
+            person.update(change)
+            mixed = deepcopy(args)
+            mixed['employees'].append(person)
+            mixed['salaries'].extend([
+                dict(Id=2, CARGO='SEM VALOR', SALARIO=None, DATAREFERENCIA='2026-09-01'),
+                dict(Id=3, CARGO='SALARIO ZERO', SALARIO='0,00', DATAREFERENCIA='2026-09-01'),
+            ])
+            with self.subTest(change=change):
+                result = model.plan_month(**mixed)
+                self.assertEqual([row['supplierId'] for row in result['rows']], [101])
+                self.assertEqual(result['totals'], model.plan_month(**args)['totals'])
+        for salary in (None, '', '0', '0,00'):
+            absent = inputs()
+            absent['salaries'][0]['SALARIO'] = salary
+            self.assertEqual(model.plan_month(**absent)['rows'], [])
+        absent = inputs()
+        absent['salaries'] = []
+        self.assertEqual(model.plan_month(**absent)['rows'], [])
 
     def test_employee_and_source_identity_branch_and_profession_must_be_unambiguous(self):
         for field in ['FILIAL', 'PROFISSAO', 'Title']:
