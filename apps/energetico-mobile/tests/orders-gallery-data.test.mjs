@@ -591,6 +591,45 @@ test('o relatório reúne recibos exclusivos de 13º de várias datas e mantém 
     { code: 'SIGNED_PAYSLIP_PDF_ERROR' });
 });
 
+test('contatos dos holerites gravam apenas o campo do fornecedor vinculado e confirmam a versão', async () => {
+  const row = { id: '43', IDFORNECEDOR: '255' };
+  const fields = { TELEFONECONTATO: '', TELEFONE: '(31) 99999-9999', EMAIL: 'teste@example.test' };
+  let supplier = { id: '255', eTag: '1', fields };
+  let linkedId = 255;
+  const writes = [];
+  const data = galleryData.createHrPayrollGalleryData({ repository: {
+    async resolveList(_site, [name]) { return { status: 'resolved', id: name }; },
+    async getItemsPage() { return { items: [] }; },
+    async getItem(_site, list, id, _query, { restrictedFields }) {
+      if (list === 'HOLERITE') return { id, fields: { IDFORNECEDOR: linkedId, SITUACAO: 'FECHADO' } };
+      assert.equal(list, 'FORNECEDORES');
+      assert.equal(id, '255');
+      assert.deepEqual(restrictedFields, ['TELEFONECONTATO', 'TELEFONE', 'EMAIL']);
+      return supplier;
+    },
+    async updateItem(_site, list, id, patch, { eTag }) {
+      assert.equal(list, 'FORNECEDORES');
+      assert.equal(id, '255');
+      assert.equal(eTag, supplier.eTag);
+      writes.push(patch);
+      supplier = { id, eTag: String(Number(eTag) + 1), fields: { ...supplier.fields, ...patch } };
+      throw new Error('Resposta perdida após a gravação');
+    },
+  } });
+  const initial = { phone: fields.TELEFONE, email: fields.EMAIL };
+  assert.deepEqual(await data.loadPayslipContacts([row, { ...row, id: '44' }]), new Map([['255', initial]]));
+  await assert.rejects(data.savePayslipContact(row, 'phone', '123', initial.phone), /telefone válido/);
+  assert.deepEqual(await data.savePayslipContact(row, 'phone', '(31) 98888-8888', initial.phone),
+    { phone: '5531988888888', email: initial.email });
+  await assert.rejects(data.savePayslipContact(row, 'phone', '(31) 97777-7777', initial.phone), /contato mudou/);
+  assert.deepEqual(await data.savePayslipContact(row, 'email', 'nova@EXAMPLE.TEST', initial.email),
+    { phone: '5531988888888', email: 'nova@example.test' });
+  linkedId = 256;
+  await assert.rejects(data.savePayslipContact(row, 'email', 'outra@example.test', 'nova@example.test'), /vínculo/);
+  assert.deepEqual(writes, [{ TELEFONECONTATO: '5531988888888' }, { EMAIL: 'nova@example.test' }]);
+  assert.equal(supplier.fields.TELEFONE, initial.phone);
+});
+
 test('o modelo semanal reaparece após a virada de semana e a via assinada usa a revisão exata', async () => {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const { PDFDocument } = await import('pdf-lib');

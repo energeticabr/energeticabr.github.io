@@ -3,6 +3,7 @@ import { formatPayslipCpf, normalizePayslipCpf, payslipCpfValidationMessage } fr
 import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP_ACCOUNTING_MONTH_PATTERN,
   payrollGalleryDay } from '../chat/payroll-gallery-filters.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
+import { normalizeRecipientEmail, normalizeRecipientPhone } from '../chat/weekly-payslip-contact.js';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const salarySuggestionFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 12 });
@@ -23,17 +24,9 @@ const weeklyDocumentRubrics = [
   ['allowance', {}],
 ];
 
-function normalizeRecipientPhone(value) {
-  value = value.trim().normalize('NFKC');
-  if (!/^\+?[0-9 ().-]+$/.test(value)) return '';
-  let digits = value.replace(/[^0-9]/g, '');
-  if (!value.startsWith('+') && [10, 11].includes(digits.length)) digits = '55' + digits;
-  if (digits.startsWith('55')) return /^55[1-9][1-9](?:9[0-9]{8}|[2-9][0-9]{7})$/.test(digits) ? digits : '';
-  return value.startsWith('+') && /^[1-9][0-9]{7,14}$/.test(digits) ? digits : '';
-}
-
 export function createWeeklyPayslipActions({ doc, host, weekly = false, accounting = false, pick, list, upload, open, removeSigned,
-  loadEditor, saveEditor, saveAccountingMonth, loadDigital, saveDigital, openDigital, whatsAppStatus, whatsAppNotices, onSaved }) {
+  loadEditor, saveEditor, saveAccountingMonth, loadDigital, saveDigital, openDigital, whatsAppStatus, whatsAppNotices, onSaved,
+  loadContact, saveContact, onContactSaved }) {
   let active;
   let digitalEditor;
   const whatsAppTracking = new Map();
@@ -98,6 +91,94 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     return state;
   }
   function errorMessage(error, fallback) { return error?.message || fallback; }
+
+  const contactLabels = { phone: 'Telefone', email: 'E-mail' };
+  function paintContact(container, contacts) {
+    for (const kind of ['phone', 'email']) {
+      const value = container.querySelector(`[data-contact-kind="${kind}"]`);
+      value.textContent = contacts ? contacts[kind] || 'Não cadastrado' : 'Não consultado';
+    }
+  }
+
+  function updateContactCards(row, contacts) {
+    onContactSaved?.(row, contacts);
+    for (const container of host.querySelectorAll('.hr-payslip-contacts')) {
+      if (container.dataset.supplierId === String(row.IDFORNECEDOR)) paintContact(container, contacts);
+    }
+  }
+
+  async function editContact(row, kind, trigger) {
+    const label = contactLabels[kind];
+    const state = dialog(`Editar ${label.toLowerCase()}`, row, trigger);
+    if (!state) return;
+    const { body, message, signal, dismiss } = state;
+    message.textContent = 'Consultando cadastro…';
+    try {
+      const contacts = await loadContact(row, { signal });
+      if (signal.aborted) return;
+      updateContactCards(row, contacts);
+      const form = el('form', '', 'hr-payslip-dialog-body');
+      const fieldLabel = el('label', label, 'hr-gallery-filter-field');
+      const input = el('input', '', 'hr-gallery-filter-input');
+      input.type = kind === 'phone' ? 'tel' : 'email';
+      input.maxLength = kind === 'phone' ? 40 : 254;
+      input.required = true;
+      input.value = contacts[kind];
+      fieldLabel.append(input);
+      const save = button('Salvar', 'save-weekly-payslip-contact', () => {});
+      save.type = 'submit';
+      form.append(fieldLabel, save);
+      body.append(form);
+      message.textContent = '';
+      input.focus();
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (state.writing || signal.aborted) return;
+        const value = input.value.trim();
+        const valid = kind === 'phone' ? normalizeRecipientPhone(value) : normalizeRecipientEmail(value);
+        if (!valid) {
+          message.textContent = kind === 'phone' ? 'Informe um telefone válido com DDD.' : 'Informe um e-mail válido.';
+          return;
+        }
+        state.writing = true;
+        input.disabled = save.disabled = dismiss.disabled = true;
+        message.textContent = 'Salvando cadastro…';
+        try {
+          const updated = await saveContact(row, kind, value, contacts[kind], { signal });
+          if (signal.aborted) return;
+          updateContactCards(row, updated);
+          close(true);
+        } catch (error) {
+          if (!signal.aborted) message.textContent = errorMessage(error, 'Não foi possível salvar o contato.');
+        } finally {
+          state.writing = false;
+          if (!signal.aborted) input.disabled = save.disabled = dismiss.disabled = false;
+        }
+      });
+    } catch (error) {
+      if (!signal.aborted) message.textContent = errorMessage(error, 'Não foi possível consultar o cadastro.');
+    }
+  }
+
+  function renderContacts(row, contacts) {
+    const container = el('div', '', 'hr-payslip-contacts');
+    if (row.IDFORNECEDOR) container.dataset.supplierId = String(row.IDFORNECEDOR);
+    for (const kind of ['phone', 'email']) {
+      const label = contactLabels[kind];
+      const field = el('div', '', 'hr-payslip-contact');
+      const value = el('span');
+      value.dataset.contactKind = kind;
+      const edit = button(`Editar ${label.toLowerCase()}`, `edit-weekly-payslip-${kind}`,
+        () => { void editContact(row, kind, edit); }, 'hr-payslip-contact-edit');
+      edit.disabled = !row.IDFORNECEDOR || typeof loadContact !== 'function' || typeof saveContact !== 'function';
+      edit.setAttribute('aria-label', `Editar ${label.toLowerCase()} de ${row.FORNECEDOR || `ID ${row.id}`}`);
+      edit.setAttribute('aria-haspopup', 'dialog');
+      field.append(el('span', `${label}:`, 'hr-payslip-contact-label'), value, edit);
+      container.append(field);
+    }
+    paintContact(container, contacts);
+    return container;
+  }
 
   function setWhatsAppNotice(row, text) {
     if (!whatsAppNotices) return;
@@ -1238,6 +1319,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
 
   return {
     accountingMonthControl,
+    renderContacts,
     close,
     confirmWhatsApp,
     stopWhatsAppTracking,

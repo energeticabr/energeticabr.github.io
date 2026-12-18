@@ -54,10 +54,85 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.hr-payslip-contacts { display: grid; gap: 4px; width: 100%; min-width: 0; font-size: .76rem; line-height: 1.2; }
+.hr-payslip-contact { min-width: 0; color: #173042; overflow-wrap: anywhere; }
+.hr-payslip-contact-label { margin-inline-end: .25em; font-weight: 700; white-space: nowrap; }
+.hr-payslip-contact-edit {
+  display: block;
+  min-height: 24px;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border: 1px solid #315d76;
+  border-radius: 5px;
+  color: #123c68;
+  background: #fff;
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.15;
+  white-space: normal;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hr-payslip-contact-edit:disabled { opacity: .5; cursor: default; }
 .hr-gallery-card--weekly-payslip .gallery-record-actions { align-self: center; }
 .hr-gallery-card--weekly-payslip .hr-payslip-document-actions { display: grid; justify-items: end; gap: 6px; max-width: 152px; }
 .hr-gallery-card--payslip-awaiting-signature .hr-payslip-document-actions { max-width: clamp(100px, 33vw, 152px); }
 .hr-payslip-document-actions .hr-gallery-button { width: 100%; }
+@media (max-width: 480px) {
+  .gallery-record-card.hr-gallery-card.hr-gallery-card--with-contacts {
+    grid-template-columns: minmax(0, 1fr) minmax(88px, 33%);
+  }
+  .gallery-record-card.hr-gallery-card.hr-gallery-card--with-contacts:has(> .hr-gallery-payslip-pdf:not([hidden])) {
+    grid-template-columns: 44px minmax(0, 1fr) minmax(88px, 33%);
+  }
+  .hr-gallery-card--with-contacts:has(> .hr-gallery-payslip-pdf:not([hidden])) > .hr-gallery-card-header {
+    grid-column: 1 / 3;
+  }
+  .hr-gallery-card--with-contacts:has(> .hr-gallery-payslip-pdf:not([hidden])) .hr-gallery-id {
+    margin-inline-start: 52px;
+    min-height: 44px;
+  }
+  .hr-gallery-card--with-contacts > .hr-gallery-payslip-pdf:not([hidden]) {
+    align-self: start;
+    z-index: 1;
+  }
+  .hr-gallery-card--with-contacts > .gallery-record-actions,
+  .hr-gallery-card--with-contacts .hr-payslip-document-actions {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin-inline-start: 0;
+  }
+  .hr-gallery-card--with-contacts .hr-payslip-document-actions .hr-gallery-button:not(.hr-payslip-sign) {
+    padding-inline: 4px;
+    font-size: .82rem;
+  }
+}
+@media (max-width: 360px) {
+  .hr-gallery-card--with-contacts:has(> .hr-gallery-payslip-pdf:not([hidden])) {
+    row-gap: 4px;
+  }
+  .hr-gallery-card--with-contacts:has(> .hr-gallery-payslip-pdf:not([hidden])) > .hr-gallery-card-header {
+    display: contents;
+  }
+  .hr-gallery-card--with-contacts:has(> .hr-gallery-payslip-pdf:not([hidden])) .hr-gallery-id {
+    grid-column: 2 / -1;
+    grid-row: 1;
+    margin-inline-start: 0;
+  }
+  .hr-gallery-card--with-contacts:has(> .hr-gallery-payslip-pdf:not([hidden])) .hr-payslip-contacts {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+  .hr-gallery-card--with-contacts:has(> .hr-gallery-payslip-pdf:not([hidden])) > .gallery-record-actions {
+    grid-row: 2;
+  }
+  .hr-gallery-card--with-contacts:has(> .hr-gallery-payslip-pdf:not([hidden])) .hr-payslip-upload-status {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+}
 .hr-payslip-sign { padding-inline: 6px; font-size: .75rem; color: #fff; background: #07566b; }
 .hr-payslip-sign:hover:not(:disabled) { color: #123c68; }
 .hr-payslip-digital-form, .hr-payslip-digital-message { grid-column: 1 / -1; min-width: 0; margin: 0; }

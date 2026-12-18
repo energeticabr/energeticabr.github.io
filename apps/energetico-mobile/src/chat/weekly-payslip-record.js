@@ -4,6 +4,7 @@ import { filterPayrollRows, isThirteenthPayslip, payrollGalleryDay,
 import { weeklyPayslipLines, weeklyPayslipTotal } from './weekly-payslip-lines.js';
 import { createWeeklyPayslipProvisionSync } from './weekly-payslip-provision-sync.js';
 import { formatPayslipCpf, normalizePayslipCpf, weeklyPayslipSignatureSelection } from './weekly-payslip-signature.js';
+import { normalizeRecipientEmail, normalizeRecipientPhone } from './weekly-payslip-contact.js';
 
 const signedTypes = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 const mimeFor = name => Object.hasOwn(signedTypes, name.split('.').at(-1)) ? signedTypes[name.split('.').at(-1)] : '';
@@ -18,6 +19,11 @@ const SIGNED_BATCH_LIMIT = 50 * 1024 * 1024;
 const pdfLayoutVersion = 2;
 const digitalLayout = `single-copy-a4-employee-v${pdfLayoutVersion}`;
 const supplierCpfFields = ['CPF', 'DOCUMENTOFORNECEDOR', 'TIPODOCUMENTO'];
+const supplierContactFields = ['TELEFONECONTATO', 'TELEFONE', 'EMAIL'];
+const supplierContacts = fields => ({
+  phone: String(fields.TELEFONECONTATO ?? '').trim() || String(fields.TELEFONE ?? '').trim(),
+  email: String(fields.EMAIL ?? '').trim(),
+});
 const supplierDocumentType = fields => String(fields.TIPODOCUMENTO ?? '').trim().toUpperCase();
 const registeredCpf = fields => normalizePayslipCpf(fields.CPF)
   || (!supplierDocumentType(fields) || supplierDocumentType(fields) === 'CPF' ? normalizePayslipCpf(fields.DOCUMENTOFORNECEDOR) : '');
@@ -110,7 +116,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
   const check = signal => { assertSession(); signal?.throwIfAborted(); };
   let supplierList;
 
-  async function readSupplierRegistration(fields, signal) {
+  async function readSupplierRegistration(fields, signal, restrictedFields = supplierCpfFields) {
     check(signal);
     const id = String(fields.IDFORNECEDOR ?? '');
     if (!/^[1-9]\d{0,14}$/.test(id)) throw new Error('O holerite não informa o ID do colaborador.');
@@ -121,11 +127,66 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
       throw new Error('A lista FORNECEDORES não foi encontrada.');
     }
     const item = await repository.getItem(siteKey, supplierList.id, id, '', {
-      restrictedFields: supplierCpfFields, includeVersion: true, signal,
+      restrictedFields, includeVersion: true, signal,
     });
     check(signal);
     if (String(item?.id) !== id || !item.fields) throw new Error('O cadastro do colaborador não foi encontrado.');
     return item;
+  }
+
+  async function loadPayslipContact(row, { signal } = {}) {
+    return supplierContacts((await readSupplierRegistration(row, signal, supplierContactFields)).fields);
+  }
+
+  async function loadPayslipContacts(rows, { signal } = {}) {
+    const suppliers = [...new Map(rows.filter(row => row.IDFORNECEDOR)
+      .map(row => [String(row.IDFORNECEDOR), row])).values()];
+    const contacts = new Map();
+    for (let start = 0; start < suppliers.length; start += 4) {
+      check(signal);
+      await Promise.all(suppliers.slice(start, start + 4).map(async row => {
+        try {
+          contacts.set(String(row.IDFORNECEDOR), await loadPayslipContact(row, { signal }));
+        } catch {
+          check(signal);
+        }
+      }));
+    }
+    return contacts;
+  }
+
+  async function savePayslipContact(row, kind, input, previous, { signal } = {}) {
+    check(signal);
+    if (!['phone', 'email'].includes(kind)) throw new Error('Tipo de contato inválido.');
+    const raw = String(input ?? '').trim();
+    const normalized = kind === 'phone' ? normalizeRecipientPhone(raw) : normalizeRecipientEmail(raw);
+    if (!normalized) throw new Error(kind === 'phone' ? 'Informe um telefone válido com DDD.' : 'Informe um e-mail válido.');
+    const value = kind === 'email' || normalized.startsWith('55') ? normalized : `+${normalized}`;
+    const id = String(row.id ?? '');
+    if (!/^[1-9]\d{0,14}$/.test(id)) throw new Error('Holerite inválido.');
+    const list = await resolveList('HOLERITE');
+    const current = await repository.getItem(siteKey, list.id, id, '', {
+      restrictedFields: ['IDFORNECEDOR', 'SITUACAO'], signal,
+    });
+    check(signal);
+    if (String(current?.id) !== id || current.fields?.SITUACAO !== 'FECHADO'
+      || String(current.fields.IDFORNECEDOR ?? '') !== String(row.IDFORNECEDOR ?? ''))
+      throw new Error('O vínculo do fornecedor mudou. Atualize a galeria.');
+    const supplier = await readSupplierRegistration(row, signal, supplierContactFields);
+    const contacts = supplierContacts(supplier.fields);
+    if (contacts[kind] === value) return contacts;
+    if (contacts[kind] !== previous) throw new Error('O contato mudou no cadastro. Reabra a edição para conferir.');
+    const eTag = version(supplier);
+    if (!eTag || eTag === '*') throw new Error('Não foi possível confirmar a versão do cadastro do fornecedor.');
+    const field = kind === 'phone' ? 'TELEFONECONTATO' : 'EMAIL';
+    let failure;
+    try {
+      await repository.updateItem(siteKey, supplierList.id, supplier.id, { [field]: value }, { eTag, signal });
+    } catch (error) { failure = error; }
+    const confirmed = await loadPayslipContact(row, { signal });
+    if (confirmed[kind] === value) return confirmed;
+    if (confirmed[kind] !== previous) throw new Error('O contato mudou no cadastro. Reabra a edição para conferir.');
+    throw failure || new Error('Não foi possível confirmar o contato no cadastro do fornecedor.');
   }
 
   async function ensureSupplierCpf(fields, input, signal) {
@@ -822,5 +883,6 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
   }
 
   return { downloadPayslip, listSignedPayslips, deleteSignedPayslip, downloadSignedPayslip, downloadSignedPayslips, downloadPayslipAttachment, uploadSignedPayslips, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth, saveFromFinance,
-    loadDigitalPayslip, saveDigitalPayslip, downloadDigitalPayslip, saveSignedDigitalPayslip };
+    loadDigitalPayslip, saveDigitalPayslip, downloadDigitalPayslip, saveSignedDigitalPayslip,
+    loadPayslipContact, loadPayslipContacts, savePayslipContact };
 }

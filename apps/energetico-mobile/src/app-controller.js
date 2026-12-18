@@ -8360,6 +8360,13 @@ export function createAppController({
               } : {}),
               listSignedPayslips: typeof data.listSignedPayslips === 'function'
                 ? (row, options) => data.listSignedPayslips(row, options) : undefined,
+              ...(weekly && ['loadPayslipContact', 'loadPayslipContacts', 'savePayslipContact']
+                .every(name => typeof data[name] === 'function') ? {
+                loadPayslipContact: (row, options) => data.loadPayslipContact(row, options),
+                loadPayslipContacts: (rows, options) => data.loadPayslipContacts(rows, options),
+                savePayslipContact: (row, kind, input, previous, options) =>
+                  data.savePayslipContact(row, kind, input, previous, options),
+              } : {}),
               ...(weekly && typeof data.deleteSignedPayslip === 'function'
                 ? { deleteSignedPayslip: (row, file, options) => data.deleteSignedPayslip(row, file, options) } : {}),
               ...(typeof data.uploadSignedPayslips === 'function' && typeof data.listSignedPayslips === 'function'
