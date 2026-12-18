@@ -647,6 +647,7 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
         ['transport', '3', '11', 33],
         ['award', '2', '15.25', 30.50],
       ]);
+      assert.deepEqual(lines.map(line => line.observation), ['Semana completa', 'Dois dias trabalhados', undefined, undefined]);
       return saved = { pdf: 'modelo.pdf', lines };
     },
     openDigitalPayslip: async (selected, pdf, { onSigned, onLegacySign, resolveReturnFocus }) => {
@@ -689,8 +690,12 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   assert.equal(form.hidden, false);
   const table = form.querySelector('table');
   assert.deepEqual([...table.tHead.rows[0].cells].map(cell => cell.textContent), ['Rubrica', 'Qtd', 'Valor unitário', 'Subtotal']);
-  assert.deepEqual([...table.tBodies[0].rows].map(tr => tr.cells[0].textContent),
+  assert.deepEqual([...table.tBodies[0].querySelectorAll('[data-payslip-rubric]')].map(tr => tr.cells[0].textContent),
     ['Salário', 'Vale alimentação', 'Vale transporte', 'Prêmio', 'Ajuda de custo']);
+  const observation = id => rubric(id).nextElementSibling.querySelector('[data-payslip-line="observation"]');
+  assert.equal(observation('salary').getAttribute('aria-label'), 'Observação de Salário');
+  assert.equal(observation('salary').closest('td').colSpan, 4);
+  assert.equal(observation('salary').maxLength, 120);
   assert.equal(rubric('salary').cells[1].textContent, '1');
   const salaryInput = rubric('salary').querySelector('input');
   assert.equal(salaryInput.placeholder, '987,65');
@@ -710,6 +715,9 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   assert.equal(subtotal('award'), '—');
   assert.equal(total.textContent, '—');
   fill('award', 'unitValue', '15,25');
+  observation('salary').value = 'Semana completa';
+  observation('meal').value = 'Dois dias trabalhados';
+  observation('meal').dispatchEvent(new dom.window.Event('input', { bubbles: true }));
   assert.match(subtotal('salary'), /^R\$\s1\.200,50$/);
   assert.match(subtotal('meal'), /^R\$\s90,00$/);
   assert.match(subtotal('transport'), /^R\$\s33,00$/);
@@ -742,6 +750,9 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   assert.equal(get('[name="cpf"]'), null);
   assert.equal(rubric('salary').querySelector('input').value, '1200,5');
   assert.equal(rubric('meal').querySelector('input').value, '2');
+  assert.equal(observation('salary').value, 'Semana completa');
+  assert.equal(observation('meal').value, 'Dois dias trabalhados');
+  assert.equal(observation('transport').value, '');
   assert.match(get('[data-payslip-total]').textContent, /^R\$\s1\.354,00$/);
   get(pdfButton).click();
   await settle();

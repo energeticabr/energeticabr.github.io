@@ -29,6 +29,22 @@ function displayText(value, font) {
   }).join("");
 }
 
+function wrapText(value, font, size, width) {
+  const lines = [];
+  let remaining = value;
+  while (remaining) {
+    let end = remaining.length;
+    while (font.widthOfTextAtSize(remaining.slice(0, end), size) > width) end--;
+    if (end < remaining.length) {
+      const space = remaining.lastIndexOf(' ', end);
+      if (space > 0) end = space;
+    }
+    lines.push(remaining.slice(0, end));
+    remaining = remaining.slice(end).trimStart();
+  }
+  return lines;
+}
+
 export function buildSupplierHoleritePdf(payslip, options) {
   return buildHoleriteDocument([payslip], options);
 }
@@ -88,19 +104,35 @@ function drawHoleritePage(page, { supplier, date, week, lines = [], total, blank
       text("Data da folha  " + dateLabel(date), 382, dates, { size: layout.detail });
     }
 
-    const columns = [37, 278, 350, 465];
-    const widths = [234, 65, 108, 93];
+    const columns = singleCopy ? [37, 160, 199, 290, 375] : [37, 278, 350, 465];
+    const widths = singleCopy ? [116, 32, 84, 78, 183] : [234, 65, 108, 93];
     const head = top - layout.tableOffset;
     const headerBottom = head - layout.headerBelow;
     page.drawRectangle({ x: margin, y: headerBottom, width: right - margin, height: layout.headerHeight, color: light });
-    ["Rubrica", "Qtd.", "Valor unitário", "Subtotal"].forEach((label, index) =>
+    const headings = ["Rubrica", "Qtd.", "Valor unitário", "Subtotal"];
+    if (singleCopy) headings.push("Obs.");
+    headings.forEach((label, index) =>
       text(label, columns[index], head, { font: bold, size: layout.cell }));
     lines.forEach((entry, row) => {
       const y = head - layout.firstRowOffset - row * layout.rowHeight;
       const cells = [entry.label, quantity.format(entry.quantity), money(entry.unitValue), money(entry.total)];
       cells.forEach((value, index) => text(value, columns[index], y,
-        { size: layout.cell, width: index === 0 && entry.freight ? 145 : widths[index] }));
-      if (entry.freight) text("Frete " + money(entry.freight), columns[0] + 153, y, { size: layout.cell - 1, width: 81 });
+        { size: layout.cell, width: !singleCopy && index === 0 && entry.freight ? 145 : widths[index] }));
+      if (entry.freight) {
+        text("Frete " + money(entry.freight), singleCopy ? columns[0] : columns[0] + 153,
+          singleCopy ? y - 11 : y, { size: layout.cell - 2, width: singleCopy ? widths[0] : 81 });
+      }
+      if (singleCopy && entry.observation) {
+        const observation = displayText(entry.observation, regular);
+        let size = 10;
+        let wrapped = wrapText(observation, regular, size, widths[4]);
+        while ((wrapped.length - 1) * (size + 1) > 26) {
+          size -= 0.5;
+          wrapped = wrapText(observation, regular, size, widths[4]);
+        }
+        const firstY = y + 2 + (wrapped.length - 1) * (size + 1) / 2;
+        wrapped.forEach((label, index) => text(label, columns[4], firstY - index * (size + 1), { size }));
+      }
       line(margin, right, y - layout.rowBelow);
     });
     if (blank) {

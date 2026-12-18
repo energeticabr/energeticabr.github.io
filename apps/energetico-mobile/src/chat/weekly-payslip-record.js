@@ -16,7 +16,7 @@ const identity = fields => ({ supplier: String(fields.FORNECEDOR ?? ''), branch:
 const version = row => String(row?.eTag || row?.['@odata.etag'] || row?.['odata.etag'] || '').trim();
 const sameIdentity = (a, b) => a.supplier === b.supplier && a.branch === b.branch && a.date === b.date;
 const SIGNED_BATCH_LIMIT = 50 * 1024 * 1024;
-const pdfLayoutVersion = 2;
+const pdfLayoutVersion = 3;
 const digitalLayout = `single-copy-a4-employee-v${pdfLayoutVersion}`;
 const supplierCpfFields = ['CPF', 'DOCUMENTOFORNECEDOR', 'TIPODOCUMENTO'];
 const supplierContactFields = ['TELEFONECONTATO', 'TELEFONE', 'EMAIL'];
@@ -771,7 +771,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     if (!currentLines.some(existing => existing.rubrica === line.rubrica))
       throw new Error('A rubrica vinculada não foi encontrada no holerite.');
     const lines = currentLines.map(existing => existing.rubrica === line.rubrica
-      ? { ...line, formaPgto: existing.formaPgto } : existing);
+      ? { ...line, formaPgto: existing.formaPgto, ...(existing.observation ? { observation: existing.observation } : {}) } : existing);
     const total = weeklyPayslipTotal(lines);
     const week = { start: payrollGalleryDay(fields.SEMANA_INICIO), end: payrollGalleryDay(fields.SEMANA_FIM) };
     const newPdf = JSON.stringify(lines) !== JSON.stringify(currentLines);

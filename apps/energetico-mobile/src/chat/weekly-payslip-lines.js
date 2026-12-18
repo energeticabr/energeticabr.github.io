@@ -1,5 +1,6 @@
 import { PAYROLL_RUBRICS, payrollDecimal, payrollKey, payrollTaxType, payrollTotal } from './supplier-payroll.js';
 
+export const WEEKLY_PAYSLIP_OBSERVATION_MAX_LENGTH = 120;
 export const WEEKLY_PAYSLIP_RUBRICS = PAYROLL_RUBRICS.filter(rubric => !payrollTaxType(rubric.payrollType));
 
 function decimalText(value) {
@@ -25,10 +26,14 @@ export function weeklyPayslipLines(rows) {
       throw new Error(`Informe quantidade e valor unitário positivos em ${rubric.label}.`);
     if (row.formaPgto != null && (typeof row.formaPgto !== 'string' || row.formaPgto.length > 255 || /[\u0000-\u001f]/.test(row.formaPgto)))
       throw new Error(`Informe uma forma de pagamento válida em ${rubric.label}.`);
+    if (row.observation != null && (typeof row.observation !== 'string'
+      || row.observation.length > WEEKLY_PAYSLIP_OBSERVATION_MAX_LENGTH || /[\u0000-\u001f]/.test(row.observation)))
+      throw new Error(`Informe uma observação válida em ${rubric.label} (até ${WEEKLY_PAYSLIP_OBSERVATION_MAX_LENGTH} caracteres).`);
+    const observation = row.observation?.trim();
     const freight = payrollDecimal(decimalText(row.freight ?? '0'));
     const line = { rubrica: rubric.id, label: rubric.label, quantity: quantity.toFixed(), unitValue: unitValue.toFixed(),
       formaPgto: row.formaPgto?.trim() || null, ...(freight.isZero() ? {} : { freight: freight.toFixed() }) };
-    return { ...line, total: payrollTotal([line]) };
+    return { ...line, ...(observation ? { observation } : {}), total: payrollTotal([line]) };
   });
 }
 
