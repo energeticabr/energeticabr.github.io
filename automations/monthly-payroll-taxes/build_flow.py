@@ -355,7 +355,7 @@ def calculation_actions(previous):
         "@"+planned_tax_amount("outputs('Linha_Final')", "'INSS'"), 'Somar_Total_INSS')
     finalize['Somar_Total_FGTS'] = increment('TotalFGTS',"@items('Finalizar_Linhas')?['fgtsCents']",'Somar_Total_INSS_Liquido')
     actions['Finalizar_Linhas'] = loop("@variables('LinhasBrutas')",finalize,'Cada_Filial')
-    actions['Novo_Manifesto'] = compose({'version':1,'key':"@outputs('Chave_Lote')",'competence':"@outputs('Competencia')",'createdDate':"@formatDateTime(outputs('Agora_Brasilia'), 'yyyy-MM-dd')",'dueDate':"@outputs('Vencimento')",'rulesVersion':"@variables('Regras')?['version']",'rules':"@variables('Regras')",'rows':"@variables('Linhas')",'totals':{'INSS':"@variables('TotalINSS')",'INSSNet':"@variables('TotalINSSLiquido')",'FGTS':"@variables('TotalFGTS')"},'title':"@concat('ENCARGOS-', outputs('Competencia'), '-', workflow()?['run']?['name'])"},'Finalizar_Linhas')
+    actions['Novo_Manifesto'] = compose({'version':1,'key':"@outputs('Chave_Lote')",'competence':"@outputs('Competencia')",'createdDate':"@formatDateTime(outputs('Agora_Brasilia'), 'yyyy-MM-dd')",'dueDate':"@outputs('Vencimento')",'duePolicy':'weekday20','rulesVersion':"@variables('Regras')?['version']",'rules':"@variables('Regras')",'rows':"@variables('Linhas')",'totals':{'INSS':"@variables('TotalINSS')",'INSSNet':"@variables('TotalINSSLiquido')",'FGTS':"@variables('TotalFGTS')"},'title':"@concat('ENCARGOS-', outputs('Competencia'), '-', workflow()?['run']?['name'])"},'Finalizar_Linhas')
     actions['Usar_Calculo'] = variable('Manifesto',"@outputs('Novo_Manifesto')",'Novo_Manifesto')
     return actions
 
@@ -533,7 +533,8 @@ def build_definition():
         ('Fim_Competencia',"@formatDateTime(addDays(startOfMonth(outputs('Agora_Brasilia')), -1), 'yyyy-MM-dd')",'Agora_Brasilia'),
         ('Inicio_Competencia',"@formatDateTime(startOfMonth(outputs('Fim_Competencia')), 'yyyy-MM-dd')",'Fim_Competencia'),
         ('Competencia',"@substring(outputs('Inicio_Competencia'), 0, 7)",'Inicio_Competencia'),
-        ('Vencimento',"@concat(formatDateTime(outputs('Agora_Brasilia'), 'yyyy-MM'), '-20')",'Competencia'),
+        ('Vencimento_Base',"@concat(formatDateTime(outputs('Agora_Brasilia'), 'yyyy-MM'), '-20')",'Competencia'),
+        ('Vencimento',"@formatDateTime(addDays(concat(outputs('Vencimento_Base'), 'T12:00:00Z'), if(equals(dayOfWeek(concat(outputs('Vencimento_Base'), 'T12:00:00Z')), 0), -2, if(equals(dayOfWeek(concat(outputs('Vencimento_Base'), 'T12:00:00Z')), 6), -1, 0))), 'yyyy-MM-dd')",'Vencimento_Base'),
         ('Chave_Lote',"@concat(if(equals(dayOfMonth(outputs('Agora_Brasilia')), 1), 'ENCARGOS:', 'ENCARGOS-PREVIA:'), outputs('Competencia'))",'Vencimento'),
         ('Caminho_Reserva',"@concat('/ENCARGOS-', if(equals(dayOfMonth(outputs('Agora_Brasilia')), 1), 'RESERVA-', 'PREVIA-RESERVA-'), outputs('Competencia'), '.json')",'Chave_Lote')]: a[name] = compose(value,prev)
     variables = {'Manifesto':('object',{}),'Reserva':('object',{}),'Regras':('object',{}),'PDFs':('object',{}),'PDFsValidados':('object',{}),'IDsValidados':('object',{}),'Ajustes':('object',{}),'Componentes':('object',{}),
@@ -590,7 +591,11 @@ def build_definition():
         ('Folhas_Recuperacao',SHEETS,['Id','FORNECEDOR','MESREFERENCIA'],'Folhas')]:
         new,prev = paginated(label,guid,fields,prev,target=target); recovery.update(new)
     a['Recuperar_Ou_Calcular'] = {'type':'If','expression':"@equals(actions('Procurar_Reserva')?['status'], 'Succeeded')",'actions':recovery,'else':{'actions':calculation_actions(None)},'runAfter':after('Reserva_Disponivel_Ou_Ausente')}
-    a['Validar_Manifesto'] = require("@and(equals(variables('Manifesto')?['version'], 1), equals(variables('Manifesto')?['competence'], outputs('Competencia')), equals(variables('Manifesto')?['dueDate'], outputs('Vencimento')), equals(variables('Manifesto')?['key'], outputs('Chave_Lote')), equals(variables('Manifesto')?['rulesVersion'], variables('Regras')?['version']), equals(string(variables('Manifesto')?['rules']), string(variables('Regras'))))",'Recuperar_Ou_Calcular')
+    # A prior reserve is immutable, including its historical due date. New
+    # manifests carry the weekday policy; legacy dates require a prior reserve.
+    valid_due = ("or(and(equals(variables('Manifesto')?['duePolicy'], 'weekday20'), equals(variables('Manifesto')?['dueDate'], outputs('Vencimento'))), "
+                 "and(equals(actions('Procurar_Reserva')?['status'], 'Succeeded'), empty(variables('Manifesto')?['duePolicy']), equals(variables('Manifesto')?['dueDate'], outputs('Vencimento_Base'))))")
+    a['Validar_Manifesto'] = require("@and(equals(variables('Manifesto')?['version'], 1), equals(variables('Manifesto')?['competence'], outputs('Competencia')), "+valid_due+", equals(variables('Manifesto')?['key'], outputs('Chave_Lote')), equals(variables('Manifesto')?['rulesVersion'], variables('Regras')?['version']), equals(string(variables('Manifesto')?['rules']), string(variables('Regras'))))",'Recuperar_Ou_Calcular')
     a['Preservar_Manifesto'] = {'type':'If','expression':"@equals(actions('Procurar_Reserva')?['status'], 'Succeeded')",'actions':{'Preservar_Reserva_Existente':compose('Usar os arquivos originais, sem recalcular o lote.')},'else':{'actions':document_actions()},'runAfter':after('Validar_Manifesto')}
     prev = 'Preservar_Manifesto'
     # Read all scalar fields, including settled/launch references. A partial
@@ -617,7 +622,7 @@ def build_package(output_dir):
         resources[cid] = {'type':'Microsoft.PowerApps/apis/connections','suggestedCreationType':'Existing','creationType':'Existing','details':{'displayName':label+' Energetica'},'configurableBy':'User','hierarchy':'Child','dependsOn':[aid]}
     wrapper = {'name':fid,'id':'/providers/Microsoft.Flow/flows/'+fid,'type':'Microsoft.Flow/flows','properties':{'apiId':'/providers/Microsoft.PowerApps/apis/shared_logicflows','displayName':display,'definition':build_definition(),
         'connectionReferences':{conn:{'connectionName':'__VINCULAR_CONEXAO_'+conn+'__','source':'Embedded','id':'/providers/Microsoft.PowerApps/apis/'+conn,'tier':'NotSpecified'} for conn in apis},'flowFailureAlertSubscribed':False}}
-    files = {'manifest.json':{'schema':'1.0','details':{'displayName':display,'description':'Dia 01 06h Brasília. Competência anterior, vencimento20. Dois descritivos, uma provisão e vínculo FOLHAPGTO por pessoa/rubrica. Regras versionadas; prévia manual sem financeiro.','createdTime':datetime.now(timezone.utc).isoformat(),'packageTelemetryId':guid('telemetry'),'creator':'N/A','sourceEnvironment':''},'resources':resources},
+    files = {'manifest.json':{'schema':'1.0','details':{'displayName':display,'description':'Dia 01 06h Brasília. Competência anterior, vencimento dia 20 ou sexta-feira anterior se fim de semana. Dois descritivos, uma provisão e vínculo FOLHAPGTO por pessoa/rubrica. Regras versionadas; prévia manual sem financeiro.','createdTime':datetime.now(timezone.utc).isoformat(),'packageTelemetryId':guid('telemetry'),'creator':'N/A','sourceEnvironment':''},'resources':resources},
         'Microsoft.Flow/flows/manifest.json':{'packageSchemaVersion':'1.0','flowAssets':{'assetPaths':[fid]}},
         f'Microsoft.Flow/flows/{fid}/definition.json':wrapper,
         f'Microsoft.Flow/flows/{fid}/apisMap.json':{conn:guid('api/'+conn) for conn in apis},

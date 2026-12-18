@@ -2,7 +2,7 @@
 import ast
 import base64
 from copy import deepcopy
-from datetime import date
+from datetime import date, timedelta
 import importlib.util
 import json
 from pathlib import Path
@@ -85,13 +85,16 @@ class NativePreflight:
                 'div':lambda a,b:a//b if type(a) is type(b) is int else a/b,
                 'formatNumber':lambda value,pattern,locale:format(value, '0'+str(len(pattern))+'d') if set(pattern) == {'0'} else format(value,'.2f'),
                 'add':lambda a,b:a+b, 'sub':lambda a,b:a-b, 'mul':lambda a,b:a*b, 'min':min, 'base64ToBinary':lambda value:base64.b64decode(value,validate=True),
-                'formatDateTime':lambda value,pattern:date.fromisoformat(value[:10]).strftime({'dd/MM/yyyy':'%d/%m/%Y'}[pattern]),
+                'formatDateTime':lambda value,pattern:date.fromisoformat(value[:10]).strftime({'dd/MM/yyyy':'%d/%m/%Y','yyyy-MM-dd':'%Y-%m-%d','yyyy-MM':'%Y-%m'}[pattern]),
+                'dayOfWeek':lambda value:(date.fromisoformat(value[:10]).weekday()+1)%7,
+                'addDays':lambda value,days:(date.fromisoformat(value[:10])+timedelta(days=days)).isoformat(),
                 'json':json.loads, 'uriComponent':lambda value:quote(str(value),safe=''), 'decodeUriComponent':unquote,
                 'replace':lambda value,old,new:value.replace(old,new), 'workflow':lambda:{'run':{'name':'RUN123'}},
                 'base64':lambda value:value['$content'] if isinstance(value,dict) else base64.b64encode(value if isinstance(value,bytes) else value.encode()).decode(),
                 'setProperty':lambda value,key,item:{**value,key:item},
                 'variables':lambda name:self.variables[name], 'body':lambda name:self.bodies[name],
                 'outputs':lambda name:self.outputs[name] if name in self.outputs else self.values[name],
+                'actions':lambda name:{'status':self.statuses.get(name)},
                 'items':lambda name:self.items[name], 'item':lambda:self.items['item']}
             if name not in functions: raise AssertionError('Unsupported generated guard function: '+name)
             return functions[name](*args)
@@ -199,6 +202,30 @@ def preflight_fixture():
 
 class MonthlyFlowTests(unittest.TestCase):
     def setUp(self): self.assertIsNotNone(flow, 'The native monthly flow is not implemented')
+
+    def test_due_date_weekend_and_legacy_frozen_manifest(self):
+        definition = flow.build_definition()['actions']
+        for now, expected in (('2026-11-01', '2026-11-20'), ('2026-06-01', '2026-06-19'),
+                              ('2026-12-01', '2026-12-18'), ('2027-01-01', '2027-01-20')):
+            engine = NativePreflight(preflight_fixture())
+            engine.values['Agora_Brasilia'] = now
+            engine.values['Vencimento_Base'] = engine.evaluate(definition['Vencimento_Base']['inputs'])
+            self.assertEqual(engine.evaluate(definition['Vencimento']['inputs']), expected)
+        engine = NativePreflight(preflight_fixture())
+        manifest = engine.variables['Manifesto']
+        manifest.update(competence='2026-11', key='ENCARGOS:2026-11', dueDate='2026-12-18', duePolicy='weekday20')
+        engine.variables['Regras'] = manifest['rules']
+        manifest['rules']['version'] = manifest['rulesVersion']
+        engine.values.update(Competencia='2026-11', Chave_Lote=manifest['key'], Vencimento_Base='2026-12-20', Vencimento='2026-12-18')
+        engine.statuses['Procurar_Reserva'] = 'Failed'
+        check = definition['Validar_Manifesto']['expression']
+        self.assertTrue(engine.evaluate(check))
+        manifest['dueDate'] = '2026-12-20'
+        self.assertFalse(engine.evaluate(check))
+        manifest.pop('duePolicy')
+        self.assertFalse(engine.evaluate(check))
+        engine.statuses['Procurar_Reserva'] = 'Succeeded'
+        self.assertTrue(engine.evaluate(check))
 
     def test_predominant_stage_actions_and_frozen_provision_payload(self):
         fixture = preflight_fixture()

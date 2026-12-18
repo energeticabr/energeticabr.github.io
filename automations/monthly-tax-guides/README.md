@@ -6,7 +6,7 @@ Menu Recursos Humanos → **GALERIA INSS E FGTS** no Energético.
 Campos visíveis: data vencimento, data competência, filial, valor, tipo (INSS/FGTS) e status.
 No início de cada mês, solicita uma guia de INSS e uma de FGTS exclusivamente para a filial **004 - EDIFÍCIO XAVANTE** (ID5 em FILIAIS, que deve permanecer ativa).
 O lote inicial é outubro/2026. Não retroage antes dessa competência.
-Competência: dia20 do mês anterior. Vencimento: dia20 do mês seguinte à competência, sem deslocamento automático por calendário. Exemplo inicial: competência20/10/2026 e vencimento20/11/2026, conforme solicitado pelo usuário.
+Competência: dia 20 do mês anterior. Vencimento: dia 20 do mês seguinte à competência ou a sexta-feira anterior se cair no sábado ou domingo. Exemplo inicial: competência 20/10/2026 e vencimento 20/11/2026.
 Valor começa nulo e os anexos ficam a cargo do usuário. A recorrência nunca estima valores nem produz arquivos de guia.
 STATUS começa **PENDENTE**, explicitamente no payload do worker e no padrão obrigatório da coluna de texto SharePoint. A galeria permite editar o status; a rotina mensal jamais restaura PENDENTE sobre um status já preenchido. O relatório INSS mostra o campo e permite filtrar seu valor, sem inferir pagamento pela presença de anexo.
 Competência, filial e tipo são protegidos na edição; o lápis permite editar vencimento/valor e anexar arquivos.
@@ -19,7 +19,7 @@ Servidor: `/opt/energetica-tax-guides/run.py`, usando a identidade SharePoint j�
 `energetica-tax-guides.timer` roda diariamente às 06:10 America/Sao_Paulo; é persistente e recupera competências perdidas a partir de outubro/2026.
 `run.py` apenas lê e verifica; `run.py --apply` cria somente solicitações ausentes.
 O serviço verifica esquema, paginação completa e unicidade da coluna CHAVE antes de qualquer gravação.
-Na virada de novembro para dezembro/2026 acrescenta somente duas linhas: competência20/11/2026 e vencimento20/12/2026. Os demais disparos diários apenas conferem as chaves existentes.
+Na virada de novembro para dezembro/2026 acrescenta somente duas linhas: competência 20/11/2026 e vencimento 18/12/2026. Os demais disparos diários apenas conferem as chaves existentes.
 Chave: `GUIA:AAAA-MM:IDFILIAL:TIPO`, única/indexada no SharePoint. Uma nova tentativa lê a chave após conflito ou resposta ambígua.
 Uma solicitação já existente nunca é atualizada pela rotina: valores, vencimentos e anexos informados são preservados.
 

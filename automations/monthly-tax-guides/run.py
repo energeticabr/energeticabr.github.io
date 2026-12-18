@@ -1,6 +1,6 @@
 """Monthly requests for official tax guides; never creates financial obligations."""
 import argparse
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import json
 import os
 from pathlib import Path
@@ -41,13 +41,15 @@ def plan(today, branches):
     while month < current:
         competence = month.strftime('%Y-%m')
         following_month = date(month.year + (month.month == 12), month.month % 12 + 1, 1)
+        twentieth = following_month.replace(day=20)
+        due_date = twentieth - timedelta(days=max(0, twentieth.weekday() - 4))
         for ident, label in selected:
             for tax in ('INSS', 'FGTS'):
                 rows.append(dict(Title=f'Solicitar guia {tax} — {competence} — {label}',
                                  CHAVE=f'GUIA:{competence}:{ident}:{tax}',
                                  COMPETENCIA=month.replace(day=20).isoformat() + 'T12:00:00Z',
                                  FILIAL=label, TIPO=tax, VALOR=None, STATUS='PENDENTE',
-                                 VENCIMENTO=following_month.replace(day=20).isoformat() + 'T12:00:00Z'))
+                                 VENCIMENTO=due_date.isoformat() + 'T12:00:00Z'))
         month = following_month
     return rows
 
