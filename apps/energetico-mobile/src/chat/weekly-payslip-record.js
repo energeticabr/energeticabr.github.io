@@ -763,6 +763,10 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
   async function saveFromFinance(kind, item, patch, { signal, persist } = {}) {
     const request = await finances.fromFinance(kind, item, patch, signal);
     if (!request) return null;
+    if (request.standalone) {
+      if (!persist) return null;
+      return { savedItem: await persist(request.ensure), amountNames: Object.keys(patch) };
+    }
     const row = { id: request.row.id, pdfFileName: weeklyPayslipName(request.row.fields) };
     const list = { id: request.holeriteList };
     const target = await resume(await read(row, signal, list), row, signal);
