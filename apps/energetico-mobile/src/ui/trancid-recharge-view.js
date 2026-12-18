@@ -509,11 +509,14 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
     badges.append(statusBadge, make('span', paymentLabel(order.paymentMethod), 'trancid-order-method'));
     const arrow = make('span', '', 'trancid-order-arrow');
     arrow.setAttribute('aria-hidden', 'true');
+    const hasTotal = Number.isSafeInteger(order.totalCents) && order.totalCents >= order.creditCents;
     summary.append(make('strong', 'Pedido ' + order.orderCode),
-      make('strong', reais(order.creditCents), 'trancid-order-value'),
+      make('strong', reais(hasTotal ? order.totalCents : order.creditCents), 'trancid-order-value'),
       badges, make('span', order.requestDate ? 'Pedido em ' + formatDate(order.requestDate) : '', 'trancid-order-date'));
-    if (Number.isSafeInteger(order.totalCents)) {
-      summary.append(make('span', 'Total · ' + reais(order.totalCents), 'trancid-order-total'));
+    if (hasTotal) {
+      summary.append(make('span', `Créditos ${reais(order.creditCents)} · Taxa ${reais(order.totalCents - order.creditCents)}`, 'trancid-order-total'));
+    } else if (order.paymentMethod === 'BOLETO' && ['pago', 'pendente pgto'].includes(paymentTone)) {
+      summary.append(make('span', 'Créditos · Total do boleto a confirmar', 'trancid-order-total'));
     }
     summary.append(arrow);
 

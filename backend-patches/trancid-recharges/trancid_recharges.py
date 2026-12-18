@@ -34,6 +34,21 @@ PAYMENT_STATUSES = {
 LOGGER = logging.getLogger(__name__)
 
 
+def boleto_amounts(portal, order):
+    credit = order.get('creditCents')
+    if (order.get('paymentMethod') != PAYMENT_METHOD or type(credit) is not int or credit <= 0
+            or normalize(order['status'].strip()) not in SENT_STATUSES):
+        return order
+    try:
+        _, total = portal.order_boleto_terms(order['orderCode'])
+        if type(total) is not int or total < credit:
+            raise PortalError('O valor do boleto não confere com os créditos do pedido.')
+    except PortalError:
+        LOGGER.warning('Não foi possível confirmar o total do boleto Trancid %s.', order['orderCode'])
+        return order
+    return {**order, 'totalCents': total, 'feeCents': total - credit}
+
+
 class GatewayError(Exception):
     def __init__(self, message, status=422):
         super().__init__(message)
@@ -192,6 +207,8 @@ class Service:
         try:
             with self.portal() as portal:
                 submitted = portal.submit(json.loads(row['items']), PAYMENT_METHOD, on_draft=record_draft)
+                if submitted:
+                    submitted = boleto_amounts(portal, submitted)
         except PortalUncertain as error:
             order_code = error.order_code or order_code
         except PortalError:
@@ -212,8 +229,8 @@ class Service:
         else:
             state, receipt = 'uncertain', self.receipt(row, 'UNCONFIRMED', {'orderCode': order_code})
         with self.connect() as db:
-            updated = db.execute("UPDATE orders SET state=?, attempted=?, receipt=? WHERE id=? AND state='sending'",
-                                 (state, self.clock(), json.dumps(receipt), identifier))
+            updated = db.execute("UPDATE orders SET state=?, attempted=?, receipt=?, total=? WHERE id=? AND state='sending'",
+                                 (state, self.clock(), json.dumps(receipt), receipt['totalCents'] or row['total'], identifier))
             if not updated.rowcount:
                 current = db.execute('SELECT receipt FROM orders WHERE id=?', (identifier,)).fetchone()
                 return json.loads(current['receipt'])
@@ -250,6 +267,28 @@ class Service:
         collected = self.clock()
         orders = portal.all_history()
         orders.sort(key=lambda order: (order['requestDate'], int(order['orderCode'])), reverse=True)
+        with self.connect() as db:
+            previous = db.execute('SELECT orders_json FROM history_snapshot WHERE id=1').fetchone()
+        known = {order['orderCode']: order for order in json.loads(previous['orders_json'])} if previous else {}
+        for index, order in enumerate(orders):
+            cached = known.get(order['orderCode'], {})
+            # Reuse confirmed document amounts only for the same exact order and credits.
+            same_boleto = (order.get('paymentMethod') == cached.get('paymentMethod') == PAYMENT_METHOD
+                    and order.get('requestDate') == cached.get('requestDate')
+                    and order.get('creditCents') == cached.get('creditCents')
+                    and normalize(order['status'].strip()) in SENT_STATUSES
+                    and normalize(cached['status'].strip()) in SENT_STATUSES
+                    and type(cached.get('totalCents')) is int and cached['totalCents'] >= order['creditCents'])
+            if same_boleto and normalize(cached['status'].strip()) in PAID_ORDER_STATUSES:
+                # A paid document's principal is fixed.
+                total = cached['totalCents']
+                orders[index] = {**order, 'totalCents': total, 'feeCents': total - order['creditCents']}
+            else:
+                verified = boleto_amounts(portal, order)
+                if same_boleto and 'totalCents' not in verified:
+                    total = cached['totalCents']
+                    verified = {**order, 'totalCents': total, 'feeCents': total - order['creditCents']}
+                orders[index] = verified
         snapshot = [
             {**order, 'paymentStatus': PAYMENT_STATUSES.get(order['status'].strip().casefold(),
                                                             'Pagamento não confirmado')}
@@ -386,13 +425,15 @@ class Service:
                      and normalize(str(order.get('status', '')).strip()) in SENT_STATUSES}
         if not confirmed:
             return
-        for row in db.execute("SELECT * FROM orders WHERE state IN ('sending', 'uncertain') AND receipt IS NOT NULL"):
+        for row in db.execute("SELECT * FROM orders WHERE state IN ('sending', 'uncertain', 'submitted') AND receipt IS NOT NULL"):
             code = json.loads(row['receipt']).get('orderCode')
             order = confirmed.get(code)
             if order and order.get('creditCents') == row['credit']:
                 receipt = self.receipt(row, 'SUBMITTED', order)
-                db.execute("UPDATE orders SET state='submitted', receipt=? WHERE id=? AND state IN ('sending', 'uncertain')",
-                           (json.dumps(receipt), row['id']))
+                if row['state'] == 'submitted' and receipt['totalCents'] is None:
+                    continue
+                db.execute("UPDATE orders SET state='submitted', receipt=?, total=? WHERE id=? AND state=?",
+                           (json.dumps(receipt), receipt['totalCents'] or row['total'], row['id'], row['state']))
 
     def order_details(self, order_code):
         if not isinstance(order_code, str) or not re.fullmatch(ORDER_CODE, order_code):

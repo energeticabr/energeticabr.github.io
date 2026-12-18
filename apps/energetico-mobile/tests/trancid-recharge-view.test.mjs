@@ -225,7 +225,7 @@ test('Trancid opens its paginated history in a full-screen gallery and returns t
   assert.ok(header.querySelector('nav button[aria-label="Início"]'));
   const sync = header.querySelector(':scope > [data-gallery-refresh]');
   assert.ok(sync);
-  assert.match(screen.textContent, /Galeria Trancid.*790001.*220,00.*Pendente pgto.*Boleto.*13\/11\/2026.*222,20/s);
+  assert.match(screen.textContent, /Galeria Trancid.*790001.*222,20.*Pendente pgto.*Boleto.*13\/11\/2026.*Créditos R\$\s*220,00.*Taxa R\$\s*2,20/s);
   assert.match(screen.textContent, /Situação informada pela Trancid em 13\/11\/2026,? 18:15/);
   click('Próxima página');
   await settle();
