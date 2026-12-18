@@ -327,6 +327,65 @@ test('holerite confirma apenas alterações nos contatos selecionados para o env
   ]);
 });
 
+test('holerites semanais mostram e editam os contatos do fornecedor independentemente da assinatura', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const doc = dom.window.document;
+  const rows = [
+    { id: '1', FORNECEDOR: 'Ada', IDFORNECEDOR: '29', pdfFileName: 'holerite-1.pdf' },
+    { id: '2', FORNECEDOR: 'Bia', IDFORNECEDOR: '30', pdfFileName: 'holerite-2.pdf' },
+    { id: '3', FORNECEDOR: 'Ada', IDFORNECEDOR: '29', pdfFileName: 'holerite-3.pdf' },
+  ];
+  const contacts = new Map([['29', { phone: '5531999999999', email: 'ada@example.test' }],
+    ['30', { phone: '', email: '' }]]);
+  const writes = [];
+  const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
+    request: async (kind, _page, _size, _cursor, { weeklyFriday }) =>
+      ({ ...response(kind, 1, rows), dateGroups: [{ date: weeklyFriday, rows }] }),
+    listSignedPayslips: async row => row.id === '1' ? [{ name: 'assinado.pdf' }] : [],
+    loadPayslipContacts: async () => new Map(contacts),
+    loadPayslipContact: async row => contacts.get(row.IDFORNECEDOR),
+    savePayslipContact: async (row, kind, value, previous) => {
+      writes.push([row.IDFORNECEDOR, kind, value, previous]);
+      const updated = { ...contacts.get(row.IDFORNECEDOR), [kind]: value };
+      contacts.set(row.IDFORNECEDOR, updated);
+      return updated;
+    },
+  });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await gallery.open();
+  await settle();
+  const cards = [...doc.querySelectorAll('.hr-gallery-card--weekly-payslip')];
+  const contact = (index, kind) => cards[index].querySelector(`[data-contact-kind="${kind}"]`).textContent;
+  assert.equal(contact(0, 'phone'), '5531999999999');
+  assert.equal(contact(0, 'email'), 'ada@example.test');
+  assert.equal(contact(1, 'phone'), 'Não cadastrado');
+  assert.equal(contact(1, 'email'), 'Não cadastrado');
+  assert.deepEqual(cards.map(card => card.querySelector('.hr-payslip-upload-status').textContent),
+    ['Via assinada', 'Pendente', 'Pendente']);
+  cards[0].querySelector('[data-action="edit-weekly-payslip-phone"]').click();
+  await settle();
+  const form = () => doc.querySelector('[data-payslip-dialog] form');
+  form().querySelector('input').value = '31988888888';
+  form().dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await settle();
+  assert.equal(form(), null);
+  assert.equal(contact(0, 'phone'), '31988888888');
+  assert.equal(contact(2, 'phone'), '31988888888');
+  assert.equal(contact(0, 'email'), 'ada@example.test');
+  cards[1].querySelector('[data-action="edit-weekly-payslip-email"]').click();
+  await settle();
+  form().querySelector('input').value = 'bia@example.test';
+  form().dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await settle();
+  assert.equal(contact(1, 'email'), 'bia@example.test');
+  assert.equal(contact(1, 'phone'), 'Não cadastrado');
+  assert.deepEqual(writes, [
+    ['29', 'phone', '31988888888', '5531999999999'],
+    ['30', 'email', 'bia@example.test', ''],
+  ]);
+});
+
 test('holerites semanais abrem na próxima sexta e atualizam só o fornecedor que enviou o documento', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;

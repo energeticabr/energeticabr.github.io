@@ -64,6 +64,7 @@ export function createHrPayrollGallery({ document: documentOption,
   root: mountRootOption, gallery, presentation, request, requestReport, invalidateRelatedReports, loadEditor, saveEditor, deleteItem, loadPaymentOptions, savePayment, onClose, onHome, onCreate, getReceiptAttachments, readReceiptAttachment, openPayslip, closePayslip, openDatePayslips,
   openDateSignedPayslips, pickSignedPayslip, listSignedPayslips, uploadSignedPayslips, openSignedPayslip, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth,
   loadDigitalPayslip, saveDigitalPayslip, openDigitalPayslip, deleteSignedPayslip, payslipWhatsAppStatus,
+  loadPayslipContact, loadPayslipContacts, savePayslipContact,
   loadPayslipSuppliers, loadPayslipPayments, createPayslip, loadBlankPayslipSuppliers, openBlankPayslips } = {}) {
   const documentRef = documentOption || mountRootOption?.ownerDocument || globalThis.document;
   const mountRoot = mountRootOption || documentRef?.body;
@@ -94,6 +95,7 @@ export function createHrPayrollGallery({ document: documentOption,
   let datePreview;
   let rowPreview;
   const expandedPayslipDates = new Set();
+  let weeklyContacts = new Map();
   const signedPayslips = isPayslip && typeof listSignedPayslips === 'function'
     ? createGalleryAttachmentCounts({ loadAttachments: async (row, options) => {
       const files = await listSignedPayslips(row, options);
@@ -202,6 +204,10 @@ export function createHrPayrollGallery({ document: documentOption,
     saveEditor: typeof savePayslipEditor === 'function' ? (...args) => runMutation(() => savePayslipEditor(...args)) : undefined,
     saveAccountingMonth: typeof savePayslipAccountingMonth === 'function'
       ? (...args) => runMutation(() => savePayslipAccountingMonth(...args)) : undefined,
+    loadContact: loadPayslipContact,
+    saveContact: typeof savePayslipContact === 'function'
+      ? (...args) => runMutation(() => savePayslipContact(...args)) : undefined,
+    onContactSaved: (row, contacts) => weeklyContacts.set(String(row.IDFORNECEDOR), contacts),
     onSaved: async (row, values) => {
       if (!opened || destroyed) return;
       const thirteenth = isReport && isThirteenthPayslip({ rubrics: values.lines ?? row.rubrics });
@@ -410,7 +416,12 @@ export function createHrPayrollGallery({ document: documentOption,
         card.classList.add('gallery-record-card', 'hr-gallery-card--weekly-payslip');
         const supplier = element('strong', 'hr-gallery-id', row.FORNECEDOR || `ID ${row.id}`);
         const badge = element('span', 'hr-payslip-upload-status');
-        cardHeader.append(supplier, badge);
+        cardHeader.append(supplier);
+        if (weekly && typeof loadPayslipContacts === 'function') {
+          card.classList.add('hr-gallery-card--with-contacts');
+          cardHeader.append(payslipActions.renderContacts(row, weeklyContacts.get(String(row.IDFORNECEDOR))));
+        }
+        cardHeader.append(badge);
         const actions = element('div', 'gallery-record-actions');
         let hasDraft = false;
         let signedDeleted = row.digitalPayslipSignedDeleted;
@@ -679,6 +690,11 @@ export function createHrPayrollGallery({ document: documentOption,
       if (!current()) return;
       if (result?.gallery !== gallery || !Array.isArray(result.rows) || (isPayslip && !Array.isArray(result.dateGroups))) {
         throw new Error("Resposta da galeria inválida.");
+      }
+      if (weekly && typeof loadPayslipContacts === 'function') {
+        const contacts = await loadPayslipContacts(result.rows, { signal: controller.signal });
+        if (!current()) return;
+        weeklyContacts = contacts;
       }
       task?.acquired();
       const previousPage = page;
