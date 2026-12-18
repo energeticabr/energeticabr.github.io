@@ -16,6 +16,8 @@ class FakePortal:
         self.history_orders = []
         self.history_reads = 0
         self.history_error = None
+        self.boleto_totals = {}
+        self.boleto_reads = []
 
     @contextmanager
     def connect(self):
@@ -34,14 +36,21 @@ class FakePortal:
             raise self.history_error
         return self.history_orders.copy()
 
+    def order_boleto_terms(self, code):
+        self.boleto_reads.append(code)
+        if code not in self.boleto_totals:
+            raise PortalError('Boleto indisponível')
+        return '2026-12-20', self.boleto_totals[code]
+
     def submit(self, items, payment_method, *, on_draft):
         self.submissions.append((items, payment_method))
         if self.failure:
             raise self.failure
         on_draft('789805')
         credits = sum(item['amountCents'] for item in items)
+        self.boleto_totals['789805'] = credits + (credits + 50) // 100
         return {'orderCode': '789805', 'creditCents': credits, 'status': 'Enviado',
-                'paymentMethod': 'BOLETO', 'totalCents': credits + (credits + 50) // 100}
+                'paymentMethod': 'BOLETO'}
 
 
 class ServiceTests(unittest.TestCase):
@@ -279,6 +288,33 @@ class ServiceTests(unittest.TestCase):
         self.portal.history_error = None
         self.service.refresh_history()
         self.assertFalse(self.new_service().history(2)['stale'])
+
+    def test_history_uses_verified_boleto_totals_and_repairs_submitted_receipts(self):
+        preview = self.service.preview('owner', self.body)
+        self.service.confirm('owner', preview['id'])
+        self.portal.boleto_totals = {'789805': 5599, '789806': 22220, '789807': 16499}
+        self.portal.history_orders = [
+            {'orderCode': code, 'requestDate': '2026-12-10', 'status': status,
+             'paymentMethod': 'BOLETO', 'creditCents': credit}
+            for code, status, credit in [('789805', 'Enviado', 5500), ('789806', 'Finalizado', 22000),
+                                         ('789807', 'Enviado', 16500), ('789808', 'Em andamento', 5500),
+                                         ('789809', 'Enviado', 16500)]
+        ]
+        result = {order['orderCode']: order for order in self.service.history(1, refresh=True)['orders']}
+        self.assertEqual((5500, 5599, 99), tuple(result['789805'][key] for key in ('creditCents', 'totalCents', 'feeCents')))
+        self.assertEqual((22220, 220), (result['789806']['totalCents'], result['789806']['feeCents']))
+        for code in ('789807', '789808', '789809'):
+            self.assertNotIn('totalCents', result[code])
+        self.assertEqual(5599, self.service.confirm('owner', preview['id'])['totalCents'])
+        self.portal.boleto_reads.clear()
+        self.service.history(1, refresh=True)
+        self.assertNotIn('789806', self.portal.boleto_reads)
+        self.assertNotIn('789808', self.portal.boleto_reads)
+        del self.portal.boleto_totals['789805']
+        self.portal.history_orders[1]['creditCents'] = 21900
+        refreshed = {order['orderCode']: order for order in self.service.history(1, refresh=True)['orders']}
+        self.assertEqual(5599, refreshed['789805']['totalCents'])
+        self.assertIn('789806', self.portal.boleto_reads)
 
     def test_expired_preview_never_calls_provider(self):
         preview = self.service.preview('owner', self.body)

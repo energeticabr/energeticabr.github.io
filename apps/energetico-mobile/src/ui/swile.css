@@ -317,7 +317,8 @@
 .trancid-order-status[data-tone='paid'] { background: #d8f4e3; color: #17603a; }
 .trancid-order-status[data-tone='pending'] { background: #ffe4e7; color: #942331; }
 .trancid-order-date, .trancid-order-total, .trancid-order-card-number { color: #525c6d; font-size: .82rem; }
-.trancid-order-date, .trancid-order-total { grid-column: 2; text-align: end; }
+.trancid-order-date { grid-column: 2; text-align: end; }
+.trancid-order-total { grid-column: 1 / 3; text-align: end; }
 .trancid-order-arrow {
   grid-area: 1 / 3 / span 2;
   width: .46rem;
