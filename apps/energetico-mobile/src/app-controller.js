@@ -5786,7 +5786,8 @@ export function createAppController({
         Trancid: weeklyRechargeReminders?.Trancid?.visible === true,
       },
       weeklyPayslipPendingCount: weeklyPayslipMenu?.count,
-      rhidMonthlySigning: rhidPreviewDate ? { month: rhidPreviewDate.slice(0, 7), mode: 'preview' } : rhidSigningState,
+      rhidMonthlySigning: rhidSigningState,
+      rhidMonthlyPreview: rhidPreviewDate,
       rhidMascot: rhidMascot ? { ...rhidMascot, days: visibleRhidMascotDays(rhidMascot),
         monthlyIdentityError: rhidMascot.monthlySupplier && rhidMascot.monthlyIndex.get(rhidMascot.monthlySupplier.key) === null,
       } : null,
@@ -6828,6 +6829,7 @@ export function createAppController({
               return;
             }
             rememberRhidSigningCompletion(month, rows);
+            if (month !== rhidSigningMonth()) return;
             const state = rhidSigningButtonState(month, rows);
             rhidSigningState = state ? { month, ...state } : null;
             render();
@@ -6871,7 +6873,7 @@ export function createAppController({
         if (!current() || error?.code !== 'AUTH_REQUIRED' || typeof auth.authorize !== 'function') throw error;
         rows = await refreshRhidSigningState({ interactive: true });
       }
-      if (!current()) return false;
+      if (!current() || reference !== rhidSigningMonth()) return false;
       const state = rhidSigningButtonState(reference, rows);
       if (!state) return false;
       return state.mode === 'gallery' ? openRhidSigningGallery(reference) : openRhidMonthlyReport({ value: reference, signing: true });

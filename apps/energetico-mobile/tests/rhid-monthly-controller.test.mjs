@@ -83,7 +83,8 @@ test('December RHID preview preserves signed hours and reloads an unsigned copy 
  });
 
  await h.controller.start();
- assert.deepEqual(h.renders.at(-1).rhidMonthlySigning,{month:'2026-12',mode:'preview'});
+ assert.deepEqual(h.renders.at(-1).rhidMonthlySigning,{month:'2026-11',mode:'generate',pending:0});
+ assert.equal(h.renders.at(-1).rhidMonthlyPreview,'2026-12-16');
  assert.equal(await h.view.emit('open-rhid-monthly-preview'),true);
  let dialog = document.querySelector('.rhid-signing-dialog');
  assert.match(dialog.textContent,/01\/12\/2026 a 16\/12\/2026/);
@@ -217,7 +218,63 @@ test('December RHID preview preserves signed hours and reloads an unsigned copy 
  const january = setup(t,{auth:{initialize:async () => account}});
  await january.controller.start();
  assert.equal(january.renders.at(-1).rhidMonthlySigning?.mode,'generate');
+ assert.equal(january.renders.at(-1).rhidMonthlyPreview,'');
  assert.equal(await january.view.emit('open-rhid-monthly-preview'),false);
+});
+
+test('RHID home follows the closed month from its first day until all signed documents are recorded, even during the December preview', async t => {
+ t.mock.timers.enable({apis:['Date'], now: new Date('2026-12-31T23:00:00-03:00')});
+ const account={homeAccountId:'monthly-admin',username:portalConfig.superAdminEmail};
+ const november=[{id:'1',month:'2026-11',supplier:{id:'1',name:'EXEMPLO'},original:true,signed:true}];
+ let december=[{id:'2',month:'2026-12',supplier:{id:'1',name:'EXEMPLO'},original:true,signed:false},
+  {id:'3',month:'2026-12',supplier:{id:'2',name:'OUTRO'},original:true,signed:false}];
+ let galleryOptions, reads=[];
+ const extra={
+  auth:{initialize:async()=>account,getToken:async()=> 'token'},
+  rhidMonthlySigningDataFactory:async()=>({loadMonth:async month=>{
+   reads.push(month);
+   return month==='2026-11'?november:month==='2026-12'?december:[];
+  }}),
+  rhidMonthlySigningGalleryFactory:async options=>{
+   galleryOptions=options;
+   return {open:async()=>options.onChange(december),destroy(){}};
+  },
+ };
+ const start=async()=>{
+  const h=setup(t,extra);
+  const priorReads=reads.length;
+  h.view.isRhidSigningHomeVisible=()=>true;
+  await h.controller.start();
+  await until(()=>reads.length>priorReads);
+  await tick();
+  return h;
+ };
+ const before=await start();
+ assert.equal(before.renders.at(-1).rhidMonthlySigning,null);
+ assert.equal(before.renders.at(-1).rhidMonthlyPreview,'2026-12-31');
+ before.controller.stop();
+ t.mock.timers.setTime(new Date('2027-01-01T00:00:00-03:00').getTime());
+ const first=await start();
+ assert.deepEqual(first.renders.at(-1).rhidMonthlySigning,{month:'2026-12',mode:'gallery',pending:2});
+ assert.equal(await first.view.emit('open-rhid-monthly-signing',{value:'2026-12'}),true);
+ december=december.map((row,index)=>index===0?{...row,signed:true}:row);
+ galleryOptions.onChange(december);
+ assert.deepEqual(first.renders.at(-1).rhidMonthlySigning,{month:'2026-12',mode:'gallery',pending:1});
+ first.controller.stop();
+ t.mock.timers.setTime(new Date('2027-01-19T12:00:00-03:00').getTime());
+ const later=await start();
+ assert.deepEqual(later.renders.at(-1).rhidMonthlySigning,{month:'2026-12',mode:'gallery',pending:1});
+ assert.equal(await later.view.emit('open-rhid-monthly-signing',{value:'2026-12'}),true);
+ december=december.map(row=>({...row,signed:true}));
+ galleryOptions.onChange(december);
+ assert.equal(later.renders.at(-1).rhidMonthlySigning,null);
+ later.controller.stop();
+ const completed=await start();
+ assert.equal(completed.renders.at(-1).rhidMonthlySigning,null);
+ completed.controller.stop();
+ t.mock.timers.setTime(new Date('2027-02-01T00:00:00-03:00').getTime());
+ const next=await start();
+ assert.deepEqual(next.renders.at(-1).rhidMonthlySigning,{month:'2027-01',mode:'generate',pending:0});
 });
 
 test('RHID gallery signs the employee field on its actual page and archives the confirmed PDF', async t => {
