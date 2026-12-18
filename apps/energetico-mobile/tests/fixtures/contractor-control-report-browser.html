@@ -33,7 +33,8 @@ try {
   const launchRows=scrollCase?Array.from({length:28},(_,i)=>({...launch,id:String(100+i)})):[launch];
   const remaining=()=>launchRows.filter(row=>row.id!==excluded);
   const measurement=()=>provisionCase?{orders:provisionLinked?[{...provision,measurementId:'98'}]:[],
-    partialMeasurements:[{id:'98',status:'ATIVO',startDate:'2026-12-01',total:provisionLinked?provision.total:0}],
+    partialMeasurements:[{id:'98',status:'ATIVO',startDate:'2026-12-01',total:provisionLinked?provision.total:0},
+      {id:'97',status:'INATIVO',startDate:'2026-11-01',endDate:'2026-11-30',total:300}],
     unresolvedLaunchIds:[],totalMeasurements:provisionLinked?provision.total:0}:({orders:linked?[{id:'625',date:launch.date,description:'',status:'PENDENTE',
     total:remaining().length*launch.total,launches:remaining(),excludedLaunchIds:excluded?[excluded]:[]}]:[],
     unresolvedLaunchIds:[],totalMeasurements:linked?remaining().length*launch.total:0});
@@ -100,7 +101,14 @@ try {
     selection.value='98';selection.dispatchEvent(new Event('change'));
     editor.querySelector('form').requestSubmit();await tick();await tick();
     const card=root.querySelector('.ccr-provision'),header=card.querySelector('summary'),badge=card.querySelector('.ccr-provision-badge');
-    document.documentElement.dataset.layout=JSON.stringify({galleryFits,orderRect,provisionRect,
+    const partialHeaders=[...root.querySelectorAll('.ccr-partial-summary')];
+    const partialFields=partialHeaders.map(summary=>[...summary.querySelectorAll('.ccr-order-field')].map(field=>({
+      label:field.querySelector('.ccr-order-field-label').textContent,value:field.querySelector('strong').textContent,
+      fill:getComputedStyle(field).backgroundColor,
+    })));
+    const partialsFit=partialHeaders.every(summary=>summary.scrollWidth===summary.clientWidth &&
+      [...summary.querySelectorAll('.ccr-order-field')].every(field=>field.scrollWidth===field.clientWidth));
+    document.documentElement.dataset.layout=JSON.stringify({galleryFits,orderRect,provisionRect,partialFields,partialsFit,
       actionFits:actions.scrollWidth===actions.clientWidth,cardFits:header.scrollWidth===header.clientWidth,
       inMeasurement:card.closest('[data-partial-id]')?.dataset.partialId, badge:badge.textContent,
       fill:getComputedStyle(header).backgroundColor,badgeFill:getComputedStyle(badge).backgroundColor,

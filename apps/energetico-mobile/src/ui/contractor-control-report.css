@@ -102,7 +102,8 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
   font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
 }
 .ccr-order-field--date { background:var(--ccr-blue-light); }
-.ccr-order-field--total { border-color:#91bd9e; border-left-color:var(--ccr-green); background:#e1f3e7; color:var(--ccr-green); }
+.ccr-order-field--total,.ccr-order-field--success { border-color:#91bd9e; border-left-color:var(--ccr-green); background:#e1f3e7; color:var(--ccr-green); }
+.ccr-order-field--danger { border-color:#d5a1a4; border-left-color:#a12429; background:#fbe3e4; color:#9c0006; }
 .ccr-order-field-label { font-size:.85em; font-weight:700; }
 .ccr-order-field strong { font-size:1.2em; font-weight:800; }
 .ccr-order-summary .ccr-order-pdf {
