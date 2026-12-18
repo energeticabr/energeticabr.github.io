@@ -130,7 +130,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
 
   async function listPending(contracts, signal, { overview = false, includeLaunches = false } = {}) {
     const valid = contracts.filter(row => includeLaunches ? row.supplier || row.branch : row.supplier && (overview || row.branch));
-    if (!valid.length) return includeLaunches ? {pending:[],linkedByContract:{},externalOrders:[]} : [];
+    if (!valid.length) return includeLaunches ? {pending:[],linkedByContract:{},externalOrders:[],launchesByOrder:{}} : [];
     const list = await resolve("launches", signal);
     const schema = await columns(list, signal);
     const field = columnNamed(schema, ["FORNECEDOR"]);
@@ -209,7 +209,18 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     const externalOrders = [...linkedGroups.values()].filter(order=>!order.linked && !order.processing && NORMAL(order.branch))
       .map(({item,branch})=>({...normalizeOrderMeasurement(item),branch,fields:normalizeGalleryItem(item)?.fields ?? item.fields}))
       .sort((a,b)=>day(b.date).localeCompare(day(a.date)) || Number(b.id)-Number(a.id));
-    return {pending,linkedByContract,externalOrders};
+    const selectable = new Map(pending.filter(row=>!row.inProgress && !row.linkBlocked && row.orderId).map(row=>[row.id,row]));
+    const selectableOrders = new Set([...selectable.values()].map(row=>row.orderId));
+    const launchesByOrder = Object.create(null);
+    for (const item of rows) {
+      const orderId = groupId(item,group);
+      if (!selectableOrders.has(orderId)) continue;
+      const row = selectable.get(String(item.id));
+      (launchesByOrder[orderId] ??= []).push(row ?? {
+        ...contractorPaymentContext(item,schema),orderId,contractIds:[],linkBlocked:'Lançamento indisponível para vinculação',
+      });
+    }
+    return {pending,linkedByContract,externalOrders,launchesByOrder};
   }
 
   async function loadContracts(signal) {
@@ -347,7 +358,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     }
   }
 
-  async function linkLaunch(contractId, launchId, {signal, expected, expectedOrderId, sameSupplierOnly=false} = {}) {
+  async function linkLaunch(contractId, launchId, {signal, expected, expectedOrderId, sameSupplierOnly=false, selectedLaunchIds, expectedSelection} = {}) {
     const {launchColumns, item, contract, payment, legacyLinks} = await descriptor(contractId, launchId, signal, false, true);
     const source = contractorPaymentContext(item, launchColumns);
     if (NORMAL(contract.status) !== "ATIVO" || !sameBranch(source,contract)) {
@@ -365,7 +376,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
     if (!orderId) throw new Error('Este lançamento está sem pedido.');
     if (sameSupplierOnly && !NORMAL(contract.supplier)) throw new Error('O fornecedor do contrato precisa estar preenchido.');
     await linkOrder(contractId,orderId,{
-      signal,launchId,legacyLinks,requiredLaunchSupplier:sameSupplierOnly ? contract.supplier : undefined,
+      signal,launchId,legacyLinks,selectedLaunchIds,expectedSelection,requiredLaunchSupplier:sameSupplierOnly ? contract.supplier : undefined,
     });
     return {orderId};
   }

@@ -32,7 +32,7 @@ function fixture() {
         "ETAPA", "PRODUTO", "QUANTIDADE", "VALOR UNITÁRIO", "FRETE"].map((displayName, i) => ({ name: `field_${i + 1}`, displayName, text: {} })),
       { name: "Title", displayName: "FILIAL", text: {} },
     ],
-    NOTASPENDENTES: textColumns(['CONTRATOGLOBALMEDICAO','DETALHAMENTOMEDICAO']),
+    NOTASPENDENTES: textColumns(['CONTRATOGLOBALMEDICAO','DETALHAMENTOMEDICAO','LANCAMENTOSFORAMEDICAO']),
     DESCRICAOMEDICOES: textColumns(["NUMEROCONTRATO", "STATUS", "IDLANCAMENTO"]),
     LINHASMEDICAO: [...textColumns(["NUMEROCONTRATO", "IDPGTO", "STATUS", "TITLE", "FORNECEDOR",
       "FILIAL", "IMOVEL", "ETAPA", "ATIVIDADEEXECUTADA", "TIPOMEDICAO", "TIPO", "QTD",
@@ -280,6 +280,35 @@ test('o vínculo em lote recusa pedidos com lançamentos de outro fornecedor ou 
   assert.deepEqual(await data.linkLaunch('237','26',options),{orderId:'103'});
   assert.equal(table.NOTASPENDENTES[2].fields.CONTRATOGLOBALMEDICAO,'237');
   assert.deepEqual((await data.loadDetails('237',{measurementOrders:true})).orders[0].launches.map(row=>row.id),['27','26']);
+});
+
+test('vincula somente os IDs selecionados de um pedido misto e conserva as demais linhas',async()=>{
+  const {repository,table}=fixture();
+  table.NOTASPENDENTES.push(sample('101',{FILIAL:contract.branch}));
+  table.LANCAMENTOS.push(payment('22',{AGRUPAR:'101'}),payment('23',{AGRUPAR:'101',field_5:'OUTRO FORNECEDOR'}),
+    payment('24',{AGRUPAR:'101'}),payment('25',{AGRUPAR:'101',VINCULOEMPREITEIROS:'DESCARTADO'}));
+  const data=createContractorReportData({repository});
+  const queue=await data.loadPendingPayments({includeLaunches:true});
+  assert.deepEqual(queue.launchesByOrder['101'].map(row=>row.id),['22','23','24','25']);
+  assert.ok(queue.launchesByOrder['101'].find(row=>row.id==='25').linkBlocked);
+  const original=structuredClone(table.LANCAMENTOS);
+  await assert.rejects(data.linkLaunch('237','22',{selectedLaunchIds:['22','99']}),/indisponíveis/);
+  await assert.rejects(data.linkLaunch('237','22',{selectedLaunchIds:['22','25']}),/indisponíveis/);
+  const expectedSelection=queue.launchesByOrder['101'].filter(row=>['22','23'].includes(row.id));
+  await assert.rejects(data.linkLaunch('237','22',{selectedLaunchIds:['22','23'],
+    expectedSelection:[expectedSelection[0],{...expectedSelection[1],total:999}]}),/mudaram desde a consulta/);
+  const selection={expectedOrderId:'101',selectedLaunchIds:['22','23'],expectedSelection};
+  assert.deepEqual(await data.linkLaunch('237','22',selection),{orderId:'101'});
+  await data.linkLaunch('237','22',selection);
+  const order=table.NOTASPENDENTES[0].fields;
+  assert.equal(order.CONTRATOGLOBALMEDICAO,'237');
+  assert.equal(order.LANCAMENTOSFORAMEDICAO,'24,25');
+  const details=await data.loadDetails('237',{measurementOrders:true});
+  assert.deepEqual(details.orders[0].launches.map(row=>row.id),['23','22']);
+  assert.deepEqual(details.orders[0].excludedLaunchIds,['24','25']);
+  assert.equal(details.totalMeasurements,200);
+  assert.deepEqual(table.LANCAMENTOS,original);
+  await assert.rejects(data.linkLaunch('237','22',{selectedLaunchIds:['22','24']}),/seleção diferente/);
 });
 
 test('o vínculo em lote preserva lançamento descartado que pertence ao mesmo pedido',async()=>{

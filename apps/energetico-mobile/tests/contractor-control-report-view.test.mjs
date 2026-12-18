@@ -761,18 +761,20 @@ test('sinaliza medições pendentes dos contratos visíveis ao consultar também
   restore();
 });
 
-test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato',async t=>{
+test('abre com mais e vincula apenas os lançamentos selecionados, atualizando o total do contrato',async t=>{
   const links=[];
   const payment={...unlinked,orderId:'625',branch:'BH',contractIds:['1'],activeSupplier:true};
   const order={id:'625',date:'2026-10-02',description:'',total:80.25,status:'PENDENTE',
     launches:[details('1').launches[0],{...unlinked,id:'74'}]};
   const otherBranch={...payment,id:'73',supplier:'Ana',branch:'SP',contractIds:[]};
+  const otherSupplier={...payment,id:'74',supplier:'Outra loja'};
+  const sameSupplier={...payment,id:'75'};
   const measurement=()=>({orders:links.length?[order]:[],totalMeasurements:links.length?order.total:0,pendingCount:1,unresolvedLaunchIds:[]});
   const {view,root}=setup(t,{
     loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{'1':measurement()}}),
     loadDetails:async()=>measurement(),
     loadPendingPayments:async()=>({pending:links.length?[otherBranch]:[payment,otherBranch],
-      linkedByContract:{1:[{...details('1').launches[0],id:'99'}]}}),
+      launchesByOrder:{625:[payment,otherSupplier,sameSupplier]},linkedByContract:{1:[{...details('1').launches[0],id:'99'}]}}),
     linkLaunch:async(...args)=>links.push(args),
   });
   await view.open();
@@ -789,10 +791,20 @@ test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato'
   assert.match(detail().querySelector('.ccr-order-link-warning').textContent,/99/);
   assert.equal(detail().querySelector('[data-launch-id="73"]'),null);
   assert.equal(detail().querySelector('[data-launch-id="72"] td[data-column=supplier]').textContent,'Ana');
+  const checkbox=id=>detail().querySelector(`[data-launch-id="${id}"] input[type=checkbox]`);
+  assert.equal(checkbox('72').checked,true);
+  assert.equal(checkbox('74').checked,false);
+  assert.equal(checkbox('75').checked,true);
+  checkbox('72').click();
+  checkbox('75').click();
+  assert.equal(detail().querySelector('[data-launch-id="72"] button').disabled,true);
+  assert.equal(detail().querySelector('[data-action=link-all-contractor-launches]').disabled,true);
+  checkbox('72').click();
+  checkbox('74').click();
   const add=()=>detail().querySelector('[data-launch-id="72"] button');
   add().click();
   const dialog=root.querySelector('.ccr-link-confirmation[open]');
-  assert.match(dialog.textContent,/pedido 625 e todos os seus lançamentos ao contrato 1/i);
+  assert.match(dialog.textContent,/2 lançamentos selecionados do pedido 625 ao contrato 1/i);
   dialog.querySelector('[data-action=cancel-contractor-link]').click();
   assert.deepEqual(links,[]);
   add().click();
@@ -801,6 +813,7 @@ test('abre com mais e vincula o pedido inteiro, atualizando o total do contrato'
   assert.deepEqual(links.map(args=>args.slice(0,2)),[['1','72']]);
   assert.equal(links[0][2].expected.total,55.25);
   assert.equal(links[0][2].expectedOrderId,'625');
+  assert.deepEqual(links[0][2].selectedLaunchIds,['72','74']);
   assert.equal(add(),null);
   assert.equal(detail().querySelector('.ccr-order').open,true);
   assert.equal(detail().querySelectorAll('.ccr-launches').length,1);
@@ -890,7 +903,7 @@ test('vincula em lote uma vez por pedido elegível e permite tentar novamente ap
   const dialog=root.querySelector('dialog[open]');
   const confirm=dialog.querySelector('[data-action=confirm-all-contractor-links]');
   const close=dialog.querySelector('[data-action=cancel-contractor-link]');
-  assert.match(dialog.textContent,/3 pedidos.*Ana.*contrato 1/);
+  assert.match(dialog.textContent,/4 lançamentos selecionados de 3 pedidos ao contrato 1 \(Ana\)/);
   close.click();
   assert.deepEqual(calls,[]);
   bulk().click();

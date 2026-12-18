@@ -201,7 +201,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       } else if (order) await data.unlinkOrderLaunch(contractId,order.id,row.id);
       else if (row.inProgress) await data.createPaymentLines(contractId,row.id);
       else {
-        const linked=await linkLaunchForOrder(contractId,row);
+        const linked=await linkLaunchForOrder(contractId,row,target.options);
         orderId=linked?.orderId ?? row.orderId;
       }
       if (!root.hidden && !destroyed) {
@@ -1408,11 +1408,11 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const {contractId,batch}=target;
     let linked=0;
     const failures=[];
-    for (const row of batch) {
+    for (const {row,options} of batch) {
       if (linkTarget!==target) return;
       confirmFeedback.textContent=`Vinculando pedido ${linked+failures.length+1} de ${batch.length}…`;
       try {
-        const saved=await linkLaunchForOrder(contractId,row,{sameSupplierOnly:true});
+        const saved=await linkLaunchForOrder(contractId,row,options);
         linkedOrderIds.add(saved?.orderId ?? row.orderId);
         linked++;
       } catch (error) {
@@ -1438,24 +1438,26 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   }
 
   function askToLinkAll(trigger,batch,contract) {
-    if (paymentAction || linkTarget || selectedContract!==String(contract.id)) return;
+    if (!batch.length || paymentAction || linkTarget || selectedContract!==String(contract.id)) return;
     linkTarget={trigger,batch,contractId:selectedContract};
     setConfirmationAction('Confirmar vinculação em lote','confirm-all-contractor-links');
     confirmFeedback.textContent='';
     const orders=batch.length===1?'1 pedido':`${batch.length} pedidos`;
-    confirmMessage.textContent=`Vincular ${orders} de ${contract.supplier} ao contrato ${contract.id}?`;
+    const count=batch.reduce((total,entry)=>total+entry.options.selectedLaunchIds.length,0);
+    confirmMessage.textContent=`Vincular ${count===1?'1 lançamento selecionado':`${count} lançamentos selecionados`} de ${orders} ao contrato ${contract.id} (${contract.supplier})?`;
     openConfirmation(cancelLink);
   }
 
-  function askToLink(trigger,row,contractId) {
+  function askToLink(trigger,row,contractId,options) {
     if (paymentAction || linkTarget) return;
-    linkTarget={trigger,row,contractId};
+    linkTarget={trigger,row,contractId,options};
     setConfirmationAction('Confirmar vinculação','confirm-contractor-link');
     confirmFeedback.textContent='';
     confirmLink.disabled=false;
+    const count=options?.selectedLaunchIds.length;
     confirmMessage.textContent=row.inProgress
       ? `Retomar o processamento do lançamento ${row.id} no contrato ${contractId}?`
-      : `Vincular o pedido ${row.orderId} e todos os seus lançamentos ao contrato ${contractId}?`;
+      : `Vincular ${count===1?'1 lançamento selecionado':`${count} lançamentos selecionados`} do pedido ${row.orderId} ao contrato ${contractId}?`;
     openConfirmation(cancelLink);
   }
 
@@ -1506,46 +1508,84 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       target.append(message);
       return;
     }
-    if (typeof data.linkLaunch==='function') {
-      const orders=new Map();
-      for (const row of rows) {
-        if (!row.inProgress && !row.linkBlocked && row.orderId && !orders.has(row.orderId)) orders.set(row.orderId,row);
-      }
-      if (orders.size) {
-        const actions=make('div','ccr-payment-actions');
-        actions.setAttribute('data-report-screen-only','');
-        const linkAll=button('ccr-action ccr-action--primary','Vincular todos');
-        linkAll.dataset.action='link-all-contractor-launches';
-        linkAll.addEventListener('click',()=>askToLinkAll(linkAll,[...orders.values()],contract));
-        actions.append(linkAll);
-        target.append(actions);
-      }
+    const groups=new Map();
+    for (const row of rows) {
+      const key=row.orderId && !row.inProgress && !row.linkBlocked ? `order:${row.orderId}` : `launch:${row.id}`;
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(row);
     }
+    const orderSelections=[];
+    const actions=make('div','ccr-payment-actions');
+    actions.setAttribute('data-report-screen-only','');
+    const linkAll=button('ccr-action ccr-action--primary','Vincular todos');
+    linkAll.dataset.action='link-all-contractor-launches';
+    const batch=()=>orderSelections.map(selection=>selection()).filter(Boolean);
+    const updateBulk=()=>{linkAll.disabled=!batch().length;};
+    linkAll.addEventListener('click',()=>askToLinkAll(linkAll,batch(),contract));
+    actions.append(linkAll);
     const table=tableShell('ccr-unlinked-table',title,[
       ['action','VINCULAR'],['id','ID'],['date','DATA'],['supplier','FORNECEDOR'],
       ['branch','FILIAL'],['product','PRODUTO'],['total','VALOR'],
     ],[15,8,12,19,14,18,14]);
     table.table.tHead.rows[0].cells[0].setAttribute('data-report-screen-only','');
-    for (const row of rows) {
-      const tr=make('tr');tr.dataset.launchId=row.id;tr.dataset.ccrAnchor=`unlinked:${contractId}:${row.id}`;
-      const cell=appendCell(tr,'action','—');
-      cell.setAttribute('data-report-screen-only','');
-      const label=row.inProgress?`Retomar processamento do lançamento ${row.id}`:`Vincular pedido ${row.orderId || ''}`.trim();
-      const add=row.inProgress?button('ccr-action',label,'Retomar'):button('ccr-plus',label,'+');
-      const blocked=row.inProgress?'':row.linkBlocked || (!row.orderId?'Lançamento sem pedido':'');
-      add.disabled=Boolean(blocked) || typeof (row.inProgress?data.createPaymentLines:data.linkLaunch)!=='function';
-      add.addEventListener('click',()=>askToLink(add,row,contractId));
-      cell.replaceChildren(add);
-      const caption=blocked || (row.orderId?`Pedido ${row.orderId}`:'');
-      if (caption) cell.append(make('span','ccr-link-unavailable',caption));
-      appendCell(tr,'id',row.id);
-      appendCell(tr,'date',formatReportDate(row.date || row.paidDate));
-      appendCell(tr,'supplier',row.supplier);
-      appendCell(tr,'branch',row.branch);
-      appendCell(tr,'product',row.product);
-      appendCell(tr,'total',formatReportMoney(row.total));
-      table.body.append(tr);
+    for (const [key,matchingRows] of groups) {
+      const representative=matchingRows[0];
+      const isOrder=key.startsWith('order:');
+      const orderRows=isOrder ? (launchQueue.launchesByOrder?.[representative.orderId] ?? matchingRows) : matchingRows;
+      const selections=new Map();
+      const selected=()=>{
+        const checked=[...selections].filter(([,checkbox])=>checkbox.checked).map(([row])=>row);
+        return checked.length ? {row:checked[0],options:{selectedLaunchIds:checked.map(row=>row.id),
+          expectedSelection:checked.map(({id,supplier,branch,total,product,date,paidDate})=>({id,supplier,branch,total,product,date,paidDate})),
+          sameSupplierOnly:checked.every(row=>comparable(row.supplier)===comparable(contract.supplier))}} : null;
+      };
+      const addOrder=isOrder ? button('ccr-plus',`Vincular pedido ${representative.orderId}`,'+') : null;
+      if (isOrder && typeof data.linkLaunch==='function') orderSelections.push(selected);
+      for (const [index,row] of orderRows.entries()) {
+        const tr=make('tr');tr.dataset.launchId=row.id;tr.dataset.ccrAnchor=`unlinked:${contractId}:${row.id}`;
+        if (index===0) tr.classList.add('ccr-unlinked-order-start');
+        const cell=appendCell(tr,'action','—');
+        cell.setAttribute('data-report-screen-only','');
+        if (isOrder) {
+          const checkbox=Object.assign(make('input','ccr-launch-checkbox'),{type:'checkbox'});
+          checkbox.setAttribute('aria-label',`Selecionar lançamento ${row.id} do pedido ${row.orderId}`);
+          checkbox.disabled=Boolean(row.linkBlocked || row.inProgress || !row.contractIds.includes(contractId));
+          checkbox.checked=!checkbox.disabled && comparable(row.supplier)===comparable(contract.supplier);
+          if (!checkbox.disabled) selections.set(row,checkbox);
+          checkbox.addEventListener('change',()=>{
+            addOrder.disabled=!selected() || typeof data.linkLaunch!=='function';
+            updateBulk();
+          });
+          cell.replaceChildren(checkbox);
+          if (index===0) cell.append(addOrder,make('span','ccr-link-unavailable',`Pedido ${row.orderId}`));
+          if (checkbox.disabled) cell.append(make('span','ccr-link-unavailable',row.linkBlocked || 'Filial incompatível'));
+        } else {
+          const label=row.inProgress?`Retomar processamento do lançamento ${row.id}`:`Vincular pedido ${row.orderId || ''}`.trim();
+          const add=row.inProgress?button('ccr-action',label,'Retomar'):button('ccr-plus',label,'+');
+          const blocked=row.inProgress?'':row.linkBlocked || (!row.orderId?'Lançamento sem pedido':'');
+          add.disabled=Boolean(blocked) || typeof (row.inProgress?data.createPaymentLines:data.linkLaunch)!=='function';
+          add.addEventListener('click',()=>askToLink(add,row,contractId));
+          cell.replaceChildren(add);
+          const caption=blocked || (row.orderId?`Pedido ${row.orderId}`:'');
+          if (caption) cell.append(make('span','ccr-link-unavailable',caption));
+        }
+        appendCell(tr,'id',row.id);
+        appendCell(tr,'date',formatReportDate(row.date || row.paidDate));
+        appendCell(tr,'supplier',row.supplier);
+        appendCell(tr,'branch',row.branch);
+        appendCell(tr,'product',row.product);
+        appendCell(tr,'total',formatReportMoney(row.total));
+        table.body.append(tr);
+      }
+      if (isOrder) {
+        addOrder.disabled=!selected() || typeof data.linkLaunch!=='function';
+        addOrder.addEventListener('click',()=>{
+          const choice=selected();
+          if (choice) askToLink(addOrder,choice.row,contractId,choice.options);
+        });
+      }
     }
+    if (orderSelections.length) {updateBulk();target.append(actions);}
     target.append(table.table);
   }
 
