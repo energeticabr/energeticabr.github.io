@@ -12,6 +12,7 @@ import { isThirteenthPayslip, payrollFilterOptions, validatePayrollFilters, week
   PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL,
   THIRTEENTH_PAYSLIP_LABEL, THIRTEENTH_PAYSLIP_PERIOD } from '../chat/payroll-gallery-filters.js';
 import { createWeeklyPayslipActions } from './weekly-payslip-actions.js';
+import { weeklyPayslipTotal } from '../chat/weekly-payslip-lines.js';
 import { createManualPayslipView } from './manual-payslip-view.js';
 import { createBlankPayslipView } from './blank-payslip-view.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
@@ -376,6 +377,19 @@ export function createHrPayrollGallery({ document: documentOption,
     return details;
   }
 
+  function paintWeeklyRubrics(summary, rubrics, total) {
+    summary.replaceChildren();
+    for (const [id, label] of [['salary', 'Salário'], ['meal', 'Vale alimentação'],
+      ['transport', 'Vale transporte'], ['total', 'Total']]) {
+      const value = id === 'total' ? total : rubrics?.length
+        ? (rubrics.find(line => line.rubrica === id)?.total ?? 0) : null;
+      const cluster = element('div', 'hr-payslip-rubric-cluster');
+      cluster.dataset.rubric = id;
+      cluster.append(element('dt', '', label), element('dd', '', displayValue('TOTAL', value)));
+      summary.append(cluster);
+    }
+  }
+
   function payslipPreviewButton(row, card, onSigned, { signedOnly = false } = {}) {
     const pdf = element('button', 'hr-gallery-button hr-gallery-payslip-pdf');
     pdf.type = 'button';
@@ -422,6 +436,12 @@ export function createHrPayrollGallery({ document: documentOption,
           cardHeader.append(payslipActions.renderContacts(row, weeklyContacts.get(String(row.IDFORNECEDOR))));
         }
         cardHeader.append(badge);
+        const rubricSummary = weekly ? element('dl', 'hr-payslip-rubric-summary') : null;
+        if (rubricSummary) {
+          const rubrics = row.digitalPayslipRubrics ?? row.rubrics;
+          const total = row.digitalPayslipTotal ?? row.TOTAL;
+          paintWeeklyRubrics(rubricSummary, rubrics, total);
+        }
         const actions = element('div', 'gallery-record-actions');
         let hasDraft = false;
         let signedDeleted = row.digitalPayslipSignedDeleted;
@@ -431,14 +451,16 @@ export function createHrPayrollGallery({ document: documentOption,
         };
         const signedPreview = weekly && row.pdfFileName && typeof openPayslip === 'function'
           ? payslipPreviewButton(row, card, markSigned, { signedOnly: true }) : null;
-        const digital = payslipActions.render(row, actions, markSigned, card, (value, newDraft) => {
+        const digital = payslipActions.render(row, actions, markSigned, card, (value, newDraft, lines) => {
           hasDraft = value;
           if (newDraft) signedDeleted = false;
+          if (rubricSummary && lines?.length) paintWeeklyRubrics(rubricSummary, lines, weeklyPayslipTotal(lines));
           submission.repaint(row);
         });
         if (signedPreview) card.append(signedPreview);
         if (digital) card.append(digital.preview);
         card.append(cardHeader, actions);
+        if (rubricSummary) card.append(rubricSummary);
         if (digital) card.append(digital.form, digital.message);
         submission.observe(row, state => {
           const awaitingSignature = state === 'missing' && hasDraft && !signedDeleted;

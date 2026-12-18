@@ -79,6 +79,30 @@
 .hr-gallery-card--weekly-payslip .hr-payslip-document-actions { display: grid; justify-items: end; gap: 6px; max-width: 152px; }
 .hr-gallery-card--payslip-awaiting-signature .hr-payslip-document-actions { max-width: clamp(100px, 33vw, 152px); }
 .hr-payslip-document-actions .hr-gallery-button { width: 100%; }
+.hr-payslip-rubric-summary {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  min-width: 0;
+  margin: 8px 0 0;
+}
+.hr-payslip-rubric-cluster {
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid #bed5e2;
+  border-radius: 7px;
+  color: #173042;
+  background: #f5fafc;
+  overflow-wrap: anywhere;
+}
+.hr-payslip-rubric-cluster dt { font-size: .75rem; font-weight: 650; line-height: 1.2; }
+.hr-payslip-rubric-cluster dd { margin: 3px 0 0; font-size: .88rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.hr-payslip-rubric-cluster[data-rubric="total"] { color: #fff; background: #07566b; border-color: #07566b; }
+.hr-gallery-card--weekly-payslip:has(> .hr-payslip-digital-form:not([hidden])) > .hr-payslip-rubric-summary { display: none; }
+@media (max-width: 600px) {
+  .hr-payslip-rubric-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 480px) {
   .gallery-record-card.hr-gallery-card.hr-gallery-card--with-contacts {
     grid-template-columns: minmax(0, 1fr) minmax(88px, 33%);

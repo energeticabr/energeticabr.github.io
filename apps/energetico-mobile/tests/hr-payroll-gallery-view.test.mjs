@@ -331,8 +331,11 @@ test('holerites semanais mostram e editam os contatos do fornecedor independente
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;
   const rows = [
-    { id: '1', FORNECEDOR: 'Ada', IDFORNECEDOR: '29', pdfFileName: 'holerite-1.pdf' },
-    { id: '2', FORNECEDOR: 'Bia', IDFORNECEDOR: '30', pdfFileName: 'holerite-2.pdf' },
+    { id: '1', FORNECEDOR: 'Ada', IDFORNECEDOR: '29', pdfFileName: 'holerite-1.pdf', TOTAL: 500,
+      rubrics: [{ rubrica: 'salary', total: 500 }], digitalPayslipTotal: 625,
+      digitalPayslipRubrics: [{ rubrica: 'salary', total: 500 }, { rubrica: 'meal', total: 90 }, { rubrica: 'transport', total: 35 }] },
+    { id: '2', FORNECEDOR: 'Bia', IDFORNECEDOR: '30', pdfFileName: 'holerite-2.pdf', TOTAL: 80,
+      rubrics: [{ rubrica: 'meal', total: 80 }] },
     { id: '3', FORNECEDOR: 'Ada', IDFORNECEDOR: '29', pdfFileName: 'holerite-3.pdf' },
   ];
   const contacts = new Map([['29', { phone: '5531999999999', email: 'ada@example.test' }],
@@ -363,6 +366,14 @@ test('holerites semanais mostram e editam os contatos do fornecedor independente
   assert.equal(contact(1, 'email'), 'Não cadastrado');
   assert.deepEqual(cards.map(card => card.querySelector('.hr-payslip-upload-status').textContent),
     ['Via assinada', 'Pendente', 'Pendente']);
+  const summaryValues = card => [...card.querySelectorAll('.hr-payslip-rubric-summary dd')].map(node => node.textContent.replace(/\s/g, ' '));
+  assert.deepEqual([...cards[0].querySelectorAll('.hr-payslip-rubric-summary dt')].map(node => node.textContent),
+    ['Salário', 'Vale alimentação', 'Vale transporte', 'Total']);
+  assert.deepEqual(cards.map(summaryValues), [
+    ['R$ 500,00', 'R$ 90,00', 'R$ 35,00', 'R$ 625,00'],
+    ['R$ 0,00', 'R$ 80,00', 'R$ 0,00', 'R$ 80,00'],
+    ['—', '—', '—', '—'],
+  ]);
   cards[0].querySelector('[data-action="edit-weekly-payslip-phone"]').click();
   await settle();
   const form = () => doc.querySelector('[data-payslip-dialog] form');
@@ -631,7 +642,8 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   let preview;
   const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
     request: async (kind, _page, _size, _cursor, { weeklyFriday }) => {
-      const rows = [{ ...row, digitalPayslipPdf: saved.pdf }];
+      const rows = [{ ...row, digitalPayslipPdf: saved.pdf, digitalPayslipRubrics: saved.lines,
+        digitalPayslipTotal: saved.pdf ? 1354 : undefined }];
       return { ...response(kind, 1, rows), dateGroups: [{ date: weeklyFriday, rows }] };
     },
     listSignedPayslips: async () => signed ? [{ name: 'assinado.pdf' }] : [],
@@ -739,9 +751,13 @@ test('Documento exibe a tabela semanal com regras fixas, calcula os totais e rea
   assert.equal(get(pdfButton).hidden, false);
   assert.match(get(pdfButton).getAttribute('aria-label'), /Ver PDF do holerite de Ada/);
   assertCardStatus('Aguardando assinatura', 'awaiting-signature');
+  const assertSummary = () => assert.deepEqual([...doc.querySelectorAll('.hr-payslip-rubric-summary dd')].map(node => node.textContent.replace(/\s/g, ' ')),
+    ['R$ 1.200,50', 'R$ 90,00', 'R$ 33,00', 'R$ 1.354,00']);
+  assertSummary();
   gallery.close();
   await gallery.open();
   await settle();
+  assertSummary();
   assert.equal(get(sign).hidden, false);
   assertCardStatus('Aguardando assinatura', 'awaiting-signature');
   assert.equal(get(pdfButton).hidden, false);

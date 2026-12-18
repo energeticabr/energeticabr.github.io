@@ -1041,11 +1041,11 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         sign.disabled = preview.disabled = false;
       }
     }
-    function setPdf(value, generated = false) {
+    function setPdf(value, generated = false, lines) {
       const newDraft = generated && value !== pdf;
       pdf = value;
       sign.hidden = !pdf || signed;
-      onDraft(Boolean(pdf), newDraft);
+      onDraft(Boolean(pdf), newDraft, lines);
     }
 
     function setStatus(isSigned, isAwaitingSignature) {
@@ -1081,7 +1081,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         const saved = loaded || await loadDigital(row, { signal });
         const forSigning = Boolean(loaded);
         if (signal.aborted || !card.isConnected) return;
-        setPdf(saved.pdf);
+        setPdf(saved.pdf, false, saved.lines);
         const cpf = saved.needsCpf ? appendCpfField(form, row.id) : null;
         const readLines = forSigning ? null : editWeeklyDocumentRubrics(form, saved.lines, row.salaryUnitValueSuggestion);
         const controls = el('div', '', 'hr-payslip-dialog-options');
@@ -1115,7 +1115,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
           try {
             const result = await saveDigital(row, pdf, lines, { signal, cpf: cpfValue, forSigning });
             if (signal.aborted || !card.isConnected) return;
-            setPdf(result.pdf, !forSigning);
+            setPdf(result.pdf, !forSigning, result.lines ?? lines);
             state.close();
             if (forSigning) {
               await openDocument({ confirmCpf: false });
