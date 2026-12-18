@@ -68,7 +68,12 @@ root.querySelector('[data-action="retry-pending-provision-attachments"]').click(
 const retryEnables=!root.querySelector('[data-payment-id="309"] .chat-pending-provision__arrow').disabled;
 state.pendingProvisionAttachments=initial();state.pendingProvisionAttachmentRevision++;state.pendingProvisionExpandedPaymentId='';render();await frame();
 const panel=root.querySelector('[role="dialog"]'),rect=panel.getBoundingClientRect();
+const gear=panel.querySelector('[data-action="close-pending-provisions"]').getBoundingClientRect();
+const sync=panel.querySelector('[data-action="sync-pending-provisions"]').getBoundingClientRect();
+const title=panel.querySelector('.chat-pending-provisions__title');
 document.documentElement.dataset.layout=JSON.stringify({geometry,disabledInvocations,expanded,controls,retryEnables,
+  syncRightOfGear:sync.left>=gear.right&&Math.abs(sync.top-gear.top)<=1,
+  syncFits:sync.width>=44&&sync.right<=rect.right&&title.scrollWidth<=title.clientWidth+1,
   fits:rect.left>=0&&rect.right<=innerWidth+1&&rect.top>=0&&rect.bottom<=innerHeight+1,
   horizontalOverflow:panel.scrollWidth>panel.clientWidth+1});
 document.documentElement.dataset.ready='true';

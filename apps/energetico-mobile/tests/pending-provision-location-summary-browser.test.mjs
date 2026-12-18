@@ -42,6 +42,8 @@ test('pending report supplier/location and attachment-only disclosure fit320/390
     assert.equal(layout.disabledInvocations,1);assert.equal(layout.expanded,true);
     assert.equal(layout.controls,'pending-provision-attachments-306');assert.equal(layout.retryEnables,true);
     assert.equal(layout.fits,true);assert.equal(layout.horizontalOverflow,false);
+    assert.equal(layout.syncRightOfGear,true,`${width}px: sync button follows the settings gear`);
+    assert.equal(layout.syncFits,true,`${width}px: sync button and title fit the report`);
     if(result.screenshot){await mkdir(process.env.PENDING_LOCATION_SCREENSHOT_DIR,{recursive:true});await writeFile(join(process.env.PENDING_LOCATION_SCREENSHOT_DIR,'preview-fictitious-390.png'),result.screenshot);}
     t.diagnostic(`${width}px: supplier first, location visible, empty and confirmed attachments selectable`);
   }

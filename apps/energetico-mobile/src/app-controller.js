@@ -1602,6 +1602,7 @@ export function createAppController({
   let pendingProvisionRequest = null;
   let pendingProvisionSnapshotRevision = 0;
   let pendingProvisionOpenRequest = null;
+  let pendingProvisionSync = null;
   let pendingProvisionLastAutoShownAt = null;
   let pendingProvisionEveDismissals = null;
   let ddaReminderInteraction = 0;
@@ -2968,9 +2969,9 @@ export function createAppController({
     if (schedule !== undefined) void Promise.resolve(schedule).catch(() => {});
   }
 
-  async function refreshPendingProvisionSnapshot({ manual = false, alertOnly = false, isCurrent = () => true, progressOptions } = {}) {
+  async function refreshPendingProvisionSnapshot({ manual = false, alertOnly = false, synchronize = false, isCurrent = () => true, progressOptions } = {}) {
     if (!account || stopped || view.isCamerasOpen?.() || typeof client.getPendingProvisionSnapshot !== "function") return false;
-    if (pendingProvisionReminderOpen || pendingProvisionSnapshot) {
+    if (!synchronize && (pendingProvisionReminderOpen || pendingProvisionSnapshot)) {
       const today = provisionDateKey();
       if (pendingProvisionSnapshot && (pendingProvisionSnapshot.today !== today || manual && !pendingProvisionSnapshot.openedManually)) {
         pendingProvisionSnapshot.today = today;
@@ -2988,7 +2989,7 @@ export function createAppController({
       return true;
     }
     if (pendingProvisionRequest) return pendingProvisionRequest;
-    const allowReminder = manual || (!alertOnly && !pendingProvisionReminderSuppressed());
+    const allowReminder = synchronize || manual || (!alertOnly && !pendingProvisionReminderSuppressed());
     const snapshotAccount = account;
     const snapshotRevision = sessionRevision;
     const snapshotGeneration = ++pendingProvisionSnapshotRevision;
@@ -3034,7 +3035,7 @@ export function createAppController({
         }
         if (!current()) return false;
         rememberPendingProvisionMenuDate(rows, { complete: !upcomingUnavailable });
-        if (!allowReminder || (!manual && pendingProvisionReminderSuppressed())) {
+        if (!allowReminder || (!synchronize && !manual && pendingProvisionReminderSuppressed())) {
           render();
           return false;
         }
@@ -3047,7 +3048,7 @@ export function createAppController({
         const snapshot = { ...original, today, rows, deferredRows, count: rows.length, due: rows.length > 0, upcomingUnavailable, totalsUnavailable };
         if (manual) snapshot.openedManually = true;
         const due = snapshot?.due === true && Array.isArray(snapshot.rows) && snapshot.rows.length > 0;
-        if (!due && !manual) {
+        if (!due && !manual && !synchronize) {
           cancelScheduledPendingProvisionReminder();
           pendingProvisionSnapshot = null;
           pendingProvisionReminderOpen = false;
@@ -3056,7 +3057,7 @@ export function createAppController({
           render();
           return false;
         }
-        if (!manual) {
+        if (!manual && !synchronize) {
           cancelScheduledPendingProvisionReminder();
           pendingProvisionLastAutoShownAt = Date.now();
           writePendingProvisionReminder(snapshotAccount, {
@@ -3064,14 +3065,15 @@ export function createAppController({
             lastAutoShownAt: pendingProvisionLastAutoShownAt,
           });
         }
-        snapshot.due = due || manual;
+        snapshot.due = due || manual || synchronize;
+        if (!synchronize) pendingProvisionSync = null;
         pendingProvisionSnapshot = snapshot;
         pendingProvisionReminderOpen = false;
         pendingProvisionReminderError = "";
         beginPendingProvisionAttachmentDiscovery(snapshot);
-        return due || manual;
+        return due || manual || synchronize;
       } catch {
-        if (manual && current()) setSessionError(new Error("Não foi possível consultar as provisões de pagamento. Toque no mascote para tentar novamente."));
+        if (manual && !synchronize && current()) setSessionError(new Error("Não foi possível consultar as provisões de pagamento. Toque no mascote para tentar novamente."));
         // A temporary network failure must not hide the normal chat. The next
         // foreground event retries the read-only check.
         return false;
@@ -3080,6 +3082,39 @@ export function createAppController({
       }
     });
     return pendingProvisionRequest;
+  }
+
+  async function synchronizePendingProvisions() {
+    const snapshot = pendingProvisionSnapshot;
+    if (!account || stopped || !snapshot || pendingProvisionReminderOpen || pendingProvisionSync?.busy
+      || pendingProvisionRequest || pendingProvisionDeletion || pendingProvisionDateEditPaymentId
+      || pendingProvisionLink || pendingProvisionSettlementPaymentId
+      || [...pendingProvisionUploads.values()].some(item => item.busy || item.picking || item.items?.length)) return false;
+    const owner = account, revision = sessionRevision;
+    const sync = { busy: true, error: '' };
+    const current = () => !stopped && account === owner && sessionRevision === revision && pendingProvisionSync === sync;
+    pendingProvisionSync = sync;
+    invalidateGalleryReportSources();
+    render();
+    try {
+      const updated = await withTimeout(refreshPendingProvisionSnapshot({
+        synchronize: true, manual: Boolean(snapshot.openedManually),
+        isCurrent: () => current() && pendingProvisionSnapshot === snapshot,
+      }), 15_000, 'A atualização das provisões excedeu o tempo limite.');
+      if (!current()) return false;
+      if (!updated) throw new Error('Não foi possível atualizar as provisões. Tente novamente.');
+      pendingProvisionSync = null;
+      return true;
+    } catch {
+      if (current()) {
+        pendingProvisionSnapshotRevision += 1;
+        pendingProvisionRequest = null;
+        pendingProvisionSync = { busy: false, error: 'Não foi possível atualizar as provisões. Tente novamente.' };
+      }
+      return false;
+    } finally {
+      if (!stopped && account === owner && sessionRevision === revision) render();
+    }
   }
 
   async function openPendingProvisions() {
@@ -3906,7 +3941,7 @@ export function createAppController({
   }
 
   function closePendingProvisions() {
-    if (!pendingProvisionSnapshot || pendingUploadBusy()) return false;
+    if (!pendingProvisionSnapshot || pendingUploadBusy() || pendingProvisionSync?.busy) return false;
     invalidatePendingPickers();
     pendingProvisionReminderOpen = true;
     pendingProvisionReminderError = "";
@@ -3918,7 +3953,12 @@ export function createAppController({
     if (pendingProvisionDeletion?.status === 'deleting' || pendingUploadBusy()) return false;
     if (!pendingProvisionSnapshot) return false;
     if (userDismissal) recordPendingProvisionEveDismissal();
+    if (pendingProvisionSync?.busy) {
+      pendingProvisionSnapshotRevision += 1;
+      pendingProvisionRequest = null;
+    }
     pendingProvisionSnapshot = null;
+    pendingProvisionSync = null;
     pendingProvisionReminderOpen = false;
     pendingProvisionReminderError = "";
     clearPendingProvisionAttachmentState();
@@ -5808,6 +5848,7 @@ export function createAppController({
       recoveryBlocked: microsoftRenewalRevision === sessionRevision || Boolean(recoveryAccountId && !recoveryVerified),
       recoveryUncertain,
       pendingProvisions: pendingProvisionSnapshot,
+      pendingProvisionSync,
       pendingProvisionOpening: Boolean(account && pendingProvisionOpenRequest),
       pendingNotes: ddaAutoReminder.pending && !pendingNoteLaunchOrderId ? null : pendingNotesSnapshot,
       pendingConstructionDiaries: pendingProvisionSnapshot || (ddaAutoReminder.pending && !pendingConstructionDiaryFillingId) || !pendingConstructionDiaryTime()
@@ -7495,6 +7536,7 @@ export function createAppController({
     pendingProvisionSnapshotRevision++;
     pendingProvisionRequest = null;
     pendingProvisionOpenRequest = null;
+    pendingProvisionSync = null;
     dismissPendingProvisions();
   }
 
@@ -12708,6 +12750,7 @@ export function createAppController({
     pendingProvisionSnapshotRevision += 1;
     pendingProvisionOpenRequest = null;
     pendingProvisionLastAutoShownAt = null;
+    pendingProvisionSync = null;
     pendingProvisionEveDismissals = null;
     clearPendingProvisionAttachmentState({ clearData: true });
     pendingProvisionSharePointAuthorization = null;
@@ -14040,6 +14083,7 @@ export function createAppController({
     bind("open-nfe-report", () => openRegistrationGallery("nfeReport", "action_nfe_report"));
     bind("open-sicoob-transaction-report", () => openRegistrationGallery("sicoobTransactionReport", "action_sicoob_transaction_report"));
     bind("open-pending-provisions", openPendingProvisions);
+    bind("sync-pending-provisions", synchronizePendingProvisions);
     bind('print-pending-provisions', () => {
       if (!account || stopped || flowBusy() || !pendingProvisionSnapshot || pendingProvisionReminderOpen) return false;
       const selector = '.chat-pending-provisions--payments:not(.chat-pending-construction-diaries)';

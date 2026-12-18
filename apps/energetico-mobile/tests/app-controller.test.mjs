@@ -7388,6 +7388,42 @@ test('mascote abre provisões durante o intervalo sem adiar a próxima abertura 
   assert.equal(automatic.view.renders.at(-1).pendingProvisions.rows[0].id, '306');
 });
 
+test('sincronização das provisões lê novamente os descritivos e seus pagamentos, preservando o relatório em caso de falha', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-08T12:00:00Z') });
+  const h = provisionCooldownHarness(t)();
+  const grouped = rows => ({ sourceKind: 'provision-description', rows });
+  const oldRow = { id: '306', supplier: 'VIVO', dueDate: '2026-11-08', total: '100', childCount: 1 };
+  h.client.getPendingProvisionSnapshot = async () => grouped([oldRow]);
+  await h.controller.start();
+  const state = () => h.view.renders.at(-1);
+  assert.deepEqual(state().pendingProvisions.rows, [oldRow]);
+
+  let reads = 0;
+  const read = deferred();
+  h.client.getPendingProvisionSnapshot = () => { reads++; return read.promise; };
+  const sync = h.view.emit('sync-pending-provisions');
+  assert.equal(state().pendingProvisionSync.busy, true);
+  assert.deepEqual(state().pendingProvisions.rows, [oldRow]);
+  assert.equal(await h.view.emit('sync-pending-provisions'), false);
+  const updated = { ...oldRow, total: '250', childCount: 2 };
+  read.resolve(grouped([updated]));
+  assert.equal(await sync, true);
+  assert.equal(reads, 1);
+  assert.deepEqual(state().pendingProvisions.rows, [updated]);
+  assert.equal(state().pendingProvisionSync, null);
+
+  h.client.getPendingProvisionSnapshot = async () => { throw new Error('offline'); };
+  assert.equal(await h.view.emit('sync-pending-provisions'), false);
+  assert.match(state().pendingProvisionSync.error, /Não foi possível atualizar/);
+  assert.deepEqual(state().pendingProvisions.rows, [updated]);
+
+  h.client.getPendingProvisionSnapshot = async () => grouped([]);
+  assert.equal(await h.view.emit('sync-pending-provisions'), true);
+  assert.equal(state().pendingProvisions.due, true);
+  assert.deepEqual(state().pendingProvisions.rows, []);
+  assert.equal(state().pendingProvisionSync, null);
+});
+
 for (const choice of ['always', '2h', 'today']) test(`intervalo automático preserva a escolha de lembrete ${choice}`, async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-10-05T12:00:00Z') });
   const create = provisionCooldownHarness(t);

@@ -280,6 +280,11 @@ button:disabled { cursor: wait; opacity: .55; }
 .chat-pending-provisions__settings { flex: 0 0 var(--compact-control-size); display: grid; place-items: center; width: var(--compact-control-size); height: var(--compact-control-size); padding: 0; border: 1px solid #c6c9cc; border-radius: 12px; color: #4b5563; background: #e1e3e5; font-size: 1.2rem; line-height: 1; }
 .chat-pending-provisions__settings:hover { background: #d1d5d8; }
 .chat-pending-provisions__settings:focus-visible { outline: 3px solid rgb(75 85 99 / 28%); outline-offset: 2px; }
+.chat-pending-provisions__sync { flex: 0 0 var(--compact-control-size); display: grid; place-items: center; width: var(--compact-control-size); height: var(--compact-control-size); padding: 9px; border: 1px solid #1476c8; border-radius: 12px; color: #1168b4; background: #e8f4ff; }
+.chat-pending-provisions__sync svg { width: 100%; height: 100%; }
+.chat-pending-provisions__sync:focus-visible { outline: 3px solid rgb(20 118 200 / 28%); outline-offset: 2px; }
+.chat-pending-provisions__sync:disabled { opacity: .6; }
+.chat-pending-provisions__sync-status { color: var(--muted); font-weight: 700; }
 .chat-pending-provisions { box-sizing: border-box; display: flex; flex-direction: column; width: min(100%, 880px); max-height: min(92dvh, calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); overflow: hidden; }
 .chat-pending-provisions-reminder { width: min(100%, 560px); }
 .chat-pending-provisions__header { flex: 0 0 auto; justify-content: flex-start; align-items: center; }
@@ -351,6 +356,8 @@ button:disabled { cursor: wait; opacity: .55; }
 .chat-pending-provisions__hours input:focus { outline: 3px solid rgb(7 86 107 / 18%); border-color: var(--brand); }
 .chat-pending-provisions--payments { padding: clamp(14px, 3vw, 24px); }
 .chat-pending-provisions--payments .chat-pending-provisions__header { gap: 12px; margin-bottom: 16px; }
+.chat-pending-provisions--payments .chat-pending-provisions__header:has(.chat-pending-provisions__sync) { flex-wrap: wrap; }
+.chat-pending-provisions--payments .chat-pending-provisions__header:has(.chat-pending-provisions__sync) .chat-pending-provisions__title { min-width: min(100%, 170px); }
 .chat-pending-provisions--payments .chat-date-picker__close { border-radius: 50%; background: #ffe5e5; color: #b42318; }
 .chat-pending-provisions__title { flex: 1; min-width: 0; }
 .chat-pending-provisions--payments .chat-pending-provisions__title h2 { margin: 0; color: #083f50; font-size: clamp(1.08rem, 3.4vw, 1.7rem); line-height: 1.12; }
