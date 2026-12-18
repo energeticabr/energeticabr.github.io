@@ -31,7 +31,7 @@ test('contatos do holerite cabem junto aos documentos em celular e PC', { timeou
       const layout = JSON.parse(dom.window.document.documentElement.dataset.layout);
       assert.equal(layout.length, 2);
       if (screenshot) writeFileSync(`${process.env.WEEKLY_CONTACTS_SCREENSHOT_PREFIX}-${width}.png`, screenshot);
-      for (const card of layout) assert.deepEqual(card, { compact: true, fits: true, separate: true, ordered: true },
+      for (const card of layout) assert.deepEqual(card, { compact: true, fits: true, separate: true, ordered: true, rubrics: true },
         `${width}px: ${JSON.stringify(card)}`);
     } finally { dom.window.close(); }
   }

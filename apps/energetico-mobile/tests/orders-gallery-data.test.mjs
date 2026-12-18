@@ -761,6 +761,8 @@ test('o modelo semanal reaparece após a virada de semana e a via assinada usa a
   const nextSession = createData();
   const result = await nextSession.loadFilteredPage('HOLERITE', { groupByDate: true, weeklyFriday: '2026-12-25' });
   assert.deepEqual(result.dateGroups.map(group => [group.date, group.rows[0].digitalPayslipPdf]), [['2026-12-18', changed.pdf]]);
+  assert.deepEqual(result.dateGroups[0].rows[0].digitalPayslipRubrics, changed.lines);
+  assert.equal(result.dateGroups[0].rows[0].digitalPayslipTotal, changed.lines.reduce((total, line) => total + line.total, 0));
   assert.deepEqual(await nextSession.loadDigitalPayslip(row), changed);
   assert.equal(changed.lines[0].observation, entry.observation);
   assert.deepEqual(await nextSession.listSignedPayslips(row), []);

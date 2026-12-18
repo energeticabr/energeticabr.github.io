@@ -14,8 +14,10 @@ import '../../src/ui/hr-payroll-gallery.css';
 import { createHrPayrollGallery } from '../../src/ui/hr-payroll-gallery-view.js';
 
 const rows = [
-  { id: '1', IDFORNECEDOR: '1', FORNECEDOR: 'JOSÉ GERALDO DOS SANTOS', pdfFileName: 'holerite-1.pdf', digitalPayslipPdf: 'modelo.pdf' },
-  { id: '2', IDFORNECEDOR: '2', FORNECEDOR: 'MAURÍCIO HONORATO DE SOUZA', pdfFileName: 'holerite-2.pdf', digitalPayslipPdf: 'modelo2.pdf' },
+  { id: '1', IDFORNECEDOR: '1', FORNECEDOR: 'JOSÉ GERALDO DOS SANTOS', pdfFileName: 'holerite-1.pdf', digitalPayslipPdf: 'modelo.pdf',
+    digitalPayslipRubrics: [{ rubrica: 'salary', total: 1200.5 }, { rubrica: 'meal', total: 225 }, { rubrica: 'transport', total: 55 }], digitalPayslipTotal: 1480.5 },
+  { id: '2', IDFORNECEDOR: '2', FORNECEDOR: 'MAURÍCIO HONORATO DE SOUZA', pdfFileName: 'holerite-2.pdf', digitalPayslipPdf: 'modelo2.pdf',
+    rubrics: [{ rubrica: 'salary', total: 890 }], TOTAL: 890 },
 ];
 const contacts = new Map(rows.map(row => [row.IDFORNECEDOR, { phone: '5531999999999', email: 'fornecedor.teste@example.test' }]));
 const gallery = createHrPayrollGallery({
@@ -38,6 +40,9 @@ const layout = [...document.querySelectorAll('.hr-gallery-card--weekly-payslip')
   const contactBounds = card.querySelector('.hr-payslip-contacts').getBoundingClientRect();
   const actions = card.querySelector('.gallery-record-actions').getBoundingClientRect();
   const edits = [...card.querySelectorAll('.hr-payslip-contact-edit')];
+  const summary = card.querySelector('.hr-payslip-rubric-summary');
+  const summaryBounds = summary.getBoundingClientRect();
+  const status = card.querySelector('.hr-payslip-upload-status').getBoundingClientRect();
   return {
     compact: edits.every(edit => edit.getBoundingClientRect().height <= 34),
     fits: [...card.querySelectorAll('.hr-payslip-contact, .hr-payslip-contact-edit')].every(node => {
@@ -46,6 +51,9 @@ const layout = [...document.querySelectorAll('.hr-gallery-card--weekly-payslip')
     }),
     separate: contactBounds.right <= actions.left,
     ordered: edits.every(edit => edit.getBoundingClientRect().top >= edit.previousElementSibling.getBoundingClientRect().bottom),
+    rubrics: summary.children.length === 4 && summaryBounds.top >= Math.max(actions.bottom, status.bottom)
+      && summaryBounds.left >= bounds.left && summaryBounds.right <= bounds.right
+      && [...summary.querySelectorAll('dt, dd')].every(node => node.scrollWidth <= node.clientWidth + 1),
   };
 });
 document.documentElement.dataset.layout = JSON.stringify(layout);
