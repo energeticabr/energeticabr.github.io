@@ -1154,37 +1154,67 @@ test('uma consulta de PDFs indisponível mantém os botões desativados até a n
   assert.equal(retry.hidden,true);
 });
 
-test('edita observações e adiciona anexos no grupo da medição',async t=>{
+test('edita observações e anexos pelo lápis sem expandir a medição e exibe o texto salvo junto aos pedidos',async t=>{
   const calls=[];
   const partial={id:'99',status:'ATIVO',startDate:'2026-08-10',endDate:'',total:0,notes:'Anterior',hasAttachments:false};
-  const summary=()=>structuredClone({orders:[],partialMeasurements:[partial],totalMeasurements:0,pendingCount:0});
+  const final={...partial,id:'98',status:'FINALIZADO'};
+  const order={id:'626',description:'Serviço',total:0,launches:[],measurementId:'99'};
+  const summary=()=>structuredClone({orders:[order],partialMeasurements:[partial,final],totalMeasurements:0,pendingCount:0});
+  let failUpload=true;
   const {view,root,dom}=setup(t,{
     loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:summary()}}),
     loadMeasurementSummaries:async()=>({1:summary()}),
     savePartialMeasurementNotes:async(contract,id,text,options)=>{
       calls.push(['notes',contract,id,text,options.previousNotes]);partial.notes=text;return text;
     },
-    uploadPartialMeasurementAttachments:async(contract,id,files)=>{calls.push(['upload',contract,id,files[0].name]);return 1;},
+    uploadPartialMeasurementAttachments:async(contract,id,files)=>{
+      calls.push(['upload',contract,id,files[0].name]);
+      if (failUpload) throw new Error('Indisponível');
+      return 1;
+    },
     previewPartialMeasurementAttachments:async(contract,id)=>{calls.push(['open',contract,id]);return true;},
+    finishPartialMeasurement:async()=>assert.fail('O lápis não finaliza a medição'),
   });
   await view.open();root.querySelector('.ccr-select-row').click();
   const group=root.querySelector('[data-partial-id="99"]');
   const icon=()=>group.querySelector('.ccr-partial-attachment-icon');
   assert.equal(icon().nextElementSibling.textContent,'Medição 99');
   assert.equal(icon().disabled,true);
-  group.open=true;
-  const notes=group.querySelector('[name=measurementNotes]');
+  const edit=()=>group.querySelector('.ccr-partial-edit');
+  const editor=()=>root.querySelector('.ccr-partial-editor[open]');
+  assert.equal(edit().nextElementSibling.textContent,'Finalizar medição');
+  assert.ok(root.querySelector('[data-partial-id="98"] .ccr-partial-edit'));
+  edit().click();
+  assert.equal(group.open,false);
+  assert.equal(editor().querySelectorAll('button').length,2);
+  assert.equal(editor().querySelector('.ccr-order'),null);
+  editor().querySelector('[name=measurementNotes]').value='Descartar';
+  editor().querySelector('[aria-label="Cancelar"]').click();
+  assert.equal(editor(),null);
+  assert.deepEqual(calls,[]);
+  edit().click();
+  const notes=editor().querySelector('[name=measurementNotes]');
   assert.equal(notes.value,'Anterior');
-  notes.value='Armação revisada';notes.form.querySelector('[type=submit]').click();await tick();
-  assert.match(notes.form.textContent,/Observação salva/);
-  const files=group.querySelector('[name=measurementAttachments]');
+  notes.value='Armação revisada';
+  const files=editor().querySelector('[name=measurementAttachments]');
   Object.defineProperty(files,'files',{value:[{name:'Foto.jpg'}],configurable:true});
-  files.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(files.multiple,true);
   files.form.querySelector('[type=submit]').click();await tick();
+  assert.match(editor().textContent,/Submeta novamente/);
+  assert.equal(group.querySelector('.ccr-partial-note-text').textContent,'Armação revisada');
+  failUpload=false;
+  files.form.querySelector('[type=submit]').click();await tick();
+  assert.equal(editor(),null);
+  assert.equal(group.open,false);
   assert.equal(icon().disabled,false);
+  group.open=true;
+  assert.equal(group.querySelector('.ccr-partial-documents').querySelector('textarea,input,button'),null);
+  assert.equal(group.querySelector('.ccr-partial-note-text').textContent,'Armação revisada');
+  assert.ok(group.querySelector('[data-order-id="626"]'));
   icon().click();await tick();
   assert.equal(group.open,true);
-  assert.deepEqual(calls,[['notes','1','99','Armação revisada','Anterior'],['upload','1','99','Foto.jpg'],['open','1','99']]);
+  assert.deepEqual(calls,[['notes','1','99','Armação revisada','Anterior'],['upload','1','99','Foto.jpg'],
+    ['upload','1','99','Foto.jpg'],['open','1','99']]);
   root.querySelector('.ccr-select-row').click();
   root.querySelector('.ccr-select-row').click();
   assert.equal(root.querySelector('[data-partial-id="99"] .ccr-partial-attachment-icon').disabled,false);

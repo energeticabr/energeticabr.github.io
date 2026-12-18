@@ -90,6 +90,9 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-partial-orders { padding-inline:clamp(0px,1vw,10px); }
 .ccr-unassigned-title { margin:14px 8px 6px; color:var(--ccr-ink); font-size:1em; }
 .ccr-order-summary .ccr-partial-action { margin-inline-start:auto; }
+.ccr-partial-actions { margin-inline-start:auto; display:inline-flex; align-items:center; gap:6px; }
+.ccr-partial-actions .ccr-partial-action { margin-inline-start:0; }
+.ccr-partial-edit { flex:none; width:36px; padding:0; font:normal 20px/1 Arial,sans-serif; }
 .ccr-order-identity { display:inline-flex; align-items:center; flex-wrap:wrap; gap:6px; max-width:100%; }
 .ccr-order-identity strong { overflow-wrap:anywhere; }
 .ccr-order-field {
@@ -136,7 +139,9 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-measurement-pdfs input { min-width:0; width:100%; font:inherit; }
 .ccr-measurement-pdfs .ccr-payment-status { flex-basis:100%; }
 .ccr-partial-documents { margin:8px 10px; padding:8px; background:#fff; border:1px solid var(--ccr-border); border-radius:5px; }
-.ccr-partial-documents .ccr-measurement-form { margin-top:0; }
+.ccr-partial-note-text { margin:4px 0 0; font:400 12px/1.4 Arial,sans-serif; white-space:pre-wrap; overflow-wrap:anywhere; }
+.ccr-partial-document-form label { font-size:13px; }
+.ccr-partial-document-form :is(textarea,input[type=file]) { font:400 13px/1.4 Arial,sans-serif; min-width:0; }
 .ccr-main-table .ccr-contract-disclosure > td { text-align:start; padding:0 8px 8px; background:var(--ccr-blue-wash); }
 .ccr-contract-disclosure .ccr-detail {
   position:sticky;
