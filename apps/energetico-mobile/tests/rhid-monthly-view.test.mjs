@@ -24,10 +24,19 @@ test('home RHID button follows attendance and opens the monthly signing flow',t=
  assert.match(choices[attendance+1].className,/danger/);
  choices[attendance+1].click();assert.equal(commands[0].value,'2026-12');
  view.on('open-rhid-monthly-preview',command=>commands.push(command));
- view.render({...base,rhidMonthlySigning:{month:'2026-12',mode:'preview'}});
+ view.render({...base,rhidMonthlySigning:null,rhidMonthlyPreview:'2026-12-16'});
+ assert.equal(root.querySelector('[data-action="open-rhid-monthly-preview"]'),null);
+ assert.equal(root.querySelector('[data-action="open-rhid-monthly-signing"]'),null);
+ const hrMenu={...menu,question:'👥 RECURSOS HUMANOS',options:[
+  {id:'action_create_supplier_attendance',reply:'action_create_supplier_attendance',label:'CRIAR PRESENÇA DE FORNECEDOR'},
+  {id:'action_contract',reply:'action_contract',label:'CONTRATO'},
+ ]};
+ view.render({...base,messages:[hrMenu],rhidMonthlySigning:null,rhidMonthlyPreview:'2026-12-16'});
  root.querySelector('[data-action="open-rhid-monthly-preview"]').click();
  assert.equal(commands.at(-1).type,'open-rhid-monthly-preview');
  assert.equal(root.querySelector('[data-action="open-rhid-monthly-signing"]'),null);
+ view.render({...base,messages:[hrMenu],rhidMonthlySigning:null,rhidMonthlyPreview:''});
+ assert.equal(root.querySelector('[data-action="open-rhid-monthly-preview"]'),null);
  const attachmentMenu={...menu,question:'📎 1 ANEXO(S) RECEBIDO(S), DESEJA UTILIZAR ELES EM QUAL FLUXO?'};
  view.render({...base,messages:[attachmentMenu],rhidMonthlySigning:{month:'2026-12',mode:'gallery',pending:2}});
  assert.match(root.querySelector('[data-action="open-rhid-monthly-signing"]').textContent,/RHID \(2\)/);
