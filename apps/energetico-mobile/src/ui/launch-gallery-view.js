@@ -176,6 +176,13 @@ function moneyFieldValue(value) {
   return amount == null ? value : money(amount);
 }
 
+function quantityFieldValue(value) {
+  const amount = numericAmount(typeof value === 'number' ? value : display(value));
+  return amount == null ? value : amount.toLocaleString('pt-BR', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
+}
+
 function personDisplayName(value) {
   if (value == null) return '';
   if (typeof value === 'object') {
@@ -914,17 +921,18 @@ export function createLaunchGallery({ document: documentRef = globalThis.documen
       const date = primaryDate ?? depreciationDate(fields, field(fields, 'DATA PGTO EFETUADO'));
       const quantity = field(fields, 'QUANTIDADE', 'QTD');
       const unit = field(fields, 'UNIDADE', 'UN');
-      const quantityLabel = [quantity, unit].filter(value => value != null && display(value).trim()).map(display).join(' ');
+      const quantityLabel = [quantityFieldValue(quantity), unit].filter(value => value != null && display(value).trim()).map(display).join(' ');
+      const unitPrice = moneyFieldValue(field(fields, 'VALOR UNITÁRIO', 'VALOR UNITARIO')) ?? '—';
       const cells = mode === 'order'
         ? [item.id, fieldText('DATA', date) || '—', field(fields, 'FORNECEDOR') ?? '—',
           field(fields, 'FORMAPGTO', 'FORMA PGTO', 'FORMA DE PAGAMENTO', 'CONTA') ?? '—',
           field(fields, 'PRODUTO', 'DESCRIÇÃO', 'DESCRICAO') ?? '—', quantityLabel || '—',
-          fieldText('VALOR UNITÁRIO', field(fields, 'VALOR UNITÁRIO', 'VALOR UNITARIO')) || '—',
+          unitPrice,
           fieldText('FRETE', field(fields, 'FRETE')) || '—', amount == null ? fieldText('VALOR TOTAL', field(fields, 'VALOR TOTAL')) || '—' : money(amount),
           accumulatedComplete ? money(accumulated) : '—', field(fields, 'CONCLUÍDO', 'STATUS') ?? '—']
         : [item.id, fieldText('DATA', date) || '—', field(fields, 'PRODUTO', 'DESCRIÇÃO', 'DESCRICAO') ?? '—',
           field(fields, 'AGRUPAR') ?? '—', field(fields, 'FILIAL') ?? '—', quantityLabel || '—',
-          fieldText('VALOR UNITÁRIO', field(fields, 'VALOR UNITÁRIO', 'VALOR UNITARIO')) || '—',
+          unitPrice,
           fieldText('FRETE', field(fields, 'FRETE')) || '—', amount == null ? fieldText('VALOR TOTAL', field(fields, 'VALOR TOTAL')) || '—' : money(amount),
           field(fields, 'CONCLUÍDO', 'STATUS') ?? '—'];
       const rowNode = element('tr');
@@ -1190,7 +1198,7 @@ export function createLaunchGallery({ document: documentRef = globalThis.documen
     recordItems.set(String(item.id), item);
     const fields = item.fields ?? {};
     const product = field(fields, 'PRODUTO') ?? 'Lançamento';
-    const quantity = field(fields, 'QUANTIDADE');
+    const quantity = quantityFieldValue(field(fields, 'QUANTIDADE', 'QTD'));
     const unit = field(fields, 'UN', 'UNIDADE');
     const quantityText = quantity == null ? undefined : `${display(quantity)}${unit == null ? '' : ` ${display(unit)}`}`;
     const totalValue = field(fields, 'VALOR TOTAL', 'TOTAL') ?? money(item.total);

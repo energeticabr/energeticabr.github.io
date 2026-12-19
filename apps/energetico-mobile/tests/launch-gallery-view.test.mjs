@@ -951,7 +951,7 @@ test('launch cards show the stage with the status and reveal other fields only w
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   assert.equal(toggle.getAttribute('aria-controls'), extra.id);
   assert.notEqual(extra.id, secondExtra.id);
-  for (const value of ['3458', 'PEDREIRO', 'FELICIANO ROGÉRIO DA SILVA', '338', '25/09/2026', '1 DIÁRIA']) {
+  for (const value of ['3458', 'PEDREIRO', 'FELICIANO ROGÉRIO DA SILVA', '338', '25/09/2026', '1,00 DIÁRIA']) {
     assert.ok(summary.textContent.includes(value), value);
   }
   assert.match(summary.textContent, /R\$\s*109,00/);
@@ -1162,6 +1162,45 @@ test('visual cards identify supplier and order details without changing their cl
     }
   }
   assert.ok(ctx.root().querySelector('.lg-total svg[aria-hidden="true"]'));
+});
+
+test('gallery cards and order details round quantity and unit price without changing the stored precision', async t => {
+  const first = { ...row(4103), total: null, hasAttachments: false, fields: {
+    ...row().fields, AGRUPAR: 697, QUANTIDADE: '37.04444444444', UN: 'm^2',
+    'VALOR UNITÁRIO': '90', FRETE: 0,
+  } };
+  const second = { ...row(4102), total: null, hasAttachments: false, fields: {
+    ...row().fields, AGRUPAR: 697, QUANTIDADE: '1,235', UN: 'm^2',
+    'VALOR UNITÁRIO': '12,34567', FRETE: 0,
+  } };
+  const ctx = await setup(t, {
+    loadOrderSnapshot: async () => ({ rows: [{ id: 697, fields: { VALORTOTAL: 3349.25 } }] }),
+    loadLaunchGroup: async () => [first, second],
+    request: async op => op === 'snapshot' ? snapshot({ rows: [first, second] }) : detail({ item: first }),
+  });
+  await ctx.gallery.open();
+  const [firstCard, secondCard] = ctx.root().querySelectorAll('.lg-record');
+  const read = (card, field) => card.querySelector(`.lg-record-${field} .lg-record-value`).textContent.replace(/\u00a0/g, ' ');
+  assert.equal(read(firstCard, 'quantity'), '37,04 m^2');
+  assert.equal(read(firstCard, 'unit-price'), 'R$ 90,00');
+  assert.equal(read(firstCard, 'total-with-freight'), 'R$ 3.334,00');
+  assert.equal(read(secondCard, 'quantity'), '1,24 m^2');
+  assert.equal(read(secondCard, 'unit-price'), 'R$ 12,35');
+  assert.equal(read(secondCard, 'total-with-freight'), 'R$ 15,25');
+
+  firstCard.querySelector('[data-cluster-kind="order"]').click();
+  await settle(); await settle();
+  const modal = ctx.root().querySelector('.lg-cluster-modal');
+  const cells = id => [...modal.querySelector(`[data-launch-id="${id}"]`).cells].map(cell => cell.textContent.replace(/\u00a0/g, ' '));
+  assert.deepEqual(cells(4103).slice(5, 7), ['37,04 m^2', 'R$ 90,00']);
+  assert.deepEqual(cells(4102).slice(5, 7), ['1,24 m^2', 'R$ 12,35']);
+  button(modal, 'Fechar').click();
+
+  await showDetail(ctx);
+  assert.equal(ctx.root().querySelector('[name="QUANTIDADE"]').value, '37.04444444444');
+  assert.equal(first.fields.QUANTIDADE, '37.04444444444');
+  assert.equal(second.fields['VALOR UNITÁRIO'], '12,34567');
+  assert.deepEqual(mutations(ctx), []);
 });
 
 test('total with freight uses the authoritative inclusive amount without adding freight twice', async t => {
