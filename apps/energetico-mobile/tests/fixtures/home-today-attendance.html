@@ -27,7 +27,7 @@ const question = withAttachment
   : 'QUAL ÁREA VOCÊ DESEJA ACESSAR?';
 view.render({sessionStatus:'authenticated',account:{name:'Teste'},draft:'',pendingFiles:[],
   attachments:withAttachment ? [{id:'fixture-file',fileName:'Anexo de teste.pdf',mediaUrl:'/test.pdf'}] : [],
-  weeklyRechargeReminders:{Trancid:true,Swile:!trancidOnly},weeklyPayslipPendingCount:128,messages:[
+  weeklyRechargeReminders:{Trancid:true,Swile:!trancidOnly},weeklyPayslipPendingCount:params.has('zero') ? 0 : 128,messages:[
   {id:'home',role:'assistant',type:'poll',question,options}
 ]});
 await document.fonts.ready;

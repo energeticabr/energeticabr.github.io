@@ -5,11 +5,11 @@ import { createChatView } from '../src/ui/chat-view.js';
 
 const attendance = {id:'start_today_pending_attendance', reply:'start_today_pending_attendance', label:'👷 PRESENÇAS (10)', tone:'danger'};
 const diary = {id:'start_pending_construction_diary', reply:'start_pending_construction_diary', label:'📔 COMEÇAR DIÁRIO DE OBRAS (13/10/2026)'};
-function render(t, extras, weeklyRechargeReminders) {
+function render(t, extras, weeklyRechargeReminders, weeklyPayslipPendingCount) {
   const dom = new JSDOM('<main id="app"></main>');
-  t.after(()=>dom.window.close());
   const view = createChatView(dom.window.document.querySelector('#app'));
-  view.render({sessionStatus:'authenticated', account:{name:'Teste'}, draft:'', pendingFiles:[], weeklyRechargeReminders, messages:[{
+  t.after(()=>{ view.destroy(); dom.window.close(); });
+  view.render({sessionStatus:'authenticated', account:{name:'Teste'}, draft:'', pendingFiles:[], weeklyRechargeReminders, weeklyPayslipPendingCount, messages:[{
     id:'home',role:'assistant',type:'poll',question:'QUAL ÁREA VOCÊ DESEJA ACESSAR?',options:[
       {id:'group_pending',label:'⏳ PENDÊNCIAS (48)'}, ...extras,
       {id:'group_supplies',label:'📦 SUPRIMENTOS'},
@@ -44,7 +44,7 @@ test('shortcut remains last when there is no diary today',t=>{
 
 test('recharge reminders and weekly payslips appear between attendance and diary', t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-30T10:59:59Z') });
-  const {buttons, view} = render(t, [diary, attendance], {Swile: true, Trancid: true});
+  const {buttons, view} = render(t, [diary, attendance], {Swile: true, Trancid: true}, 2);
   const attendanceIndex = buttons.findIndex(button => button.dataset.replyId === attendance.id);
   const [trancid, swile, weekly, next] = buttons.slice(attendanceIndex + 1);
   assert.deepEqual([trancid, swile, weekly, next].map(button => button?.dataset.replyId), [
@@ -62,7 +62,7 @@ test('recharge reminders and weekly payslips appear between attendance and diary
 
 test('weekly payslips follow Swile at the bottom when there is no attendance shortcut', t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-30T10:59:59Z') });
-  const {buttons} = render(t, [diary], {Swile: true, Trancid: false});
+  const {buttons} = render(t, [diary], {Swile: true, Trancid: false}, 2);
   assert.deepEqual(buttons.slice(-2).map(button => button.dataset.replyId), ['action_hr_swile_reminder', 'action_hr_weekly_payslips']);
   assert.ok(!buttons.some(button => button.dataset.replyId === 'action_hr_trancid_reminder'));
 });
@@ -70,7 +70,7 @@ test('weekly payslips follow Swile at the bottom when there is no attendance sho
 test('accounting payslips appear after the weekly shortcut at the first opening in São Paulo', t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-30T11:00:00Z') });
   const hr = { id: 'group_human_resources', label: 'RECURSOS HUMANOS' };
-  const { buttons, view } = render(t, [attendance, hr]);
+  const { buttons, view } = render(t, [attendance, hr], undefined, 2);
   const weekly = buttons.findIndex(button => button.dataset.replyId === 'action_hr_weekly_payslips');
   assert.ok(weekly >= 0);
   const accounting = buttons[weekly + 1];
@@ -79,4 +79,17 @@ test('accounting payslips appear after the weekly shortcut at the first opening 
   view.on('select-reply', reply => replies.push(reply.replyId));
   accounting.click();
   assert.deepEqual(replies, ['action_hr_accounting_payslips']);
+});
+
+test('accounting shortcut opens on schedule even when the weekly payslip count is zero', t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date('2026-12-30T10:59:59Z') });
+  const hr = { id: 'group_human_resources', label: 'RECURSOS HUMANOS' };
+  const {dom} = render(t, [attendance, hr], undefined, 0);
+  const weekly = () => dom.window.document.querySelector('[data-reply-id="action_hr_weekly_payslips"]');
+  const accounting = () => dom.window.document.querySelector('[data-reply-id="action_hr_accounting_payslips"]');
+  assert.equal(weekly(), null);
+  assert.equal(accounting(), null);
+  t.mock.timers.tick(1000);
+  assert.equal(weekly(), null);
+  assert.equal(accounting()?.textContent, 'HOLERITE CONTABILIDADE');
 });

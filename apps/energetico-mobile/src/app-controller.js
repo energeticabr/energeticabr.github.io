@@ -460,6 +460,7 @@ const ATTENDANCE_SUMMARY_ID = 'action_attendance_summary';
 const RHID_MASCOT_ACTION = 'open-rhid-mascot-report';
 const HOLERITE_REPORT_ACTION = 'open-holerite-report';
 const WEEKLY_PAYSLIPS_ACTION = 'action_hr_weekly_payslips';
+const WEEKLY_PAYSLIP_MENU_REFRESH_MS = 5 * 60_000;
 const ACCOUNTING_PAYSLIPS_ACTION = 'action_hr_accounting_payslips';
 const STAGE_PROGRESS_ID = 'action_stage_progress';
 const STAGE_GANTT_ACTION = 'open-stage-gantt';
@@ -7178,6 +7179,7 @@ export function createAppController({
   let weeklyPayslipMenu = null;
 
   function stopWeeklyPayslipMenu() {
+    clearTimeout(weeklyPayslipMenu?.timer);
     weeklyPayslipMenu?.request?.abort();
     weeklyPayslipMenu = null;
   }
@@ -7198,6 +7200,7 @@ export function createAppController({
   async function refreshWeeklyPayslipMenu(restart = false) {
     const menu = weeklyPayslipMenu;
     if (!menu || (menu.request && !restart)) return;
+    clearTimeout(menu.timer);
     menu.request?.abort();
     const request = menu.request = new AbortController();
     const current = () => !stopped && account && menu.revision === sessionRevision
@@ -7217,14 +7220,20 @@ export function createAppController({
       });
       assertSession();
       const count = await data.loadWeeklyPendingCount?.({ signal: request.signal });
-      if (current() && Number.isSafeInteger(count) && count !== menu.count) {
+      if (current() && Number.isSafeInteger(count) && count >= 0 && count !== menu.count) {
         menu.count = count;
         render();
       }
     } catch {
       // Keep the last verified count if the silent SharePoint read fails.
     } finally {
-      if (menu.request === request) menu.request = null;
+      if (current()) {
+        menu.request = null;
+        menu.timer = setTimeout(() => {
+          if (appInForeground && weeklyPayslipMenu === menu) void refreshWeeklyPayslipMenu();
+        }, WEEKLY_PAYSLIP_MENU_REFRESH_MS);
+        menu.timer.unref?.();
+      }
     }
   }
 

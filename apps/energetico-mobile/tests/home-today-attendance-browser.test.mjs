@@ -19,8 +19,9 @@ test('the main menu fills equal-sized cells in reading order on phones and deskt
   });
   try{
     await server.listen();
-    for (const [width, mode] of [[320, 'all'], [320, 'attachment'], [390, 'all'], [390, 'attachment'], [1280, 'trancid-only'], [1280, 'all'], [1280, 'attachment']]) {
+    for (const [width, mode] of [[320, 'all'], [320, 'attachment'], [390, 'all'], [390, 'zero'], [390, 'attachment'], [1280, 'trancid-only'], [1280, 'all'], [1280, 'zero'], [1280, 'attachment']]) {
       const withAttachment = mode === 'attachment';
+      const weeklyVisible = !withAttachment && mode !== 'zero';
       const query = mode === 'all' ? '' : '?' + mode;
       const {stdout}=await runBrowserLayout(browser,{width,height:844,url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/home-today-attendance.html${query}`});
       const dom=new JSDOM(stdout);
@@ -38,12 +39,12 @@ test('the main menu fills equal-sized cells in reading order on phones and deskt
           'action_powerbi_dashboard', 'action_cameras', 'start_today_pending_attendance',
           'action_hr_trancid_reminder',
           ...(mode === 'trancid-only' ? [] : ['action_hr_swile_reminder']),
-          ...(withAttachment ? [] : ['action_hr_weekly_payslips']),
-          ...(mode === 'all' ? ['action_hr_accounting_payslips'] : []),
+          ...(weeklyVisible ? ['action_hr_weekly_payslips'] : []),
+          ...(['all', 'zero'].includes(mode) ? ['action_hr_accounting_payslips'] : []),
           'start_pending_construction_diary',
         ]);
         assert.equal(l.choices.find(choice => choice.action === 'action_hr_weekly_payslips')?.text,
-          withAttachment ? undefined : '📄 HOLERITES SEMANAIS (128)');
+          weeklyVisible ? '📄 HOLERITES SEMANAIS (128)' : undefined);
         const columns = width >= 1280 ? 2 : 1;
         const first = l.choices[0];
         for (const [index, choice] of l.choices.entries()) {

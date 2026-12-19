@@ -449,17 +449,19 @@ test('menu de escolha de fluxo para anexos mantém os mascotes clicáveis e a ba
   assert.equal(root.querySelector('[data-reply-id="action_hr_swile_reminder"]')?.textContent, '🍽️ SWILE');
   assert.equal(root.querySelector('[data-reply-id="action_hr_weekly_payslips"]'), null);
   view.render({ ...state, messages: [home], weeklyRechargeReminders: { Swile: true } });
+  assert.equal(root.querySelector('[data-reply-id="action_hr_weekly_payslips"]'), null);
+  view.render({ ...state, messages: [home], weeklyRechargeReminders: { Swile: true }, weeklyPayslipPendingCount: 2 });
   const weekly = root.querySelector('[data-reply-id="action_hr_weekly_payslips"]');
-  assert.equal(weekly?.textContent, '📄 HOLERITES SEMANAIS');
+  assert.equal(weekly?.textContent, '📄 HOLERITES SEMANAIS (2)');
   assert.equal(weekly.previousElementSibling?.dataset.replyId, 'action_hr_swile_reminder');
   weekly.click();
   assert.equal(selected.at(-1), 'action_hr_weekly_payslips');
   const hrHomeState = { ...state, messages: [{ ...home, options: [...home.options,
     { id: 'group_hr', label: '👥 RECURSOS HUMANOS' }] }] };
-  for (const count of [12, 0]) {
+  for (const count of [12, 0, 3]) {
     view.render({ ...hrHomeState, weeklyPayslipPendingCount: count });
-    assert.equal(root.querySelector('[data-reply-id="action_hr_weekly_payslips"]')?.textContent,
-      `📄 HOLERITES SEMANAIS (${count})`);
+    const button = root.querySelector('[data-reply-id="action_hr_weekly_payslips"]');
+    assert.equal(button?.textContent, count > 0 ? `📄 HOLERITES SEMANAIS (${count})` : undefined);
   }
   view.render({ ...state, messages: [{ ...menu, options: [{ id: 'confirm', label: 'CONFIRMAR' }] }] });
   assert.equal(root.querySelector('.chat-transcript button[data-action^="open-"]'), null);

@@ -254,6 +254,7 @@ function makeHarness({ account = { homeAccountId: "a1", name: "Bernardo" }, hist
 }
 
 test('menu consulta holerites pendentes e atualiza a contagem ao fechar a galeria', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   let gallery, count = 2, reads = 0;
   const h = makeHarness({
     hrPayrollGalleryDataFactory: async () => ({
@@ -282,6 +283,12 @@ test('menu consulta holerites pendentes e atualiza a contagem ao fechar a galeri
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.view.renders.at(-1).weeklyPayslipPendingCount, 0);
   assert.equal(reads, 2);
+
+  count = 3;
+  t.mock.timers.tick(5 * 60_000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.view.renders.at(-1).weeklyPayslipPendingCount, 3);
+  assert.equal(reads, 3);
 });
 
 const observationQuestion = '💬 DESEJA FAZER ALGUMA OBSERVAÇÃO?\nDIGITE DIRETAMENTE A OBSERVAÇÃO OU DESCRIÇÃO, OU SELECIONE UMA DAS OPÇÕES ABAIXO.';
