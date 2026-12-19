@@ -821,7 +821,7 @@ test('summary reproduces the PowerApps launch row with tolerant aliases and keep
   for (const value of ['3424', 'CORDA PARA PRUMO DE CENTRO', 'ALVENARIA E ESTRUTURAS',
     'PIRATININGA FERRAMENTAS LTDA', 'PEDIDO FINALIZADO', 'SHAREPOINT APP EM 20/09/2026 14:27',
     '004 - EDIFÍCIO XAVANTE', '20/09/2026', 'SEM MODIFICAÇÕES APÓS CRIAÇÃO',
-    'CUSTO', 'PENDENTE DE APROVAÇÃO', '19/09/2026', '1 UN', 'AMAEL PF - CAIXA', '318',
+    'CUSTO', 'PENDENTE DE APROVAÇÃO', '19/09/2026', '1,00 UN', 'AMAEL PF - CAIXA', '318',
     '2 anexos', 'SEM AVALIAÇÃO']) assert.ok(record.textContent.includes(value), value);
   assert.match(record.textContent, /R\$\s*2,85/);
   assert.equal([...ctx.root().querySelectorAll('.lg-filter-grid .lg-label')]
@@ -904,7 +904,7 @@ test('launch card keeps a compact summary and reveals secondary fields without h
   assert.equal(card.querySelector('[data-cluster-kind="supplier"]')?.textContent, 'Fornecedor A');
   assert.equal(card.querySelector('[data-cluster-kind="order"]')?.textContent, '334');
   assert.match(card.querySelector('.lg-record-summary')?.textContent ?? '', /R\$\s*30,00/);
-  assert.match(card.querySelector('.lg-record-summary')?.textContent ?? '', /2\.5 SC/);
+  assert.match(card.querySelector('.lg-record-summary')?.textContent ?? '', /2,50 SC/);
   assert.equal(card.querySelector('.lg-record-media .lg-record-attachment-count')?.textContent, '2 anexos');
 
   expand.click();
