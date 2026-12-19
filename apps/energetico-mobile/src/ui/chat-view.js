@@ -1855,8 +1855,8 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
     const attendanceIndex = options.findIndex(option =>
       draftReplyId(option).trim().toLowerCase() === 'start_today_pending_attendance');
     if (showsWeeklyPayslipsInMenu(message, weeklyRechargeReminders.Swile, options)) {
-      const count = Number.isSafeInteger(weeklyPayslipPendingCount) ? ` (${weeklyPayslipPendingCount})` : '';
-      reminders.push({ id: 'action_hr_weekly_payslips', label: `📄 HOLERITES SEMANAIS${count}`, tone: 'danger' });
+      if (Number.isSafeInteger(weeklyPayslipPendingCount) && weeklyPayslipPendingCount > 0)
+        reminders.push({ id: 'action_hr_weekly_payslips', label: `📄 HOLERITES SEMANAIS (${weeklyPayslipPendingCount})`, tone: 'danger' });
       if (Date.now() >= ACCOUNTING_PAYSLIPS_FIRST_OPENING)
         reminders.push({ id: 'action_hr_accounting_payslips', label: 'HOLERITE CONTABILIDADE', tone: 'danger' });
     }
@@ -3527,7 +3527,9 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   const accountingOpeningDelay = ACCOUNTING_PAYSLIPS_FIRST_OPENING - Date.now();
   const accountingOpeningTimer = accountingOpeningDelay > 0 && accountingOpeningDelay <= 2 ** 31 - 1
     ? setTimeout(() => {
-      if (!lastState || !root.querySelector('[data-reply-id="action_hr_weekly_payslips"]:not(:disabled)')) return;
+      const poll = [...(lastState?.messages || [])].reverse().find(message => message?.role !== 'user' && message?.type === 'poll');
+      if (lastState?.sessionStatus !== 'authenticated' || lastState.activeFlow || chatInteractionBusy(lastState)
+          || !showsWeeklyPayslipsInMenu(poll, lastState.weeklyRechargeReminders?.Swile)) return;
       const state = lastState;
       lastState = null;
       render(state);
