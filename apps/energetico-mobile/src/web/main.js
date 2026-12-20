@@ -5,6 +5,8 @@ import { APP_CONFIG } from "../config.js";
 import { createAppController } from "../app-controller.js";
 import { createPendingConstructionDiaryData } from "../chat/pending-construction-diary-data.js";
 import { createChatClient } from "../chat/chat-client.js";
+import { createCodexErrorDiagnostics, redactDiagnostic } from '../chat/codex-error-diagnostics.js';
+import { installCodexErrorReporting } from '../ui/codex-error-report.js';
 import { createConversationStore } from "../chat/conversation-store.js";
 import { createChatView } from "../ui/chat-view.js";
 import { createBrowserAuth } from "./browser-auth.js";
@@ -81,9 +83,11 @@ async function start() {
   }) : null;
   const ports = createBrowserPorts();
   const preview = createAttachmentPreview({ exportMedia: ports.exportMedia });
+  const diagnostics = createCodexErrorDiagnostics();
   const client = createChatClient({
     apiBaseUrl: APP_CONFIG.apiBaseUrl,
     tokenProvider: (scopes, options) => auth.getToken(scopes, options),
+    onDiagnostic: diagnostics.record,
   });
   const view = createChatView(root, {
     onOpenSettings: installView ? () => installView.open() : undefined,
@@ -91,6 +95,10 @@ async function start() {
     transcribeAudio: file => client.transcribeAudio(file),
   });
   view.on("sign-out", () => installView?.setReady(false));
+  const store = createConversationStore({ historyMode: "current-step" });
+  const errorReporting = installCodexErrorReporting({ document: globalThis.document, diagnostics,
+    request: (payload, options) => client.codexRequest('report_error', payload, options),
+    getAccount: () => auth.getAccount(), getContext: () => store.getState(), platform: 'web' });
   const controller = createAppController({
     enableDdaReminders: true,
     enableDdaMenuAlert: true,
@@ -98,7 +106,8 @@ async function start() {
     enableTaxGuidesMenuAlert: true, enableContractorMenuAlert: true,
     auth,
     recovery: createRecoveryStorage(),
-    store: createConversationStore({ historyMode: "current-step" }),
+    store,
+    onDiagnosticError: diagnostics.recordError,
     view,
     native: { ...ports, previewMedia: preview.open, previewMediaCollection: preview.openCollection, closePreview: preview.close },
     client,
@@ -115,6 +124,7 @@ async function start() {
     onRestore: () => controller.refreshAttachments({ silent: true }),
     onClose: () => {
       controller.stop();
+      errorReporting.destroy();
       stopAttachmentSync();
       preview.destroy();
       installView?.destroy();
@@ -132,8 +142,11 @@ async function bootstrap() {
   if (!bridged) await start();
 }
 
-bootstrap().catch(() => {
-  if (root) root.innerHTML = '<section class="auth-screen"><p class="error-banner" role="alert">O Energético não conseguiu iniciar. Atualize a página e tente novamente.</p></section>';
+bootstrap().catch(error => {
+  if (!root) return;
+  root.innerHTML = '<section class="auth-screen"><p class="error-banner" role="alert">O Energético não conseguiu iniciar. Atualize a página e tente novamente.</p></section>';
+  root.querySelector('[role="alert"]').dataset.codexStack = redactDiagnostic(error?.stack, 1800);
+  installCodexErrorReporting({ document: globalThis.document, platform: 'web' });
 });
 
 if (globalThis.navigator?.serviceWorker) {

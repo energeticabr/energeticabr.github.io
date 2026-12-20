@@ -138,6 +138,7 @@ export function createChatClient({
   xhrFactory = typeof globalThis.XMLHttpRequest === 'function' ? () => new globalThis.XMLHttpRequest() : null,
   randomUUID = globalThis.crypto?.randomUUID?.bind(globalThis.crypto),
   retryDelay = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  onDiagnostic,
 } = {}) {
   if (typeof tokenProvider !== "function" || typeof fetchImpl !== "function") {
     throw new TypeError("O Energético requer autenticação Microsoft e acesso de rede.");
@@ -148,6 +149,9 @@ export function createChatClient({
   const chatUrl = new URL(`${apiPrefix}/portal-chat`, baseUrl);
   const uploadUrl = new URL(`${apiPrefix}/portal-upload`, baseUrl);
   const transcriptionUrl = new URL(`${apiPrefix}/portal-transcribe`, baseUrl);
+  function noteFailure(url, options, error) {
+    try { onDiagnostic?.({ url, options, error }); } catch { /* Preserve the original request failure. */ }
+  }
 
   async function signatureEvidence(operation, { documentBlob, fileName = "documento.pdf", recordId, documentId = "", signerName = "", requestId, publicVerification = false, capture } = {}) {
     if (operation !== "capture" && (!documentBlob || typeof documentBlob.arrayBuffer !== "function")) throw new TypeError("PDF inválido para registrar integridade.");
@@ -286,13 +290,16 @@ export function createChatClient({
           error?.transient === true
           || [408, 425, 429, 500, 502, 503, 504].includes(Number(error?.status))
         );
-        if (!networkFailure && !transientHttpFailure) throw error;
+        if (!networkFailure && !transientHttpFailure) {
+          noteFailure(url, options, error);
+          throw error;
+        }
         if (retryTransient && (networkFailure || transientHttpFailure)
           && attempt < 2 && globalThis.navigator?.onLine !== false) {
           await retryDelay((attempt + 1) * 750);
           continue;
         }
-        if (!networkFailure) throw error;
+        if (!networkFailure) { noteFailure(url, options, error); throw error; }
         if (readOnly && attempt === 0 && globalThis.navigator?.onLine !== false) {
           await retryDelay(300);
           continue;
@@ -301,6 +308,7 @@ export function createChatClient({
           ? "A conexão foi interrompida. Verifique a internet e tente abrir novamente."
           : "A conexão foi interrompida antes da confirmação. Sua resposta pode ter chegado à VM. Use Retomar conversa antes de enviar novamente.");
         translated.code = readOnly ? "NETWORK_UNAVAILABLE" : "NETWORK_UNCERTAIN";
+        noteFailure(url, options, translated);
         throw translated;
       }
     }
@@ -835,7 +843,7 @@ export function createChatClient({
   function acknowledgeSicoobRefresh(requestId, options) { return ddaRequest('sicoob_refresh_status', requestId, options, { acknowledge: true }); }
   async function codexRequest(operation, payload = {}, { signal } = {}) {
     if (apiPrefix !== '/api') throw new Error('O Codex está disponível no ambiente da empresa.');
-    if (!['list', 'start', 'status', 'send', 'cancel', 'credit', 'folder_create', 'move', 'rename'].includes(operation)) {
+    if (!['list', 'start', 'status', 'send', 'cancel', 'credit', 'folder_create', 'move', 'rename', 'report_error'].includes(operation)) {
       throw new TypeError('Operação Codex inválida.');
     }
     const token = await cancellableToken(tokenProvider, signal);
