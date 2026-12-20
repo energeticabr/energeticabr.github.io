@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body>
+<script type="module">
+import '../../src/styles.css';
+import { openCodexAgentView } from '../../src/ui/codex-agent-view.js';
+const chat = { id: 'sess_example', title: 'Revisão do projeto', folder: 'p1', mode: 'cloud', status: 'idle',
+  model: 'gpt-6.2-sol', effort: 'medium' };
+openCodexAgentView({ document, request: async operation => {
+  if (operation === 'list') return { chats: [chat, { id:'sess_2', title:'Analisar relatórios' }],
+    folders: [{ id:'p1', name:'Projetos Energética' }], computerOnline: true,
+    credit: { balance: 41.80, expiresAt: '2027-01-02', updatedAt: '2026-12-20T19:00:00Z' } };
+  if (operation === 'status') return { ...chat, turnStatus: 'completed', messages: [
+    { role: 'user', text: 'Verifique o projeto e apresente as melhorias.' },
+    { role: 'assistant', text: 'Revisei a estrutura e encontrei dois pontos. **Os testes passaram.**\n\nO próximo passo é validar o comportamento no aplicativo.' },
+  ] };
+  return {};
+}});
+await new Promise(resolve => setTimeout(resolve, 80));
+const rect = element => {
+  const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+  return { left, right, top, bottom, width, height };
+};
+const selectors = ['.codex-agent-header', '.codex-agent-credit', '.codex-agent-settings',
+  '.codex-agent-form', '.codex-agent-form textarea', '.codex-agent-actions button[type=submit]'];
+const controls = selectors.map(selector => rect(document.querySelector(selector)));
+const mobile = innerWidth <= 760;
+if (mobile) {
+  document.querySelector('.codex-agent-menu').click();
+  await new Promise(resolve => setTimeout(resolve, 250));
+}
+const sidebar = rect(document.querySelector('.codex-agent-sidebar'));
+const layout = { controls, sidebar, scrollWidth: document.querySelector('.codex-agent-pane').scrollWidth,
+  paneWidth: rect(document.querySelector('.codex-agent-pane')).width,
+  credit: document.querySelector('.codex-agent-credit').textContent,
+  hasChat: Boolean(document.querySelector('[data-session-id="sess_example"]')) };
+if (mobile) document.querySelector('.codex-agent-shade').click();
+document.documentElement.dataset.layout = JSON.stringify(layout);
+</script>
+</body>
+</html>

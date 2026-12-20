@@ -835,12 +835,15 @@ export function createChatClient({
   function acknowledgeSicoobRefresh(requestId, options) { return ddaRequest('sicoob_refresh_status', requestId, options, { acknowledge: true }); }
   async function codexRequest(operation, payload = {}, { signal } = {}) {
     if (apiPrefix !== '/api') throw new Error('O Codex está disponível no ambiente da empresa.');
-    if (!['list', 'start', 'status', 'send', 'cancel'].includes(operation)) throw new TypeError('Operação Codex inválida.');
+    if (!['list', 'start', 'status', 'send', 'cancel', 'credit', 'folder_create', 'move', 'rename'].includes(operation)) {
+      throw new TypeError('Operação Codex inválida.');
+    }
     const token = await cancellableToken(tokenProvider, signal);
-    const readOnly = ['list', 'status'].includes(operation);
+    const readOnly = ['list', 'status', 'credit'].includes(operation);
     const result = await request(chatUrl.href, {
       method: 'POST', signal, redirect: 'error',
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json',
+        ...(payload.attachments?.length ? { 'X-Codex-Upload': '1' } : {}) },
       body: JSON.stringify({ ...payload, action: `codex_${operation}` }),
       cache: 'no-store', credentials: 'omit',
     }, response => parsePortalResponse(response, 'O Codex'), readOnly);
