@@ -1,0 +1,14 @@
+[Unit]
+Description=Atualizar saldo estimado dos créditos de API do Codex
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /etc/energetica-codex/credit-sync.py
+User=root
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/energetica-whatsapp/codex

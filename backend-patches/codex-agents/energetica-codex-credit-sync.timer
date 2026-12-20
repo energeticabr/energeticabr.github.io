@@ -1,0 +1,10 @@
+[Unit]
+Description=Consultar créditos de API do Codex a cada dez minutos
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=10min
+Unit=energetica-codex-credit-sync.service
+
+[Install]
+WantedBy=timers.target
