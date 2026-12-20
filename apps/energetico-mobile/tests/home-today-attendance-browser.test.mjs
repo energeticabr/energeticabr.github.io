@@ -36,7 +36,7 @@ test('the main menu fills equal-sized cells in reading order on phones and deskt
         assert.ok(l.height>=44);
         const powerBiIndex = l.choices.findIndex(choice => choice.action === 'action_powerbi_dashboard');
         assert.deepEqual(l.choices.slice(powerBiIndex).map(choice => choice.action), [
-          'action_powerbi_dashboard', 'action_cameras', 'start_today_pending_attendance',
+          'action_powerbi_dashboard', 'action_cameras', ...(withAttachment ? [] : ['action_codex']), 'start_today_pending_attendance',
           'action_hr_trancid_reminder',
           ...(mode === 'trancid-only' ? [] : ['action_hr_swile_reminder']),
           ...(weeklyVisible ? ['action_hr_weekly_payslips'] : []),

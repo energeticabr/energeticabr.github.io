@@ -5196,11 +5196,34 @@ test("menu inicial do Energético retira as áreas do NBPAR e conserva o Power B
     "group_supplies",
     "action_powerbi_dashboard",
     "action_cameras",
+    "action_codex",
     "start_pending_construction_diary",
   ]);
   assert.equal(buttons[1].dataset.label, "📊 POWER BI");
   assert.equal(buttons[2].textContent, "📷 CÂMERAS");
+  assert.equal(buttons[3].textContent, 'CODEX');
   dom.window.close();
+});
+
+test('CODEX opens the official site without submitting a reply to the conversation', t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const root = dom.window.document.querySelector('#app');
+  const view = createChatView(root);
+  t.after(() => { view.destroy(); dom.window.close(); });
+  const opened = [];
+  const replies = [];
+  dom.window.open = (...args) => opened.push(args);
+  view.on('select-reply', reply => replies.push(reply));
+  const poll = { id: 'root', role: 'assistant', type: 'poll', question: 'QUAL ÁREA VOCÊ DESEJA ACESSAR?', options: [
+    { id: 'group_supplies', label: 'SUPRIMENTOS' },
+  ] };
+  const state = signedInState({ messages: [poll] });
+  view.render(state);
+  root.querySelector('[data-reply-id="action_codex"]').click();
+  assert.deepEqual(opened, [['https://chatgpt.com/codex', '_blank', 'noopener,noreferrer']]);
+  assert.deepEqual(replies, []);
+  view.render({ ...state, messages: [{ ...poll, question: 'DESEJA UTILIZAR ELES EM QUAL FLUXO?' }] });
+  assert.equal(root.querySelector('[data-reply-id="action_codex"]'), null);
 });
 
 test("seletor de fluxo para anexos retira as áreas transferidas mesmo com IDs legados", t => {
@@ -5331,6 +5354,7 @@ test("menu inicial põe COMEÇAR DIÁRIO DE OBRAS por último e em vermelho", ()
   assert.deepEqual(buttons.map(button => button.dataset.replyId), [
     "group_supplies",
     "group_demands",
+    "action_codex",
     "append_today_construction_diary_photos",
     "start_pending_construction_diary",
   ]);
@@ -5357,6 +5381,7 @@ test("menu inicial mantém apenas adicionar fotos no último botão azul", () =>
   const buttons = [...dom.window.document.querySelectorAll(".chat-choice-list > .chat-choice-button")];
   assert.deepEqual(buttons.map(button => button.dataset.replyId), [
     "group_supplies",
+    "action_codex",
     "append_today_construction_diary_photos",
   ]);
   assert.equal(buttons.at(-1).classList.contains("chat-choice-button--danger"), false);
@@ -5401,7 +5426,7 @@ test("diário iniciado de data anterior mantém o atalho vermelho quando é o ú
   }] }));
   const dom = new JSDOM(markup);
   const buttons = [...dom.window.document.querySelectorAll(".chat-choice-list > .chat-choice-button")];
-  assert.deepEqual(buttons.map(button => button.dataset.replyId), ["group_supplies", "resume_latent_construction_diary"]);
+  assert.deepEqual(buttons.map(button => button.dataset.replyId), ["group_supplies", "action_codex", "resume_latent_construction_diary"]);
   assert.equal(buttons.at(-1).classList.contains("chat-choice-button--danger"), true);
   assert.equal(buttons.at(-1).dataset.label, "▶️ CONTINUAR DIÁRIO DE OBRAS (24/09/2026)");
   assert.equal(buttons.at(-1).textContent, "▶️ DIÁRIO (24/09/2026)");
@@ -5421,9 +5446,9 @@ test("atalho vermelho abre a fila de diários e mantém a retomada direta dispon
   }] }));
   const dom = new JSDOM(markup);
   const buttons = [...dom.window.document.querySelectorAll(".chat-choice-list > .chat-choice-button")];
-  assert.deepEqual(buttons.map(button => button.dataset.replyId), ["resume_latent_construction_diary", "start_pending_construction_diary"]);
-  assert.deepEqual(buttons.filter(button => button.classList.contains("chat-choice-button--danger")), [buttons[1]]);
-  assert.equal(buttons[1].textContent, "📔 DIÁRIO");
+  assert.deepEqual(buttons.map(button => button.dataset.replyId), ["action_codex", "resume_latent_construction_diary", "start_pending_construction_diary"]);
+  assert.deepEqual(buttons.filter(button => button.classList.contains("chat-choice-button--danger")), [buttons.at(-1)]);
+  assert.equal(buttons.at(-1).textContent, "📔 DIÁRIO");
   dom.window.close();
 });
 
