@@ -403,6 +403,8 @@ function powerBiDashboardOption() {
   return { id: "action_powerbi_dashboard", reply: "action_powerbi_dashboard", label: "📊 POWER BI" };
 }
 
+const CODEX_URL = 'https://chatgpt.com/codex';
+
 function areaMenuLabel(option) {
   return normalizedDateText(option?.label || option?.title).replace(/^[^\p{L}]+/u, "").trim();
 }
@@ -791,6 +793,9 @@ function pollButton(option, busy, { deleteButton = false, deleteClass = "chat-dr
   const replyId = draftReplyId(option);
   const label = option.label || option.title || option.id;
   const disabled = busy || option?.disabled === true;
+  if (replyId === 'action_codex') {
+    return `<button class="chat-choice-button" type="button" data-action="launch-codex" data-reply-id="action_codex"${disabled ? ' disabled' : ''}>CODEX</button>`;
+  }
   if (replyId === LAUNCH_ATTACHMENT_CONTINUE_ID) {
     return `<button class="chat-choice-button chat-choice-button--finish" type="button" data-action="finish-flow"${disabled ? " disabled" : ""}>${escapeHtml(label)}</button>`;
   }
@@ -1848,6 +1853,13 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
       allOptions.filter(option => !auditLogRow(option) && !navigationOptionKind(option)), activeFlow, currentPoll),
   ).filter(option => !RETIRED_HR_ACTIONS.has(draftReplyId(option).trim().toLowerCase()));
   if (currentPoll && !activeFlow && isRootAreaQuestion(message.question || message.prompt || message.text)) {
+    if (hasInitialAreaMenuHeading(message)) {
+      const cameras = options.findIndex(option => draftReplyId(option) === 'action_cameras');
+      const diary = options.findIndex(option => mainMenuDiaryRank(option) > 0);
+      const index = cameras >= 0 ? cameras + 1 : diary >= 0 ? diary : options.length;
+      if (!options.some(option => draftReplyId(option) === 'action_codex'))
+        options.splice(index, 0, { id: 'action_codex', reply: 'action_codex', label: 'CODEX' });
+    }
     const reminders = [
       { id: 'action_hr_trancid_reminder', provider: 'Trancid', label: '🚌 TRANCID', tone: 'danger' },
       { id: 'action_hr_swile_reminder', provider: 'Swile', label: '🍽️ SWILE', tone: 'danger' },
@@ -5161,6 +5173,15 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   }
 
   function click(event) {
+    const codex = event.target?.closest?.('[data-action="launch-codex"]');
+    if (codex) {
+      event.preventDefault();
+      if (codex.disabled) return;
+      const browser = root.ownerDocument.defaultView;
+      if (globalThis.Capacitor?.isNativePlatform?.()) browser.location.assign(CODEX_URL);
+      else browser.open(CODEX_URL, '_blank', 'noopener,noreferrer');
+      return;
+    }
     const copyButton = event.target?.closest?.('[data-action^="attendance-copy-"]');
     if (copyButton) {
       event.preventDefault();
