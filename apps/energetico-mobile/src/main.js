@@ -5,6 +5,8 @@ import { createNativePorts } from "./native/native-ports.js";
 import { MicrosoftAuth } from "./native/plugins.js";
 import { reportOrientation } from "./native/report-orientation.js";
 import { installAppZoomGuard } from "./web/app-zoom-guard.js";
+import { installCodexErrorReporting } from './ui/codex-error-report.js';
+import { redactDiagnostic } from './chat/codex-error-diagnostics.js';
 import "./styles.css";
 import "./ui/supplier-payroll.css";
 import './ui/meal-voucher.css';
@@ -62,15 +64,17 @@ if (root) {
       controller.flushRecovery();
       controller.handleBackground();
     });
-  } catch {
+  } catch (error) {
     root.replaceChildren();
     const section = globalThis.document.createElement("section");
     section.className = "auth-screen";
     const message = globalThis.document.createElement("p");
     message.className = "error-banner";
     message.setAttribute("role", "alert");
+    message.dataset.codexStack = redactDiagnostic(error?.stack, 1800);
     message.textContent = "O Energético não conseguiu iniciar. Feche e abra o aplicativo novamente.";
     section.append(message);
     root.append(section);
+    installCodexErrorReporting({ document: globalThis.document, platform: 'mobile' });
   }
 }

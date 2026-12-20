@@ -345,7 +345,7 @@ def report_text(value, limit=1000):
         return ""
     value = re.sub(r"(https?://[^\s<>\"'?\#]+)[?\#][^\s<>\"']*", r"\1", value, flags=re.I)
     value = re.sub(r"\bBearer\s+\S+", "[credencial omitida]", value, flags=re.I)
-    value = re.sub(r"\b(?:password|senha|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret)\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)",
+    value = re.sub(r"\b(?:password|senha|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret)[\"']?\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)",
                    "[credencial omitida]", value, flags=re.I)
     value = re.sub(r"\b(?:sk-[\w-]{12,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b", "[credencial omitida]", value)
     value = re.sub(r"\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b", "[e-mail omitido]", value, flags=re.I)

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body>
+<main id="app" style="max-width:650px;margin:auto;padding:8px">
+  <h2>Editar item de ID 653</h2>
+  <div class="error-banner" role="alert"><span>Não foi possível confirmar o vínculo de origem da rubrica com a provisão e o descritivo.</span><button>Retomar conversa</button></div>
+  <p role="alert" class="gallery-record-dialog-error gallery-record-dialog-error--conflict"><span class="gallery-error-message">O registro foi modificado. Sincronize para continuar.</span><button class="gallery-conflict-sync">SINCRONIZAR</button></p>
+</main>
+<script type="module">
+import '../../src/styles.css';
+import '../../src/ui/gallery-record-actions.css';
+import { installCodexErrorReporting } from '../../src/ui/codex-error-report.js';
+const calls = [];
+installCodexErrorReporting({ document, getAccount: () => ({ homeAccountId: 'test' }), request: async payload => {
+  calls.push(payload); return { status: 'submitted', id: 'sess_reference1234' };
+} });
+document.querySelector('.codex-repair-button').click();
+await new Promise(resolve => setTimeout(resolve, 70));
+const rect = node => { const { left, right, top, bottom, width, height } = node.getBoundingClientRect(); return { left, right, top, bottom, width, height }; };
+document.documentElement.dataset.layout = JSON.stringify({
+  buttons: [...document.querySelectorAll('.codex-repair-button')].map(rect),
+  status: document.querySelector('.codex-repair-feedback').textContent,
+  scrollWidth: document.documentElement.scrollWidth,
+  calls: calls.length, screen: calls[0]?.diagnostic.screen,
+});
+</script></body></html>

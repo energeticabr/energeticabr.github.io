@@ -5,7 +5,7 @@ import { APP_CONFIG } from "../config.js";
 import { createAppController } from "../app-controller.js";
 import { createPendingConstructionDiaryData } from "../chat/pending-construction-diary-data.js";
 import { createChatClient } from "../chat/chat-client.js";
-import { createCodexErrorDiagnostics } from '../chat/codex-error-diagnostics.js';
+import { createCodexErrorDiagnostics, redactDiagnostic } from '../chat/codex-error-diagnostics.js';
 import { installCodexErrorReporting } from '../ui/codex-error-report.js';
 import { createConversationStore } from "../chat/conversation-store.js";
 import { createChatView } from "../ui/chat-view.js";
@@ -141,8 +141,11 @@ async function bootstrap() {
   if (!bridged) await start();
 }
 
-bootstrap().catch(() => {
-  if (root) root.innerHTML = '<section class="auth-screen"><p class="error-banner" role="alert">O Energético não conseguiu iniciar. Atualize a página e tente novamente.</p></section>';
+bootstrap().catch(error => {
+  if (!root) return;
+  root.innerHTML = '<section class="auth-screen"><p class="error-banner" role="alert">O Energético não conseguiu iniciar. Atualize a página e tente novamente.</p></section>';
+  root.querySelector('[role="alert"]').dataset.codexStack = redactDiagnostic(error?.stack, 1800);
+  installCodexErrorReporting({ document: globalThis.document, platform: 'web' });
 });
 
 if (globalThis.navigator?.serviceWorker) {

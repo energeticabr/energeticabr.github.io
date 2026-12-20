@@ -1,8 +1,9 @@
 import { redactDiagnostic } from '../chat/codex-error-diagnostics.js';
 
 const LABEL = 'Solicitar correção codex';
-const ALERTS = '[role="alert"], [class*="error"], [data-codex-error], .chat-message--assistant .chat-bubble > p';
+const ALERTS = '[role="alert"], [role="status"], [aria-live="assertive"], [class*="error"], [class*="warning"], [data-codex-error], .chat-message--assistant .chat-bubble > p';
 const CONTROL = '.codex-repair-control';
+const activeReporters = new WeakMap();
 
 function safeText(element, limit) {
   if (!element) return '';
@@ -12,7 +13,7 @@ function safeText(element, limit) {
 }
 
 function looksLikeError(text) {
-  return /(?:^|[.!\n]\s*|⚠️?\s*|❌\s*)(?:erro\b|falha\b|não foi possível\b|não conseguimos\b|não foi encontrado\b|não encontrado\b|área não reconhecida\b|ocorreu um erro\b|operação (?:falhou|não confirmada)\b|a conexão foi interrompida\b|acesso negado\b|problema ao\b)/iu.test(text);
+  return /(?:^|[.!\n]\s*|⚠️?\s*|❌\s*)(?:erro\b|falha\b|falhou\b|não foi possível\b|não é possível\b|não conseguimos\b|não foi encontrado\b|não encontrado\b|área não reconhecida\b|ocorreu um erro\b|operação (?:falhou|não confirmada)\b|a conexão foi interrompida\b|a VM não (?:confirmou|respondeu)\b|acesso negado\b|problema ao\b)/iu.test(text);
 }
 
 function candidate(element) {
@@ -26,7 +27,7 @@ function candidate(element) {
   if (element.matches('[role="alert"], [data-codex-error]')) return true;
   if ([...element.classList].some(name => /(?:^|[-_])error(?:$|[-_](?:banner|message|notice|text|alert)$)/i.test(name)
     && !/^(?:is|has)[-_]/i.test(name))) return true;
-  return element.matches('.chat-message--assistant .chat-bubble > p') && looksLikeError(text);
+  return looksLikeError(text);
 }
 
 function screenContext(element) {
@@ -47,6 +48,7 @@ export function installCodexErrorReporting({ document: doc, request, diagnostics
   getContext = () => ({}), platform = 'web' } = {}) {
   const window = doc?.defaultView;
   if (!doc?.body || !window?.MutationObserver) return { destroy() {} };
+  if (activeReporters.has(doc)) return activeReporters.get(doc);
   const controls = new Map(), incidents = new Map();
   const abort = new AbortController();
   let lastAction = null, lastAccount, stopped = false;
@@ -99,7 +101,9 @@ export function installCodexErrorReporting({ document: doc, request, diagnostics
   }
   function add(element) {
     if (!candidate(element)) return;
-    if ([...element.querySelectorAll(ALERTS)].some(child => child !== element && candidate(child))) return;
+    if ([...element.querySelectorAll(ALERTS)].some(child => child !== element && candidate(child))) {
+      controls.get(element)?.wrapper.remove(); controls.delete(element); return;
+    }
     const message = safeText(element, 1600);
     const context = screenContext(element);
     const old = controls.get(element);
@@ -154,10 +158,19 @@ export function installCodexErrorReporting({ document: doc, request, diagnostics
   }
   const handleError = event => unexpectedError(event.error);
   const handleRejection = event => unexpectedError(event.reason);
+  function touchesAlert(node) {
+    const element = node.nodeType === 1 ? node : node.parentElement;
+    return element && !element.closest(CONTROL)
+      && (element.closest(ALERTS) || element.querySelector(ALERTS));
+  }
   const observer = new window.MutationObserver(records => {
-    if (records.some(record => !record.target.parentElement?.closest(CONTROL) && !record.target.closest?.(CONTROL)
-      && !(record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].length
-        && [...record.addedNodes, ...record.removedNodes].every(node => node.nodeType === 1 && node.matches(CONTROL))))) refresh();
+    if (records.some(record => {
+      const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+      if (target?.closest(CONTROL)) return false;
+      const changed = [...record.addedNodes, ...record.removedNodes];
+      if (changed.length && changed.every(node => node.nodeType === 1 && node.matches(CONTROL))) return false;
+      return touchesAlert(record.target) || changed.some(touchesAlert) || controls.has(target);
+    })) refresh();
   });
   observer.observe(doc.body, { subtree: true, childList: true, characterData: true, attributes: true,
     attributeFilter: ['class', 'hidden', 'role', 'aria-hidden', 'open', 'style'] });
@@ -166,11 +179,15 @@ export function installCodexErrorReporting({ document: doc, request, diagnostics
   window.addEventListener('error', handleError);
   window.addEventListener('unhandledrejection', handleRejection);
   refresh();
-  return { destroy() {
+  const reporter = { destroy() {
+    if (stopped) return;
     stopped = true; abort.abort(); observer.disconnect();
     doc.removeEventListener('click', trackAction, true); doc.removeEventListener('submit', trackAction, true);
     window.removeEventListener('error', handleError); window.removeEventListener('unhandledrejection', handleRejection);
     for (const control of controls.values()) control.wrapper.remove();
     controls.clear(); incidents.clear(); diagnostics?.clear();
+    activeReporters.delete(doc);
   } };
+  activeReporters.set(doc, reporter);
+  return reporter;
 }

@@ -7,7 +7,7 @@ export function redactDiagnostic(value, limit = 1000) {
       catch { return '[URL omitida]'; }
     })
     .replace(/\bBearer\s+\S+/gi, 'Bearer [omitido]')
-    .replace(/\b(?:password|senha|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, '[credencial omitida]')
+    .replace(/\b(?:password|senha|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, '[credencial omitida]')
     .replace(/\b(?:sk-[\w-]{12,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b/g, '[credencial omitida]')
     .replace(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi, '[e-mail omitido]')
     .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b|\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, '[documento omitido]')
