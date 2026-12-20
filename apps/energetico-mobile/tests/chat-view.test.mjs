@@ -5240,6 +5240,7 @@ test("menu inicial do Energético retira as áreas do NBPAR e conserva o Power B
   assert.equal(buttons[1].dataset.label, "📊 POWER BI");
   assert.equal(buttons[2].textContent, "📷 CÂMERAS");
   assert.equal(buttons[3].textContent, 'CODEX');
+  assert.ok(buttons[3].firstChild.matches('svg.chat-choice-button__codex-icon[aria-hidden="true"]'));
   dom.window.close();
 });
 
@@ -5257,7 +5258,8 @@ test('CODEX dispatches an in-app action from the main menu', t => {
   ] };
   const state = signedInState({ messages: [poll] });
   view.render(state);
-  root.querySelector('[data-reply-id="action_codex"]').click();
+  const codexIcon = root.querySelector('[data-reply-id="action_codex"] svg path');
+  codexIcon.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
   assert.deepEqual(opened, []);
   assert.equal(replies.length, 1);
   assert.equal(replies[0].replyId, 'action_codex');
