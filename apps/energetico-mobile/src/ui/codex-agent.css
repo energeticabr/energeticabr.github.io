@@ -1,0 +1,104 @@
+.codex-agent-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 860px);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+.codex-agent-dialog::backdrop { background: rgb(4 38 50 / 70%); }
+.codex-agent-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: max(12px, env(safe-area-inset-top)) 14px 12px;
+  background: var(--brand);
+  color: white;
+}
+.codex-agent-header h2 { font-size: 1.3rem; margin: 0; flex: 1; }
+.codex-agent-header button, .codex-agent-controls button, .codex-agent-actions button {
+  min-height: 44px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font: inherit;
+  font-weight: 700;
+  background: transparent;
+  color: inherit;
+}
+.codex-agent-dialog button:disabled { opacity: .45; }
+.codex-agent-controls {
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px;
+}
+.codex-agent-controls select {
+  min-width: 0;
+  flex: 1;
+  min-height: 44px;
+  padding: 8px;
+  font: inherit;
+  background: white;
+  color: var(--text);
+  border: 1px solid #a8c1cb;
+  border-radius: 10px;
+}
+.codex-agent-messages {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.codex-agent-message {
+  align-self: stretch;
+  background: white;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #c4d8dd;
+  overflow-wrap: anywhere;
+}
+.codex-agent-message--user {
+  align-self: flex-end;
+  max-width: 90%;
+  background: var(--brand);
+  color: white;
+  border: 0;
+}
+.codex-agent-message strong { font-size: .85rem; display: block; margin-bottom: 6px; }
+.codex-agent-message-text { white-space: pre-wrap; line-height: 1.5; user-select: text; }
+.codex-agent-empty { margin: auto; max-width: 28rem; text-align: center; color: var(--muted); }
+.codex-agent-status, .codex-agent-error { margin: 4px 14px; font-size: .92rem; }
+.codex-agent-status:empty, .codex-agent-error:empty { display: none; }
+.codex-agent-error { padding: 10px; border-radius: 10px; color: var(--danger); background: #fff3f3; }
+.codex-agent-form {
+  background: white;
+  padding: 12px 14px max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid #c4d8dd;
+}
+.codex-agent-form textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  min-height: 72px;
+  max-height: 32vh;
+  border: 1px solid #a8c1cb;
+  border-radius: 12px;
+  padding: 12px;
+  font: inherit;
+  color: var(--text);
+  background: white;
+}
+.codex-agent-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.codex-agent-actions button[type="submit"] { background: var(--brand); color: white; min-width: 100px; }

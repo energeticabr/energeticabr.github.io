@@ -2025,6 +2025,7 @@ export function createAppController({
     if (!account || stopped || starting || sessionStatus !== 'authenticated' || flowBusy()
       || view.isCamerasOpen?.()
       || hrBenefitPanel || hrBenefitOpening
+      || codexPanel || codexOpening
       || state.activeFlow || state.draft?.trim() || state.pendingFiles.length
       || pendingNoteLaunchOrderId || pendingConstructionDiaryFillingId || pendingProvisionSettlementPaymentId
       || (recoveryAccountId && !recoveryVerified) || recoveryPreview
@@ -7169,6 +7170,8 @@ export function createAppController({
   }
 
   let hrBenefitPanel = null;
+  let codexPanel = null;
+  let codexOpening = null;
   let hrBenefitOpening = null;
 
   const weeklyRechargeProviders = {
@@ -7316,6 +7319,41 @@ export function createAppController({
     hrBenefitPanel = null;
   }
 
+  function disposeCodexPanel() {
+    codexOpening = null;
+    codexPanel?.close();
+    codexPanel = null;
+  }
+
+  async function openCodex() {
+    if (!account || stopped || sessionStatus !== 'authenticated' || flowBusy()
+      || store.getState().activeFlow || typeof client.codexRequest !== 'function') return false;
+    if (codexPanel || codexOpening) return true;
+    closeGalleryOverlays();
+    const owner = account, revision = sessionRevision, opening = {};
+    const current = () => !stopped && account === owner && sessionRevision === revision
+      && sessionStatus === 'authenticated';
+    codexOpening = opening;
+    try {
+      const { openCodexAgentView } = await import('./ui/codex-agent-view.js');
+      if (!current() || codexOpening !== opening) return false;
+      codexPanel = openCodexAgentView({
+        document: globalThis.document,
+        request: (operation, payload, options) => {
+          if (!current()) throw new Error('A sessão do Energético foi encerrada.');
+          return client.codexRequest(operation, payload, options);
+        },
+        onClose: () => { codexPanel = null; },
+      });
+      return true;
+    } catch (error) {
+      if (current()) setSessionError(error, 'Não foi possível abrir o Codex.');
+      return false;
+    } finally {
+      if (codexOpening === opening) codexOpening = null;
+    }
+  }
+
   async function openHrBenefitPanel(provider, gallery = false, { mealRecharge, weekly = false } = {}) {
     const canOpen = () => {
       if (!account || stopped || sessionStatus !== 'authenticated' || flowBusy()) return false;
@@ -7369,6 +7407,7 @@ export function createAppController({
 
   function closeGalleryOverlays(preserveSacPathologies = false, preserveDepreciationReport = false, preserveDocumentControlReport = false, preserveTaskAssociationReport = false, preserveContractorControlReport = false, preserveGeneral = false) {
     disposeHrBenefitPanel();
+    disposeCodexPanel();
     disposePayrollSheetCreate();
     if (!preserveSacPathologies) disposeSacPathologiesReport();
     if (!preserveDepreciationReport) disposeDepreciationReport();
@@ -12479,6 +12518,7 @@ export function createAppController({
     rhidSigningObservedMonth = '';
     cameraStatusNotifications.stop();
     disposeHrBenefitPanel();
+    disposeCodexPanel();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
     resetTaxGuidesMenuAlert();
@@ -12681,6 +12721,7 @@ export function createAppController({
     view.clearCameraPreviews?.(cameraPreviewAccountKey());
     cancelMascotOrientationTransition();
     disposeHrBenefitPanel();
+    disposeCodexPanel();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
     resetTaxGuidesMenuAlert();
@@ -13764,6 +13805,7 @@ export function createAppController({
         return returnToPreviousFlowStep(command);
       }
       if (command.replyId === POWERBI_DASHBOARD_REPLY_ID) return openPowerBiDashboard();
+      if (command.replyId === 'action_codex') return openCodex();
       if (command.replyId === "action_cameras") {
         return openCameras();
       }
@@ -14459,6 +14501,7 @@ export function createAppController({
     ddaAutoReminder.reset();
     disposeTrancidReport();
     disposeHrBenefitPanel();
+    disposeCodexPanel();
     clearOperationProgress();
     clearAttachmentUploadProgress();
     attachmentCompressionReturnPoint = null;

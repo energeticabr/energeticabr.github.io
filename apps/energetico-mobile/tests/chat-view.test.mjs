@@ -5205,7 +5205,7 @@ test("menu inicial do Energético retira as áreas do NBPAR e conserva o Power B
   dom.window.close();
 });
 
-test('CODEX opens the official site without submitting a reply to the conversation', t => {
+test('CODEX dispatches an in-app action from the main menu', t => {
   const dom = new JSDOM('<main id="app"></main>');
   const root = dom.window.document.querySelector('#app');
   const view = createChatView(root);
@@ -5220,8 +5220,9 @@ test('CODEX opens the official site without submitting a reply to the conversati
   const state = signedInState({ messages: [poll] });
   view.render(state);
   root.querySelector('[data-reply-id="action_codex"]').click();
-  assert.deepEqual(opened, [['https://chatgpt.com/codex', '_blank', 'noopener,noreferrer']]);
-  assert.deepEqual(replies, []);
+  assert.deepEqual(opened, []);
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0].replyId, 'action_codex');
   view.render({ ...state, messages: [{ ...poll, question: 'DESEJA UTILIZAR ELES EM QUAL FLUXO?' }] });
   assert.equal(root.querySelector('[data-reply-id="action_codex"]'), null);
 });
