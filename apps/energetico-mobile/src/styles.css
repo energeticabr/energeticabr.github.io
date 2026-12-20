@@ -1915,3 +1915,11 @@ details.rhid-signing-supplier { display:block; }
 .rhid-signing-dialog button:focus-visible,.rhid-signing-supplier summary:focus-visible,.rhid-signing-action:focus-within { outline:3px solid #1476c8; outline-offset:2px; }
 .rhid-signing-dialog button:disabled { opacity:.6; }
 .rhid-signing-notice[role=alert] { color:#a02536; font-weight:700; }
+
+.codex-repair-control { display:flex; flex-direction:column; align-items:flex-start; gap:5px; margin-top:8px; max-width:100%; }
+.codex-repair-control .codex-repair-button { min-height:44px; max-width:100%; padding:8px 13px; border:1px solid #07566b; border-radius:8px; background:#07566b; color:#fff; font:inherit; font-size:.86rem; font-weight:700; text-align:center; white-space:normal; overflow-wrap:anywhere; cursor:pointer; }
+.codex-repair-control .codex-repair-button:disabled { opacity:.65; cursor:default; }
+.codex-repair-feedback { font-size:.78rem; font-weight:600; overflow-wrap:anywhere; }
+.codex-repair-feedback:empty { display:none; }
+.codex-unexpected-error { margin:8px; }
+@media print { .codex-repair-control { display:none!important; } }

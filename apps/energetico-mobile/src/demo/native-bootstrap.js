@@ -1,5 +1,7 @@
 import { createAppController } from "../app-controller.js";
 import { createChatClient } from "../chat/chat-client.js";
+import { createCodexErrorDiagnostics } from '../chat/codex-error-diagnostics.js';
+import { installCodexErrorReporting } from '../ui/codex-error-report.js';
 import { createPendingConstructionDiaryData } from "../chat/pending-construction-diary-data.js";
 import { createConversationStore } from "../chat/conversation-store.js";
 import { createChatView, renderPublicLinks } from "../ui/chat-view.js";
@@ -10,11 +12,14 @@ import { createDemoSession, createDemoPorts, createDemoRecovery, DEMO_API_ORIGIN
 export function createNativeBootstrap({ root, auth, native, config, fetchImpl = globalThis.fetch } = {}) {
   let controller = null, activeDemo = null, activeRecovery = null, activeAccount = null, activePreview = null;
   let removeForm = null, revision = 0, started = false;
+  let errorReporting = null;
 
   function stopCurrent() {
     revision++;
     controller?.stop();
     controller = null;
+    errorReporting?.destroy();
+    errorReporting = null;
     activePreview?.destroy();
     activePreview = null;
     removeForm?.();
@@ -37,8 +42,10 @@ export function createNativeBootstrap({ root, auth, native, config, fetchImpl = 
     const viewOptions = {
       ensureMicrophonePermission: ports.requestMicrophonePermission,
     };
+    const diagnostics = createCodexErrorDiagnostics();
     const client = createChatClient({ apiBaseUrl: demo ? DEMO_API_ORIGIN : config.apiBaseUrl,
-      apiPrefix: demo ? "/api/demo" : "/api", fetchImpl, tokenProvider: (scopes, options) => sessionAuth.getToken(scopes, options) });
+      apiPrefix: demo ? "/api/demo" : "/api", fetchImpl, tokenProvider: (scopes, options) => sessionAuth.getToken(scopes, options),
+      onDiagnostic: diagnostics.record });
     viewOptions.transcribeAudio = file => client.transcribeAudio(file);
     if (demo) {
       viewOptions.demo = true;
@@ -56,12 +63,17 @@ export function createNativeBootstrap({ root, auth, native, config, fetchImpl = 
       previewMediaCollection: preview.openCollection,
       closePreview: preview.close,
     } : ports;
+    const store = createConversationStore({ historyMode: "current-step" });
+    if (!demo) errorReporting = installCodexErrorReporting({ document: documentRef, diagnostics,
+      request: (payload, options) => client.codexRequest('report_error', payload, options),
+      getAccount: () => sessionAuth.getAccount?.(), getContext: () => store.getState(),
+      platform: globalThis.Capacitor?.getPlatform?.() || 'mobile' });
     controller = createAppController({ auth: sessionAuth, native: appNative, recovery, view,
       enableDdaReminders: !demo,
       enableDdaMenuAlert: !demo,
       enableSicoobMenuAlert: !demo,
       enableTaxGuidesMenuAlert: !demo, enableContractorMenuAlert: !demo,
-      store: createConversationStore({ historyMode: "current-step" }),
+      store,
       client,
       pendingConstructionDiaryDataFactory: demo ? undefined : options => createPendingConstructionDiaryData({ ...options, fetchImpl }),
     });
