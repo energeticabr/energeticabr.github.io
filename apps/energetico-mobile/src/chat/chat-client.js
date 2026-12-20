@@ -149,6 +149,9 @@ export function createChatClient({
   const chatUrl = new URL(`${apiPrefix}/portal-chat`, baseUrl);
   const uploadUrl = new URL(`${apiPrefix}/portal-upload`, baseUrl);
   const transcriptionUrl = new URL(`${apiPrefix}/portal-transcribe`, baseUrl);
+  function noteFailure(url, options, error) {
+    try { onDiagnostic?.({ url, options, error }); } catch { /* Preserve the original request failure. */ }
+  }
 
   async function signatureEvidence(operation, { documentBlob, fileName = "documento.pdf", recordId, documentId = "", signerName = "", requestId, publicVerification = false, capture } = {}) {
     if (operation !== "capture" && (!documentBlob || typeof documentBlob.arrayBuffer !== "function")) throw new TypeError("PDF inválido para registrar integridade.");
@@ -288,7 +291,7 @@ export function createChatClient({
           || [408, 425, 429, 500, 502, 503, 504].includes(Number(error?.status))
         );
         if (!networkFailure && !transientHttpFailure) {
-          onDiagnostic?.({ url, options, error });
+          noteFailure(url, options, error);
           throw error;
         }
         if (retryTransient && (networkFailure || transientHttpFailure)
@@ -296,7 +299,7 @@ export function createChatClient({
           await retryDelay((attempt + 1) * 750);
           continue;
         }
-        if (!networkFailure) { onDiagnostic?.({ url, options, error }); throw error; }
+        if (!networkFailure) { noteFailure(url, options, error); throw error; }
         if (readOnly && attempt === 0 && globalThis.navigator?.onLine !== false) {
           await retryDelay(300);
           continue;
@@ -305,7 +308,7 @@ export function createChatClient({
           ? "A conexão foi interrompida. Verifique a internet e tente abrir novamente."
           : "A conexão foi interrompida antes da confirmação. Sua resposta pode ter chegado à VM. Use Retomar conversa antes de enviar novamente.");
         translated.code = readOnly ? "NETWORK_UNAVAILABLE" : "NETWORK_UNCERTAIN";
-        onDiagnostic?.({ url, options, error: translated });
+        noteFailure(url, options, translated);
         throw translated;
       }
     }

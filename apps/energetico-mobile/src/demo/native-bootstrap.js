@@ -74,6 +74,7 @@ export function createNativeBootstrap({ root, auth, native, config, fetchImpl = 
       enableSicoobMenuAlert: !demo,
       enableTaxGuidesMenuAlert: !demo, enableContractorMenuAlert: !demo,
       store,
+      onDiagnosticError: diagnostics.recordError,
       client,
       pendingConstructionDiaryDataFactory: demo ? undefined : options => createPendingConstructionDiaryData({ ...options, fetchImpl }),
     });

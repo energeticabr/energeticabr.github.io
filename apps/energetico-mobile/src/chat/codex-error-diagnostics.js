@@ -14,8 +14,15 @@ export function redactDiagnostic(value, limit = 1000) {
     .trim().slice(0, limit);
 }
 
+export function diagnosticStack(error) {
+  if (!error || typeof error !== 'object') return '';
+  return redactDiagnostic([error.code && `Código: ${error.code}`, error.status && `HTTP: ${error.status}`,
+    error.stack].filter(Boolean).join('\n'), 1800);
+}
+
 export function createCodexErrorDiagnostics() {
   let entries = [];
+  let errors = [];
   return {
     record({ url, options = {}, error, at = Date.now() }) {
       if (error?.name === 'AbortError') return;
@@ -39,6 +46,15 @@ export function createCodexErrorDiagnostics() {
     recent(at = Date.now(), since = at - MAX_AGE) {
       return entries.filter(item => item.at >= since && item.at <= at && at - item.at < MAX_AGE).map(item => ({ ...item }));
     },
-    clear() { entries = []; },
+    recordError(error, message = error?.message) {
+      const at = Date.now();
+      errors = [...errors.filter(item => at - item.at < MAX_AGE), {
+        at, message: redactDiagnostic(message, 1600), stack: diagnosticStack(error),
+      }].slice(-8);
+    },
+    stackFor(message, now = Date.now()) {
+      return [...errors].reverse().find(item => item.message === message && now - item.at < MAX_AGE)?.stack || '';
+    },
+    clear() { entries = []; errors = []; },
   };
 }

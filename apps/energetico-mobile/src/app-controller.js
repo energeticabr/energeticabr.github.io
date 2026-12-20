@@ -1109,6 +1109,7 @@ export function createAppController({
   payrollBreakdownFactory = defaultPayrollBreakdownFactory,
   payrollBreakdownDataFactory = defaultPayrollBreakdownDataFactory,
   databaseFilterDebounceMs = 300,
+  onDiagnosticError,
 }) {
   if (!store || !view || !client || !auth || !native) {
     throw new TypeError("O controlador requer todos os serviços do Energético.");
@@ -5952,6 +5953,7 @@ export function createAppController({
 
   function setSessionError(error, fallback) {
     sessionError = errorMessage(error, fallback);
+    try { onDiagnosticError?.(error, sessionError); } catch { /* Reporting must not interfere with displaying the error. */ }
     render();
   }
 

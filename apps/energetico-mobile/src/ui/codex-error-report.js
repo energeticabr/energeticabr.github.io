@@ -116,7 +116,7 @@ export function installCodexErrorReporting({ document: doc, request, diagnostics
       build: new URL(import.meta.url).pathname.split('/').at(-1),
       action: redactDiagnostic([action?.action, action?.label].filter(Boolean).join(' / '), 300),
       flow: redactDiagnostic([flow?.id, flow?.contextId].filter(Boolean).join(' / '), 200),
-      stack: redactDiagnostic(element.dataset.codexStack, 1800),
+      stack: redactDiagnostic(element.dataset.codexStack || diagnostics?.stackFor(message, now), 1800),
       network: diagnostics?.recent(now, action?.at ? action.at - 1000 : now - 30000) || [],
     };
     const key = JSON.stringify([accountKey(), message, context, value.action, value.flow]);

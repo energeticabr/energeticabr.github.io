@@ -31,6 +31,8 @@ test('a erro de edição exibe a ação solicitada, registra contexto e envia so
     options: { method: 'POST', body: JSON.stringify({ action: 'edit', messageId: 'm-123', value: 'privado' }) },
     error: Object.assign(new Error('Falha de validação'), { status: 422, code: 'INVALID_LINK' }) });
   const alert = doc.querySelector('[role="alert"]');
+  diagnostics.recordError(Object.assign(new Error('Não foi possível confirmar o vínculo de origem da rubrica.'),
+    { code: 'INVALID_LINK', status: 422 }));
   alert.hidden = false; alert.textContent = 'Não foi possível confirmar o vínculo de origem da rubrica.';
   await setImmediate();
   assert.equal(button().textContent, 'Solicitar correção codex');
@@ -45,6 +47,7 @@ test('a erro de edição exibe a ação solicitada, registra contexto e envia so
   assert.equal(report.flow, 'payment / ctx-1');
   assert.equal(report.network[0].requestId, 'm-123');
   assert.equal(report.network[0].status, 422);
+  assert.match(report.stack, /Código: INVALID_LINK/);
   assert.doesNotMatch(JSON.stringify(report), /privado|segredo|token=hidden|valor particular/);
   release({ status: 'submitted', id: 'sess_test_reference12345' }); await setImmediate();
   assert.match(doc.querySelector('.codex-repair-feedback').textContent, /Correção solicitada ao Codex/);

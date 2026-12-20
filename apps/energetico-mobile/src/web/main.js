@@ -107,6 +107,7 @@ async function start() {
     auth,
     recovery: createRecoveryStorage(),
     store,
+    onDiagnosticError: diagnostics.recordError,
     view,
     native: { ...ports, previewMedia: preview.open, previewMediaCollection: preview.openCollection, closePreview: preview.close },
     client,
