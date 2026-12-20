@@ -24,7 +24,7 @@ import { locatedSignatureFileName } from "./native/signature-location.js";
 import { signatureLayoutGeometry } from './web/signature-document-layout.js';
 import { supportsFullNameDatabaseFilter, latestDatabaseFilter, preserveDatabaseFilterRegistrationOptions } from "./chat/database-filter.js";
 import { normalizePartialDateSubmission } from "./chat/date-input.js";
-import { isRootAreaQuestion, showsWeeklyPayslipsInMenu } from "./chat/area-menu.js";
+import { isInitialAreaSelectionMenu, showsWeeklyPayslipsInMenu } from "./chat/area-menu.js";
 import { recommendEffectivePaymentDate } from "./chat/launch-payment-date-options.js";
 import { attachmentFinishOption, isDiaryAttachmentPrompt, isDocumentAttachmentPrompt } from "./chat/attachment-finish.js";
 import { isDiaryAttachmentFinalization, paintDiaryCompletion } from "./chat/diary-attachment-progress.js";
@@ -7247,8 +7247,7 @@ export function createAppController({
 
   function isWeeklyRechargeMenu({ activeFlow, messages }) {
     const poll = latestAssistantPoll(messages);
-    const heading = poll?.question || poll?.prompt || poll?.text;
-    return !activeFlow && isRootAreaQuestion(heading);
+    return !activeFlow && isInitialAreaSelectionMenu(poll);
   }
 
   function stopWeeklyRechargeReminders() {

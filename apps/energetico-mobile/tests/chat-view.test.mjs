@@ -417,6 +417,7 @@ test('menu de escolha de fluxo para anexos mantém os mascotes clicáveis e a ba
     id: 'received-test', fileName: 'Anexo de teste.pdf', mimeType: 'application/pdf', mediaUrl: '/test.pdf',
   }] });
   view.render(state);
+  assert.equal(root.querySelectorAll('.chat-transcript .chat-message--initial-area-menu').length, 1);
   const menuCard = root.querySelector('.chat-transcript .chat-message:last-child .chat-choice-card');
   assert.equal(menuCard.firstElementChild.className, 'chat-choice-list');
   assert.equal(menuCard.querySelector('.chat-choice-list > button').dataset.replyId, 'group_pending');
@@ -438,7 +439,7 @@ test('menu de escolha de fluxo para anexos mantém os mascotes clicáveis e a ba
   const camera = root.querySelector('[data-reply-id="action_cameras"]');
   assert.equal(camera?.textContent, '📷 CÂMERAS');
   camera.click();
-  root.querySelectorAll('.chat-transcript [data-reply-id="group_supplies"]').item(1).click();
+  root.querySelector('.chat-transcript [data-reply-id="group_supplies"]').click();
   assert.deepEqual(selected, ['action_cameras', 'group_supplies']);
 
   view.render({ ...state, weeklyRechargeReminders: { Trancid: true } });
@@ -475,6 +476,43 @@ test('menu de escolha de fluxo para anexos mantém os mascotes clicáveis e a ba
   assert.equal(root.querySelector('.chat-attachments'), null);
 });
 
+test('todos os retornos ao menu principal exibem os mesmos botões e preservam os anexos', t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const root = dom.window.document.querySelector('#app');
+  const view = createChatView(root);
+  t.after(() => { view.destroy(); dom.window.close(); });
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-30T11:00:00Z') });
+  const menu = { id: 'home', role: 'assistant', type: 'poll', options: [
+    ...returnedHomeOptions,
+    { id: 'group_finance', label: 'FINANCEIRO' },
+    { id: 'group_human_resources', label: 'RECURSOS HUMANOS' },
+    { id: 'group_construction_stage', label: 'ETAPA OBRA' },
+    { id: 'group_commercial', label: 'COMERCIAL' },
+    { id: 'group_audit', label: 'AUDITORIA E DOCUMENTOS' },
+    { id: 'group_personal_expenses', label: 'GASTOS PESSOAIS' },
+    { id: 'start_today_pending_attendance', label: 'PRESENÇAS (4)', tone: 'danger' },
+    { id: 'start_pending_construction_diary', label: 'COMEÇAR DIÁRIO DE OBRAS' },
+  ] };
+  const state = signedInState({ weeklyRechargeReminders: { Trancid: true, Swile: true },
+    weeklyPayslipPendingCount: 3, rhidMonthlySigning: { month: '2026-12', mode: 'sign', pending: 2 },
+    attachments: [{ id: 'attached', fileName: 'Documento.pdf', mimeType: 'application/pdf', mediaUrl: '/test.pdf' }] });
+  const snapshot = question => {
+    view.render({ ...state, messages: [{ ...menu, question }] });
+    assert.equal(root.querySelector('.chat-attachments summary').textContent, '📎 Anexos (1)');
+    return [...root.querySelectorAll('.chat-message--initial-area-menu button')].map(button =>
+      [button.dataset.replyId || button.dataset.action, button.textContent, button.className]);
+  };
+  const expected = snapshot(returnedHomeQuestion);
+  for (const id of ['action_codex', 'action_hr_weekly_payslips', 'action_hr_accounting_payslips',
+    'action_hr_trancid_reminder', 'action_hr_swile_reminder', 'open-rhid-monthly-signing']) {
+    assert.ok(expected.some(([action]) => action === id), id);
+  }
+  for (const question of ['1 ANEXO(S) RECEBIDO(S), DESEJA UTILIZAR ELES EM QUAL FLUXO?',
+    '💾 RASCUNHO SALVO.\n' + returnedHomeQuestion, 'MENU PRINCIPAL.\n' + returnedHomeQuestion,
+    'O FLUXO FOI REINICIADO.\n' + returnedHomeQuestion, returnedHomeNotice + '\n' + returnedHomeQuestion]) {
+    assert.deepEqual(snapshot(question), expected, question);
+  }
+});
 test('retorno com aviso preserva restrições de contexto, permissão e busy dos mascotes', t => {
   const dom = new JSDOM('<main id="app"></main>'), root = dom.window.document.querySelector('#app');
   const view = createChatView(root);
@@ -5224,7 +5262,7 @@ test('CODEX dispatches an in-app action from the main menu', t => {
   assert.equal(replies.length, 1);
   assert.equal(replies[0].replyId, 'action_codex');
   view.render({ ...state, messages: [{ ...poll, question: 'DESEJA UTILIZAR ELES EM QUAL FLUXO?' }] });
-  assert.equal(root.querySelector('[data-reply-id="action_codex"]'), null);
+  assert.ok(root.querySelector('[data-reply-id="action_codex"]'));
 });
 
 test("seletor de fluxo para anexos retira as áreas transferidas mesmo com IDs legados", t => {
@@ -5244,7 +5282,7 @@ test("seletor de fluxo para anexos retira as áreas transferidas mesmo com IDs l
   const dom = new JSDOM(markup);
   t.after(() => dom.window.close());
   const replies = [...dom.window.document.querySelectorAll(".chat-choice-list > .chat-choice-button")];
-  assert.deepEqual(replies.map(button => button.dataset.replyId), ["group_finance", "action_powerbi_dashboard", "action_cameras"]);
+  assert.deepEqual(replies.map(button => button.dataset.replyId), ["group_finance", "action_powerbi_dashboard", "action_cameras", "action_codex"]);
 });
 
 test("painel Power BI usa token Microsoft no SDK e renova o token sem autenticação automática no iframe", async () => {
@@ -5406,7 +5444,7 @@ test("menu com anexos põe COMEÇAR DIÁRIO latente depois de fotos e em vermelh
   const dom = new JSDOM(markup);
   const buttons = [...dom.window.document.querySelectorAll(".chat-choice-list > .chat-choice-button")];
   assert.deepEqual(buttons.map(button => button.dataset.replyId), [
-    "group_supplies", "group_demands", "append_today_construction_diary_photos", "resume_latent_construction_diary",
+    "group_supplies", "group_demands", "action_codex", "append_today_construction_diary_photos", "resume_latent_construction_diary",
   ]);
   assert.equal(buttons.at(-1).classList.contains("chat-choice-button--danger"), true);
   assert.equal(buttons.at(-1).dataset.label, "▶️ COMEÇAR DIÁRIO DE OBRAS (24/09/2026)");
