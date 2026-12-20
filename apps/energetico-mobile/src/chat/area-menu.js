@@ -21,11 +21,24 @@ function hasInitialAreaMenuHeading(message) {
   return heading === "qual area voce deseja acessar";
 }
 
+const rootShortcutIds = new Set([
+  "start_today_pending_attendance",
+  "start_pending_construction_diary",
+  "resume_latent_construction_diary",
+  "append_today_construction_diary_photos",
+  "action_powerbi_dashboard",
+  "action_cameras",
+  "action_codex",
+]);
+
 export function isInitialAreaSelectionMenu(message) {
   return hasInitialAreaMenuHeading(message)
     || (message?.type === "poll" && isRootAreaQuestion(message.question || message.prompt || message.text)
       && Array.isArray(message.options)
-      && message.options.some(option => /^group_/i.test(String(option.reply || option.id || "").trim())));
+      && message.options.some(option => {
+        const replyId = String(option.reply || option.id || "").trim().toLowerCase();
+        return replyId.startsWith("group_") || rootShortcutIds.has(replyId);
+      }));
 }
 
 export function showsWeeklyPayslipsInMenu(message, swileVisible, options = message?.options) {
