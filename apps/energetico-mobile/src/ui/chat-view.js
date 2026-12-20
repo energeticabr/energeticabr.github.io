@@ -403,7 +403,6 @@ function powerBiDashboardOption() {
   return { id: "action_powerbi_dashboard", reply: "action_powerbi_dashboard", label: "📊 POWER BI" };
 }
 
-const CODEX_URL = 'https://chatgpt.com/codex';
 
 function areaMenuLabel(option) {
   return normalizedDateText(option?.label || option?.title).replace(/^[^\p{L}]+/u, "").trim();
@@ -793,9 +792,6 @@ function pollButton(option, busy, { deleteButton = false, deleteClass = "chat-dr
   const replyId = draftReplyId(option);
   const label = option.label || option.title || option.id;
   const disabled = busy || option?.disabled === true;
-  if (replyId === 'action_codex') {
-    return `<button class="chat-choice-button" type="button" data-action="launch-codex" data-reply-id="action_codex"${disabled ? ' disabled' : ''}>CODEX</button>`;
-  }
   if (replyId === LAUNCH_ATTACHMENT_CONTINUE_ID) {
     return `<button class="chat-choice-button chat-choice-button--finish" type="button" data-action="finish-flow"${disabled ? " disabled" : ""}>${escapeHtml(label)}</button>`;
   }
@@ -5173,15 +5169,6 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   }
 
   function click(event) {
-    const codex = event.target?.closest?.('[data-action="launch-codex"]');
-    if (codex) {
-      event.preventDefault();
-      if (codex.disabled) return;
-      const browser = root.ownerDocument.defaultView;
-      if (globalThis.Capacitor?.isNativePlatform?.()) browser.location.assign(CODEX_URL);
-      else browser.open(CODEX_URL, '_blank', 'noopener,noreferrer');
-      return;
-    }
     const copyButton = event.target?.closest?.('[data-action^="attendance-copy-"]');
     if (copyButton) {
       event.preventDefault();
