@@ -253,7 +253,7 @@ function makeHarness({ account = { homeAccountId: "a1", name: "Bernardo" }, hist
   return { store, view, client, auth, native, controller, chatCalls, discarded, exported };
 }
 
-test('menu consulta holerites pendentes e atualiza a contagem ao fechar a galeria', async t => {
+for (const question of ['QUAL ÁREA VOCÊ DESEJA ACESSAR?', '1 ANEXO(S) RECEBIDO(S), DESEJA UTILIZAR ELES EM QUAL FLUXO?', 'MENU PRINCIPAL.\nQUAL ÁREA VOCÊ DESEJA ACESSAR?']) test(`menu consulta holerites pendentes e atualiza a contagem ao fechar a galeria (${question})`, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let gallery, count = 2, reads = 0;
   const h = makeHarness({
@@ -270,7 +270,7 @@ test('menu consulta holerites pendentes e atualiza a contagem ao fechar a galeri
   t.after(() => h.controller.stop());
   await h.controller.start();
   h.store.ingestRemoteMessages([{
-    type: 'poll', question: 'QUAL ÁREA VOCÊ DESEJA ACESSAR?',
+    type: 'poll', question,
     options: [{ id: 'group_hr', label: '👥 RECURSOS HUMANOS' }],
   }], { resetConversation: true });
   await new Promise(resolve => setImmediate(resolve));

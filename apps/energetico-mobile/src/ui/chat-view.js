@@ -31,7 +31,7 @@ import { captureSignatureLocation, locatedSignatureFileName } from "../native/si
 import { reportOrientation } from "../native/report-orientation.js";
 import { isDatabaseRegistrationOption, isSupplierGroupingDatabaseFilter, latestDatabaseFilter, supportsFullNameDatabaseFilter } from "../chat/database-filter.js";
 import { isActiveDateQuestion, isDateQuestion } from "../chat/date-input.js";
-import { hasInitialAreaMenuHeading, isRootAreaQuestion, showsWeeklyPayslipsInMenu } from "../chat/area-menu.js";
+import { isInitialAreaSelectionMenu, showsWeeklyPayslipsInMenu } from "../chat/area-menu.js";
 import { orderEffectivePaymentDateOptions } from "../chat/launch-payment-date-options.js";
 import { LAUNCH_ATTACHMENT_CONTINUE_ID, attachmentFinishOption, isDiaryAttachmentPrompt, isDocumentAttachmentPrompt, withDocumentAttachmentPrompt, withLaunchAttachmentPrompt } from "../chat/attachment-finish.js";
 import { isRhidAttendanceDayFinalized, isRhidAttendanceRowDiscrepant, isRhidAttendanceRowWithoutPunches, isValidRhidReportDate, suggestedRhidAdjustmentTime, summarizeRhidAttendance } from "../chat/rhid-attendance-table.js";
@@ -439,7 +439,7 @@ function draftMenuOptions(message) {
   // LOG DE AÇÕES belongs to the Auditoria e Documentos submenu. Filter it
   // from the root area chooser even if an older VM response still includes
   // the legacy option there; do not synthesize it into the root menu.
-  const isRootAreaMenu = isRootAreaQuestion(question);
+  const isRootAreaMenu = isInitialAreaSelectionMenu(message);
   const hasPendingDiaryList = options.some(option => draftReplyId(option).trim().toLowerCase() === "start_pending_construction_diary");
   const menuOptions = isRootAreaMenu
     ? options
@@ -460,7 +460,8 @@ function draftMenuOptions(message) {
         return option;
       })
     : options;
-  if (!/RASCUNHOS?/i.test(question)) return isRootAreaMenu ? energeticAreaOptions(menuOptions) : menuOptions;
+  if (isRootAreaMenu) return energeticAreaOptions(menuOptions);
+  if (!/RASCUNHOS?/i.test(question)) return menuOptions;
 
   const deleteIds = new Set(menuOptions
     .map(option => String(option.reply || option.id || ""))
@@ -947,13 +948,6 @@ function isAutomaticMainMenuMessage(message) {
   if (message?.type !== "poll") return false;
   const question = normalizedDateText(message?.question || message?.prompt || message?.text);
   return /qual\s+area\s+voce\s+deseja\s+acessar/.test(question);
-}
-
-function isInitialAreaSelectionMenu(message) {
-  return hasInitialAreaMenuHeading(message)
-    || (message?.type === "poll" && isRootAreaQuestion(message.question || message.prompt || message.text)
-      && Array.isArray(message.options)
-      && message.options.some(option => /^group_/i.test(draftReplyId(option).trim())));
 }
 
 function isSuppliesLaunchMenu(message) {
@@ -1848,14 +1842,12 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
     paymentProvisionProductOptions(message,
       allOptions.filter(option => !auditLogRow(option) && !navigationOptionKind(option)), activeFlow, currentPoll),
   ).filter(option => !RETIRED_HR_ACTIONS.has(draftReplyId(option).trim().toLowerCase()));
-  if (currentPoll && !activeFlow && isRootAreaQuestion(message.question || message.prompt || message.text)) {
-    if (hasInitialAreaMenuHeading(message)) {
-      const cameras = options.findIndex(option => draftReplyId(option) === 'action_cameras');
-      const diary = options.findIndex(option => mainMenuDiaryRank(option) > 0);
-      const index = cameras >= 0 ? cameras + 1 : diary >= 0 ? diary : options.length;
-      if (!options.some(option => draftReplyId(option) === 'action_codex'))
-        options.splice(index, 0, { id: 'action_codex', reply: 'action_codex', label: 'CODEX' });
-    }
+  if (currentPoll && !activeFlow && isInitialAreaSelectionMenu(message)) {
+    const cameras = options.findIndex(option => draftReplyId(option) === 'action_cameras');
+    const diary = options.findIndex(option => mainMenuDiaryRank(option) > 0);
+    const index = cameras >= 0 ? cameras + 1 : diary >= 0 ? diary : options.length;
+    if (!options.some(option => draftReplyId(option) === 'action_codex'))
+      options.splice(index, 0, { id: 'action_codex', reply: 'action_codex', label: 'CODEX' });
     const reminders = [
       { id: 'action_hr_trancid_reminder', provider: 'Trancid', label: '🚌 TRANCID', tone: 'danger' },
       { id: 'action_hr_swile_reminder', provider: 'Swile', label: '🍽️ SWILE', tone: 'danger' },
@@ -1970,13 +1962,13 @@ function renderPoll(message, busy, draft = "", databaseFilterMessage = null, act
   const orderedChoiceOptions = launchPaymentSummary
     ? [...choiceOptions].sort((left, right) => launchPaymentChoiceRank(left) - launchPaymentChoiceRank(right))
     : choiceOptions;
-  const isDraftMenu = /RASCUNHOS?/i.test(String(message.question || message.prompt || ""));
+  const initialAreaMenu = isInitialAreaSelectionMenu(message);
+  const isDraftMenu = !initialAreaMenu && /RASCUNHOS?/i.test(String(message.question || message.prompt || ""));
   const deleteByDraft = new Map(regularOptions
     .map(option => [draftReplyId(option), option])
     .filter(([replyId]) => replyId.startsWith("draft_delete:"))
     .map(([replyId, option]) => [replyId.slice("draft_delete:".length), option]));
   const seenDrafts = new Set();
-  const initialAreaMenu = isInitialAreaSelectionMenu(message);
   const selectedDiaryType = selectedDiaryTypeVisitId(message, activeFlow);
   const hasDiaryTypeOptions = orderedChoiceOptions.some(isInLocoDiaryOption);
   const choices = orderedChoiceOptions.flatMap(option => {
@@ -3321,8 +3313,12 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
   const latestAssistantMessage = [...visibleMessages].reverse()
     .find(message => message?.role !== "user" && (message?.type === "poll" || message?.type === "text"));
   const rhidAttendanceReportPage = isRhidAttendanceReportMessage(latestAssistantMessage);
+  const currentHomeMenu = !state.activeFlow && isInitialAreaSelectionMenu(latestPoll);
   const transcriptMessages = rhidAttendanceReportPage
-    ? visibleMessages.slice(visibleMessages.lastIndexOf(latestAssistantMessage)) : visibleMessages;
+    ? visibleMessages.slice(visibleMessages.lastIndexOf(latestAssistantMessage))
+    : currentHomeMenu
+      ? visibleMessages.filter(message => message === latestPoll || !isInitialAreaSelectionMenu(message))
+      : visibleMessages;
   const showPendingReminders = !state.rhidMascot && !rhidAttendanceReport?.open && !rhidAttendanceReportPage;
   const completedCreation = state.completionNavigation?.homeOnly === true;
   const showFlowStatus = !state.rhidMascot && Boolean(state.activeFlow || inferredIntermediateFlow || completedCreation || rhidAttendanceReportPage);
