@@ -1231,6 +1231,12 @@ button.chat-rhid-attendance-card__cluster:focus-visible { outline: 3px solid #15
   align-items: center;
   justify-content: center;
 }
+.chat-choice-button__codex-icon {
+  width: 1.15em;
+  height: 1.15em;
+  margin-inline-end: .35em;
+  vertical-align: -.2em;
+}
 .chat-choice-list button.chat-choice-button--danger { border: 2px solid #8f1d1d; color: #fff; background: var(--danger); }
 .chat-choice-list button.chat-choice-button--diary,
 .chat-choice-list button.chat-choice-button--today-attendance { padding-inline: 4px; white-space: nowrap; font-size: min(var(--control-font-size), 3.5vw); }
