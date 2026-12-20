@@ -95,7 +95,7 @@ async function start() {
     transcribeAudio: file => client.transcribeAudio(file),
   });
   view.on("sign-out", () => installView?.setReady(false));
-  const store = createConversationStore({ historyMode: 'current-step' });
+  const store = createConversationStore({ historyMode: "current-step" });
   const errorReporting = installCodexErrorReporting({ document: globalThis.document, diagnostics,
     request: (payload, options) => client.codexRequest('report_error', payload, options),
     getAccount: () => auth.getAccount(), getContext: () => store.getState(), platform: 'web' });

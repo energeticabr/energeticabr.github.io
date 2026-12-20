@@ -6,6 +6,8 @@ import { createConversationStore } from "../src/chat/conversation-store.js";
 import { createAppController } from "../src/app-controller.js";
 import { createRecoveryStorage } from "../src/web/recovery-storage.js";
 import { installAppZoomGuard } from "../src/web/app-zoom-guard.js";
+import { createCodexErrorDiagnostics, redactDiagnostic } from '../src/chat/codex-error-diagnostics.js';
+import { installCodexErrorReporting } from '../src/ui/codex-error-report.js';
 
 function memoryStorage() {
   const entries = new Map();
@@ -37,6 +39,7 @@ async function startNative({ storage = memoryStorage(), accountId = "test", init
   runInNewContext(executable, {
     document: { querySelector(selector) { return selector === '#app' ? {} : null; }, addEventListener(name, handler) { lifecycle.set(name, handler); } }, addEventListener(name, handler) { lifecycle.set(name, handler); },
     APP_CONFIG: {}, MicrosoftAuth: {}, installAppZoomGuard, reportOrientation: { reconcile() {} },
+    createCodexErrorDiagnostics, redactDiagnostic, installCodexErrorReporting,
     createAuthService: () => ({ async initialize() { return { homeAccountId: accountId }; }, async signOut() {} }),
     createChatClient: () => client,
     createNativePorts: () => native,

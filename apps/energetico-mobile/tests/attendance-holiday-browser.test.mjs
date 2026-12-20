@@ -28,7 +28,8 @@ test('holiday absence review remains readable at phone and Windows widths', {tim
 test('holiday batch selector keeps all names, select-all and actions within phone and Windows viewports', {timeout:90000}, async t => {
   const browser=[process.env.CHROME_BIN,'C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/google-chrome','/usr/bin/chromium'].find(path=>path&&existsSync(path));
   if(!browser)return t.skip('Chrome unavailable');
-  const server=await createServer({root:fileURLToPath(new URL('..',import.meta.url)),server:{host:'127.0.0.1',port:0},logLevel:'silent'});
+  const server=await createServer({root:fileURLToPath(new URL('..',import.meta.url)),cacheDir:'node_modules/.vite-holiday-batch',
+    server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'silent'});
   try {
     await server.listen();
     for(const width of [320,390,1280]) {

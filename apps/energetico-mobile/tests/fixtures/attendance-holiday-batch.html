@@ -13,7 +13,9 @@ view.render({sessionStatus:'authenticated',account:{name:'Teste'},draft:'',pendi
 }]});
 document.querySelector('[data-action="attendance-holiday-open"]').click();
 document.querySelector('[data-action="attendance-holiday-select-all"]').click();
-await document.fonts.ready;await new Promise(requestAnimationFrame);
+await document.fonts.ready;
+// A headless tab can suspend animation frames while its layout remains measurable.
+await Promise.race([new Promise(requestAnimationFrame),new Promise(resolve=>setTimeout(resolve,250))]);
 const dialog=document.querySelector('[data-attendance-holiday-dialog] [role="dialog"]');
 const box=dialog.getBoundingClientRect(),list=dialog.querySelector('.chat-attendance-holiday__list').getBoundingClientRect();
 const buttons=[...dialog.querySelectorAll('.chat-confirmation__actions button')].map(button=>{const r=button.getBoundingClientRect();return{left:r.left,right:r.right,height:r.height,bottom:r.bottom};});
