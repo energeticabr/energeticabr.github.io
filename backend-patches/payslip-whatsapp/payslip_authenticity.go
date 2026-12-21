@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 	_ "time/tzdata"
@@ -21,7 +22,7 @@ import (
 )
 
 const authenticityQuestion = "Você confirma a autenticidade da sua assinatura e declara ter compreendido as informações do documento acima?"
-const authenticityConfirmed = "Autenticação Aprovada"
+const authenticityConfirmed = "Assinatura confirmada pelo usuário"
 const authenticityRefused = "Autenticação Reprovada"
 const authenticityVoteNotice = "A primeira resposta desta pergunta fica registrada definitivamente."
 const authenticityButtonPrefix = "payslip-authenticity:"
@@ -63,7 +64,11 @@ func newAuthenticityMessage(_ *whatsmeow.Client, parentID, documentID, chatID, f
 		if err != nil {
 			return message, err
 		}
-		decisionTime = " em " + respondedAt.In(location).Format("02/01/2006 às 15:04")
+		if kind == "confirmed" {
+			decisionTime = " às " + respondedAt.In(location).Format("15:04 do dia 02/01/2006")
+		} else {
+			decisionTime = " em " + respondedAt.In(location).Format("02/01/2006 às 15:04")
+		}
 	}
 	switch kind {
 	case "initial":
@@ -251,37 +256,69 @@ func recordAuthenticityResponse(db authenticityExecutor, questionID, answer stri
 }
 
 func (g *gateway) captureAuthenticityButton(ctx context.Context, event *events.Message) (bool, error) {
-	response := event.Message.GetInteractiveResponseMessage()
-	native := response.GetNativeFlowResponseMessage()
-	if native.GetName() != "quick_reply" {
+	var id, label, quoted string
+	switch {
+	case event.Message.GetInteractiveResponseMessage() != nil:
+		response := event.Message.GetInteractiveResponseMessage()
+		label, quoted = response.GetBody().GetText(), response.GetContextInfo().GetStanzaID()
+		var params struct {
+			ID          string `json:"id"`
+			DisplayText string `json:"display_text"`
+		}
+		if json.Unmarshal([]byte(response.GetNativeFlowResponseMessage().GetParamsJSON()), &params) == nil {
+			id = params.ID
+			if label == "" {
+				label = params.DisplayText
+			}
+		}
+	case event.Message.GetButtonsResponseMessage() != nil:
+		response := event.Message.GetButtonsResponseMessage()
+		id, label, quoted = response.GetSelectedButtonID(), response.GetSelectedDisplayText(), response.GetContextInfo().GetStanzaID()
+	case event.Message.GetTemplateButtonReplyMessage() != nil:
+		response := event.Message.GetTemplateButtonReplyMessage()
+		id, label, quoted = response.GetSelectedID(), response.GetSelectedDisplayText(), response.GetContextInfo().GetStanzaID()
+	case event.Message.GetExtendedTextMessage() != nil:
+		response := event.Message.GetExtendedTextMessage()
+		label, quoted = response.GetText(), response.GetContextInfo().GetStanzaID()
+	default:
 		return false, nil
 	}
-	var params struct {
-		ID string `json:"id"`
+	questionID := quoted
+	if reference, ok := strings.CutPrefix(id, authenticityButtonPrefix); ok {
+		var valid bool
+		questionID, label, valid = strings.Cut(reference, ":")
+		if !valid || questionID == "" || (quoted != "" && quoted != questionID) {
+			return true, nil
+		}
+	} else {
+		// A displayed label must quote an existing interactive payslip question.
+		if questionID == "" {
+			return false, nil
+		}
+		question, err := g.store.authenticityMessage(questionID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return true, err
+		}
+		payload := &waE2E.Message{}
+		if err := proto.Unmarshal(question.payload, payload); err != nil {
+			return true, err
+		}
+		if payload.GetInteractiveMessage().GetNativeFlowMessage() == nil {
+			return false, nil
+		}
 	}
-	if err := json.Unmarshal([]byte(native.GetParamsJSON()), &params); err != nil {
-		return false, nil
-	}
-	reference, ok := strings.CutPrefix(params.ID, authenticityButtonPrefix)
-	if !ok {
-		return false, nil
-	}
-	questionID, label, ok := strings.Cut(reference, ":")
-	if !ok || questionID == "" {
-		return true, nil
-	}
-	if quoted := response.GetContextInfo().GetStanzaID(); quoted != "" && quoted != questionID {
-		return true, nil
-	}
-	hash := sha256.Sum256([]byte(label))
-	return g.captureAuthenticityResponse(event, questionID, [][]byte{hash[:]}, true)
+	hash := sha256.Sum256([]byte(strings.TrimSpace(label)))
+	return g.captureAuthenticityResponse(ctx, event, questionID, [][]byte{hash[:]}, true)
 }
 
 func (g *gateway) captureAuthenticityVote(ctx context.Context, event *events.Message, pollID string, hashes [][]byte) (bool, error) {
-	return g.captureAuthenticityResponse(event, pollID, hashes, false)
+	return g.captureAuthenticityResponse(ctx, event, pollID, hashes, false)
 }
 
-func (g *gateway) captureAuthenticityResponse(event *events.Message, pollID string, hashes [][]byte, button bool) (bool, error) {
+func (g *gateway) captureAuthenticityResponse(ctx context.Context, event *events.Message, pollID string, hashes [][]byte, button bool) (bool, error) {
 	message, err := g.store.authenticityMessage(pollID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return button, nil
@@ -299,7 +336,24 @@ func (g *gateway) captureAuthenticityResponse(event *events.Message, pollID stri
 			break
 		}
 	}
+	if !authorized && g.client != nil && g.client.Store != nil {
+		destination, err := types.ParseJID(message.chatID)
+		if err != nil {
+			return true, err
+		}
+		alternate, err := g.client.Store.GetAltJID(ctx, destination)
+		if err != nil {
+			return true, err
+		}
+		for _, chatID := range directReplyChatIDs(event) {
+			if !alternate.IsEmpty() && chatID == alternate.ToNonAD().String() {
+				authorized = true
+				break
+			}
+		}
+	}
 	if !authorized {
+		log.Printf("payslip_authenticity_contact_mismatch question=%s", pollID)
 		return true, nil
 	}
 	payload := &waE2E.Message{}
