@@ -7301,10 +7301,11 @@ export function createAppController({
     try {
       const result = await requestHrBenefit(provider, weeklyRechargeProviders[provider],
         { weeklySubmission: true }, { signal: request.signal });
-      if (current() && !request.signal.aborted && typeof result?.visible === 'boolean'
-          && reminder.visible !== result.visible) {
+      if (current() && !request.signal.aborted && typeof result?.visible === 'boolean') {
+        const changed = reminder.visible !== result.visible;
         reminder.visible = result.visible;
-        render();
+        if (provider === 'Trancid') reminder.gallery = result.gallery === true;
+        if (changed) render();
       }
     } catch {
       // Keep the last verified state while the provider is unavailable.
@@ -7375,13 +7376,14 @@ export function createAppController({
     hrBenefitOpening = opening;
     const current = () => !stopped && account === owner && sessionRevision === revision && sessionStatus === 'authenticated';
     try {
+      if (weekly && provider === 'Trancid') await refreshWeeklyRechargeReminder(provider, true);
       const openView = provider === 'Trancid'
         ? (await import('./ui/trancid-recharge-view.js')).openTrancidRechargeView
         : (await import('./ui/swile-view.js')).openSwileView;
       if (!current() || hrBenefitOpening !== opening || !canOpen()) return false;
       hrBenefitPanel = openView({
         document: globalThis.document,
-        gallery,
+        gallery: weekly && provider === 'Trancid' ? weeklyRechargeReminders.Trancid.gallery === true : gallery,
         mealItems: mealRecharge?.items,
         request: async (operation, payload, options) => {
           if (!current()) throw new Error('A sessão do Energético foi encerrada.');
