@@ -4996,9 +4996,18 @@ export function createAppController({
     // Keep the visible conversation stable while the VM opens the selected payment.
     const { messages, activeFlow, completionNavigation, draft, attachments, pendingFiles } = state;
     pendingProvisionSettlementPresentation = { messages, activeFlow, completionNavigation, draft, attachments, pendingFiles };
+    let progress;
     try {
       closeSourceReport?.();
+      progress = beginLoadingTask(value => {
+        pendingProvisionSettlementPresentation = {
+          ...pendingProvisionSettlementPresentation, pendingProvisionSettlementProgress: value,
+        };
+        render();
+      }, { isCurrent: () => !stopped && account === targetAccount && sessionRevision === targetRevision
+        && pendingProvisionSettlementPaymentId === id });
       hidePendingProvisionsForSettlement();
+      progress.prepared();
       let poll = currentAssistantPoll();
       if (!isScheduledPaymentSelection(poll, currentAssistantActiveFlow(), sourceKind)) {
         poll = await enterScheduledPaymentSelection(poll, targetAccount, targetRevision, sourceKind);
@@ -5020,6 +5029,7 @@ export function createAppController({
         setSessionError(new Error(`Não encontrei o pagamento ${id} na lista da VM. O fluxo continua disponível para seleção manual.`));
         return false;
       }
+      progress.units(1, 2);
       hidePendingProvisionsForSettlement();
       const selected = await sendSettlementReply(
         String(option.label || option.title || id),
@@ -5029,6 +5039,7 @@ export function createAppController({
         undefined, undefined, { allowAttachmentTrayNavigation: true },
       );
       if (!selected) return false;
+      progress.acquired();
       const nextPoll = currentAssistantPoll();
       const review = nextPoll?.detail_table || nextPoll?.detailTable;
       const groupedReview = sourceKind === "provision-description"
@@ -5037,8 +5048,10 @@ export function createAppController({
         setSessionError(new Error("A VM recebeu o pagamento selecionado, mas não apresentou a pergunta de quantidade esperada. Confira o fluxo antes de continuar."));
         return false;
       }
+      progress.complete();
       return true;
     } finally {
+      progress?.stop();
       if (account === targetAccount && sessionRevision === targetRevision) {
         pendingProvisionSettlementPaymentId = "";
         pendingProvisionSettlementPresentation = null;
