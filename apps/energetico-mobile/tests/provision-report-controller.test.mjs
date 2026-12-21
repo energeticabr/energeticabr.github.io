@@ -41,6 +41,7 @@ test('check do relatório mantém um único carregamento até o detalhamento do 
   const store = createConversationStore({ historyMode: 'current-step' });
   let settle, closed = false, progress;
   const replies = [];
+  const percentages = [];
   const menu = { type: 'poll', question: 'QUAL ÁREA VOCÊ DESEJA ACESSAR?', options: [{ id: 'group_pending', label: 'PENDÊNCIAS' }] };
   const responses = {
     portal_confirm_main_menu: { messages: [menu], resetConversation: true, activeFlow: null },
@@ -50,7 +51,11 @@ test('check do relatório mantém um único carregamento até o detalhamento do 
     'provision_description:46': { activeFlow: { id: 'payment_settlement' }, messages: [{ type: 'poll', question: 'DETALHAMENTO — DESCRITIVO 46', detail_table: { kind: 'provision_settlement_review', descriptionId: '46' }, options: [{ id: 'description_review_submit', label: 'SUBMETER' }] }] },
   };
   const h = harness({
-    store, view,
+    store, view: { ...view, render(state) {
+      view.render(state);
+      const badge = root.querySelector('.chat-progress--settlement [role="progressbar"]');
+      if (badge) percentages.push(badge.getAttribute('aria-valuenow'));
+    } },
     client: { async sendText({ replyId }) {
       if (replyId === 'input_continue') return { status: 'processed', messages: [menu], activeFlow: null };
       replies.push(replyId);
@@ -78,6 +83,9 @@ test('check do relatório mantém um único carregamento até o detalhamento do 
   for (let attempt = 0; attempt < 20 && !settle; attempt++) await tick();
   assert.ok(settle);
   assert.equal(await settle({ id: '46', sourceKind: 'provision-description' }), true);
+  assert.ok(percentages.every(value => value !== null && /^\d+$/.test(value)), 'o progresso deve ser numérico desde a abertura');
+  assert.deepEqual([...new Set(percentages.map(Number))], [0, 33, 50, 66, 100]);
+  assert.ok(percentages.every((value, index) => index === 0 || Number(value) >= Number(percentages[index - 1])), 'o progresso não deve regredir entre as respostas da VM');
   assert.ok(replies.includes('pending_payment_provisions'));
   assert.equal(replies.at(-1), 'provision_description:46');
   assert.match(root.textContent, /DETALHAMENTO — DESCRITIVO 46/);
