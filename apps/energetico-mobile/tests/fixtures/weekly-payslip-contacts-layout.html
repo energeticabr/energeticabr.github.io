@@ -50,7 +50,7 @@ const layout = [...document.querySelectorAll('.hr-gallery-card--weekly-payslip')
       return box.left >= bounds.left && box.right <= contactBounds.right + 1 && node.scrollWidth <= node.clientWidth + 1;
     }),
     separate: contactBounds.right <= actions.left,
-    ordered: edits.every(edit => edit.getBoundingClientRect().top >= edit.previousElementSibling.getBoundingClientRect().bottom),
+    ordered: edits.every(edit => edit.getBoundingClientRect().top >= edit.parentElement.previousElementSibling.getBoundingClientRect().bottom),
     rubrics: summary.children.length === 4 && summaryBounds.top >= Math.max(actions.bottom, status.bottom)
       && summaryBounds.left >= bounds.left && summaryBounds.right <= bounds.right
       && [...summary.querySelectorAll('dt, dd')].every(node => node.scrollWidth <= node.clientWidth + 1),

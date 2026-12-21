@@ -633,6 +633,16 @@ test('contatos dos holerites gravam apenas o campo do fornecedor vinculado e con
   await assert.rejects(data.savePayslipContact(row, 'email', 'outra@example.test', 'nova@example.test'), /vínculo/);
   assert.deepEqual(writes, [{ TELEFONECONTATO: '5531988888888' }, { EMAIL: 'nova@example.test' }]);
   assert.equal(supplier.fields.TELEFONE, initial.phone);
+  linkedId = 255;
+  await assert.rejects(data.savePayslipContact(row, 'phone', '', '5531988888888'), /telefone válido/);
+  await assert.rejects(data.savePayslipContact(row, 'phone', '', initial.phone, { clear: true }), /contato mudou/);
+  assert.deepEqual(await data.savePayslipContact(row, 'phone', '', '5531988888888', { clear: true }),
+    { phone: '', email: 'nova@example.test' });
+  assert.deepEqual(await data.savePayslipContact(row, 'phone', '', '5531988888888', { clear: true }),
+    { phone: '', email: 'nova@example.test' });
+  assert.deepEqual(await data.savePayslipContact(row, 'email', '', 'nova@example.test', { clear: true }),
+    { phone: '', email: '' });
+  assert.deepEqual(writes.slice(2), [{ TELEFONECONTATO: '', TELEFONE: '' }, { EMAIL: '' }]);
 });
 
 test('o modelo semanal reaparece após a virada de semana e a via assinada usa a revisão exata', async () => {

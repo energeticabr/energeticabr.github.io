@@ -7,6 +7,13 @@ export function normalizeRecipientPhone(value) {
   return value.startsWith('+') && /^[1-9][0-9]{7,14}$/.test(digits) ? digits : '';
 }
 
+export function formatRecipientPhone(value) {
+  const phone = normalizeRecipientPhone(value);
+  const match = phone.match(/^55([0-9]{2})([0-9]{4,5})([0-9]{4})$/);
+  if (match) return `+55 (${match[1]}) ${match[2]}-${match[3]}`;
+  return phone ? `+${phone}` : String(value ?? '').trim();
+}
+
 export function normalizeRecipientEmail(value) {
   const address = String(value ?? '').trim();
   const [local, domain, ...extra] = address.split('@');

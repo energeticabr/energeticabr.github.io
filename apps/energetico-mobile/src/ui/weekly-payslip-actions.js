@@ -3,7 +3,7 @@ import { formatPayslipCpf, normalizePayslipCpf, payslipCpfValidationMessage } fr
 import { PAYSLIP_ACCOUNTING_MONTH_FIELD, PAYSLIP_ACCOUNTING_MONTH_LABEL, PAYSLIP_ACCOUNTING_MONTH_PATTERN,
   payrollGalleryDay } from '../chat/payroll-gallery-filters.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
-import { normalizeRecipientEmail, normalizeRecipientPhone } from '../chat/weekly-payslip-contact.js';
+import { formatRecipientPhone, normalizeRecipientEmail, normalizeRecipientPhone } from '../chat/weekly-payslip-contact.js';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const salarySuggestionFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 12 });
@@ -96,7 +96,12 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
   function paintContact(container, contacts) {
     for (const kind of ['phone', 'email']) {
       const value = container.querySelector(`[data-contact-kind="${kind}"]`);
-      value.textContent = contacts ? contacts[kind] || 'Não cadastrado' : 'Não consultado';
+      const registered = contacts?.[kind];
+      value.textContent = !contacts ? 'Não consultado' : !registered ? 'Não cadastrado'
+        : kind === 'phone' ? formatRecipientPhone(registered) : registered;
+      const remove = container.querySelector(`[data-action="delete-weekly-payslip-${kind}"]`);
+      const edit = container.querySelector(`[data-action="edit-weekly-payslip-${kind}"]`);
+      remove.disabled = edit.disabled || !registered;
     }
   }
 
@@ -160,20 +165,69 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     }
   }
 
+  async function deleteContact(row, kind, trigger, edit) {
+    const label = contactLabels[kind].toLowerCase();
+    const state = dialog(`Excluir ${label}`, row, () => trigger.disabled ? edit : trigger, true);
+    if (!state) return;
+    const { body, signal, message } = state;
+    const cancel = button('Não', 'cancel-delete-payslip-contact', () => close());
+    body.append(cancel);
+    cancel.focus();
+    message.textContent = 'Consultando cadastro…';
+    try {
+      const contacts = await loadContact(row, { signal });
+      if (signal.aborted) return;
+      updateContactCards(row, contacts);
+      if (!contacts[kind]) { close(true); return; }
+      const name = row.FORNECEDOR || `ID ${row.IDFORNECEDOR}`;
+      const value = kind === 'phone' ? formatRecipientPhone(contacts[kind]) : contacts[kind];
+      const prompt = el('p', `Confirma que deseja excluir o cadastro de ${label} do fornecedor ${name}?`);
+      const confirm = button('Sim', 'confirm-delete-payslip-contact', async () => {
+        if (signal.aborted || state.writing) return;
+        state.writing = cancel.disabled = confirm.disabled = true;
+        message.textContent = 'Excluindo cadastro…';
+        try {
+          const updated = await saveContact(row, kind, '', contacts[kind], { signal, clear: true });
+          if (signal.aborted) return;
+          updateContactCards(row, updated);
+          close(true);
+        } catch (error) {
+          if (!signal.aborted) message.textContent = errorMessage(error, 'Não foi possível excluir o contato.');
+        } finally {
+          state.writing = false;
+          if (!signal.aborted) cancel.disabled = confirm.disabled = false;
+        }
+      }, 'hr-gallery-button hr-payslip-delete-confirm');
+      const actions = el('div', '', 'hr-payslip-dialog-options hr-payslip-dialog-options--spread');
+      actions.append(cancel, confirm);
+      body.replaceChildren(prompt, el('strong', value, 'hr-payslip-contact-value'), actions);
+      message.textContent = '';
+      cancel.focus();
+    } catch (error) {
+      if (!signal.aborted) message.textContent = errorMessage(error, 'Não foi possível consultar o cadastro.');
+    }
+  }
+
   function renderContacts(row, contacts) {
     const container = el('div', '', 'hr-payslip-contacts');
     if (row.IDFORNECEDOR) container.dataset.supplierId = String(row.IDFORNECEDOR);
     for (const kind of ['phone', 'email']) {
       const label = contactLabels[kind];
       const field = el('div', '', 'hr-payslip-contact');
-      const value = el('span');
+      const value = el('strong');
       value.dataset.contactKind = kind;
       const edit = button(`Editar ${label.toLowerCase()}`, `edit-weekly-payslip-${kind}`,
         () => { void editContact(row, kind, edit); }, 'hr-payslip-contact-edit');
       edit.disabled = !row.IDFORNECEDOR || typeof loadContact !== 'function' || typeof saveContact !== 'function';
       edit.setAttribute('aria-label', `Editar ${label.toLowerCase()} de ${row.FORNECEDOR || `ID ${row.id}`}`);
       edit.setAttribute('aria-haspopup', 'dialog');
-      field.append(el('span', `${label}:`, 'hr-payslip-contact-label'), value, edit);
+      const remove = button('Excluir', `delete-weekly-payslip-${kind}`,
+        () => { void deleteContact(row, kind, remove, edit); }, 'hr-payslip-contact-edit hr-payslip-contact-delete');
+      remove.setAttribute('aria-label', `Excluir ${label.toLowerCase()} de ${row.FORNECEDOR || `ID ${row.id}`}`);
+      remove.setAttribute('aria-haspopup', 'dialog');
+      const actions = el('div', '', 'hr-payslip-contact-actions');
+      actions.append(edit, remove);
+      field.append(el('span', `${label}:`, 'hr-payslip-contact-label'), value, actions);
       container.append(field);
     }
     paintContact(container, contacts);
