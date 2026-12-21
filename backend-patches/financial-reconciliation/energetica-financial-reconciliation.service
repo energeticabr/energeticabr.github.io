@@ -1,0 +1,19 @@
+[Unit]
+Description=Energético - conciliação financeira de pedidos, notas fiscais, DDAs e Sicoob
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+WorkingDirectory=/opt/energetica-whatsapp/financial-reconciliation
+EnvironmentFile=/etc/energetica-whatsapp.env
+ExecStart=/usr/bin/flock -n /var/lib/energetica-whatsapp/financial-reconciliation/worker.lock /opt/energetica-whatsapp/.venv/bin/python /opt/energetica-whatsapp/financial-reconciliation/reconcile.py --execute
+TimeoutStartSec=900
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/energetica-whatsapp/financial-reconciliation
