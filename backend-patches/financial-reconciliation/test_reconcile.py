@@ -63,9 +63,9 @@ class EmailTests(unittest.TestCase):
         self.dda = {'kind': 'DDA/provisão', 'source': 148, 'target': [90, 91], 'supplier': 'UEL AREIAS', 'amount': 82000,
                     'detail': 'Vencimento 2027-01-15; provisão 720.00; DDAs vinculados 820.00. Conferir diferença.'}
         self.sicoob = {'kind': 'Sicoob/pedido', 'source': 6, 'target': 463, 'supplier': 'RAFAEL & CIA', 'amount': 75000,
-                       'date': '2026-10-27', 'detail': 'Pagamento 2026-10-27; conta, favorecido e soma exata', 'status': 'linked'}
+                       'date': '2026-10-27', 'detail': 'Pagamento 2026-10-27; conta, favorecido e soma exata', 'status': 'pendente (RuntimeError)'}
         self.invoice = {'kind': 'NF/pedido', 'source': 138, 'target': 161, 'supplier': '<Fornecedor>', 'amount': 423800,
-                        'date': '2026-07-23', 'detail': 'Emissor, data/documento e soma fiscal exata', 'status': 'linked'}
+                        'date': '2026-07-23', 'detail': 'Emissor, data/documento e soma fiscal exata', 'status': 'pendente (RuntimeError)'}
 
     def test_three_separate_tables_with_local_dates_currency_and_status(self):
         body = render_email([self.dda, self.sicoob, self.invoice])
@@ -86,7 +86,7 @@ class EmailTests(unittest.TestCase):
         self.assertIn('RAFAEL &amp; CIA', sicoob)
         self.assertIn('27/10/2026', sicoob)
         self.assertIn('R$ 750,00', sicoob)
-        self.assertIn('Vínculo realizado', sicoob)
+        self.assertIn('pendente (RuntimeError)', sicoob)
         self.assertNotIn('Nota fiscal 138', sicoob)
         self.assertIn('Discrepâncias NF-e (1)', invoice)
         self.assertIn('Nota fiscal 138', invoice)
@@ -99,7 +99,7 @@ class EmailTests(unittest.TestCase):
                      'amount': 0, 'detail': 'HTTPError', 'status': 'execução interrompida antes da gravação'}
         body = render_email([technical])
         self.assertEqual(body.count('<table '), 3)
-        self.assertEqual(body.count('Nenhum registro nesta execução.'), 3)
+        self.assertEqual(body.count('Nenhuma nova discrepância nesta execução.'), 3)
         self.assertIn('Falhas técnicas', body)
         self.assertIn('HTTPError', body)
 
@@ -125,6 +125,35 @@ class EmailTests(unittest.TestCase):
             self.assertIn('Nota fiscal 138', body)
             self.assertEqual(notify(bridge, [new_dda, self.sicoob, self.invoice], journal), 0)
             self.assertEqual(len(bridge.calls), 1)
+
+    def test_successful_links_do_not_trigger_or_appear_in_alerts(self):
+        class Bridge:
+            def __init__(self):
+                self.calls = []
+
+            def call(self, request):
+                self.calls.append(request)
+                return {'status': 'sent'}
+
+        resolved = [{**self.sicoob, 'status': 'linked'},
+                    {**self.invoice, 'status': 'already_linked'},
+                    {**self.dda, 'status': 'linked'}]
+        with TemporaryDirectory() as temp, patch.object(reconcile, 'STATE', Path(temp)):
+            bridge, journal = Bridge(), {}
+            self.assertEqual(notify(bridge, resolved, journal), 0)
+            self.assertEqual(bridge.calls, [])
+            self.assertEqual(journal, {})
+            self.assertFalse((Path(temp) / 'notifications.json').exists())
+
+            self.assertEqual(notify(bridge, [*resolved, self.dda], journal), 1)
+            self.assertEqual(len(bridge.calls), 1)
+            body = bridge.calls[0]['html']
+            self.assertIn('Discrepâncias DDA (1)', body)
+            self.assertIn('Discrepâncias SICOOB (0)', body)
+            self.assertIn('Discrepâncias NF-e (0)', body)
+            self.assertNotIn('Movimento 6', body)
+            self.assertNotIn('Nota fiscal 138', body)
+            self.assertEqual(journal, {event_key(self.dda): 'sent'})
 
 
 if __name__ == '__main__':

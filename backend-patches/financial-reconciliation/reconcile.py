@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path('/opt/energetica-whatsapp')
 STATE = Path('/var/lib/energetica-whatsapp/financial-reconciliation')
+RESOLVED_STATUSES = ('linked', 'already_linked')
 PROVISION = 'DESCRITIVOPROVIS_x00c3_O'
 DDA_REVIEW = 'DDA_x0020_sem_x0020_vincula_x00e'
 FIELDS = {
@@ -467,22 +468,16 @@ def email_event_row(event):
     else:
         amounts = email_currency(amount)
         detail = re.sub(r'\b(\d{4})-(\d{2})-(\d{2})\b', r'\3/\2/\1', detail)
-    status = event.get('status')
-    if status == 'linked':
-        status_text, color = 'Vínculo realizado', '#17613a'
-    elif status == 'already_linked':
-        status_text, color = 'Vínculo existente', '#17613a'
-    else:
-        status_text, color = status or 'Pendente de revisão', '#8a4615'
+    status_text = event.get('status') or 'Pendente de revisão'
     cells = [f'<strong>{escape(origin)}</strong><br>{escape(destination)}', supplier,
-             amounts, f'<strong style="color:{color}">{escape(status_text)}</strong><br>{escape(detail)}']
+             amounts, f'<strong style="color:#8a4615">{escape(status_text)}</strong><br>{escape(detail)}']
     cell_style = 'padding:8px 6px;border:1px solid #d5dfe8;vertical-align:top;text-align:left;overflow-wrap:anywhere;word-wrap:break-word;'
     return '<tr>' + ''.join(f'<td style="{cell_style}">{cell}</td>' for cell in cells) + '</tr>'
 
 
 def render_email(events):
     body = ['<div style="font-family:Arial,sans-serif;font-size:14px;color:#182b3d;line-height:1.4">',
-            '<p>Conciliação automática do Energético. Confira os vínculos realizados e as discrepâncias pendentes.</p>']
+            '<p>Conciliação automática do Energético. Confira as novas discrepâncias pendentes de revisão.</p>']
     categories = (('DDA', 'DDA/'), ('SICOOB', 'Sicoob/'), ('NF-e', 'NF/'))
     for title, prefix in categories:
         rows = [event for event in events if event['kind'].startswith(prefix)]
@@ -494,20 +489,22 @@ def render_email(events):
         ) + '</tr></thead><tbody>')
         body.extend(email_event_row(event) for event in rows)
         if not rows:
-            body.append('<tr><td colspan="4" style="padding:8px;border:1px solid #d5dfe8;color:#526273">Nenhum registro nesta execução.</td></tr>')
+            body.append('<tr><td colspan="4" style="padding:8px;border:1px solid #d5dfe8;color:#526273">Nenhuma nova discrepância nesta execução.</td></tr>')
         body.append('</tbody></table>')
     technical = [event for event in events if not any(event['kind'].startswith(prefix) for _, prefix in categories)]
     if technical:
         body.append('<h3 style="margin:18px 0 6px;color:#0b3764">Falhas técnicas</h3>')
         for event in technical:
             body.append('<p>' + html.escape(f'{event["kind"]} | {event["source"]} | {event["target"]} | {event["detail"]} | {event.get("status", "pendente")}') + '</p>')
-    body.append('<p>Os casos resolvidos foram gravados e conferidos. Os demais precisam de revisão.</p></div>')
+    body.append('<p>Os registros apresentados precisam de revisão.</p></div>')
     return ''.join(body)
 
 
 def notify(bridge, events, journal):
     fresh = []
     for event in events:
+        if event.get('status') in RESOLVED_STATUSES:
+            continue
         key = event_key(event)
         if key not in journal:
             fresh.append((key, event))
@@ -519,7 +516,7 @@ def notify(bridge, events, journal):
         journal[key] = 'sending'
     save_json(STATE / 'notifications.json', journal)
     try:
-        result = bridge.call({'mode': 'email', 'subject': 'ENERGÉTICO - CONCILIAÇÃO | vínculos e divergências', 'html': body})
+        result = bridge.call({'mode': 'email', 'subject': 'ENERGÉTICO - CONCILIAÇÃO | discrepâncias e falhas', 'html': body})
     except Exception as error:
         if str(error) == 'FISCAL_BRIDGE_HTTP_424':
             # The bridge confirmed the send action failed; retry on the next slot.
@@ -576,14 +573,16 @@ def main():
             except Exception as problem:
                 entry['status'] = f'pendente ({type(problem).__name__})'
             result['results'].append(entry)
-            if entry['status'] != 'already_linked':
-                outbox[intent] = entry
-            else:
+            if entry['status'] in RESOLVED_STATUSES:
                 outbox.pop(intent, None)
+            else:
+                outbox[intent] = entry
             save_json(outbox_path, outbox)
         save_json(STATE / 'last-result.json', result)
+        # Drop successful links left in the notification queue by earlier versions.
+        outbox = {key: event for key, event in outbox.items() if event.get('status') not in RESOLVED_STATUSES}
+        save_json(outbox_path, outbox)
         if outbox:
-            save_json(outbox_path, outbox)
             result['notifications'] = notify(FiscalBridge(config), list(outbox.values()), journal)
             outbox = {key: event for key, event in outbox.items() if journal.get(event_key(event)) != 'sent'}
             save_json(outbox_path, outbox)
