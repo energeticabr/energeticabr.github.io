@@ -702,6 +702,21 @@ test("coleção de anexos abre o primeiro arquivo e permite avançar e voltar se
   assert.equal(dialog.querySelector("h2").textContent, "Assinado");
 });
 
+test('registro criptográfico JSON de um holerite pode ser visualizado e encaminhado como texto seguro', async t => {
+  let exported;
+  const { preview, documentRef } = setup(t, { exportMedia: (blob, fileName) => { exported = { blob, fileName }; } });
+  const content = '{"seal":"<script>não executar</script>"}';
+  const blob = new Blob([content], { type: 'application/octet-stream' });
+  const fileName = 'Holerite-80-WhatsApp-3EB0ABCD.json';
+  await preview.open(blob, fileName);
+  assert.equal(documentRef.querySelector('dialog pre').textContent, content);
+  assert.equal(documentRef.querySelector('dialog script'), null);
+  const button = documentRef.querySelector('[data-preview-action="export"]');
+  assert.equal(button.disabled, false);
+  button.click();
+  assert.deepEqual(exported, { blob, fileName });
+});
+
 test("imagem usa URL local e libera a anterior ao substituir e ao cancelar", async t => {
   const { preview, documentRef, dom, revoked } = setup(t);
   await preview.open(new Blob(["imagem"], { type: "image/jpeg" }), "foto.jpg");

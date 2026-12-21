@@ -995,6 +995,18 @@ test("holerite guarda assinaturas no registro exato e publica correções com co
   await assert.rejects(data.savePayslipEditor(row, editor, { supplier: "Edgar", branch: "Obra C", date: "2026-11-14" }), /alterado/i);
   const complete = await data.loadPayslipEditor(row);
   assert.deepEqual(complete.attachments.map(file => file.name), ["receipt.pdf", signed.name]);
+  const proofPdf = 'Holerite-17-WhatsApp-3EB0ABCD.pdf';
+  const proofJson = 'Holerite-17-WhatsApp-3EB0ABCD.json';
+  attachments.set(proofPdf, original);
+  attachments.set(proofJson, new TextEncoder().encode('{"seal":"fixture"}'));
+  const previewFiles = await data.listPayslipPreviewFiles(row);
+  assert.deepEqual(previewFiles.map(({ name, signed }) => [name, signed]), [
+    ['receipt.pdf', false], [signed.name, true], [proofPdf, false], [proofJson, false],
+  ]);
+  assert.deepEqual((await data.listSignedPayslips(row)).map(file => file.name), [signed.name]);
+  assert.equal(await (await data.downloadPayslipAttachment(row, { name: proofJson })).text(), '{"seal":"fixture"}');
+  attachments.delete(proofPdf);
+  attachments.delete(proofJson);
   const attachment = new File([original], "novo.pdf", { type: "application/pdf" });
   await data.savePayslipEditor(row, complete, {
     supplier: complete.supplier, branch: complete.branch, date: complete.date,

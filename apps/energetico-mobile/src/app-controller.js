@@ -8366,13 +8366,20 @@ export function createAppController({
             let usingCollection = false;
             try {
               if (row && typeof data.listSignedPayslips === 'function' && typeof data.downloadSignedPayslip === 'function') {
-                const files = await data.listSignedPayslips(row, { signal: preview.signal });
+                const previewFiles = signedOnly && typeof data.listPayslipPreviewFiles === 'function'
+                  && typeof data.downloadPayslipAttachment === 'function'
+                  ? await data.listPayslipPreviewFiles(row, { signal: preview.signal }) : null;
+                const files = previewFiles ? previewFiles.filter(file => file.signed)
+                  : await data.listSignedPayslips(row, { signal: preview.signal });
                 assertSession();
                 preview.signal.throwIfAborted();
                 onSigned?.(files.length > 0);
                 if (files.length) {
                   const sorted = [...files].sort((a, b) => (Date.parse(b.uploadedAt) || 0) - (Date.parse(a.uploadedAt) || 0));
-                  if (typeof native.previewMediaCollection !== 'function' || (signedOnly && sorted.length === 1)) {
+                  const otherFiles = previewFiles ? previewFiles.filter(file => !file.signed)
+                    .sort((a, b) => Number(a.name.endsWith('.json')) - Number(b.name.endsWith('.json'))
+                      || (Date.parse(b.uploadedAt) || 0) - (Date.parse(a.uploadedAt) || 0)) : [];
+                  if (typeof native.previewMediaCollection !== 'function' || (signedOnly && sorted.length + otherFiles.length === 1)) {
                     const [first] = sorted;
                     await showMedia(bindSource(options => data.downloadSignedPayslip(row, first, options)), first.name, settings);
                     return;
@@ -8383,6 +8390,13 @@ export function createAppController({
                     label: sorted.length === 1 ? 'Assinado' : `Assinado ${index + 1} de ${sorted.length}`,
                     source: bindSource(options => data.downloadSignedPayslip(row, file, options), true),
                   }));
+                  for (const file of otherFiles) {
+                    const proof = /^Holerite-\d+-WhatsApp-[a-z0-9]+\.(pdf|json)$/i.exec(file.name);
+                    items.push({ fileName: file.name,
+                      label: proof ? (proof[1].toLowerCase() === 'pdf' ? 'Comprovante WhatsApp' : 'Registro criptográfico') : file.label || file.name,
+                      source: bindSource(options => data.downloadPayslipAttachment(row, file, options), true),
+                    });
+                  }
                   if (!signedOnly) items.push({ fileName, label: 'Modelo', source: bindSource(source, true) });
                   await native.previewMediaCollection(items, { ...settings, signal: preview.signal });
                   return;

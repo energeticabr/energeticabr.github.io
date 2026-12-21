@@ -23,7 +23,7 @@ function previewKind(blob, fileName) {
     || ["mp4", "mov", "m4v", "webm", "ogv", "avi", "mkv", "3gp"].includes(extension)) return "video";
   if (/^audio\//.test(type)
     || ["mp3", "m4a", "wav", "ogg", "oga", "aac", "flac"].includes(extension)) return "audio";
-  if (["text/plain", "text/csv"].includes(type) || ["txt", "csv"].includes(extension)) return "text";
+  if (["text/plain", "text/csv", "application/json"].includes(type) || ["txt", "csv", "json"].includes(extension)) return "text";
   return "unsupported";
 }
 

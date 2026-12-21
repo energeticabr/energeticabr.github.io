@@ -317,6 +317,11 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return signedFiles(target, await listFiles(target, options.signal));
   }
 
+  async function listPayslipPreviewFiles(row, options = {}) {
+    const target = await read(row, options.signal);
+    return visibleFiles(target, await listFiles(target, options.signal));
+  }
+
   async function deleteSignedPayslip(row, attachment, { signal } = {}) {
     const name = attachment?.name;
     let target = await read(row, signal);
@@ -898,7 +903,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return values;
   }
 
-  return { downloadPayslip, listSignedPayslips, deleteSignedPayslip, downloadSignedPayslip, downloadSignedPayslips, downloadPayslipAttachment, uploadSignedPayslips, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth, saveFromFinance,
+  return { downloadPayslip, listSignedPayslips, listPayslipPreviewFiles, deleteSignedPayslip, downloadSignedPayslip, downloadSignedPayslips, downloadPayslipAttachment, uploadSignedPayslips, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth, saveFromFinance,
     loadDigitalPayslip, saveDigitalPayslip, downloadDigitalPayslip, saveSignedDigitalPayslip,
     loadPayslipContact, loadPayslipContacts, savePayslipContact };
 }
