@@ -57,11 +57,11 @@
 .hr-payslip-contacts { display: grid; gap: 4px; width: 100%; min-width: 0; font-size: .76rem; line-height: 1.2; }
 .hr-payslip-contact { min-width: 0; color: #173042; overflow-wrap: anywhere; }
 .hr-payslip-contact-label { margin-inline-end: .25em; font-weight: 700; white-space: nowrap; }
+.hr-payslip-contact-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .hr-payslip-contact-edit {
   display: block;
   min-height: 24px;
   max-width: 100%;
-  margin-top: 2px;
   padding: 2px 6px;
   border: 1px solid #315d76;
   border-radius: 5px;
@@ -74,6 +74,7 @@
   cursor: pointer;
   touch-action: manipulation;
 }
+.hr-payslip-contact-delete { color: #b42318; border-color: #b42318; }
 .hr-payslip-contact-edit:disabled { opacity: .5; cursor: default; }
 .hr-gallery-card--weekly-payslip .gallery-record-actions { align-self: center; }
 .hr-gallery-card--weekly-payslip .hr-payslip-document-actions { display: grid; justify-items: end; gap: 6px; max-width: 152px; }

@@ -347,8 +347,8 @@ test('holerites semanais mostram e editam os contatos do fornecedor independente
     listSignedPayslips: async row => row.id === '1' ? [{ name: 'assinado.pdf' }] : [],
     loadPayslipContacts: async () => new Map(contacts),
     loadPayslipContact: async row => contacts.get(row.IDFORNECEDOR),
-    savePayslipContact: async (row, kind, value, previous) => {
-      writes.push([row.IDFORNECEDOR, kind, value, previous]);
+    savePayslipContact: async (row, kind, value, previous, { clear = false } = {}) => {
+      writes.push([row.IDFORNECEDOR, kind, value, previous, clear]);
       const updated = { ...contacts.get(row.IDFORNECEDOR), [kind]: value };
       contacts.set(row.IDFORNECEDOR, updated);
       return updated;
@@ -360,7 +360,9 @@ test('holerites semanais mostram e editam os contatos do fornecedor independente
   await settle();
   const cards = [...doc.querySelectorAll('.hr-gallery-card--weekly-payslip')];
   const contact = (index, kind) => cards[index].querySelector(`[data-contact-kind="${kind}"]`).textContent;
-  assert.equal(contact(0, 'phone'), '5531999999999');
+  assert.equal(contact(0, 'phone'), '+55 (31) 99999-9999');
+  assert.equal(cards[0].querySelector('[data-contact-kind="phone"]').tagName, 'STRONG');
+  assert.equal(cards[0].querySelector('[data-contact-kind="email"]').tagName, 'STRONG');
   assert.equal(contact(0, 'email'), 'ada@example.test');
   assert.equal(contact(1, 'phone'), 'Não cadastrado');
   assert.equal(contact(1, 'email'), 'Não cadastrado');
@@ -381,8 +383,8 @@ test('holerites semanais mostram e editam os contatos do fornecedor independente
   form().dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await settle();
   assert.equal(form(), null);
-  assert.equal(contact(0, 'phone'), '31988888888');
-  assert.equal(contact(2, 'phone'), '31988888888');
+  assert.equal(contact(0, 'phone'), '+55 (31) 98888-8888');
+  assert.equal(contact(2, 'phone'), '+55 (31) 98888-8888');
   assert.equal(contact(0, 'email'), 'ada@example.test');
   cards[1].querySelector('[data-action="edit-weekly-payslip-email"]').click();
   await settle();
@@ -391,9 +393,34 @@ test('holerites semanais mostram e editam os contatos do fornecedor independente
   await settle();
   assert.equal(contact(1, 'email'), 'bia@example.test');
   assert.equal(contact(1, 'phone'), 'Não cadastrado');
+  const click = action => doc.querySelector(`[data-action="${action}"]`).click();
+  cards[0].querySelector('[data-action="delete-weekly-payslip-phone"]').click();
+  await settle();
+  assert.match(doc.querySelector('[data-payslip-dialog]').textContent, /excluir o cadastro de telefone do fornecedor Ada/);
+  assert.equal(writes.length, 2);
+  click('cancel-delete-payslip-contact');
+  assert.equal(contact(0, 'phone'), '+55 (31) 98888-8888');
+  cards[0].querySelector('[data-action="delete-weekly-payslip-phone"]').click();
+  await settle();
+  click('confirm-delete-payslip-contact');
+  await settle();
+  assert.equal(contact(0, 'phone'), 'Não cadastrado');
+  assert.equal(contact(2, 'phone'), 'Não cadastrado');
+  assert.equal(contact(0, 'email'), 'ada@example.test');
+  assert.equal(cards[0].querySelector('[data-action="delete-weekly-payslip-phone"]').disabled, true);
+  cards[0].querySelector('[data-action="delete-weekly-payslip-email"]').click();
+  await settle();
+  assert.match(doc.querySelector('[data-payslip-dialog]').textContent, /excluir o cadastro de e-mail do fornecedor Ada/);
+  click('confirm-delete-payslip-contact');
+  await settle();
+  assert.equal(contact(0, 'email'), 'Não cadastrado');
+  assert.equal(contact(2, 'email'), 'Não cadastrado');
+  assert.equal(contact(1, 'email'), 'bia@example.test');
   assert.deepEqual(writes, [
-    ['29', 'phone', '31988888888', '5531999999999'],
-    ['30', 'email', 'bia@example.test', ''],
+    ['29', 'phone', '31988888888', '5531999999999', false],
+    ['30', 'email', 'bia@example.test', '', false],
+    ['29', 'phone', '', '31988888888', true],
+    ['29', 'email', '', 'ada@example.test', true],
   ]);
 });
 

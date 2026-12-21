@@ -161,13 +161,14 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return contacts;
   }
 
-  async function savePayslipContact(row, kind, input, previous, { signal } = {}) {
+  async function savePayslipContact(row, kind, input, previous, { signal, clear = false } = {}) {
     check(signal);
     if (!['phone', 'email'].includes(kind)) throw new Error('Tipo de contato inválido.');
     const raw = String(input ?? '').trim();
     const normalized = kind === 'phone' ? normalizeRecipientPhone(raw) : normalizeRecipientEmail(raw);
-    if (!normalized) throw new Error(kind === 'phone' ? 'Informe um telefone válido com DDD.' : 'Informe um e-mail válido.');
-    const value = kind === 'email' || normalized.startsWith('55') ? normalized : `+${normalized}`;
+    const deleting = clear === true && raw === '';
+    if (!normalized && !deleting) throw new Error(kind === 'phone' ? 'Informe um telefone válido com DDD.' : 'Informe um e-mail válido.');
+    const value = deleting ? '' : kind === 'email' || normalized.startsWith('55') ? normalized : `+${normalized}`;
     const id = String(row.id ?? '');
     if (!/^[1-9]\d{0,14}$/.test(id)) throw new Error('Holerite inválido.');
     const list = await resolveList('HOLERITE');
@@ -185,9 +186,12 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     const eTag = version(supplier);
     if (!eTag || eTag === '*') throw new Error('Não foi possível confirmar a versão do cadastro do fornecedor.');
     const field = kind === 'phone' ? 'TELEFONECONTATO' : 'EMAIL';
+    const patch = { [field]: value };
+    // Clear the legacy phone too, since it would otherwise become the active contact again.
+    if (deleting && kind === 'phone' && String(supplier.fields.TELEFONE ?? '').trim()) patch.TELEFONE = '';
     let failure;
     try {
-      await repository.updateItem(siteKey, supplierList.id, supplier.id, { [field]: value }, { eTag, signal });
+      await repository.updateItem(siteKey, supplierList.id, supplier.id, patch, { eTag, signal });
     } catch (error) { failure = error; }
     const confirmed = await loadPayslipContact(row, { signal });
     if (confirmed[kind] === value) return confirmed;
