@@ -30,6 +30,7 @@ export function renderOrdersLinkedReport(document, report) {
     return element;
   };
   const root = el('article', 'olr-report');
+  root.dataset.codexBusinessStatus = '';
   const brand = el('div', 'olr-brand');
   const logo = el('img'); logo.src = LOGO_URL; logo.alt = 'Logo Energética'; brand.append(logo);
   const header = el('section', 'olr-header');
