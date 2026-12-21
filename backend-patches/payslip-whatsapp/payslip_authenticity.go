@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	_ "time/tzdata"
 
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
@@ -20,8 +21,8 @@ import (
 )
 
 const authenticityQuestion = "Você confirma a autenticidade da sua assinatura e declara ter compreendido as informações do documento acima?"
-const authenticityConfirmed = "Autenticidade confirmada."
-const authenticityRefused = "Autenticidade recusada. Selecione Retornar para responder a uma nova pergunta."
+const authenticityConfirmed = "Autenticação Aprovada"
+const authenticityRefused = "Autenticação Reprovada"
 const authenticityVoteNotice = "A primeira resposta desta pergunta fica registrada definitivamente."
 const authenticityButtonPrefix = "payslip-authenticity:"
 
@@ -49,22 +50,30 @@ func authenticityID(parentID, kind string) string {
 	return fmt.Sprintf("3EB0%X", hash[:9])
 }
 
-func newAuthenticityMessage(_ *whatsmeow.Client, parentID, documentID, chatID, fileName, kind string) (authenticityMessage, error) {
+func newAuthenticityMessage(_ *whatsmeow.Client, parentID, documentID, chatID, fileName, kind string, respondedAt time.Time) (authenticityMessage, error) {
 	message := authenticityMessage{
 		id: authenticityID(parentID, kind), documentID: documentID,
 		chatID: chatID, fileName: fileName, kind: kind,
 	}
 	reference := "\nDocumento: " + fileName
 	var payload *waE2E.Message
+	var decisionTime string
+	if kind == "confirmed" || kind == "refused" {
+		location, err := time.LoadLocation("America/Sao_Paulo")
+		if err != nil {
+			return message, err
+		}
+		decisionTime = " em " + respondedAt.In(location).Format("02/01/2006 às 15:04")
+	}
 	switch kind {
 	case "initial":
 		payload = authenticityButtons(message.id, authenticityQuestion+reference, "Sim", "Não")
 	case "question":
 		payload = authenticityButtons(message.id, "Você confirma a autenticidade da sua assinatura e declara ter compreendido as informações deste documento?"+reference, "Sim", "Não")
 	case "refused":
-		payload = authenticityButtons(message.id, authenticityRefused+reference, "Retornar", "Manter resposta")
+		payload = authenticityButtons(message.id, authenticityRefused+decisionTime+reference+"\nSelecione Retornar para responder a uma nova pergunta.", "Retornar", "Manter resposta")
 	case "confirmed":
-		payload = &waE2E.Message{Conversation: proto.String(authenticityConfirmed + reference + "\n" + authenticityVoteNotice)}
+		payload = &waE2E.Message{Conversation: proto.String(authenticityConfirmed + decisionTime + reference + "\n" + authenticityVoteNotice)}
 	case "maintained":
 		payload = &waE2E.Message{Conversation: proto.String("Resposta mantida." + reference + "\n" + authenticityVoteNotice)}
 	default:
@@ -154,7 +163,7 @@ func (store *gatewayStore) sendAuthenticityMessage(ctx context.Context, id strin
 
 func (g *gateway) sendInitialAuthenticityPoll(ctx context.Context, destination types.JID, message outboundMessage) error {
 	id := message.PayslipMessageID
-	poll, err := newAuthenticityMessage(g.client, id, id, destination.ToNonAD().String(), safeFilename(message.FileName), "initial")
+	poll, err := newAuthenticityMessage(g.client, id, id, destination.ToNonAD().String(), safeFilename(message.FileName), "initial", time.Time{})
 	if err != nil {
 		return err
 	}
@@ -313,7 +322,7 @@ func (g *gateway) captureAuthenticityResponse(event *events.Message, pollID stri
 	if answer == "" {
 		return true, nil
 	}
-	next, err := newAuthenticityMessage(g.client, message.id, message.documentID, message.chatID, message.fileName, nextKind)
+	next, err := newAuthenticityMessage(g.client, message.id, message.documentID, message.chatID, message.fileName, nextKind, event.Info.Timestamp)
 	if err != nil {
 		return true, err
 	}
