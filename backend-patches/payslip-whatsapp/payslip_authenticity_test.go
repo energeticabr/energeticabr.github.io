@@ -23,11 +23,11 @@ func TestPayslipAuthenticityPollsAndReturn(t *testing.T) {
 	}
 	defer store.db.Close()
 	chat := types.NewJID("5511999999999", types.DefaultUserServer)
-	first, err := newAuthenticityMessage(nil, "document1", "document1", chat.String(), "Holerite-1-assinado.pdf", "initial")
+	first, err := newAuthenticityMessage(nil, "document1", "document1", chat.String(), "Holerite-1-assinado.pdf", "initial", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := newAuthenticityMessage(nil, "document2", "document2", chat.String(), "Holerite-2-assinado.pdf", "initial")
+	second, err := newAuthenticityMessage(nil, "document2", "document2", chat.String(), "Holerite-2-assinado.pdf", "initial", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,8 @@ func TestPayslipAuthenticityPollsAndReturn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	at := time.Now()
+	// UTC is already the next day, while in Brasília it is still the previous day.
+	at := time.Date(2026, time.December, 22, 1, 37, 0, 0, time.UTC)
 	var sends int
 	send := func(_ context.Context, _ types.JID, payload *waE2E.Message, extra ...whatsmeow.SendRequestExtra) (whatsmeow.SendResponse, error) {
 		sends++
@@ -108,6 +109,14 @@ func TestPayslipAuthenticityPollsAndReturn(t *testing.T) {
 		t.Fatal("response affected another document")
 	}
 	refusedID := authenticityID(first.id, "refused")
+	refused, err := store.authenticityMessage(refusedID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusedPayload := &waE2E.Message{}
+	if err = proto.Unmarshal(refused.payload, refusedPayload); err != nil || refusedPayload.GetInteractiveMessage().GetBody().GetText() != "Autenticação Reprovada em 21/12/2026 às 22:37\nDocumento: "+first.fileName+"\nSelecione Retornar para responder a uma nova pergunta." {
+		t.Fatalf("invalid refusal: %v %v", refusedPayload, err)
+	}
 	tap(refusedID, "Retornar", "response2", chat)
 	reopenedID := authenticityID(refusedID, "question")
 	tap(reopenedID, "Sim", "response3", chat)
@@ -116,7 +125,7 @@ func TestPayslipAuthenticityPollsAndReturn(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload := &waE2E.Message{}
-	if err = proto.Unmarshal(confirmed.payload, payload); err != nil || payload.GetConversation() != authenticityConfirmed+"\nDocumento: "+first.fileName+"\n"+authenticityVoteNotice {
+	if err = proto.Unmarshal(confirmed.payload, payload); err != nil || payload.GetConversation() != "Autenticação Aprovada em 21/12/2026 às 22:37\nDocumento: "+first.fileName+"\n"+authenticityVoteNotice {
 		t.Fatalf("invalid confirmation: %v %v", payload, err)
 	}
 	saved, err = store.authenticityMessage(first.id)
