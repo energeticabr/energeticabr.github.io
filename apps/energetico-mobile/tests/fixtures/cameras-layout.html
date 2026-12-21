@@ -14,11 +14,12 @@ const pickerGridMode = location.search === '?picker-grid';
 const liveGridMode = location.search === '?live-grid';
 const fullGridMode = location.search === '?full-grid';
 const vacanciesMode = location.search === '?vacancies';
+const offlineVacancyMode = location.search === '?offline-vacancy';
 const elevenGridMode = location.search === '?eleven-grid';
 const twelveGridMode = location.search === '?twelve-grid';
 const stackedGridMode = location.search === '?stacked-grid';
 const playerMode = location.search === '?player';
-const wallMode = playerMode || liveGridMode || fullGridMode || vacanciesMode || pickerGridMode
+const wallMode = playerMode || liveGridMode || fullGridMode || vacanciesMode || offlineVacancyMode || pickerGridMode
   || elevenGridMode || twelveGridMode || stackedGridMode;
 let secondCameraStatus = listMode ? 'unknown' : 'online';
 let refreshCameraStatus;
@@ -30,7 +31,7 @@ if (playerMode) {
     return setInterval(callback, delay, ...args);
   };
 }
-const wallCount = fullGridMode || vacanciesMode ? 20 : elevenGridMode || stackedGridMode || pickerGridMode ? 11
+const wallCount = fullGridMode || vacanciesMode || offlineVacancyMode ? 20 : elevenGridMode || stackedGridMode || pickerGridMode ? 11
   : twelveGridMode ? 12 : liveGridMode ? 5 : 8;
 localStorage.setItem('energetico:camera-preview:v1:' + accountKey + ':camera-1', 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAB//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8Af//Z');
 const savedVisuals = [{
@@ -97,11 +98,11 @@ createCamerasView(document).open({
   list: async ({ onEnrollmentApps, onCanDeleteCamera }) => {
     onEnrollmentApps(['icsee', 'yoosee']);
     onCanDeleteCamera(listMode);
-    return Array.from({ length: Math.max(wallCount, pickerGridMode ? 32 : listMode ? 10 : 9) }, (_, index) => ({
+    return Array.from({ length: Math.max(wallCount, offlineVacancyMode ? 21 : pickerGridMode ? 32 : listMode ? 10 : 9) }, (_, index) => ({
     id: 'camera-' + (index + 1),
     label: groupedChannels.includes(index) ? 'Obra Xavante • canal ' + (groupedChannels.indexOf(index) + 1)
       : ((listMode && index === 8) || (pickerGridMode && index === 20)) ? 'Pátio ' + 'NomeLongoSemEspaços'.repeat(5) : 'Obra ' + (index + 1),
-    status: index === 0 || (listMode && index === 9) ? 'offline' : index === 1 ? secondCameraStatus : 'online',
+    status: index === 0 || (listMode && index === 9) || (offlineVacancyMode && index === 19) ? 'offline' : index === 1 ? secondCameraStatus : 'online',
     addedAt: listMode && index === 9 ? '2026-12-03' : null,
     lastOnlineAt: index === 0 ? '2026-11-24T12:00:00Z' : null,
     supportsPtz: index === 0,
@@ -607,7 +608,26 @@ if (wallMode) {
     add: addButton(dialog) && rect(addButton(dialog)),
   });
   const doubleTap = video => { video.click(); video.click(); };
-  if (vacanciesMode) {
+  if (offlineVacancyMode) {
+    const videos = () => [...player.querySelectorAll('[data-camera-video]')];
+    const existing = videos();
+    const before = measurePlayer();
+    const button = addButton(player);
+    const cell = button && rect(button.parentElement);
+    const clickable = button && button === document.elementFromPoint(
+      (before.add.left + before.add.right) / 2, (before.add.top + before.add.bottom) / 2);
+    if (button) {
+      button.click();
+      const picker = player.querySelector('[data-camera-player-picker]');
+      picker.querySelector('input[value="camera-21"]').click();
+      picker.querySelector('form').requestSubmit();
+    }
+    layout.offlineVacancy = { before, cell, clickable, after: measurePlayer(),
+      existingRetained: existing.every((video, index) => video === videos()[index]),
+      replacement: videos().at(-1).dataset.cameraVideo,
+      savedRetained: localStorage.getItem('energetico:camera-visual:v1:' + accountKey) === JSON.stringify(savedVisuals),
+    };
+  } else if (vacanciesMode) {
     const videos = () => [...player.querySelectorAll('[data-camera-video]')];
     const dismissLast = () => videos().at(-1).parentElement.querySelector('[data-camera-dismiss]').click();
     layout.vacancies = {};
