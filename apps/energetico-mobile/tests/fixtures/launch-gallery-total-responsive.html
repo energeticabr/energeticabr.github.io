@@ -35,8 +35,16 @@
         CONTA: 'DINHEIRO', DESCRIÇÃO: 'PAGAMENTO DE 906 REAIS REFERENTE AOS DIAS 05 A 09 DE OUTUBRO',
       } },
     ];
-    const gallery = createLaunchGallery({ document, request: async (operation, payload) => {
-      if (operation === 'snapshot') return { rows, count: rows.length, page: 1, pages: 1,
+    const supplierRows = [rows[0], { ...rows[0], id: 3490, total: 181.20, fields: { ...rows[0].fields,
+      PRODUTO: 'CONEXÃO ELÉTRICA DE MODELO ESPECÍFICO', 'VALOR UNITÁRIO': 181.20, FRETE: 0, 'VALOR TOTAL': 181.20 } },
+      { ...rows[1], fields: { ...rows[1].fields, FORNECEDOR: rows[0].fields.FORNECEDOR, AGRUPAR: 354,
+        'DATA PGTO EFETUADO': '2026-10-04', PRODUTO: 'REFLETOR LED ' + 'REFERENCIA'.repeat(12) } }];
+    const gallery = createLaunchGallery({ document,
+      loadOrderSnapshot: async () => ({ rows: [
+        { id: 353, fields: { FORNECEDOR: 'ISRAEL ESCORAMENTO E ARMAÇÕES', VALORTOTAL: '13.221,20', DATAPGTOEFETUADO: '2026-10-03' } },
+        { id: 354, fields: { FORNECEDOR: 'FORNECEDOR DE MATERIAIS ELÉTRICOS E EQUIPAMENTOS DE CONSTRUÇÃO', VALORTOTAL: 123456789.99 } },
+      ] }), request: async (operation, payload) => {
+      if (operation === 'snapshot') return { rows: payload.filters?.supplier ? supplierRows : rows, count: rows.length, page: 1, pages: 1,
         totals: { paid: 2319389.28 }, filterOptions: {} };
       if (operation === 'detail') return { item: rows.find(row => String(row.id) === String(payload.id)),
         attachments: [{ fileName: 'nota.pdf' }, { fileName: 'comprovante.jpg' }], editFields: [] };

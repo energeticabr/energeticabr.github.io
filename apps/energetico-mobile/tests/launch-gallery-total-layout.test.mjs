@@ -179,6 +179,34 @@ test('paid date stays left of total in a green band while supplier and order rem
         const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, sessionId);
         writeFileSync(process.env.LAUNCH_TOTAL_SCREENSHOT, Buffer.from(shot.data, 'base64'));
       }
+      await evaluate(`document.querySelector('[data-cluster-kind="supplier"]').click()`);
+      let supplierReady = false;
+      for (let attempt = 0; attempt < 100 && !supplierReady; attempt++) {
+        supplierReady = await evaluate(`document.querySelector('.lg-supplier-orders') !== null`);
+        if (!supplierReady) await delay(30);
+      }
+      assert.ok(supplierReady, `Pedidos do fornecedor não carregaram em ${width}px`);
+      const supplierLayout = await evaluate(`(() => {
+        const modal = document.querySelector('.lg-cluster-modal');
+        const clusters = [...modal.querySelectorAll('.lg-supplier-order')];
+        const collapsed = clusters.every(cluster => !cluster.open && cluster.querySelector('.lg-supplier-order-body').getBoundingClientRect().height === 0);
+        clusters.forEach(cluster => cluster.querySelector('summary').click());
+        const nodes = [...modal.querySelectorAll('.lg-supplier-orders, .lg-supplier-order, .lg-supplier-order-summary, .lg-supplier-order-grid, .lg-supplier-order-body, .lg-supplier-launch, .lg-supplier-launch-grid, .lg-supplier-cluster-field, .lg-supplier-subtotal')];
+        return { collapsed, open: clusters.every(cluster => cluster.open), orderIds: clusters.map(cluster => cluster.dataset.orderId),
+          launches: modal.querySelectorAll('.lg-supplier-launch').length, table: !!modal.querySelector('table'),
+          overflow: modal.scrollWidth > modal.clientWidth + 1,
+          overflowing: nodes.filter(node => node.scrollWidth > node.clientWidth + 1 || node.getBoundingClientRect().right > innerWidth + 1).map(node => node.className),
+          fieldCount: modal.querySelector('.lg-supplier-launch').querySelectorAll('.lg-supplier-cluster-field').length };
+      })()`);
+      assert.deepEqual(supplierLayout.orderIds, ['353', '354']);
+      assert.ok(supplierLayout.collapsed && supplierLayout.open && !supplierLayout.table && !supplierLayout.overflow && !supplierLayout.overflowing.length,
+        `Pedidos do fornecedor extrapolam a tela em ${width}px: ${JSON.stringify(supplierLayout)}`);
+      assert.equal(supplierLayout.launches, 3);
+      assert.equal(supplierLayout.fieldCount, 7);
+      if (width === 390 && process.env.LAUNCH_SUPPLIER_SCREENSHOT) {
+        const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, sessionId);
+        writeFileSync(process.env.LAUNCH_SUPPLIER_SCREENSHOT, Buffer.from(shot.data, 'base64'));
+      }
     }
   } finally {
     for (const request of pending.values()) clearTimeout(request.timer);
