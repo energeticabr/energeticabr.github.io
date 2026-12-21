@@ -1,0 +1,11 @@
+[Unit]
+Description=Verificar confirmações de holerite pendentes de arquivamento
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=30s
+AccuracySec=5s
+Unit=energetica-payslip-authenticity-proof.service
+
+[Install]
+WantedBy=timers.target
