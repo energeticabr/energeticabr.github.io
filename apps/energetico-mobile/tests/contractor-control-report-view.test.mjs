@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {captureFilteredReport, decorateReportPrint} from '../src/ui/report-print.js';
+import {installCodexErrorReporting} from '../src/ui/codex-error-report.js';
 
 const {createContractorControlReportView} = await import('../src/ui/contractor-control-report-view.js').catch(error => {
   if (error.code === 'ERR_MODULE_NOT_FOUND' && error.message.includes('contractor-control-report-view.js')) return {};
@@ -873,7 +874,7 @@ test('em Todos, cada contrato mostra apenas lançamentos do seu fornecedor na fi
 test('vincula em lote uma vez por pedido elegível e permite tentar novamente após falha parcial',async t=>{
   const measurement={orders:[],totalMeasurements:0,pendingCount:0,unresolvedLaunchIds:[]};
   const calls=[];let queueReads=0,measurementReads=0,fail=true;
-  const {view,root}=setup(t,{
+  const {view,root,doc}=setup(t,{
     loadOverview:async()=>({...snapshot(),measurementsByContract:{1:measurement}}),
     loadDetails:async()=>{measurementReads++;return measurement;},
     loadPendingPayments:async()=>{
@@ -896,6 +897,8 @@ test('vincula em lote uma vez por pedido elegível e permite tentar novamente ap
     createPaymentLines:async()=>assert.fail('O lote não retoma pagamentos em processamento.'),
   });
   await view.open();
+  const reporter=installCodexErrorReporting({document:doc});
+  t.after(()=>reporter.destroy());
   cell(root,'1','id').querySelector('button').click();await tick();
   const bulk=()=>root.querySelector('.ccr-contract-unlinked [data-action=link-all-contractor-launches]');
   assert.ok(bulk(),'mostra a ação de vinculação em lote dentro do contrato');
@@ -913,6 +916,7 @@ test('vincula em lote uma vez por pedido elegível e permite tentar novamente ap
   assert.equal(measurementReads,1);
   assert.match(dialog.textContent,/2 de 3 pedidos vinculados/);
   assert.match(dialog.textContent,/626.*outro fornecedor/);
+  assert.equal(dialog.querySelector('.codex-repair-button'),null,'divergência de fornecedor não oferece correção técnica');
   const pending=()=>[...root.querySelectorAll('.ccr-contract-unlinked [data-launch-id]')].map(row=>row.dataset.launchId);
   assert.deepEqual(pending(),['74','78','79']);
   close.click();
@@ -921,6 +925,48 @@ test('vincula em lote uma vez por pedido elegível e permite tentar novamente ap
   assert.deepEqual(calls.at(-1),['1','74','626',true]);
   assert.deepEqual(pending(),['78','79']);
   assert.equal(bulk(),null);
+});
+
+test('vinculação em lote oferece correção somente se a operação falhar tecnicamente',async t=>{
+  const measurement={orders:[],totalMeasurements:0,pendingCount:0,unresolvedLaunchIds:[]};
+  let write=deferred();
+  const {view,root,doc}=setup(t,{
+    loadOverview:async()=>({...snapshot(),measurementsByContract:{1:measurement}}),
+    loadDetails:async()=>measurement,
+    loadPendingPayments:async()=>({linkedByContract:{},pending:[
+      {...unlinked,branch:'BH',orderId:'625',contractIds:['1']},
+      {...unlinked,id:'73',branch:'BH',orderId:'625',contractIds:['1']},
+    ]}),
+    linkLaunch:()=>write.promise,
+  });
+  await view.open();
+  const reporter=installCodexErrorReporting({document:doc});
+  t.after(()=>reporter.destroy());
+  cell(root,'1','id').querySelector('button').click();await tick();
+  const bulk=()=>root.querySelector('[data-action=link-all-contractor-launches]');
+  bulk().click();
+  const dialog=root.querySelector('dialog[open]');
+  const feedback=dialog.querySelector('.ccr-payment-status');
+  const confirm=dialog.querySelector('[data-action=confirm-all-contractor-links]');
+  const close=dialog.querySelector('[data-action=cancel-contractor-link]');
+  assert.match(dialog.textContent,/2 lançamentos selecionados de 1 pedido/);
+  assert.equal(dialog.querySelector('.codex-repair-button'),null);
+  confirm.click();await tick();
+  assert.match(feedback.textContent,/Vinculando pedido 1 de 1/);
+  assert.equal(feedback.getAttribute('role'),'status');
+  assert.equal(dialog.querySelector('.codex-repair-button'),null);
+  write.reject(new Error('Serviço indisponível'));await tick();
+  assert.match(feedback.textContent,/Não foi possível confirmar o vínculo/);
+  assert.equal(feedback.getAttribute('role'),'alert');
+  assert.ok(feedback.querySelector('.codex-repair-button'));
+  close.click();
+  write=deferred();
+  bulk().click();confirm.click();await tick();
+  assert.match(feedback.textContent,/Vinculando pedido 1 de 1/);
+  assert.equal(dialog.querySelector('.codex-repair-button'),null);
+  write.resolve({orderId:'625'});await tick();
+  assert.match(dialog.textContent,/1 pedido vinculado/);
+  assert.equal(dialog.querySelector('.codex-repair-button'),null);
 });
 
 test('reexibe o lançamento quando a consulta confirma que ele foi movido para outro pedido',async t=>{

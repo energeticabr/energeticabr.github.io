@@ -105,7 +105,13 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   const confirmTitle=make('h2','','Confirmar vinculação');
   const confirmMessage=make('p');
   const confirmFeedback=make('p','ccr-payment-status');
-  confirmFeedback.setAttribute('role','alert');
+  confirmFeedback.setAttribute('role','status');
+  function setConfirmationFeedback(message, kind='status') {
+    confirmFeedback.setAttribute('role',kind==='status'?'status':'alert');
+    confirmFeedback.toggleAttribute('data-codex-error',kind==='technical');
+    confirmFeedback.toggleAttribute('data-codex-business-status',kind==='business-warning');
+    confirmFeedback.textContent=message;
+  }
   const confirmActions=make('div','ccr-payment-actions');
   const cancelLink=button('ccr-action','Cancelar');
   cancelLink.dataset.action='cancel-contractor-link';
@@ -188,7 +194,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     }
     startPaymentAction();
     confirmLink.disabled=cancelLink.disabled=true;
-    confirmFeedback.textContent=order?'Desvinculando…':'Vinculando…';
+    setConfirmationFeedback(order?'Desvinculando…':'Vinculando…');
     try {
       if (batch) {
         await linkLaunchBatch(target);
@@ -223,9 +229,9 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         void loadLaunchQueue({reload:true});
       } else if (linkTarget) {
         const message=String(error?.message ?? '');
-        confirmFeedback.textContent=/^(A filial|O fornecedor|O lançamento mudou|Este lançamento|Este pagamento|O pedido|Pedido ou contrato|A coluna)/.test(message)
-          ? message : order?'Não foi possível confirmar a desvinculação. Atualize o relatório e confira o lançamento.'
-            :'Não foi possível confirmar a vinculação. Atualize o relatório e confira o lançamento.';
+        const businessWarning=/^(A filial|O fornecedor|O lançamento mudou|Este lançamento|Este pagamento|O pedido|Pedido ou contrato|A coluna)/.test(message);
+        setConfirmationFeedback(businessWarning?message:order?'Não foi possível confirmar a desvinculação. Atualize o relatório e confira o lançamento.'
+          :'Não foi possível confirmar a vinculação. Atualize o relatório e confira o lançamento.',businessWarning?'business-warning':'technical');
       }
     } finally {
       finishPaymentAction();
@@ -724,7 +730,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         linkTarget={trigger:selectOrder,externalOrderId:order.id,contractId:selectedContract};
         setConfirmationAction('Confirmar vinculação','confirm-external-contractor-link');
         confirmMessage.textContent=`Tem certeza que deseja vincular o pedido ${order.id} ao contrato ${contract.id}?`;
-        confirmFeedback.textContent='';
+        setConfirmationFeedback('');
         openConfirmation(cancelLink);
       });
       item.append(selectOrder);
@@ -1416,10 +1422,11 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   async function linkLaunchBatch(target) {
     const {contractId,batch}=target;
     let linked=0;
+    let technicalFailure=false;
     const failures=[];
     for (const {row,options} of batch) {
       if (linkTarget!==target) return;
-      confirmFeedback.textContent=`Vinculando pedido ${linked+failures.length+1} de ${batch.length}…`;
+      setConfirmationFeedback(`Vinculando pedido ${linked+failures.length+1} de ${batch.length}…`);
       try {
         const saved=await linkLaunchForOrder(contractId,row,options);
         linkedOrderIds.add(saved?.orderId ?? row.orderId);
@@ -1427,8 +1434,9 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       } catch (error) {
         if (error?.linkedOrderId) linkedOrderIds.add(error.linkedOrderId);
         const message=String(error?.message ?? '');
-        const reason=/^(A filial|O fornecedor|O lançamento|Este lançamento|Este pagamento|O pedido|Pedido ou contrato|A coluna)/.test(message)
-          ? message : 'Não foi possível confirmar o vínculo.';
+        const businessWarning=/^(A filial|O fornecedor|O lançamento|Este lançamento|Este pagamento|O pedido|Pedido ou contrato|A coluna)/.test(message);
+        technicalFailure ||= !businessWarning;
+        const reason=businessWarning?message:'Não foi possível confirmar o vínculo.';
         failures.push(`Pedido ${row.orderId}. ${reason}`);
       }
     }
@@ -1439,7 +1447,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     confirmMessage.textContent=batch.length===1
       ? (linked?'1 pedido vinculado.':'Nenhum pedido vinculado.')
       : `${linked} de ${batch.length} pedidos vinculados.`;
-    confirmFeedback.textContent=failures.join(' ');
+    setConfirmationFeedback(failures.join(' '),technicalFailure?'technical':failures.length?'business-warning':'status');
     confirmLink.hidden=true;
     cancelLink.disabled=false;
     cancelLink.textContent='Fechar';
@@ -1450,7 +1458,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (!batch.length || paymentAction || linkTarget || selectedContract!==String(contract.id)) return;
     linkTarget={trigger,batch,contractId:selectedContract};
     setConfirmationAction('Confirmar vinculação em lote','confirm-all-contractor-links');
-    confirmFeedback.textContent='';
+    setConfirmationFeedback('');
     const orders=batch.length===1?'1 pedido':`${batch.length} pedidos`;
     const count=batch.reduce((total,entry)=>total+entry.options.selectedLaunchIds.length,0);
     confirmMessage.textContent=`Vincular ${count===1?'1 lançamento selecionado':`${count} lançamentos selecionados`} de ${orders} ao contrato ${contract.id} (${contract.supplier})?`;
@@ -1461,7 +1469,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (paymentAction || linkTarget) return;
     linkTarget={trigger,row,contractId,options};
     setConfirmationAction('Confirmar vinculação','confirm-contractor-link');
-    confirmFeedback.textContent='';
+    setConfirmationFeedback('');
     confirmLink.disabled=false;
     const count=options?.selectedLaunchIds.length;
     confirmMessage.textContent=row.inProgress
@@ -1489,7 +1497,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (paymentAction || linkTarget) return;
     linkTarget={trigger,row,order,contractId};
     setConfirmationAction('Confirmar desvinculação','confirm-contractor-unlink');
-    confirmFeedback.textContent='';
+    setConfirmationFeedback('');
     confirmLink.disabled=false;
     confirmMessage.textContent=`Desvincular o lançamento ${row.id} da medição do pedido ${order.id}?`;
     openConfirmation(cancelLink);
