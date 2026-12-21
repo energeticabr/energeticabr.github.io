@@ -125,7 +125,7 @@ for (const stage of ['DEPRECIAÇÃO E AMORTIZAÇÃO', {LookupValue:'DEPRECIAÇÃ
   });
 }
 
-test('supplier launch table preserves the depreciation calendar date when payment is its date source', async t => {
+test('supplier launch card preserves the depreciation calendar date when payment is its date source', async t => {
   const fields={...row().fields,ETAPA:'DEPRECIAÇÃO E AMORTIZAÇÃO','DATA PGTO EFETUADO':'2026-04-01T00:00:00Z'};
   delete fields.DATA; delete fields['DATA DE COMPRA'];
   const item={...row(),fields};
@@ -133,7 +133,7 @@ test('supplier launch table preserves the depreciation calendar date when paymen
   await ctx.gallery.open();
   ctx.root().querySelector('[data-cluster-kind="supplier"]').click();
   await settle(); await settle();
-  assert.match(ctx.root().querySelector('.lg-cluster-table tbody').textContent,/01\/04\/2026/);
+  assert.match(ctx.root().querySelector('.lg-supplier-launch').textContent,/01\/04\/2026/);
 });
 
 for (const rejected of [false, true]) test(`launch top back cancels pending detail and ignores late ${rejected ? 'error' : 'success'}`, async t => {
@@ -1288,6 +1288,45 @@ test('supplier cluster loads every matching launch page and summarizes the suppl
   assert.equal(ctx.document.activeElement, supplierTrigger);
 });
 
+test('supplier details group launches by order, using the order header and responsive product fields', async t => {
+  const first = row(4117), second = row(4116), other = row(3878), ungrouped = row(3450);
+  first.total = 59.39; first.fields = { ...first.fields, AGRUPAR: '704', PRODUTO: 'REFLETOR LED 100W', QUANTIDADE: 1, UN: 'UN', 'VALOR UNITÁRIO': 59.39, FRETE: 0, 'DATA PGTO EFETUADO': '2026-12-18' };
+  second.total = 30.35; second.fields = { ...second.fields, AGRUPAR: 704, PRODUTO: 'PLUG FEMEA', QUANTIDADE: 3, UN: 'UN', 'VALOR UNITÁRIO': 10.11666667, FRETE: 0, 'DATA PGTO EFETUADO': '2026-12-18' };
+  other.fields = { ...other.fields, AGRUPAR: '580', 'DATA PGTO EFETUADO': '2026-11-19' };
+  const orders = [];
+  const ctx = await setup(t, {
+    request: async operation => operation === 'snapshot' ? snapshot({ rows: [first, second, other, ungrouped] }) : detail(),
+    loadOrderSnapshot: async options => { orders.push(options); return { rows: [
+      { id: '704', fields: { FORNECEDOR: 'RAFAEL GONTIJO', VALORTOTAL: '173,60', DATAPGTOEFETUADO: '2026-12-18' } },
+      { id: '580', fields: { FORNECEDOR: 'Fornecedor A', VALORTOTAL: '85,00' } },
+    ] }; },
+  });
+  await ctx.gallery.open();
+  ctx.root().querySelector('[data-cluster-kind="supplier"]').click(); await settle(); await settle();
+  const modal = ctx.root().querySelector('.lg-cluster-modal');
+  const clusters = [...modal.querySelectorAll('.lg-supplier-order')];
+  assert.equal(orders.length, 1);
+  assert.ok(orders[0].signal, 'order lookup can be cancelled');
+  assert.deepEqual(clusters.map(cluster => cluster.dataset.orderId), ['704', '580', '']);
+  assert.ok(clusters.every(cluster => !cluster.open), 'orders start collapsed');
+  assert.equal(modal.querySelector('table'), null);
+  const fields = parent => Object.fromEntries([...parent.querySelectorAll('.lg-supplier-cluster-field')].map(tile => [tile.querySelector('.lg-supplier-cluster-label').textContent, tile.querySelector('strong').textContent.replace(/\u00a0/g, ' ')]));
+  assert.deepEqual(fields(clusters[0].querySelector('summary')), {
+    'ID PEDIDO': '704', FORNECEDOR: 'RAFAEL GONTIJO', 'DATA PGTO EFETUADO': '18/12/2026', 'VALOR TOTAL DO PEDIDO': 'R$ 173,60',
+  });
+  assert.equal(fields(clusters[1].querySelector('summary'))['DATA PGTO EFETUADO'], '19/11/2026');
+  assert.equal(fields(clusters[2].querySelector('summary'))['ID PEDIDO'], 'Sem pedido');
+  clusters[0].querySelector('summary').click();
+  assert.ok(clusters[0].open);
+  assert.deepEqual([...clusters[0].querySelectorAll('[data-launch-id]')].map(card => card.dataset.launchId), ['4117', '4116']);
+  assert.deepEqual(fields(clusters[0].querySelector('[data-launch-id="4117"]')), {
+    'ID LANÇAMENTO': '4117', DATA: '17/09/2026', PRODUTO: 'REFLETOR LED 100W', 'VALOR UNITÁRIO': 'R$ 59,39', QTD: '1,00 UN', FRETE: 'R$ 0,00', 'VALOR TOTAL': 'R$ 59,39',
+  });
+  assert.match(clusters[0].querySelector('.lg-supplier-subtotal').textContent, /89,74/);
+  clusters[0].querySelector('summary').click();
+  assert.equal(clusters[0].open, false);
+});
+
 for (const kind of ['supplier', 'order']) {
   test(`${kind} cluster leaves the endless loading state when its data request exceeds the deadline`, async t => {
     const pending = deferred();
@@ -1712,9 +1751,10 @@ test('cluster modal keeps keyboard focus inside the active dialog', async t => {
   await settle(); await settle();
   const modal = ctx.root().querySelector('.lg-cluster-modal');
   const close = button(modal, 'Fechar');
-  close.focus();
+  const last = modal.querySelector('.lg-supplier-order-summary');
+  last.focus();
   const tab = new ctx.dom.window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
-  close.dispatchEvent(tab);
+  last.dispatchEvent(tab);
 
   assert.equal(tab.defaultPrevented, true);
   assert.equal(ctx.document.activeElement, close);

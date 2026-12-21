@@ -902,11 +902,9 @@ export function createLaunchGallery({ document: documentRef = globalThis.documen
     }
     return { total, missing };
   }
-  function launchTable(rows, mode, orderId = '') {
+  function launchTable(rows, orderId = '') {
     const table = element('table', 'lg-data-table lg-cluster-table');
-    const headers = mode === 'order'
-      ? ['ID', 'Data', 'Fornecedor', 'Forma pgto', 'Produto (descrição)', 'Qtd', 'Valor unitário', 'Frete', 'Valor total', 'Valor acumulado', 'Status']
-      : ['ID', 'Data', 'Produto', 'AGRUPAR', 'Filial', 'Qtd', 'Valor unitário', 'Frete', 'Valor total', 'Status'];
+    const headers = ['ID', 'Data', 'Fornecedor', 'Forma pgto', 'Produto (descrição)', 'Qtd', 'Valor unitário', 'Frete', 'Valor total', 'Valor acumulado', 'Status'];
     const head = element('thead'), heading = element('tr');
     for (const title of headers) heading.append(element('th', '', title));
     head.append(heading);
@@ -923,18 +921,12 @@ export function createLaunchGallery({ document: documentRef = globalThis.documen
       const unit = field(fields, 'UNIDADE', 'UN');
       const quantityLabel = [quantityFieldValue(quantity), unit].filter(value => value != null && display(value).trim()).map(display).join(' ');
       const unitPrice = moneyFieldValue(field(fields, 'VALOR UNITÁRIO', 'VALOR UNITARIO')) ?? '—';
-      const cells = mode === 'order'
-        ? [item.id, fieldText('DATA', date) || '—', field(fields, 'FORNECEDOR') ?? '—',
+      const cells = [item.id, fieldText('DATA', date) || '—', field(fields, 'FORNECEDOR') ?? '—',
           field(fields, 'FORMAPGTO', 'FORMA PGTO', 'FORMA DE PAGAMENTO', 'CONTA') ?? '—',
           field(fields, 'PRODUTO', 'DESCRIÇÃO', 'DESCRICAO') ?? '—', quantityLabel || '—',
           unitPrice,
           fieldText('FRETE', field(fields, 'FRETE')) || '—', amount == null ? fieldText('VALOR TOTAL', field(fields, 'VALOR TOTAL')) || '—' : money(amount),
-          accumulatedComplete ? money(accumulated) : '—', field(fields, 'CONCLUÍDO', 'STATUS') ?? '—']
-        : [item.id, fieldText('DATA', date) || '—', field(fields, 'PRODUTO', 'DESCRIÇÃO', 'DESCRICAO') ?? '—',
-          field(fields, 'AGRUPAR') ?? '—', field(fields, 'FILIAL') ?? '—', quantityLabel || '—',
-          unitPrice,
-          fieldText('FRETE', field(fields, 'FRETE')) || '—', amount == null ? fieldText('VALOR TOTAL', field(fields, 'VALOR TOTAL')) || '—' : money(amount),
-          field(fields, 'CONCLUÍDO', 'STATUS') ?? '—'];
+          accumulatedComplete ? money(accumulated) : '—', field(fields, 'CONCLUÍDO', 'STATUS') ?? '—'];
       const rowNode = element('tr');
       rowNode.dataset.launchId = String(item.id);
       for (const value of cells) rowNode.append(element('td', '', display(value)));
@@ -948,8 +940,88 @@ export function createLaunchGallery({ document: documentRef = globalThis.documen
     const totalLabel = amounts.missing ? `Total incompleto · parcial ${money(amounts.total)}` : money(amounts.total);
     const countLabel = `${rows.length} lançamento(s)${amounts.missing ? ` · ${amounts.missing} sem valor total` : ''}`;
     totals.append(element('span', '', countLabel), element('strong', '', totalLabel));
-    if (mode === 'order' && orderId) totals.setAttribute('aria-label', `Total dos lançamentos do pedido ${orderId}: ${totalLabel}`);
+    if (orderId) totals.setAttribute('aria-label', `Total dos lançamentos do pedido ${orderId}: ${totalLabel}`);
     return { table: wrapper, totals, ...amounts };
+  }
+  function supplierOrderGroups(rows) {
+    const groups = new Map();
+    for (const item of rows) {
+      const value = clusterKey(field(item.fields, 'AGRUPAR'));
+      const orderId = /^[1-9]\d*$/.test(value) ? value : '';
+      if (!groups.has(orderId)) groups.set(orderId, []);
+      groups.get(orderId).push(item);
+    }
+    return groups;
+  }
+  function supplierClusterField(label, value, tone = '') {
+    const tile = element('span', `lg-supplier-cluster-field${tone ? ` lg-supplier-cluster-field--${tone}` : ''}`);
+    tile.append(element('span', 'lg-supplier-cluster-label', label),
+      element('strong', 'lg-supplier-cluster-value', display(value) || '—'));
+    return tile;
+  }
+  function supplierLaunchCard(item) {
+    const fields = item.fields ?? {};
+    const card = element('article', 'lg-supplier-launch');
+    card.dataset.launchId = String(item.id);
+    const date = field(fields, 'DATA DE COMPRA', 'DATA') ?? depreciationDate(fields, field(fields, 'DATA PGTO EFETUADO'));
+    const quantity = field(fields, 'QUANTIDADE', 'QTD');
+    const unit = field(fields, 'UN', 'UNIDADE');
+    const quantityLabel = [quantityFieldValue(quantity), unit].filter(value => value != null && display(value).trim()).map(display).join(' ');
+    const amount = amountFor(item);
+    const details = element('div', 'lg-supplier-launch-grid');
+    details.append(
+      supplierClusterField('ID LANÇAMENTO', item.id, 'id'),
+      supplierClusterField('DATA', fieldText('DATA', date)),
+      supplierClusterField('PRODUTO', field(fields, 'PRODUTO', 'DESCRIÇÃO', 'DESCRICAO'), 'wide'),
+      supplierClusterField('VALOR UNITÁRIO', moneyFieldValue(field(fields, 'VALOR UNITÁRIO', 'VALOR UNITARIO'))),
+      supplierClusterField('QTD', quantityLabel),
+      supplierClusterField('FRETE', moneyFieldValue(field(fields, 'FRETE'))),
+      supplierClusterField('VALOR TOTAL', amount == null ? '—' : money(amount), 'total'),
+    );
+    card.append(details);
+    return card;
+  }
+  function supplierOrderListing(groups, orders, supplier, rows) {
+    const container = element('section', 'lg-supplier-orders');
+    for (const [orderId, launches] of groups) {
+      const order = orders.get(orderId);
+      const fields = order?.fields ?? {};
+      const amounts = summarizeLaunchAmounts(launches);
+      const orderTotal = numericAmount(field(fields, 'VALORTOTAL', 'VALOR TOTAL'));
+      const supplierTotal = amounts.missing ? `Parcial ${money(amounts.total)}` : money(amounts.total);
+      const orderPaymentDate = field(fields, 'DATAPGTOEFETUADO', 'DATA PGTO EFETUADO');
+      const launchPaymentDates = [...new Set(launches.map(item => {
+        const paid = field(item.fields, 'DATA PGTO EFETUADO');
+        return paid == null ? '' : fieldText('DATA PGTO EFETUADO', depreciationDate(item.fields, paid));
+      }).filter(Boolean))];
+      const paymentDate = orderPaymentDate != null ? fieldText('DATA PGTO EFETUADO', orderPaymentDate) : launchPaymentDates.join(' · ');
+      const cluster = element('details', 'lg-supplier-order');
+      cluster.dataset.orderId = orderId;
+      const summary = element('summary', 'lg-supplier-order-summary');
+      const overview = element('span', 'lg-supplier-order-grid');
+      overview.append(
+        supplierClusterField('ID PEDIDO', orderId || 'Sem pedido', 'id'),
+        supplierClusterField('FORNECEDOR', field(fields, 'FORNECEDOR') ?? supplier),
+        supplierClusterField('DATA PGTO EFETUADO', paymentDate),
+        supplierClusterField(orderId ? 'VALOR TOTAL DO PEDIDO' : 'VALOR TOTAL DOS LANÇAMENTOS',
+          orderId ? (orderTotal == null ? '—' : money(orderTotal)) : supplierTotal, 'total'),
+      );
+      summary.append(overview, element('span', 'lg-supplier-order-chevron', ''));
+      const body = element('div', 'lg-supplier-order-body');
+      for (const item of launches) body.append(supplierLaunchCard(item));
+      if (orderId && (orderTotal == null || amounts.missing || Math.abs(orderTotal - amounts.total) >= 0.005)) {
+        const subtotal = element('div', 'lg-cluster-summary lg-supplier-subtotal');
+        subtotal.append(element('span', '', 'Total dos lançamentos deste fornecedor'), element('strong', '', supplierTotal));
+        body.append(subtotal);
+      }
+      cluster.append(summary, body);
+      container.append(cluster);
+    }
+    const amounts = summarizeLaunchAmounts(rows);
+    const totals = element('div', 'lg-cluster-summary lg-supplier-subtotal');
+    totals.append(element('span', '', `${rows.length} lançamento(s)${amounts.missing ? ` · ${amounts.missing} sem valor total` : ''}`),
+      element('strong', '', amounts.missing ? `Total incompleto · parcial ${money(amounts.total)}` : money(amounts.total)));
+    return [container, totals];
   }
   function renderOrderHeader(order, orderId, launches) {
     const fields = order?.fields ?? {};
@@ -1009,7 +1081,7 @@ export function createLaunchGallery({ document: documentRef = globalThis.documen
     const rawValue = String(value ?? '').trim();
     clusterPanel.hidden = false;
     clusterPanel.setAttribute('aria-busy', 'true');
-    const title = kind === 'supplier' ? `Lançamentos do fornecedor ${display(value)}` : `Pedido agrupado #${display(value)}`;
+    const title = kind === 'supplier' ? 'Pedidos do fornecedor' : `Pedido agrupado #${display(value)}`;
     const closeButton = button('Fechar', closeCluster, { locked: false });
     closeButton.classList.add('lg-detail-close');
     const indicator = createLoadingIndicator(doc, "Carregando informações…");
@@ -1035,13 +1107,33 @@ export function createLaunchGallery({ document: documentRef = globalThis.documen
     }, timeout);
     try {
       if (kind === 'supplier') {
-        const results = await fetchLaunchRows({ supplier: rawValue }, { signal, onProgress: task.report });
+        const results = await fetchLaunchRows({ supplier: rawValue }, { signal, onProgress: progress => {
+          task.report({ ...progress, percent: (progress?.percent ?? 0) * .65 });
+        } });
+        if (!active(epoch) || version !== clusterVersion || clusterPanel.hidden) return;
+        const supplierRows = results.filter(item => clusterKey(field(item.fields, 'FORNECEDOR')) === clusterKey(rawValue));
+        const groups = supplierOrderGroups(supplierRows);
+        const orderIds = [...groups.keys()].filter(Boolean);
+        const orders = new Map();
+        let orderWarning;
+        if (orderIds.length && typeof loadOrderSnapshot === 'function') {
+          try {
+            const snapshot = await loadOrderSnapshot({ ...(orderIds.length === 1 ? { id: orderIds[0] } : {}), signal,
+              onProgress: progress => task.report({ ...progress, percent: 65 + (progress?.percent ?? 0) * .35 }) });
+            if (!Array.isArray(snapshot?.rows)) throw new Error('Pedidos indisponíveis.');
+            for (const order of snapshot.rows) {
+              const orderId = clusterKey(order.id ?? field(order.fields, 'ID'));
+              if (groups.has(orderId)) orders.set(orderId, order);
+            }
+          } catch (error) {
+            if (signal.aborted) throw error;
+            orderWarning = element('p', 'lg-hint', 'Não foi possível consultar os cabeçalhos dos pedidos. Os lançamentos encontrados estão disponíveis abaixo.');
+          }
+        }
         if (!active(epoch) || version !== clusterVersion || clusterPanel.hidden) return;
         task.acquired();
-        const supplierRows = results.filter(item => clusterKey(field(item.fields, 'FORNECEDOR')) === clusterKey(rawValue));
-        const listing = launchTable(supplierRows, 'supplier');
-        const introduction = element('p', 'lg-cluster-intro', `Todos os lançamentos de ${display(value)} encontrados na galeria.`);
-        const content = supplierRows.length ? [introduction, listing.table, listing.totals]
+        const introduction = element('p', 'lg-cluster-intro', `Lançamentos de ${display(value)} agrupados por pedido.`);
+        const content = supplierRows.length ? [introduction, ...(orderWarning ? [orderWarning] : []), ...supplierOrderListing(groups, orders, rawValue, supplierRows)]
           : [introduction, element('p', 'lg-hint', 'Nenhum lançamento encontrado para este fornecedor.')];
         clusterPanel.replaceChildren(clusterPanel.querySelector('.lg-detail-header'), ...content);
         task.complete();
@@ -1155,7 +1247,7 @@ export function createLaunchGallery({ document: documentRef = globalThis.documen
           }
           if (linked.length) {
             content.push(element('h3', 'lg-cluster-table-title', `Lançamentos vinculados ao pedido ${rawValue}`));
-            const listing = launchTable(linked, 'order', rawValue);
+            const listing = launchTable(linked, rawValue);
             content.push(listing.table, listing.totals);
           }
           if (pendingIds.length) content.push(button('Carregar próximos lançamentos', () => { void loadMore(); }, { locked: false }));
