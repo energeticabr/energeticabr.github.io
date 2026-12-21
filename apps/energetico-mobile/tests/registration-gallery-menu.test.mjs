@@ -62,15 +62,15 @@ function harness(t, { factory, response, auth, loadSnapshot = async () => ({ row
   return { doc, controller, view, panels, requests, sources, store };
 }
 
-test('escolha local abre as oito galerias e Voltar retorna à escolha sem enviar chat', async t => {
+test('escolha local abre as nove galerias e Voltar retorna à escolha sem enviar chat', async t => {
   const h = harness(t); await h.controller.start(); const initialRequests = h.requests.length;
   await Promise.all([h.view.emit('select-reply', { replyId: 'action_registration_hub' }), h.view.emit('select-reply', { replyId: 'action_registration_hub' })]);
   assert.equal(h.panels.length, 1); assert.deepEqual(h.sources, []);
   assert.equal(h.doc.querySelector('.registration-gallery-menu__question'), null);
   assert.deepEqual([...h.doc.querySelectorAll('[data-registration-gallery]')].map(button => button.textContent),
     ['GALERIA GRUPO', 'GALERIA FAMÍLIA', 'GALERIA SUBFAMÍLIA', 'GALERIA PRODUTO',
-      'GALERIA FORNECEDOR', 'GALERIA CONTA', 'GALERIA TIPO DE MATERIAL', 'GALERIA UNIDADE DE MEDIDA']);
-  const destinations = ['group', 'family', 'subfamily', 'product', 'supplier', 'account', 'materialType', 'unitOfMeasure'];
+      'GALERIA FORNECEDOR', 'GALERIA CONTA', 'GALERIA TIPO DE MATERIAL', 'GALERIA UNIDADE DE MEDIDA', 'GALERIA DE FILIAIS']);
+  const destinations = ['group', 'family', 'subfamily', 'product', 'supplier', 'account', 'materialType', 'unitOfMeasure', 'branch'];
   for (const kind of destinations) {
     h.doc.querySelector(`[data-registration-gallery="${kind}"]`).click();
     await tick(); await tick();
@@ -95,8 +95,8 @@ test('somente uma linha de Efetuar Cadastros recebe o atalho; outros cadastros n
   assert.equal(doc.querySelector('[data-reply-id="action_registration_hub"]'), null);
 });
 
-for (const fromMenu of [true, false]) {
-  test(`retorno após autorização Microsoft preserva a origem ${fromMenu ? 'no seletor' : 'direta'} da galeria`, async t => {
+for (const kind of ['supplier', 'branch']) for (const fromMenu of [true, false]) {
+  test(`retorno após autorização Microsoft preserva a origem ${fromMenu ? 'no seletor' : 'direta'} da galeria ${kind}`, async t => {
     const account = { homeAccountId: 'catalog-test', username: 'test@example.invalid' };
     const config = { webRedirectUri: 'https://example.invalid' };
     const values = new Map();
@@ -113,20 +113,20 @@ for (const fromMenu of [true, false]) {
       async acquireTokenRedirect() { redirects++; consentNeeded = false; },
     } });
     const first = harness(t, { auth, loadSnapshot: async tokenProvider => { await tokenProvider(scopes); return { rows: [] }; } });
-    const openSupplier = async fromHub => {
+    const openCatalog = async fromHub => {
       if (fromHub) {
         await first.view.emit('select-reply', { replyId: 'action_registration_hub' });
-        first.doc.querySelector('[data-registration-gallery="supplier"]').click();
-      } else await first.view.emit('select-reply', { replyId: 'action_supplier_gallery' });
+        first.doc.querySelector(`[data-registration-gallery="${kind}"]`).click();
+      } else await first.view.emit('select-reply', { replyId: `action_${kind}_gallery` });
       await tick(); await tick();
     };
     await first.controller.start();
-    await openSupplier(!fromMenu);
-    first.doc.querySelector('[data-gallery-kind="supplier"] [data-action="registration-close"]').click();
+    await openCatalog(!fromMenu);
+    first.doc.querySelector(`[data-gallery-kind="${kind}"] [data-action="registration-close"]`).click();
     await tick();
     consentNeeded = true;
-    await openSupplier(fromMenu);
-    assert.deepEqual(first.sources, ['supplier']);
+    await openCatalog(fromMenu);
+    assert.deepEqual(first.sources, [kind]);
     assert.equal(redirects, 1);
 
     const resumedAuth = createBrowserAuth({ config, storage, client: {
@@ -135,7 +135,7 @@ for (const fromMenu of [true, false]) {
     } });
     const resumed = harness(t, { auth: resumedAuth });
     await resumed.controller.start();
-    resumed.doc.querySelector('[data-gallery-kind="supplier"] [data-action="registration-close"]').click();
+    resumed.doc.querySelector(`[data-gallery-kind="${kind}"] [data-action="registration-close"]`).click();
     await tick(); await tick();
     assert.equal(resumed.doc.querySelector('.registration-gallery-menu')?.hidden === false, fromMenu);
   });
