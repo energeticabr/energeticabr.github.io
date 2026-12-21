@@ -1,0 +1,15 @@
+[Unit]
+Description=Arquivamento da autenticação de holerites pelo WhatsApp
+After=network-online.target energetica-whatsmeow.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=energetica-whatsapp
+Group=energetica-whatsapp
+WorkingDirectory=/opt/energetica-whatsapp
+EnvironmentFile=/etc/energetica-whatsapp.env
+Environment=PYTHONPATH=/opt/energetica-whatsapp:/opt/energetica-whatsapp/worker
+UMask=0077
+ExecStart=/opt/energetica-whatsapp/.venv/bin/python /opt/energetica-whatsapp/worker/payslip_authenticity_proof.py
+TimeoutStartSec=300
