@@ -8,10 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"strings"
 	"time"
 
 	"go.mau.fi/whatsmeow"
+	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -20,14 +21,21 @@ import (
 
 const authenticityQuestion = "Você confirma a autenticidade da sua assinatura e declara ter compreendido as informações do documento acima?"
 const authenticityConfirmed = "Autenticidade confirmada."
-const authenticityRefused = "Autenticidade recusada. Caso deseje alterar sua resposta, selecione Retornar."
+const authenticityRefused = "Autenticidade recusada. Selecione Retornar para responder a uma nova pergunta."
+const authenticityVoteNotice = "A primeira resposta desta pergunta fica registrada definitivamente."
+const authenticityButtonPrefix = "payslip-authenticity:"
 
 // Each poll belongs to a single document, independent of the workflow polls.
 const payslipAuthenticitySchema = `CREATE TABLE IF NOT EXISTS payslip_authenticity_messages (
 	message_id TEXT PRIMARY KEY, document_id TEXT NOT NULL, chat_id TEXT NOT NULL,
 	file_name TEXT NOT NULL, kind TEXT NOT NULL, payload BLOB NOT NULL,
 	sent_at INTEGER NOT NULL DEFAULT 0, answer TEXT NOT NULL DEFAULT '',
-	vote_id TEXT NOT NULL DEFAULT '', voted_at INTEGER NOT NULL DEFAULT 0)`
+	vote_id TEXT NOT NULL DEFAULT '', voted_at INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS payslip_authenticity_response_events (
+	question_id TEXT NOT NULL REFERENCES payslip_authenticity_messages(message_id),
+	response_id TEXT NOT NULL, sender_id TEXT NOT NULL, answer TEXT NOT NULL,
+	payload BLOB, responded_at INTEGER NOT NULL, accepted INTEGER NOT NULL,
+	PRIMARY KEY(question_id, response_id))`
 
 type authenticityMessage struct {
 	id, documentID, chatID, fileName, kind string
@@ -41,7 +49,7 @@ func authenticityID(parentID, kind string) string {
 	return fmt.Sprintf("3EB0%X", hash[:9])
 }
 
-func newAuthenticityMessage(client *whatsmeow.Client, parentID, documentID, chatID, fileName, kind string) (authenticityMessage, error) {
+func newAuthenticityMessage(_ *whatsmeow.Client, parentID, documentID, chatID, fileName, kind string) (authenticityMessage, error) {
 	message := authenticityMessage{
 		id: authenticityID(parentID, kind), documentID: documentID,
 		chatID: chatID, fileName: fileName, kind: kind,
@@ -50,21 +58,51 @@ func newAuthenticityMessage(client *whatsmeow.Client, parentID, documentID, chat
 	var payload *waE2E.Message
 	switch kind {
 	case "initial":
-		payload = client.BuildPollCreation(authenticityQuestion, []string{"Sim", "Não"}, 1)
+		payload = authenticityButtons(message.id, authenticityQuestion+reference, "Sim", "Não")
 	case "question":
-		payload = client.BuildPollCreation("Você confirma a autenticidade da sua assinatura e declara ter compreendido as informações deste documento?"+reference, []string{"Sim", "Não"}, 1)
+		payload = authenticityButtons(message.id, "Você confirma a autenticidade da sua assinatura e declara ter compreendido as informações deste documento?"+reference, "Sim", "Não")
 	case "refused":
-		payload = client.BuildPollCreation(authenticityRefused+reference, []string{"Retornar", "Manter resposta"}, 1)
+		payload = authenticityButtons(message.id, authenticityRefused+reference, "Retornar", "Manter resposta")
 	case "confirmed":
-		payload = &waE2E.Message{Conversation: proto.String(authenticityConfirmed + reference)}
+		payload = &waE2E.Message{Conversation: proto.String(authenticityConfirmed + reference + "\n" + authenticityVoteNotice)}
 	case "maintained":
-		payload = &waE2E.Message{Conversation: proto.String("Resposta mantida." + reference)}
+		payload = &waE2E.Message{Conversation: proto.String("Resposta mantida." + reference + "\n" + authenticityVoteNotice)}
 	default:
 		return message, fmt.Errorf("tipo de confirmação desconhecido: %s", kind)
 	}
 	var err error
 	message.payload, err = proto.Marshal(payload)
 	return message, err
+}
+
+func authenticityButtons(questionID, body string, labels ...string) *waE2E.Message {
+	buttons := make([]*waE2E.InteractiveMessage_NativeFlowMessage_NativeFlowButton, 0, len(labels))
+	for _, label := range labels {
+		params, _ := json.Marshal(map[string]string{"display_text": label, "id": authenticityButtonPrefix + questionID + ":" + label})
+		buttons = append(buttons, &waE2E.InteractiveMessage_NativeFlowMessage_NativeFlowButton{
+			Name: proto.String("quick_reply"), ButtonParamsJSON: proto.String(string(params)),
+		})
+	}
+	return &waE2E.Message{InteractiveMessage: &waE2E.InteractiveMessage{
+		Body:   &waE2E.InteractiveMessage_Body{Text: proto.String(body)},
+		Footer: &waE2E.InteractiveMessage_Footer{Text: proto.String(authenticityVoteNotice)},
+		InteractiveMessage: &waE2E.InteractiveMessage_NativeFlowMessage_{NativeFlowMessage: &waE2E.InteractiveMessage_NativeFlowMessage{
+			Buttons: buttons, MessageVersion: proto.Int32(3),
+		}},
+	}}
+}
+
+// The installed whatsmeow version does not attach this metadata to outgoing native flows.
+func authenticitySendExtra(id string, payload *waE2E.Message) whatsmeow.SendRequestExtra {
+	extra := whatsmeow.SendRequestExtra{ID: id}
+	if payload.GetInteractiveMessage().GetNativeFlowMessage() != nil {
+		nodes := []waBinary.Node{{Tag: "biz", Content: []waBinary.Node{{
+			Tag: "interactive", Attrs: waBinary.Attrs{"type": "native_flow", "v": "1"},
+			Content: []waBinary.Node{{Tag: "native_flow", Attrs: waBinary.Attrs{"v": "9", "name": "mixed"}}},
+		}}}}
+		extra.AdditionalNodes = &nodes
+	}
+	return extra
 }
 
 type authenticityExecutor interface {
@@ -102,7 +140,7 @@ func (store *gatewayStore) sendAuthenticityMessage(ctx context.Context, id strin
 	if err = proto.Unmarshal(message.payload, payload); err != nil {
 		return err
 	}
-	response, err := send(ctx, destination, payload, whatsmeow.SendRequestExtra{ID: id})
+	response, err := send(ctx, destination, payload, authenticitySendExtra(id, payload))
 	if err != nil {
 		return err
 	}
@@ -155,19 +193,22 @@ func authenticityAnswer(kind string, hashes [][]byte) (string, string) {
 }
 
 // Persist the vote and the next message atomically so retries cannot lose a response.
-func (store *gatewayStore) acceptAuthenticityVote(message, next authenticityMessage, answer, voteID string, at time.Time) (bool, error) {
+func (store *gatewayStore) acceptAuthenticityVote(message, next authenticityMessage, answer string, event *events.Message) (bool, error) {
 	tx, err := store.db.Begin()
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
 	result, err := tx.Exec(`UPDATE payslip_authenticity_messages SET answer=?,vote_id=?,voted_at=?
-		WHERE message_id=? AND answer=''`, answer, voteID, at.Unix(), message.id)
+		WHERE message_id=? AND answer=''`, answer, event.Info.ID, event.Info.Timestamp.Unix(), message.id)
 	if err != nil {
 		return false, err
 	}
 	count, err := result.RowsAffected()
 	if err != nil || count == 0 {
+		return false, err
+	}
+	if err = recordAuthenticityResponse(tx, message.id, answer, event, true); err != nil {
 		return false, err
 	}
 	if err = insertAuthenticityMessage(tx, next); err != nil {
@@ -184,15 +225,62 @@ func (store *gatewayStore) acceptAuthenticityVote(message, next authenticityMess
 	return true, tx.Commit()
 }
 
+// Preserve the recipient's response message independently of later changes or retries.
+func recordAuthenticityResponse(db authenticityExecutor, questionID, answer string, event *events.Message, accepted bool) error {
+	payload, err := proto.Marshal(event.Message)
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(`INSERT INTO payslip_authenticity_response_events
+		(question_id,response_id,sender_id,answer,payload,responded_at,accepted)
+		SELECT ?,?,?,?,?,?,? WHERE ? OR NOT EXISTS (
+			SELECT 1 FROM payslip_authenticity_messages WHERE message_id=? AND vote_id=?)
+		ON CONFLICT(question_id,response_id) DO NOTHING`, questionID, event.Info.ID,
+		event.Info.Sender.ToNonAD().String(), answer, payload, event.Info.Timestamp.Unix(), accepted,
+		accepted, questionID, event.Info.ID)
+	return err
+}
+
+func (g *gateway) captureAuthenticityButton(ctx context.Context, event *events.Message) (bool, error) {
+	response := event.Message.GetInteractiveResponseMessage()
+	native := response.GetNativeFlowResponseMessage()
+	if native.GetName() != "quick_reply" {
+		return false, nil
+	}
+	var params struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(native.GetParamsJSON()), &params); err != nil {
+		return false, nil
+	}
+	reference, ok := strings.CutPrefix(params.ID, authenticityButtonPrefix)
+	if !ok {
+		return false, nil
+	}
+	questionID, label, ok := strings.Cut(reference, ":")
+	if !ok || questionID == "" {
+		return true, nil
+	}
+	if quoted := response.GetContextInfo().GetStanzaID(); quoted != "" && quoted != questionID {
+		return true, nil
+	}
+	hash := sha256.Sum256([]byte(label))
+	return g.captureAuthenticityResponse(event, questionID, [][]byte{hash[:]}, true)
+}
+
 func (g *gateway) captureAuthenticityVote(ctx context.Context, event *events.Message, pollID string, hashes [][]byte) (bool, error) {
+	return g.captureAuthenticityResponse(event, pollID, hashes, false)
+}
+
+func (g *gateway) captureAuthenticityResponse(event *events.Message, pollID string, hashes [][]byte, button bool) (bool, error) {
 	message, err := g.store.authenticityMessage(pollID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return button, nil
 	}
 	if err != nil {
 		return true, err
 	}
-	if event.Info.IsGroup || event.Info.IsFromMe || message.answer != "" {
+	if event.Info.IsGroup || event.Info.IsFromMe {
 		return true, nil
 	}
 	authorized := false
@@ -205,7 +293,23 @@ func (g *gateway) captureAuthenticityVote(ctx context.Context, event *events.Mes
 	if !authorized {
 		return true, nil
 	}
+	payload := &waE2E.Message{}
+	if err = proto.Unmarshal(message.payload, payload); err != nil {
+		return true, err
+	}
+	if (button && payload.GetInteractiveMessage().GetNativeFlowMessage() == nil) || (!button && payload.GetPollCreationMessage() == nil) {
+		return true, nil
+	}
 	answer, nextKind := authenticityAnswer(message.kind, hashes)
+	if message.answer != "" {
+		if answer == "" && !button && len(hashes) == 0 {
+			answer = "Voto retirado"
+		}
+		if answer != "" {
+			return true, recordAuthenticityResponse(g.store.db, message.id, answer, event, false)
+		}
+		return true, nil
+	}
 	if answer == "" {
 		return true, nil
 	}
@@ -213,20 +317,12 @@ func (g *gateway) captureAuthenticityVote(ctx context.Context, event *events.Mes
 	if err != nil {
 		return true, err
 	}
-	accepted, err := g.store.acceptAuthenticityVote(message, next, answer, event.Info.ID, event.Info.Timestamp)
-	if err != nil || !accepted {
+	accepted, err := g.store.acceptAuthenticityVote(message, next, answer, event)
+	if err != nil {
 		return true, err
 	}
-	// Retire the answered poll, as with the gateway's interactive polls.
-	if g.revokeMessage != nil {
-		destination, parseErr := types.ParseJID(message.chatID)
-		if parseErr == nil {
-			revokeContext, cancel := context.WithTimeout(ctx, 15*time.Second)
-			defer cancel()
-			if revokeErr := g.revokeMessage(revokeContext, destination, message.id); revokeErr != nil {
-				log.Printf("payslip_authenticity_revoke_failed poll=%s error=%q", message.id, revokeErr)
-			}
-		}
+	if !accepted {
+		return true, recordAuthenticityResponse(g.store.db, message.id, answer, event, false)
 	}
 	return true, nil
 }

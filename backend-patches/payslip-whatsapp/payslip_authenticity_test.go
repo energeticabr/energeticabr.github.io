@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -20,12 +22,12 @@ func TestPayslipAuthenticityPollsAndReturn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.db.Close()
-	const chat = "5511999999999@s.whatsapp.net"
-	first, err := newAuthenticityMessage(nil, "document1", "document1", chat, "Holerite-1-assinado.pdf", "initial")
+	chat := types.NewJID("5511999999999", types.DefaultUserServer)
+	first, err := newAuthenticityMessage(nil, "document1", "document1", chat.String(), "Holerite-1-assinado.pdf", "initial")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := newAuthenticityMessage(nil, "document2", "document2", chat, "Holerite-2-assinado.pdf", "initial")
+	second, err := newAuthenticityMessage(nil, "document2", "document2", chat.String(), "Holerite-2-assinado.pdf", "initial")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,20 +38,21 @@ func TestPayslipAuthenticityPollsAndReturn(t *testing.T) {
 	}
 	at := time.Now()
 	var sends int
-	var firstSecret []byte
 	send := func(_ context.Context, _ types.JID, payload *waE2E.Message, extra ...whatsmeow.SendRequestExtra) (whatsmeow.SendResponse, error) {
 		sends++
-		if extra[0].ID != first.id || payload.GetPollCreationMessage().GetName() != authenticityQuestion ||
-			payload.GetPollCreationMessage().GetSelectableOptionsCount() != 1 {
-			t.Fatalf("unexpected poll: %v", payload)
+		flow := payload.GetInteractiveMessage().GetNativeFlowMessage()
+		if extra[0].ID != first.id || extra[0].AdditionalNodes == nil || len(flow.GetButtons()) != 2 {
+			t.Fatalf("unexpected quick reply: %v", payload)
 		}
-		secret := payload.GetMessageContextInfo().GetMessageSecret()
+		for i, label := range []string{"Sim", "Não"} {
+			var params map[string]string
+			button := flow.GetButtons()[i]
+			if err := json.Unmarshal([]byte(button.GetButtonParamsJSON()), &params); err != nil || button.GetName() != "quick_reply" || params["display_text"] != label || params["id"] != authenticityButtonPrefix+first.id+":"+label {
+				t.Fatalf("invalid button: %v %v", button, err)
+			}
+		}
 		if sends == 1 {
-			firstSecret = append([]byte(nil), secret...)
 			return whatsmeow.SendResponse{}, errors.New("temporary failure")
-		}
-		if string(firstSecret) != string(secret) {
-			t.Fatal("poll secret changed during retry")
 		}
 		return whatsmeow.SendResponse{ID: first.id, Timestamp: at}, nil
 	}
@@ -64,60 +67,96 @@ func TestPayslipAuthenticityPollsAndReturn(t *testing.T) {
 	if sends != 2 {
 		t.Fatalf("sent %d times", sends)
 	}
-
-	hash := sha256.Sum256([]byte("Não"))
-	answer, kind := authenticityAnswer(first.kind, [][]byte{hash[:]})
-	if answer != "Não" || kind != "refused" {
-		t.Fatalf("unexpected answer %q, next %q", answer, kind)
-	}
-	refused, err := newAuthenticityMessage(nil, first.id, first.documentID, chat, first.fileName, kind)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < 2; i++ {
-		accepted, err := store.acceptAuthenticityVote(first, refused, answer, "vote1", at)
-		if err != nil || accepted != (i == 0) {
-			t.Fatalf("accept: %v %v", accepted, err)
+	g := &gateway{store: store, revokeMessage: func(context.Context, types.JID, types.MessageID) error {
+		t.Fatal("a payslip question must never be revoked")
+		return nil
+	}}
+	tap := func(questionID, label, responseID string, sender types.JID) {
+		t.Helper()
+		params, _ := json.Marshal(map[string]string{"id": authenticityButtonPrefix + questionID + ":" + label})
+		event := &events.Message{Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: sender, Sender: sender}, ID: responseID, Timestamp: at,
+		}, Message: &waE2E.Message{InteractiveResponseMessage: &waE2E.InteractiveResponseMessage{
+			Body:        &waE2E.InteractiveResponseMessage_Body{Text: proto.String(label)},
+			ContextInfo: &waE2E.ContextInfo{StanzaID: proto.String(questionID)},
+			InteractiveResponseMessage: &waE2E.InteractiveResponseMessage_NativeFlowResponseMessage_{
+				NativeFlowResponseMessage: &waE2E.InteractiveResponseMessage_NativeFlowResponseMessage{Name: proto.String("quick_reply"), ParamsJSON: proto.String(string(params))},
+			},
+		}}}
+		if err := g.captureEvent(context.Background(), event); err != nil {
+			t.Fatal(err)
 		}
+	}
+	tap(first.id, "Sim", "wrong-contact", types.NewJID("5511888888888", types.DefaultUserServer))
+	tap(first.id, "Não", "response1", chat)
+	tap(first.id, "Não", "response1", chat)
+	tap(first.id, "Sim", "changed", chat)
+	saved, err := store.authenticityMessage(first.id)
+	if err != nil || saved.answer != "Não" {
+		t.Fatalf("original decision changed: %v %v", saved, err)
 	}
 	var count int
 	if err = store.db.QueryRow("SELECT COUNT(*) FROM gateway_outbox").Scan(&count); err != nil || count != 1 {
 		t.Fatalf("outbound count: %d, %v", count, err)
 	}
-	saved, err := store.authenticityMessage(second.id)
-	if err != nil || saved.answer != "" {
-		t.Fatal("vote affected another document")
+	var accepted, rejected int
+	if err = store.db.QueryRow("SELECT SUM(accepted), COUNT(*)-SUM(accepted) FROM payslip_authenticity_response_events WHERE question_id=?", first.id).Scan(&accepted, &rejected); err != nil || accepted != 1 || rejected != 1 {
+		t.Fatalf("evidence: %d %d %v", accepted, rejected, err)
 	}
-	saved, err = store.authenticityMessage(refused.id)
+	saved, err = store.authenticityMessage(second.id)
+	if err != nil || saved.answer != "" {
+		t.Fatal("response affected another document")
+	}
+	refusedID := authenticityID(first.id, "refused")
+	tap(refusedID, "Retornar", "response2", chat)
+	reopenedID := authenticityID(refusedID, "question")
+	tap(reopenedID, "Sim", "response3", chat)
+	confirmed, err := store.authenticityMessage(authenticityID(reopenedID, "confirmed"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	payload := &waE2E.Message{}
-	if err = proto.Unmarshal(saved.payload, payload); err != nil {
+	if err = proto.Unmarshal(confirmed.payload, payload); err != nil || payload.GetConversation() != authenticityConfirmed+"\nDocumento: "+first.fileName+"\n"+authenticityVoteNotice {
+		t.Fatalf("invalid confirmation: %v %v", payload, err)
+	}
+	saved, err = store.authenticityMessage(first.id)
+	if err != nil || saved.answer != "Não" {
+		t.Fatal("return overwrote the original response")
+	}
+}
+
+func TestPayslipLegacyPollPreserved(t *testing.T) {
+	store, err := openGatewayStore(filepath.Join(t.TempDir(), "legacy.db"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if payload.GetPollCreationMessage().GetOptions()[0].GetOptionName() != "Retornar" {
-		t.Fatal("missing return option")
+	defer store.db.Close()
+	chat := types.NewJID("5511999999999", types.DefaultUserServer)
+	client := (*whatsmeow.Client)(nil)
+	raw, err := proto.Marshal(client.BuildPollCreation(authenticityQuestion, []string{"Sim", "Não"}, 1))
+	if err != nil {
+		t.Fatal(err)
 	}
-	hash = sha256.Sum256([]byte("Retornar"))
-	answer, kind = authenticityAnswer(saved.kind, [][]byte{hash[:]})
-	reopened, err := newAuthenticityMessage(nil, saved.id, saved.documentID, chat, saved.fileName, kind)
-	if err != nil || answer != "Retornar" || kind != "question" || reopened.documentID != first.documentID || reopened.id == first.id {
-		t.Fatalf("invalid return: %q %q %v", answer, kind, err)
+	old := authenticityMessage{id: "legacy-poll", documentID: "old-document", chatID: chat.String(), fileName: "old.pdf", kind: "initial", payload: raw}
+	if err = insertAuthenticityMessage(store.db, old); err != nil {
+		t.Fatal(err)
 	}
-	if accepted, err := store.acceptAuthenticityVote(saved, reopened, answer, "vote2", at); err != nil || !accepted {
-		t.Fatalf("return: %v %v", accepted, err)
+	g := &gateway{store: store, revokeMessage: func(context.Context, types.JID, types.MessageID) error { t.Fatal("legacy poll deleted"); return nil }}
+	event := &events.Message{Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: chat, Sender: chat}, ID: "vote-one", Timestamp: time.Now()}}
+	yes := sha256.Sum256([]byte("Sim"))
+	no := sha256.Sum256([]byte("Não"))
+	for i, hashes := range [][][]byte{{yes[:]}, {no[:]}, nil} {
+		event.Info.ID = []string{"vote-one", "vote-changed", "vote-withdrawn"}[i]
+		if handled, err := g.captureAuthenticityVote(context.Background(), event, old.id, hashes); err != nil || !handled {
+			t.Fatalf("legacy capture: %v %v", handled, err)
+		}
 	}
-	hash = sha256.Sum256([]byte("Sim"))
-	answer, kind = authenticityAnswer(reopened.kind, [][]byte{hash[:]})
-	confirmed, err := newAuthenticityMessage(nil, reopened.id, reopened.documentID, chat, reopened.fileName, kind)
-	if err != nil || answer != "Sim" || kind != "confirmed" {
-		t.Fatalf("invalid confirmation: %q %q %v", answer, kind, err)
+	saved, err := store.authenticityMessage(old.id)
+	if err != nil || saved.answer != "Sim" {
+		t.Fatalf("legacy vote mutated: %v %v", saved, err)
 	}
-	if accepted, err := store.acceptAuthenticityVote(reopened, confirmed, answer, "vote3", at); err != nil || !accepted {
-		t.Fatalf("confirmation: %v %v", accepted, err)
-	}
-	if err = proto.Unmarshal(confirmed.payload, payload); err != nil || payload.GetConversation() != authenticityConfirmed+"\nDocumento: "+first.fileName {
-		t.Fatalf("invalid confirmation message: %v %v", payload, err)
+	var count int
+	if err = store.db.QueryRow("SELECT COUNT(*) FROM payslip_authenticity_response_events WHERE accepted=0").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("legacy attempts: %d %v", count, err)
 	}
 }
