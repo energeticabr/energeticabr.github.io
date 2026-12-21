@@ -4162,6 +4162,7 @@ test('main menu weekly recharge buttons open the matching form and disappear ind
   await h.controller.start();
   let swileSubmitted = false;
   let trancidSubmitted = false;
+  let trancidPendingPayment = true;
   const requests = [];
   h.client.swileRequest = async (operation, body) => {
     requests.push([operation, body]);
@@ -4170,7 +4171,8 @@ test('main menu weekly recharge buttons open the matching form and disappear ind
   };
   h.client.trancidRechargeRequest = async (operation, body) => {
     requests.push([operation, body]);
-    if (body.weeklySubmission) return { visible: !trancidSubmitted };
+    if (body.weeklySubmission) return { visible: !trancidSubmitted || trancidPendingPayment, gallery: trancidSubmitted };
+    if (operation === 'history') return { orders: [], page: 1, hasMore: false };
     return [{ id: 'card-a', name: 'Pessoa do transporte', cardLast4: '0010' }];
   };
   const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -4216,7 +4218,17 @@ test('main menu weekly recharge buttons open the matching form and disappear ind
   trancidSubmitted = true;
   close('.trancid-recharge-dialog');
   await tick();
+  assert.ok(extract('trancid'), 'the current order is submitted but earlier payment is pending');
+  assert.equal(await h.view.emit('select-reply', { replyId: trancid.dataset.replyId }), true);
+  await tick();
+  assert.ok(dom.window.document.querySelector('.trancid-gallery-page'));
+  assert.equal(dom.window.document.querySelector('.trancid-recharge-dialog'), null);
+  trancidPendingPayment = false;
+  await h.controller.handleForeground();
+  await tick();
   assert.equal(extract('trancid'), null);
+  dom.window.document.querySelector('.trancid-gallery-page header button').click();
+  await tick();
   assert.ok(requests.every(([action]) => ['orders', 'history', 'directory'].includes(action)));
   swileSubmitted = trancidSubmitted = false;
   await h.controller.handleForeground();

@@ -85,19 +85,20 @@ class ServiceTests(unittest.TestCase):
         self.now = datetime(2026, 11, 30, 2, 59, tzinfo=timezone.utc).timestamp()
         sunday = self.service.preview('owner', self.body)
         self.service.confirm('owner', sunday['id'])
-        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': True}, self.service.weekly_submission())
         self.portal.history_orders = [
             {'orderCode': '789805', 'requestDate': '2026-11-29', 'status': 'Enviado'},
         ]
         self.service.refresh_history()
-        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': True}, self.service.weekly_submission())
         self.now += 60
+        self.assertEqual({'visible': True, 'gallery': False}, self.service.weekly_submission())
         self.portal.history_orders.append({'orderCode': '789806', 'requestDate': '2026-11-30', 'status': 'Pago'})
         self.service.refresh_history()
-        self.assertEqual({'visible': True}, self.new_service().weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': True}, self.new_service().weekly_submission())
         self.portal.history_orders[0]['status'] = 'Finalizado'
         self.service.refresh_history()
-        self.assertEqual({'visible': False}, self.new_service().weekly_submission())
+        self.assertEqual({'visible': False, 'gallery': True}, self.new_service().weekly_submission())
         self.assertEqual(3, self.portal.history_reads)
 
     def test_weekly_submission_requires_all_current_portal_orders_to_be_paid(self):
@@ -108,19 +109,22 @@ class ServiceTests(unittest.TestCase):
             {'orderCode': '3', 'requestDate': '2026-11-30', 'status': 'Cancelado'},
         ]
         self.service.refresh_history()
-        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': False}, self.service.weekly_submission())
         self.portal.history_orders.extend([
             {'orderCode': '4', 'requestDate': '2026-11-30', 'status': 'Aguardando pagamento'},
             {'orderCode': '5', 'requestDate': '2026-11-30', 'status': 'Pago'},
         ])
         self.service.refresh_history()
-        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': True}, self.service.weekly_submission())
         self.portal.history_orders[-2]['status'] = 'Finalizado'
         self.service.refresh_history()
-        self.assertEqual({'visible': False}, self.service.weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': True}, self.service.weekly_submission())
+        self.portal.history_orders[0]['status'] = 'Finalizado'
+        self.service.refresh_history()
+        self.assertEqual({'visible': False, 'gallery': True}, self.service.weekly_submission())
         self.now += 7 * 86400
-        self.assertEqual({'visible': True}, self.service.weekly_submission())
-        self.assertEqual(3, self.portal.history_reads)
+        self.assertEqual({'visible': True, 'gallery': False}, self.service.weekly_submission())
+        self.assertEqual(4, self.portal.history_reads)
 
     def test_weekly_submission_uses_trancid_date_when_confirmation_crosses_midnight(self):
         self.now = datetime(2026, 11, 30, 2, 59, tzinfo=timezone.utc).timestamp()
@@ -135,7 +139,7 @@ class ServiceTests(unittest.TestCase):
         with patch.object(self.portal, 'submit', side_effect=confirm_on_monday):
             receipt = self.service.confirm('owner', preview['id'])
         self.assertEqual('SUBMITTED', receipt['status'])
-        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': False}, self.service.weekly_submission())
         self.assertEqual(0, self.portal.history_reads)
 
     def test_details_route_requires_corporate_access_and_only_reads_the_requested_order(self):

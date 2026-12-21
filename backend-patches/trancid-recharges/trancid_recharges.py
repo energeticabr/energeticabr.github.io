@@ -241,29 +241,32 @@ class Service:
         today = datetime.fromtimestamp(now, BRT).date()
         monday = today - timedelta(days=today.weekday())
         first_day, last_day = monday.isoformat(), today.isoformat()
-        start = datetime.combine(monday, datetime.min.time(), BRT).timestamp()
         with self.connect() as db:
             receipts = db.execute("""SELECT json_extract(receipt, '$.orderCode') AS code,
-                attempted, state FROM orders WHERE state IN ('submitted', 'sending', 'uncertain')""").fetchall()
+                json_extract(receipt, '$.requestDate') AS request_date, attempted, state
+                FROM orders WHERE state IN ('submitted', 'sending', 'uncertain')""").fetchall()
             snapshot = db.execute('SELECT orders_json FROM history_snapshot WHERE id=1').fetchone()
-        if not snapshot:
-            return {'visible': True}
-        orders = json.loads(snapshot['orders_json'])
+        orders = json.loads(snapshot['orders_json']) if snapshot else []
         by_code = {order['orderCode']: normalize(order['status'].strip()) for order in orders}
-        relevant = [normalize(order['status'].strip()) for order in orders
-                    if first_day <= order['requestDate'] <= last_day
-                    and normalize(order['status'].strip()) in SENT_STATUSES]
+        sent = [order for order in orders if by_code[order['orderCode']] in SENT_STATUSES
+                and order['requestDate'] <= last_day]
+        current_week_submitted = any(first_day <= order['requestDate'] for order in sent)
+        pending = any(by_code[order['orderCode']] not in PAID_ORDER_STATUSES for order in sent)
         for receipt in receipts:
             status = by_code.get(receipt['code'])
-            if status in PAID_ORDER_STATUSES or status == 'CANCELADO':
+            if status in SENT_STATUSES or status == 'CANCELADO':
+                # The portal is authoritative for known orders, including their date.
                 continue
-            if receipt['state'] == 'submitted' or (receipt['attempted'] is not None
-                    and start <= receipt['attempted'] <= now):
-                # The local receipt proves submission only. Match the exact portal order.
-                return {'visible': True}
-            if status in SENT_STATUSES:
-                return {'visible': True}
-        return {'visible': not relevant or any(status not in PAID_ORDER_STATUSES for status in relevant)}
+            request_date = receipt['request_date']
+            if not request_date and receipt['attempted'] is not None:
+                request_date = datetime.fromtimestamp(receipt['attempted'], BRT).date().isoformat()
+            this_week = bool(request_date and first_day <= request_date <= last_day)
+            if receipt['state'] == 'submitted' or this_week:
+                # A local confirmation can precede the portal snapshot. Avoid offering
+                # another order while the current week's submission is unresolved.
+                pending = True
+                current_week_submitted = current_week_submitted or this_week
+        return {'visible': not current_week_submitted or pending, 'gallery': current_week_submitted}
 
     def refresh_history(self):
         started = self.clock()
