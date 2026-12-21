@@ -34,3 +34,32 @@ body:has(> .report-transition) :is(
 }
 .report-landscape-viewport[data-report-portrait="true"] .report-navigation-arrow--previous { left:max(16px,env(safe-area-inset-top)); }
 .report-landscape-viewport[data-report-portrait="true"] .report-navigation-arrow--next { right:max(16px,env(safe-area-inset-bottom)); }
+
+/* iOS reports symmetric landscape safe-area insets even though only one
+   side contains the camera. Keep that side clear and leave a smaller margin
+   for the rounded corners on the opposite side, including the close button. */
+.report-landscape-viewport[data-report-iphone-cutout] {
+ --report-iphone-left: max(68px, env(safe-area-inset-left));
+ --report-iphone-right: max(30px, calc(env(safe-area-inset-right) / 2));
+}
+.report-landscape-viewport[data-report-iphone-cutout="right"] {
+ --report-iphone-left: max(30px, calc(env(safe-area-inset-left) / 2));
+ --report-iphone-right: max(68px, env(safe-area-inset-right));
+}
+.report-landscape-viewport[data-report-iphone-cutout][data-report-portrait="true"] {
+ --report-iphone-left: max(68px, env(safe-area-inset-top));
+ --report-iphone-right: max(8px, env(safe-area-inset-bottom));
+}
+.report-landscape-viewport[data-report-iphone-cutout]:not(.trancid-overlay) {
+ padding-inline: var(--report-iphone-left) var(--report-iphone-right) !important;
+}
+.report-landscape-viewport[data-report-iphone-cutout][data-report-portrait="false"] > [role="dialog"] {
+ width: 100% !important;
+ max-width: 100%;
+}
+.report-landscape-viewport[data-report-iphone-cutout]:not(.trancid-overlay,.cargos-backdrop) .report-navigation-arrow--previous {
+ left: var(--report-iphone-left);
+}
+.report-landscape-viewport[data-report-iphone-cutout]:not(.trancid-overlay,.cargos-backdrop) .report-navigation-arrow--next {
+ right: var(--report-iphone-right);
+}

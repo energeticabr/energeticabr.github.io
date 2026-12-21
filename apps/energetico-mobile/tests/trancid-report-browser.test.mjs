@@ -61,10 +61,16 @@ test('Trancid report opens in landscape with all three load columns and tappable
       assert.deepEqual(result.cardHistory.slice(0,2),[headings,credit]);
       assert.equal(result.arrows.length,2); assert.equal(result.actions.length,2,'PDF and refresh must both be available');
       const [previous,next]=result.arrows;
-      assert.ok(previous.right<=result.dialog.left&&next.left>=result.dialog.right,`${width}px navigation must sit beside the panel`);
+      assert.ok(previous.right<=result.dialog.left, 'previous navigation must sit beside the panel');
+      if(iPhone&&!result.rotated) {
+        assert.equal(logicalWidth-result.dialog.right,30);
+        assert.ok(result.table.right<=next.left&&next.right<=result.dialog.right, 'next navigation must clear card data');
+      } else {
+        assert.ok(next.left>=result.dialog.right, 'next navigation must sit beside the panel');
+      }
       if (iPhone) {
         assert.ok(previous.left>=68,`${width}px previous arrow must clear the iPhone camera area even with zero insets`);
-        if (!result.rotated) assert.ok(next.right<=logicalWidth-68,`${width}px next arrow must clear the iPhone camera area in landscape`);
+        if (!result.rotated) assert.ok(next.right<=logicalWidth-30,`${width}px next arrow must clear the rounded iPhone corners in landscape`);
       }
       for (const arrow of result.arrows) {
         assert.ok(arrow.width>=44&&arrow.height>=44,`${width}px navigation touch target`);

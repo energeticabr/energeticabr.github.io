@@ -55,7 +55,6 @@ export function createTrancidReportView({ document: doc = globalThis.document, l
     const node = make('button', className, text); node.type = 'button'; node.setAttribute('aria-label', label); return node;
   };
   const root = make('div', 'trancid-overlay'); root.hidden = true; root.setAttribute('aria-busy', 'false');
-  root.toggleAttribute('data-iphone', doc.defaultView.navigator.userAgent.includes('iPhone'));
   const landscape = bindReportLandscape(root);
   const panel = make('section', 'trancid-dialog'); panel.tabIndex = -1;
   panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-labelledby', 'trancid-report-title');

@@ -42,7 +42,7 @@ test('Tabela de Cargos abre na horizontal com as seis colunas visíveis', { time
           const side = iphone && !rotated ? 68 : 0;
           assert.ok(layout.panelFits, detail);
           assert.ok(layout.edges.left >= side - 1 && layout.edges.top >= top - 1, detail);
-          assert.ok(layout.edges.right <= width - side + 1, detail);
+          assert.ok(layout.edges.right <= width - (iphone && !rotated ? 30 : side) + 1, detail);
           assert.ok(layout.edges.bottom <= height - (safeAreaInsets?.bottom || 0) + 1, detail);
           assert.equal(layout.columns, 6, detail);
           assert.equal(layout.noHorizontalScroll, true, detail);

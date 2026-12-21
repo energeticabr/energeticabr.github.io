@@ -161,3 +161,26 @@ test('attendance summary shows the daily table under the indicators and dismisse
   }
  }finally{await server.close();}
 });
+
+test('iPhone landscape reports use the space beside the rounded corners and keep the X accessible',{timeout:90000},async t=>{
+ const browser=[process.env.CHROME_BIN,'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','/usr/bin/google-chrome','/usr/bin/chromium'].find(path=>path&&existsSync(path));
+ if(!browser)return t.skip('Chrome unavailable');
+ const server=await createServer({root:resolve(fileURLToPath(new URL('..',import.meta.url))),server:{host:'127.0.0.1',port:0},logLevel:'silent'});
+ const userAgent='Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15';
+ try {
+  await server.listen();
+  for(const [safeAreaInsets,cameraRight] of [[{left:59,right:59,top:0,bottom:21},false],[undefined,false],[{left:59,right:59,top:0,bottom:21},true]]) {
+   const url='http://127.0.0.1:'+server.httpServer.address().port+'/tests/fixtures/report-landscape.html?contractor'+(cameraRight?'&camera-right':'');
+   const {stdout}=await runBrowserLayout(browser,{width:852,height:393,userAgent,mobile:true,safeAreaInsets,url});
+   const dom=new JSDOM(stdout);
+   try {
+    const layout=JSON.parse(dom.window.document.documentElement.dataset.layout);
+    assert.equal(layout.cutout,cameraRight?'right':'left');
+    assert.equal(layout.panel.left,cameraRight?30:68,JSON.stringify(layout));
+    assert.equal(852-layout.panel.right,cameraRight?68:30,JSON.stringify(layout));
+    assert.ok(layout.closeReachable&&layout.sameRow,JSON.stringify(layout));
+    assert.ok(layout.close.right<=layout.panel.right&&layout.close.top>=layout.panel.top,JSON.stringify(layout));
+   }finally{dom.window.close();}
+  }
+ }finally{await server.close();}
+});
