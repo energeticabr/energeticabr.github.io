@@ -25,7 +25,7 @@ export function dismissGalleryOverlay(host) {
 }
 
 /** Shared actions for gallery records; persistence remains owned by the gallery data layer. */
-export function createGalleryRecordActions({ document, host, loadEditor, saveEditor, deleteItem, descriptionDeletion, onChanged, onError, onEdit, renderEditorExtra, getReceiptAttachments, readReceiptAttachment,
+export function createGalleryRecordActions({ document, host, loadEditor, saveEditor, deleteItem, descriptionDeletion, provisionDeletion, onChanged, onError, onEdit, renderEditorExtra, getReceiptAttachments, readReceiptAttachment,
   galleryTitle, getDeletionSummary = row => galleryDeletionFields(row.fields || row),
   actions = ["edit", "delete"], deleteConfirmedVersion = false, onDialogChange, returnLabel = 'VOLTAR À GALERIA' } = {}) {
   if (!document?.createElement) throw new TypeError("As ações do registro requerem um documento.");
@@ -322,7 +322,7 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
     if (disposed || mutationPending || deletedIds.has(String(row.id))) return;
     const state = openDialog(row, "delete", trigger);
     state.deletionSummary = getDeletionSummary(row).map(({ label, value }) => ({ label: String(label ?? ''), value: String(value ?? '') }));
-    if (descriptionDeletion) { showDescriptionDeletion(state); return; }
+    if (descriptionDeletion || provisionDeletion) { showDescriptionDeletion(state); return; }
     const actions = element("div", "gallery-record-dialog-buttons");
     const yes = button("Sim", "data-gallery-confirm", "yes", () => {
       void mutate(state, () => {
@@ -338,6 +338,7 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
   }
 
   function showDescriptionDeletion(state) {
+    const deletion = provisionDeletion || descriptionDeletion;
     let context;
     const status = element('p');
     status.setAttribute('role', 'status');
@@ -365,7 +366,7 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
       status.textContent = 'Consultando provisões vinculadas…';
       details.replaceChildren();
       try {
-        const result = await descriptionDeletion.preview(state.row.id);
+        const result = await deletion.preview(state.row.id);
         if (!active(state)) return;
         if (String(result?.id) !== String(state.row.id) || !Array.isArray(result.children)) {
           throw new Error('Não foi possível conferir o descritivo e suas provisões vinculadas.');
@@ -378,9 +379,13 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
           note.append(warning);
           details.append(note);
         }
-        status.textContent = result.children.length
-          ? 'Deseja excluir este descritivo e as provisões vinculadas abaixo?'
-          : 'Deseja excluir este descritivo? Nenhuma provisão vinculada foi encontrada.';
+        const descriptionId = provisionDeletion ? result.parentId : result.id;
+        if (result.children.length && (!provisionDeletion || result.deletesDescription)) {
+          status.textContent = `Todas as provisões do descritivo provisão ${descriptionId} estão sendo deletadas e, nesse caso, ele também será deletado ao confirmar`;
+        } else {
+          status.textContent = provisionDeletion ? 'Deseja excluir esta provisão?'
+            : 'Deseja excluir este descritivo? Nenhuma provisão vinculada foi encontrada.';
+        }
         if (result.children.length) {
           const items = element('ul');
           for (const child of result.children) {
@@ -410,13 +415,14 @@ export function createGalleryRecordActions({ document, host, loadEditor, saveEdi
       if (!context) return;
       await mutate(state, async () => {
         try {
-          const result = await descriptionDeletion.remove(context, { confirm: true });
+          const result = await deletion.remove(context, { confirm: true });
           if (result?.deleted !== true || String(result.id) !== String(state.row.id) || !Array.isArray(result.deletedChildIds)) {
             throw new Error('Não foi possível confirmar a exclusão completa. Atualize a confirmação.');
           }
           state.deletionSummary = [
             { label: 'Fornecedor', value: context.supplier },
             { label: 'Provisões vinculadas excluídas', value: result.deletedChildIds.join(', ') || 'Nenhuma' },
+            ...(result.deletedDescriptionId ? [{ label: 'Descritivo de provisão excluído', value: result.deletedDescriptionId }] : []),
           ];
           return result;
         } catch (error) {

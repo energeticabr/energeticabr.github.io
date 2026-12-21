@@ -2811,7 +2811,7 @@ function pendingProvisionsMarkup(
         ${loaded && deletion.scheduledPayrollWarning ? `<p role="alert"><strong>${escapeHtml(deletion.scheduledPayrollWarning)}</strong></p>` : ''}
         <p><strong>${escapeHtml(deletion.supplier || '')}</strong></p>
         ${deletion.status === 'loading' ? '<p role="status">Consultando todas as provisões vinculadas…</p>' : ''}
-        ${loaded ? `<p>O descritivo e as seguintes provisões vinculadas serão excluídos:</p>
+        ${loaded ? `${(deletion.children || []).length ? `<p>Todas as provisões do descritivo provisão ${escapeHtml(id)} estão sendo deletadas e, nesse caso, ele também será deletado ao confirmar</p>` : ''}
           ${(deletion.children || []).length ? `<ul class="chat-pending-provision-delete__items">${deletion.children.map(child => `<li data-deletion-child-id="${escapeHtml(child.id)}"><strong>Provisão ${escapeHtml(child.id)}</strong>${child.product ? ` — ${escapeHtml(child.product)}` : ''}${child.supplier ? ` — ${escapeHtml(child.supplier)}` : ''}${child.status ? `<small>${escapeHtml(child.status)}</small>` : ''}</li>`).join('')}</ul>` : '<p>Nenhuma provisão vinculada. Apenas o descritivo será excluído.</p>'}` : ''}
         ${deletion.error ? `<p class="chat-pending-provision__error" role="alert">${escapeHtml(deletion.error)}</p>` : ''}
         ${deletion.status === 'error' && !deletion.canConfirm ? `<button type="button" class="chat-confirmation__cancel" data-action="request-pending-provision-deletion" data-payment-id="${escapeHtml(id)}">Atualizar confirmação</button>` : ''}

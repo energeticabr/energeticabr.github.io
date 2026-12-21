@@ -53,6 +53,7 @@ function linkValue(fields, name) {
 /** Frozen public previews are capabilities; versions and retry progress never leave this instance. */
 export function createProvisionDescriptionDeletion({repository, siteKey = 'personal', assertSession = () => {}} = {}) {
   const operations = new WeakMap(), busy = new Set();
+  const provisionOperations = new WeakMap();
 
   function active() {
     try { assertSession(); }
@@ -198,10 +199,10 @@ export function createProvisionDescriptionDeletion({repository, siteKey = 'perso
     state.attempted = true;
     let failure;
     try {
-      if (isParent) {
+      if (isParent || operation.recoverChildren) {
         // Keep an exact recycle receipt so an unexpected new child can retain
         // its ORIGINAL parent ID (including fields/attachments) via restoration.
-        state.receipt = await remote('recycleItem', operation.schema.parentList, state.id, {eTag: state.eTag});
+        state.receipt = await remote('recycleItem', isParent ? operation.schema.parentList : operation.schema.childList, state.id, {eTag: state.eTag});
       } else await remote('deleteItem', operation.schema.childList, state.id, {eTag: state.eTag});
     }
     catch (cause) {
@@ -243,6 +244,10 @@ export function createProvisionDescriptionDeletion({repository, siteKey = 'perso
     const [item, children] = await Promise.all([
       remote('getItem', schema.parentList, id, '$expand=fields'), scan(schema, id),
     ]);
+    return groupContext(schema, id, item, children);
+  }
+
+  function groupContext(schema, id, item, children) {
     const parent = record(item, schema, true);
     if (parent.id !== id) throw stale('A identidade do descritivo consultado não confere.');
     if (children.some(child => child.scheduledPayroll && child.launch)) {
@@ -312,5 +317,118 @@ export function createProvisionDescriptionDeletion({repository, siteKey = 'perso
       throw cause;
     } finally { busy.delete(operation.parent.id); }
   }
-  return Object.freeze({preview, remove});
+
+  async function previewProvision(value, {eTag} = {}) {
+    const id = identity(value), schema = await contract();
+    const child = record(await remote('getItem', schema.childList, id, '$expand=fields'), schema);
+    if (child.id !== id) throw stale('A identidade da provisão consultada não confere.');
+    if (eTag !== undefined && eTag !== child.eTag) throw stale('A versão da provisão mudou desde a confirmação.');
+    if (child.scheduledPayroll && child.launch) {
+      throw new Error('A provisão já possui lançamento e o vínculo com a folha ainda está sendo concluído.');
+    }
+    let group, missingParent = false;
+    if (child.link) {
+      const linked = await scan(schema, child.link);
+      if (!linked.some(row => same(row, child))) throw stale('A provisão mudou durante a consulta dos vínculos.');
+      if (linked.length === 1) {
+        const parent = await remote('getItem', schema.parentList, child.link, '$expand=fields').catch(error => {
+          if (Number(error?.status) === 404) return null;
+          throw error;
+        });
+        if (parent) {
+          group = groupContext(schema, child.link, parent, linked);
+          operations.get(group).recoverChildren = true;
+        }
+        else missingParent = true;
+      }
+    }
+    const context = Object.freeze({id, parentId: child.link, deletesDescription: Boolean(group), supplier: child.supplier,
+      ...(child.scheduledPayroll ? {scheduledPayrollWarning} : {}),
+      children: Object.freeze([Object.freeze({id, supplier: child.supplier, product: child.product, status: child.status})])});
+    provisionOperations.set(context, {schema, child: {...child, attempted: false, done: false}, group, missingParent, result: null});
+    return context;
+  }
+
+  async function restoreProvision(schema, child, receipt) {
+    const get = () => remote('getItem', schema.childList, child.id, '$expand=fields').catch(error => {
+      if (Number(error?.status) === 404) return null;
+      throw error;
+    });
+    let restored = await get(), failure;
+    if (!restored) {
+      try { await remote('restoreRecycledItem', schema.childList, child.id, receipt); }
+      catch (error) { failure = error; }
+      restored = await get();
+    }
+    if (!restored || String(restored.id) !== child.id || record(restored, schema).link !== child.link) {
+      throw failure || new Error('Não foi possível confirmar a restauração da provisão.');
+    }
+  }
+
+  async function removeProvision(context, options = {}) {
+    const operation = provisionOperations.get(context);
+    if (!operation || options.confirm !== true) throw new Error('A exclusão requer a prévia original e confirmação explícita.');
+    if (operation.result) return operation.result;
+    const {child, group, schema, missingParent} = operation;
+    if (group) {
+      if (operation.running) throw new Error('A exclusão desta provisão já está em andamento.');
+      operation.running = true;
+      try {
+        const result = await remove(group, options);
+        operation.result = Object.freeze({id: child.id, deleted: true, deletedChildIds: result.deletedChildIds, deletedDescriptionId: result.id});
+        return operation.result;
+      } catch (cause) {
+        const state = operations.get(group).children[0];
+        if (state.receipt) {
+          const parent = await remote('getItem', schema.parentList, child.link, '$expand=fields').catch(error => {
+            if (Number(error?.status) === 404) return null;
+            throw error;
+          });
+          if (parent) {
+            await restoreProvision(schema, child, state.receipt);
+            throw stale('A provisão foi restaurada porque a exclusão do descritivo não foi concluída.', cause);
+          }
+        }
+        throw cause;
+      } finally { operation.running = false; }
+    }
+    const lock = child.link || `provision:${child.id}`;
+    if (busy.has(lock)) throw new Error('Uma exclusão das provisões deste descritivo já está em andamento.');
+    busy.add(lock);
+    try {
+      if (!same(await contract(), schema)) throw stale('O contrato das listas mudou desde a confirmação.');
+      await read(operation, child);
+      if (missingParent) {
+        const parent = await remote('getItem', schema.parentList, child.link, '$expand=fields').catch(error => {
+          if (Number(error?.status) === 404) return null;
+          throw error;
+        });
+        if (parent) throw stale('O descritivo foi restaurado. Confira a exclusão das provisões vinculadas.');
+        await erase(operation, child);
+      } else if (child.link) {
+        const linked = await scan(schema, child.link);
+        if (linked.length < 2 || !linked.some(row => same(row, child))) {
+          throw stale('O conjunto de provisões mudou. Confira se o descritivo também será excluído.');
+        }
+        if (typeof repository.recycleItem !== 'function' || typeof repository.restoreRecycledItem !== 'function') {
+          throw stale('A exclusão recuperável da provisão não está disponível.');
+        }
+        // Another user can delete a sibling between the scan and this write.
+        // Keep a reversible receipt so the last provision cannot disappear without the parent confirmation.
+        operation.recoverChildren = true;
+        try {
+          await erase(operation, child);
+          if (!(await scan(schema, child.link)).length) throw new Error('Outra provisão foi excluída durante a operação.');
+        } catch (cause) {
+          if (!child.receipt) throw stale('A exclusão da provisão precisa ser conferida novamente.', cause);
+          await restoreProvision(schema, child, child.receipt);
+          throw stale('A provisão foi restaurada para preservar o descritivo. Confira os vínculos atuais.', cause);
+        }
+      } else await erase(operation, child);
+      operation.result = Object.freeze({id: child.id, deleted: true, deletedChildIds: Object.freeze([child.id]), deletedDescriptionId: ''});
+      return operation.result;
+    } finally { busy.delete(lock); }
+  }
+
+  return Object.freeze({preview, remove, previewProvision, removeProvision});
 }

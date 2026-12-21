@@ -243,6 +243,10 @@ export function createPaymentProgrammingGallery({
     loadEditor: (id, options) => data.loadEditor(id, options),
     saveEditor: (context, fields, options) => runMutation(() => data.saveEditor(context, fields, options)),
     deleteItem: (id, options) => runMutation(() => data.deleteItem(id, options)),
+    ...(typeof data.previewProvisionDeletion === 'function' ? { provisionDeletion: {
+      preview: id => data.previewProvisionDeletion(id),
+      remove: (context, options) => runMutation(() => data.deleteItem(context.id, {...options, deletionContext: context})),
+    } } : {}),
     onChanged: () => {
       descriptionDetail.close();
       detail.hidden = true; detail.replaceChildren();
