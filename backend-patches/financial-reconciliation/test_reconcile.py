@@ -1,6 +1,10 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from reconcile import Planner, FIELDS, PROVISION, unique_subset, cents
+import reconcile
+from reconcile import Planner, FIELDS, PROVISION, unique_subset, cents, event_key, render_email, notify
 
 
 class ReconciliationTests(unittest.TestCase):
@@ -52,6 +56,75 @@ class ReconciliationTests(unittest.TestCase):
         plan = Planner(self.data, [note]).plan()
         self.assertEqual([(p['source']['Id'], p['target']) for p in plan if p['kind'] == 'NF/pedido'], [(10, 581)])
         self.assertFalse(any(p['kind'] == 'NF/pedido' for p in Planner(self.data, [note, {**note, 'Id': 11}]).plan()))
+
+
+class EmailTests(unittest.TestCase):
+    def setUp(self):
+        self.dda = {'kind': 'DDA/provisão', 'source': 148, 'target': [90, 91], 'supplier': 'UEL AREIAS', 'amount': 82000,
+                    'detail': 'Vencimento 2027-01-15; provisão 720.00; DDAs vinculados 820.00. Conferir diferença.'}
+        self.sicoob = {'kind': 'Sicoob/pedido', 'source': 6, 'target': 463, 'supplier': 'RAFAEL & CIA', 'amount': 75000,
+                       'date': '2026-10-27', 'detail': 'Pagamento 2026-10-27; conta, favorecido e soma exata', 'status': 'linked'}
+        self.invoice = {'kind': 'NF/pedido', 'source': 138, 'target': 161, 'supplier': '<Fornecedor>', 'amount': 423800,
+                        'date': '2026-07-23', 'detail': 'Emissor, data/documento e soma fiscal exata', 'status': 'linked'}
+
+    def test_three_separate_tables_with_local_dates_currency_and_status(self):
+        body = render_email([self.dda, self.sicoob, self.invoice])
+        self.assertEqual(body.count('<table '), 3)
+        dda, sicoob, invoice = body.split('<h3')[1:]
+        self.assertIn('Discrepâncias DDA (1)', dda)
+        self.assertIn('DDA 90, 91', dda)
+        self.assertIn('Provisão 148', dda)
+        self.assertIn('15/01/2027', dda)
+        self.assertIn('DDA: R$ 820,00', dda)
+        self.assertIn('Provisão: R$ 720,00', dda)
+        self.assertIn('Dif.: R$ 100,00', dda)
+        self.assertIn('Pendente de revisão', dda)
+        self.assertNotIn('RAFAEL', dda)
+        self.assertIn('Discrepâncias SICOOB (1)', sicoob)
+        self.assertIn('Movimento 6', sicoob)
+        self.assertIn('Pedido 463', sicoob)
+        self.assertIn('RAFAEL &amp; CIA', sicoob)
+        self.assertIn('27/10/2026', sicoob)
+        self.assertIn('R$ 750,00', sicoob)
+        self.assertIn('Vínculo realizado', sicoob)
+        self.assertNotIn('Nota fiscal 138', sicoob)
+        self.assertIn('Discrepâncias NF-e (1)', invoice)
+        self.assertIn('Nota fiscal 138', invoice)
+        self.assertIn('&lt;Fornecedor&gt;', invoice)
+        self.assertIn('R$ 4.238,00', invoice)
+        self.assertNotIn('<Fornecedor>', body)
+
+    def test_empty_tables_and_technical_failure_remain_visible(self):
+        technical = {'kind': 'Falha técnica da conciliação', 'source': 'inventário', 'target': 'SharePoint',
+                     'amount': 0, 'detail': 'HTTPError', 'status': 'execução interrompida antes da gravação'}
+        body = render_email([technical])
+        self.assertEqual(body.count('<table '), 3)
+        self.assertEqual(body.count('Nenhum registro nesta execução.'), 3)
+        self.assertIn('Falhas técnicas', body)
+        self.assertIn('HTTPError', body)
+
+    def test_notify_uses_tables_without_resending_confirmed_discrepancies(self):
+        class Bridge:
+            calls = []
+
+            def call(self, request):
+                self.calls.append(request)
+                return {'status': 'sent'}
+
+        new_dda = {**self.dda, 'expected_amount': 72000, 'date': '2027-01-15'}
+        self.assertEqual(event_key(self.dda), event_key(new_dda))
+        journal = {event_key(self.dda): 'sent'}
+        with TemporaryDirectory() as temp, patch.object(reconcile, 'STATE', Path(temp)):
+            bridge = Bridge()
+            self.assertEqual(notify(bridge, [new_dda, self.sicoob, self.invoice], journal), 2)
+            self.assertEqual(len(bridge.calls), 1)
+            body = bridge.calls[0]['html']
+            self.assertEqual(body.count('<table '), 3)
+            self.assertNotIn('UEL AREIAS', body)
+            self.assertIn('RAFAEL &amp; CIA', body)
+            self.assertIn('Nota fiscal 138', body)
+            self.assertEqual(notify(bridge, [new_dda, self.sicoob, self.invoice], journal), 0)
+            self.assertEqual(len(bridge.calls), 1)
 
 
 if __name__ == '__main__':
