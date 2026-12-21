@@ -516,6 +516,7 @@ export function createOrdersGallery({
     } catch (error) {
       if (!current()) return;
       const failure = el('div', 'olr-failure'); failure.setAttribute('role', 'alert');
+      failure.dataset.codexError = '';
       failure.append(el('p', 'og-error', safeFailure(error, `Não foi possível conferir o pedido #${row.id}`)));
       const retry = el('button', 'og-button og-button--primary', 'Tentar novamente'); retry.type = 'button';
       retry.addEventListener('click', () => { void openLinkedDetails(row, origin); });

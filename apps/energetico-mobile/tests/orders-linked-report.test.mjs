@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { createOrdersGalleryData } from '../src/chat/orders-gallery-data.js';
 import { createOrdersGallery } from '../src/ui/orders-gallery-view.js';
+import { installCodexErrorReporting } from '../src/ui/codex-error-report.js';
 
 const ORDER_FIELDS = ['DATAPGTOEFETUADO', 'FILIAL', 'FORNECEDOR', 'FORMAPGTO', 'VALORTOTAL', 'OBS', 'NOTA FISCAL', 'OBS FISCAL', 'STATUS'];
 const ACTIVE_FIELDS = ['AGRUPAR', 'DATA', 'FILIAL', 'FORNECEDOR', 'CONTA', 'PRODUTO', 'DESCRIÇÃO', 'QUANTIDADE', 'VALOR UNITÁRIO', 'FRETE', 'APROVACAO'];
@@ -210,14 +211,24 @@ test('selecting the order ID opens only its linked launches without entering edi
 
 test('a directly selected order retries the same ID and returns focus to the order after recovery', async t => {
   let attempts = 0;
-  const ctx = await galleryHarness(t, id => { if (!attempts++) throw new Error('Falha temporária'); return report(harness(), id); });
+  const ctx = await galleryHarness(t, id => {
+    if (!attempts++) throw new Error('Consulta interrompida');
+    const data = harness();
+    data.orderFields.STATUS = 'PENDENTE AUDITORIA';
+    return report(data, id);
+  });
+  const reporter = installCodexErrorReporting({ document: ctx.dom.window.document });
+  t.after(() => reporter.destroy());
   const trigger = ctx.root.querySelector('[data-item-id="319"] [data-order-linked-open]');
   trigger.focus(); trigger.click(); await tick();
+  assert.equal(ctx.panel.querySelectorAll('.codex-repair-button').length, 1, 'a failed report load offers technical assistance');
   const retry = [...ctx.panel.querySelectorAll('button')].find(button => button.textContent === 'Tentar novamente');
   assert.ok(retry); retry.focus(); retry.click();
   for (let attempt = 0; attempt < 30 && !ctx.panel.querySelector('.olr-report'); attempt++) await tick();
   assert.deepEqual(ctx.calls.map(call => call[0]), ['319', '319']);
   assert.ok(ctx.panel.querySelector('.olr-report'));
+  assert.ok(ctx.panel.querySelectorAll('.olr-state--error').length >= 5);
+  assert.equal(ctx.panel.querySelectorAll('.codex-repair-button').length, 0, 'successfully loaded data discrepancies are business states');
   ctx.panel.querySelector('button').click();
   assert.equal(ctx.dom.window.document.activeElement, trigger);
   assert.equal(ctx.snapshotCalls.length, 1);

@@ -144,7 +144,7 @@ async function bootstrap() {
 
 bootstrap().catch(error => {
   if (!root) return;
-  root.innerHTML = '<section class="auth-screen"><p class="error-banner" role="alert">O Energético não conseguiu iniciar. Atualize a página e tente novamente.</p></section>';
+  root.innerHTML = '<section class="auth-screen"><p class="error-banner" role="alert" data-codex-error>O Energético não conseguiu iniciar. Atualize a página e tente novamente.</p></section>';
   root.querySelector('[role="alert"]').dataset.codexStack = redactDiagnostic(error?.stack, 1800);
   installCodexErrorReporting({ document: globalThis.document, platform: 'web' });
 });
