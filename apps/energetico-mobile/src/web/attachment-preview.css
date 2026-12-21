@@ -236,8 +236,16 @@
   .attachment-preview-status { padding: 8px 12px; }
   .attachment-preview-footer { flex-wrap: wrap; gap: 8px; padding: 12px 12px max(12px, env(safe-area-inset-bottom)); }
   .attachment-preview-footer button { flex: 1 1 100px; min-width: 0; max-width: 100%; padding-inline: 8px; white-space: normal; }
+  .attachment-preview-collection-nav button { overflow-wrap: anywhere; }
   .attachment-preview-dialog .attachment-preview-export { flex-grow: 1.5; gap: 4px; }
   .attachment-preview-dialog .attachment-preview-add-to-tray { white-space: normal; }
+}
+
+@media (max-width: 360px) {
+  .attachment-preview-dialog[data-layout="media"] .attachment-preview-collection-nav button { font-size: 0; }
+  .attachment-preview-dialog[data-layout="media"] .attachment-preview-collection-nav button::before { font-size: 24px; }
+  .attachment-preview-dialog[data-layout="media"] .attachment-preview-collection-previous::before { content: "‹"; content: "‹" / ""; }
+  .attachment-preview-dialog[data-layout="media"] .attachment-preview-collection-next::before { content: "›"; content: "›" / ""; }
 }
 
 /* Keep the complete report usable when a phone has very little vertical space. */

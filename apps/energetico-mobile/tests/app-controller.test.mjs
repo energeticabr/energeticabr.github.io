@@ -3274,6 +3274,41 @@ test('PDF do holerite abre a via assinada mais recente e inclui o modelo apenas 
   assert.deepEqual(downloads.at(-1), [newer.name, '11']);
 });
 
+test('holerite semanal abre a via assinada e permite navegar pelos comprovantes e demais anexos', async t => {
+  const signed = { name: 'via-assinada.pdf', signed: true };
+  const receipt = { name: 'Holerite-80-WhatsApp-3EB0ABCD.pdf', signed: false };
+  const evidence = { name: 'Holerite-80-WhatsApp-3EB0ABCD.json', signed: false };
+  const photo = { name: 'foto.jpg', label: 'Foto do recibo', signed: false };
+  let options, entries, settings, status;
+  const downloads = [];
+  const h = makeHarness({
+    hrPayrollGalleryDataFactory: async () => ({
+      async loadPage() { return { rows: [] }; },
+      async listSignedPayslips() { assert.fail('A coleção semanal deve consultar todos os anexos visíveis em uma única leitura.'); },
+      async listPayslipPreviewFiles() { return [evidence, signed, receipt, photo]; },
+      async downloadPayslip() { assert.fail('O modelo sem assinatura não faz parte desta coleção.'); },
+      async downloadSignedPayslip(row, file) { downloads.push(['signed', row.id, file.name]); return new Blob([file.name]); },
+      async downloadPayslipAttachment(row, file) { downloads.push(['attachment', row.id, file.name]); return new Blob([file.name]); },
+    }),
+    hrPayrollGalleryFactory: async value => { options = value; return { async open() {}, destroy() {} }; },
+  });
+  t.after(() => h.controller.stop());
+  h.native.previewMediaCollection = async (items, value) => { entries = items; settings = value; };
+  h.native.previewMedia = async () => assert.fail('Há vários arquivos para navegar.');
+  await h.controller.start();
+  await h.view.emit('select-reply', { replyId: 'action_hr_weekly_payslips' });
+  await options.openPayslip({ id: '80', pdfFileName: 'Holerite-80.pdf' }, { signedOnly: true, onSigned: value => { status = value; } });
+  assert.equal(status, true);
+  assert.deepEqual(entries.map(({ fileName, label }) => [fileName, label]), [
+    [signed.name, 'Assinado'], [receipt.name, 'Comprovante WhatsApp'], [photo.name, photo.label], [evidence.name, 'Registro criptográfico'],
+  ]);
+  for (const entry of entries) await entry.source();
+  assert.deepEqual(downloads, [
+    ['signed', '80', signed.name], ['attachment', '80', receipt.name], ['attachment', '80', photo.name], ['attachment', '80', evidence.name],
+  ]);
+  settings.onClose();
+});
+
 test('PDF em branco usa o visualizador do relatório e mantém o mesmo sinal até fechar', async t => {
   let options, viewer, loaded;
   const suppliers = [{ id: '1', label: 'Ana' }];
