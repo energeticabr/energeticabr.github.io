@@ -2456,6 +2456,71 @@ test('adiciona canais à direita da última câmera até completar a grade sem r
   assert.deepEqual([...picker().querySelectorAll('input')].map(input => input.value), ['site-20', 'site-21']);
 });
 
+test('libera vagas do visual salvo para substituir câmeras offline durante a sessão', async t => {
+  const ids = Array.from({ length: 22 }, (_, index) => `site-${index + 1}`);
+  const offline = new Set(['site-19', 'site-20']);
+  const timerControl = { cleared: [] };
+  const { document, starts, grids } = setup(t, {
+    useGrid: true, accountKey: 'conta', timerControl,
+    cameraList: async () => ids.map((id, index) => ({ id, label: `Obra ${index + 1}`,
+      status: offline.has(id) ? 'offline' : 'online' })),
+  });
+  Object.defineProperty(document, 'hidden', { value: false });
+  const { localStorage } = document.defaultView;
+  const key = 'energetico:camera-visual:v1:conta';
+  const saved = JSON.stringify([{ name: 'Portaria', cameraIds: ids.slice(0, 20) }]);
+  localStorage.setItem(key, saved);
+  await flush();
+  document.querySelector('[data-camera-tab="visuals"]').click();
+  document.querySelector('[data-camera-visual-open]').click();
+  await flush();
+  const videos = () => [...document.querySelectorAll('[data-camera-video]')];
+  const add = () => document.querySelector('[data-camera-player-add]');
+  const picker = () => document.querySelector('[data-camera-player-picker]');
+  const existing = videos();
+  assert.equal(existing.length, 18);
+  assert.ok(add(), 'as câmeras offline não reservam a célula vaga');
+  add().click();
+  assert.deepEqual([...picker().querySelectorAll('input')].map(input => input.value), ['site-21', 'site-22']);
+  assert.match(picker().textContent, /Vagas disponíveis: 2/);
+
+  // Canceling leaves the original reservation intact, so a camera can still return.
+  offline.delete('site-20');
+  timerControl.callback();
+  await flush();
+  assert.equal(videos().length, 18, 'a escolha em andamento mantém a vaga livre');
+  picker().querySelector('button[type="button"]').click();
+  await flush();
+  assert.equal(videos().length, 19);
+  assert.equal(videos().at(-1).dataset.cameraVideo, 'site-20');
+  assert.ok(add(), 'a última vaga continua disponível');
+
+  add().click();
+  assert.match(picker().textContent, /Vagas disponíveis: 1/);
+  picker().querySelector('input[value="site-21"]').click();
+  assert.equal(picker().querySelector('input[value="site-22"]').disabled, true);
+  offline.delete('site-19');
+  timerControl.callback();
+  await flush();
+  assert.equal(videos().length, 19);
+  picker().querySelector('form').requestSubmit();
+  await flush();
+  assert.equal(picker(), null);
+  assert.equal(add(), null);
+  assert.deepEqual(videos().slice(0, 18), existing);
+  assert.deepEqual(videos().map(video => video.dataset.cameraVideo), [...ids.slice(0, 18), 'site-20', 'site-21']);
+  timerControl.callback();
+  await flush();
+  assert.equal(videos().length, 20, 'a câmera substituída não reaparece nesta sessão');
+  assert.deepEqual(grids.map(grid => grid.ids), [ids.slice(0, 18), ['site-20'], ['site-21']]);
+  assert.ok(starts.every(({ signal }) => !signal.aborted));
+  assert.equal(localStorage.getItem(key), saved);
+  document.querySelector('[data-camera-player-back]').click();
+  document.querySelector('[data-camera-visual-open]').click();
+  await flush();
+  assert.deepEqual(videos().map(video => video.dataset.cameraVideo), ids.slice(0, 20));
+});
+
 test('seletor mostra a última imagem salva de cada canal e informa quando ela não existe', async t => {
   const image = 'data:image/jpeg;base64,AAAA';
   const storage = new Map([['energetico:camera-preview:v1:conta:site-2', image]]);

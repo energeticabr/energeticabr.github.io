@@ -76,6 +76,32 @@ test('usa somente células vagas para adicionar câmeras à grade', { timeout: 4
   }
 });
 
+test('exibe e preenche a célula vaga de um visual de vinte câmeras com uma offline', { timeout: 60000 }, async t => {
+  const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(path => path && existsSync(path));
+  if (!browser) return t.skip('Chrome unavailable');
+  const cacheDir = await mkdtemp(join(tmpdir(), 'cameras-offline-vacancy-'));
+  const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), cacheDir, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 } });
+  await server.listen();
+  t.after(async () => { await server.close(); await rm(cacheDir, { recursive: true, force: true }); });
+  for (const [width, height] of [[390, 844], [844, 390], [1871, 912]]) {
+    const { stdout } = await runBrowserLayout(browser, { width, height, mobile: width < 700,
+      url: `http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/cameras-layout.html?offline-vacancy` });
+    const dom = new JSDOM(stdout);
+    const { offlineVacancy } = JSON.parse(dom.window.document.documentElement.dataset.layout);
+    dom.window.close();
+    const { before, cell, clickable, after, existingRetained, replacement, savedRetained } = offlineVacancy;
+    const context = `${width}×${height}`;
+    assert.equal(before.videos.length, 19, context);
+    assert.ok(before.add && clickable, context);
+    assert.ok(cell.left >= before.videos.at(-1).right && cell.top === before.videos.at(-1).top, context);
+    assert.ok(before.add.width >= 44 && before.add.height >= 44, context);
+    assert.equal(after.videos.length, 20, context);
+    assert.equal(after.add, null, context);
+    assert.ok(existingRetained && savedRetained, context);
+    assert.equal(replacement, 'camera-21', context);
+  }
+});
+
 test('lista e visualizador cabem na orientação natural do telefone e do desktop', { timeout: 120000 }, async t => {
   const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(path => path && existsSync(path));
   if (!browser) return t.skip('Chrome unavailable');
