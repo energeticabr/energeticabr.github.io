@@ -327,6 +327,61 @@ test('conta apenas os holerites semanais fechados sem via assinada', async () =>
   await assert.rejects(data.loadWeeklyPendingCount(), /SharePoint indisponível/);
 });
 
+test('holerites semanais ocultam grupos anteriores completos antes dos filtros e mantêm pendências', async () => {
+  const row = (id, week, date, name) => ({ id, fields: {
+    CHAVE: `${week}-${id}`, IDFORNECEDOR: id, FORNECEDOR: name,
+    SEMANA_INICIO: week, DATA_PAGAMENTO: date, SITUACAO: 'FECHADO',
+    HOLERITE_REVISAO: JSON.stringify({ digitalDocument: {
+      pdf: `Holerite-${week}-${id}-digital-${'a'.repeat(64)}.pdf`,
+    } }),
+  } });
+  const items = [
+    row('1', '2026-12-21', '2026-12-25', 'Atual'),
+    row('2', '2026-12-14', '2026-12-18', 'Concluído A'),
+    row('3', '2026-12-14', '2026-12-18', 'Concluído B'),
+    row('4', '2026-12-07', '2026-12-11', 'Assinado'),
+    row('5', '2026-12-07', '2026-12-11', 'Pendente'),
+    row('6', '2026-11-30', '2026-12-04', 'Não verificado'),
+  ];
+  const signed = new Set(['1', '2', '3', '4', '6']);
+  const unavailable = new Set(['6']);
+  const reads = [];
+  const data = galleryData.createHrPayrollGalleryData({
+    now: () => new Date('2026-12-21T10:00:00Z'),
+    repository: {
+      async resolveList() { return { status: 'resolved', id: 'holerites' }; },
+      async getItemsPage() { return { items }; },
+      async getItem(_site, _list, id) { return items.find(item => item.id === id); },
+      async listAttachments(_site, _list, id) {
+        reads.push(id);
+        if (unavailable.has(id)) throw new Error('SharePoint indisponível');
+        const week = items.find(item => item.id === id).fields.SEMANA_INICIO;
+        return signed.has(id) ? [{ name: `Holerite-${week}-${id}-assinado-semanal.pdf` }] : [];
+      },
+    },
+  });
+  const weekly = filters => data.loadFilteredPage('HOLERITE', {
+    groupByDate: true, weeklyFriday: '2026-12-25', filters,
+  });
+  const groups = result => result.dateGroups.map(group => [group.date, group.rows.map(item => item.id)]);
+  assert.deepEqual(groups(await weekly()), [
+    ['2026-12-25', ['1']], ['2026-12-11', ['4', '5']], ['2026-12-04', ['6']],
+  ]);
+  assert.equal(reads.includes('1'), false, 'A semana de trabalho continua disponível');
+  assert.deepEqual(groups(await weekly({ search: 'Assinado' })), [['2026-12-11', ['4']]]);
+  assert.deepEqual(groups(await weekly({ search: 'Concluído A' })), []);
+  signed.add('5');
+  unavailable.delete('6');
+  assert.deepEqual(groups(await weekly()), [['2026-12-25', ['1']]]);
+  assert.equal(await data.loadWeeklyPendingCount(), 0);
+  signed.delete('3');
+  assert.deepEqual(groups(await weekly()), [['2026-12-25', ['1']], ['2026-12-18', ['2', '3']]]);
+  assert.equal(await data.loadWeeklyPendingCount(), 1);
+  assert.deepEqual(groups(await data.loadFilteredPage('HOLERITE', { groupByDate: true })), [
+    ['2026-12-25', ['1']], ['2026-12-18', ['2', '3']], ['2026-12-11', ['4', '5']], ['2026-12-04', ['6']],
+  ]);
+});
+
 test('holerites semanais sugerem o último valor unitário de salário da semana anterior por ID de fornecedor', async () => {
   const salary = unitValue => [{ rubrica: 'salary', quantity: '2', unitValue }];
   const row = (id, supplier, week, date, unitValue, extra = {}) => ({ id: String(id), fields: {

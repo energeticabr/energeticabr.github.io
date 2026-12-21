@@ -609,9 +609,34 @@ export function createHrPayrollGalleryData({
       progress.check();
     } finally { cached.observers.delete(observe); }
     if (gallery === 'HOLERITE' && weeklyFriday) {
-      const periodPrefix = `Holerite-${provisionDayOffset(weeklyFriday, -4)}-`;
+      const currentWeek = provisionDayOffset(weeklyFriday, -4);
+      const periodPrefix = `Holerite-${currentWeek}-`;
       const history = weeklyPayslipSalaryHistory(all);
-      all = all.filter(row => row.pdfFileName.startsWith(periodPrefix) || row.digitalPayslipPdf).map(row => {
+      const weeklyRows = all.filter(row => row.pdfFileName.startsWith(periodPrefix) || row.digitalPayslipPdf);
+      // Verify entire historical groups before applying the user's search and filters.
+      const pastWeeks = new Map();
+      for (const row of weeklyRows) {
+        const week = payrollGalleryDay(row.SEMANA_INICIO);
+        if (!week || week >= currentWeek) continue;
+        if (!pastWeeks.has(week)) pastWeeks.set(week, []);
+        pastWeeks.get(week).push(row);
+      }
+      const completedWeeks = new Set();
+      for (const [week, rows] of pastWeeks) {
+        let completed = true;
+        for (let start = 0; start < rows.length; start += 4) {
+          progress.check();
+          const results = await Promise.allSettled(rows.slice(start, start + 4)
+            .map(row => payslips.listSignedPayslips(row, { signal })));
+          progress.check();
+          if (results.some(result => result.status !== 'fulfilled' || !result.value.length)) {
+            completed = false;
+            break;
+          }
+        }
+        if (completed) completedWeeks.add(week);
+      }
+      all = weeklyRows.filter(row => !completedWeeks.has(payrollGalleryDay(row.SEMANA_INICIO))).map(row => {
         const previousWeek = provisionDayOffset(payrollGalleryDay(row.SEMANA_INICIO), -7);
         const suggestion = history.get(`${previousWeek}-${row.IDFORNECEDOR}`)?.value;
         return suggestion ? Object.freeze({ ...row, salaryUnitValueSuggestion: suggestion }) : row;
