@@ -69,9 +69,11 @@ test('contractor report fits tablet and Windows with phone scroll and complete c
       assert.ok(result.contentHeight>80);assert.equal(result.rows,61);assert.equal(result.columns,7);assert.ok(parseFloat(result.fontSize)>=10.5);
       if(width>=1024)assert.ok(result.mainOverflow<=1,`${width}px tablet should fit all seven columns`);
       assert.equal(result.headerBackground,'rgb(217, 234, 247)');
-      assert.equal(result.arrows.length,2);assert.ok(result.main.left>=result.arrows[0].right+2);assert.ok(result.main.right<=result.arrows[1].left-2);
-      assert.ok(result.content.left<=result.arrows[0].right+8,`${width}px: excessive left gutter (${result.content.left-result.arrows[0].right}px)`);
-      assert.ok(result.content.right>=result.arrows[1].left-8,`${width}px: excessive right gutter (${result.arrows[1].left-result.content.right}px)`);
+      assert.equal(result.arrows.length,2);
+      assert.ok(Math.abs(result.content.left-result.report.left)<=1,`${width}px: unused space on the left`);
+      assert.ok(Math.abs(result.content.right-result.report.right)<=1,`${width}px: unused space on the right`);
+      assert.ok(result.main.left<result.arrows[0].right,`${width}px: left arrow should overlay the report`);
+      assert.ok(result.main.right>result.arrows[1].left,`${width}px: right arrow should overlay the report`);
       if(width>=667)assert.ok(result.contentHeight>=height*.7,`${width}px: report flattened by toolbar (${result.contentHeight}px of ${height}px)`);
       assert.equal(result.brandBackground,'rgb(221, 235, 247)');assert.equal(result.reportBackground,'rgb(255, 255, 255)');
       assert.deepEqual(result.tones,{pending:'rgb(244, 177, 131)',danger:'rgb(255, 199, 206)',success:'rgb(198, 239, 206)'});
@@ -105,8 +107,8 @@ test('mouse wheel over the contracts table scrolls the report in both directions
       optimizeDeps:{noDiscovery:true,include:['decimal.js','pdf-lib']},server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'silent'});await server.listen();
     const url=`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/contractor-control-report-browser.html?wheel`;
     const {stdout,wheelResults}=await runBrowserLayout(browser,{width:1280,height:589,url,wheelProbes:[
-      {overSelector:'.ccr-table-scroll',scrollSelector:'.ccr-content',deltaY:240},
-      {overSelector:'.ccr-table-scroll',scrollSelector:'.ccr-content',deltaY:-240},
+      {overSelector:'.ccr-main-table td[data-column=supplier]',scrollSelector:'.ccr-content',deltaY:120},
+      {overSelector:'.ccr-main-table td[data-column=supplier]',scrollSelector:'.ccr-content',deltaY:-120},
     ]});
     const dom=new JSDOM(stdout);
     try {
