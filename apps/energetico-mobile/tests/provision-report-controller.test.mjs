@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAppController } from '../src/app-controller.js';
 import { createConversationStore } from '../src/chat/conversation-store.js';
+import { createChatView } from '../src/ui/chat-view.js';
+import { JSDOM } from 'jsdom';
 
 function harness(options = {}) {
   let sequence = 0;
@@ -31,6 +33,57 @@ function harness(options = {}) {
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const authRequired = () => Object.assign(new Error('Expired'), { code: 'AUTH_REQUIRED' });
+
+test('check do relatório mantém um único carregamento até o detalhamento do descritivo', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const root = dom.window.document.querySelector('#app');
+  const view = createChatView(root);
+  const store = createConversationStore({ historyMode: 'current-step' });
+  let settle, closed = false, progress;
+  const replies = [];
+  const menu = { type: 'poll', question: 'QUAL ÁREA VOCÊ DESEJA ACESSAR?', options: [{ id: 'group_pending', label: 'PENDÊNCIAS' }] };
+  const responses = {
+    portal_confirm_main_menu: { messages: [menu], resetConversation: true, activeFlow: null },
+    group_pending: { messages: [{ type: 'poll', question: 'ESCOLHA O TIPO DE PENDÊNCIA', options: [{ id: 'pending_payment_provisions', label: 'PROVISÕES PGTO PENDENTES' }] }] },
+    pending_payment_provisions: { messages: [{ type: 'poll', question: 'QUAL GRUPO DE PROVISÕES DESEJA VER?', options: [{ id: 'pending_payment_settlement', label: 'BAIXAR PAGAMENTO AGENDADO' }] }] },
+    pending_payment_settlement: { activeFlow: { id: 'payment_settlement' }, messages: [{ type: 'poll', question: 'QUAL PAGAMENTO AGENDADO FOI PAGO?', options: [{ id: 'provision_description:46', label: '46 - SWILE' }] }] },
+    'provision_description:46': { activeFlow: { id: 'payment_settlement' }, messages: [{ type: 'poll', question: 'DETALHAMENTO — DESCRITIVO 46', detail_table: { kind: 'provision_settlement_review', descriptionId: '46' }, options: [{ id: 'description_review_submit', label: 'SUBMETER' }] }] },
+  };
+  const h = harness({
+    store, view,
+    client: { async sendText({ replyId }) {
+      if (replyId === 'input_continue') return { status: 'processed', messages: [menu], activeFlow: null };
+      replies.push(replyId);
+      assert.ok(closed);
+      const loading = root.querySelector('.chat-progress--settlement');
+      assert.ok(loading);
+      progress ||= loading;
+      assert.equal(loading, progress, 'o mesmo carregamento permanece montado');
+      assert.equal(root.querySelectorAll('.chat-progress').length, 1);
+      assert.match(loading.textContent, /Carregando detalhamento da baixa/);
+      assert.doesNotMatch(root.textContent, /ESCOLHA O TIPO DE PENDÊNCIA|QUAL GRUPO DE PROVISÕES|QUAL PAGAMENTO AGENDADO/);
+      assert.ok(root.querySelector('#chatDraft').disabled);
+      assert.ok(responses[replyId], `resposta inesperada: ${replyId}`);
+      return { status: 'processed', ...responses[replyId] };
+    } },
+    paymentLedgerDataFactory: async () => ({}),
+    provisionReportFactory: async ({ onSettleProvision }) => {
+      settle = onSettleProvision;
+      return { open() {}, close() { closed = true; }, destroy() {} };
+    },
+  });
+  t.after(() => { h.controller.stop(); dom.window.close(); });
+  await h.controller.start();
+  root.querySelector('[data-action="open-provision-report"]').click();
+  for (let attempt = 0; attempt < 20 && !settle; attempt++) await tick();
+  assert.ok(settle);
+  assert.equal(await settle({ id: '46', sourceKind: 'provision-description' }), true);
+  assert.ok(replies.includes('pending_payment_provisions'));
+  assert.equal(replies.at(-1), 'provision_description:46');
+  assert.match(root.textContent, /DETALHAMENTO — DESCRITIVO 46/);
+  assert.equal(root.querySelector('.chat-progress--settlement'), null);
+  assert.equal(root.querySelector('#chatDraft').disabled, false);
+});
 
 test('provision report HOME event opens one local report with authenticated scopes and unchanged query options', async t => {
   let opens = 0, destroys = 0, sourceCreates = 0, receivedOptions, receivedScopes, token;
