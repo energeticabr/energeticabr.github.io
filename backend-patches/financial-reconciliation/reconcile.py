@@ -192,7 +192,13 @@ class Planner:
             total = sum(self.dda_value(d) for d in group)
             value = cents(provision['VALORTOTAL'])
             if total > value and all(self.same(provision['FORNECEDOR'], d.get('Title'), d.get('CNPJ_FORNECEDOR')) for d in group):
-                self.issues.append({'kind': 'DDA/provisão', 'source': pid, 'target': [d['Id'] for d in group], 'supplier': provision['FORNECEDOR'], 'amount': total, 'detail': f'Vencimento {day(provision.get("DATAPREVISTOPGTO"))}; provisão {value/100:.2f}; DDAs vinculados {total/100:.2f}. Conferir diferença.'})
+                due = day(provision.get('DATAPREVISTOPGTO'))
+                self.issues.append({
+                    'kind': 'DDA/provisão', 'source': pid, 'target': [d['Id'] for d in group],
+                    'supplier': provision['FORNECEDOR'], 'amount': total,
+                    'expected_amount': value, 'date': str(due or ''),
+                    'detail': f'Vencimento {due}; provisão {value/100:.2f}; DDAs vinculados {total/100:.2f}. Conferir diferença.',
+                })
         for p in self.provisions.values():
             due = day(p.get('DATAPREVISTOPGTO'))
             value = cents(p.get('VALORTOTAL'))
@@ -416,6 +422,89 @@ def event_key(event):
     return hashlib.sha256(json.dumps(relevant, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+def email_currency(amount):
+    if amount is None:
+        return '—'
+    value = f'{Decimal(amount) / 100:,.2f}'.translate(str.maketrans({',': '.', '.': ','}))
+    return f'R$ {value}'
+
+
+def email_references(event):
+    kind, source, target = (event[key] for key in ('kind', 'source', 'target'))
+    if kind == 'DDA/provisão' and isinstance(target, list):
+        return f'DDA {", ".join(map(str, target))}', f'Provisão {source}'
+    source_label, target_label = {
+        'DDA/provisão': ('DDA', 'Provisão'),
+        'DDA/pedido': ('DDA', 'Pedido'),
+        'Sicoob/pedido': ('Movimento', 'Pedido'),
+        'NF/pedido': ('Nota fiscal', 'Pedido'),
+    }.get(kind, ('Origem', 'Destino'))
+    return f'{source_label} {source}', f'{target_label} {target}'
+
+
+def email_event_row(event):
+    escape = lambda value: html.escape(str(value))
+    origin, destination = email_references(event)
+    date = day(event.get('date'))
+    if date is None:
+        match = re.search(r'\b\d{4}-\d{2}-\d{2}\b', event.get('detail', ''))
+        date = day(match.group()) if match else None
+    supplier = escape(event.get('supplier') or '—')
+    supplier += '<br><span style="color:#526273">' + (date.strftime('%d/%m/%Y') if date else '—') + '</span>'
+    amount = event.get('amount')
+    expected = event.get('expected_amount')
+    detail = str(event.get('detail') or '—')
+    # The earlier outbox format recorded the expected provision amount in the detail.
+    # Interpret it for display without changing the alert's deduplication key.
+    if expected is None and event['kind'] == 'DDA/provisão' and isinstance(event['target'], list):
+        match = re.search(r'provisão (\d+\.\d{2}); DDAs vinculados (\d+\.\d{2})', detail)
+        if match:
+            expected = cents(match.group(1))
+    if expected is not None and amount is not None:
+        amounts = (f'DDA: {email_currency(amount)}<br>Provisão: {email_currency(expected)}'
+                   f'<br><strong>Dif.: {email_currency(amount - expected)}</strong>')
+        detail = 'Conferir diferença entre os valores.'
+    else:
+        amounts = email_currency(amount)
+        detail = re.sub(r'\b(\d{4})-(\d{2})-(\d{2})\b', r'\3/\2/\1', detail)
+    status = event.get('status')
+    if status == 'linked':
+        status_text, color = 'Vínculo realizado', '#17613a'
+    elif status == 'already_linked':
+        status_text, color = 'Vínculo existente', '#17613a'
+    else:
+        status_text, color = status or 'Pendente de revisão', '#8a4615'
+    cells = [f'<strong>{escape(origin)}</strong><br>{escape(destination)}', supplier,
+             amounts, f'<strong style="color:{color}">{escape(status_text)}</strong><br>{escape(detail)}']
+    cell_style = 'padding:8px 6px;border:1px solid #d5dfe8;vertical-align:top;text-align:left;overflow-wrap:anywhere;word-wrap:break-word;'
+    return '<tr>' + ''.join(f'<td style="{cell_style}">{cell}</td>' for cell in cells) + '</tr>'
+
+
+def render_email(events):
+    body = ['<div style="font-family:Arial,sans-serif;font-size:14px;color:#182b3d;line-height:1.4">',
+            '<p>Conciliação automática do Energético. Confira os vínculos realizados e as discrepâncias pendentes.</p>']
+    categories = (('DDA', 'DDA/'), ('SICOOB', 'Sicoob/'), ('NF-e', 'NF/'))
+    for title, prefix in categories:
+        rows = [event for event in events if event['kind'].startswith(prefix)]
+        body.append(f'<h3 style="margin:18px 0 6px;color:#0b3764">Discrepâncias {title} ({len(rows)})</h3>')
+        body.append('<table width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px">')
+        body.append('<thead><tr>' + ''.join(
+            f'<th scope="col" width="{width}%" style="padding:8px 6px;background:#0b3764;color:#ffffff;border:1px solid #d5dfe8;text-align:left;word-wrap:break-word">{label}</th>'
+            for width, label in ((22, 'Registros'), (26, 'Fornecedor / Data'), (21, 'Valor'), (31, 'Situação / Discrepância'))
+        ) + '</tr></thead><tbody>')
+        body.extend(email_event_row(event) for event in rows)
+        if not rows:
+            body.append('<tr><td colspan="4" style="padding:8px;border:1px solid #d5dfe8;color:#526273">Nenhum registro nesta execução.</td></tr>')
+        body.append('</tbody></table>')
+    technical = [event for event in events if not any(event['kind'].startswith(prefix) for _, prefix in categories)]
+    if technical:
+        body.append('<h3 style="margin:18px 0 6px;color:#0b3764">Falhas técnicas</h3>')
+        for event in technical:
+            body.append('<p>' + html.escape(f'{event["kind"]} | {event["source"]} | {event["target"]} | {event["detail"]} | {event.get("status", "pendente")}') + '</p>')
+    body.append('<p>Os casos resolvidos foram gravados e conferidos. Os demais precisam de revisão.</p></div>')
+    return ''.join(body)
+
+
 def notify(bridge, events, journal):
     fresh = []
     for event in events:
@@ -424,10 +513,7 @@ def notify(bridge, events, journal):
             fresh.append((key, event))
     if not fresh:
         return 0
-    body = '<p>Conciliação automática do Energético. Registros encontrados sem vínculo ou com divergência:</p><ul>'
-    for _, event in fresh:
-        body += '<li>' + html.escape(f"{event['kind']} | origem {event['source']} | destino {event['target']} | {event.get('supplier','')} | {event.get('date','')} | {event.get('amount',0)/100:.2f} | {event['detail']} | {event.get('status','pendente')}") + '</li>'
-    body += '</ul><p>Os casos resolvidos foram gravados e conferidos; os demais precisam de revisão.</p>'
+    body = render_email([event for _, event in fresh])
     # Persist before sending: a timed-out response might still have delivered the email.
     for key, _ in fresh:
         journal[key] = 'sending'
