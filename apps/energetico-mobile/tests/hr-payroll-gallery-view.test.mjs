@@ -9,7 +9,7 @@ function response(gallery, page = 1, rows = [], hasMore = false) {
   return { gallery, page, pageSize: 25, fields: [], rows, hasMore, nextCursor: hasMore ? "opaque-next-page" : null };
 }
 
-test('WhatsApp do holerite exige o checkbox e mantém Não enviar disponível', async t => {
+test('WhatsApp do holerite pré-seleciona o telefone verificado e mantém Não enviar disponível', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;
   const row = { id: '9', FORNECEDOR: 'Ada Silva' };
@@ -33,23 +33,23 @@ test('WhatsApp do holerite exige o checkbox e mantém Não enviar disponível', 
   const field = doc.querySelector('[data-payslip-dialog] input[type=tel]');
   assert.equal(field.value, '+55 (31) 99999-9999');
   assert.equal(field.readOnly, false);
-  assert.equal(button('send').disabled, true);
+  assert.equal(button('enable').checked, true);
+  assert.equal(button('send').disabled, false);
   assert.equal(button('skip').disabled, false);
   assert.deepEqual([...button('skip').parentElement.children], [button('skip'), button('send')]);
   assert.ok(button('send').parentElement.classList.contains('hr-payslip-dialog-options--spread'));
-  button('send').click();
   button('skip').click();
   assert.equal(doc.querySelector('[data-payslip-dialog]'), null);
   assert.deepEqual(sent, []);
 
   gallery.confirmPayslipWhatsApp(row, actions);
   await settle();
-  assert.equal(button('enable').checked, false);
-  button('enable').click();
-  assert.equal(button('send').disabled, false);
+  assert.equal(button('enable').checked, true);
   button('enable').click();
   assert.equal(button('send').disabled, true);
+  button('send').click();
   button('enable').click();
+  assert.equal(button('send').disabled, false);
   button('send').click();
   button('send').click();
   await settle();
@@ -65,6 +65,7 @@ test('WhatsApp do holerite exige o checkbox e mantém Não enviar disponível', 
   assert.equal(doc.querySelector('[data-payslip-dialog] input[type=tel]').value, '+55 (31) 99999-9999');
   assert.equal(doc.querySelector('[data-payslip-dialog] input[type=tel]').readOnly, false);
   assert.equal(button('enable').disabled, true);
+  assert.equal(button('enable').checked, false);
   assert.equal(button('send').disabled, true);
   assert.equal(button('skip').disabled, false);
   button('skip').click();
@@ -92,7 +93,6 @@ for (const scenario of [
     follow: ({ onStatus }) => tracked.promise.then(result => onStatus(result)),
   });
   await settle();
-  button('enable').click();
   button('send').click();
   await settle();
   assert.match(doc.querySelector('[data-payslip-dialog] [role=status]').textContent, /fila/);
@@ -134,8 +134,6 @@ test('aviso compacto lista os dois envios confirmados e fecha após 1,5 segundo'
     follow: ({ onStatus }) => tracked.promise.then(onStatus),
   });
   await settle();
-  click('enable-payslip-whatsapp');
-  click('enable-payslip-email');
   click('send-payslip-whatsapp');
   await settle();
   t.mock.timers.tick(1_500);
@@ -178,13 +176,30 @@ test('holerite envia aos canais marcados e mantém disponível apenas o canal qu
     },
   };
 
-  gallery.confirmPayslipWhatsApp(row, { ...options, emailContact: async () => ({
-    email: null, reason: 'O fornecedor não tem e-mail cadastrado.',
+  const missingEmail = Promise.withResolvers();
+  gallery.confirmPayslipWhatsApp(row, { ...options, emailContact: () => missingEmail.promise });
+  await settle();
+  assert.equal(find('enable-payslip-whatsapp').checked, true);
+  assert.equal(find('enable-payslip-email').checked, false);
+  assert.equal(find('send-payslip-whatsapp').disabled, true);
+  missingEmail.resolve({ email: null, reason: 'O fornecedor não tem e-mail cadastrado.' });
+  await settle();
+  assert.equal(find('send-payslip-whatsapp').disabled, false);
+  assert.equal(find('enable-payslip-email').disabled, true);
+  assert.equal(find('enable-payslip-email').checked, false);
+  assert.equal(find('enable-payslip-whatsapp').disabled, false);
+  assert.equal(find('enable-payslip-whatsapp').checked, true);
+  assert.match(doc.querySelector('[data-payslip-dialog]').textContent, /não tem e-mail cadastrado/);
+  find('skip-payslip-whatsapp').click();
+  assert.deepEqual(sent, []);
+
+  gallery.confirmPayslipWhatsApp(row, { ...options, contact: async () => ({
+    phone: null, displayPhone: '+55 (31) 99999-9999',
   }) });
   await settle();
-  assert.equal(find('enable-payslip-email').disabled, true);
-  assert.equal(find('enable-payslip-whatsapp').disabled, false);
-  assert.match(doc.querySelector('[data-payslip-dialog]').textContent, /não tem e-mail cadastrado/);
+  assert.equal(find('enable-payslip-whatsapp').checked, false);
+  assert.equal(find('enable-payslip-email').checked, true);
+  assert.equal(find('send-payslip-whatsapp').disabled, false);
   find('skip-payslip-whatsapp').click();
   assert.deepEqual(sent, []);
 
@@ -193,16 +208,16 @@ test('holerite envia aos canais marcados e mantém disponível apenas o canal qu
   const field = doc.querySelector('[data-payslip-dialog] input[type=email]');
   assert.equal(field.value, email);
   assert.equal(field.readOnly, false);
-  assert.equal(find('enable-payslip-email').checked, false);
-  assert.equal(find('send-payslip-whatsapp').disabled, true);
-  find('enable-payslip-whatsapp').click();
-  find('enable-payslip-email').click();
+  assert.equal(find('enable-payslip-email').checked, true);
+  assert.equal(find('enable-payslip-whatsapp').checked, true);
+  assert.equal(find('send-payslip-whatsapp').disabled, false);
   find('send-payslip-whatsapp').click();
   find('send-payslip-whatsapp').click();
   await settle();
   assert.deepEqual(sent, [phone, email]);
   assert.match(doc.querySelector('[data-payslip-dialog]').textContent, /Falha no Outlook/);
   assert.equal(find('enable-payslip-whatsapp').disabled, true);
+  assert.equal(find('enable-payslip-email').checked, false);
   find('enable-payslip-email').click();
   find('send-payslip-whatsapp').click();
   await settle();
@@ -233,6 +248,9 @@ test('holerite pede uma decisão para cada contato novo antes de enviar', async 
   assert.equal(email.readOnly, false);
   assert.equal(find('enable-payslip-whatsapp').disabled, true);
   assert.equal(find('enable-payslip-email').disabled, true);
+  assert.equal(find('enable-payslip-whatsapp').checked, false);
+  assert.equal(find('enable-payslip-email').checked, false);
+  assert.equal(find('send-payslip-whatsapp').disabled, true);
   phone.value = '(31) 98888-8888';
   email.value = 'ada@example.test';
   for (const field of [phone, email]) field.dispatchEvent(new dom.window.Event('input'));
@@ -294,7 +312,7 @@ test('holerite confirma apenas alterações nos contatos selecionados para o env
   await settle();
   edit('tel', previousPhone);
   edit('email', 'new@example.test');
-  click('enable-payslip-whatsapp');
+  click('enable-payslip-email');
   click('send-payslip-whatsapp');
   await settle();
   assert.deepEqual(sent, [{ value: phone, saveContact: undefined, previousContact: undefined }]);
@@ -304,8 +322,6 @@ test('holerite confirma apenas alterações nos contatos selecionados para o env
   await settle();
   edit('tel', '(31) 98888-8888');
   edit('email', 'new@EXAMPLE.TEST');
-  click('enable-payslip-whatsapp');
-  click('enable-payslip-email');
   click('send-payslip-whatsapp');
   assert.equal(heading(), 'Deseja alterar o cadastro de WhatsApp do fornecedor?');
   click('save-payslip-contact');
