@@ -243,15 +243,27 @@ class Service:
         first_day, last_day = monday.isoformat(), today.isoformat()
         start = datetime.combine(monday, datetime.min.time(), BRT).timestamp()
         with self.connect() as db:
-            receipts = db.execute("""SELECT json_extract(receipt, '$.requestDate') AS request_date FROM orders
-                WHERE state='submitted' AND attempted BETWEEN ? AND ?""", (start, now))
-            if any(not row['request_date'] or first_day <= row['request_date'] <= last_day for row in receipts):
-                return {'visible': False}
+            receipts = db.execute("""SELECT json_extract(receipt, '$.orderCode') AS code,
+                attempted, state FROM orders WHERE state IN ('submitted', 'sending', 'uncertain')""").fetchall()
             snapshot = db.execute('SELECT orders_json FROM history_snapshot WHERE id=1').fetchone()
-        orders = json.loads(snapshot['orders_json']) if snapshot else []
-        submitted = any(first_day <= order['requestDate'] <= last_day
-                        and normalize(order['status'].strip()) in SENT_STATUSES for order in orders)
-        return {'visible': not submitted}
+        if not snapshot:
+            return {'visible': True}
+        orders = json.loads(snapshot['orders_json'])
+        by_code = {order['orderCode']: normalize(order['status'].strip()) for order in orders}
+        relevant = [normalize(order['status'].strip()) for order in orders
+                    if first_day <= order['requestDate'] <= last_day
+                    and normalize(order['status'].strip()) in SENT_STATUSES]
+        for receipt in receipts:
+            status = by_code.get(receipt['code'])
+            if status in PAID_ORDER_STATUSES or status == 'CANCELADO':
+                continue
+            if receipt['state'] == 'submitted' or (receipt['attempted'] is not None
+                    and start <= receipt['attempted'] <= now):
+                # The local receipt proves submission only. Match the exact portal order.
+                return {'visible': True}
+            if status in SENT_STATUSES:
+                return {'visible': True}
+        return {'visible': not relevant or any(status not in PAID_ORDER_STATUSES for status in relevant)}
 
     def refresh_history(self):
         started = self.clock()
