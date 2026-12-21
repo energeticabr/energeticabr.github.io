@@ -336,6 +336,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     let whatsAppSent = false;
     let emailRequested = false;
     let showingSuccess = false;
+    let loadingContacts = true;
     function showSuccessIfComplete() {
       if (showingSuccess || signal.aborted || state.writing || alert.textContent || emailAlert.textContent
           || (!whatsAppSent && !emailRequested) || (whatsAppRequested && !whatsAppSent)) return false;
@@ -533,10 +534,11 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       emailField.disabled = emailRequested || state.writing;
       enable.disabled = phoneField.disabled || !phoneDestination();
       enableEmail.disabled = emailField.disabled || !emailDestination();
-      submit.disabled = (enable.disabled || !enable.checked) && (enableEmail.disabled || !enableEmail.checked);
+      submit.disabled = loadingContacts
+        || ((enable.disabled || !enable.checked) && (enableEmail.disabled || !enableEmail.checked));
       submit.hidden = whatsAppRequested && (!hasEmail || emailRequested);
     }
-    async function loadContact() {
+    async function loadContact(preselect = false) {
       const draft = phoneField.readOnly ? '' : phoneField.value;
       phoneField.readOnly = true;
       updateSendControls();
@@ -551,6 +553,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         phoneLabel.textContent = registeredPhone ? 'Telefone cadastrado' : 'Novo telefone';
         phoneField.placeholder = 'Telefone com DDD';
         phoneField.value = displayPhone || registeredPhone || draft;
+        if (preselect) enable.checked = Boolean(phone && phoneDestination());
         message.textContent = phone ? '' : (reason || 'O fornecedor não tem telefone disponível para envio.');
       } catch (error) {
         if (signal.aborted) return;
@@ -559,7 +562,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       }
       if (!signal.aborted) updateSendControls();
     }
-    async function loadEmailContact() {
+    async function loadEmailContact(preselect = false) {
       const draft = emailField.readOnly ? '' : emailField.value;
       emailField.readOnly = true;
       emailField.value = '';
@@ -573,6 +576,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
         emailLabelText.textContent = registeredEmail ? 'E-mail cadastrado' : 'Novo e-mail';
         emailField.placeholder = 'nome@exemplo.com';
         emailField.value = email || registeredEmail || draft;
+        if (preselect) enableEmail.checked = Boolean(normalizeRecipientEmail(email) && emailDestination());
         emailMessage.textContent = email ? '' : result.reason || 'O fornecedor não tem e-mail cadastrado.';
       } catch (error) {
         if (signal.aborted) return;
@@ -590,8 +594,11 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     if (hasEmail) body.append(emailLabel, enableEmailLabel, emailMessage, emailAlert);
     body.append(actions, check);
     skip.focus();
-    void loadContact();
-    if (hasEmail) void loadEmailContact();
+    void Promise.all([loadContact(true), hasEmail && loadEmailContact(true)]).then(() => {
+      if (signal.aborted) return;
+      loadingContacts = false;
+      updateSendControls();
+    });
   }
 
   function attachmentChoices(choose, isEditor = false) {
