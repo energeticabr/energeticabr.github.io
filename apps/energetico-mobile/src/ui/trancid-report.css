@@ -1,9 +1,7 @@
 .trancid-overlay[hidden], .trancid-overlay [hidden] { display:none !important; }
 .trancid-overlay {
- --trancid-camera-left:0px;
- --trancid-camera-right:0px;
- --trancid-arrow-left:max(6px,var(--trancid-camera-left),env(safe-area-inset-left));
- --trancid-arrow-right:max(6px,var(--trancid-camera-right),env(safe-area-inset-right));
+ --trancid-arrow-left:max(6px,env(safe-area-inset-left));
+ --trancid-arrow-right:max(6px,env(safe-area-inset-right));
  --trancid-arrow-room:calc(var(--report-navigation-size,56px) + 8px);
  --trancid-panel-insets:calc(var(--trancid-arrow-left) + var(--trancid-arrow-room))
   calc(var(--trancid-arrow-right) + var(--trancid-arrow-room));
@@ -11,13 +9,15 @@
  box-sizing:border-box; padding-inline:var(--trancid-panel-insets);
  background:rgb(9 27 48 / .6); overscroll-behavior:contain;
 }
-.trancid-overlay[data-iphone] { --trancid-camera-left:68px; }
-.trancid-overlay[data-iphone][data-report-portrait="false"] { --trancid-camera-right:68px; }
 /* The shared side arrows are outside the panel, with rotated safe areas in portrait. */
 .trancid-overlay[data-report-portrait="true"] {
- --trancid-arrow-left:max(16px,var(--trancid-camera-left),env(safe-area-inset-top));
+ --trancid-arrow-left:max(16px,env(safe-area-inset-top));
  --trancid-arrow-right:max(16px,env(safe-area-inset-bottom));
  padding-inline:var(--trancid-panel-insets)!important;
+}
+.trancid-overlay[data-report-iphone-cutout] {
+ --trancid-arrow-left:var(--report-iphone-left);
+ --trancid-arrow-right:var(--report-iphone-right);
 }
 .trancid-overlay .report-navigation .report-navigation-arrow--previous { left:var(--trancid-arrow-left); }
 .trancid-overlay .report-navigation .report-navigation-arrow--next { right:var(--trancid-arrow-right); }
@@ -76,3 +76,12 @@
 .trancid-overlay[data-report-compact-height="true"] .trancid-date-filter select { font-size:16px; }
 .trancid-overlay[data-report-compact-height="true"] .trancid-body { padding:10px 12px; }
 .trancid-overlay[data-report-compact-height="true"] .trancid-loads :is(th,td) { padding-inline:6px; }
+
+/* Extend the panel to the corner margin on iPhone, keeping the next arrow
+   beside the scrolling card data within the wider report surface. */
+.trancid-overlay[data-report-iphone-cutout][data-report-portrait="false"] {
+ --trancid-panel-insets:calc(var(--trancid-arrow-left) + var(--trancid-arrow-room)) var(--trancid-arrow-right);
+}
+.trancid-overlay[data-report-iphone-cutout][data-report-portrait="false"] .trancid-body {
+ padding-inline-end:calc(var(--trancid-arrow-room) + 12px);
+}

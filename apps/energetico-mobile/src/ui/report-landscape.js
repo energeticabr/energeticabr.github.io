@@ -22,6 +22,12 @@ export function bindReportLandscape(root, { orientation = reportOrientation } = 
     previous = {width,height,portrait};
     const logicalWidth=portrait?height:width,logicalHeight=portrait?width:height;
     root.dataset.reportPortrait = String(portrait);
+    if (win.navigator.userAgent.includes('iPhone')) {
+      // With the report projected from portrait, the camera is on the logical left.
+      const cameraOnRight = !portrait && (win.orientation === -90
+        || (win.orientation == null && win.screen?.orientation?.type === 'landscape-secondary'));
+      root.dataset.reportIphoneCutout = cameraOnRight ? 'right' : 'left';
+    }
     root.dataset.reportWidthMode = logicalWidth<=600?'narrow':logicalWidth<=900?'compact':'wide';
     root.dataset.reportCompactHeight = String(logicalHeight<=500);
     for (const limit of [650,680,850,900]) root.setAttribute(`data-report-max-${limit}`,String(logicalWidth<=limit));

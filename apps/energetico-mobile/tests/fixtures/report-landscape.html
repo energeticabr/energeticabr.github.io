@@ -10,6 +10,7 @@ import {createContractorControlReportView} from '../../src/ui/contractor-control
 import {createAttendanceSummaryReportView} from '../../src/ui/attendance-summary-view.js';
 import {createStageGanttView} from '../../src/ui/stage-gantt-view.js';
 import {decorateReportNavigation} from '../../src/ui/report-navigation.js';
+if (new URL(location.href).searchParams.has('camera-right')) Object.defineProperty(window,'orientation',{value:-90});
 let reads=0;
 if(new URL(location.href).searchParams.has('gantt')) {
  const gantt=createStageGanttView({document,data:{async loadSnapshot(){return {complete:true,activities:[
@@ -104,7 +105,10 @@ if(new URL(location.href).searchParams.has('controls')) {
 if(contractorMode) {
  await view.open();await new Promise(resolve=>requestAnimationFrame(resolve));
  const root=view.element,filters=root.querySelector('.ccr-filters'),rects=[...filters.querySelectorAll('.ccr-filter')].map(element=>element.getBoundingClientRect()),portrait=root.dataset.reportPortrait==='true';
- document.documentElement.dataset.layout=JSON.stringify({portrait,columns:getComputedStyle(filters).gridTemplateColumns.split(' ').length,sameRow:rects.every(rect=>rect.width>1&&rect.height>1&&Math.abs((portrait?rect.left:rect.bottom)-(portrait?rects[0].left:rects[0].bottom))<1),reads,closeCount:root.querySelectorAll('.report-close-control').length});
+ const panel=root.querySelector('[role=dialog]').getBoundingClientRect();
+ const close=root.querySelector('.report-close-control'),closeRect=close.getBoundingClientRect();
+ const closeReachable=document.elementFromPoint(closeRect.x+closeRect.width/2,closeRect.y+closeRect.height/2)?.closest('button')===close;
+ document.documentElement.dataset.layout=JSON.stringify({portrait,cutout:root.dataset.reportIphoneCutout,panel:{left:panel.left,right:panel.right,top:panel.top,bottom:panel.bottom},close:{left:closeRect.left,right:closeRect.right,top:closeRect.top,bottom:closeRect.bottom},closeReachable,columns:getComputedStyle(filters).gridTemplateColumns.split(' ').length,sameRow:rects.every(rect=>rect.width>1&&rect.height>1&&Math.abs((portrait?rect.left:rect.bottom)-(portrait?rects[0].left:rects[0].bottom))<1),reads,closeCount:root.querySelectorAll('.report-close-control').length});
 }
 if(attendanceMode) {
  await view.open();await new Promise(resolve=>requestAnimationFrame(resolve));

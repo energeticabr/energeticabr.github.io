@@ -1,17 +1,19 @@
-.cargos-backdrop { --cargos-iphone-edge: 0px; position:fixed; inset:0; z-index:1500; display:grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); box-sizing:border-box; padding:8px; background:rgb(5 32 46 / 58%); }
+.cargos-backdrop { position:fixed; inset:0; z-index:1500; display:grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); box-sizing:border-box; padding:8px; background:rgb(5 32 46 / 58%); }
 .cargos-backdrop[hidden] { display:none; }
-.cargos-backdrop[data-iphone] { --cargos-iphone-edge: 68px; }
-/* WKWebView can report a zero inset. In the rotated report, the physical top is the logical left. */
-.cargos-backdrop[data-iphone][data-report-portrait="true"] { padding-left: max(var(--cargos-iphone-edge), env(safe-area-inset-top)) !important; }
 .cargos-screen {
   --cargos-safe-top: max(12px, env(safe-area-inset-top));
-  --cargos-safe-right: max(12px, env(safe-area-inset-right), var(--cargos-iphone-edge));
+  --cargos-safe-right: max(12px, env(safe-area-inset-right));
   position: relative; box-sizing: border-box; display: flex; flex-direction: column; background: #f3f8fa; color: #10375d;
-  padding: var(--cargos-safe-top) var(--cargos-safe-right) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left), var(--cargos-iphone-edge));
+  padding: var(--cargos-safe-top) var(--cargos-safe-right) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
 .cargos-backdrop[data-report-portrait="true"] .cargos-screen {
   --cargos-safe-top: max(3px, env(safe-area-inset-right));
   --cargos-safe-right: 3px;
+}
+/* The iPhone backdrop already reserves both horizontal margins. */
+.cargos-backdrop[data-report-iphone-cutout][data-report-portrait="false"] .cargos-screen {
+  --cargos-safe-right: 12px;
+  padding-inline: 12px;
 }
 .cargos-screen[hidden] { display: none; }
 .cargos-header { display: flex; align-items: center; gap: 12px; flex-shrink: 0; margin-bottom: 8px; }
