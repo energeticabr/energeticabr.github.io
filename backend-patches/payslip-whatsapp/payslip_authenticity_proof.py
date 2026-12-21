@@ -67,7 +67,7 @@ def candidates(database):
 
 
 def claims_for(row, store, sharepoint):
-    from payslip_whatsapp import signed_document, read_signed_attachment
+    from payslip_whatsapp import read_signed_attachment
 
     match = re.fullmatch(r'payslip-([1-9][0-9]{0,9})-([0-9a-f]{64})', row['completion_id'])
     if not match or not re.fullmatch(r'[0-9A-Za-z]{1,100}', row['question_id']):
@@ -83,14 +83,26 @@ def claims_for(row, store, sharepoint):
     confirmation = store._confirmation(path, metadata)
     if metadata.get('documentReference') != f'weekly-payslip:{record_id}' or confirmation['finalSha256'] != digest:
         raise ValueError('Vínculo com a assinatura original divergente')
-    file_name, _ = signed_document(sharepoint, record_id, confirmation)
-    read_signed_attachment(sharepoint, record_id, file_name, digest)
+    fields = sharepoint.get_item_fields(record_id, ('CHAVE', 'IDFORNECEDOR', 'HOLERITE_REVISAO'), 'HOLERITE')
+    supplier_id = int(fields['IDFORNECEDOR'] or 0)
+    key = str(fields['CHAVE'] or '')
+    if supplier_id <= 0 or not re.fullmatch(rf'(?:manual-)?[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}-{supplier_id}', key):
+        raise ValueError('Vínculo do item do holerite inválido')
+    file_name = f'Holerite-{key}-digital-assinado-{digest}.pdf'
+    revision = json.loads(fields['HOLERITE_REVISAO'] or 'null')
+    draft = revision.get('digitalDocument') if isinstance(revision, dict) else None
+    current_copy = isinstance(draft, dict) and draft.get('signed') == file_name
+    if current_copy:
+        read_signed_attachment(sharepoint, record_id, file_name, digest)
+    # _confirmation independently checked the immutable original PDF snapshot.
+    # A later signature on the same item must not prevent archiving an earlier response.
     acknowledgment = row.get('acknowledgment')
     return {
         'version': 1, 'type': 'energetica-whatsapp-payslip-authenticity',
         'payslipId': record_id, 'signatureRecordId': row['record_id'],
         'signerName': str(metadata.get('signerName') or ''), 'recipientPhone': '+' + row['phone'],
-        'chatId': row['chat_id'], 'originalFileName': file_name, 'sentFileName': row['file_name'],
+        'chatId': row['chat_id'], 'originalFileName': confirmation['fileName'], 'sentFileName': row['file_name'],
+        'currentSharePointCopy': current_copy, 'sharePointFileName': file_name if current_copy else None,
         'payslipSha256': digest, 'documentMessageId': row['document_id'],
         'question': {'id': row['question_id'], 'text': (QUESTION if row['kind'] == 'initial' else REPEATED_QUESTION),
                      'notice': NOTICE, 'sentAt': row['sent_at'], 'payloadBase64': encoded(row['question_payload'])},
@@ -127,6 +139,8 @@ def render_pdf(claims, seal):
     add(f'Holerite nº {claims["payslipId"]}  |  {claims["signerName"]}')
     add(f'Destinatário: {claims["recipientPhone"]}')
     add(f'Documento enviado: {claims["sentFileName"]}')
+    if claims.get('currentSharePointCopy') is False:
+        add('Via histórica: o PDF originalmente enviado foi conferido no arquivo de assinatura do servidor. O item do SharePoint contém outra revisão.', tiny)
     add('Pergunta enviada', section)
     add(local_time(claims['question']['sentAt']), tiny)
     add(claims['question']['text'])
