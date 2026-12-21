@@ -5,6 +5,7 @@ from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta, timezone
 import hashlib
 import hmac
+from html import escape
 import json
 import logging
 from pathlib import Path
@@ -13,10 +14,12 @@ import secrets
 import sqlite3
 import time
 
-from trancid_portal_adapter import BRT, ORDER_CODE, SENT_STATUSES, Portal, PortalBusy, PortalError, PortalUncertain, normalize
+from trancid_portal_adapter import (BRT, ORDER_CODE, SENT_STATUSES, Portal, PortalBusy, PortalError,
+                                   PortalUncertain, extract_pdf_text, normalize, parse_cards)
 
 CONFIG = Path('/etc/energetica-trancid-recharges.json')
 DATABASE = Path('/var/lib/energetica-whatsapp/trancid-recharges/orders.sqlite')
+DIRECTORY_PDF = Path('/var/lib/energetica-whatsapp/trancid-monitor/last-balance.pdf')
 PREVIEW_SECONDS = 30 * 60
 PAYMENT_METHOD = 'BOLETO'
 HISTORY_PAGE_SIZE = 7
@@ -87,6 +90,9 @@ class Service:
                 receipt TEXT
             )""")
             db.execute('CREATE INDEX IF NOT EXISTS orders_fingerprint ON orders(fingerprint, state)')
+            db.execute('''CREATE TABLE IF NOT EXISTS directory_snapshot (
+                id INTEGER PRIMARY KEY CHECK (id=1), checked REAL NOT NULL, cards_json TEXT NOT NULL
+            )''')
             db.execute('''CREATE TABLE IF NOT EXISTS history_snapshot (
                 id INTEGER PRIMARY KEY CHECK (id=1), collected REAL NOT NULL,
                 stale INTEGER NOT NULL DEFAULT 0, orders_json TEXT NOT NULL
@@ -115,9 +121,49 @@ class Service:
     def public_card(card, identifier):
         return {'id': identifier, 'name': card['name'], 'cardLast4': card['cardLast4']}
 
+    def remember_directory(self, cards, checked):
+        public = [self.public_card(card, self.public_id(card['id'])) for card in cards]
+        with self.connect() as db:
+            db.execute('''INSERT INTO directory_snapshot (id, checked, cards_json) VALUES (1, ?, ?)
+                          ON CONFLICT(id) DO UPDATE SET checked=excluded.checked, cards_json=excluded.cards_json
+                          WHERE excluded.checked >= directory_snapshot.checked''',
+                       (checked, json.dumps(public)))
+        return public
+
     def directory(self):
         with self.portal() as portal:
-            return [self.public_card(card, self.public_id(card['id'])) for card in portal.directory()]
+            return self.remember_directory(portal.directory(), self.clock())
+
+    def saved_directory(self):
+        with self.connect() as db:
+            snapshot = db.execute('SELECT checked, cards_json FROM directory_snapshot WHERE id=1').fetchone()
+        # The monitor's original PDF is the same official active-card directory used
+        # by the live portal adapter. Validate it before exposing or persisting it.
+        try:
+            checked = DIRECTORY_PDF.stat().st_mtime
+            if not snapshot or checked > snapshot['checked']:
+                cards = parse_cards('<div>' + escape(extract_pdf_text(DIRECTORY_PDF.read_bytes())) + '</div>')
+                self.remember_directory(cards, checked)
+                with self.connect() as db:
+                    snapshot = db.execute('SELECT checked, cards_json FROM directory_snapshot WHERE id=1').fetchone()
+        except (OSError, PortalError):
+            pass
+        if snapshot:
+            return {'cards': json.loads(snapshot['cards_json']),
+                    'checkedAt': datetime.fromtimestamp(snapshot['checked'], timezone.utc).isoformat(),
+                    'cached': True}
+
+    def directory_result(self, *, refresh=False):
+        saved = self.saved_directory()
+        if saved is not None and not refresh:
+            return saved
+        try:
+            self.directory()
+        except PortalError:
+            if saved is None:
+                raise
+            return {**saved, 'stale': True}
+        return {**self.saved_directory(), 'cached': False}
 
     def preview(self, owner, body):
         items = body.get('items')
@@ -133,7 +179,9 @@ class Service:
                for identifier in identifiers) or len(set(identifiers)) != len(identifiers):
             raise GatewayError('Confira os cartões selecionados.')
         with self.portal() as portal:
-            cards = {self.public_id(card['id']): card for card in portal.directory()}
+            directory = portal.directory()
+            self.remember_directory(directory, self.clock())
+            cards = {self.public_id(card['id']): card for card in directory}
         if not all(identifier in cards for identifier in identifiers):
             raise GatewayError('A lista de cartões mudou. Abra a recarga novamente.')
         selected = [(identifier, cards[identifier], amount) for identifier, amount in zip(identifiers, amounts)]
@@ -358,7 +406,7 @@ class Service:
                 payment_statuses[code] = payment_statuses.get(code, True) and paid
             cards_stale = False
             try:
-                directory = [self.public_card(card, self.public_id(card['id'])) for card in portal.directory()]
+                directory = self.remember_directory(portal.directory(), self.clock())
             except PortalError:
                 cards_stale = True
                 with self.connect() as db:
@@ -490,7 +538,8 @@ def handle_portal(identity, body):
         owner = str(identity['oid'])
         action = body.get('action')
         if action == 'trancid_recharge_directory':
-            value = service.directory()
+            result = service.directory_result(refresh=body.get('refresh') is True)
+            value = result if body.get('withStatus') is True else result['cards']
         elif action == 'trancid_recharge_preview':
             value = service.preview(owner, body)
         elif action == 'trancid_recharge_confirm':
