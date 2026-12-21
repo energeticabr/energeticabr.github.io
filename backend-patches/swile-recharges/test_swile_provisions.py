@@ -54,6 +54,29 @@ class SwileProvisionTests(TestCase):
         with self.assertRaisesRegex(SwileError, 'José Souza'):
             build_plan(people, suppliers, 'SWO123', '2026-11-29', date(2026,11,15))
 
+    def test_plan_uses_personal_cpf_before_supplier_document(self):
+        people = [{'name': 'Pessoa', 'document': '12345678900', 'amountCents': 18000}]
+        suppliers = [
+            {'Id': 253, 'Title': 'Pessoa', 'CPF': '123.456.789-00',
+             'DOCUMENTOFORNECEDOR': '98765432100', 'FILIAL': 'OBRA A', 'PROFISSAO': 'PEDREIRO'},
+            {'Id': 254, 'Title': 'Outra pessoa', 'CPF': '98765432100',
+             'DOCUMENTOFORNECEDOR': '12345678900', 'FILIAL': 'OBRA A', 'PROFISSAO': 'PEDREIRO'},
+        ]
+        plan = build_plan(people, suppliers, 'SWO123', '2026-12-23', date(2026,12,21))
+        self.assertTrue(plan['children'][0]['FOLHAOPERACAO'].endswith(':253'))
+        suppliers[0]['CPF'] = '11111111111'
+        suppliers[0]['DOCUMENTOFORNECEDOR'] = ''
+        with self.assertRaisesRegex(SwileError, 'Pessoa'):
+            build_plan(people, suppliers, 'SWO123', '2026-12-23', date(2026,12,21))
+
+    def test_plan_rejects_duplicate_personal_cpf(self):
+        people = [{'name': 'Pessoa', 'document': '12345678900', 'amountCents': 18000}]
+        supplier = {'Id': 253, 'Title': 'Pessoa', 'CPF': '12345678900',
+                    'FILIAL': 'OBRA A', 'PROFISSAO': 'PEDREIRO'}
+        with self.assertRaisesRegex(SwileError, 'Pessoa'):
+            build_plan(people, [supplier, {**supplier, 'Id': 254}], 'SWO123',
+                       '2026-12-23', date(2026,12,21))
+
     def test_enrollment_requires_confirmed_owner_and_is_unique(self):
         with TemporaryDirectory() as directory:
             gateway = Gateway()

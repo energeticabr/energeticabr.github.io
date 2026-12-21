@@ -31,6 +31,11 @@ def money(amount):
     return f'{amount // 100},{amount % 100:02d}'
 
 
+def supplier_document(supplier):
+    # Swile identifies the employee by CPF; the supplier's payment document can differ.
+    return str(supplier.get('CPF') or '').strip() or str(supplier.get('DOCUMENTOFORNECEDOR') or '').strip()
+
+
 def build_plan(people, suppliers, code, due, submitted):
     branched = set()
     used = set()
@@ -40,10 +45,10 @@ def build_plan(people, suppliers, code, due, submitted):
               'DATAPREVISTOPGTO': f'{date_field(due).isoformat()}T03:00:00Z'}
     for person in people:
         exact = [row for row in suppliers
-                 if re.sub(r'\D', '', str(row.get('DOCUMENTOFORNECEDOR') or '')) == person['document']]
+                 if re.sub(r'\D', '', supplier_document(row)) == person['document']]
         if not exact:
             by_name = [row for row in suppliers if name_key(row.get('Title')) == name_key(person['name'])]
-            if len(by_name) == 1 and not str(by_name[0].get('DOCUMENTOFORNECEDOR') or '').strip():
+            if len(by_name) == 1 and not supplier_document(by_name[0]):
                 exact = by_name
         supplier = exact[0] if len(exact) == 1 else {}
         ident = supplier.get('Id')
@@ -205,7 +210,7 @@ class Store:
 
     def suppliers(self):
         return self.api.collection(self.client._list_endpoint('FORNECEDORES') + '/items',
-                                   {'$select': 'Id,Title,DOCUMENTOFORNECEDOR,FILIAL,PROFISSAO', '$top': '5000'})
+                                   {'$select': 'Id,Title,CPF,DOCUMENTOFORNECEDOR,FILIAL,PROFISSAO', '$top': '5000'})
 
     def stages(self, branch):
         branch = branch.replace("'", "''")
