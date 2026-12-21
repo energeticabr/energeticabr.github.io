@@ -1910,8 +1910,7 @@ export function createCamerasView(documentRef) {
         header.insertBefore(channelControls, expand);
       }
       function availableSlots() {
-        // Reserve space for the saved cameras waiting to return.
-        return GRID_LIMIT - playerChannels.length - pending.size;
+        return GRID_LIMIT - playerChannels.length;
       }
       function placeAddButton() {
         if (focusedCameraId || addSlot.parentElement !== grid) {
@@ -2060,7 +2059,8 @@ export function createCamerasView(documentRef) {
         if (tileItems.length === 1) setTilePreview(tileItems[0]);
       }
       function restoreVisualCameras() {
-        if (savingVisual) return;
+        // Let the user choose a replacement before an unavailable camera reclaims its place.
+        if (savingVisual || player.querySelector('[data-camera-player-picker]')) return;
         const { ordered, active } = visualChannels(visual, { requireOnline: true });
         const recovered = active.filter(channel => pending.has(String(channel.id)));
         if (!recovered.length) return;
@@ -2130,6 +2130,7 @@ export function createCamerasView(documentRef) {
         function closePicker() {
           picker.close?.();
           picker.remove();
+          if (pending.size && !playerSuspended && !documentRef.hidden) restoreVisualCameras();
           add.focus({ preventScroll: true });
           if (documentRef.activeElement !== add) focusPlayerExit();
         }
@@ -2150,10 +2151,15 @@ export function createCamerasView(documentRef) {
         options.addEventListener('change', updatePicker);
         form.addEventListener('submit', event => {
           event.preventDefault();
-          const next = choices.filter(({ input }) => input.checked).slice(0, capacity);
+          const next = choices.filter(({ input }) => input.checked).slice(0, availableSlots());
           if (!next.length) return;
           enterGridMode();
-          for (const { channel } of next) addCameraTile(channel);
+          for (const { channel } of next) {
+            // Replacements consume missing positions in this session only.
+            if (pending.size) pending.delete(pending.values().next().value);
+            addCameraTile(channel);
+          }
+          if (!pending.size) refreshOpenVisual = null;
           if (focusedCameraId) setCameraFocus(null);
           updateGrid();
           closePicker();
