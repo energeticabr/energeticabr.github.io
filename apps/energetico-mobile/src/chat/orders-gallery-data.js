@@ -1035,7 +1035,7 @@ function createSharePointListData({
   }
   let descriptionDeletion;
   function deletionService() {
-    if (!descriptionEditor) throw new Error('A exclusão em conjunto requer um descritivo de provisão.');
+    if (!descriptionEditor && !provisionPaymentSync) throw new Error('A exclusão em conjunto requer uma provisão ou descritivo de provisão.');
     return descriptionDeletion ||= import('../../../../portal/forms/provision-description-delete.js')
       .then(({ createProvisionDescriptionDeletion }) => createProvisionDescriptionDeletion({ repository, siteKey, assertSession }));
   }
@@ -1213,7 +1213,13 @@ function createSharePointListData({
   }
   const loadEditor = async (id, options) => (await editorData()).loadEditor(id, options);
   const saveEditor = async (context, fields, options) => (await editorData()).saveEditor(context, fields, options);
-  const deleteItem = async (id, options) => (await editorData()).deleteItem(id, options);
+  async function deleteItem(id, options = {}) {
+    if (!provisionPaymentSync) return (await editorData()).deleteItem(id, options);
+    const service = await deletionService();
+    const context = options.deletionContext || await service.previewProvision(id, {eTag: options.eTag});
+    if (context.id !== itemId(id)) throw new Error('A confirmação não corresponde à provisão solicitada.');
+    return service.removeProvision(context, {confirm: options.deletionContext ? options.confirm === true : true});
+  }
 
   async function listAttachments(rawId, { refresh = false, signal, onProgress } = {}) {
     const id = itemId(rawId);
@@ -1391,7 +1397,8 @@ function createSharePointListData({
 
   return Object.freeze({ loadSnapshot, loadItem, listAttachments, downloadAttachment, uploadAttachment, updateItem,
     loadEditor, saveEditor, deleteItem, updateDueDate, loadUpcomingPayments,
-    ...(provisionPaymentSync ? { loadDescriptionGroup: (id, options) => loadDescriptionGroupWithProgress({
+    ...(provisionPaymentSync ? { previewProvisionDeletion: async id => (await deletionService()).previewProvision(id),
+      loadDescriptionGroup: (id, options) => loadDescriptionGroupWithProgress({
       repository, siteKey, normalizeItem, assertSession,
     }, id, options) } : {}),
     ...(descriptionEditor ? { previewDeletion: async id => (await deletionService()).preview(id),
