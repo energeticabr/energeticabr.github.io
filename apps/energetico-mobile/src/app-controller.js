@@ -2050,6 +2050,7 @@ export function createAppController({
   let pendingProvisionAttachmentStateRevision = 0;
   let pendingProvisionExpandedPaymentId = "";
   let pendingProvisionSettlementPaymentId = "";
+  let pendingProvisionSettlementPresentation = null;
   let pendingProvisionDateEditPaymentId = "";
   let pendingProvisionDateEditValue = "";
   let pendingProvisionDateEditError = "";
@@ -4991,8 +4992,9 @@ export function createAppController({
     const targetAccount = account;
     const targetRevision = sessionRevision;
     pendingProvisionSettlementPaymentId = id;
-    // The check is an explicit shortcut: leave the notice immediately, then
-    // discard the old flow through the VM before selecting this provision.
+    // Keep the visible conversation stable while the VM opens the selected payment.
+    const { messages, activeFlow, completionNavigation, draft, attachments, pendingFiles } = state;
+    pendingProvisionSettlementPresentation = { messages, activeFlow, completionNavigation, draft, attachments, pendingFiles };
     try {
       closeSourceReport?.();
       hidePendingProvisionsForSettlement();
@@ -5038,6 +5040,7 @@ export function createAppController({
     } finally {
       if (account === targetAccount && sessionRevision === targetRevision) {
         pendingProvisionSettlementPaymentId = "";
+        pendingProvisionSettlementPresentation = null;
         if (!stopped) render();
       }
     }
@@ -5839,6 +5842,7 @@ export function createAppController({
       attachmentUploadProgress,
       operationProgress,
       ...(renderMessages !== state.messages ? { messages: renderMessages } : {}),
+      ...pendingProvisionSettlementPresentation,
       epiSelectedProductIds: epiSelectionIds,
       account,
       sessionStatus,
@@ -5876,7 +5880,7 @@ export function createAppController({
       pendingProvisionUploads: pendingProvisionUploadsForView(),
       pendingProvisionUploadsRevision,
       signaturePlacement,
-      error: resuming ? null : sessionError || state.error,
+      error: resuming || pendingProvisionSettlementPresentation ? null : sessionError || state.error,
     });
     if (activeDiaryPoll && recentDiaryActivitiesLoading && !recentDiaryActivitiesRequest) {
       const controller = new AbortController();
@@ -12802,6 +12806,7 @@ export function createAppController({
     pendingNoteLaunchProgress = null;
     currentAssistantPollSnapshot = null;
     pendingProvisionSettlementPaymentId = "";
+    pendingProvisionSettlementPresentation = null;
     pendingProvisionReminderOpen = false;
     pendingProvisionReminderError = "";
     pendingProvisionRequest = null;
@@ -13550,6 +13555,7 @@ export function createAppController({
 
   function bind(type, handler) {
     unsubscribeCommands.push(view.on(type, command => {
+      if (pendingProvisionSettlementPaymentId && type !== "sign-out") return false;
       // Camera controls live in the modal. Ignore menu commands behind it.
       if (view.isCamerasOpen?.() && (type.startsWith('open-') || type === 'select-reply' || type === 'opensacpathologies')) return false;
       if (type.startsWith('open-') || ['select-reply','send-text','finish-flow','navigate-mascot-report','draft-changed','fill-pending-construction-diary','launch-pending-note'].includes(type)) {
@@ -14523,6 +14529,8 @@ export function createAppController({
     rhidAttendanceReportPreviousSnapshot = null;
     pendingNoteLaunchProgress = null;
     pendingNoteLaunchNeedsResync = false;
+    pendingProvisionSettlementPaymentId = "";
+    pendingProvisionSettlementPresentation = null;
     disposeLaunchGallery();
     disposeOrdersGallery();
     disposeTasksGallery();

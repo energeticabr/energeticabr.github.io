@@ -3265,7 +3265,7 @@ function renderSignedOut(status, error, showSettings, allowDemo) {
 }
 
 function chatInteractionBusy(state, rhidReportBusy = false) {
-  return Boolean(state.activeText || state.attachmentUploadProgress || state.resuming || state.recoveryBlocked || state.recoveryUncertain || state.responseTransitionPending)
+  return Boolean(state.pendingProvisionSettlementPaymentId || state.activeText || state.attachmentUploadProgress || state.resuming || state.recoveryBlocked || state.recoveryUncertain || state.responseTransitionPending)
     || (state.pendingFiles || []).some(item => item.status === "sending")
     || rhidReportBusy === true || state.pendingProvisionOpening === true;
 }
@@ -3330,10 +3330,11 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
   const pendingFiles = (Array.isArray(state.pendingFiles) ? state.pendingFiles : [])
     .filter(item => item?.status !== "failed");
   const attachments = Array.isArray(state.attachments) ? state.attachments : [];
+  const openingSettlement = Boolean(state.pendingProvisionSettlementPaymentId);
   const loadingProgress = (rhidAttendanceReport?.busy ? rhidAttendanceReport.progress : null)
     || ((state.activeText || state.resuming) ? state.diaryAttachmentProgress : state.attachmentUploadProgress) || state.operationProgress;
   const busy = chatInteractionBusy(state, rhidAttendanceReport?.busy);
-  const loading = Boolean(state.activeText || state.attachmentUploadProgress || state.resuming || state.responseTransitionPending || state.operationProgress)
+  const loading = openingSettlement || Boolean(state.activeText || state.attachmentUploadProgress || state.resuming || state.responseTransitionPending || state.operationProgress)
     || pendingFiles.some(item => item.status === "sending") || rhidAttendanceReport?.busy === true || state.pendingProvisionOpening === true;
   const needsRecovery = state.recoveryBlocked || state.recoveryUncertain;
   const pendingAttachment = pendingFiles.length > 0;
@@ -3369,7 +3370,7 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
       <span role="alert">${escapeHtml(state.error || "Aguardando sincronização com a VM.")}</span>
       <button type="button" data-action="retry-session">Retomar conversa</button>
     </div>` : ""}
-    ${loading ? `<div class="chat-progress${rhidAttendanceReport?.busy ? " sr-only" : ""}">${loadingIndicatorMarkup(loadingProgress?.label || (rhidAttendanceReport?.busy ? "Consultando relatório RHID…" : state.pendingProvisionOpening ? "Consultando provisões de pagamento…" : state.recoveryUncertain ? "Aguardando sincronização com a VM…" : state.responseTransitionPending ? "Atualizando a próxima pergunta…" : state.resuming ? "Retomando conversa…" : state.activeText ? "Processando sua resposta…" : state.recoveryBlocked ? "Aguardando conexão com a VM…" : "Enviando anexo…"), { compact: true, progress: loadingProgress?.percent, progressLabel: loadingProgress?.progressLabel || (loadingProgress ? (state.activeText ? 'Finalização dos anexos' : 'Envio do anexo') : 'Progresso do carregamento') })}</div>` : ""}
+    ${openingSettlement ? `<div class="chat-progress chat-progress--settlement">${loadingIndicatorMarkup("Carregando detalhamento da baixa…", { compact: true, progress: null })}</div>` : loading ? `<div class="chat-progress${rhidAttendanceReport?.busy ? " sr-only" : ""}">${loadingIndicatorMarkup(loadingProgress?.label || (rhidAttendanceReport?.busy ? "Consultando relatório RHID…" : state.pendingProvisionOpening ? "Consultando provisões de pagamento…" : state.recoveryUncertain ? "Aguardando sincronização com a VM…" : state.responseTransitionPending ? "Atualizando a próxima pergunta…" : state.resuming ? "Retomando conversa…" : state.activeText ? "Processando sua resposta…" : state.recoveryBlocked ? "Aguardando conexão com a VM…" : "Enviando anexo…"), { compact: true, progress: loadingProgress?.percent, progressLabel: loadingProgress?.progressLabel || (loadingProgress ? (state.activeText ? 'Finalização dos anexos' : 'Envio do anexo') : 'Progresso do carregamento') })}</div>` : ""}
     ${!generatedSignatureChoice && (attachments.length || pendingFiles.length || state.activeFlow?.launches || state.activeFlow?.measurementLines || provisionLines) ? `<div class="chat-file-tray">${renderAttachments(attachments, busy, state.activeFlow?.allowBulkAttachmentDelete === true, state.activeFlow?.id === "pending_document_attachment")}${pendingFiles.length ? `<ul class="pending-files" aria-label="Anexos pendentes">${pendingFiles.map(renderPendingFile).join("")}</ul>` : ""}${renderLaunches(state.activeFlow?.launches, busy)}${renderMeasurementLines(state.activeFlow?.measurementLines, busy)}${renderProvisionLines(provisionLines)}</div>` : ""}
     ${signaturePrompt ? signaturePadTriggerMarkup(busy) : ""}
     <form class="chat-composer" data-chat-form>
@@ -4809,7 +4810,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       if (!documentIdInput) delete draft.dataset.documentIdInput;
       draft.placeholder = databaseFilter ? (databaseFilter.message?.acceptsCustomText === true ? "Filtre ou digite sua descrição…" : "Digite para filtrar…") : dateInput ? "DD/MM/AAAA" : documentIdInput ? "Digite o CPF ou CNPJ" : "Digite uma mensagem";
     }
-    if (draft) draft.disabled = state.recoveryUncertain === true;
+    if (draft) draft.disabled = state.recoveryUncertain === true || Boolean(state.pendingProvisionSettlementPaymentId);
     if (!draftOnly) composerBusy = chatInteractionBusy(state, rhidAttendanceReportBusy);
     for (const action of draftOnly ? ["send-text"] : ["send-text", "capture-photo", "pick-files"]) {
       const button = composerControls[action];
@@ -4829,6 +4830,10 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     const shell = root.querySelector('.chat-shell');
     const composer = shell?.querySelector('[data-chat-form]');
     const preservedOverlays = [];
+    const settlementProgress = state.pendingProvisionSettlementPaymentId
+      && state.pendingProvisionSettlementPaymentId === lastState?.pendingProvisionSettlementPaymentId
+      ? shell?.querySelector('.chat-progress--settlement') : null;
+    if (settlementProgress) preservedOverlays.push(settlementProgress);
     if (preserveSignaturePad) {
       const dialog = shell?.querySelector('[data-signature-pad-dialog]');
       if (dialog) preservedOverlays.push(dialog);
@@ -4874,6 +4879,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
     }
     for (const child of [...nextShell.children]) {
       if (child.matches('[data-chat-form]')) continue;
+      if (settlementProgress && child.matches('.chat-progress--settlement')) continue;
       if (preserveSignaturePad && child.matches('[data-signature-pad-dialog]')) continue;
       if (preserveSignaturePlacement && child.matches('[data-signature-placement-dialog]')) continue;
       shell.insertBefore(child, composer);
