@@ -20,7 +20,7 @@ test('a solicitação de correção fica clicável nos banners e na edição em 
       const dom = new JSDOM(result.stdout);
       try {
         const layout = JSON.parse(dom.window.document.documentElement.dataset.layout);
-        assert.equal(layout.buttons.length, 2);
+        assert.equal(layout.buttons.length, 1);
         assert.ok(layout.buttons.every(item => item.left >= -1 && item.right <= width + 1 && item.height >= 44), JSON.stringify(layout));
         assert.ok(layout.scrollWidth <= width + 1, JSON.stringify(layout));
         assert.equal(layout.calls, 1);

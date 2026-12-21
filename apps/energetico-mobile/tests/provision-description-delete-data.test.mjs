@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createProvisionDescriptionDeletion as createService} from '../../../portal/forms/provision-description-delete.js';
 import {createRegistrationGalleryData} from '../src/chat/registration-gallery-data.js';
+import {createPaymentProgrammingGalleryData} from '../src/chat/orders-gallery-data.js';
 
 const clone = value => structuredClone(value);
 const row = (id, fields, eTag = `"v${id}"`) => ({id, eTag, fields});
@@ -85,6 +86,82 @@ const stale = error => {
   assert.ok(error.requiresPreview || /pr[eé]via|confirm/i.test(error.message));
   return true;
 };
+
+test('deleting a single provision keeps its description when another paid provision remains', async () => {
+  const f = fixture(), service = f.service();
+  const context = await service.previewProvision('2');
+  assert.equal(context.parentId, '42');
+  assert.equal(context.deletesDescription, false);
+  assert.deepEqual(f.writes, []);
+  await assert.rejects(service.removeProvision(context), /confirmação explícita/);
+  const result = await service.removeProvision(context, {confirm: true});
+  assert.equal(result.deletedDescriptionId, '');
+  assert.deepEqual(f.writes.map(write => write.id), ['2']);
+  assert.ok(f.records.parents.has('42') && f.records.children.has('3'));
+});
+
+test('the payment gallery previews and deletes the last provision and its description together', async () => {
+  const f = fixture();
+  f.records.children.delete('3');
+  const data = createPaymentProgrammingGalleryData({repository: f.repository});
+  const context = await data.previewProvisionDeletion('2');
+  assert.equal(context.deletesDescription, true);
+  assert.equal(context.parentId, '42');
+  assert.deepEqual(f.writes, []);
+  const result = await data.deleteItem('2', {deletionContext: context, confirm: true});
+  assert.equal(result.deletedDescriptionId, '42');
+  assert.deepEqual(f.writes.map(write => write.id), ['2', '42']);
+  assert.ok(f.records.children.has('9'));
+  assert.ok(!f.records.parents.has('42'));
+});
+
+test('a confirmation to delete only one provision cannot delete a newly last provision without a fresh warning', async () => {
+  const f = fixture(), service = f.service();
+  const context = await service.previewProvision('2');
+  f.records.children.delete('3');
+  await assert.rejects(service.removeProvision(context, {confirm: true}), stale);
+  assert.deepEqual(f.writes, []);
+  assert.equal((await service.previewProvision('2')).deletesDescription, true);
+});
+
+test('a new sibling invalidates a confirmation to delete the last provision and its description', async () => {
+  const f = fixture(), service = f.service();
+  const sibling = f.records.children.get('3');
+  f.records.children.delete('3');
+  const context = await service.previewProvision('2');
+  f.records.children.set('3', sibling);
+  await assert.rejects(service.removeProvision(context, {confirm: true}), stale);
+  assert.deepEqual(f.writes, []);
+});
+
+test('a concurrent sibling deletion restores the partially deleted provision instead of leaving an empty description', async () => {
+  const f = fixture(), service = f.service();
+  const context = await service.previewProvision('2');
+  f.hooks.afterDelete = ({id}) => { if (id === '2') f.records.children.delete('3'); };
+  await assert.rejects(service.removeProvision(context, {confirm: true}), stale);
+  assert.ok(f.records.parents.has('42') && f.records.children.has('2'));
+  assert.equal((await service.previewProvision('2')).deletesDescription, true);
+});
+
+test('if removing the last provision succeeds but the parent version changes, restore the provision', async () => {
+  const f = fixture(), service = f.service();
+  f.records.children.delete('3');
+  const context = await service.previewProvision('2');
+  f.hooks.afterDelete = ({id}) => {
+    if (id === '2') f.records.parents.get('42').eTag = '"changed"';
+  };
+  await assert.rejects(service.removeProvision(context, {confirm: true}), stale);
+  assert.ok(f.records.parents.has('42') && f.records.children.has('2'));
+  assert.equal((await service.previewProvision('2')).deletesDescription, true);
+});
+
+test('a provision linked to a missing description can still be removed without an attempted parent deletion', async () => {
+  const f = fixture(), service = f.service();
+  const context = await service.previewProvision('9');
+  assert.equal(context.deletesDescription, false);
+  await service.removeProvision(context, {confirm: true});
+  assert.deepEqual(f.writes.map(write => write.id), ['9']);
+});
 
 test('the registration gallery uses the confirmed cascade and keeps unrelated provisions', async () => {
   const f = fixture();

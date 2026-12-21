@@ -1,7 +1,7 @@
 import { redactDiagnostic } from '../chat/codex-error-diagnostics.js';
 
 const LABEL = 'Solicitar correção codex';
-const ALERTS = '[role="alert"], [role="status"], [aria-live="assertive"], [class*="error"], [class*="warning"], [data-codex-error], .chat-message--assistant .chat-bubble > p';
+const ALERTS = '[role="alert"], [role="status"], [aria-live="assertive"], [class*="error"], [class*="warning"], [class*="notice"], [data-codex-error], .chat-message--assistant .chat-bubble > p';
 const CONTROL = '.codex-repair-control';
 const activeReporters = new WeakMap();
 
@@ -13,21 +13,31 @@ function safeText(element, limit) {
 }
 
 function looksLikeError(text) {
-  return /(?:^|[.!\n]\s*|⚠️?\s*|❌\s*)(?:erro\b|falha\b|falhou\b|não foi possível\b|não é possível\b|não conseguimos\b|não foi encontrado\b|não encontrado\b|área não reconhecida\b|ocorreu um erro\b|operação (?:falhou|não confirmada)\b|a conexão foi interrompida\b|a VM não (?:confirmou|respondeu)\b|acesso negado\b|problema ao\b)/iu.test(text);
+  const message = text.replace(/^(?:⚠️?|❌)\s*/u, '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  // Visual alerts and validation messages also describe normal business states.
+  // Recognize an execution failure, including an operation that did not finish.
+  return /^(?:(?:erro|falha) ao|nao foi possivel|nao conseguimos|(?:a operacao|a edicao) foi concluida, mas nao foi possivel) (?:abrir|acessar|acompanhar|adicionar|alterar|anexar|aplicar|assinar|atualizar|baixar|buscar|cadastrar|carregar|concluir|conectar|consultar|editar|enviar|excluir|finalizar|gerar|gravar|imprimir|iniciar|obter|postar|processar|recarregar|registrar|remover|renderizar|reproduzir|salvar|sincronizar|submeter|transmitir)\b/.test(message)
+    || /^(?:area nao reconhecida|ocorreu um erro|erro inesperado|erro interno|falha temporaria|operacao (?:falhou|nao confirmada)|a conexao foi interrompida|a vm nao (?:confirmou|respondeu|devolveu|retornou)|o (?:energetico|servidor) nao (?:conseguiu iniciar|confirmou|respondeu|devolveu|retornou)|failed to fetch|networkerror|timeout|http(?: error)?\s+5\d\d)\b/.test(message)
+    || /^(?:erro|falha) (?:na|no|de|em) (?:abertura|acesso|atualizacao|autenticacao|camera|carregamento|comunicacao|conexao|consulta|envio|execucao|gravacao|inicializacao|operacao|processamento|reproducao|resposta|salvamento|sincronizacao|submissao|transmissao)\b/.test(message)
+    || /^(?:erro|falha):\s*(?:nao foi possivel|failed to fetch|http\s+5\d\d)\b/.test(message)
+    || /^nao foi possivel confirmar (?:a (?:gravacao|operacao|edicao|exclusao|finalizacao|submissao)|o (?:envio|processamento|salvamento))\b/.test(message);
 }
 
-function candidate(element) {
+function candidate(element, diagnostics) {
   if (!element?.matches?.(ALERTS) || element.closest(CONTROL) || element.closest('[hidden], [aria-hidden="true"]')) return false;
-  if (!['P', 'DIV', 'SPAN', 'SMALL', 'LI', 'SECTION'].includes(element.tagName)) return false;
+  if (!['P', 'DIV', 'SPAN', 'SMALL', 'LI', 'SECTION'].includes(element.tagName) || element.closest('[data-codex-business-status]')) return false;
   if (element.closest('dialog:not([open])')) return false;
   const window = element.ownerDocument.defaultView;
   if (window?.getComputedStyle(element).display === 'none') return false;
   const text = safeText(element, 1600);
   if (!text) return false;
-  if (element.matches('[role="alert"], [data-codex-error]')) return true;
-  if ([...element.classList].some(name => /(?:^|[-_])error(?:$|[-_](?:banner|message|notice|text|alert)$)/i.test(name)
-    && !/^(?:is|has)[-_]/i.test(name))) return true;
-  return looksLikeError(text);
+  if (element.matches('[data-codex-error]')) return true;
+  if (/^(?:o registro foi modificado|a sessão Microsoft precisa ser renovada|aguardando sincronização|não foi possível comparar)\b/iu.test(text)) return false;
+  if (looksLikeError(text)) return true;
+  const stack = element.dataset.codexStack || element.querySelector('[data-codex-stack]')?.dataset.codexStack || diagnostics?.stackFor(text);
+  if (/(?:HTTP:\s*5\d\d\b|Código:\s*NETWORK_(?:UNAVAILABLE|UNCERTAIN)\b)/i.test(stack || '')) return true;
+  return diagnostics?.recent().some(entry => entry.message === text
+    && (entry.status >= 500 || /^NETWORK_(?:UNAVAILABLE|UNCERTAIN)$/.test(entry.code))) === true;
 }
 
 function screenContext(element) {
@@ -100,8 +110,8 @@ export function installCodexErrorReporting({ document: doc, request, diagnostics
     paint(entry);
   }
   function add(element) {
-    if (!candidate(element)) return;
-    if ([...element.querySelectorAll(ALERTS)].some(child => child !== element && candidate(child))) {
+    if (!candidate(element, diagnostics)) return;
+    if ([...element.querySelectorAll(ALERTS)].some(child => child !== element && candidate(child, diagnostics))) {
       controls.get(element)?.wrapper.remove(); controls.delete(element); return;
     }
     const message = safeText(element, 1600);
@@ -116,7 +126,7 @@ export function installCodexErrorReporting({ document: doc, request, diagnostics
       build: new URL(import.meta.url).pathname.split('/').at(-1),
       action: redactDiagnostic([action?.action, action?.label].filter(Boolean).join(' / '), 300),
       flow: redactDiagnostic([flow?.id, flow?.contextId].filter(Boolean).join(' / '), 200),
-      stack: redactDiagnostic(element.dataset.codexStack || diagnostics?.stackFor(message, now), 1800),
+      stack: redactDiagnostic(element.dataset.codexStack || element.querySelector('[data-codex-stack]')?.dataset.codexStack || diagnostics?.stackFor(message, now), 1800),
       network: diagnostics?.recent(now, action?.at ? action.at - 1000 : now - 30000) || [],
     };
     const key = JSON.stringify([accountKey(), message, context, value.action, value.flow]);
@@ -138,7 +148,7 @@ export function installCodexErrorReporting({ document: doc, request, diagnostics
     if (stopped) return;
     resetAccount();
     for (const [element, control] of controls) {
-      if (!candidate(element) || !element.isConnected) { control.wrapper.remove(); controls.delete(element); }
+      if (!candidate(element, diagnostics) || !element.isConnected) { control.wrapper.remove(); controls.delete(element); }
     }
     const now = Date.now();
     for (const [key, entry] of incidents) if (now - entry.at > 600000 && entry.status !== 'sending') incidents.delete(key);
@@ -149,7 +159,7 @@ export function installCodexErrorReporting({ document: doc, request, diagnostics
     let notice = doc.querySelector('[data-codex-unexpected]');
     if (!notice) {
       notice = doc.createElement('p'); notice.className = 'error-banner codex-unexpected-error';
-      notice.dataset.codexUnexpected = ''; notice.setAttribute('role', 'alert');
+      notice.dataset.codexUnexpected = ''; notice.dataset.codexError = ''; notice.setAttribute('role', 'alert');
       (doc.querySelector('#app') || doc.body).append(notice);
     }
     notice.dataset.codexStack = redactDiagnostic(error.stack, 1800);
@@ -173,7 +183,7 @@ export function installCodexErrorReporting({ document: doc, request, diagnostics
     })) refresh();
   });
   observer.observe(doc.body, { subtree: true, childList: true, characterData: true, attributes: true,
-    attributeFilter: ['class', 'hidden', 'role', 'aria-hidden', 'open', 'style'] });
+    attributeFilter: ['class', 'hidden', 'role', 'aria-hidden', 'open', 'style', 'data-codex-error', 'data-codex-stack', 'data-codex-business-status'] });
   doc.addEventListener('click', trackAction, true);
   doc.addEventListener('submit', trackAction, true);
   window.addEventListener('error', handleError);

@@ -71,6 +71,7 @@ if (root) {
     const message = globalThis.document.createElement("p");
     message.className = "error-banner";
     message.setAttribute("role", "alert");
+    message.dataset.codexError = '';
     message.dataset.codexStack = redactDiagnostic(error?.stack, 1800);
     message.textContent = "O Energético não conseguiu iniciar. Feche e abra o aplicativo novamente.";
     section.append(message);

@@ -29,11 +29,11 @@ test('a erro de edição exibe a ação solicitada, registra contexto e envia so
   doc.querySelector('[data-action="save"]').click();
   diagnostics.record({ url: 'https://example.test/api/portal-chat?token=hidden',
     options: { method: 'POST', body: JSON.stringify({ action: 'edit', messageId: 'm-123', value: 'privado' }) },
-    error: Object.assign(new Error('Falha de validação'), { status: 422, code: 'INVALID_LINK' }) });
+    error: Object.assign(new Error('Falha ao gravar'), { status: 503, code: 'SERVICE_UNAVAILABLE' }) });
   const alert = doc.querySelector('[role="alert"]');
-  diagnostics.recordError(Object.assign(new Error('Não foi possível confirmar o vínculo de origem da rubrica.'),
-    { code: 'INVALID_LINK', status: 422 }));
-  alert.hidden = false; alert.textContent = 'Não foi possível confirmar o vínculo de origem da rubrica.';
+  diagnostics.recordError(Object.assign(new Error('Não foi possível confirmar a gravação.'),
+    { code: 'SERVICE_UNAVAILABLE', status: 503 }));
+  alert.hidden = false; alert.textContent = 'Não foi possível confirmar a gravação.';
   await setImmediate();
   assert.equal(button().textContent, 'Solicitar correção codex');
   assert.equal(doc.querySelectorAll('.codex-repair-button').length, 1);
@@ -46,12 +46,12 @@ test('a erro de edição exibe a ação solicitada, registra contexto e envia so
   assert.equal(report.action, 'save / Salvar');
   assert.equal(report.flow, 'payment / ctx-1');
   assert.equal(report.network[0].requestId, 'm-123');
-  assert.equal(report.network[0].status, 422);
-  assert.match(report.stack, /Código: INVALID_LINK/);
+  assert.equal(report.network[0].status, 503);
+  assert.match(report.stack, /Código: SERVICE_UNAVAILABLE/);
   assert.doesNotMatch(JSON.stringify(report), /privado|segredo|token=hidden|valor particular/);
   release({ status: 'submitted', id: 'sess_test_reference12345' }); await setImmediate();
   assert.match(doc.querySelector('.codex-repair-feedback').textContent, /Correção solicitada ao Codex/);
-  alert.replaceChildren('Não foi possível confirmar o vínculo de origem da rubrica.'); await setImmediate();
+  alert.replaceChildren('Não foi possível confirmar a gravação.'); await setImmediate();
   assert.equal(button().disabled, true);
   assert.equal(calls.length, 1);
 });
@@ -59,13 +59,61 @@ test('a erro de edição exibe a ação solicitada, registra contexto e envia so
 test('reconhece mensagens de falha da VM, alertas e classes de erro sem marcar conversas normais', async t => {
   const { doc } = setup(t, `<article class="chat-message--assistant"><div class="chat-bubble">
     <p>ÁREA NÃO RECONHECIDA</p><p>Olá, qual opção deseja?</p></div></article>
-    <p class="camera-name-editor__error">Falha na câmera</p><p role="alert" hidden>Erro escondido</p>
+    <p class="camera-name-editor__error">Falha na câmera</p><p role="alert" hidden>Erro ao carregar a galeria</p>
     <p class="error-banner"></p>`, async () => ({ status: 'submitted', id: 'example' }));
   assert.equal(doc.querySelectorAll('.codex-repair-button').length, 2);
   assert.equal(doc.querySelectorAll('.chat-bubble p')[1].querySelector('button'), null);
   doc.querySelector('[role="alert"]').hidden = false;
   await setImmediate();
   assert.equal(doc.querySelectorAll('.codex-repair-button').length, 3);
+});
+
+test('pendências cadastrais, divergências, validações e estados de negócio não oferecem correção técnica', async t => {
+  const { doc, button } = setup(t, `<div class="olr-header-field olr-state--error">DATA PGTO EFETUADO EM BRANCO</div>
+    <div class="olr-header-field olr-state--error">FORNECEDOR RAFAEL GONTIJO<p>IDs com discrepância: 4113, 4114</p></div>
+    <div class="olr-header-field olr-state--error">NOTA FISCAL PENDENTE</div>
+    <div class="olr-header-field olr-state--error">OBS FISCAL EM BRANCO</div>
+    <div class="olr-header-field olr-state--error">STATUS PENDENTE AUDITORIA</div>
+    <p class="error-banner" role="alert">Há mais de uma pessoa com este nome no RHID. Confira o cadastro do fornecedor.</p>
+    <p role="alert">Selecione ao menos um fornecedor.</p>
+    <p role="alert">Não foi possível comparar: o pedido não informa o valor total.</p>
+    <p class="gallery-record-dialog-error--conflict" role="alert">O registro foi modificado. Sincronize para continuar.</p>
+    <p class="error-banner" role="alert">Não foi possível confirmar o vínculo de origem da rubrica.</p>
+    <p class="error-banner" role="alert">Aguardando sincronização com a VM.</p>
+    <article class="chat-message--assistant"><div class="chat-bubble"><p>Não foi encontrado nenhum lançamento.</p></div></article>
+    <p role="status" id="load">Carregando…</p>`);
+  assert.equal(button(), null);
+  const load = doc.querySelector('#load');
+  load.textContent = 'Não foi possível carregar a galeria. Tente novamente.';
+  await setImmediate();
+  assert.equal(doc.querySelectorAll('.codex-repair-button').length, 1);
+  assert.ok(load.contains(button()));
+  load.textContent = 'Nenhum registro cadastrado.';
+  await setImmediate();
+  assert.equal(button(), null);
+});
+
+test('falhas técnicas sinalizadas e exceções inesperadas continuam disponíveis', async t => {
+  const { doc, dom, button } = setup(t, '<p data-codex-error>O carregamento ficou interrompido.</p>');
+  assert.ok(button());
+  doc.querySelector('[data-codex-error]').removeAttribute('data-codex-error');
+  await setImmediate();
+  assert.equal(button(), null);
+  dom.window.dispatchEvent(new dom.window.ErrorEvent('error', { error: new Error('Teste') }));
+  assert.ok(doc.querySelector('[data-codex-unexpected] .codex-repair-button'));
+});
+
+test('uma resposta técnica do servidor justifica o botão mesmo com uma mensagem sem texto padrão', async t => {
+  const { doc, diagnostics, button } = setup(t, '<p role="alert"></p>');
+  const alert = doc.querySelector('[role="alert"]');
+  diagnostics.record({ url: 'https://example.test/api', error: Object.assign(new Error('Fornecedor não cadastrado'), { status: 422 }) });
+  alert.textContent = 'Fornecedor não cadastrado';
+  await setImmediate();
+  assert.equal(button(), null);
+  diagnostics.record({ url: 'https://example.test/api', error: Object.assign(new Error('Serviço indisponível'), { status: 503 }) });
+  alert.textContent = 'Serviço indisponível';
+  await setImmediate();
+  assert.ok(alert.contains(button()));
 });
 
 test('um envio sem confirmação pode ser repetido com o mesmo identificador e dados', async t => {

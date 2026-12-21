@@ -39,6 +39,34 @@ async function setup(t, overrides = {}) {
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+test('the red X warns only when deleting the last linked provision and waits for confirmation', async t => {
+  const calls = [], last = {id: '306', parentId: '42', deletesDescription: true, supplier: 'DIBRITA', children: [{id: '306'}]};
+  const ctx = await setup(t, {rows: ['306', '310'].map(id => ({id, fields: {
+    ID: id, FORNECEDOR: 'DIBRITA', STATUS: 'PAGAMENTO PREVISTO', DATAPGTOPREVISTO: '2026-09-23T03:00:00Z', FILIAL: '004 - EDIFÍCIO XAVANTE', VALORTOTAL: 120,
+  }})), data: {
+    async previewProvisionDeletion(id) { return id === '306' ? last : {...last, id, deletesDescription: false, children: [{id}]}; },
+    async deleteItem(id, options) { calls.push([id, options]); return {id, deleted: true, deletedChildIds: [id], deletedDescriptionId: '42'}; },
+  }});
+  await ctx.gallery.open();
+  const openDelete = async id => {
+    ctx.document.querySelector(`[data-item-id="${id}"] [data-gallery-action="delete"]`).click();
+    await settle();
+    return ctx.document.querySelector('[data-gallery-record-dialog]');
+  };
+  const partial = await openDelete('310');
+  assert.doesNotMatch(partial.textContent, /também será deletado/);
+  partial.querySelector('[data-gallery-confirm="no"]').click();
+  const dialog = await openDelete('306');
+  assert.match(dialog.textContent, /Todas as provisões do descritivo provisão 42 estão sendo deletadas e, nesse caso, ele também será deletado ao confirmar/);
+  assert.deepEqual(calls, []);
+  dialog.querySelector('[data-gallery-confirm="no"]').click();
+  assert.deepEqual(calls, []);
+  const confirmed = await openDelete('306');
+  confirmed.querySelector('[data-gallery-confirm="yes"]').click();
+  await settle(); await settle();
+  assert.deepEqual(calls, [['306', {confirm: true, deletionContext: last}]]);
+});
+
 test("G28 destaca a data prevista conforme os dias de calendário até o vencimento", async t => {
   const fixtures = [
     { id: "601", date: "2026-10-28", tone: "future", deadline: "VENCE EM 6 DIAS" },
