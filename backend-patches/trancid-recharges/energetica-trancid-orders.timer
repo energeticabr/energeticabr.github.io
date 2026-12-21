@@ -1,8 +1,8 @@
 [Unit]
-Description=Consultar diariamente a situação dos pedidos Trancid
+Description=Consultar a situação dos pedidos Trancid a cada hora
 
 [Timer]
-OnCalendar=*-*-* 18:15:00 America/Sao_Paulo
+OnCalendar=*-*-* *:15:00 America/Sao_Paulo
 Persistent=true
 
 [Install]

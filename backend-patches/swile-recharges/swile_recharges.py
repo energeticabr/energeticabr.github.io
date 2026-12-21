@@ -34,10 +34,8 @@ ORIGINS = {
 }
 SP = timezone(timedelta(hours=-3))
 CLOSED_ORDER_STATUSES = frozenset({'DRAFT', 'APPROVED', 'CANCELED', 'CREATION_ERROR'})
-SUBMITTED_ORDER_STATUSES = frozenset({
-    'CREATED', 'FINANCIALLY_INTEGRATED', 'WAITING_PAYMENT', 'PAID', 'ON_QUEUE',
-    'PROCESSING', 'APPROVED', 'APPROVED_PARTIALLY', 'SENT_TO_ACCOUNTING', 'BILLED_FROM_ACCOUNTING',
-})
+PAID_ORDER_STATUSES = frozenset({'PAID', 'APPROVED'})
+INACTIVE_ORDER_STATUSES = frozenset({'DRAFT', 'CANCELED', 'CREATION_ERROR'})
 MIXED_CREDIT_STATUSES = frozenset({'PROCESSING', 'APPROVED_PARTIALLY', 'PROCESSED_ERROR', 'PROCESSING_CANCEL'})
 DOCUMENT_FIELDS = {'boleto': ('slipLink', 'Boleto'), 'invoice': ('invoiceLink', 'Nota fiscal')}
 MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
@@ -573,17 +571,28 @@ class Service:
         monday = today - timedelta(days=today.weekday())
         start = datetime.combine(monday, datetime.min.time(), SP).timestamp()
         with self.gallery_db() as db:
-            receipts = db.execute("""SELECT status FROM orders
-                WHERE state='created' AND code IS NOT NULL AND created>=?
-                AND COALESCE(json_extract(payload, '$.submittedAt'), created) BETWEEN ? AND ?""",
-                                  (start - PREVIEW_TTL, start, now))
-            if any(row['status'] in SUBMITTED_ORDER_STATUSES for row in receipts):
-                return {'visible': False}
+            receipts = db.execute("""SELECT code, status,
+                COALESCE(json_extract(payload, '$.submittedAt'), created) AS submitted
+                FROM orders WHERE state IN ('created', 'sending')""").fetchall()
             snapshot = db.execute('SELECT history FROM gallery_snapshot WHERE id=1').fetchone()
-        orders = json.loads(snapshot['history']) if snapshot else []
-        submitted = any(monday.isoformat() <= (order.get('requestDate') or '') <= today.isoformat()
-                        and order.get('status') in SUBMITTED_ORDER_STATUSES for order in orders)
-        return {'visible': not submitted}
+        if not snapshot:
+            return {'visible': True}
+        orders = json.loads(snapshot['history'])
+        by_code = {order['orderCode']: order for order in orders if order.get('orderCode')}
+        relevant = [order for order in orders
+                    if monday.isoformat() <= (order.get('requestDate') or '') <= today.isoformat()
+                    and order.get('status') not in INACTIVE_ORDER_STATUSES]
+        for receipt in receipts:
+            order = by_code.get(receipt['code'])
+            if order:
+                # Also follow earlier app orders until the provider settles or cancels them.
+                if order.get('status') not in PAID_ORDER_STATUSES | INACTIVE_ORDER_STATUSES:
+                    return {'visible': True}
+            elif ((receipt['code'] or start <= receipt['submitted'] <= now)
+                    and receipt['status'] not in INACTIVE_ORDER_STATUSES):
+                # A local creation receipt cannot establish payment, including before synchronization.
+                return {'visible': True}
+        return {'visible': not relevant or any(order.get('status') not in PAID_ORDER_STATUSES for order in relevant)}
 
     def weekly_reminder(self):
         today = datetime.fromtimestamp(self.clock(), SP).date()
