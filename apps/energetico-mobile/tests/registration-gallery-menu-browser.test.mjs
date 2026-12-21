@@ -14,7 +14,7 @@ function assertDarkGray(color) {
   assert.ok(channels.every(channel => channel >= 50 && channel <= 100) && Math.max(...channels) - Math.min(...channels) < 32, `botão cinza: ${color}`);
 }
 
-test('Suprimentos e escolha de cadastros mantêm botão pareado e oito destinos acessíveis no celular e desktop', { timeout: 180_000 }, async t => {
+test('Suprimentos e escolha de cadastros mantêm botão pareado e nove destinos acessíveis no celular e desktop', { timeout: 180_000 }, async t => {
   const browser = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome'].find(path => path && existsSync(path));
   if (!browser) return t.skip('Chrome unavailable');
   const root = resolve(fileURLToPath(new URL('..', import.meta.url))), temporaryRoot = resolve(tmpdir());
@@ -36,7 +36,7 @@ test('Suprimentos e escolha de cadastros mantêm botão pareado e oito destinos 
       assertDarkGray(layout.pair.background);
       if (mode === 'chooser') {
         assert.equal(layout.menuVisible, true); assert.equal(layout.hitTargets, true);
-        assert.deepEqual(layout.selected, ['group', 'family', 'subfamily', 'product', 'supplier', 'account', 'materialType', 'unitOfMeasure']);
+        assert.deepEqual(layout.selected, ['group', 'family', 'subfamily', 'product', 'supplier', 'account', 'materialType', 'unitOfMeasure', 'branch']);
         assert.ok(layout.choices[0].y - layout.headerBottom <= 16, 'a primeira escolha começa logo abaixo do cabeçalho');
         for (const button of layout.choices) {
           assertDarkGray(button.background);

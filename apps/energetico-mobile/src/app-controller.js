@@ -517,6 +517,7 @@ const REGISTRATION_GALLERY_KIND = Object.freeze({
   action_account_gallery: "account",
   action_material_type_gallery: "materialType",
   action_unit_of_measure_gallery: "unitOfMeasure",
+  action_branch_gallery: "branch",
   action_documents_gallery: "documents",
   action_asset_gallery: "asset",
   action_asset_hub: 'assetMenu',
@@ -11222,7 +11223,7 @@ export function createAppController({
     const reportAction = isDdaReport ? 'open-dda-report' : isNfeReport ? 'open-nfe-report'
       : isSicoobTransactionReport ? 'open-sicoob-transaction-report' : isTaxGuidesReport ? 'open-tax-guides-report' : '';
     const isGalleryMenu = ['assetMenu', 'registrationMenu'].includes(sourceKind);
-    const isSupplyCatalog = ['supplier', 'account', 'materialType', 'unitOfMeasure'].includes(sourceKind);
+    const isSupplyCatalog = ['supplier', 'account', 'materialType', 'unitOfMeasure', 'branch'].includes(sourceKind);
     if (reportAction && store.getState().activeFlow) return false;
     disposeSupplierPayrollReport();
     disposeSacPathologiesReport();

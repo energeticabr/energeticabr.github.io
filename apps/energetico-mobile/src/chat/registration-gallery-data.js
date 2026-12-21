@@ -136,6 +136,17 @@ export const REGISTRATION_GALLERY_MODELS = Object.freeze({
     fields: ["UNIDADE MEDIDA", "STATUS", "ID"], filterFields: ["STATUS"],
     fieldAliases: { "UNIDADE MEDIDA": ["Title"] }, fieldLabels: { "UNIDADE MEDIDA": "Unidade de medida" },
   }),
+  branch: Object.freeze({
+    editFormVariant: "E4- EDITAR FILIAL.pa.yaml#EDITARFORNECEDOR_1",
+    title: "GALERIA DE FILIAIS", screen: "G40- HISTÓRICO FILIAIS", listName: "FILIAIS", aliases: ["FILIAIS"],
+    nativeCard: true, showAttachments: true, deleteConfirmedVersion: true, allowCreate: false,
+    recordLabel: "filial", recordArticle: "a", searchPlaceholder: "Pesquisar filial, cidade ou ID",
+    fields: ["FILIAL", "STATUS", "CIDADE", "UN", "VALORVISITA", "ID"], filterFields: ["STATUS", "CIDADE"],
+    fieldAliases: { FILIAL: ["Title"], UN: ["field_1"] },
+    fieldLabels: { FILIAL: "Filial", CIDADE: "Cidade", VALORVISITA: "Valor da visita" },
+    fieldTypes: { VALORVISITA: "currency" },
+    sourceSort: { field: "FILIAL", direction: "asc", type: "text" },
+  }),
   documents: Object.freeze({
     title: "GALERIA DOCUMENTOS",
     screen: "G47- HISTÓRICO DOCUMENTOS COMERCIAL_1",

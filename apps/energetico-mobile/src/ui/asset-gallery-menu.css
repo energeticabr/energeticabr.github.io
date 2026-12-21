@@ -10,6 +10,6 @@
   margin: 0 auto;
 }
 .registration-gallery-menu__choice {
-  min-height: clamp(48px, 8.5dvh, 86px);
+  min-height: clamp(48px, 7.5dvh, 86px);
   padding: 8px 16px;
 }

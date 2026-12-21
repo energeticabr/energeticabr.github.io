@@ -502,3 +502,70 @@ test("atalho de PDF aparece no item certo e abre apenas seus PDFs", async () => 
     dom.window.close();
   }
 });
+
+test("galeria de filiais abre imagens e PDFs do cadastro correto e permite editar anexos", async () => {
+  const dom = new JSDOM("<!doctype html><body></body>");
+  const document = dom.window.document;
+  const files = {
+    "2": [{ fileName: "Rentabilidade_001.png" }, { fileName: "Contrato.pdf" }],
+    "3": [{ fileName: "Rentabilidade_002.png" }],
+  };
+  const rows = [
+    { id: "3", eTag: '"v3"', fields: { Title: "002 - OURO PRETO", CIDADE: "OURO PRETO", STATUS: "INATIVO", Attachments: true } },
+    { id: "2", eTag: '"v2"', fields: { Title: "001 - OURO PRETO", CIDADE: "OURO PRETO", STATUS: "ATIVO", Attachments: true } },
+  ];
+  const opened = [], downloads = [];
+  const data = createRegistrationGalleryData({ kind: "branch", repository: {
+    async resolveList(site, aliases) {
+      assert.equal(site, "personal");
+      assert.deepEqual(aliases, ["FILIAIS"]);
+      return { status: "resolved", id: "filiais-list" };
+    },
+    async getColumns() {
+      return [
+        { name: "Title", displayName: "FILIAL", text: {} },
+        { name: "CIDADE", displayName: "CIDADE", text: {} },
+        { name: "STATUS", displayName: "STATUS", text: {} },
+      ];
+    },
+    async getItemsPage() { return { items: rows, hasMore: false }; },
+    async getItem(_site, list, id) {
+      assert.equal(list, "filiais-list");
+      return rows.find(row => row.id === id);
+    },
+    async listAttachments(_site, list, id) {
+      assert.equal(list, "filiais-list");
+      return files[id].map(file => ({ name: file.fileName }));
+    },
+    async downloadAttachment(site, list, id, name) {
+      downloads.push([site, list, id, name]);
+      return new Blob(["synthetic"], { type: "image/png" });
+    },
+    async uploadAttachment() {},
+    async deleteAttachment() {},
+  } });
+  const gallery = createRegistrationGallery({ document, kind: "branch", data,
+    openMediaCollection(items) { opened.push(items); },
+  });
+  try {
+    await gallery.open();
+    assert.deepEqual([...document.querySelectorAll("[data-registration-row]")].map(card => card.dataset.registrationRow), ["2", "3"]);
+    assert.match(document.querySelector('[data-registration-row="2"]').textContent, /001 - OURO PRETO/);
+    assert.match(document.querySelector('[data-registration-row="3"]').textContent, /INATIVO/);
+    for (const id of ["2", "3"]) {
+      document.querySelector(`[data-registration-row="${id}"] [data-action="registration-attachments"]`).click();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(opened.at(-1).map(item => item.fileName), files[id].map(file => file.fileName));
+      const image = await opened.at(-1)[0].source({});
+      assert.equal(image.type, "image/png");
+      assert.deepEqual(downloads.at(-1), ["personal", "filiais-list", id, files[id][0].fileName]);
+    }
+    const editor = await data.loadEditor("2");
+    assert.equal(editor.contract.formVariant.id, "E4- EDITAR FILIAL.pa.yaml#EDITARFORNECEDOR_1");
+    assert.equal(editor.attachments.canEdit, true);
+    assert.deepEqual(editor.attachments.existingFiles.map(file => file.name), files["2"].map(file => file.fileName));
+  } finally {
+    gallery.destroy();
+    dom.window.close();
+  }
+});

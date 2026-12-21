@@ -2255,6 +2255,7 @@ test("galerias de cadastro e documentos abrem localmente, reutilizam a tela e s√
     ["action_subfamily_gallery", "subfamily"], ["action_product_gallery", "product"],
     ["action_supplier_gallery", "supplier"], ["action_account_gallery", "account"],
     ["action_material_type_gallery", "materialType"], ["action_unit_of_measure_gallery", "unitOfMeasure"],
+    ["action_branch_gallery", "branch"],
     ["action_documents_gallery", "documents"],
     ['action_hr_tax_guides_gallery', 'taxGuides'],
   ];

@@ -9,6 +9,7 @@ export const REGISTRATION_GALLERY_CHOICES = [
   ['account', 'GALERIA CONTA'],
   ['materialType', 'GALERIA TIPO DE MATERIAL'],
   ['unitOfMeasure', 'GALERIA UNIDADE DE MEDIDA'],
+  ['branch', 'GALERIA DE FILIAIS'],
 ];
 
 export function createRegistrationGalleryMenu(options = {}) {
