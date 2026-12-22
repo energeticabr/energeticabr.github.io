@@ -1,6 +1,20 @@
 const MODELS = [['gpt-6.3-astra', 'GPT-6.3 Astra'], ['gpt-6.2-sol', 'GPT-6.2 Sol'], ['gpt-6.1-terra', 'GPT-6.1 Terra']];
 const EFFORTS = [['low', 'Baixo'], ['medium', 'Médio'], ['high', 'Alto'], ['xhigh', 'Extra alto']];
 const usd = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' });
+const ACTIVITY_LABELS = {
+  reasoning: ['Analisando…', 'Resumo do raciocínio'],
+  command_execution: ['Executando comando', 'Comando executado'],
+  web_search_call: ['Pesquisando na web', 'Pesquisa concluída'],
+  function_call: ['Executando ferramenta', 'Ferramenta executada'],
+  mcp_call: ['Consultando ferramenta', 'Consulta concluída'],
+  computer_use_call: ['Operando computador', 'Atividade no computador'],
+  create_subagent_call: ['Iniciando agente auxiliar', 'Agente auxiliar iniciado'],
+  send_subagent_input_call: ['Enviando tarefa ao agente', 'Tarefa enviada ao agente'],
+  wait_for_subagents_call: ['Aguardando agentes auxiliares', 'Espera concluída'],
+  resume_subagent_call: ['Retomando agente auxiliar', 'Agente auxiliar retomado'],
+  interrupt_subagent_call: ['Interrompendo agente auxiliar', 'Agente auxiliar interrompido'],
+  close_subagent_call: ['Encerrando agente auxiliar', 'Agente auxiliar encerrado'],
+};
 
 function renderMarkdown(doc, value) {
   const container = doc.createElement('div');
@@ -240,10 +254,43 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
       return item;
     }));
   }
+  function renderActivity(item, opened) {
+    const labels = ACTIVITY_LABELS[item.kind];
+    const active = item.status === 'in_progress';
+    const failed = item.status === 'failed' || (Number.isInteger(item.exitCode) && item.exitCode !== 0);
+    const label = failed ? 'Falha · ' + labels[1]
+      : item.status === 'incomplete' ? 'Interrompido · ' + labels[1] : labels[active ? 0 : 1];
+    const detail = make('details', '', 'codex-agent-activity');
+    detail.dataset.activityId = item.id;
+    detail.classList.toggle('is-running', active);
+    detail.classList.toggle('is-failed', failed);
+    detail.open = opened.has(item.id);
+    const heading = make('summary');
+    const icon = make('span', active ? '◌' : failed ? '!' : item.kind === 'command_execution' ? '›_' : '•', 'codex-agent-activity-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    heading.append(icon, make('span', label, 'codex-agent-activity-label'));
+    if (item.title) heading.append(make('span', item.title, 'codex-agent-activity-caption'));
+    detail.append(heading);
+    const body = make('div', '', 'codex-agent-activity-body');
+    if (item.detail) body.append(item.kind === 'reasoning' ? renderMarkdown(doc, item.detail) : make('pre', item.detail));
+    else if (item.title) body.append(make('div', item.title));
+    if (item.cwd) body.append(make('div', 'Pasta de execução · ' + item.cwd, 'codex-agent-activity-meta'));
+    if (Number.isInteger(item.exitCode)) body.append(make('div', 'Código de saída · ' + item.exitCode, 'codex-agent-activity-meta'));
+    if (Number.isFinite(item.durationMs)) body.append(make('div', 'Duração · ' + (item.durationMs / 1000).toLocaleString('pt-BR') + ' s', 'codex-agent-activity-meta'));
+    if (item.output) body.append(make('pre', item.output));
+    if (!body.childElementCount) body.append(make('div', active ? 'Em andamento…' : 'Atividade registrada.'));
+    detail.append(body);
+    return detail;
+  }
   function renderMessages() {
     const nearBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 80;
-    const rows = (conversation?.messages || []).map(message => {
+    const scrollTop = messages.scrollTop;
+    const opened = new Set([...messages.querySelectorAll('details[open]')].map(row => row.dataset.activityId));
+    const focused = doc.activeElement?.closest('details')?.dataset.activityId;
+    const rows = (conversation?.timeline || conversation?.messages || []).flatMap(message => {
+      if (message.kind) return ACTIVITY_LABELS[message.kind] ? [renderActivity(message, opened)] : [];
       const bubble = make('article', '', 'codex-agent-message codex-agent-message--' + message.role);
+      if (message.phase === 'commentary') bubble.classList.add('codex-agent-commentary');
       bubble.append(make('strong', message.role === 'user' ? 'Você' : 'Codex', 'codex-agent-author'), renderMarkdown(doc, message.text));
       if (message.role === 'assistant') {
         const copy = button('Copiar', 'codex-agent-copy');
@@ -253,7 +300,7 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
         });
         bubble.append(copy);
       }
-      return bubble;
+      return [bubble];
     });
     if (!rows.length) {
       const empty = make('div', '', 'codex-agent-empty');
@@ -262,6 +309,8 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
     }
     messages.replaceChildren(...rows);
     if (nearBottom) messages.scrollTop = messages.scrollHeight;
+    else messages.scrollTop = scrollTop;
+    if (focused) rows.find(row => row.dataset.activityId === focused)?.querySelector('summary')?.focus({ preventScroll: true });
   }
   function showError(reason) {
     if (closed || reason?.name === 'AbortError') return;
@@ -285,8 +334,11 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
         || ['failed', 'budget_reached'].includes(result.status))) awaitingMessage = null;
       const unconfirmed = awaitingMessage && result.status === 'idle' && Date.now() > awaitingMessage.deadline;
       if (unconfirmed) awaitingMessage = null;
-      if (awaitingMessage && !result.messages?.some(item => item.role === 'user' && !awaitingMessage.previousIds.has(item.id)))
-        result.messages = [...(result.messages || []), { role: 'user', text: awaitingMessage.text }];
+      if (awaitingMessage && !result.messages?.some(item => item.role === 'user' && !awaitingMessage.previousIds.has(item.id))) {
+        const optimistic = { role: 'user', text: awaitingMessage.text };
+        result.messages = [...(result.messages || []), optimistic];
+        if (result.timeline) result.timeline = [...result.timeline, optimistic];
+      }
       conversation = result;
       if (applySettings) {
         model.value = result.model || 'gpt-6.2-sol';
@@ -367,7 +419,9 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
       if (!live(ticket)) return;
       currentId = result.id;
       const prior = conversation?.messages || [];
-      conversation = { ...result, status: 'in_progress', messages: [...prior, { role: 'user', text }] };
+      const optimistic = { role: 'user', text };
+      conversation = { ...result, status: 'in_progress', messages: [...prior, optimistic],
+        timeline: [...(conversation?.timeline || prior), optimistic] };
       awaitingMessage = { text, previousIds, deadline: Date.now() + 60_000 };
       const index = chats.findIndex(chat => chat.id === result.id);
       if (index < 0) chats.unshift(result);

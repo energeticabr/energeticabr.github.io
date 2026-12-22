@@ -24,6 +24,8 @@ test('Codex workspace fits mobile and desktop with a usable conversation menu an
         assert.ok(layout.controls.every(item => item.left >= -1 && item.right <= width + 1
           && item.top >= -1 && item.bottom <= 845), JSON.stringify(layout));
         assert.ok(layout.scrollWidth <= layout.paneWidth + 1, JSON.stringify(layout));
+        assert.ok(layout.activityScrollWidth <= layout.activity.width + 1, JSON.stringify(layout));
+        assert.ok(layout.activity.left >= -1 && layout.activity.right <= width + 1, JSON.stringify(layout));
         assert.ok(layout.sidebar.left >= -1 && layout.sidebar.right <= width + 1);
         assert.match(layout.credit, /41,80/);
         assert.equal(layout.hasChat, true);

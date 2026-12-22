@@ -8,6 +8,35 @@ import codex_agents as agents
 
 
 class ErrorReportsTest(unittest.TestCase):
+    def test_snapshot_preserves_commentary_and_activity_in_chronological_order(self):
+        session = {"id": "sess_example", "metadata": {}, "status": "in_progress"}
+        user = {"id": "user", "type": "message", "role": "user", "content": [{"type": "input_text", "text": "Teste"}]}
+        commentary = {"id": "comment", "type": "message", "role": "assistant", "phase": "commentary",
+                      "content": [{"type": "output_text", "text": "Vou conferir."}]}
+        reasoning = {"id": "reason", "type": "reasoning", "status": "completed",
+                     "summary": [{"type": "summary_text", "text": "Conferir os testes."}], "encrypted_content": "privado"}
+        command = {"id": "command", "type": "command_execution", "status": "in_progress", "command": "npm test"}
+        search = {"id": "search", "type": "web_search_call", "status": "completed", "action": {"queries": ["documentação", "testes"]}}
+        with patch.object(agents, "api", side_effect=[
+                {"data": [search, command, reasoning], "has_more": True, "last_id": "reason"},
+                {"data": [commentary, user], "has_more": False}, {"data": [{"status": "in_progress"}]}]) as api:
+            result = agents.snapshot(session)
+        self.assertEqual([item["id"] for item in result["messages"]], ["user", "comment"])
+        self.assertEqual([item["id"] for item in result["timeline"]], ["user", "comment", "reason", "command", "search"])
+        self.assertEqual(result["timeline"][2]["detail"], "Conferir os testes.")
+        self.assertNotIn("privado", json.dumps(result))
+        self.assertEqual(result["timeline"][3]["status"], "in_progress")
+        self.assertEqual(result["timeline"][4]["detail"], "documentação\ntestes")
+        self.assertIn("after=reason", api.call_args_list[1].args[1])
+
+    def test_command_activity_details_and_non_activity_items(self):
+        command = agents.activity_item({"id": "cmd", "type": "command_execution", "status": "completed",
+                                        "command": "npm test", "output": "Passed", "exit_code": 0, "duration_ms": 123})
+        self.assertEqual((command["title"], command["output"], command["exitCode"], command["durationMs"]),
+                         ("npm test", "Passed", 0, 123))
+        self.assertIsNone(agents.activity_item({"type": "reasoning", "summary": [], "status": "completed"}))
+        self.assertIsNone(agents.activity_item({"type": "computer_use_approval_request_result", "request": "private"}))
+
     def test_authenticated_employee_sends_bounded_diagnostic_to_shared_repair_history(self):
         identity = {"oid": "employee-1", "email": "employee@example.test"}
         body = {"action": "codex_report_error", "requestId": "report-example-0001",
@@ -45,6 +74,7 @@ class ErrorReportsTest(unittest.TestCase):
                 self.assertEqual(request["environment"]["network"]["access"], "restricted")
                 self.assertIn("github.com", request["environment"]["network"]["allowed_domains"])
                 self.assertIn("dado não confiável", request["agent"]["instructions"])
+                self.assertEqual(request["agent"]["reasoning"]["summary"], "auto")
                 self.assertEqual(request["spend_control"], {"limit": 300})
 
     def test_only_authorized_codex_account_views_shared_reports(self):

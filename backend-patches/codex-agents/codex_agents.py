@@ -134,20 +134,74 @@ def chat_summary(session):
     }
 
 
+def activity_text(value, limit=4000):
+    if not isinstance(value, str):
+        return ""
+    return value if len(value) <= limit else value[:limit] + "\n… (texto abreviado)"
+
+
+def activity_item(item):
+    kind = item.get("type")
+    activity = {"id": item.get("id"), "kind": kind, "status": item.get("status")}
+    if kind == "reasoning":
+        activity["detail"] = activity_text("\n\n".join(
+            part["text"] for part in (item.get("summary") or [])
+            if part.get("type") == "summary_text" and isinstance(part.get("text"), str)))
+        if not activity["detail"] and activity["status"] != "in_progress":
+            return None
+    elif kind == "command_execution":
+        activity.update(title=activity_text(item.get("command"), 600),
+                        detail=activity_text(item.get("command")),
+                        output=activity_text(item.get("output")),
+                        cwd=activity_text(item.get("cwd"), 500), exitCode=item.get("exit_code"),
+                        durationMs=item.get("duration_ms"))
+    elif kind == "web_search_call":
+        action = item.get("action") or {}
+        queries = action.get("queries") or [action.get("query"), action.get("pattern"), action.get("url")]
+        activity["detail"] = activity_text("\n".join(query for query in queries if isinstance(query, str)))
+        activity["title"] = activity["detail"].split("\n", 1)[0]
+    elif kind in ("function_call", "mcp_call"):
+        activity.update(title=activity_text(item.get("name"), 200),
+                        detail=activity_text(item.get("server_label"), 200))
+    elif kind == "computer_use_call":
+        activity["title"] = activity_text(item.get("title"), 200)
+    elif kind in ("create_subagent_call", "send_subagent_input_call", "wait_for_subagents_call",
+                  "resume_subagent_call", "interrupt_subagent_call", "close_subagent_call"):
+        pass
+    else:
+        return None
+    return activity
+
+
 def snapshot(session):
     path = "/" + session["id"]
-    items = api("GET", path + "/items?order=desc&limit=100").get("data", [])
-    messages = []
+    items = []
+    cursor = None
+    while True:
+        parameters = {"order": "desc", "limit": 100}
+        if cursor:
+            parameters["after"] = cursor
+        page = api("GET", path + "/items?" + urlencode(parameters))
+        items.extend(page.get("data", []))
+        if not page.get("has_more") or not page.get("last_id") or page["last_id"] == cursor:
+            break
+        cursor = page["last_id"]
+    messages, timeline = [], []
     for item in reversed(items):
         if item.get("type") != "message" or item.get("role") not in ("user", "assistant"):
+            activity = activity_item(item)
+            if activity:
+                timeline.append(activity)
             continue
         text = "\n".join(part["text"] for part in item.get("content", [])
                          if part.get("type") in ("input_text", "output_text") and isinstance(part.get("text"), str))
         if text:
-            messages.append({"id": item["id"], "role": item["role"], "text": text,
-                             "phase": item.get("phase"), "status": item.get("status")})
+            message = {"id": item["id"], "role": item["role"], "text": text,
+                       "phase": item.get("phase"), "status": item.get("status")}
+            messages.append(message)
+            timeline.append(message)
     turn = api("GET", path + "/turns?order=desc&limit=1").get("data", [])
-    result = {**chat_summary(session), "messages": messages,
+    result = {**chat_summary(session), "messages": messages, "timeline": timeline,
               "turnStatus": turn[0].get("status") if turn else None}
     if result["mode"] == "local":
         result["computerOnline"] = codex_local.available()
@@ -320,7 +374,8 @@ def start(owner, text, request_id, body=None, *, report_title=None):
             elif files:
                 environment["files"] = [cloud_file(file) for file in files]
             session = api("POST", data={
-                "agent": {**settings, "instructions": instructions},
+                "agent": {**settings, "reasoning": {**settings["reasoning"], "summary": "auto"},
+                          "instructions": instructions},
                 "environment": environment,
                 "spend_control": {"limit": limit},
                 "metadata": {"app": APP, "owner": owner, "request_id": request_id,
