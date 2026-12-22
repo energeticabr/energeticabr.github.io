@@ -1,6 +1,6 @@
 # Consultas do MCP pelo WhatsApp
 
-As mensagens de texto privadas do número autorizado são encaminhadas ao modelo OpenAI com as ferramentas MCP de consulta do Site Energético. O Site valida o token específico do canal, o vínculo com a conta Microsoft e a sessão conectada. O modelo consulta os dados reais e devolve um texto pelo gateway. O canal administrativo do aplicativo, os grupos, anexos e respostas a botões de operações existentes seguem seu encaminhamento habitual. Em caso de falha do MCP, a consulta informa a indisponibilidade.
+As mensagens de texto privadas do número autorizado são encaminhadas ao modelo OpenAI com as ferramentas MCP de consulta do Site Energético. O Site valida o token específico do canal, o vínculo com a conta Microsoft e a sessão conectada. O modelo consulta os dados reais e devolve um texto pelo gateway. O canal administrativo do aplicativo, os grupos, anexos de remetentes não vinculados e respostas a botões de operações existentes seguem seu encaminhamento habitual. Em caso de falha do MCP, a consulta informa a indisponibilidade.
 
 O Site precisa estar publicado com `/api/whatsapp/mcp`, com a conta Microsoft vinculada pelo botão Vincular WhatsApp. As ferramentas de consulta são descobertas pelo modelo através do protocolo MCP. Operações de escrita não são expostas nesse canal de consultas.
 
@@ -17,3 +17,5 @@ O arquivo de configuração não faz parte do repositório. O histórico recente
 Quando houver ambiguidade que os dados do MCP não resolvam, o atendimento devolve uma pergunta específica e usa a próxima mensagem para continuar. Uma pergunta de esclarecimento pode ser feita antes de acessar o MCP. Respostas factuais continuam exigindo consulta confirmada.
 
 Para atualizar uma instalação existente, calcule os SHA-256 dos arquivos `worker/whatsapp_mcp.py` nos dois roots e execute `bash deploy.sh --check-update LIVE_SHA MIRROR_SHA`, seguido de `bash deploy.sh --apply-update LIVE_SHA MIRROR_SHA`.
+
+Ao receber uma foto ou outro anexo no WhatsApp privado vinculado, o canal preserva os arquivos no repositório de mídias e registra o recebimento. A única resposta inicial é "O que deseja fazer com essa foto?", inclusive para vários anexos recebidos no mesmo evento. O histórico da consulta seguinte inclui os nomes e tipos dos arquivos recebidos.
