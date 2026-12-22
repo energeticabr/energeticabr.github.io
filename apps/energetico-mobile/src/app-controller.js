@@ -10826,7 +10826,7 @@ export function createAppController({
           if (payment) {
             const possiblyCommitted = method === 'linkLaunch' || method === 'linkOrder' ||
               method === 'createPaymentLines' || method === 'unlinkOrderLaunch' || method === 'linkProvision' ||
-              method === 'assignOrderToPartial' || method === 'finishPartialMeasurement' || method === 'savePartialMeasurementNotes';
+              method === 'assignOrderToPartial' || method === 'finishPartialMeasurement' || method === 'savePartialMeasurementNotes' || method === 'saveContractField';
             let result;
             try {
               result = await rawSource[method](id, ...payment, { ...options, signal });
@@ -10905,6 +10905,23 @@ export function createAppController({
       uploadPartialMeasurementAttachments: uploadContractorAttachments('uploadPartialMeasurementAttachments'),
       previewPartialMeasurementAttachments: previewContractorAttachments('loadPartialMeasurementAttachments'),
       previewDocumentAttachments: previewContractorAttachments('loadDocumentAttachments'),
+      saveContractField: (id, field, expected, value, options) => query('saveContractField', id, options, [field, expected, value]),
+      async manageContractDocument(id, field, documentId, operation, details, {signal}={}) {
+        const source = await attachmentSource(signal, operation === 'list' ? 'read' : 'write');
+        try {
+          return await source.manageContractDocument(id, field, documentId, operation, details, {signal});
+        } finally {
+          if (operation !== 'list') invalidateGalleryReportSources();
+        }
+      },
+      async previewContractDocumentFile(id, documentId, name, options) {
+        if (typeof native.previewMediaCollection !== 'function') return false;
+        const source = await attachmentSource(options.signal,'read');
+        const items = (await source.loadDocumentAttachments(id,documentId,{signal:options.signal})).filter(item=>item.fileName===name);
+        if (!items.length) return false;
+        await native.previewMediaCollection(items, {...options, returnLabel:'Voltar aos anexos', layout:'contractor-report-pdf'});
+        return true;
+      },
       linkLaunch: (id, launchId, options) => query('linkLaunch', id, options, [launchId]),
       discardPayment: (id, paymentId, options) => query('discardPayment', id, options, [paymentId]),
       createPaymentLines: (id, paymentId, lines, options) => query('createPaymentLines', id, options, [paymentId, lines]),

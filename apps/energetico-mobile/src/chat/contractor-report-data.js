@@ -9,6 +9,12 @@ import { createContractorPaymentLinks, readContractorLegacyLinks } from "./contr
 
 const SITE = "personal";
 const MAX_PAGES = 100;
+const EDITABLE_FIELDS = {
+  contractDocumentId: ["IDCONTRATO", "ID CONTRATO"],
+  estimateDocumentId: ["IDESTIMATIVA", "ID ESTIMATIVA"],
+  globalEstimatedValue: ["VALORGLOBALESTIMADO", "VALOR GLOBAL ESTIMADO"],
+};
+const validId = id => /^[1-9]\d{0,14}$/.test(String(id));
 const MAX_TOTAL_PAGES = 10_000;
 const PREFER = "HonorNonIndexedQueriesWarningMayFailRandomly";
 const ALIASES = Object.freeze({
@@ -264,6 +270,46 @@ export function createContractorReportData({
     return orderMeasurements.loadOrderMeasurements([...new Set(contractIds)].map(id=>({id})),{signal});
   }
 
+  async function readEditableContract(id, field, signal) {
+    if (!validId(id) || !Object.hasOwn(EDITABLE_FIELDS, field)) throw new Error("Campo ou contrato inválido.");
+    const list = await resolve("contractors", signal);
+    const [columns, item] = await Promise.all([
+      repository.getColumns(SITE, list, {signal}),
+      repository.getItem(SITE, list, id, "$expand=fields", {signal}),
+    ]);
+    const column = columnNamed(columns, EDITABLE_FIELDS[field]);
+    return {list, item, column, value: normalizeContractorRow(item, columns)[field]};
+  }
+
+  async function saveContractField(id, field, expected, value, {signal} = {}) {
+    const {list, item, column, value: current} = await readEditableContract(id, field, signal);
+    if (current !== expected && current !== value) throw new Error("O campo foi alterado. Atualize o relatório e tente novamente.");
+    const numeric = Boolean(column.number || column.currency || column.integer);
+    if (!numeric && !column.text) throw new Error("Tipo da coluna incompatível com a edição.");
+    if (field === "globalEstimatedValue") {
+      if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value < 0)) throw new Error("Informe um valor estimado válido.");
+    } else {
+      if (value !== "" && !validId(value)) throw new Error("Informe um ID de descritivo válido.");
+      if (value && value !== current) {
+        const documents = await resolve("documents", signal);
+        await repository.getItem(SITE, documents, value, "$expand=fields", {signal});
+      }
+    }
+    if (current === value) return;
+    const stored = value === "" || value === null ? null : numeric ? Number(value) : String(value);
+    const eTag = item.eTag ?? item["@odata.etag"] ?? item.fields?.["@odata.etag"];
+    await repository.updateItem(SITE, list, id, {[column.name]: stored}, {eTag, signal});
+    const confirmed = await readEditableContract(id, field, signal);
+    if (confirmed.value !== value) throw new Error("O SharePoint não confirmou o valor gravado. Atualize e tente novamente.");
+  }
+
+  async function manageContractDocument(id, field, documentId, operation, details = {}, {signal} = {}) {
+    const {value} = await readEditableContract(id, field, signal);
+    if (field === "globalEstimatedValue" || !validId(documentId) || value !== documentId) {
+      throw new Error("O vínculo do documento mudou. Atualize o relatório.");
+    }
+    return measurementPdfs.manageDocumentAttachments(documentId, operation, details, {signal});
+  }
   const { loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines, linkLaunch } = paymentLinks;
   async function hasPendingMeasurements({ signal } = {}) {
     const list = await resolve("contractors", signal);
@@ -274,7 +320,7 @@ export function createContractorReportData({
     return Object.values(index).some(row => row.pendingCount || row.unresolvedLaunchIds.length);
   }
   return Object.freeze({
-    loadOverview, loadDetails, loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines, linkLaunch,
+    saveContractField, manageContractDocument, loadOverview, loadDetails, loadPendingPayments, hasPendingPayments, discardPayment, createPaymentLines, linkLaunch,
     hasPendingMeasurements, loadMeasurementSummaries, saveOrderMeasurement: orderMeasurements.saveOrderMeasurement, linkOrder: orderMeasurements.linkOrder,
     loadExternalProvisions: orderMeasurements.loadExternalProvisions, linkProvision: orderMeasurements.linkProvision,
     assignOrderToPartial: orderMeasurements.assignOrderToPartial, finishPartialMeasurement: orderMeasurements.finishPartialMeasurement,

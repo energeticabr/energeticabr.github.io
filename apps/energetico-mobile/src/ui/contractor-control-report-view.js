@@ -1,3 +1,4 @@
+import { createContractFieldEditor } from './contractor-field-editor.js';
 import { bindReportLandscape } from './report-landscape.js';
 import { matchesOrderGallerySearch } from '../chat/order-gallery-search.js';
 import { addReportCloseControl } from './report-close-control.js';
@@ -151,6 +152,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     event.preventDefault();
     if (!paymentAction) closeExternalOrders();
   });
+  const contractEditor = createContractFieldEditor({doc, panel, data, onChanged:()=>void loadOverview()});
   const partialEditor = make('dialog','ccr-link-confirmation ccr-partial-editor');
   partialEditor.setAttribute('data-report-screen-only','');
   panel.append(partialEditor);
@@ -341,7 +343,14 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       const field=make('div'),value=contractField(row,name),display=make('dd','',text(value.text));
       display.dataset.column=name;
       display.dataset.tone=value.tone ?? (display.textContent==='PENDENTE'?'pending':'neutral');
-      field.append(make('dt','',label),display);
+      const heading=make('dt','',label);
+      if (['contractDocumentId','estimateDocumentId','globalEstimatedValue'].includes(name) && data.saveContractField) {
+        const edit=button('ccr-field-edit',`Editar ${label}`,'✎');
+        edit.title=edit.getAttribute('aria-label');
+        edit.addEventListener('click',()=>contractEditor.open(row,name,label,edit));
+        heading.append(edit);
+      }
+      field.append(heading,display);
       if (name==='contractDocumentId' || name==='estimateDocumentId') {
         const id=row[name],status=make('p','ccr-document-preview-status');
         status.setAttribute('role','status');
@@ -1943,6 +1952,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function close() {
     if (root.hidden) return;
     clearInterval(provisionRefreshTimer);provisionRefreshTimer=null;
+    contractEditor.close({refresh:false});
     closeLinkConfirmation(false);
     confirmedPdfUploads.clear();confirmedPartialUploads.clear();
     soleActiveContract='';
@@ -2018,7 +2028,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (!root.hidden && data.loadExternalProvisions && !provisionRefreshTimer) {
       provisionRefreshTimer=setInterval(()=>{
         if (root.hidden || paymentAction || overviewController || summaryRequest || measurementRefresh || detailController
-          || confirmation.open || partialEditor.open || externalGallery.open || orderPreview || printRestore || doc.hidden) return;
+          || confirmation.open || partialEditor.open || contractEditor.active || externalGallery.open || orderPreview || printRestore || doc.hidden) return;
         const linked=Object.values(snapshot?.measurementsByContract ?? {}).some(summary=>summary?.orders?.some(order=>order.provisionId || order.provisionTransferPending));
         if (linked) void loadOverview();
       },60_000);
