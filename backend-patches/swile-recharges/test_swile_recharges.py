@@ -244,11 +244,11 @@ class ServiceTests(unittest.TestCase):
     def test_weekly_submission_waits_for_payment_and_carries_open_orders_across_weeks(self):
         self.now = datetime(2026, 11, 29, 23, 59, tzinfo=SP).timestamp()
         preview = self.service.preview('user-a', self.data)
-        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': False}, self.service.weekly_submission())
         self.now += 120
         self.service.confirm('user-a', preview['id'])
         calls = self.gateway.calls.copy()
-        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': True}, self.service.weekly_submission())
         orders = [
             {'orderCode': 'SWO123', 'requestDate': '2026-11-30', 'status': 'WAITING_PAYMENT'},
             {'orderCode': 'OTHER', 'requestDate': '2026-11-30', 'status': 'APPROVED'},
@@ -259,14 +259,15 @@ class ServiceTests(unittest.TestCase):
                            (self.now, json.dumps(orders)))
 
         save()
-        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': True}, self.service.weekly_submission())
         self.now += 7 * 86400
+        self.assertEqual({'visible': True, 'gallery': False}, self.service.weekly_submission())
         orders.append({'orderCode': 'NEXT', 'requestDate': '2026-12-07', 'status': 'PAID'})
         save()
-        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': True}, self.service.weekly_submission())
         orders[0]['status'] = 'PAID'
         save()
-        self.assertEqual({'visible': False}, self.service.weekly_submission())
+        self.assertEqual({'visible': False, 'gallery': True}, self.service.weekly_submission())
         self.assertEqual(calls, self.gateway.calls)
 
     def test_weekly_submission_uses_existing_gallery_without_calling_the_provider(self):
@@ -279,17 +280,31 @@ class ServiceTests(unittest.TestCase):
         ]
         with self.service.gallery_db() as db:
             db.execute("INSERT INTO gallery_snapshot VALUES (1, ?, '[]', ?)", (self.now, json.dumps(orders)))
-        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': False}, self.service.weekly_submission())
         self.now += 86400
-        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': True}, self.service.weekly_submission())
         for status in ('PAID', 'APPROVED'):
             orders[-1]['status'] = status
             with self.service.gallery_db() as db:
                 db.execute('UPDATE gallery_snapshot SET history=?', (json.dumps(orders),))
-            self.assertEqual({'visible': False}, self.service.weekly_submission())
+            self.assertEqual({'visible': False, 'gallery': True}, self.service.weekly_submission())
         self.now += 7 * 86400
-        self.assertEqual({'visible': True}, self.service.weekly_submission())
+        self.assertEqual({'visible': True, 'gallery': False}, self.service.weekly_submission())
         self.assertEqual([], self.gateway.calls)
+
+    def test_weekly_submission_uses_confirmed_app_receipt_until_gallery_sync(self):
+        self.now = datetime(2026, 11, 30, 12, tzinfo=SP).timestamp()
+        preview = self.service.preview('user-a', self.data)
+        self.service.confirm('user-a', preview['id'])
+        with self.service.gallery_db() as db:
+            db.execute("UPDATE orders SET status='DRAFT' WHERE id=?", (preview['id'],))
+        # Swile can return DRAFT while asynchronous creation is finishing.
+        self.assertEqual({'visible': True, 'gallery': True}, self.service.weekly_submission())
+        with self.service.gallery_db() as db:
+            db.execute("INSERT INTO gallery_snapshot VALUES (1, ?, '[]', ?)",
+                       (self.now, json.dumps([{'orderCode': 'SWO123', 'requestDate': '2026-11-30',
+                                               'status': 'CANCELED'}])))
+        self.assertEqual({'visible': True, 'gallery': False}, self.service.weekly_submission())
 
     def test_weekly_reminder_does_not_report_a_verified_state_on_provider_error(self):
         self.now = datetime(2026, 11, 16, 13, tzinfo=timezone.utc).timestamp()
