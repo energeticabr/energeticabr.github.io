@@ -398,3 +398,19 @@ test('sessão de consulta resolve a baixa sem solicitar escrita e mantém origem
   assert.equal(calls.length,0);
   assert.equal(parent.fields.CONTRATOGLOBALMEDICAO,'237');
 });
+
+test('recusa novos custos em medições inativas ou com data de fim e conserva os vínculos anteriores', async () => {
+  const linked=launch('3959','237','625');
+  linked.fields.MEDICAOPARCIAL='98';
+  const {service,calls}=makeSource({orders:[order('625'),order('624')],launches:[linked,launch('3958','237','624')],
+    partials:[
+      {id:'98',fields:{NUMEROCONTRATO:'237',STATUS:'ATIVO',DATAFIM:'2026-08-21'}},
+      {id:'97',fields:{NUMEROCONTRATO:'237',STATUS:'INATIVO'}},
+    ]});
+  const summary=(await service.loadOrderMeasurements(contracts))['237'];
+  assert.equal(summary.partialMeasurements.find(row=>row.id==='98').status,'INATIVO');
+  assert.equal(summary.orders.find(row=>row.id==='625').measurementId,'98');
+  await assert.rejects(service.assignOrderToPartial('237','624',{measurementId:'98'}),/finalizada ou está inativa/);
+  await assert.rejects(service.assignOrderToPartial('237','624',{measurementId:'97'}),/finalizada ou está inativa/);
+  assert.deepEqual(calls,[]);
+});

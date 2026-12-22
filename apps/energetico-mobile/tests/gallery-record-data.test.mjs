@@ -292,3 +292,16 @@ test("orders editor saves the order date without touching the payment date", asy
   const reopened = await data.loadEditor("452");
   await assert.rejects(data.saveEditor(reopened, { DATAPGTOEFETUADO: "2026-10-25" }), /não é editável/);
 });
+
+test("salvar data fim de medição grava INATIVO na mesma edição", async () => {
+  const f=fixture({columns:[
+    {name:"DATAFIM",displayName:"DATA FIM",dateTime:{format:"dateOnly"}},
+    {name:"STATUS",choice:{choices:["ATIVO","INATIVO"]}},
+  ],fields:{STATUS:"ATIVO",DATAFIM:null}});
+  const data=createRegistrationGalleryData({...f,kind:"measurements"});
+  const context=await data.loadEditor("98",{formVariantId:"G6- HISTÓRICO DESCRITIVO MEDIÇÃO.pa.yaml#Form24"});
+  await data.saveEditor(context,{DATAFIM:"2026-08-21",STATUS:"ATIVO"});
+  assert.equal(f.writes.length,1);
+  assert.equal(f.writes[0].values.STATUS,"INATIVO");
+  assert.match(f.writes[0].values.DATAFIM,/^2026-08-21/);
+});
