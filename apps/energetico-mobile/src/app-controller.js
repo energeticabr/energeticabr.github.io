@@ -24,7 +24,7 @@ import { locatedSignatureFileName } from "./native/signature-location.js";
 import { signatureLayoutGeometry } from './web/signature-document-layout.js';
 import { supportsFullNameDatabaseFilter, latestDatabaseFilter, preserveDatabaseFilterRegistrationOptions } from "./chat/database-filter.js";
 import { normalizePartialDateSubmission } from "./chat/date-input.js";
-import { isInitialAreaSelectionMenu, showsWeeklyPayslipsInMenu } from "./chat/area-menu.js";
+import { isDemandsAreaOption, isInitialAreaSelectionMenu, showsWeeklyPayslipsInMenu } from "./chat/area-menu.js";
 import { recommendEffectivePaymentDate } from "./chat/launch-payment-date-options.js";
 import { attachmentFinishOption, isDiaryAttachmentPrompt, isDocumentAttachmentPrompt } from "./chat/attachment-finish.js";
 import { isDiaryAttachmentFinalization, paintDiaryCompletion } from "./chat/diary-attachment-progress.js";
@@ -461,6 +461,7 @@ const RHID_MASCOT_ACTION = 'open-rhid-mascot-report';
 const HOLERITE_REPORT_ACTION = 'open-holerite-report';
 const WEEKLY_PAYSLIPS_ACTION = 'action_hr_weekly_payslips';
 const WEEKLY_PAYSLIP_MENU_REFRESH_MS = 5 * 60_000;
+const DEMANDS_MENU_REFRESH_MS = 5 * 60_000;
 const ACCOUNTING_PAYSLIPS_ACTION = 'action_hr_accounting_payslips';
 const STAGE_PROGRESS_ID = 'action_stage_progress';
 const STAGE_GANTT_ACTION = 'open-stage-gantt';
@@ -2715,6 +2716,7 @@ export function createAppController({
     if (!cameraStatusNotifications.resume()) startCameraStatusNotificationsIfEnabled();
     refreshWeeklyRechargeReminders();
     void refreshWeeklyPayslipMenu();
+    void refreshDemandsMenu();
     resumeDdaSync();
     resumeSefazSync();
     await refreshPendingProvisionSnapshot().then(refreshPendingConstructionDiaries);
@@ -5770,6 +5772,7 @@ export function createAppController({
     const rhidPreviewDate = rhidDecemberPreviewDate(account);
     syncWeeklyRechargeReminders(state);
     syncWeeklyPayslipMenu(state);
+    syncDemandsMenu(state);
     const currentDiaryPoll = latestAssistantPoll(state.messages);
     const diaryActivityPrompt = /^construction_diary_(?:create|fill)$/.test(String(state.activeFlow?.id || ""))
       && /atividades\s+executadas/i.test(String(currentDiaryPoll?.question || currentDiaryPoll?.prompt || ""));
@@ -5846,6 +5849,7 @@ export function createAppController({
         Trancid: weeklyRechargeReminders?.Trancid?.visible === true,
       },
       weeklyPayslipPendingCount: weeklyPayslipMenu?.count,
+      openTaskCount: demandsMenu?.count,
       rhidMonthlySigning: rhidSigningState,
       rhidMonthlyPreview: rhidPreviewDate,
       rhidMascot: rhidMascot ? { ...rhidMascot, days: visibleRhidMascotDays(rhidMascot),
@@ -7200,6 +7204,63 @@ export function createAppController({
   };
   let weeklyRechargeReminders = null;
   let weeklyPayslipMenu = null;
+  let demandsMenu = null;
+
+  function stopDemandsMenu() {
+    clearTimeout(demandsMenu?.timer);
+    demandsMenu?.request?.abort();
+    demandsMenu = null;
+  }
+
+  function syncDemandsMenu({ activeFlow, messages }) {
+    const poll = latestAssistantPoll(messages);
+    if (stopped || !account || sessionStatus !== "authenticated" || activeFlow
+      || !isInitialAreaSelectionMenu(poll) || !poll.options?.some(isDemandsAreaOption)) {
+      stopDemandsMenu();
+      return;
+    }
+    if (demandsMenu?.revision === sessionRevision) return;
+    stopDemandsMenu();
+    demandsMenu = { revision: sessionRevision, count: undefined, request: null, timer: null };
+    void refreshDemandsMenu();
+  }
+
+  async function refreshDemandsMenu() {
+    const menu = demandsMenu;
+    if (!appInForeground || !menu || menu.request) return;
+    clearTimeout(menu.timer);
+    const request = menu.request = new AbortController();
+    const current = () => !stopped && account && menu.revision === sessionRevision
+      && demandsMenu === menu && !request.signal.aborted;
+    const assertSession = () => {
+      if (!current()) throw new DOMException("Consulta de demandas cancelada.", "AbortError");
+    };
+    try {
+      const data = await tasksGalleryDataFactory({
+        assertSession,
+        tokenProvider: async (scopes, options) => {
+          assertSession();
+          const token = await auth.getToken(scopes, options);
+          assertSession();
+          return token;
+        },
+      });
+      assertSession();
+      const count = await data.loadOpenTaskCount?.({ signal: request.signal });
+      if (current() && Number.isSafeInteger(count) && count >= 0 && count !== menu.count) {
+        menu.count = count;
+        render();
+      }
+    } catch {
+      // Preserve the last verified count while the menu is open.
+    } finally {
+      if (current()) {
+        menu.request = null;
+        menu.timer = setTimeout(refreshDemandsMenu, DEMANDS_MENU_REFRESH_MS);
+        menu.timer.unref?.();
+      }
+    }
+  }
 
   function stopWeeklyPayslipMenu() {
     clearTimeout(weeklyPayslipMenu?.timer);
@@ -12748,6 +12809,7 @@ export function createAppController({
 
   async function signOut() {
     stopWeeklyPayslipMenu();
+    stopDemandsMenu();
     disposeRhidSigningGallery();
     rhidSigningData.clear();
     rhidSigningState = null;
@@ -14528,6 +14590,7 @@ export function createAppController({
     cancelMascotOrientationTransition();
     stopWeeklyRechargeReminders();
     stopWeeklyPayslipMenu();
+    stopDemandsMenu();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
     resetTaxGuidesMenuAlert();

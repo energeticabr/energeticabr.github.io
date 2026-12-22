@@ -293,6 +293,40 @@ for (const question of ['QUAL ÁREA VOCÊ DESEJA ACESSAR?', '1 ANEXO(S) RECEBIDO
 
 const observationQuestion = '💬 DESEJA FAZER ALGUMA OBSERVAÇÃO?\nDIGITE DIRETAMENTE A OBSERVAÇÃO OU DESCRIÇÃO, OU SELECIONE UMA DAS OPÇÕES ABAIXO.';
 
+test('menu de demandas atualiza o total ao retornar e cancela consultas ao sair', async t => {
+  let count = 2;
+  const signals = [];
+  const h = makeHarness({ tasksGalleryDataFactory: async () => ({
+    async loadOpenTaskCount({ signal }) { signals.push(signal); return count; },
+  }) });
+  t.after(() => h.controller.stop());
+  await h.controller.start();
+  const home = { type: 'poll', question: 'QUAL ÁREA VOCÊ DESEJA ACESSAR?',
+    options: [{ id: 'group_demands', label: '📋 DEMANDAS' }] };
+  const submenu = { ...home, question: 'QUAL FLUXO VOCÊ DESEJA INICIAR?' };
+  h.store.ingestRemoteMessages([home], { resetConversation: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.view.renders.at(-1).openTaskCount, 2);
+  assert.equal(signals.length, 1);
+
+  h.store.ingestRemoteMessages([submenu], { resetConversation: true });
+  assert.equal(h.view.renders.at(-1).openTaskCount, undefined);
+  count = 0;
+  h.store.ingestRemoteMessages([home], { resetConversation: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.view.renders.at(-1).openTaskCount, 0);
+
+  let finishRead;
+  count = new Promise(resolve => { finishRead = resolve; });
+  await h.controller.handleForeground();
+  h.store.ingestRemoteMessages([submenu], { resetConversation: true });
+  assert.equal(signals.length, 3);
+  assert.ok(signals[2].aborted);
+  finishRead(7);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.view.renders.at(-1).openTaskCount, undefined);
+});
+
 for (const command of ['open-file', 'open-media']) test(`${command} opens the real preview before downloading and forwards measured progress`, async t => {
   const h = makeHarness();
   const dom = new JSDOM('<main></main>'), documentRef = dom.window.document;

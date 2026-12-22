@@ -355,6 +355,27 @@ const returnedHomeOptions = [
   { id: 'group_supplies', reply: 'group_supplies', label: '📦 SUPRIMENTOS' },
   { id: 'group_demands', reply: 'group_demands', label: '📋 DEMANDAS' },
 ];
+test('botão DEMANDAS mostra a contagem atual, inclusive zero, e mantém a ação do menu', t => {
+  const dom = new JSDOM('<main></main>');
+  const root = dom.window.document.querySelector('main');
+  const view = createChatView(root);
+  t.after(() => { view.destroy(); dom.window.close(); });
+  const state = signedInState({ messages: [{
+    id: 'home', role: 'assistant', type: 'poll', question: returnedHomeQuestion, options: returnedHomeOptions,
+  }] });
+  const button = () => root.querySelector('[data-reply-id="group_demands"]');
+  view.render(state);
+  assert.equal(button().textContent, '📋 DEMANDAS');
+  view.render({ ...state, openTaskCount: 3 });
+  assert.equal(button().textContent, '📋 DEMANDAS (3)');
+  view.render({ ...state, openTaskCount: 0 });
+  assert.equal(button().textContent, '📋 DEMANDAS (0)');
+  const selected = [];
+  view.on('select-reply', choice => selected.push(choice.replyId));
+  button().click();
+  assert.deepEqual(selected, ['group_demands']);
+});
+
 const returnedHomeActions = [
   'open-pending-provisions', 'open-commercial-receipts', 'open-commercial-milestones', 'open-commercial-documents', 'open-sac-pathologies',
   'open-sicoob-transaction-report', 'open-nfe-report', 'open-dda-report', 'open-provision-report', 'open-payment-ledger', 'open-management-report',

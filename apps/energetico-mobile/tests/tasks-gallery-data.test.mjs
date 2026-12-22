@@ -44,6 +44,29 @@ test("informa quando a lista G7 não está acessível à conta SharePoint autent
   await assert.rejects(data.loadSnapshot(), error => error.code === "tasks_list_missing" && /LANCAMENTOTAREFAS/.test(error.message));
 });
 
+test("conta tarefas em aberto em todas as páginas lendo apenas a data de conclusão", async t => {
+  const createTasksGalleryData = await taskGalleryDataFactory(t);
+  const signal = new AbortController().signal;
+  const data = createTasksGalleryData({ repository: {
+    async resolveList() { return { status: "resolved", id: "tasks" }; },
+    async getColumns() { return [{ name: "field_8", displayName: "DATA CONCLUSÃO" }]; },
+    async getItemsPage(_site, _list, query, options) {
+      assert.equal(query, "$expand=fields($select=field_8)&$top=100");
+      assert.equal(options.signal, signal);
+      if (options.cursor) {
+        assert.equal(options.cursor, "page-2");
+        return { items: [{ id: "3", fields: { field_8: null } }], hasMore: false };
+      }
+      return { items: [
+        { id: "1", fields: { field_8: "2026-12-22T12:00:00Z" } },
+        { id: "2", fields: {} },
+      ], hasMore: true, nextLink: "page-2" };
+    },
+  } });
+
+  assert.equal(await data.loadOpenTaskCount({ signal }), 2);
+});
+
 test('filtro G7 consulta todos os fornecedores ativos de mão de obra do escritório central', async t => {
   const createTasksGalleryData = await taskGalleryDataFactory(t);
   const calls = [], signal = new AbortController().signal;
