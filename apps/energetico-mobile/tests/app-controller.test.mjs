@@ -2491,11 +2491,12 @@ test("galeria reutiliza todos os anexos escolhidos quando a conversa já está n
 });
 
 
-for (const selection of ["todos", "somente o aberto", "com cópias já na barra"]) {
+for (const selection of ["todos", "somente o aberto", "com cópias já na barra", "confirmação perdida"]) {
   test(`DDA PDF viewer stages the chosen files (${selection}) for an existing provision without abandoning Suprimentos`, async t => {
     const includeAll = selection !== "somente o aberto";
     const existingFiles = selection === "com cópias já na barra";
     const retryUpload = includeAll && !existingFiles;
+    const lostReceipt = selection === "confirmação perdida";
     let gallery, preview, closed = false;
     const uploaded = [], replies = [];
     let failedUploadId;
@@ -2541,9 +2542,16 @@ for (const selection of ["todos", "somente o aberto", "com cópias já na barra"
     h.client.sendFile = async file => {
       if (retryUpload && file.name === "DANFE.pdf" && !failedUploadId) {
         failedUploadId = file.uploadMessageId;
+        if (lostReceipt) {
+          uploaded.push(file.name);
+          attachments.push({ id: "already-saved", fileName: file.name, mimeType: file.type, size: file.size, mediaUrl: "/api/portal-media/already-saved" });
+        }
         throw new Error("Falha temporária no DANFE");
       }
-      if (failedUploadId && file.name === "DANFE.pdf") assert.equal(file.uploadMessageId, failedUploadId);
+      if (failedUploadId && file.name === "DANFE.pdf") {
+        assert.equal(file.uploadMessageId, failedUploadId);
+        if (lostReceipt) return menuResponse();
+      }
       uploaded.push(file.name);
       const id = `file-${uploaded.length}`;
       attachments.push({ id, fileName: file.name, mimeType: file.type, size: file.size, mediaUrl: `/api/portal-media/${id}` });
@@ -2566,11 +2574,11 @@ for (const selection of ["todos", "somente o aberto", "com cópias já na barra"
       assert.deepEqual(h.store.getState().attachments.map(item => item.fileName), ["anterior.pdf", "espelho.pdf"]);
       assert.equal(await preview.onAddToTray({ blob: first, fileName: "espelho.pdf", attachments: items }), true);
       assert.deepEqual(h.store.getState().pendingFiles.map(item => item.id), [failed.id]);
-      assert.deepEqual(uploaded, ["espelho.pdf"]);
+      assert.deepEqual(uploaded, lostReceipt ? ["espelho.pdf", "DANFE.pdf"] : ["espelho.pdf"]);
       menuAvailable = false;
       assert.equal(await h.view.emit("retry-file", { fileId: failed.id }), false);
       assert.equal(h.store.getState().pendingFiles[0].id, failed.id);
-      assert.deepEqual(uploaded, ["espelho.pdf"]);
+      assert.deepEqual(uploaded, lostReceipt ? ["espelho.pdf", "DANFE.pdf"] : ["espelho.pdf"]);
       menuAvailable = true;
       assert.equal(await h.view.emit("retry-file", { fileId: failed.id }), true);
     }
@@ -2585,6 +2593,24 @@ for (const selection of ["todos", "somente o aberto", "com cópias já na barra"
     assert.deepEqual(h.store.getState().attachments.map(item => item.fileName), expectedFiles);
   });
 }
+
+test("removing a retained failed attachment clears its submission blocker after repeated retry failures", async t => {
+  const h = makeHarness();
+  t.after(() => h.controller.stop());
+  await h.controller.start();
+  h.store.queueFiles([new File(["pdf"], "Espelho_DDA.pdf", { type: "application/pdf" })]);
+  const [failed] = h.store.getState().pendingFiles;
+  h.store.markFileError(failed.id, new Error("Falha temporária"));
+  h.client.sendFile = async () => { throw new Error("Falha temporária"); };
+  assert.equal(await h.view.emit("retry-file", { fileId: failed.id }), false);
+  assert.equal(h.store.getState().pendingFiles[0]?.id, failed.id);
+  assert.equal(h.store.getState().pendingFiles[0]?.status, "failed");
+  assert.equal(await h.view.emit("select-reply", { replyId: "action_payment", label: "CRIAR PROVISÃO" }), false);
+  assert.match(h.view.renders.at(-1).error, /Espelho_DDA\.pdf/);
+  assert.equal(await h.view.emit("remove-file", { fileId: failed.id }), true);
+  assert.deepEqual(h.store.getState().pendingFiles, []);
+  assert.equal(h.view.renders.at(-1).error, null);
+});
 
 test("DDA PDF viewer does not upload or replace the tray when the VM has opened another flow", async t => {
   let gallery, preview, closed = false;

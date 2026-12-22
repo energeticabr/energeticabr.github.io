@@ -3330,10 +3330,9 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
   const showPendingReminders = !state.rhidMascot && !rhidAttendanceReport?.open && !rhidAttendanceReportPage;
   const completedCreation = state.completionNavigation?.homeOnly === true;
   const showFlowStatus = !state.rhidMascot && Boolean(state.activeFlow || inferredIntermediateFlow || completedCreation || rhidAttendanceReportPage);
-  // Falhas são notificadas no banner de erro; não devem permanecer na barra
-  // suspensa como se ainda estivessem aguardando envio.
-  const pendingFiles = (Array.isArray(state.pendingFiles) ? state.pendingFiles : [])
-    .filter(item => item?.status !== "failed");
+  // A failed file that remains in the store blocks submission until retried
+  // or explicitly removed. Keep both actions accessible in the tray.
+  const pendingFiles = Array.isArray(state.pendingFiles) ? state.pendingFiles : [];
   const attachments = Array.isArray(state.attachments) ? state.attachments : [];
   const openingSettlement = Boolean(state.pendingProvisionSettlementPaymentId);
   const loadingProgress = (rhidAttendanceReport?.busy ? rhidAttendanceReport.progress : null)

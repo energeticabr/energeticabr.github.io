@@ -9133,20 +9133,25 @@ test("mídia recebida mostra cartão de prévia clicável", () => {
   assert.match(markup, /Toque para abrir o arquivo completo/);
 });
 
-test("não lista anexo que falhou e mantém somente o envio em andamento", () => {
+test("arquivo retido após uma falha permanece visível com retry e remoção", () => {
   const markup = renderChatMarkup(signedInState({
-    error: "O anexo ata.pdf não foi enviado e foi removido da lista.",
+    draft: "novo formulário",
+    error: "Há anexo(s) que não foram confirmados pela VM (Espelho_DDA_8aef245304d9acd3.pdf).",
+    attachments: [{ id: "confirmed", fileName: "energia.pdf", mimeType: "application/pdf", size: 309248 }],
     pendingFiles: [
-      { id: "f1", file: { name: "foto.jpg", size: 1500 }, status: "sending", error: null },
-      { id: "f2", file: { name: "ata.pdf", size: 2200 }, status: "failed", error: "timeout" },
+      { id: "f2", file: { name: "Espelho_DDA_8aef245304d9acd3.pdf", size: 2200 }, status: "failed", error: "timeout" },
     ],
   }));
 
-  assert.match(markup, /foto\.jpg/);
-  assert.match(markup, /Enviando/);
-  assert.match(markup, /O anexo ata\.pdf não foi enviado e foi removido da lista/);
-  assert.doesNotMatch(markup, /data-file-id="f2"/);
-  assert.doesNotMatch(markup, /timeout/);
+  const dom = new JSDOM(markup);
+  const doc = dom.window.document;
+  assert.match(doc.querySelector('.chat-file-tray').textContent, /energia\.pdf/);
+  assert.match(doc.querySelector('.pending-file--failed').textContent, /Espelho_DDA_8aef245304d9acd3\.pdf/);
+  assert.match(doc.querySelector('.pending-file--failed').textContent, /timeout/);
+  assert.equal(doc.querySelector('[data-action="retry-file"][data-file-id="f2"]').disabled, false);
+  assert.equal(doc.querySelector('[data-action="remove-file"][data-file-id="f2"]').disabled, false);
+  assert.equal(doc.querySelector('[data-action="send-text"]').disabled, true);
+  dom.window.close();
 });
 
 test("traduz alvos DOM em comandos sem acoplar a rede", () => {
