@@ -1893,7 +1893,7 @@ export function createCamerasView(documentRef) {
       }
       bindCameraGridDrag(grid, {
         canDrag: () => tileItems.length > 1 && !focusedCameraId && !savingVisual,
-        swap: (source, destination) => { void reorderTiles(source, destination); },
+        insertBefore: (source, destination) => { void reorderTiles(source, destination); },
       });
       const channelControls = (move || listRecordings)
         ? make('button', 'cameras-player__channel-controls', 'Controles') : null;
@@ -1965,10 +1965,12 @@ export function createCamerasView(documentRef) {
       async function reorderTiles(source, destination) {
         const from = tileItems.findIndex(({ tile }) => tile === source);
         const to = tileItems.findIndex(({ tile }) => tile === destination);
-        if (from < 0 || to < 0) return;
+        if (from < 0 || to < 0 || from === to || from + 1 === to) return;
         const previousOrder = [...tileItems];
         const nextOrder = [...previousOrder];
-        [nextOrder[from], nextOrder[to]] = [nextOrder[to], nextOrder[from]];
+        const [moved] = nextOrder.splice(from, 1);
+        // Insert before the covered tile, taking the vacated source slot into account.
+        nextOrder.splice(from < to ? to - 1 : to, 0, moved);
         if (!visual) { applyTileOrder(nextOrder); return; }
         const original = visual;
         const savedIds = new Set(original.cameraIds);

@@ -2940,23 +2940,23 @@ test('arrasta um canal de um visual salvo, preserva os canais ausentes e reabre 
   const { document, starts, grids } = await open();
   assert.deepEqual(playerOrder(document), ['patio-2', 'other', 'patio-1']);
   const patio = document.querySelector('[data-camera-video="patio-1"]');
-  dragChannel(document, 'patio-1', 'other');
-  assert.deepEqual(playerOrder(document), ['patio-2', 'patio-1', 'other']);
+  dragChannel(document, 'patio-1', 'patio-2');
+  assert.deepEqual(playerOrder(document), ['patio-1', 'patio-2', 'other']);
   assert.equal(document.querySelector('[data-camera-video="patio-1"]'), patio);
   await flush();
   assert.equal(starts.length, 3);
   assert.ok(starts.every(({ signal }) => !signal.aborted));
   assert.deepEqual(writes, [{
     id: initial.id, cameraRevision: 0, previousCameraIds: initial.cameraIds,
-    cameraIds: ['patio-2', 'missing-camera', 'patio-1', 'other'],
+    cameraIds: ['patio-1', 'missing-camera', 'patio-2', 'other'],
   }]);
   document.querySelector('[data-camera-player-back]').click();
   document.querySelector('[data-camera-visual-open]').click();
-  assert.deepEqual(grids.at(-1).ids, ['patio-2', 'patio-1', 'other']);
-  assert.deepEqual((await open()).grids[0].ids, ['patio-2', 'patio-1', 'other']);
+  assert.deepEqual(grids.at(-1).ids, ['patio-1', 'patio-2', 'other']);
+  assert.deepEqual((await open()).grids[0].ids, ['patio-1', 'patio-2', 'other']);
 });
 
-test('permite arrastar com toque e desfaz a troca se a gravação falhar', async t => {
+test('permite arrastar com toque e desfaz a mudança de ordem se a gravação falhar', async t => {
   let saved = { id: 'a'.repeat(32), name: 'Entrada', cameraRevision: 0, cameraIds: ['site-1', 'site-2'] };
   let writes = 0;
   const { document } = setup(t, { accountKey: 'conta', visualService: {
@@ -2971,35 +2971,39 @@ test('permite arrastar com toque e desfaz a troca se a gravação falhar', async
   document.querySelector('[data-camera-tab="visuals"]').click();
   await flush();
   document.querySelector('[data-camera-visual-open]').click();
-  dragChannel(document, 'site-1', 'site-2', 'touch', { cancel: true });
+  dragChannel(document, 'site-2', 'site-1', 'touch', { cancel: true });
   assert.deepEqual(playerOrder(document), ['site-1', 'site-2']);
   assert.equal(writes, 0);
 
-  dragChannel(document, 'site-1', 'site-2', 'touch');
+  dragChannel(document, 'site-2', 'site-1', 'touch');
   assert.deepEqual(playerOrder(document), ['site-2', 'site-1']);
   await flush();
   assert.deepEqual(playerOrder(document), ['site-1', 'site-2']);
   assert.match(document.querySelector('.cameras-player__visual-notice').textContent, /não foi possível salvar/i);
 
-  dragChannel(document, 'site-1', 'site-2', 'touch');
+  dragChannel(document, 'site-2', 'site-1', 'touch');
   await flush();
   assert.deepEqual(saved.cameraIds, ['site-2', 'site-1']);
 });
 
-test('arrastar na grade temporária troca as posições mantendo o duplo toque para ampliar', async t => {
+test('arrastar na grade temporária insere antes da câmera de destino mantendo o duplo toque para ampliar', async t => {
   const { document } = setup(t, { useGrid: true });
   await flush();
   document.querySelector('[data-camera-grid]').click();
-  for (const id of ['site-1', 'site-2', 'site-3']) document.querySelector(`[data-camera-select="${id}"]`).click();
+  for (const id of ['site-1', 'site-2', 'site-3', 'site-4']) document.querySelector(`[data-camera-select="${id}"]`).click();
   document.querySelector('[data-camera-open-grid]').click();
-  dragChannel(document, 'site-1', 'site-3', 'touch');
-  assert.deepEqual(playerOrder(document), ['site-3', 'site-2', 'site-1']);
+  dragChannel(document, 'site-4', 'site-1', 'touch');
+  assert.deepEqual(playerOrder(document), ['site-4', 'site-1', 'site-2', 'site-3']);
+  dragChannel(document, 'site-4', 'site-3', 'touch');
+  assert.deepEqual(playerOrder(document), ['site-1', 'site-2', 'site-4', 'site-3']);
+  dragChannel(document, 'site-4', 'site-3', 'touch');
+  assert.deepEqual(playerOrder(document), ['site-1', 'site-2', 'site-4', 'site-3']);
   const video = document.querySelector('[data-camera-video="site-1"]');
   video.click();
   video.click();
   assert.equal(video.closest('.cameras-player__tile').dataset.focused, 'true');
-  dragChannel(document, 'site-1', 'site-2', 'touch');
-  assert.deepEqual(playerOrder(document), ['site-3', 'site-2', 'site-1']);
+  dragChannel(document, 'site-1', 'site-3', 'touch');
+  assert.deepEqual(playerOrder(document), ['site-1', 'site-2', 'site-4', 'site-3']);
 });
 
 test('reordena os canais salvos sem incluir uma câmera adicionada temporariamente no visual', async t => {
@@ -3021,9 +3025,9 @@ test('reordena os canais salvos sem incluir uma câmera adicionada temporariamen
   const picker = document.querySelector('[data-camera-player-picker]');
   picker.querySelector('input[value="site-10"]').click();
   picker.querySelector('form').requestSubmit();
-  dragChannel(document, 'site-1', 'site-2');
+  dragChannel(document, 'site-4', 'site-1');
   await flush();
-  const reorderedIds = ['site-2', 'site-1', ...originalIds.slice(2)];
+  const reorderedIds = ['site-4', ...originalIds.slice(0, 3), ...originalIds.slice(4)];
   assert.deepEqual(playerOrder(document), [...reorderedIds, 'site-10']);
   assert.deepEqual(saved.cameraIds, reorderedIds);
 });
@@ -3039,12 +3043,12 @@ test('restaura a ordem dos canais restantes se a gravação falhar após ocultar
   document.querySelector('[data-camera-tab="visuals"]').click();
   await flush();
   document.querySelector('[data-camera-visual-open]').click();
-  dragChannel(document, 'site-1', 'site-3');
-  document.querySelector('[data-camera-video="site-1"]').closest('.cameras-player__tile')
+  dragChannel(document, 'site-3', 'site-1');
+  document.querySelector('[data-camera-video="site-2"]').closest('.cameras-player__tile')
     .querySelector('[data-camera-dismiss]').click();
   rejectSave(new Error('Sem conexão'));
   await flush();
-  assert.deepEqual(playerOrder(document), ['site-2', 'site-3']);
+  assert.deepEqual(playerOrder(document), ['site-1', 'site-3']);
 });
 
 test('não salva nome vazio nem confirma quando o servidor rejeita o visual', async t => {
