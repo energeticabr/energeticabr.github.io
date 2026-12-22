@@ -1,0 +1,15 @@
+# Consultas do MCP pelo WhatsApp
+
+As mensagens de texto privadas do número autorizado são encaminhadas ao modelo OpenAI com as ferramentas MCP de consulta do Site Energético. O Site valida o token específico do canal, o vínculo com a conta Microsoft e a sessão conectada. O modelo consulta os dados reais e devolve um texto pelo gateway. O canal administrativo do aplicativo, os grupos, anexos e respostas a botões de operações existentes seguem seu encaminhamento habitual. Em caso de falha do MCP, a consulta informa a indisponibilidade.
+
+O Site precisa estar publicado com `/api/whatsapp/mcp`, com a conta Microsoft vinculada pelo botão Vincular WhatsApp. As ferramentas de consulta são descobertas pelo modelo através do protocolo MCP. Operações de escrita não são expostas nesse canal de consultas.
+
+## Implantação
+
+1. Na pasta protegida em `/var/lib/energetica-deploy`, instale os arquivos deste pacote e copie `backend-patches/provision-variation-changes/deployment_gate.sh` sem alterações.
+2. Execute `python3 prepare_config.py` para instalar os dois tokens por entrada oculta e fixar o remetente autorizado. Os tokens permanecem no arquivo protegido da VM.
+3. Execute `python -B -m unittest -v test_whatsapp_mcp` e verifique a consulta real usando `model_answer` sem enviar uma mensagem de teste.
+4. Calcule os SHA-256 de `channel_bridge.py` nos dois roots `/opt/energetica-whatsapp` e `/home/opc/energetica-build`.
+5. Execute `bash deploy.sh --check LIVE_SHA MIRROR_SHA`, depois `bash deploy.sh --apply LIVE_SHA MIRROR_SHA`. O instalador mantém as travas compartilhadas, drena conexões e verifica o serviço e os hashes instalados. Em caso de falha na instalação, restaura somente os bytes da própria alteração.
+
+O arquivo de configuração não faz parte do repositório. O histórico recente de mensagens é mantido no SQLite protegido do serviço para dar contexto a perguntas seguintes e deduplicar retentativas do gateway.

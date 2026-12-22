@@ -1,0 +1,128 @@
+"""Apply the WhatsApp MCP route to the live bridge and its build mirror."""
+
+import hashlib
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from patch_backend import patch_bridge
+
+
+ROOTS = (Path('/opt/energetica-whatsapp'), Path('/home/opc/energetica-build'))
+PACKAGE = Path(__file__).resolve().parent
+UNIT = 'energetica-channel-bridge.service'
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def command(*args):
+    return subprocess.check_output(args, text=True, stderr=subprocess.STDOUT).strip()
+
+
+def wait_health():
+    for _ in range(30):
+        try:
+            if (command('systemctl', 'is-active', UNIT) == 'active'
+                    and json.loads(command('curl', '-fsS', '--max-time', '4', 'http://127.0.0.1:8765/health')).get('status') == 'ok'):
+                return
+        except (subprocess.CalledProcessError, ValueError):
+            pass
+        time.sleep(1)
+    raise RuntimeError('Bridge health verification failed')
+
+
+def replace(target, data, expected, attrs):
+    actual = digest(target.read_bytes()) if target.exists() else None
+    if target.is_symlink() or actual != expected:
+        raise RuntimeError('Concurrent change: ' + str(target))
+    fd, name = tempfile.mkstemp(prefix='.whatsapp-mcp-', dir=target.parent)
+    temp = Path(name)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(data)
+            stream.flush()
+            os.fchown(stream.fileno(), attrs.st_uid, attrs.st_gid)
+            os.fchmod(stream.fileno(), stat.S_IMODE(attrs.st_mode))
+            os.fsync(stream.fileno())
+        actual = digest(target.read_bytes()) if target.exists() else None
+        if target.is_symlink() or actual != expected:
+            raise RuntimeError('Concurrent change: ' + str(target))
+        os.replace(temp, target)
+        command('restorecon', str(target))
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def main(mode, expected_live, expected_mirror):
+    if os.geteuid() != 0 or PACKAGE.parent != Path('/var/lib/energetica-deploy'):
+        raise RuntimeError('Requires protected root deployment stage')
+    for path in (PACKAGE, *PACKAGE.iterdir()):
+        info = path.lstat()
+        if path.is_symlink() or info.st_uid != 0 or info.st_mode & 0o022:
+            raise RuntimeError('Unprotected deployment source: ' + str(path))
+    wait_health()
+    config = Path('/etc/energetica-codex/whatsapp-mcp.json')
+    if not config.is_file() or config.is_symlink() or config.stat().st_mode & 0o007:
+        raise RuntimeError('Missing protected MCP configuration')
+    module = (PACKAGE / 'whatsapp_mcp.py').read_bytes()
+    plan = []
+    for root, expected in zip(ROOTS, (expected_live, expected_mirror)):
+        bridge = root / 'channel_bridge.py'
+        target = root / 'worker/whatsapp_mcp.py'
+        before = bridge.read_bytes()
+        if bridge.is_symlink() or digest(before) != expected or target.exists() or target.is_symlink():
+            raise RuntimeError('Source drift: ' + str(root))
+        compile(module, str(target), 'exec')
+        plan.extend([(target, None, module, (root / 'worker/launch_gallery.py').stat()),
+                     (bridge, before, patch_bridge(before), bridge.stat())])
+    hashes = {str(target): digest(after) for target, _, after, _ in plan}
+    if mode == '--check':
+        print(json.dumps({'status': 'checked', 'candidates': hashes}))
+        return
+    if os.environ.get('WHATSAPP_MCP_DRAINED') != '1' or command('ss', '-Hnt', 'state', 'established', '( sport = :8765 )'):
+        raise RuntimeError('Bridge ingress must be gated and drained')
+    backup = Path('/var/backups/energetica-whatsapp') / ('whatsapp-mcp-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ'))
+    backup.mkdir(mode=0o700, parents=True)
+    for target, before, _, _ in plan:
+        if before is not None:
+            destination = backup / ('live' if target.is_relative_to(ROOTS[0]) else 'mirror') / target.name
+            destination.parent.mkdir(mode=0o700)
+            shutil.copy2(target, destination)
+            if digest(destination.read_bytes()) != digest(before):
+                raise RuntimeError('Backup verification failed: ' + str(target))
+    try:
+        for target, before, after, attrs in plan:
+            replace(target, after, digest(before) if before is not None else None, attrs)
+        command('systemctl', 'restart', UNIT)
+        wait_health()
+        if any(digest(target.read_bytes()) != digest(after) for target, _, after, _ in plan):
+            raise RuntimeError('Installed revision verification failed')
+    except Exception:
+        for target, before, after, attrs in reversed(plan):
+            if target.exists() and digest(target.read_bytes()) == digest(after):
+                if before is None:
+                    target.unlink()
+                else:
+                    replace(target, before, digest(after), attrs)
+        command('systemctl', 'restart', UNIT)
+        wait_health()
+        raise
+    receipt = {'status': 'installed', 'candidates': hashes, 'backup': str(backup), 'health': 'ok',
+               'pid': command('systemctl', 'show', '-p', 'MainPID', '--value', UNIT)}
+    (backup / 'receipt.json').write_text(json.dumps(receipt, indent=2))
+    print(json.dumps(receipt))
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 4 or sys.argv[1] not in {'--check', '--apply'}:
+        raise SystemExit('deploy.py --check|--apply LIVE_SHA256 MIRROR_SHA256')
+    main(*sys.argv[1:])
