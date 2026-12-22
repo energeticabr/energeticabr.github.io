@@ -32,6 +32,7 @@ function change(root,name,value) {const select=root.querySelector(`[name="${name
 const rows=root=>[...root.querySelectorAll('.ccr-main-table tbody tr[data-row-id]')];
 const ids=root=>rows(root).map(node=>node.dataset.rowId);
 const cell=(root,id,name)=>root.querySelector(`.ccr-main-table [data-row-id="${id}"] [data-column="${name}"]`);
+const openContract=control=>{if (control.getAttribute('aria-expanded')!=='true') control.click();};
 const metric=(root,name)=>root.querySelector(`[data-metric="${name}"]`).textContent;
 
 test('seleciona pedidos pelo checkbox e retoma apenas os pendentes na única medição do lote',async t=>{
@@ -52,7 +53,7 @@ test('seleciona pedidos pelo checkbox e retoma apenas os pendentes na única med
     },
   });
   await view.open();
-  root.querySelector('[data-row-id="1"] button').click();
+  openContract(root.querySelector('[data-row-id="1"] button'));
   const order=id=>root.querySelector(`[data-order-id="${id}"]`);
   const group=()=>root.querySelector('[data-partial-id="99"]');
   const editor=()=>root.querySelector('.ccr-partial-editor[open]');
@@ -108,7 +109,7 @@ test('abre medição, pedidos e lançamentos e permite atribuir, criar e finaliz
     },
   });
   await view.open();
-  root.querySelector('[data-row-id="1"] button').click();
+  openContract(root.querySelector('[data-row-id="1"] button'));
   const group=id=>root.querySelector(`[data-partial-id="${id}"]`);
   const order=id=>root.querySelector(`[data-order-id="${id}"]`);
   const editor=()=>root.querySelector('.ccr-partial-editor[open]');
@@ -521,7 +522,7 @@ test('confirma a desvinculação por linha e mantém o pedido aberto com o total
     unlinkOrderLaunch:async (...args)=>{calls.push(args);launches=launches.filter(line=>line.id!==args[2]);},
   });
   await view.open();
-  root.querySelector('[data-row-id="1"] button').click();
+  openContract(root.querySelector('[data-row-id="1"] button'));
   const order=()=>root.querySelector('[data-order-id="627"]');
   order().open=true;
   order().querySelector('textarea').value='Rascunho da medição';
@@ -531,6 +532,8 @@ test('confirma a desvinculação por linha e mantém o pedido aberto com o total
   content.scrollTop=480;table.scrollLeft=34;
   const remove=()=>order().querySelector('[aria-label="Desvincular lançamento 71 da medição"]');
   assert.equal(order().querySelectorAll('.ccr-launches button').length,2);
+  assert.equal(remove().closest('td').dataset.column,'paymentStatus');
+  assert.equal(remove().previousElementSibling.textContent,payment.paymentStatus);
   remove().click();
   const dialog=root.querySelector('dialog[open]');
   assert.match(dialog.textContent,/Desvincular o lançamento 71 da medição do pedido 627\?/);
@@ -574,7 +577,7 @@ test('duas desvinculações mantêm a versão original do rascunho se outro usu�
     saveOrderMeasurement:async (_contract,_order,_description,options)=>{previousDescription=options.previousDescription;},
   });
   await view.open();
-  root.querySelector('[data-row-id="1"] button').click();
+  openContract(root.querySelector('[data-row-id="1"] button'));
   const order=()=>root.querySelector('[data-order-id="627"]');
   order().open=true;
   order().querySelector('[aria-label="Editar detalhamento"]').click();
@@ -586,7 +589,9 @@ test('duas desvinculações mantêm a versão original do rascunho se outro usu�
   }
   const field=order().querySelector('textarea');
   assert.equal(field.value,'Meu rascunho');
-  assert.equal(order().querySelector('.ccr-measurement-description').textContent,description);
+  assert.equal(order().querySelector('summary .ccr-measurement-description').textContent,description);
+  assert.equal(order().querySelector('.ccr-measurement-description').previousElementSibling.classList.contains('ccr-order-field--total'),true);
+  assert.equal(order().querySelector('.ccr-order-body .ccr-measurement-description'),null);
   field.form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
   await tick();
   assert.equal(previousDescription,'Descrição inicial');
@@ -607,7 +612,7 @@ test('a atualização de um pedido retoma os totais dos outros contratos visíve
     unlinkOrderLaunch:async()=>{removed=true;},
   });
   await view.open();
-  root.querySelector('[data-row-id="1"] button').click();
+  openContract(root.querySelector('[data-row-id="1"] button'));
   root.querySelector('[data-order-id="627"]').open=true;
   change(root,'status','');await tick();
   root.querySelector('[aria-label="Desvincular lançamento 71 da medição"]').click();
@@ -629,7 +634,7 @@ test('salva uma vez e permite repetir só a leitura se o pedido não puder ser a
     saveOrderMeasurement:async(_contract,_order,value)=>{saves++;description=value;},
   });
   await view.open();
-  root.querySelector('[data-row-id="1"] button').click();
+  openContract(root.querySelector('[data-row-id="1"] button'));
   const order=()=>root.querySelector('[data-order-id="627"]');
   order().open=true;
   const field=order().querySelector('textarea');
@@ -658,7 +663,7 @@ test('uma atualização geral incompleta preserva o rascunho aberto',async t=>{
     saveOrderMeasurement:async()=>{},
   });
   await view.open();
-  root.querySelector('[data-row-id="1"] button').click();
+  openContract(root.querySelector('[data-row-id="1"] button'));
   const order=root.querySelector('[data-order-id="627"]');
   order.open=true;
   const field=order.querySelector('textarea');field.value='Rascunho aberto';
@@ -686,8 +691,7 @@ test('expande contrato e pedido, exige detalhamento e atualiza o destaque do con
   await view.open();
   const contract=()=>root.querySelector('[data-row-id="1"]');
   assert.equal(contract().dataset.measurementPending,'true');
-  assert.equal(root.querySelector('[data-order-id="627"]'),null);
-  contract().querySelector('button').click();
+  assert.equal(contract().querySelector('button').getAttribute('aria-expanded'),'true');
   const order=()=>root.querySelector('[data-order-id="627"]');
   assert.equal(order().open,false);
   assert.equal(contract().nextElementSibling.querySelector('[data-order-id="627"]'),order());
@@ -729,8 +733,7 @@ test('consulta os pedidos ao expandir um contrato cujo resumo ainda não foi car
     },
   });
   await view.open();
-  assert.deepEqual(calls,[]);
-  root.querySelector('[data-action=select-contractor]').click();
+  assert.equal(root.querySelector('[data-action=select-contractor]').getAttribute('aria-expanded'),'true');
   await tick();
   assert.match(root.querySelector('.ccr-contract-disclosure').textContent,/Não foi possível carregar os pedidos/);
   root.querySelector('.ccr-contract-disclosure .ccr-detail-retry').click();
@@ -762,7 +765,7 @@ test('sinaliza medições pendentes dos contratos visíveis ao consultar também
   restore();
 });
 
-test('abre com mais e vincula apenas os lançamentos selecionados, atualizando o total do contrato',async t=>{
+test('abre automaticamente o único contrato e vincula apenas os lançamentos selecionados, atualizando o total do contrato',async t=>{
   const links=[];
   const payment={...unlinked,orderId:'625',branch:'BH',contractIds:['1'],activeSupplier:true};
   const order={id:'625',date:'2026-10-02',description:'',total:80.25,status:'PENDENTE',
@@ -782,8 +785,8 @@ test('abre com mais e vincula apenas os lançamentos selecionados, atualizando o
   assert.equal(cell(root,'1','status').textContent,'ATIVO');
   assert.equal(cell(root,'1','activity'),null);
   const toggle=()=>cell(root,'1','id').querySelector('button');
-  assert.equal(toggle().textContent,'+');
-  toggle().click();await tick();
+  assert.equal(toggle().textContent,'−');
+  await tick();
   const detail=()=>root.querySelector('.ccr-contract-disclosure');
   assert.match(detail().textContent,/ATIVIDADE EXECUTADA.*Alvenaria/);
   assert.match(detail().textContent,/ID CONTRATO.*900 \(PENDENTE\)/);
@@ -848,7 +851,7 @@ test('em Todos, cada contrato mostra apenas lançamentos do seu fornecedor na fi
   assert.equal(root.querySelector('.ccr-launch-queue'),null);
   assert.equal(reads,0);
   assert.deepEqual(launchIds(),[]);
-  cell(root,'1','id').querySelector('button').click();await tick();
+  openContract(cell(root,'1','id').querySelector('button'));await tick();
   assert.deepEqual(launchIds(),['77','74']);
   const blocked=root.querySelector('.ccr-contract-unlinked [data-launch-id="74"]');
   assert.equal(blocked.querySelector('button').disabled,true);
@@ -899,7 +902,7 @@ test('vincula em lote uma vez por pedido elegível e permite tentar novamente ap
   await view.open();
   const reporter=installCodexErrorReporting({document:doc});
   t.after(()=>reporter.destroy());
-  cell(root,'1','id').querySelector('button').click();await tick();
+  openContract(cell(root,'1','id').querySelector('button'));await tick();
   const bulk=()=>root.querySelector('.ccr-contract-unlinked [data-action=link-all-contractor-launches]');
   assert.ok(bulk(),'mostra a ação de vinculação em lote dentro do contrato');
   bulk().click();
@@ -942,7 +945,7 @@ test('vinculação em lote oferece correção somente se a operação falhar tec
   await view.open();
   const reporter=installCodexErrorReporting({document:doc});
   t.after(()=>reporter.destroy());
-  cell(root,'1','id').querySelector('button').click();await tick();
+  openContract(cell(root,'1','id').querySelector('button'));await tick();
   const bulk=()=>root.querySelector('[data-action=link-all-contractor-launches]');
   bulk().click();
   const dialog=root.querySelector('dialog[open]');
@@ -979,7 +982,7 @@ test('reexibe o lançamento quando a consulta confirma que ele foi movido para o
     linkLaunch:async()=>{linked=true;return {orderId:'625'};},
   });
   await view.open();
-  cell(root,'1','id').querySelector('button').click();await tick();
+  openContract(cell(root,'1','id').querySelector('button'));await tick();
   root.querySelector('.ccr-contract-unlinked [data-launch-id="72"] button').click();
   root.querySelector('[data-action=confirm-contractor-link]').click();await tick();
   assert.ok(root.querySelector('.ccr-contract-unlinked [aria-label="Vincular pedido 627"]'));
@@ -1000,7 +1003,7 @@ test('omite pedidos já presentes em medições mesmo quando a fila devolve uma 
     createPaymentLines:async()=>{},
   });
   await view.open();
-  cell(root,'1','id').querySelector('button').click();await tick();
+  openContract(cell(root,'1','id').querySelector('button'));await tick();
   assert.equal(root.querySelector('.ccr-contract-unlinked [data-launch-id="72"]'),null);
   assert.ok(root.querySelector('.ccr-contract-unlinked [data-launch-id="73"]'));
   assert.match(root.querySelector('.ccr-contract-unlinked [data-launch-id="74"]').textContent,/Retomar/);
@@ -1015,7 +1018,7 @@ test('retira da fila o pedido vinculado em outra sessão e explica qual contrato
     linkLaunch:async()=>{throw Object.assign(new Error('O pedido 625 já está vinculado ao contrato 2.'),{linkedOrderId:'625'});},
   });
   await view.open();
-  cell(root,'1','id').querySelector('button').click();await tick();
+  openContract(cell(root,'1','id').querySelector('button'));await tick();
   root.querySelector('.ccr-contract-unlinked [data-launch-id="72"] button').click();
   root.querySelector('[data-action=confirm-contractor-link]').click();await tick();
   assert.equal(root.querySelector('.ccr-contract-unlinked [data-launch-id="72"]'),null);
@@ -1036,7 +1039,7 @@ test('mostra a divergência de filial ao vincular pela fila ou pela galeria exte
     linkOrder:rejectLink,
   });
   await view.open();
-  cell(root,'1','id').querySelector('button').click();await tick();
+  openContract(cell(root,'1','id').querySelector('button'));await tick();
   root.querySelector('.ccr-contract-unlinked [data-launch-id="72"] button').click();
   root.querySelector('[data-action=confirm-contractor-link]').click();await tick();
   assert.equal(root.querySelector('.ccr-link-confirmation [role=alert]').textContent,branchError);
@@ -1062,7 +1065,7 @@ test('a galeria externa permite buscar, cancelar e confirmar um pedido compatív
     linkOrder:async(...args)=>{calls.push(args);},
   });
   await view.open();
-  cell(root,'1','id').querySelector('button').click();
+  openContract(cell(root,'1','id').querySelector('button'));
   assert.equal(root.querySelector('[name=orderId]'),null);
   assert.equal(root.querySelector('.ccr-external-orders').hidden,true);
   root.querySelector('.ccr-external-order-trigger').click();await tick();
@@ -1124,7 +1127,7 @@ test('mantém um único botão de anexos do pedido e habilita após anexar',asyn
     uploadOrderAttachments:async (contract,id,files)=>{calls.push(['upload',contract,id,...files.map(file=>file.name)]);return files.length;},
     previewOrderAttachments:async (contract,id,options)=>{calls.push(['preview',contract,id,options.signal]);return true;},
   });
-  await view.open();root.querySelector('.ccr-select-row').click();
+  await view.open();openContract(root.querySelector('.ccr-select-row'));
   const order=root.querySelector('[data-order-id="626"]'),header=order.querySelector('summary');
   const original=header.querySelector('[aria-label="Abrir anexos do pedido"]');
   assert.equal(header.querySelectorAll('.ccr-order-pdf').length,1);
@@ -1152,30 +1155,76 @@ test('permite nova consulta de anexos do pedido após falha de autorização',as
     loadOrderPdfAvailability:async(_ids,{interactive})=>{prompts.push(interactive);if(!interactive)throw Error('Autorização');return {'626':{original:true}};},
     previewOrderAttachments:async()=>true,
   });
-  await view.open();root.querySelector('.ccr-select-row').click();await tick();
+  await view.open();openContract(root.querySelector('.ccr-select-row'));await tick();
   const original=root.querySelector('.ccr-order-pdf--original'),retry=root.querySelector('.ccr-order-pdf-retry');
   assert.equal(original.disabled,true);assert.equal(retry.hidden,false);retry.click();await tick();
   assert.deepEqual(prompts,[false,true]);assert.equal(original.disabled,false);assert.equal(retry.hidden,true);
 });
 
-test('mantém edição de observações da medição sem opção de anexar arquivos à medição',async t=>{
+test('edita observações e anexos pelo lápis sem expandir a medição e exibe o texto salvo junto aos pedidos',async t=>{
   const calls=[];
-  const partial={id:'99',status:'ATIVO',startDate:'2026-08-10',endDate:'',total:0,notes:'Anterior',hasAttachments:true};
-  const summary=()=>structuredClone({orders:[],partialMeasurements:[partial],totalMeasurements:0,pendingCount:0});
-  const {view,root}=setup(t,{
+  const partial={id:'99',status:'ATIVO',startDate:'2026-08-10',endDate:'',total:0,notes:'Anterior',hasAttachments:false};
+  const final={...partial,id:'98',status:'FINALIZADO'};
+  const order={id:'626',description:'Serviço',total:0,launches:[],measurementId:'99'};
+  const summary=()=>structuredClone({orders:[order],partialMeasurements:[partial,final],totalMeasurements:0,pendingCount:0});
+  let failUpload=true;
+  const {view,root,dom}=setup(t,{
     loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:summary()}}),
     loadMeasurementSummaries:async()=>({1:summary()}),
-    savePartialMeasurementNotes:async(contract,id,text,options)=>{calls.push([contract,id,text,options.previousNotes]);partial.notes=text;return text;},
+    savePartialMeasurementNotes:async(contract,id,text,options)=>{
+      calls.push(['notes',contract,id,text,options.previousNotes]);partial.notes=text;return text;
+    },
+    uploadPartialMeasurementAttachments:async(contract,id,files)=>{
+      calls.push(['upload',contract,id,files[0].name]);
+      if (failUpload) throw new Error('Indisponível');
+      return 1;
+    },
+    previewPartialMeasurementAttachments:async(contract,id)=>{calls.push(['open',contract,id]);return true;},
     finishPartialMeasurement:async()=>assert.fail('O lápis não finaliza a medição'),
   });
-  await view.open();root.querySelector('.ccr-select-row').click();
-  const group=root.querySelector('[data-partial-id="99"]');assert.equal(group.querySelector('.ccr-order-pdf'),null);
-  group.querySelector('.ccr-partial-edit').click();
-  const editor=root.querySelector('.ccr-partial-editor[open]');assert.equal(editor.querySelector('input[type=file]'),null);
-  editor.querySelector('[name=measurementNotes]').value='Armação revisada';
-  editor.querySelector('[type=submit]').click();await tick();
-  assert.deepEqual(calls,[['1','99','Armação revisada','Anterior']]);
+  await view.open();openContract(root.querySelector('.ccr-select-row'));
+  const group=root.querySelector('[data-partial-id="99"]');
+  const icon=()=>group.querySelector('.ccr-partial-attachment-icon');
+  assert.equal(icon().nextElementSibling.textContent,'Medição 99');
+  assert.equal(icon().disabled,true);
+  const edit=()=>group.querySelector('.ccr-partial-edit');
+  const editor=()=>root.querySelector('.ccr-partial-editor[open]');
+  assert.equal(edit().nextElementSibling.textContent,'Finalizar medição');
+  assert.ok(root.querySelector('[data-partial-id="98"] .ccr-partial-edit'));
+  edit().click();
+  assert.equal(group.open,false);
+  assert.equal(editor().querySelectorAll('button').length,2);
+  assert.equal(editor().querySelector('.ccr-order'),null);
+  editor().querySelector('[name=measurementNotes]').value='Descartar';
+  editor().querySelector('[aria-label="Cancelar"]').click();
+  assert.equal(editor(),null);
+  assert.deepEqual(calls,[]);
+  edit().click();
+  const notes=editor().querySelector('[name=measurementNotes]');
+  assert.equal(notes.value,'Anterior');
+  notes.value='Armação revisada';
+  const files=editor().querySelector('[name=measurementAttachments]');
+  Object.defineProperty(files,'files',{value:[{name:'Foto.jpg'}],configurable:true});
+  assert.equal(files.multiple,true);
+  files.form.querySelector('[type=submit]').click();await tick();
+  assert.match(editor().textContent,/Submeta novamente/);
   assert.equal(group.querySelector('.ccr-partial-note-text').textContent,'Armação revisada');
+  failUpload=false;
+  files.form.querySelector('[type=submit]').click();await tick();
+  assert.equal(editor(),null);
+  assert.equal(group.open,false);
+  assert.equal(icon().disabled,false);
+  group.open=true;
+  assert.equal(group.querySelector('.ccr-partial-documents').querySelector('textarea,input,button'),null);
+  assert.equal(group.querySelector('.ccr-partial-note-text').textContent,'Armação revisada');
+  assert.ok(group.querySelector('[data-order-id="626"]'));
+  icon().click();await tick();
+  assert.equal(group.open,true);
+  assert.deepEqual(calls,[['notes','1','99','Armação revisada','Anterior'],['upload','1','99','Foto.jpg'],
+    ['upload','1','99','Foto.jpg'],['open','1','99']]);
+  root.querySelector('.ccr-select-row').click();
+  root.querySelector('.ccr-select-row').click();
+  assert.equal(root.querySelector('[data-partial-id="99"] .ccr-partial-attachment-icon').disabled,false);
 });
 
 test('vincula descritivo externo diretamente à medição e troca o cartão pela baixa',async t=>{
@@ -1197,7 +1246,7 @@ test('vincula descritivo externo diretamente à medição e troca o cartão pela
     assignOrderToPartial:async()=>{},
   });
   await view.open();
-  cell(root,'1','id').querySelector('button').click();
+  openContract(cell(root,'1','id').querySelector('button'));
   const actions=root.querySelector('.ccr-external-actions');
   assert.deepEqual([...actions.querySelectorAll('button')].map(button=>button.textContent),
     ['Vincular Pedido Externo','Vincular Descritivo Provisão Externo']);
@@ -1219,4 +1268,22 @@ test('vincula descritivo externo diretamente à medição e troca o cartão pela
   root.querySelector('[aria-label^="Atualizar"]').click();await tick();await tick();
   assert.equal(root.querySelector('.ccr-provision'),null);
   assert.ok(root.querySelector('[data-partial-id="98"] [data-order-id="625"]'));
+});
+
+test('abre o único contrato ativo após filtrar e permite recolher e atualizar',async t=>{
+  const data={...snapshot(),measurementsByContract:{1:{orders:[],totalMeasurements:0},2:{orders:[],totalMeasurements:0},3:{orders:[],totalMeasurements:0}}};
+  const {view,root}=setup(t,{loadOverview:async()=>data});
+  await view.open();
+  assert.equal(root.querySelector('.ccr-contract-disclosure'),null);
+  change(root,'supplier','Ana');
+  const toggle=()=>root.querySelector('[data-row-id="1"] button');
+  assert.equal(toggle().getAttribute('aria-expanded'),'true');
+  toggle().click();
+  assert.equal(toggle().getAttribute('aria-expanded'),'false');
+  root.querySelector('[aria-label^="Atualizar"]').click();await tick();
+  assert.equal(toggle().getAttribute('aria-expanded'),'false');
+  toggle().click();
+  assert.equal(toggle().getAttribute('aria-expanded'),'true');
+  change(root,'supplier','Beto');
+  assert.equal(root.querySelector('[data-row-id="2"] button').getAttribute('aria-expanded'),'true');
 });

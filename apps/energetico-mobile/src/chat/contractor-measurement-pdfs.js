@@ -2,6 +2,7 @@ import { validateAttachment } from './file-policy.js';
 import { createAttachmentBlob } from '../../../../portal/ui/attachments-panel.js';
 
 const SITE = 'personal';
+const partialStoragePattern = /^ANEXO_[0-9a-f]{64}_(.+)$/i;
 const storagePattern = /^MEDICAO_[0-9a-f]{64}_(.+\.pdf)$/i;
 
 // Historically stored directly on NOTASPENDENTES, with a special filename.
@@ -12,7 +13,7 @@ async function sha256(bytes) {
   return Array.from(hash,byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
-export function createContractorMeasurementPdfs({repository,readLinkedOrder,resolveOrders}) {
+export function createContractorMeasurementPdfs({repository,readLinkedOrder,resolveOrders,readPartialMeasurement}) {
   const names = async (list,id,signal,interactive) => (await repository.listAttachments(SITE,list,id,{
     signal,requireCollection:true,namesOnly:true,...(interactive===false ? {interactive} : {}),
   })).map(file=>file.name);
@@ -43,11 +44,15 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder,reso
 
   async function loadOrderAttachments(contractId,orderId,{signal}={}) {
     const {list} = await readLinkedOrder(contractId,orderId,signal);
-    return (await names(list,orderId,signal)).map(name=>({
-      fileName:storagePattern.exec(name)?.[1] ?? name,
+    return loadAttachments(list,orderId,storagePattern,signal);
+  }
+
+  async function loadAttachments(list,id,pattern,signal) {
+    return (await names(list,id,signal)).map(name=>({
+      fileName:pattern.exec(name)?.[1] ?? name,
       async source({signal:downloadSignal,onProgress}={}) {
         signal?.throwIfAborted();
-        const bytes = await repository.downloadAttachment(SITE,list,orderId,name,{signal:downloadSignal ?? signal,onProgress});
+        const bytes = await repository.downloadAttachment(SITE,list,id,name,{signal:downloadSignal ?? signal,onProgress});
         return createAttachmentBlob(bytes,{name});
       },
     }));
@@ -55,6 +60,10 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder,reso
 
   async function uploadOrderAttachments(contractId,orderId,files,{signal}={}) {
     const {list} = await readLinkedOrder(contractId,orderId,signal);
+    return uploadAttachments(list,orderId,files,signal,'MEDICAO_');
+  }
+
+  async function uploadAttachments(list,id,files,signal,legacyPrefix) {
     const selected = new Map();
     for (const file of files) {
       signal?.throwIfAborted();
@@ -65,8 +74,8 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder,reso
       const hash = await sha256(await file.arrayBuffer());
       selected.set(`${key(name)}:${hash}`,{name,file,hash});
     }
-    const readNames = async()=>new Map((await names(list,orderId,signal)).map(name=>[key(name),name]));
-    const sameContent = async(name,hash)=>sha256(await repository.downloadAttachment(SITE,list,orderId,name,{signal}))
+    const readNames = async()=>new Map((await names(list,id,signal)).map(name=>[key(name),name]));
+    const sameContent = async(name,hash)=>sha256(await repository.downloadAttachment(SITE,list,id,name,{signal}))
       .then(actual=>actual===hash);
     for (const {name,file,hash} of selected.values()) {
       signal?.throwIfAborted();
@@ -78,7 +87,7 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder,reso
       let target = name;
       const original = existing.get(key(name));
       if (original && !await sameContent(original,hash)) target = alternate;
-      const legacy = existing.get(key(`MEDICAO_${hash}_${name}`));
+      const legacy = existing.get(key(`${legacyPrefix}${hash}_${name}`));
       if (legacy && await sameContent(legacy,hash)) continue;
       const present = existing.get(key(target));
       if (present) {
@@ -86,7 +95,7 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder,reso
         continue;
       }
       try {
-        await repository.uploadAttachment(SITE,list,orderId,file,target,{signal});
+        await repository.uploadAttachment(SITE,list,id,file,target,{signal});
       } catch (error) {
         if (signal?.aborted) throw error;
         const confirmed = (await readNames()).get(key(target));
@@ -100,5 +109,14 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder,reso
     return selected.size;
   }
 
-  return {loadOrderPdfAvailability,loadOrderAttachments,uploadOrderAttachments};
+  return {loadOrderPdfAvailability,loadOrderAttachments,uploadOrderAttachments,
+    async loadPartialMeasurementAttachments(contractId,id,{signal}={}) {
+      const {list}=await readPartialMeasurement(contractId,id,signal);
+      return loadAttachments(list,id,partialStoragePattern,signal);
+    },
+    async uploadPartialMeasurementAttachments(contractId,id,files,{signal}={}) {
+      const {list}=await readPartialMeasurement(contractId,id,signal);
+      return uploadAttachments(list,id,files,signal,'ANEXO_');
+    },
+  };
 }

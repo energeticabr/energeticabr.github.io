@@ -414,3 +414,27 @@ test('recusa novos custos em medições inativas ou com data de fim e conserva o
   await assert.rejects(service.assignOrderToPartial('237','624',{measurementId:'97'}),/finalizada ou está inativa/);
   assert.deepEqual(calls,[]);
 });
+
+test('acessa os PDFs globais da medição na lista da medição e recupera um envio interrompido',async()=>{
+  const legacy='ANEXO_'+'f'.repeat(64)+'_Anterior.pdf';
+  const stored=new Map([[legacy,new TextEncoder().encode('anterior').buffer]]);
+  let writes=0;
+  const repository={
+    async listAttachments(site,list,id){assert.deepEqual([site,list,id],['personal','measurements','99']);return [...stored.keys()].map(name=>({name}));},
+    async downloadAttachment(site,list,id,name){assert.deepEqual([site,list,id],['personal','measurements','99']);return stored.get(name);},
+    async uploadAttachment(site,list,id,file,name){assert.deepEqual([site,list,id],['personal','measurements','99']);stored.set(name,await file.arrayBuffer());writes++;throw Error('Resposta perdida');},
+  };
+  const service=createContractorMeasurementPdfs({repository,readPartialMeasurement:async(contract,id)=>{
+    if(contract!=='237'||id!=='99')throw Error('A medição não pertence a este contrato.');
+    return {list:'measurements'};
+  }});
+  const files=[new File(['%PDF-global'],'Relatório global.pdf',{type:'application/pdf'})];
+  await assert.rejects(service.uploadPartialMeasurementAttachments('238','99',files),/não pertence/);
+  assert.equal(await service.uploadPartialMeasurementAttachments('237','99',files),1);
+  assert.equal(await service.uploadPartialMeasurementAttachments('237','99',files),1);
+  assert.equal(writes,1);
+  const items=await service.loadPartialMeasurementAttachments('237','99');
+  assert.deepEqual(items.map(item=>item.fileName),['Anterior.pdf','Relatório global.pdf']);
+  assert.equal(await (await items[1].source()).text(),'%PDF-global');
+  assert.equal((await items[1].source()).type,'application/pdf');
+});
