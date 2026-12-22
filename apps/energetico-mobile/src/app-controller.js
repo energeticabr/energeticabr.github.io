@@ -10904,6 +10904,7 @@ export function createAppController({
       previewOrderAttachments: previewContractorAttachments('loadOrderAttachments'),
       uploadPartialMeasurementAttachments: uploadContractorAttachments('uploadPartialMeasurementAttachments'),
       previewPartialMeasurementAttachments: previewContractorAttachments('loadPartialMeasurementAttachments'),
+      previewDocumentAttachments: previewContractorAttachments('loadDocumentAttachments'),
       linkLaunch: (id, launchId, options) => query('linkLaunch', id, options, [launchId]),
       discardPayment: (id, paymentId, options) => query('discardPayment', id, options, [paymentId]),
       createPaymentLines: (id, paymentId, lines, options) => query('createPaymentLines', id, options, [paymentId, lines]),

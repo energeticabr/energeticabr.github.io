@@ -13,7 +13,7 @@ async function sha256(bytes) {
   return Array.from(hash,byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
-export function createContractorMeasurementPdfs({repository,readLinkedOrder,resolveOrders,readPartialMeasurement}) {
+export function createContractorMeasurementPdfs({repository,readLinkedOrder,resolveOrders,readPartialMeasurement,resolveDocuments}) {
   const names = async (list,id,signal,interactive) => (await repository.listAttachments(SITE,list,id,{
     signal,requireCollection:true,namesOnly:true,...(interactive===false ? {interactive} : {}),
   })).map(file=>file.name);
@@ -49,7 +49,7 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder,reso
 
   async function loadAttachments(list,id,pattern,signal) {
     return (await names(list,id,signal)).map(name=>({
-      fileName:pattern.exec(name)?.[1] ?? name,
+      fileName:pattern?.exec(name)?.[1] ?? name,
       async source({signal:downloadSignal,onProgress}={}) {
         signal?.throwIfAborted();
         const bytes = await repository.downloadAttachment(SITE,list,id,name,{signal:downloadSignal ?? signal,onProgress});
@@ -110,6 +110,11 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder,reso
   }
 
   return {loadOrderPdfAvailability,loadOrderAttachments,uploadOrderAttachments,
+    async loadDocumentAttachments(_contractId,id,{signal}={}) {
+      if (!/^[1-9]\d{0,14}$/.test(id)) throw new Error('O ID do documento é inválido.');
+      const list=await resolveDocuments(signal);
+      return loadAttachments(list,id,null,signal);
+    },
     async loadPartialMeasurementAttachments(contractId,id,{signal}={}) {
       const {list}=await readPartialMeasurement(contractId,id,signal);
       return loadAttachments(list,id,partialStoragePattern,signal);

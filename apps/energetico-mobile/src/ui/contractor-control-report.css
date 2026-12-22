@@ -155,6 +155,11 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-contract-fields > div { min-width:0; border:1px solid var(--ccr-border); background:white; overflow:hidden; }
 .ccr-contract-fields dt { padding:4px 6px; background:var(--ccr-blue-light); color:var(--ccr-ink); font-weight:700; }
 .ccr-contract-fields dd { margin:0; padding:6px; font-weight:600; overflow-wrap:anywhere; }
+.ccr-contract-fields .ccr-document-value { display:flex; align-items:center; gap:6px; padding-block:2px; }
+.ccr-document-value .ccr-document-pdf { display:inline-flex; align-items:center; justify-content:center; flex:0 0 30px; width:30px; height:30px; min-height:30px; padding:2px; color:#a12429; border-color:currentColor; }
+.ccr-document-value .ccr-document-pdf:disabled { color:#65717e; background:#e9edf1; opacity:1; }
+.ccr-document-preview-status { margin:4px 6px; font-size:.9em; }
+.ccr-document-preview-status:empty { display:none; }
 .ccr-contract-unlinked > .ccr-payment-actions { justify-content:flex-start; margin-bottom:8px; }
 .ccr-unlinked-table td[data-column=action] { padding-inline:2px; }
 .ccr-launch-checkbox { width:18px; height:18px; margin:2px 4px; vertical-align:middle; accent-color:#31558d; }

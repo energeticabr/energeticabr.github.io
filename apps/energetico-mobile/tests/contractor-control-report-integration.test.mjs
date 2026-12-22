@@ -87,6 +87,10 @@ test('PDFs da medição pedem permissões do SharePoint e o visualizador mantém
     assert.deepEqual([contractId,orderId],['237','625']);
     return [{fileName:'nota fiscal.pdf',source:()=>tokenProvider([ `${site}/AllSites.Read` ])}];
    },
+   async loadDocumentAttachments(contractId,documentId) {
+     assert.deepEqual([contractId,documentId],['237','215']);
+     return [{fileName:'estimativa.pdf',source:()=>tokenProvider([`${site}/AllSites.Read`])}];
+   },
   }),
  });
  await h.controller.start();await h.view.emit(action);
@@ -95,8 +99,9 @@ test('PDFs da medição pedem permissões do SharePoint e o visualizador mantém
  assert.equal(seen.length,0);
  assert.equal(await panel.data.uploadOrderAttachments('237','625',[new Blob()]),1);
  assert.equal(await panel.data.previewOrderAttachments('237','625',{signal:controller.signal}),true);
+ assert.equal(await panel.data.previewDocumentAttachments('237','215',{signal:controller.signal}),true);
  assert.deepEqual(await panel.data.loadOrderPdfAvailability(['625'],{signal:controller.signal,interactive:false}),{625:{original:true}});
- assert.deepEqual(opened,['nota fiscal.pdf']);
+ assert.deepEqual(opened,['nota fiscal.pdf','estimativa.pdf']);
  assert.equal(await source(),`${site}/AllSites.Read`);
  assert.deepEqual(seen.map(([scope,options])=>[scope,options.interaction]),[
   [`${site}/AllSites.Write`,'popup'],[`${site}/AllSites.Read`,'popup'],
