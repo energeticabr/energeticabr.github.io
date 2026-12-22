@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { contractorPaymentContext, DIRECT_CONTRACT_LINK, DISCARDED_CONTRACTOR_PAYMENT, hasLegacyContractorPaymentReservation, normalizeContractorRow, normalizeOrderMeasurement, PARTIAL_NOTES_LIMIT } from './contractor-report-model.js';
+import { contractorPaymentContext, DIRECT_CONTRACT_LINK, DISCARDED_CONTRACTOR_PAYMENT, hasLegacyContractorPaymentReservation, isActiveMeasurement, normalizeContractorRow, normalizeOrderMeasurement, PARTIAL_NOTES_LIMIT } from './contractor-report-model.js';
 
 import { normalizeProvisionReportDescription, normalizeProvisionReportRow } from './provision-report-model.js';
 import { provisionDescriptionLinkColumn, publishedProvisionRows } from './provision-description-detail-data.js';
@@ -166,7 +166,10 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     if (partial && partial!==measurementId && partial!==`NOVA:${startDate}`) {
       throw new Error('O descritivo já tem outra medição vinculada.');
     }
-    if (measurementId) await getPartial(partials,contractId,measurementId,signal);
+    if (measurementId) {
+      const target = await getPartial(partials,contractId,measurementId,signal);
+      if (partial!==measurementId) assertActivePartial(target);
+    }
     await ensureColumns(list,[[CONTRACT,false],[PARTIAL,false]],signal);
     const reservation = measurementId || `NOVA:${startDate}`;
     if (existing!==contractId || partial!==reservation) {
@@ -328,7 +331,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         const summary = result[numericId(item.fields.NUMEROCONTRATO)];
         if (!summary) continue;
         (summary.partialMeasurements ??= []).push({id:String(item.id), startDate:clean(item.fields[START_DATE]),
-          endDate:clean(item.fields[END_DATE]), status:comparable(item.fields.STATUS), notes:clean(item.fields[NOTES]),
+          endDate:clean(item.fields[END_DATE]), status:clean(item.fields[END_DATE]) && comparable(item.fields.STATUS)==='ATIVO' ? 'INATIVO' : comparable(item.fields.STATUS), notes:clean(item.fields[NOTES]),
           ...(typeof item.fields.Attachments==='boolean' ? {hasAttachments:item.fields.Attachments} : {})});
       }
     }
@@ -554,6 +557,10 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     return item;
   }
 
+  function assertActivePartial(item) {
+    if (!isActiveMeasurement(item.fields.STATUS,item.fields[END_DATE])) throw new Error('A medição foi finalizada ou está inativa. Atualize a seleção.');
+  }
+
   async function findOrCreatePartial(list, contract, orderId, date, signal) {
     const read = async () => (await allItems(list,queryFor(`fields/${ORIGIN_ORDER} eq '${orderId}'`),signal))
       .find(item=>clean(item.fields[ORIGIN_ORDER])===orderId);
@@ -616,7 +623,8 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         throw new Error('O pedido mudou durante a criação da medição. Atualize o relatório.');
       }
     } else {
-      await getPartial(partials,contractId,measurementId,signal);
+      const target = await getPartial(partials,contractId,measurementId,signal);
+      if (link.id!==measurementId) assertActivePartial(target);
     }
     if (clean(currentOrder.fields[PARTIAL])!==measurementId) {
       await updatePartialFields(list,currentOrder,{[PARTIAL]:measurementId},signal);

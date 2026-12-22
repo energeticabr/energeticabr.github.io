@@ -1,0 +1,26 @@
+{
+  "files": {
+    "/opt/energetica-whatsapp/worker/workflow.py": {
+      "before": "084defd11a97e6bc6f3ff7fffef36d1861e57b4645d2c7b12ada1cf674533714",
+      "after": "3618928b202f0874a3b00b3ce0722a0f242478a63c9b2a09e8a8e863f42edf7c"
+    },
+    "/opt/energetica-whatsapp/worker/launch_gallery.py": {
+      "before": "571da96d19dce5053562e8ae751c9e39e702fea3024f2b620177c1714b06b21d",
+      "after": "ad7e26078d324af0073d424f66292921d63b9b82677176717c0e6640310198e8"
+    },
+    "/home/opc/energetica-build/worker/workflow.py": {
+      "before": "3b3baac73fb5ea3e6ccf3e39a1fe47d444baa3360a7c13e791fc3e2afcefb2e6",
+      "after": "590c72e0a352ffa3f011a3b78f1acb43be941782f0b33641b9bcf499e4c65538"
+    },
+    "/home/opc/energetica-build/worker/launch_gallery.py": {
+      "before": "a0b12c8734f497378228343cfa39828d0a4e6d20c6ae479dc0895fbba68d5fd0",
+      "after": "3c22cfe306bba392996af01ea5f4bf404ceec6c51f7889ec36a55f1af9047b37"
+    }
+  },
+  "inputs": {
+    "deploy.py": "b7829e71ba3a73d8a40a019747847cf372b90e7f3ee981b4fcc8b712895ec52e",
+    "deploy.sh": "e410940ba0583f068bddf4bfa429e6b6b161572200e8d634da858b6d552813ae",
+    "deployment_gate.sh": "ae5ed44ab6d6ab1edfecbc14dd3bbd59505e9f991962d1410f488e4a029eefb6",
+    "patch_backend.py": "f6938847995e1ab1a8a756434274246a026376707de386705488b642a00c7216"
+  }
+}

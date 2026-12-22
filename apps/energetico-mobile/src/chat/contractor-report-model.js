@@ -199,9 +199,15 @@ export function normalizeLaunchRow(item, columns = []) {
   });
 }
 
+export function isActiveMeasurement(status, endDate) {
+  return key(status) === "ATIVO" && !scalar(endDate);
+}
+
 export function normalizeMeasurementRow(item, columns = []) {
   const get = (...aliases) => scalar(valueFor(item, columns, aliases));
-  const status = get("STATUS") || "PENDENTE";
+  const endDate = get("DATAFIM", "DATA FIM");
+  const storedStatus = get("STATUS") || "PENDENTE";
+  const status = key(storedStatus) === "ATIVO" && endDate ? "INATIVO" : storedStatus;
   return Object.freeze({
     id: scalar(item?.id || get("ID")), supplier: get("FORNECEDOR"), contract: get("NUMEROCONTRATO", "NÚMERO CONTRATO"),
     status, statusTone: key(status) === "ATIVO" ? "success" : key(status) === "INATIVO" ? "danger" : key(status) === "PENDENTE" ? "pending" : "neutral",

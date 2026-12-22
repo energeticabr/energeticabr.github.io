@@ -669,6 +669,12 @@ export function createGalleryRecordData({ repository, siteKey = "personal", list
       if(!/^[1-9]\d{0,14}$/.test(id))throw new Error('O vínculo IDLANCAMENTO é inválido.');
       if(baseline.launchColumn.number)normalized[baseline.launchColumn.name]=Number(id);
     }
+    if (entity.id === "descricoes-de-medicao") {
+      const end = columns.find(column => key(column.name) === "DATAFIM");
+      const status = columns.find(column => key(column.name) === "STATUS");
+      const endValue = end && (Object.hasOwn(normalized,inputName(end)) ? normalized[inputName(end)] : item.fields[inputName(end)]);
+      if (status && String(endValue ?? "").trim()) normalized[inputName(status)] = "INATIVO";
+    }
     const merged = { ...item.fields, ...normalized }, changed = {};
     if(baseline.sheetColumn)await payrollSheets.assertSheet(merged[baseline.sheetColumn.name],baseline.sheetSupplier,baseline.taxCompetence?{competence:baseline.taxCompetence}:{});
     if(baseline.launchColumn)await payrollLaunches.assertLaunch(merged[baseline.launchColumn.name]);

@@ -2,7 +2,7 @@ import { bindReportLandscape } from './report-landscape.js';
 import { matchesOrderGallerySearch } from '../chat/order-gallery-search.js';
 import { addReportCloseControl } from './report-close-control.js';
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
-import {contractorReport, documentCell, formatReportDate, formatReportMoney, PARTIAL_NOTES_LIMIT} from '../chat/contractor-report-model.js';
+import {contractorReport, documentCell, formatReportDate, formatReportMoney, isActiveMeasurement, PARTIAL_NOTES_LIMIT} from '../chat/contractor-report-model.js';
 import {bindSearchableFilterSelects} from './searchable-filter-selects.js';
 
 const LOGO = new URL('../../../../assets/logo-energetica-oficial.png', import.meta.url).href;
@@ -817,8 +817,8 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   function renderPartialHeader(partial, contractId) {
     const header = make('summary','ccr-order-summary ccr-partial-summary');
     header.dataset.model = JSON.stringify(partial);
-    const active = partial.status==='ATIVO';
-    const finalized = ['INATIVO','FINALIZADO','ENCERRADO'].includes(partial.status);
+    const active = isActiveMeasurement(partial.status,partial.endDate);
+    const finalized = Boolean(partial.endDate) || ['INATIVO','FINALIZADO','ENCERRADO'].includes(partial.status);
     header.dataset.tone = active ? 'active' : finalized ? 'finalized' : 'neutral';
     header.dataset.ccrAnchor = `partial:${partial.id}`;
     header.append(make('span','ccr-plus ccr-disclosure-icon'));
@@ -939,6 +939,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       placeholder.value = '';
       selection.append(placeholder);
       for (const candidate of snapshot.measurementsByContract[contractId].partialMeasurements ?? []) {
+        if (!isActiveMeasurement(candidate.status,candidate.endDate)) continue;
         const period = candidate.startDate ? ` · ${formatReportDate(candidate.startDate)}` : '';
         const option = make('option','',`Medição ${candidate.id}${period}`);
         option.value = candidate.id;
@@ -1658,7 +1659,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     measurements.name = 'measurementId';
     measurements.append(new win.Option('Vincular diretamente ao contrato', ''));
     for (const measurement of detailSnapshot.measurements) {
-      if (measurement.contract === contractId && measurement.status === 'ATIVO') {
+      if (measurement.contract === contractId && isActiveMeasurement(measurement.status,measurement.endDate)) {
         measurements.append(new win.Option(`Medição ${measurement.id}`, measurement.id));
       }
     }

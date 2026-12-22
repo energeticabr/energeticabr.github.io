@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import { normalizeGalleryItem } from "./orders-gallery-data.js";
-import { contractorPaymentContext, DIRECT_CONTRACT_LINK, DISCARDED_CONTRACTOR_PAYMENT as DISCARDED, formatReportDate, hasLegacyContractorPaymentReservation, normalizeContractorRow, normalizeOrderMeasurement } from "./contractor-report-model.js";
+import { contractorPaymentContext, DIRECT_CONTRACT_LINK, DISCARDED_CONTRACTOR_PAYMENT as DISCARDED, formatReportDate, hasLegacyContractorPaymentReservation, isActiveMeasurement, normalizeContractorRow, normalizeOrderMeasurement } from "./contractor-report-model.js";
 import { contractorLaunchColumn } from "./contractor-order-measurements.js";
 
 const SITE = "personal";
@@ -303,6 +303,7 @@ export function createContractorPaymentLinks({ repository, graph, resolve, allIt
       if (!/^[1-9]\d*$/.test(recipe.measurementId)) throw new Error("Medição inválida.");
       const measurement = await getItem(await resolve("measurements", signal), recipe.measurementId, signal);
       if (!measurement || String(measurement.fields.NUMEROCONTRATO) !== contractId) throw new Error("A medição não pertence ao contrato.");
+      if (!payment.inProgress && !isActiveMeasurement(measurement.fields.STATUS,measurement.fields.DATAFIM)) throw new Error("A medição foi finalizada ou está inativa. Atualize a seleção.");
     }
     const targetColumns = await columns(target, signal);
     const field = name => targetColumns.find(column => NORMAL(column.name) === NORMAL(name));
