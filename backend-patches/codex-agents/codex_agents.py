@@ -173,7 +173,7 @@ def activity_item(item):
     return activity
 
 
-def snapshot(session):
+def snapshot(session, include_attachments=True):
     path = "/" + session["id"]
     items = []
     cursor = None
@@ -196,8 +196,12 @@ def snapshot(session):
         text = "\n".join(part["text"] for part in item.get("content", [])
                          if part.get("type") in ("input_text", "output_text") and isinstance(part.get("text"), str))
         if text:
-            message = {"id": item["id"], "role": item["role"], "text": text,
+            visible_text, files = (message_attachments(session, text)
+                                   if include_attachments and item["role"] == "user" else (text, []))
+            message = {"id": item["id"], "role": item["role"], "text": visible_text,
                        "phase": item.get("phase"), "status": item.get("status")}
+            if files:
+                message["attachments"] = files
             messages.append(message)
             timeline.append(message)
     turn = api("GET", path + "/turns?order=desc&limit=1").get("data", [])
@@ -266,6 +270,85 @@ def input_text(text, files):
         return text
     return text + "\n\nAnexos disponíveis no workspace:\n" + "\n".join(
         f"- {file['name']}: {file['path']}" for file in files)
+
+
+ATTACHMENT_HEADING = "\n\nAnexos disponíveis no workspace:\n"
+
+
+def image_type(data):
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data.startswith(b"BM"):
+        return "image/bmp"
+    if data[4:8] == b"ftyp":
+        if data[8:12] in (b"avif", b"avis"):
+            return "image/avif"
+        if data[8:12] in (b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1"):
+            return "image/heic"
+    return ""
+
+
+def attachment_db(db):
+    db.execute("CREATE TABLE IF NOT EXISTS chat_attachments ("
+               "owner TEXT, scope TEXT, path TEXT, id TEXT, name TEXT, mime TEXT, data TEXT, "
+               "PRIMARY KEY(owner, scope, path))")
+
+
+def save_attachments(owner, scope, files):
+    if not files:
+        return
+    with closing(sqlite3.connect(JOURNAL, timeout=10)) as db, db:
+        attachment_db(db)
+        for file in files:
+            mime = image_type(base64.b64decode(file["data"]))
+            db.execute("INSERT OR IGNORE INTO chat_attachments VALUES(?,?,?,?,?,?,?)",
+                       (owner, scope, file["path"], file["id"], file["name"], mime, file["data"] if mime else ""))
+            saved = db.execute("SELECT id FROM chat_attachments WHERE owner=? AND scope=? AND path=?",
+                               (owner, scope, file["path"])).fetchone()
+            if saved[0] != file["id"]:
+                raise PortalError(409, "Este anexo já foi utilizado com outro conteúdo.")
+
+
+def session_attachment_scope(session):
+    metadata = session.get("metadata") or {}
+    return metadata.get("owner", ""), session["id"], "start:" + metadata.get("request_id", "")
+
+
+def message_attachments(session, text):
+    visible, separator, footer = text.rpartition(ATTACHMENT_HEADING)
+    if not separator:
+        return text, []
+    lines = footer.splitlines()
+    if not 0 < len(lines) <= 5:
+        return text, []
+    with closing(sqlite3.connect(JOURNAL, timeout=10)) as db, db:
+        attachment_db(db)
+        records = db.execute("SELECT path,id,name,mime FROM chat_attachments "
+                             "WHERE owner=? AND scope IN (?,?)", session_attachment_scope(session))
+        by_line = {f"- {name}: {path}": {"id": file_id, "name": name, "mime": mime}
+                   for path, file_id, name, mime in records}
+    if not all(line in by_line for line in lines):
+        return text, []
+    return visible, [by_line[line] for line in lines]
+
+
+def attachment_image(session, file_id):
+    if not isinstance(file_id, str) or len(file_id) > 180:
+        raise PortalError(400, "Anexo inválido.")
+    with closing(sqlite3.connect(JOURNAL, timeout=10)) as db, db:
+        attachment_db(db)
+        file = db.execute("SELECT name,mime,data FROM chat_attachments "
+                          "WHERE owner=? AND scope IN (?,?) AND id=? AND mime!=''",
+                          (*session_attachment_scope(session), file_id)).fetchone()
+    if not file:
+        raise PortalError(404, "Foto não encontrada nesta conversa.")
+    return {"name": file[0], "mime": file[1], "data": file[2]}
 
 
 def cloud_file(file):
@@ -357,6 +440,7 @@ def start(owner, text, request_id, body=None, *, report_title=None):
         db.commit()
         try:
             limit = free_credit_cents()
+            save_attachments(owner, "start:" + request_id, files)
             environment = {"type": "openai_hosted"}
             instructions = "Responda em português por padrão. Ajude com programação e execute testes no workspace quando pertinente. Declare com precisão o que executou."
             if report_title:
@@ -472,7 +556,10 @@ def handle_portal(identity, body):
                     metadata["title"] = title.strip()
                 return success(chat_summary(api("POST", "/" + session["id"], {"metadata": metadata})))
         if operation == "codex_status":
-            return success(snapshot(get_session(owner, body.get("sessionId"))))
+            return success(snapshot(get_session(owner, body.get("sessionId")),
+                                    include_attachments=body.get("includeAttachments") is True))
+        if operation == "codex_attachment":
+            return success(attachment_image(get_session(owner, body.get("sessionId")), body.get("attachmentId")))
         if operation == "codex_start":
             text, request_id = validated_message(body)
             with MUTATION_LOCK:
@@ -496,6 +583,7 @@ def handle_portal(identity, body):
                     session = api("POST", "/" + session["id"], changes)
                     if session.get("status") != "idle":
                         raise PortalError(409, "Aguarde o Codex ficar pronto para continuar.")
+                    save_attachments((session.get("metadata") or {})["owner"], session["id"], files)
                     if mode == "local":
                         codex_local.stage(files)
                         if not codex_local.wait_for_files(files):

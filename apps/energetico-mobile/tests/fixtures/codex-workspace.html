@@ -7,13 +7,15 @@ import '../../src/styles.css';
 import { openCodexAgentView } from '../../src/ui/codex-agent-view.js';
 const chat = { id: 'sess_example', title: 'Revisão do projeto', folder: 'p1', mode: 'cloud', status: 'idle',
   model: 'gpt-6.2-sol', effort: 'medium' };
+const photo = { id: 'photo-1', name: 'Foto.png', mime: 'image/png' };
+const data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN3sAAAAASUVORK5CYII=';
 openCodexAgentView({ document, request: async operation => {
   if (operation === 'list') return { chats: [chat, { id:'sess_2', title:'Analisar relatórios' }],
     folders: [{ id:'p1', name:'Projetos Energética' }], computerOnline: true,
     credit: { balance: 41.80, expiresAt: '2027-01-02', updatedAt: '2026-12-20T19:00:00Z' } };
   if (operation === 'status') {
     const messages = [
-      { role: 'user', text: 'Verifique o projeto e apresente as melhorias.' },
+      { role: 'user', text: 'Verifique o projeto e apresente as melhorias.', attachments: [photo] },
       { role: 'assistant', phase: 'commentary', text: 'Vou conferir os arquivos e executar os testes.' },
       { role: 'assistant', text: 'Revisei a estrutura e encontrei dois pontos. **Os testes passaram.**' },
     ];
@@ -23,9 +25,16 @@ openCodexAgentView({ document, request: async operation => {
         detail: 'node --test apps/energetico-mobile/tests/codex-agent-view.test.mjs', output: 'Testes aprovados.', exitCode: 0 },
       messages[2]] };
   }
+  if (operation === 'attachment') return { ...photo, data };
   return {};
 }});
 await new Promise(resolve => setTimeout(resolve, 80));
+const transfer = new DataTransfer();
+transfer.items.add(new File([Uint8Array.from(atob(data), char => char.charCodeAt(0))], photo.name, { type: photo.mime }));
+const picker = document.querySelector('input[type=file]');
+picker.files = transfer.files;
+picker.dispatchEvent(new Event('change'));
+await new Promise(resolve => setTimeout(resolve, 100));
 const rect = element => {
   const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
   return { left, right, top, bottom, width, height };
@@ -47,6 +56,15 @@ const layout = { controls, sidebar, scrollWidth: document.querySelector('.codex-
   credit: document.querySelector('.codex-agent-credit').textContent,
   hasChat: Boolean(document.querySelector('[data-session-id="sess_example"]')) };
 if (mobile) document.querySelector('.codex-agent-shade').click();
+const draft = document.querySelector('.codex-agent-form .codex-agent-photo-open');
+const sent = document.querySelector('.codex-agent-messages .codex-agent-photo-open');
+layout.photosDecoded = [draft, sent].every(button => !button.disabled && button.querySelector('img').naturalWidth > 0);
+sent.click();
+const viewer = document.querySelector('.codex-agent-photo-viewer');
+layout.viewerOpen = !viewer.hidden;
+layout.viewer = rect(viewer);
+document.querySelector('.codex-agent-photo-close').click();
+layout.viewerClosed = viewer.hidden;
 document.documentElement.dataset.layout = JSON.stringify(layout);
 </script>
 </body>
