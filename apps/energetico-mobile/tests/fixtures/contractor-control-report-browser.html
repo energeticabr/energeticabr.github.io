@@ -35,7 +35,7 @@ try {
   const measurement=()=>provisionCase?{orders:provisionLinked?[{...provision,measurementId:'98'}]:[],
     partialMeasurements:[{id:'98',status:'ATIVO',startDate:'2026-12-01',total:provisionLinked?provision.total:0},
       {id:'97',status:'INATIVO',startDate:'2026-11-01',endDate:'2026-11-30',total:300}],
-    unresolvedLaunchIds:[],totalMeasurements:provisionLinked?provision.total:0}:({orders:linked?[{id:'625',date:launch.date,description:'',status:'PENDENTE',
+    unresolvedLaunchIds:[],totalMeasurements:provisionLinked?provision.total:0}:({orders:linked?[{id:'625',date:launch.date,description:scrollCase?'':'PAGAMENTO ACERTO SEGUNDA LAJE',status:'PENDENTE',
     total:remaining().length*launch.total,launches:remaining(),excludedLaunchIds:excluded?[excluded]:[]}]:[],
     unresolvedLaunchIds:[],totalMeasurements:linked?remaining().length*launch.total:0});
   const view=decorateReportPrint(decorateReportNavigation(createContractorControlReportView({data:{
@@ -147,7 +147,7 @@ try {
     const layout={externalFits,externalScrolls,closedByX,dialogFits,focusInDialog,dialogRotated,cancelledWithoutWrite,linked,
       documentOverflow:document.documentElement.scrollWidth-innerWidth,
       detailFits:detail.offsetWidth<=main.clientWidth,fields:detail.querySelectorAll('.ccr-contract-fields dt').length,
-      linkedVisible:remove?.nextElementSibling.textContent==='81',
+      linkedVisible:remove?.closest('tr').querySelector('[data-column=id]').textContent==='81' && remove.closest('td').dataset.column==='paymentStatus' && remove.previousElementSibling.textContent==='APROVADO',
       pdfFits:detail.querySelector('.ccr-order-attachments')?.scrollWidth===detail.querySelector('.ccr-order-attachments')?.clientWidth,
       pendingVisible:Boolean(detail.querySelector('[data-launch-id="81"]'))};
     if (remove) {
@@ -157,6 +157,8 @@ try {
       const fields=[...header.querySelectorAll('.ccr-order-field')];
       layout.orderFields=fields.map(field=>[field.querySelector('span').textContent,field.querySelector('strong').textContent]);
       layout.orderFieldsFit=fields.every(field=>field.scrollWidth===field.clientWidth) && header.scrollWidth===header.clientWidth;
+      const note=header.querySelector('.ccr-measurement-description');
+      layout.noteVisible=note.textContent==='PAGAMENTO ACERTO SEGUNDA LAJE' && getComputedStyle(note).fontWeight==='600' && note.previousElementSibling===fields[1] && note.scrollWidth===note.clientWidth;
       const badges=[original].map(button=>button.querySelector('.ccr-order-pdf-badge'));
       layout.pdfBadges=badges.map(badge=>badge.textContent);
       layout.pdfBadgesFit=badges.every(badge=>{
