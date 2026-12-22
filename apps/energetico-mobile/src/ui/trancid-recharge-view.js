@@ -28,6 +28,7 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
   let busy = false;
   let confirming = false;
   let viewingBoleto = false;
+  let provisionSuccessTimeout;
   let cards = [];
   const selected = new Set();
   const individualAmounts = new Map();
@@ -75,7 +76,7 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
   let screen;
 
   function onGalleryKey(event) {
-    if (event.key === 'Escape' && !event.defaultPrevented && !viewingBoleto) {
+    if (event.key === 'Escape' && !event.defaultPrevented && !viewingBoleto && !screen.querySelector('dialog[open]')) {
       event.preventDefault();
       close();
     }
@@ -94,6 +95,7 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
 
   function dispose() {
     if (signal.aborted) return;
+    clearTimeout(provisionSuccessTimeout);
     lifetime.abort();
     doc.removeEventListener('keydown', onGalleryKey);
     if (viewingBoleto) closePreview?.();
@@ -473,13 +475,32 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
 
   function showProvisionComplete(order, saved, goBack) {
     const section = make('section', '', 'swile-summary');
-    const heading = make('h3', `Descritivo provisão ${saved.parentId} cadastrado`);
+    const heading = make('h3', `Descritivo provisão ${saved.parentId} cadastrado com sucesso`);
     heading.tabIndex = -1;
     section.append(heading, make('p', `Pedido ${order.orderCode} · Vencimento ${formatDate(saved.dueDate)}`),
       make('p', `${saved.lineCount} ${saved.lineCount === 1 ? 'linha' : 'linhas'} de provisão pgto.`));
-    const actions = make('div', '', 'swile-actions');
-    actions.append(button(isGallery ? 'Voltar à galeria' : 'Voltar ao pedido', goBack));
-    content.replaceChildren(section, actions);
+    section.setAttribute('role', 'status');
+    if (isGallery) {
+      const dialog = make('dialog', '', 'swile-dialog trancid-provision-confirmation');
+      heading.id = 'trancid-provision-confirmation-heading';
+      dialog.setAttribute('aria-labelledby', heading.id);
+      dialog.setAttribute('aria-modal', 'true');
+      const confirmationBody = make('div', '', 'swile-body');
+      confirmationBody.append(section);
+      dialog.append(confirmationBody);
+      content.replaceChildren(dialog);
+      dialog.addEventListener('cancel', event => event.preventDefault());
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+      provisionSuccessTimeout = setTimeout(() => {
+        dialog.remove();
+        goBack();
+      }, 1500);
+    } else {
+      closeButton.hidden = true;
+      content.replaceChildren(section);
+      provisionSuccessTimeout = setTimeout(dispose, 1500);
+    }
     heading.focus({ preventScroll: true });
   }
 

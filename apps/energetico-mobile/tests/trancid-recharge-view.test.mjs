@@ -170,10 +170,19 @@ test('Trancid prompts after a confirmed order and provisions only after the edit
   assert.equal(calls.at(-1)[0], 'provision_preview');
   ui.input('input[type=date]', '2026-12-14');
   ui.input('select', '71');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   ui.click('Confirmar descritivo provisão');
   await settle();
   assert.deepEqual(calls.at(-1), ['provision', { id: preview.id, dueDate: '2026-12-14', suppliers: { 'card-a': 71 } }]);
-  assert.match(ui.document.body.textContent, /Descritivo provisão 18 cadastrado.*14\/12\/2026/s);
+  const confirmation = ui.document.querySelector('dialog[open]');
+  assert.match(confirmation.textContent, /Descritivo provisão 18 cadastrado com sucesso.*14\/12\/2026/s);
+  assert.equal(confirmation.querySelector('button:not([hidden])'), null);
+  t.mock.timers.tick(1499);
+  assert.equal(confirmation.isConnected, true);
+  t.mock.timers.tick(1);
+  assert.equal(ui.document.querySelector('dialog'), null);
+  assert.equal(ui.document.activeElement, ui.opener);
+  assert.equal(calls.filter(([operation]) => operation === 'provision').length, 1);
 });
 
 test('Trancid requires the gallery check after an uncertain submission', async t => {
@@ -222,14 +231,49 @@ test('Trancid can resume a provision from the same gallery page', async t => {
   ui.click('Descritivo provisão');
   await settle();
   assert.equal(ui.document.querySelector('input[type=date]').disabled, true);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   ui.click('Retomar cadastro');
   await settle();
-  ui.click('Voltar à galeria');
+  const confirmation = ui.document.querySelector('dialog[open]');
+  assert.match(confirmation.textContent, /Descritivo provisão 18 cadastrado com sucesso/);
+  assert.equal(confirmation.querySelector('button'), null);
+  t.mock.timers.tick(1499);
+  assert.equal(confirmation.isConnected, true);
+  t.mock.timers.tick(1);
   await settle();
+  assert.equal(ui.document.querySelector('dialog'), null);
+  assert.ok(ui.document.querySelector('main.trancid-gallery-page'));
   assert.deepEqual(calls.slice(1), [
     ['provision_preview', { id: preview.id }],
     ['provision', { id: preview.id, dueDate: '2026-12-14', suppliers: {} }],
     ['history', { page: 2 }],
+  ]);
+});
+
+test('Trancid acknowledges a previously registered provision without submitting it again', async t => {
+  const calls = [];
+  const ui = await fixture(t, async (operation, body) => {
+    calls.push([operation, body]);
+    if (operation === 'history') return {
+      orders: [{ orderCode: '790001', creditCents: 5500, status: 'Enviado', paymentMethod: 'BOLETO',
+        provisionRequestId: preview.id }], page: 1,
+    };
+    if (operation === 'provision_preview') return { orderCode: '790001', dueDate: '2026-12-14',
+      totalCents: 5555, locked: true, lineCount: 1, parentId: 18 };
+    throw new Error(operation);
+  }, true);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  ui.click('Descritivo provisão');
+  await settle();
+  assert.match(ui.document.querySelector('dialog[open]').textContent, /Descritivo provisão 18 cadastrado com sucesso/);
+  assert.equal(ui.document.querySelector('input[type=date]'), null);
+  t.mock.timers.tick(1500);
+  await settle();
+  assert.equal(ui.document.querySelector('dialog'), null);
+  assert.deepEqual(calls, [
+    ['history', { page: 1 }],
+    ['provision_preview', { id: preview.id }],
+    ['history', { page: 1 }],
   ]);
 });
 
