@@ -7318,7 +7318,7 @@ export function createAppController({
       if (current() && !request.signal.aborted && typeof result?.visible === 'boolean') {
         const changed = reminder.visible !== result.visible;
         reminder.visible = result.visible;
-        if (provider === 'Trancid') reminder.gallery = result.gallery === true;
+        reminder.gallery = result.gallery === true;
         if (changed) render();
       }
     } catch {
@@ -7390,14 +7390,15 @@ export function createAppController({
     hrBenefitOpening = opening;
     const current = () => !stopped && account === owner && sessionRevision === revision && sessionStatus === 'authenticated';
     try {
-      if (weekly && provider === 'Trancid') await refreshWeeklyRechargeReminder(provider, true);
+      if (weekly) await refreshWeeklyRechargeReminder(provider, true);
       const openView = provider === 'Trancid'
         ? (await import('./ui/trancid-recharge-view.js')).openTrancidRechargeView
         : (await import('./ui/swile-view.js')).openSwileView;
       if (!current() || hrBenefitOpening !== opening || !canOpen()) return false;
       hrBenefitPanel = openView({
         document: globalThis.document,
-        gallery: weekly && provider === 'Trancid' ? weeklyRechargeReminders.Trancid.gallery === true : gallery,
+        gallery: weekly ? weeklyRechargeReminders[provider].gallery === true : gallery,
+        initialGalleryFilter: weekly && provider === 'Swile' ? 'history' : undefined,
         mealItems: mealRecharge?.items,
         request: async (operation, payload, options) => {
           if (!current()) throw new Error('A sessão do Energético foi encerrada.');

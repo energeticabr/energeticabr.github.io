@@ -575,24 +575,28 @@ class Service:
                 COALESCE(json_extract(payload, '$.submittedAt'), created) AS submitted
                 FROM orders WHERE state IN ('created', 'sending')""").fetchall()
             snapshot = db.execute('SELECT history FROM gallery_snapshot WHERE id=1').fetchone()
-        if not snapshot:
-            return {'visible': True}
-        orders = json.loads(snapshot['history'])
+        orders = json.loads(snapshot['history']) if snapshot else []
         by_code = {order['orderCode']: order for order in orders if order.get('orderCode')}
         relevant = [order for order in orders
                     if monday.isoformat() <= (order.get('requestDate') or '') <= today.isoformat()
                     and order.get('status') not in INACTIVE_ORDER_STATUSES]
+        current_week_submitted = bool(relevant)
+        pending = any(order.get('status') not in PAID_ORDER_STATUSES for order in relevant)
         for receipt in receipts:
             order = by_code.get(receipt['code'])
             if order:
-                # Also follow earlier app orders until the provider settles or cancels them.
-                if order.get('status') not in PAID_ORDER_STATUSES | INACTIVE_ORDER_STATUSES:
-                    return {'visible': True}
-            elif ((receipt['code'] or start <= receipt['submitted'] <= now)
-                    and receipt['status'] not in INACTIVE_ORDER_STATUSES):
-                # A local creation receipt cannot establish payment, including before synchronization.
-                return {'visible': True}
-        return {'visible': not relevant or any(order.get('status') not in PAID_ORDER_STATUSES for order in relevant)}
+                # The history is authoritative for known orders, including their date.
+                pending = pending or order.get('status') not in PAID_ORDER_STATUSES | INACTIVE_ORDER_STATUSES
+                continue
+            this_week = start <= receipt['submitted'] <= now
+            if receipt['status'] in INACTIVE_ORDER_STATUSES and not (this_week and receipt['status'] == 'DRAFT'):
+                continue
+            if receipt['code'] or this_week:
+                # A submitted receipt can precede the history update and cannot prove payment.
+                # DRAFT may be the asynchronous response to an accepted creation.
+                current_week_submitted = current_week_submitted or this_week
+                pending = True
+        return {'visible': not current_week_submitted or pending, 'gallery': current_week_submitted}
 
     def weekly_reminder(self):
         today = datetime.fromtimestamp(self.clock(), SP).date()

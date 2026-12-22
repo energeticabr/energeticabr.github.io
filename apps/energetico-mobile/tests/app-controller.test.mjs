@@ -4197,12 +4197,14 @@ test('main menu weekly recharge buttons open the matching form and disappear ind
   t.after(() => { h.controller.stop(); globalThis.document = previous; dom.window.close(); });
   await h.controller.start();
   let swileSubmitted = false;
+  let swilePendingPayment = true;
   let trancidSubmitted = false;
   let trancidPendingPayment = true;
   const requests = [];
   h.client.swileRequest = async (operation, body) => {
     requests.push([operation, body]);
-    if (body.weeklySubmission) return { visible: !swileSubmitted };
+    if (body.weeklySubmission) return { visible: !swileSubmitted || swilePendingPayment, gallery: swileSubmitted };
+    if (body.gallery) return [{ orderCode: 'SWO1', requestDate: '2026-12-21', status: 'WAITING_PAYMENT', creditCents: 108000 }];
     return [{ id: 1, name: 'Pessoa elegível', hasActiveCard: true }];
   };
   h.client.trancidRechargeRequest = async (operation, body) => {
@@ -4245,14 +4247,24 @@ test('main menu weekly recharge buttons open the matching form and disappear ind
   assert.match(dom.window.document.querySelector('.trancid-recharge-dialog').textContent, /Pessoa do transporte/);
   assert.deepEqual(h.store.getState().attachments.map(item => item.id), [confirmedAttachment.id]);
   assert.equal(h.chatCalls.length, callsBefore);
+  close('.trancid-recharge-dialog');
   swileSubmitted = true;
+  // The click must recheck navigation even if the menu was displayed before confirmation.
+  assert.equal(await h.view.emit('select-reply', { replyId: swile.dataset.replyId }), true);
+  await tick();
+  const swileHistory = dom.window.document.querySelector('.swile-gallery-page');
+  assert.match(swileHistory.textContent, /SWO1/);
+  assert.equal(swileHistory.querySelector('[aria-pressed="true"]').textContent, 'Histórico');
+  assert.equal(dom.window.document.querySelector('.swile-dialog'), null);
+  assert.ok(requests.some(([action, body]) => action === 'orders' && body.gallery === 'history'));
+  swilePendingPayment = false;
   await h.controller.handleForeground();
   await tick();
   assert.equal(extract('swile'), null);
   assert.ok(extract('trancid'));
   assert.equal(await h.view.emit('select-reply', { replyId: swile.dataset.replyId }), false);
   trancidSubmitted = true;
-  close('.trancid-recharge-dialog');
+  swileHistory.querySelector('header button').click();
   await tick();
   assert.ok(extract('trancid'), 'the current order is submitted but earlier payment is pending');
   assert.equal(await h.view.emit('select-reply', { replyId: trancid.dataset.replyId }), true);
