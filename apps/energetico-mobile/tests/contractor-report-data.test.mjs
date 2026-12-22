@@ -40,10 +40,11 @@ function repository(overrides = {}) {
       if (list === "DESCRICAOMEDICOES") return { items: [{ id: "50", fields: { field_5: 237, field_6: "ATIVO" } }], hasMore: false, nextLink: "" };
       throw new Error(`unexpected list ${list}`);
     },
-    async getItem(_site, list, id) {
+    async getItem(_site, list, id, query) {
       assert.equal(list, "DOCUMENTOS_1");
+      assert.equal(query, "$expand=fields");
       calls.push(["document", id]);
-      return { id, fields: { field_7: id === "214" ? "PENDENTE" : "SUBMETIDO" } };
+      return { id, fields: { field_7: id === "214" ? "PENDENTE" : "SUBMETIDO", Attachments: id === "215" } };
     },
     ...overrides,
   };
@@ -57,8 +58,29 @@ test("percorre todas as páginas da lista EMPREITEIRO e consulta o status de cad
   assert.deepEqual(snapshot.rows.map(row => row.id), ["237", "238"]);
   assert.equal(snapshot.documentStatuses["214"], "PENDENTE");
   assert.equal(snapshot.documentStatuses["215"], "SUBMETIDO");
+  assert.equal(snapshot.documentAttachments["214"], false);
+  assert.equal(snapshot.documentAttachments["215"], true);
   assert.equal(calls.filter(call => call[0] === "document").length, 2);
   assert.ok(calls.some(call => call[0] === "page" && call[1] === "EMPREITEIRO" && call[3] === 2));
+});
+
+test("abre os anexos pelo ID do registro de DOCUMENTOS, preservando todos os nomes", async () => {
+  const files = ["Estimativa.pdf", "Foto.jpg"];
+  const { repo } = repository({
+    async listAttachments(site, list, id) {
+      assert.deepEqual([site, list, id], ["personal", "DOCUMENTOS_1", "215"]);
+      return files.map(name => ({name}));
+    },
+    async downloadAttachment(site, list, id, name) {
+      assert.deepEqual([site, list, id, name], ["personal", "DOCUMENTOS_1", "215", "Estimativa.pdf"]);
+      return new Uint8Array([1, 2, 3]);
+    },
+  });
+  const data = module.createContractorReportData({ repository: repo });
+  const attachments = await data.loadDocumentAttachments("237", "215");
+  assert.deepEqual(attachments.map(file => file.fileName), files);
+  assert.deepEqual(new Uint8Array(await (await attachments[0].source()).arrayBuffer()), new Uint8Array([1, 2, 3]));
+  await assert.rejects(data.loadDocumentAttachments("237", ""), /ID do documento/);
 });
 
 test("não publica totais de uma consulta truncada", async () => {
@@ -303,7 +325,7 @@ test("dados reais do adaptador preservam todos os vínculos numéricos equivalen
     assert.deepEqual(tableIds("measurements"), expectedMeasurements);
     const details = await data.loadDetails("237");
     assert.ok(details[numericKind].every(row => row.contract === "237"));
-    assert.equal(root.querySelector('.ccr-contract-fields [data-column="contractDocumentId"]').textContent, "214 (PENDENTE)");
+    assert.equal(root.querySelector('.ccr-contract-fields [data-column="contractDocumentId"]').lastElementChild.textContent, "214 (PENDENTE)");
     const restore = await view.preparePrint();
     try {
       const tables = captureFilteredReport(root).pages[0].blocks.filter(block => block.type === "table");

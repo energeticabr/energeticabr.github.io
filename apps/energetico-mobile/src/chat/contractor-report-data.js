@@ -101,6 +101,7 @@ export function createContractorReportData({
   });
   const measurementPdfs = createContractorMeasurementPdfs({ repository, readLinkedOrder:orderMeasurements.readLinkedOrder,
     resolveOrders:signal=>resolve('orders',signal),readPartialMeasurement:orderMeasurements.readPartialMeasurement,
+    resolveDocuments:signal=>resolve('documents',signal),
   });
   const paymentLinks = createContractorPaymentLinks({
     repository, graph, resolve, allItems, queryFor, fieldValue, columnNamed, isBadFilter, linkOrder:orderMeasurements.linkOrder, readLegacyLinks,
@@ -166,6 +167,7 @@ export function createContractorReportData({
     const measurementSnapshot = includeOrderMeasurements
       ? Promise.allSettled([orderMeasurements.loadOrderMeasurements(rows.filter(row=>key(row.status)==="ATIVO"), { signal })]) : null;
     const documentStatuses = Object.create(null);
+    const documentAttachments = Object.create(null);
     const warnings = [];
     const ids = [...new Set(rows.flatMap(row => [row.contractDocumentId, row.estimateDocumentId]).filter(id => /^[1-9]\d*$/.test(id)))];
     if (ids.length) {
@@ -184,6 +186,8 @@ export function createContractorReportData({
               const item = await abortable(() => repository.getItem(SITE, documentList, id, "$expand=fields", signal ? { signal } : {}), signal);
               abortIfNeeded(signal);
               documentStatuses[id] = readStatus(item, statusColumn);
+              const attachmentFlag = String(item.fields?.Attachments ?? item.hasAttachments ?? "").trim().toLowerCase();
+              documentAttachments[id] = ["true", "1"].includes(attachmentFlag);
             } catch (error) {
               rethrowAbort(error, signal);
               if (Number(error?.status ?? error?.statusCode ?? error?.response?.status) !== 404) warnings.push("Alguns status de documentos não puderam ser consultados.");
@@ -204,7 +208,8 @@ export function createContractorReportData({
       warnings.push("Não foi possível consultar os pedidos e as pendências de medição. Atualize para tentar novamente.");
     }
     return Object.freeze({
-      rows: Object.freeze(rows), documentStatuses: Object.freeze(documentStatuses), warnings: Object.freeze([...new Set(warnings)]),
+      rows: Object.freeze(rows), documentStatuses: Object.freeze(documentStatuses),
+      documentAttachments: Object.freeze(documentAttachments), warnings: Object.freeze([...new Set(warnings)]),
       ...(measurementResult ? { measurementsByContract: measurementResult.value ?? null } : {}),
       ...(measurementResult?.status === "rejected" ? { complete: false } : {}),
     });
