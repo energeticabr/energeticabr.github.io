@@ -35,6 +35,38 @@ const cell=(root,id,name)=>root.querySelector(`.ccr-main-table [data-row-id="${i
 const openContract=control=>{if (control.getAttribute('aria-expanded')!=='true') control.click();};
 const metric=(root,name)=>root.querySelector(`[data-metric="${name}"]`).textContent;
 
+test('PDFs de contrato e estimativa seguem a disponibilidade do documento e abrem o ID correspondente',async t=>{
+  const opened=[];
+  let attachments={900:false,901:true};
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],documentAttachments:attachments,
+      measurementsByContract:{'1':{orders:[],partialMeasurements:[],totalMeasurements:0}}}),
+    previewDocumentAttachments:async(contract,id,options)=>{
+      opened.push([contract,id]);
+      options.onClose();
+      return id==='901';
+    },
+  });
+  await view.open();
+  const icon=name=>root.querySelector(`[data-column="${name}"] .ccr-document-pdf`);
+  const contract=icon('contractDocumentId'),estimate=icon('estimateDocumentId');
+  assert.equal(contract.disabled,true);
+  assert.equal(estimate.disabled,false);
+  assert.equal(estimate.parentElement.firstElementChild,estimate);
+  contract.click();estimate.click();
+  await tick();
+  assert.deepEqual(opened,[['1','901']]);
+  attachments={900:true,901:false};
+  root.querySelector('[aria-label^="Atualizar"]').click();
+  await tick();
+  assert.equal(icon('contractDocumentId').disabled,false);
+  assert.equal(icon('estimateDocumentId').disabled,true);
+  icon('contractDocumentId').click();
+  await tick();
+  assert.deepEqual(opened,[['1','901'],['1','900']]);
+  assert.equal(icon('contractDocumentId').disabled,true);
+});
+
 test('seleciona pedidos pelo checkbox e retoma apenas os pendentes na única medição do lote',async t=>{
   const orders=['589','577','576','575'].map(id=>({id,status:'FINALIZADO',description:'',total:50,launches:[]}));
   const partialMeasurements=[];
@@ -305,8 +337,8 @@ test('blank pending document pending submitted and active inactive retain separa
   assert.equal(cell(root,'1','endDate').dataset.tone,'pending');assert.equal(cell(root,'1','endDate').textContent,'PENDENTE');
   change(root,'id','1');await tick();
   const metadata=name=>root.querySelector(`.ccr-contract-fields [data-column=${name}]`);
-  assert.equal(metadata('contractDocumentId').dataset.tone,'danger');assert.equal(metadata('contractDocumentId').textContent,'900 (PENDENTE)');
-  assert.equal(metadata('estimateDocumentId').dataset.tone,'success');assert.equal(metadata('estimateDocumentId').textContent,'901');
+  assert.equal(metadata('contractDocumentId').dataset.tone,'danger');assert.equal(metadata('contractDocumentId').lastElementChild.textContent,'900 (PENDENTE)');
+  assert.equal(metadata('estimateDocumentId').dataset.tone,'success');assert.equal(metadata('estimateDocumentId').lastElementChild.textContent,'901');
   change(root,'id','');
   assert.equal(cell(root,'1','status').dataset.tone,'success');change(root,'status','INATIVO');
   assert.equal(cell(root,'4','status').dataset.tone,'danger');

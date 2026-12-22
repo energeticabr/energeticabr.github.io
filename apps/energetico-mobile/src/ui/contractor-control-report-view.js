@@ -341,7 +341,21 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       const field=make('div'),value=contractField(row,name),display=make('dd','',text(value.text));
       display.dataset.column=name;
       display.dataset.tone=value.tone ?? (display.textContent==='PENDENTE'?'pending':'neutral');
-      field.append(make('dt','',label),display);fields.append(field);
+      field.append(make('dt','',label),display);
+      if (name==='contractDocumentId' || name==='estimateDocumentId') {
+        const id=row[name],status=make('p','ccr-document-preview-status');
+        status.setAttribute('role','status');
+        const preview=orderPdfButton(data.previewDocumentAttachments,{
+          kind:'document',className:'ccr-document-pdf',label:`Abrir anexos de ${label} ${id || ''}`.trim(),
+          icon:PDF_ATTACHMENT_ICON,available:Boolean(data.previewDocumentAttachments && snapshot.documentAttachments?.[id]),
+          empty:'Nenhum anexo disponível.',error:'Não foi possível abrir os anexos do documento.',
+        },row.id,id,status);
+        preview.dataset.documentId=id ?? '';
+        display.replaceChildren(preview,make('span','',text(value.text)));
+        display.classList.add('ccr-document-value');
+        field.append(status);
+      }
+      fields.append(field);
     }
     return fields;
   }
@@ -1279,7 +1293,16 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         if (!controller.signal.aborted) {
           status.textContent=opened?'':config.empty;
           if (!opened) {
-            if (config.kind==='partial') confirmedPartialUploads.delete(orderId);
+            if (config.kind==='document') {
+              snapshot={...snapshot,documentAttachments:{...snapshot.documentAttachments,[orderId]:false}};
+              for (const control of detail.querySelectorAll('.ccr-document-pdf')) {
+                if (control.dataset.documentId!==orderId) continue;
+                control.dataset.available='false';
+                control.disabled=true;
+                control.title=config.empty;
+              }
+            }
+            else if (config.kind==='partial') confirmedPartialUploads.delete(orderId);
             else {
               const availability=orderPdfAvailability.get(orderId);
               if (availability) orderPdfAvailability.set(orderId,{...availability,original:false});
