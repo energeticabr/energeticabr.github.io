@@ -1261,6 +1261,7 @@ export function createAppController({
   let unsubscribeStore = null;
   const unsubscribeCommands = [];
   let uploadQueue = Promise.resolve();
+  const galleryUploadBaselines = new WeakMap();
   let attachmentRevision = 0;
   let snapshotPending = null;
   const rhidAttendanceReportRequests = new Map();
@@ -12254,7 +12255,13 @@ export function createAppController({
       preserveAttachmentTray = true;
     }
     const previousAttachments = store.getState().attachments;
-    const previousAttachmentCount = store.getState().attachments.length;
+    // Menu recovery can already contain an upload whose response was lost.
+    // Compare a replay of the same request against its original baseline.
+    if (item.file.galleryTrayUpload === true && !galleryUploadBaselines.has(item.file)) {
+      galleryUploadBaselines.set(item.file, previousAttachments);
+    }
+    const confirmationBaseline = galleryUploadBaselines.get(item.file) || previousAttachments;
+    const previousAttachmentCount = confirmationBaseline.length;
     const uploadReturnPoint = captureAttachmentCompressionReturnPoint();
     cancelCompletionMenu();
     sessionError = null;
@@ -12297,7 +12304,7 @@ export function createAppController({
       if (!currentUpload()) return false;
       if (preserveAttachmentTray) {
         const confirmsUpload = attachments => {
-          const added = reconcileDdaLaunchAttachments(previousAttachments, attachments).added;
+          const added = reconcileDdaLaunchAttachments(confirmationBaseline, attachments).added;
           return added.filter(attachment => attachment.fileName === item.file.name
             && attachment.mimeType === item.file.type).length === 1;
         };
@@ -12325,6 +12332,7 @@ export function createAppController({
       const staged = stagedResponse(effectiveResult);
       const confirmed = store.confirmFile(operation, staged?.immediate || effectiveResult);
       if (confirmed) {
+        galleryUploadBaselines.delete(item.file);
         rememberCurrentAssistantPoll(effectiveResult, staged?.nextMessages || effectiveResult.messages);
         hydrateMediaPreviews();
         recoveryUncertain = false;
@@ -13454,6 +13462,9 @@ export function createAppController({
     try {
       cancelAttachmentReminder();
       if (item.sourceId) await native.discardSharedItem(item.sourceId);
+      if (item.status === "failed" && sessionError && (
+        sessionError === pendingAttachmentGuard() || item.error?.includes(sessionError)
+      )) sessionError = null;
       return store.discardFile(fileId);
     } catch (error) {
       setSessionError(error, "Não foi possível remover o anexo.");
@@ -14227,7 +14238,7 @@ export function createAppController({
     bind("retry-file", async command => {
       const item = store.getState().pendingFiles.find(file => file.id === command.fileId);
       if (item?.file.galleryTrayUpload === true && !await confirmGalleryAttachmentMenu()) return false;
-      return processFiles([command.fileId]);
+      return processFiles([command.fileId], { preserveFailedFiles: item?.status === "failed" });
     });
     bind("remove-file", command => removeFile(command.fileId));
     bind("remove-attachment", command => removeAttachment(command.fileId));
