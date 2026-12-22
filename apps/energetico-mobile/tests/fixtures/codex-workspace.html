@@ -11,10 +11,18 @@ openCodexAgentView({ document, request: async operation => {
   if (operation === 'list') return { chats: [chat, { id:'sess_2', title:'Analisar relatórios' }],
     folders: [{ id:'p1', name:'Projetos Energética' }], computerOnline: true,
     credit: { balance: 41.80, expiresAt: '2027-01-02', updatedAt: '2026-12-20T19:00:00Z' } };
-  if (operation === 'status') return { ...chat, turnStatus: 'completed', messages: [
-    { role: 'user', text: 'Verifique o projeto e apresente as melhorias.' },
-    { role: 'assistant', text: 'Revisei a estrutura e encontrei dois pontos. **Os testes passaram.**\n\nO próximo passo é validar o comportamento no aplicativo.' },
-  ] };
+  if (operation === 'status') {
+    const messages = [
+      { role: 'user', text: 'Verifique o projeto e apresente as melhorias.' },
+      { role: 'assistant', phase: 'commentary', text: 'Vou conferir os arquivos e executar os testes.' },
+      { role: 'assistant', text: 'Revisei a estrutura e encontrei dois pontos. **Os testes passaram.**' },
+    ];
+    return { ...chat, turnStatus: 'completed', messages, timeline: [messages[0], messages[1],
+      { id: 'reasoning', kind: 'reasoning', status: 'completed', detail: 'Verificar os testes relevantes.' },
+      { id: 'command', kind: 'command_execution', status: 'completed', title: 'node --test apps/energetico-mobile/tests/codex-agent-view.test.mjs',
+        detail: 'node --test apps/energetico-mobile/tests/codex-agent-view.test.mjs', output: 'Testes aprovados.', exitCode: 0 },
+      messages[2]] };
+  }
   return {};
 }});
 await new Promise(resolve => setTimeout(resolve, 80));
@@ -31,8 +39,11 @@ if (mobile) {
   await new Promise(resolve => setTimeout(resolve, 250));
 }
 const sidebar = rect(document.querySelector('.codex-agent-sidebar'));
+const activity = document.querySelector('[data-activity-id="command"]');
+activity.open = true;
 const layout = { controls, sidebar, scrollWidth: document.querySelector('.codex-agent-pane').scrollWidth,
   paneWidth: rect(document.querySelector('.codex-agent-pane')).width,
+  activity: rect(activity), activityScrollWidth: activity.scrollWidth,
   credit: document.querySelector('.codex-agent-credit').textContent,
   hasChat: Boolean(document.querySelector('[data-session-id="sess_example"]')) };
 if (mobile) document.querySelector('.codex-agent-shade').click();

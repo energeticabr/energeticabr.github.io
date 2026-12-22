@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { setImmediate } from 'node:timers/promises';
+import { setImmediate, setTimeout } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
 import { openCodexAgentView } from '../src/ui/codex-agent-view.js';
 
@@ -97,4 +97,39 @@ test('the Codex composer sends the chosen model, reasoning and local workspace',
   assert.equal(payload.folder, 'project');
   assert.match(doc.querySelector('.codex-agent-messages').textContent, /Windows 11/);
   assert.equal(doc.querySelector('[aria-label="Ambiente de execução"]').disabled, true);
+});
+
+test('Codex displays chronological activity during a turn and keeps expanded details on polling', async t => {
+  const dom = new JSDOM('<body></body>');
+  const doc = dom.window.document;
+  const chat = { id: 'sess_work', title: 'Verificação', status: 'in_progress' };
+  const question = { id: 'u', role: 'user', text: 'Verifique o projeto' };
+  const commentary = { id: 'c', role: 'assistant', phase: 'commentary', text: 'Vou conferir os arquivos.' };
+  const command = { id: 'cmd', kind: 'command_execution', status: 'in_progress', title: 'npm test', detail: 'npm test' };
+  const reasoning = { id: 'r', kind: 'reasoning', status: 'completed', detail: 'Conferir o resultado dos testes.' };
+  let completed = false;
+  const panel = openCodexAgentView({ document: doc, request: async operation => {
+    if (operation === 'list') return { chats: [chat], folders: [] };
+    if (operation === 'credit') return {};
+    if (operation === 'status') {
+      const final = { id: 'a', role: 'assistant', text: 'Testes concluídos.' };
+      const messages = [question, commentary, ...(completed ? [final] : [])];
+      const activity = completed ? { ...command, status: 'completed', exitCode: 0, output: '48 testes passaram' } : command;
+      return { ...chat, messages, status: completed ? 'idle' : 'in_progress',
+        turnStatus: completed ? 'completed' : 'in_progress',
+        timeline: [question, commentary, reasoning, activity, ...(completed ? [final] : [])] };
+    }
+  }});
+  t.after(() => { panel.close(); dom.window.close(); });
+  await setImmediate();
+  const history = doc.querySelector('.codex-agent-messages');
+  assert.match(history.textContent, /Verifique o projeto.*Vou conferir os arquivos.*Resumo do raciocínio.*Executando comando/s);
+  const getCommand = () => doc.querySelector('[data-activity-id="cmd"]');
+  getCommand().open = true;
+  completed = true;
+  await setTimeout(3650);
+  assert.equal(getCommand().open, true);
+  assert.match(getCommand().textContent, /Comando executado.*Código de saída · 0.*48 testes passaram/s);
+  assert.match(history.lastElementChild.textContent, /Testes concluídos/);
+  assert.equal(history.querySelectorAll('[data-activity-id="cmd"]').length, 1);
 });
