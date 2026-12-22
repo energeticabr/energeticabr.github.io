@@ -74,18 +74,27 @@ def main(mode, expected_live, expected_mirror):
     if not config.is_file() or config.is_symlink() or config.stat().st_mode & 0o007:
         raise RuntimeError('Missing protected MCP configuration')
     module = (PACKAGE / 'whatsapp_mcp.py').read_bytes()
+    update = mode in {'--check-update', '--apply-update'}
     plan = []
     for root, expected in zip(ROOTS, (expected_live, expected_mirror)):
         bridge = root / 'channel_bridge.py'
         target = root / 'worker/whatsapp_mcp.py'
         before = bridge.read_bytes()
-        if bridge.is_symlink() or digest(before) != expected or target.exists() or target.is_symlink():
+        if bridge.is_symlink() or target.is_symlink():
             raise RuntimeError('Source drift: ' + str(root))
         compile(module, str(target), 'exec')
-        plan.extend([(target, None, module, (root / 'worker/launch_gallery.py').stat()),
-                     (bridge, before, patch_bridge(before), bridge.stat())])
+        if update:
+            installed = target.read_bytes()
+            if digest(installed) != expected or b'from whatsapp_mcp import route_whatsapp' not in before:
+                raise RuntimeError('Source drift: ' + str(root))
+            plan.append((target, installed, module, target.stat()))
+        else:
+            if digest(before) != expected or target.exists():
+                raise RuntimeError('Source drift: ' + str(root))
+            plan.extend([(target, None, module, (root / 'worker/launch_gallery.py').stat()),
+                         (bridge, before, patch_bridge(before), bridge.stat())])
     hashes = {str(target): digest(after) for target, _, after, _ in plan}
-    if mode == '--check':
+    if mode in {'--check', '--check-update'}:
         print(json.dumps({'status': 'checked', 'candidates': hashes}))
         return
     if os.environ.get('WHATSAPP_MCP_DRAINED') != '1' or command('ss', '-Hnt', 'state', 'established', '( sport = :8765 )'):
@@ -123,6 +132,6 @@ def main(mode, expected_live, expected_mirror):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 4 or sys.argv[1] not in {'--check', '--apply'}:
-        raise SystemExit('deploy.py --check|--apply LIVE_SHA256 MIRROR_SHA256')
+    if len(sys.argv) != 4 or sys.argv[1] not in {'--check', '--apply', '--check-update', '--apply-update'}:
+        raise SystemExit('deploy.py --check|--apply|--check-update|--apply-update LIVE_SHA256 MIRROR_SHA256')
     main(*sys.argv[1:])

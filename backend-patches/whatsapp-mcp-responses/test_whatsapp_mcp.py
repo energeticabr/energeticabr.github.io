@@ -4,7 +4,36 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from whatsapp_mcp import UNAVAILABLE, cached_answer, route_whatsapp
+from whatsapp_mcp import UNAVAILABLE, cached_answer, parse_model_reply, route_whatsapp
+
+
+class ModelReplyTests(unittest.TestCase):
+    @staticmethod
+    def response(kind, text, *calls):
+        return {'status': 'completed', 'output': [*calls, {
+            'type': 'message', 'content': [{'type': 'output_text',
+                                            'text': json.dumps({'kind': kind, 'text': text})}],
+        }]}
+
+    def test_clarification_without_mcp_call(self):
+        question = 'De qual produto você quer saber o preço?'
+        self.assertEqual(parse_model_reply(self.response('clarification', question)), question)
+
+    def test_clarification_after_mcp_query(self):
+        question = 'Você se refere ao Edifício Xavante ou à outra obra?'
+        result = self.response('clarification', question, {'type': 'mcp_call', 'output': 'dois registros'})
+        self.assertEqual(parse_model_reply(result), question)
+
+    def test_clarification_requires_an_actual_question(self):
+        with self.assertRaisesRegex(RuntimeError, 'Clarification question missing'):
+            parse_model_reply(self.response('clarification', 'O valor é R$ 915,00.'))
+
+    def test_factual_answer_still_requires_successful_mcp_call(self):
+        text = 'R$ 915,00'
+        for calls in ((), ({'type': 'mcp_call', 'error': 'erro', 'output': 'falha'},)):
+            with self.assertRaisesRegex(RuntimeError, 'MCP tool call not confirmed'):
+                parse_model_reply(self.response('answer', text, *calls))
+        self.assertEqual(parse_model_reply(self.response('answer', text, {'type': 'mcp_call', 'output': 'dados'})), text)
 
 
 class RouteTests(unittest.TestCase):
@@ -57,6 +86,19 @@ class RouteTests(unittest.TestCase):
         cached_answer({**self.event, 'message_id': 'def', 'text': 'E a anterior?'}, {}, answer=answer, journal=journal)
         self.assertEqual(self.calls[-1], [{'role': 'user', 'content': self.event['text']},
                                           {'role': 'assistant', 'content': 'Resposta MCP'}])
+
+    def test_clarification_keeps_original_request_for_next_turn(self):
+        journal = Path(self.tmp.name) / 'journal.db'
+        question = 'De qual produto você quer saber o preço?'
+        original = {**self.event, 'text': 'Quanto custou a última compra?'}
+        self.assertEqual(cached_answer(original, {}, answer=lambda *_: question, journal=journal), question)
+        def answer(config, history, user_reply):
+            self.assertEqual(history, [{'role': 'user', 'content': original['text']},
+                                       {'role': 'assistant', 'content': question}])
+            self.assertEqual(user_reply, 'Cimento')
+            return 'R$ 915,00'
+        self.assertEqual(cached_answer({**original, 'message_id': 'def', 'text': 'Cimento'}, {},
+                                       answer=answer, journal=journal), 'R$ 915,00')
 
 
 if __name__ == '__main__':
