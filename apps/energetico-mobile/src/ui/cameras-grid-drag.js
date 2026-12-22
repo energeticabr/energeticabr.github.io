@@ -1,7 +1,7 @@
 const TILE_SELECTOR = '.cameras-player__tile';
 const DRAG_THRESHOLD = 8;
 
-export function bindCameraGridDrag(grid, { canDrag, swap }) {
+export function bindCameraGridDrag(grid, { canDrag, insertBefore }) {
   let gesture = null;
   let suppressClick = false;
   const tileAt = target => target.closest(TILE_SELECTOR);
@@ -44,7 +44,7 @@ export function bindCameraGridDrag(grid, { canDrag, swap }) {
     const { source, dragging } = gesture;
     const destination = dragging ? destinationAt(event) : null;
     finish();
-    if (destination && destination !== source && grid.contains(destination) && canDrag()) swap(source, destination);
+    if (destination && destination !== source && grid.contains(destination) && canDrag()) insertBefore(source, destination);
   });
   for (const type of ['pointercancel', 'lostpointercapture']) {
     grid.addEventListener(type, event => {
