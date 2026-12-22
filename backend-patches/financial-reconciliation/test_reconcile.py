@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import reconcile
-from reconcile import Planner, FIELDS, PROVISION, unique_subset, cents, event_key, render_email, notify
+from reconcile import Planner, FIELDS, PROVISION, unique_subset, cents, event_key, render_email, notify, movement_issues, movement_outbox
 
 
 class ReconciliationTests(unittest.TestCase):
@@ -30,6 +30,31 @@ class ReconciliationTests(unittest.TestCase):
     def test_dda_and_bank_groups(self):
         plans = Planner(self.data, []).plan()
         self.assertEqual({(p['kind'], p['source']['Id'], p['target']) for p in plans}, {('DDA/pedido', 12, 581), ('DDA/pedido', 13, 581), ('Sicoob/pedido', 78, 581), ('Sicoob/pedido', 79, 581)})
+
+    def test_bank_receiver_cnpj_matches_invoice_key_with_different_supplier_name(self):
+        self.data['NOTASPENDENTES'][0]['FORNECEDOR'] = 'ML COMERCIO CIMENTO'
+        self.data['LANCAMENTOS'][0].update(field_5='ML COMERCIO CIMENTO', field_16='NF-e nº 18030 · Chave 31261239276203000140550010000180301779081144')
+        self.data['MOVIMENTACOESFINANCEIRAS'] = [dict(self.data['MOVIMENTACOESFINANCEIRAS'][0], VALOR='820,00', RAZAOSOCIALRECEBEDOR='BARRETO CIMENTOS', DOCUMENTORECEBEDOR='39276203000140')]
+        plans = Planner(self.data, []).plan()
+        self.assertEqual([(p['source']['Id'], p['target']) for p in plans if p['kind'] == 'Sicoob/pedido'], [(78, 581)])
+        self.data['MOVIMENTACOESFINANCEIRAS'][0]['DOCUMENTORECEBEDOR'] = '39276203000221'
+        self.assertFalse(any(p['kind'] == 'Sicoob/pedido' for p in Planner(self.data, []).plan()))
+
+    def test_unmatched_movements_are_reported_and_existing_links_removed_from_outbox(self):
+        first, second = self.data['MOVIMENTACOESFINANCEIRAS']
+        third = {**second, 'Id': 80, 'SICOOB_PEDIDOS_ADICIONAIS': '581,582'}
+        fourth = {**second, 'Id': 81, 'SICOOB_SEM_VINCULACAO_REGULAR': True}
+        fifth = {**second, 'Id': 82, 'IDPEDIDO': 581}
+        rows = [first, second, third, fourth, fifth]
+        issues = movement_issues(rows, {78})
+        self.assertEqual([e['source'] for e in issues], [79])
+        self.assertIn('Movimento 79', render_email(issues))
+        self.assertIn('Pedido sem vínculo', render_email(issues))
+        initial = movement_outbox({}, rows)
+        self.assertEqual({e['source'] for e in initial.values()}, {78, 79})
+        first['IDPEDIDO'] = 581
+        second['SICOOB_SEM_VINCULACAO_REGULAR'] = True
+        self.assertEqual(movement_outbox(initial, rows), {})
 
     def test_preserve_provision_link_and_report_underprovision(self):
         self.data['DESCRITIVOPROVISAO'] = [{'Id': 44, 'FORNECEDOR': 'UEL AREIAS', 'VALORTOTAL': '720', 'DATAPREVISTOPGTO': '2026-11-20', 'FORMAPGTO': 'ENERGÉTICA SICOOB'}]

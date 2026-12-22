@@ -1,7 +1,7 @@
 [Unit]
 Description=Energético - conciliação financeira de pedidos, notas fiscais, DDAs e Sicoob
 Wants=network-online.target
-After=network-online.target
+After=network-online.target energetica-sicoob-movements.service
 
 [Service]
 Type=oneshot

@@ -1,0 +1,9 @@
+[Unit]
+Description=Energético - concilia após a coleta Sicoob agendada ou manual
+
+[Path]
+PathChanged=/var/lib/energetica-sicoob-movements/latest-attempt.json
+Unit=energetica-financial-reconciliation.service
+
+[Install]
+WantedBy=multi-user.target
