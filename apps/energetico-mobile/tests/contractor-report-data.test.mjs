@@ -336,3 +336,70 @@ test("dados reais do adaptador preservam todos os vínculos numéricos equivalen
     } finally { restore(); }
   }
 });
+
+test("edita somente o campo do contrato e verifica o vínculo do descritivo", async () => {
+  const fields = {contract:"214",estimate:"215",estimated:"3386,08"};
+  const writes = [];
+  const {repo} = repository({
+    async getColumns(_site,list) {
+      if (list !== "EMPREITEIRO") return [];
+      return [
+        {name:"contract",displayName:"IDCONTRATO",text:{}},
+        {name:"estimate",displayName:"IDESTIMATIVA",number:{}},
+        {name:"estimated",displayName:"VALORGLOBALESTIMADO",text:{}},
+      ];
+    },
+    async getItem(_site,list,id) {
+      if (list === "EMPREITEIRO") return {id,eTag:'"2"',fields:{...fields}};
+      if (id === "216") return {id,fields:{}};
+      throw new Error("Documento não encontrado");
+    },
+    async updateItem(site,list,id,patch,options) {
+      assert.deepEqual([site,list,id,options.eTag],["personal","EMPREITEIRO","237",'"2"']);
+      writes.push(patch);Object.assign(fields,patch);
+    },
+  });
+  const data = module.createContractorReportData({repository:repo});
+  await data.saveContractField("237","estimateDocumentId","215","216");
+  await data.saveContractField("237","globalEstimatedValue",3386.08,4200.15);
+  await assert.rejects(data.saveContractField("237","contractDocumentId","214","999"),/Documento não encontrado/);
+  await assert.rejects(data.saveContractField("237","estimateDocumentId","215","214"),/campo foi alterado/);
+  assert.deepEqual(writes,[{estimate:216},{estimated:"4200,15"}]);
+});
+
+test("adiciona, substitui e exclui anexos apenas do documento vinculado", async () => {
+  const files = new Map([["Contrato.pdf",new Uint8Array([1])]]);
+  const {repo} = repository({
+    async getColumns() {return [{name:"contract",displayName:"IDCONTRATO",text:{}}];},
+    async getItem(_site,list,id) {
+      assert.equal(list,"EMPREITEIRO");return {id,fields:{contract:"214"}};
+    },
+    async listAttachments(_site,list,id) {
+      assert.deepEqual([list,id],["DOCUMENTOS_1","214"]);
+      return [...files.keys()].map(name=>({name}));
+    },
+    async downloadAttachment(_site,_list,_id,name) {return files.get(name).buffer;},
+    async uploadAttachment(_site,_list,_id,file,name) {files.set(name,new Uint8Array(await file.arrayBuffer()));},
+    async deleteAttachment(_site,_list,_id,name) {files.delete(name);},
+  });
+  const data = module.createContractorReportData({repository:repo});
+  const manage = (operation, details) => data.manageContractDocument("237","contractDocumentId","214",operation,details);
+  await assert.rejects(data.manageContractDocument("237","contractDocumentId","215","delete",{name:"Contrato.pdf"}),/vínculo/);
+  assert.deepEqual(await manage("list"),["Contrato.pdf"]);
+  assert.deepEqual(await manage("add",{files:[new File(["extra"],"Extra.pdf")]}),["Contrato.pdf","Extra.pdf"]);
+  assert.deepEqual(await manage("replace",{name:"Contrato.pdf",files:[new File(["novo"],"Contrato atualizado.pdf")]}),["Extra.pdf","Contrato atualizado.pdf"]);
+  assert.deepEqual(await manage("delete",{name:"Extra.pdf"}),["Contrato atualizado.pdf"]);
+  const {PDFDocument} = await import("pdf-lib");
+  const pdf = await PDFDocument.create();pdf.addPage();
+  const page = await pdf.save();
+  const original = new File([page],"Original.pdf",{type:"application/pdf"});
+  await manage("add",{files:[original]});
+  const appended = await manage("append",{name:"Original.pdf",files:[original]});
+  assert.ok(!appended.includes("Original.pdf"));
+  const name = appended.find(name=>name!=="Contrato atualizado.pdf");
+  assert.equal((await PDFDocument.load(files.get(name))).getPageCount(),2);
+  const appendedAgain = await manage("append",{name,files:[original]});
+  assert.ok(!appendedAgain.includes(name));
+  const threePages = appendedAgain.find(name=>name!=="Contrato atualizado.pdf");
+  assert.equal((await PDFDocument.load(files.get(threePages))).getPageCount(),3);
+});

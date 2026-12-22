@@ -1319,3 +1319,44 @@ test('abre o único contrato ativo após filtrar e permite recolher e atualizar'
   change(root,'supplier','Beto');
   assert.equal(root.querySelector('[data-row-id="2"] button').getAttribute('aria-expanded'),'true');
 });
+
+test('abre os três editores e permite atualizar IDs, anexos e valor',async t=>{
+  let contract=row(1);
+  let files=['Contrato.pdf'];
+  const calls=[];
+  const {view,root,doc}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[contract],documentAttachments:{[contract.contractDocumentId]:files.length>0},
+      measurementsByContract:{'1':{orders:[],partialMeasurements:[],totalMeasurements:0}}}),
+    saveContractField:async(id,field,expected,value)=>{
+      assert.equal(id,'1');assert.equal(expected,contract[field]);
+      calls.push([field,value]);contract={...contract,[field]:value};
+    },
+    manageContractDocument:async(id,field,documentId,operation,details)=>{
+      assert.equal(id,'1');assert.equal(documentId,contract[field]);calls.push([field,documentId,operation]);
+      if(operation==='delete') files=files.filter(name=>name!==details.name);
+      return files;
+    },
+  });
+  await view.open();
+  const editor=root.querySelector('.ccr-field-editor');
+  const activate=label=>root.querySelector(`[aria-label="Editar ${label}"]`).click();
+  const submit=value=>{
+    editor.querySelector('input').value=value;
+    editor.querySelector('form').dispatchEvent(new doc.defaultView.Event('submit',{bubbles:true,cancelable:true}));
+  };
+  activate('ID CONTRATO');await tick();
+  assert.match(editor.textContent,/Contrato.pdf/);
+  assert.ok(editor.querySelector('[aria-label="＋ Adicionar anexos"]'));
+  editor.querySelector('[aria-label="Excluir Contrato.pdf"]').click();
+  editor.querySelector('[aria-label="Confirmar exclusão de Contrato.pdf"]').click();await tick();
+  assert.match(editor.textContent,/Nenhum anexo/);
+  submit('902');await tick();editor.querySelector('[aria-label="Fechar edição"]').click();await tick();
+  assert.match(root.querySelector('[data-column="contractDocumentId"]').textContent,/902/);
+  activate('ID ESTIMATIVA');await tick();submit('903');await tick();
+  editor.querySelector('[aria-label="Fechar edição"]').click();await tick();
+  assert.match(root.querySelector('[data-column="estimateDocumentId"]').textContent,/903/);
+  activate('VALOR GLOBAL ESTIMADO');submit('3.386,08');await tick();
+  assert.equal(editor.open,false);
+  assert.match(metric(root,'activeGlobalValue'),/3\.386,08/);
+  assert.ok(calls.some(call=>call[0]==='globalEstimatedValue' && call[1]===3386.08));
+});

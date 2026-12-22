@@ -87,7 +87,7 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder,reso
       let target = name;
       const original = existing.get(key(name));
       if (original && !await sameContent(original,hash)) target = alternate;
-      const legacy = existing.get(key(`${legacyPrefix}${hash}_${name}`));
+      const legacy = legacyPrefix && existing.get(key(`${legacyPrefix}${hash}_${name}`));
       if (legacy && await sameContent(legacy,hash)) continue;
       const present = existing.get(key(target));
       if (present) {
@@ -109,7 +109,53 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder,reso
     return selected.size;
   }
 
-  return {loadOrderPdfAvailability,loadOrderAttachments,uploadOrderAttachments,
+  async function manageDocumentAttachments(id, operation, {files = [], name} = {}, {signal} = {}) {
+    const list = await resolveDocuments(signal);
+    const existing = await names(list,id,signal);
+    if (["delete","replace","append"].includes(operation) && !existing.includes(name)) {
+      throw new Error("O arquivo não está mais disponível. Atualize os anexos.");
+    }
+    if (operation === "add") await uploadAttachments(list,id,files,signal,null);
+    if (operation === "replace" || operation === "append") {
+      if (operation === "replace" && files.length !== 1) throw new Error("Selecione um arquivo para substituir.");
+      const original = await repository.downloadAttachment(SITE,list,id,name,{signal});
+      const originalHash = await sha256(original);
+      let file = files[0];
+      if (operation === "append") {
+        const {appendAttachmentPdf} = await import("../web/append-attachment-pdf.js");
+        const editName = name.replace(new RegExp(`_${originalHash}(?=\\.[^.]+$)`, "i"), "");
+        file = await appendAttachmentPdf(createAttachmentBlob(original,{name}),editName,files,{signal});
+      }
+      const hash = await sha256(await file.arrayBuffer());
+      // Keep the original until the replacement has been uploaded and verified.
+      if (hash !== originalHash || key(file.name) !== key(name)) {
+        await uploadAttachments(list,id,[file],signal,null);
+        const fileName = validateAttachment(file).normalize('NFC');
+        const dot = fileName.lastIndexOf('.');
+        const alternate = dot>0 ? `${fileName.slice(0,dot)}_${hash}${fileName.slice(dot)}` : `${fileName}_${hash}`;
+        const candidates = (await names(list,id,signal)).filter(candidate=>key(candidate)!==key(name)
+          && [key(fileName),key(alternate)].includes(key(candidate)));
+        let confirmed = false;
+        for (const candidate of candidates) {
+          if (await sha256(await repository.downloadAttachment(SITE,list,id,candidate,{signal})) === hash) confirmed = true;
+        }
+        if (!confirmed) throw new Error("O arquivo substituto não foi confirmado. O original foi preservado.");
+        signal?.throwIfAborted();
+        if (await sha256(await repository.downloadAttachment(SITE,list,id,name,{signal})) !== originalHash) {
+          throw new Error("O arquivo original mudou. A substituição foi interrompida.");
+        }
+        await repository.deleteAttachment(SITE,list,id,name);
+      }
+    }
+    if (operation === "delete") {
+      signal?.throwIfAborted();
+      await repository.deleteAttachment(SITE,list,id,name);
+    }
+    const current = operation === "list" ? existing : await names(list,id,signal);
+    if (operation === "delete" && current.includes(name)) throw new Error("O SharePoint não confirmou a exclusão.");
+    return current;
+  }
+  return {loadOrderPdfAvailability,loadOrderAttachments,uploadOrderAttachments,manageDocumentAttachments,
     async loadDocumentAttachments(_contractId,id,{signal}={}) {
       if (!/^[1-9]\d{0,14}$/.test(id)) throw new Error('O ID do documento é inválido.');
       const list=await resolveDocuments(signal);
