@@ -7,7 +7,7 @@ flock -n 9
 exec 8>/run/lock/energetica-channel-bridge-deploy.lock
 flock -n 8
 
-if [[ "$1" == --apply ]]; then
+if [[ "$1" == --apply || "$1" == --apply-update ]]; then
     source ./deployment_gate.sh
     trap diary_release_ingress EXIT
     diary_block_ingress

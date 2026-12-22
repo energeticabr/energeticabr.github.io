@@ -13,3 +13,7 @@ O Site precisa estar publicado com `/api/whatsapp/mcp`, com a conta Microsoft vi
 5. Execute `bash deploy.sh --check LIVE_SHA MIRROR_SHA`, depois `bash deploy.sh --apply LIVE_SHA MIRROR_SHA`. O instalador mantém as travas compartilhadas, drena conexões e verifica o serviço e os hashes instalados. Em caso de falha na instalação, restaura somente os bytes da própria alteração.
 
 O arquivo de configuração não faz parte do repositório. O histórico recente de mensagens é mantido no SQLite protegido do serviço para dar contexto a perguntas seguintes e deduplicar retentativas do gateway.
+
+Quando houver ambiguidade que os dados do MCP não resolvam, o atendimento devolve uma pergunta específica e usa a próxima mensagem para continuar. Uma pergunta de esclarecimento pode ser feita antes de acessar o MCP. Respostas factuais continuam exigindo consulta confirmada.
+
+Para atualizar uma instalação existente, calcule os SHA-256 dos arquivos `worker/whatsapp_mcp.py` nos dois roots e execute `bash deploy.sh --check-update LIVE_SHA MIRROR_SHA`, seguido de `bash deploy.sh --apply-update LIVE_SHA MIRROR_SHA`.
