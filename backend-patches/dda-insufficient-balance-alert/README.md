@@ -1,6 +1,6 @@
 # Aviso de saldo insuficiente para DDAs
 
-A cada hora, no minuto 20, o serviço lê os vencimentos de hoje e amanhã (Brasília) na lista DDAS SICOOB e consulta o saldo oficial da conta corrente. Inclui boletos em aberto e agendados, excluindo aqueles pagos, recusados ou de outro pagador. O valor para pagamento tem preferência sobre o nominal quando disponível. Somente envia aviso quando há vencimentos e o total supera o saldo.
+Quatro vezes ao dia, às 7h20, 12h20, 17h20 e 22h20 (Brasília), o serviço lê os vencimentos de hoje e amanhã (Brasília) na lista DDAS SICOOB e consulta o saldo oficial da conta corrente. Inclui boletos em aberto e agendados, excluindo aqueles pagos, recusados ou de outro pagador. O valor para pagamento tem preferência sobre o nominal quando disponível. Somente envia aviso quando há vencimentos e o total supera o saldo.
 
 Usa o mesmo cliente SharePoint e o leitor de saldo já instalados no servidor, com um fluxo Outlook dedicado. O assunto informa a diferença e o corpo discrimina o total para cada dia. A reserva persistente por hora protege contra envios duplicados.
 

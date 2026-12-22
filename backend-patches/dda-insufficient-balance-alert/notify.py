@@ -113,7 +113,7 @@ def evaluate(snapshot, rows, payer, now):
         f'Saldo consultado no Sicoob: {brl(balance)}',
         f'Valor que falta: {brl(shortage)}',
         f'Consulta de saldo realizada em {observed.astimezone(ZONE):%d/%m/%Y às %H:%M} (Brasília). Vencimentos e situações conforme o último registro da consulta DDA.',
-        'Nova verificação automática na próxima hora.',
+        'Verificações automáticas às 7h20, 12h20, 17h20 e 22h20 (Brasília).',
     )
     return {'subject': subject, 'html': ''.join(f'<p>{escape(line)}</p>' for line in lines)}
 

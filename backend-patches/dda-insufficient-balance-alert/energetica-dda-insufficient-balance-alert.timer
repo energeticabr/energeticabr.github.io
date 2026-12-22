@@ -1,8 +1,8 @@
 [Unit]
-Description=Check DDA maturities against Sicoob balance once an hour
+Description=Check DDA maturities against Sicoob balance four times daily
 
 [Timer]
-OnCalendar=*-*-* *:20:00 UTC
+OnCalendar=*-*-* 07,12,17,22:20:00 America/Sao_Paulo
 AccuracySec=1s
 
 [Install]
