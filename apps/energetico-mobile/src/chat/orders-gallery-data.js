@@ -77,6 +77,17 @@ function scalar(value) {
   return value;
 }
 
+const TASK_COMPLETION_FIELDS = new Set(["DATACONCLUSAO", "FIELD8"]);
+
+function hasTaskCompletionValue(value) {
+  return String(scalar(value)).trim() !== "";
+}
+
+export function isTaskCompleted(fields) {
+  return Object.entries(fields || {}).some(([name, value]) =>
+    TASK_COMPLETION_FIELDS.has(fieldKey(name)) && hasTaskCompletionValue(value));
+}
+
 function identityDisplayName(identity) {
   const user = identity?.user ?? identity?.User ?? identity;
   if (!user || typeof user !== "object") return "";
@@ -1130,7 +1141,7 @@ function createSharePointListData({
     return published;
   }
 
-  async function loadSnapshot({ signal, onProgress, refresh = false } = {}) {
+  async function loadSnapshot({ signal, onProgress, refresh = false } = {}, selectedFields) {
     const progress = createAcquisitionProgress({ signal, onProgress }, ['list', ...(snapshotColumns ? ['schema'] : []), 'items', 'normalize'], assertSession);
     if (retrySnapshotReads) {
       if (signal?.aborted) throw signal.reason || new DOMException('Consulta cancelada.', 'AbortError');
@@ -1154,7 +1165,7 @@ function createSharePointListData({
       const [page] = await Promise.all([readSnapshot(() => repository.getItemsPage(
         siteKey,
         list.id,
-        `$expand=fields&$top=${PAGE_SIZE}`,
+        `$expand=fields${selectedFields ? `($select=${selectedFields.join(",")})` : ""}&$top=${PAGE_SIZE}`,
         { pageNumber, maxPages: MAX_PAGES, ...(cursor ? { cursor } : {}), ...(signal ? { signal } : {}) },
       ), signal), schema]);
       progress.check();
@@ -1175,6 +1186,19 @@ function createSharePointListData({
       cursor = page.nextLink;
     }
     throw new OrdersGalleryDataError("orders_page_limit", "A lista de pedidos ultrapassou o limite seguro de páginas.");
+  }
+
+  async function loadOpenTaskCount({ signal } = {}) {
+    const list = await resolveList(signal);
+    const columns = await repository.getColumns(siteKey, list.id, { signal });
+    const completionFields = columns.filter(column => !column.computed
+      && [column.name, column.displayName].some(name => TASK_COMPLETION_FIELDS.has(fieldKey(name)))
+      && /^[A-Za-z_][A-Za-z0-9_]*$/.test(column.name)).map(column => column.name);
+    if (!completionFields.length) {
+      throw new OrdersGalleryDataError("tasks_completion_field_missing", "A coluna de conclusão das tarefas não está disponível.");
+    }
+    const { rows } = await loadSnapshot({ signal }, completionFields);
+    return rows.filter(({ fields }) => !completionFields.some(name => hasTaskCompletionValue(fields[name]))).length;
   }
 
   async function loadItem(rawId, { signal, onProgress } = {}) {
@@ -1420,7 +1444,7 @@ function createSharePointListData({
     throw new Error("Os vencimentos excederam o limite seguro de páginas; a consulta não foi truncada.");
   }
 
-  return Object.freeze({ loadSnapshot, loadItem, listAttachments, downloadAttachment, uploadAttachment, updateItem,
+  return Object.freeze({ loadSnapshot, ...(filterKind === "tasks" ? { loadOpenTaskCount } : {}), loadItem, listAttachments, downloadAttachment, uploadAttachment, updateItem,
     loadEditor, saveEditor, deleteItem, updateDueDate, loadUpcomingPayments,
     ...(provisionPaymentSync ? { previewProvisionDeletion: async id => (await deletionService()).previewProvision(id),
       loadDescriptionGroup: (id, options) => loadDescriptionGroupWithProgress({

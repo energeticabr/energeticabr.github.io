@@ -9,7 +9,7 @@ import { bindAutoFilterForm } from './auto-filter-form.js';
 import { createGalleryAttachmentCounts, knownGalleryAttachmentCount } from './gallery-attachment-counts.js';
 import { createTaskCompletionDialog } from './task-completion-dialog.js';
 import { createTaskSortDialog } from './task-sort-dialog.js';
-import { normalizeGalleryItem } from '../chat/orders-gallery-data.js';
+import { isTaskCompleted, normalizeGalleryItem } from '../chat/orders-gallery-data.js';
 import { attachGalleryCreateShortcut } from './gallery-create-shortcut.js';
 
 const PAGE_SIZES = [10, 20, 50, 100];
@@ -81,10 +81,6 @@ function formatTimestamp(value) {
   }).format(date);
 }
 
-function completion(fields) {
-  const aliases = new Set(["DATA CONCLUSÃO", "DATA CONCLUSAO", "field_8"].map(key));
-  return Object.entries(fields || {}).some(([name, value]) => aliases.has(key(name)) && text(value).trim().length > 0);
-}
 function priority(fields) { return truthy(field(fields, ["PRIORITÁRIA", "PRIORITARIA"])); }
 function charge(fields) { return truthy(field(fields, ["COBRAR"])); }
 function dueDate(fields) { return field(fields, ["DATA FATAL", "DATAFATAL", "field_7"]); }
@@ -96,7 +92,7 @@ function taskInProgress(fields, todayKey) {
 }
 
 function status(fields, todayKey) {
-  if (completion(fields)) return "CONCLUÍDA";
+  if (isTaskCompleted(fields)) return "CONCLUÍDA";
   const explicit = text(field(fields, ["STATUS"])).trim();
   if (explicit && !/conclu[ií]d|finalizad/i.test(explicit)) return explicit;
   const due = dateKey(dueDate(fields));
@@ -386,7 +382,7 @@ export function createTasksGallery({ document: documentRef = globalThis.document
   }
 
   function updateMetrics() {
-    const done = rows.filter(row => completion(row.fields)).length;
+    const done = rows.filter(row => isTaskCompleted(row.fields)).length;
     const pending = rows.length - done;
     const values = [["Concluídas", done, "✓", "done"], ["Pendentes", pending, "◷", "pending"], ["Total", rows.length, "▤", "total"]];
     metrics.replaceChildren(...values.map(([label, value, icon, variant]) => {
@@ -420,7 +416,7 @@ export function createTasksGallery({ document: documentRef = globalThis.document
       ])) return false;
       const taskStatus = status(fields, today);
       if (filterValues.status === DEFAULT_STATUS_FILTER) {
-        if (completion(fields)) return false;
+        if (isTaskCompleted(fields)) return false;
       } else if (filterValues.status && normalized(taskStatus) !== normalized(filterValues.status)) return false;
       if (filterValues.supplier && normalized(field(fields, ["REFERENTE"])) !== normalized(filterValues.supplier)) return false;
       if (filterValues.priority && String(priority(fields)) !== String(filterValues.priority === "SIM")) return false;

@@ -45,3 +45,7 @@ export function showsWeeklyPayslipsInMenu(message, swileVisible, options = messa
   return isInitialAreaSelectionMenu(message) && (swileVisible === true
     || options?.some(option => normalizeAreaText(option.label).includes("recursos humanos")));
 }
+
+export function isDemandsAreaOption(option) {
+  return String(option?.reply || option?.id || "").trim().toLowerCase() === "group_demands";
+}
