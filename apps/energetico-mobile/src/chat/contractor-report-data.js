@@ -296,7 +296,8 @@ export function createContractorReportData({
       }
     }
     if (current === value) return;
-    const stored = value === "" || value === null ? null : numeric ? Number(value) : String(value);
+    const stored = value === "" || value === null ? null : numeric ? Number(value)
+      : field === "globalEstimatedValue" ? String(value).replace(".", ",") : String(value);
     const eTag = item.eTag ?? item["@odata.etag"] ?? item.fields?.["@odata.etag"];
     await repository.updateItem(SITE, list, id, {[column.name]: stored}, {eTag, signal});
     const confirmed = await readEditableContract(id, field, signal);

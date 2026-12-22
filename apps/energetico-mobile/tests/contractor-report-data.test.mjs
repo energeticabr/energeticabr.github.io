@@ -338,7 +338,7 @@ test("dados reais do adaptador preservam todos os vínculos numéricos equivalen
 });
 
 test("edita somente o campo do contrato e verifica o vínculo do descritivo", async () => {
-  const fields = {contract:"214",estimate:"215",estimated:3386.08};
+  const fields = {contract:"214",estimate:"215",estimated:"3386,08"};
   const writes = [];
   const {repo} = repository({
     async getColumns(_site,list) {
@@ -346,7 +346,7 @@ test("edita somente o campo do contrato e verifica o vínculo do descritivo", as
       return [
         {name:"contract",displayName:"IDCONTRATO",text:{}},
         {name:"estimate",displayName:"IDESTIMATIVA",number:{}},
-        {name:"estimated",displayName:"VALORGLOBALESTIMADO",currency:{}},
+        {name:"estimated",displayName:"VALORGLOBALESTIMADO",text:{}},
       ];
     },
     async getItem(_site,list,id) {
@@ -364,7 +364,7 @@ test("edita somente o campo do contrato e verifica o vínculo do descritivo", as
   await data.saveContractField("237","globalEstimatedValue",3386.08,4200.15);
   await assert.rejects(data.saveContractField("237","contractDocumentId","214","999"),/Documento não encontrado/);
   await assert.rejects(data.saveContractField("237","estimateDocumentId","215","214"),/campo foi alterado/);
-  assert.deepEqual(writes,[{estimate:216},{estimated:4200.15}]);
+  assert.deepEqual(writes,[{estimate:216},{estimated:"4200,15"}]);
 });
 
 test("adiciona, substitui e exclui anexos apenas do documento vinculado", async () => {
