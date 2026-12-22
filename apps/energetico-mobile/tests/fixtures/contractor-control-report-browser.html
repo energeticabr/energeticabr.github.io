@@ -69,7 +69,7 @@ try {
     });
   } else if(scrollCase) {
     const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    root.querySelector('.ccr-select-row').click();
+    if (root.querySelector('.ccr-select-row').getAttribute('aria-expanded')!=='true') root.querySelector('.ccr-select-row').click();
     const order=()=>root.querySelector('.ccr-order');
     order().open=true;await frame();
     const content=root.querySelector('.ccr-content');
@@ -87,7 +87,7 @@ try {
       orderOpen:order().open,overviewReads:loads,removed:!root.querySelector('[aria-label="Desvincular lançamento 127 da medição"]')});
   } else if(provisionCase) {
     const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
-    root.querySelector('.ccr-select-row').click();await tick();
+    if (root.querySelector('.ccr-select-row').getAttribute('aria-expanded')!=='true') root.querySelector('.ccr-select-row').click();await tick();
     const actions=root.querySelector('.ccr-external-actions');
     const [orderButton,provisionButton]=actions.querySelectorAll('button');
     const orderRect=rect(orderButton),provisionRect=rect(provisionButton);
@@ -115,7 +115,7 @@ try {
   } else if(expanded) {
     const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
     const disclosure=root.querySelector('.ccr-select-row');
-    disclosure.click();await tick();
+    if (disclosure.getAttribute('aria-expanded')!=='true') disclosure.click();await tick();
     const detail=root.querySelector('.ccr-detail'),main=root.querySelector('.ccr-table-scroll');
     const externalTrigger=detail.querySelector('.ccr-external-order-trigger');
     externalTrigger.click();await tick();

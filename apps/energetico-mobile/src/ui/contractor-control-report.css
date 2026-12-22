@@ -123,7 +123,7 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-order-preview-status:empty { display:none; }
 .ccr-order-body { padding:8px; }
 .ccr-order-status { margin:6px 0; }
-.ccr-measurement-description { white-space:pre-wrap; overflow-wrap:anywhere; }
+.ccr-measurement-description { flex:1 1 180px; min-width:0; font-weight:600; white-space:pre-wrap; overflow-wrap:anywhere; }
 .ccr-measurement-form { margin:8px 0 12px; }
 .ccr-measurement-form label { display:grid; gap:4px; margin-bottom:6px; font-weight:600; }
 .ccr-measurement-form :is(textarea,input,select) { box-sizing:border-box; width:100%; padding:7px; border:1px solid var(--ccr-border); border-radius:4px; font:inherit; }
