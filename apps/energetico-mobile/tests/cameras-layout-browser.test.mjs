@@ -466,6 +466,7 @@ test('lista e visualizador cabem na orientação natural do telefone e do deskto
       assert.ok(layout.tiles.every(tile => tile.width > 100 && tile.height > minimumTileHeight
         && tile.left >= 0 && tile.right <= width && tile.top >= 0 && tile.bottom <= height));
       if (mode === 'player') {
+        assert.deepEqual(layout.saveVisualConfirmation, { open: true, fits: true, clickable: true });
         assert.equal(layout.skipsInactiveCamera, true);
         assert.equal(layout.restoresInactiveCamera, true);
         assert.equal(layout.keepsVideoFocused, true);

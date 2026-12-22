@@ -814,6 +814,18 @@ if (wallMode) {
     liveVideo.closest('.cameras-player__tile').querySelector('[data-camera-dismiss]').click();
     layout.six = measurePlayer();
     player.querySelector('[data-camera-player-back]').click();
+    const confirmation = player.querySelector('[data-camera-visual-save-on-exit]');
+    const no = confirmation.querySelector('[data-camera-visual-save-no]');
+    const yes = confirmation.querySelector('[data-camera-visual-save-yes]');
+    layout.saveVisualConfirmation = {
+      open: confirmation.open,
+      fits: confirmation.scrollWidth <= confirmation.clientWidth,
+      clickable: [no, yes].every(button => {
+        const bounds = rect(button);
+        return button.contains(document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2));
+      }),
+    };
+    no.click();
     dialog.querySelector('[data-camera-visual-open]').click();
     const reopened = dialog.querySelector('.cameras-player');
     const existing = reopened.querySelector('[data-camera-video="camera-1"]');
