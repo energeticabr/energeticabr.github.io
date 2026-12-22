@@ -253,83 +253,42 @@ test('pedido de fornecedores diversos soma todos os lançamentos e recalcula ap�
   assert.equal((await read()).totalMeasurements,150);
 });
 
-test('isola PDFs da medição no pedido, aceita múltiplos e recupera upload confirmado após erro', async () => {
-  const existing = new Map([['NF.pdf', new Uint8Array([1]).buffer],['observações.txt',new Uint8Array([2]).buffer]]);
-  const stored = new Map([['625',existing]]);
+test('grava anexos diretamente no pedido, preserva arquivos existentes e recupera envios interrompidos',async()=>{
+  const legacy='MEDICAO_'+'f'.repeat(64)+'_Legado.pdf';
+  const existing=new Map([['NF.pdf',new TextEncoder().encode('NF').buffer],[legacy,new TextEncoder().encode('legado').buffer]]);
   let writes=0;
-  const repository = {
-    async listAttachments(_site,list,id) {
-      assert.equal(list,'orders');
-      return [...(stored.get(id) ?? new Map()).keys()].map(name=>({name}));
-    },
-    async uploadAttachment(_site,list,id,file,name) {
-      assert.equal(list,'orders');
-      assert.equal(id,'625');
-      assert.ok(!existing.has(name));
-      existing.set(name,await file.arrayBuffer());
-      if (++writes===1) throw new Error('Resposta perdida');
-    },
-    async downloadAttachment(_site,list,id,name) { return stored.get(id).get(name); },
+  const repository={
+    async listAttachments(site,list,id){assert.deepEqual([site,list,id],['personal','orders','625']);return [...existing.keys()].map(name=>({name}));},
+    async uploadAttachment(site,list,id,file,name){assert.deepEqual([site,list,id],['personal','orders','625']);assert.ok(!existing.has(name));existing.set(name,await file.arrayBuffer());if(++writes===1)throw Error('Resposta perdida');},
+    async downloadAttachment(_site,_list,_id,name){return existing.get(name);},
   };
-  let description='';
-  const pdfs=createContractorMeasurementPdfs({repository,readLinkedOrder:async (contractId,orderId)=>{
-    assert.equal(contractId,'237');
-    if(orderId!=='625') throw new Error('O pedido não pertence a este contrato.');
-    return {list:'orders',description};
+  const service=createContractorMeasurementPdfs({repository,readLinkedOrder:async(contract,id)=>{
+    if(contract!=='237'||id!=='625')throw Error('O pedido não pertence a este contrato.');return {list:'orders',description:'Detalhamento'};
   }});
-  const file=(name,content)=>new File([content],name,{type:'application/pdf'});
-  const files=[file('Boletim.pdf','%PDF-1.7 A'),file('Memória.pdf','%PDF-1.7 B')];
-  await assert.rejects(pdfs.uploadOrderMeasurementPdfs('237','626',files),/não pertence/);
-  await assert.rejects(pdfs.uploadOrderMeasurementPdfs('237','625',[...files,file('Falso.pdf','inválido')]),/PDF válido/);
-  await assert.rejects(pdfs.uploadOrderMeasurementPdfs('237','625',[file('Inválido?.pdf','%PDF-1.7')]),/nomes válidos/);
+  const files=[new File(['foto'],'Foto.jpg',{type:'image/jpeg'}),new File(['outro'],'NF.pdf',{type:'application/pdf'})];
+  await assert.rejects(service.uploadOrderAttachments('237','626',files),/não pertence/);
+  await assert.rejects(service.uploadOrderAttachments('237','625',[...files,new File(['x'],'Inválido?.pdf')]),/nome/);
   assert.equal(writes,0);
-  assert.equal(await pdfs.uploadOrderMeasurementPdfs('237','625',files),2);
-  assert.equal(await pdfs.uploadOrderMeasurementPdfs('237','625',files),2);
+  assert.equal(await service.uploadOrderAttachments('237','625',files),2);
+  assert.equal(await service.uploadOrderAttachments('237','625',files),2);
   assert.equal(writes,2);
-  const collection=await pdfs.loadOrderMeasurementPdfs('237','625');
-  assert.deepEqual(collection.map(entry=>entry.fileName).sort(),['Boletim.pdf','Memória.pdf']);
-  assert.equal(await (await collection.find(entry=>entry.fileName==='Memória.pdf').source()).text(),'%PDF-1.7 B');
-  description='Fôrmas concluídas na medição\nDiâmetro ≥ 16 mm; tubo ⌀ 12 mm; cota −0,25 m';
-  const [detail,...attachments]=await pdfs.loadOrderMeasurementPdfs('237','625');
-  assert.deepEqual(attachments.map(entry=>entry.fileName).sort(),['Boletim.pdf','Memória.pdf']);
-  assert.equal(detail.fileName,'Detalhamento da medição — Pedido 625.pdf');
-  const {PDFDocument}=await import('pdf-lib');
-  const bytes=await (await detail.source()).arrayBuffer();
-  const document=await PDFDocument.load(bytes);
-  assert.equal(document.getPageCount(),1);
-  assert.match(document.getTitle(),/Pedido 625/);
-  const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const viewer=getDocument({data:new Uint8Array(bytes),useSystemFonts:true});
-  try {
-    const page=await (await viewer.promise).getPage(1);
-    const body=(await page.getTextContent()).items.map(item=>item.str).join(' ');
-    assert.match(body,/Diâmetro >= 16 mm; tubo Ø 12 mm; cota -0,25 m/);
-  } finally {await viewer.destroy();}
-  const original=await pdfs.loadOrderOriginalPdfs('237','625');
-  assert.deepEqual(original.map(entry=>entry.fileName),['NF.pdf']);
-  assert.deepEqual(new Uint8Array(await (await original[0].source()).arrayBuffer()),new Uint8Array([1]));
-  assert.ok(existing.has('NF.pdf'));
+  assert.equal(await (await service.loadOrderAttachments('237','625')).find(file=>file.fileName==='Legado.pdf').source().then(blob=>blob.text()),'legado');
+  assert.equal(await (await service.loadOrderAttachments('237','625')).find(file=>file.fileName==='Foto.jpg').source().then(blob=>blob.text()),'foto');
+  assert.ok(existing.has('Foto.jpg'));
+  assert.ok([...existing.keys()].some(name=>/^NF_[0-9a-f]{64}\.pdf$/.test(name)));
+  assert.equal(new TextDecoder().decode(existing.get('NF.pdf')),'NF');
 });
 
-test('confere nomes de anexos sem baixar arquivos e separa pedidos e medições',async()=>{
-  const files={
-    '624':['Anotação.docx'],
-    '625':['Pedido.PDF'],
-    '626':[`MEDICAO_${'f'.repeat(64)}_Boletim.pdf`],
-  };
-  const pdfs=createContractorMeasurementPdfs({resolveOrders:async()=>'orders',repository:{
-    async listAttachments(site,list,id,{namesOnly,interactive}) {
-      assert.equal(site,'personal');
-      assert.equal(list,'orders');
-      assert.equal(namesOnly,true);
-      assert.equal(interactive,false);
-      if (!files[id]) throw new Error('Falha temporária');
-      return files[id].map(name=>({name}));
+test('consulta a disponibilidade de todos os anexos do pedido, inclusive legados e imagens',async()=>{
+  const files={'624':['Anotação.docx'],'625':['Pedido.PDF'],'626':['MEDICAO_'+'f'.repeat(64)+'_Boletim.pdf'],'628':[]};
+  const service=createContractorMeasurementPdfs({resolveOrders:async()=>'orders',repository:{
+    async listAttachments(site,list,id,{namesOnly,interactive}){
+      assert.deepEqual([site,list,namesOnly,interactive],['personal','orders',true,false]);
+      if(!files[id])throw Error('Falha temporária');return files[id].map(name=>({name}));
     },
   }});
-  assert.deepEqual(await pdfs.loadOrderPdfAvailability(['624','625','626','627']),{
-    '624':{original:false,measurement:false},'625':{original:true,measurement:false},
-    '626':{original:false,measurement:true},'627':null,
+  assert.deepEqual(await service.loadOrderPdfAvailability(['624','625','626','627','628']),{
+    624:{original:true},625:{original:true},626:{original:true},627:null,628:{original:false},
   });
 });
 
@@ -360,39 +319,7 @@ test('desvincula somente a linha selecionada da medição, inclusive em pedidos 
   assert.deepEqual(launches,original);
 });
 
-test('consulta os tipos de PDF por pedido e armazena anexos em um registro de medição independente',async()=>{
-  const files=new Map([
-    ['orders:492',new Map([['Foto.jpg',new ArrayBuffer(0)]])],
-    ['orders:624',new Map([['Pedido.pdf',new ArrayBuffer(0)],['MEDICAO_'+'a'.repeat(64)+'_Memória.pdf',new ArrayBuffer(0)]])],
-    ['measurements:99',new Map([['Externo.pdf',new ArrayBuffer(0)]])],
-  ]);
-  let writes=0;
-  const repository={
-    async listAttachments(_site,list,id,{namesOnly}) {
-      assert.equal(namesOnly,true);
-      return [...files.get(`${list}:${id}`).keys()].map(name=>({name}));
-    },
-    async uploadAttachment(_site,list,id,file,name) {
-      assert.equal(`${list}:${id}`,'measurements:99');
-      files.get(`${list}:${id}`).set(name,await file.arrayBuffer());
-      if (++writes===1) throw new Error('Resposta perdida');
-    },
-    async downloadAttachment(_site,list,id,name) {return files.get(`${list}:${id}`).get(name);},
-  };
-  const pdfs=createContractorMeasurementPdfs({repository,resolveOrders:async()=> 'orders',readPartialMeasurement:async (contract,id)=>{
-    assert.deepEqual([contract,id],['237','99']);return {list:'measurements'};
-  }});
-  assert.deepEqual(await pdfs.loadOrderPdfAvailability(['492','624']),{
-    492:{original:false,measurement:false},624:{original:true,measurement:true},
-  });
-  const photo=new File(['conteúdo'],'Foto.jpg',{type:'image/jpeg'});
-  assert.equal(await pdfs.uploadPartialMeasurementAttachments('237','99',[photo]),1);
-  assert.equal(await pdfs.uploadPartialMeasurementAttachments('237','99',[photo]),1);
-  assert.equal(writes,1);
-  const attachments=await pdfs.loadPartialMeasurementAttachments('237','99');
-  assert.deepEqual(attachments.map(file=>file.fileName),['Externo.pdf','Foto.jpg']);
-  assert.equal(await (await attachments[1].source()).text(),'conteúdo');
-});
+
 
 test('salva e limpa a observação da medição usando o contrato correto e conferindo alterações concorrentes',async()=>{
   const item={id:'99',eTag:'"99,1"',fields:{NUMEROCONTRATO:'237',OBSERVACAO:'Anterior',Attachments:true}};

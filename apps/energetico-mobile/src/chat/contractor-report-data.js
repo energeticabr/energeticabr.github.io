@@ -100,7 +100,7 @@ export function createContractorReportData({
     provisionList: signal => resolve('provisionDescriptions',signal,false),
   });
   const measurementPdfs = createContractorMeasurementPdfs({ repository, readLinkedOrder:orderMeasurements.readLinkedOrder,
-    resolveOrders:signal=>resolve('orders',signal),readPartialMeasurement:orderMeasurements.readPartialMeasurement,
+    resolveOrders:signal=>resolve('orders',signal),
   });
   const paymentLinks = createContractorPaymentLinks({
     repository, graph, resolve, allItems, queryFor, fieldValue, columnNamed, isBadFilter, linkOrder:orderMeasurements.linkOrder, readLegacyLinks,

@@ -53,10 +53,9 @@ try {
       ...(provisionCase?{async loadExternalProvisions(){return [provision];},async linkProvision(){provisionLinked=true;return '98';},async assignOrderToPartial(){}}:{}),
       async saveOrderMeasurement(){},
       async unlinkOrderLaunch(_contract,_order,id){excluded=id;},
-      async uploadOrderMeasurementPdfs(){return 0;},
-      async loadOrderPdfAvailability(){return {625:{original:true,measurement:true}};},
-      async previewOrderOriginalPdfs(contract,order){pdfCalls.push(['pedido',contract,order]);return false;},
-      async previewOrderMeasurementPdfs(contract,order){pdfCalls.push(['medição',contract,order]);return true;}}:{})
+      async uploadOrderAttachments(){return 0;},
+      async loadOrderPdfAvailability(){return {625:{original:true}};},
+      async previewOrderAttachments(contract,order){pdfCalls.push(['pedido',contract,order]);return true;}}:{})
   }}),{action}),{action});await view.open();const root=view.element;
   const rect=node=>{const {left,right,top,width,height}=node.getBoundingClientRect();return {left,right,top,width,height};};
   if(wheelCase) {
@@ -149,29 +148,25 @@ try {
       documentOverflow:document.documentElement.scrollWidth-innerWidth,
       detailFits:detail.offsetWidth<=main.clientWidth,fields:detail.querySelectorAll('.ccr-contract-fields dt').length,
       linkedVisible:remove?.nextElementSibling.textContent==='81',
-      pdfFits:detail.querySelector('.ccr-measurement-pdfs')?.scrollWidth===detail.querySelector('.ccr-measurement-pdfs')?.clientWidth,
+      pdfFits:detail.querySelector('.ccr-order-attachments')?.scrollWidth===detail.querySelector('.ccr-order-attachments')?.clientWidth,
       pendingVisible:Boolean(detail.querySelector('[data-launch-id="81"]'))};
     if (remove) {
       const order=remove.closest('.ccr-order'),header=order.querySelector('summary');
-      const [original,measurement]=header.querySelectorAll('.ccr-order-pdf');
+      const [original]=header.querySelectorAll('.ccr-order-pdf');
       const name=header.querySelector('strong');
       const fields=[...header.querySelectorAll('.ccr-order-field')];
       layout.orderFields=fields.map(field=>[field.querySelector('span').textContent,field.querySelector('strong').textContent]);
       layout.orderFieldsFit=fields.every(field=>field.scrollWidth===field.clientWidth) && header.scrollWidth===header.clientWidth;
-      const badges=[original,measurement].map(button=>button.querySelector('.ccr-order-pdf-badge'));
+      const badges=[original].map(button=>button.querySelector('.ccr-order-pdf-badge'));
       layout.pdfBadges=badges.map(badge=>badge.textContent);
       layout.pdfBadgesFit=badges.every(badge=>{
         const text=document.createRange();text.selectNodeContents(badge);
         return text.getClientRects().length===1 && badge.offsetWidth<=badge.parentElement.clientWidth;
       });
       layout.launchesBeforeDescription=Boolean(order.querySelector('.ccr-launches').compareDocumentPosition(order.querySelector('textarea')) & Node.DOCUMENT_POSITION_FOLLOWING);
-      layout.pdfIconsFit=original.offsetWidth>=36 && measurement.offsetWidth>=36 &&
-        original.offsetTop===measurement.offsetTop && measurement.offsetTop<=name.offsetTop &&
-        original.offsetLeft+original.offsetWidth<=measurement.offsetLeft &&
-        measurement.offsetLeft+measurement.offsetWidth<=name.offsetLeft;
+      layout.pdfIconsFit=original.offsetWidth>=36 && original.offsetTop<=name.offsetTop && original.offsetLeft+original.offsetWidth<=name.offsetLeft && header.querySelectorAll('.ccr-order-pdf').length===1;
       order.open=false;
       original.click();await tick();
-      measurement.click();await tick();
       layout.pdfIconsKeepOrderClosed=!order.open;
       layout.pdfCalls=pdfCalls;
       order.open=true;
