@@ -389,4 +389,17 @@ test("adiciona, substitui e exclui anexos apenas do documento vinculado", async 
   assert.deepEqual(await manage("add",{files:[new File(["extra"],"Extra.pdf")]}),["Contrato.pdf","Extra.pdf"]);
   assert.deepEqual(await manage("replace",{name:"Contrato.pdf",files:[new File(["novo"],"Contrato atualizado.pdf")]}),["Extra.pdf","Contrato atualizado.pdf"]);
   assert.deepEqual(await manage("delete",{name:"Extra.pdf"}),["Contrato atualizado.pdf"]);
+  const {PDFDocument} = await import("pdf-lib");
+  const pdf = await PDFDocument.create();pdf.addPage();
+  const page = await pdf.save();
+  const original = new File([page],"Original.pdf",{type:"application/pdf"});
+  await manage("add",{files:[original]});
+  const appended = await manage("append",{name:"Original.pdf",files:[original]});
+  assert.ok(!appended.includes("Original.pdf"));
+  const name = appended.find(name=>name!=="Contrato atualizado.pdf");
+  assert.equal((await PDFDocument.load(files.get(name))).getPageCount(),2);
+  const appendedAgain = await manage("append",{name,files:[original]});
+  assert.ok(!appendedAgain.includes(name));
+  const threePages = appendedAgain.find(name=>name!=="Contrato atualizado.pdf");
+  assert.equal((await PDFDocument.load(files.get(threePages))).getPageCount(),3);
 });

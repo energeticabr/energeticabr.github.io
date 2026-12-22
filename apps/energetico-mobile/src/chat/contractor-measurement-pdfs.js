@@ -112,18 +112,24 @@ export function createContractorMeasurementPdfs({repository,readLinkedOrder,reso
   async function manageDocumentAttachments(id, operation, {files = [], name} = {}, {signal} = {}) {
     const list = await resolveDocuments(signal);
     const existing = await names(list,id,signal);
-    if (["delete","replace"].includes(operation) && !existing.includes(name)) {
+    if (["delete","replace","append"].includes(operation) && !existing.includes(name)) {
       throw new Error("O arquivo não está mais disponível. Atualize os anexos.");
     }
     if (operation === "add") await uploadAttachments(list,id,files,signal,null);
-    if (operation === "replace") {
-      if (files.length !== 1) throw new Error("Selecione um arquivo para substituir.");
-      const file = files[0];
+    if (operation === "replace" || operation === "append") {
+      if (operation === "replace" && files.length !== 1) throw new Error("Selecione um arquivo para substituir.");
+      const original = await repository.downloadAttachment(SITE,list,id,name,{signal});
+      const originalHash = await sha256(original);
+      let file = files[0];
+      if (operation === "append") {
+        const {appendAttachmentPdf} = await import("../web/append-attachment-pdf.js");
+        const editName = name.replace(new RegExp(`_${originalHash}(?=\\.[^.]+$)`, "i"), "");
+        file = await appendAttachmentPdf(createAttachmentBlob(original,{name}),editName,files,{signal});
+      }
       const hash = await sha256(await file.arrayBuffer());
-      const originalHash = await sha256(await repository.downloadAttachment(SITE,list,id,name,{signal}));
       // Keep the original until the replacement has been uploaded and verified.
       if (hash !== originalHash || key(file.name) !== key(name)) {
-        await uploadAttachments(list,id,files,signal,null);
+        await uploadAttachments(list,id,[file],signal,null);
         const fileName = validateAttachment(file).normalize('NFC');
         const dot = fileName.lastIndexOf('.');
         const alternate = dot>0 ? `${fileName.slice(0,dot)}_${hash}${fileName.slice(dot)}` : `${fileName}_${hash}`;

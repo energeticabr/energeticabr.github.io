@@ -207,7 +207,8 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
   .ccr-table thead { display:table-header-group; }
 }
 
-.ccr-contract-fields dt:has(.ccr-field-edit) { display:flex; align-items:center; justify-content:space-between; gap:3px; }
+.ccr-contract-fields dt { display:flex; align-items:center; min-height:32px; }
+.ccr-contract-fields dt:has(.ccr-field-edit) { justify-content:space-between; gap:3px; }
 .ccr-field-edit { display:grid; place-items:center; flex:0 0 26px; width:26px; height:26px; padding:0; border:1px solid var(--ccr-border); border-radius:4px; background:white; color:#31558d; font-size:21px; line-height:1; cursor:pointer; }
 .ccr-field-editor { --ccr-modal-width:580px; }
 .ccr-field-form { display:flex; align-items:flex-end; gap:8px; margin-bottom:12px; }
@@ -219,7 +220,9 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-document-tray-body { padding:8px; }
 .ccr-document-tray-list { background:#31558d; list-style:none; padding:0 6px; margin:0 0 8px; max-height:36dvh; overflow:auto; }
 .ccr-document-tray-list:empty { display:none; }
-.ccr-document-tray-list li { display:flex; align-items:center; gap:5px; padding-block:4px; border-bottom:1px solid #ffffff55; }
+.ccr-document-tray-list li { padding-block:4px; border-bottom:1px solid #ffffff55; }
+.ccr-document-tray-entry { display:flex; align-items:center; gap:5px; }
+.ccr-document-edit-actions:not([hidden]) { display:flex; flex-wrap:wrap; gap:5px; padding:4px 0; }
 .ccr-document-file-open { display:flex; min-width:0; flex:1; gap:8px; align-items:center; background:transparent; border:0; color:white; text-align:left; font:inherit; cursor:pointer; }
 .ccr-document-file-open svg { flex:0 0 25px; width:25px; height:25px; }
 .ccr-document-file-open span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

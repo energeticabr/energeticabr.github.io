@@ -92,9 +92,9 @@ export function createContractFieldEditor({doc, panel, data, onChanged}) {
       if (current()) renderTray(files);
     }
     function picker(caption,operation,name) {
-      const select=make('input','ccr-document-file');select.type='file';select.multiple=operation==='add';
+      const select=make('input','ccr-document-file');select.type='file';select.multiple=operation!=='replace';
       select.hidden=true;
-      const choose=button(caption,caption);
+      const choose=button(name?caption+' '+name:caption,caption);
       choose.addEventListener('click',()=>select.click());
       select.addEventListener('change',()=>{
         const files=Array.from(select.files||[]);select.value='';
@@ -135,10 +135,26 @@ export function createContractFieldEditor({doc, panel, data, onChanged}) {
           confirm.addEventListener('click',()=>void run(()=>manage('delete',{name}),{modified:true}));
           cancel.addEventListener('click',()=>controls.replaceWith(remove));
         });
-        item.append(preview,picker('Editar', 'replace', name),remove);list.append(item);
+        const edit=button('Editar '+name,'Editar');
+        const options=make('div','ccr-document-edit-actions');
+        options.hidden=true;
+        options.append(picker('Substituir arquivo','replace',name));
+        if (/\.(pdf|jpe?g|png|webp|heic|heif|avif|bmp)$/i.test(name)) {
+          options.append(picker('Acrescentar páginas','append',name));
+        }
+        edit.setAttribute('aria-expanded','false');
+        edit.addEventListener('click',()=>{
+          options.hidden=!options.hidden;
+          edit.setAttribute('aria-expanded',String(!options.hidden));
+        });
+        const entry=make('div','ccr-document-tray-entry');
+        entry.append(preview,edit,remove);item.append(entry,options);
+        list.append(item);
       }
       if (!files.length) trayBody.append(make('p','','Nenhum anexo.'));
-      trayBody.append(list,picker('＋ Adicionar anexos','add'));
+      const reload=button('Atualizar anexos','⟳');
+      reload.addEventListener('click',()=>void run(loadTray));
+      trayBody.append(list,picker('＋ Adicionar anexos','add'),reload);
     }
     async function loadTray() {
       if (!state.value) {renderTray([]);return;}
