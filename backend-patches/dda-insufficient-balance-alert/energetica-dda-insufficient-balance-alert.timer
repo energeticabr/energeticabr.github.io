@@ -1,0 +1,9 @@
+[Unit]
+Description=Check DDA maturities against Sicoob balance once an hour
+
+[Timer]
+OnCalendar=*-*-* *:20:00 UTC
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

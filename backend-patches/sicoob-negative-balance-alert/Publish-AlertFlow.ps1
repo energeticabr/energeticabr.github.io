@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory)][string]$CallbackFile
+    [Parameter(Mandatory)][string]$CallbackFile, [switch]$DdaInsufficiency
 )
 
 $ErrorActionPreference = 'Stop'
@@ -9,6 +9,10 @@ $base = "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/enviro
 $headers = @{Authorization = 'Bearer ' + (Get-PowerPlatformSessionToken 'https://service.powerapps.com')}
 $name = 'SICOOB - Aviso de saldo negativo'
 $prefix = 'URGENTE : CONTA SICOOB NEGATIVA'
+if ($DdaInsufficiency) {
+    $name = 'SICOOB - Aviso de saldo insuficiente para DDA'
+    $prefix = 'URGENTE : SALDO SICOOB INSUFICIENTE PARA DDA'
+}
 $recipient = 'bernardonotini@energeticabr.com'
 
 function Invoke-Flow([string]$Method, [string]$Path = '', $Payload = $null) {
