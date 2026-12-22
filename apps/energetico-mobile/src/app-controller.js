@@ -10900,11 +10900,8 @@ export function createAppController({
         const source = await attachmentSource(signal,'read',interactive);
         return source.loadOrderPdfAvailability(orderIds,{signal,interactive});
       },
-      uploadOrderMeasurementPdfs: uploadContractorAttachments('uploadOrderMeasurementPdfs'),
-      previewOrderOriginalPdfs: previewContractorAttachments('loadOrderOriginalPdfs'),
-      previewOrderMeasurementPdfs: previewContractorAttachments('loadOrderMeasurementPdfs'),
-      uploadPartialMeasurementAttachments: uploadContractorAttachments('uploadPartialMeasurementAttachments'),
-      previewPartialMeasurementAttachments: previewContractorAttachments('loadPartialMeasurementAttachments'),
+      uploadOrderAttachments: uploadContractorAttachments('uploadOrderAttachments'),
+      previewOrderAttachments: previewContractorAttachments('loadOrderAttachments'),
       linkLaunch: (id, launchId, options) => query('linkLaunch', id, options, [launchId]),
       discardPayment: (id, paymentId, options) => query('discardPayment', id, options, [paymentId]),
       createPaymentLines: (id, paymentId, lines, options) => query('createPaymentLines', id, options, [paymentId, lines]),

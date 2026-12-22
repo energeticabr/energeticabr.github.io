@@ -75,19 +75,15 @@ test('PDFs da medição pedem permissões do SharePoint e o visualizador mantém
   }},
   contractorControlReportDataFactory:async ({tokenProvider})=>({
    async loadOrderPdfAvailability(ids){
-    assert.deepEqual(ids,['625']);return {625:{original:true,measurement:false}};
+    assert.deepEqual(ids,['625']);return {625:{original:true}};
    },
-   async uploadOrderMeasurementPdfs(contractId,orderId,files,{signal}) {
+   async uploadOrderAttachments(contractId,orderId,files,{signal}) {
     assert.deepEqual([contractId,orderId,files.length],['237','625',1]);
     uploadSignal=signal;
     await tokenProvider([`${site}/AllSites.Write`]);
     return 1;
    },
-   async loadOrderMeasurementPdfs(contractId,orderId) {
-    assert.deepEqual([contractId,orderId],['237','625']);
-    return [{fileName:'medição.pdf',source:()=>tokenProvider([`${site}/AllSites.Read`])}];
-   },
-   async loadOrderOriginalPdfs(contractId,orderId) {
+   async loadOrderAttachments(contractId,orderId) {
     assert.deepEqual([contractId,orderId],['237','625']);
     return [{fileName:'nota fiscal.pdf',source:()=>tokenProvider([ `${site}/AllSites.Read` ])}];
    },
@@ -97,11 +93,10 @@ test('PDFs da medição pedem permissões do SharePoint e o visualizador mantém
  const panel=h.panels[0], controller=new AbortController();
  await assert.rejects(panel.data.loadOrderPdfAvailability(['625'],{signal:controller.signal,interactive:false}),{code:'AUTH_REQUIRED'});
  assert.equal(seen.length,0);
- assert.equal(await panel.data.uploadOrderMeasurementPdfs('237','625',[new Blob()]),1);
- assert.equal(await panel.data.previewOrderMeasurementPdfs('237','625',{signal:controller.signal}),true);
- assert.equal(await panel.data.previewOrderOriginalPdfs('237','625',{signal:controller.signal}),true);
- assert.deepEqual(await panel.data.loadOrderPdfAvailability(['625'],{signal:controller.signal,interactive:false}),{625:{original:true,measurement:false}});
- assert.deepEqual(opened,['medição.pdf','nota fiscal.pdf']);
+ assert.equal(await panel.data.uploadOrderAttachments('237','625',[new Blob()]),1);
+ assert.equal(await panel.data.previewOrderAttachments('237','625',{signal:controller.signal}),true);
+ assert.deepEqual(await panel.data.loadOrderPdfAvailability(['625'],{signal:controller.signal,interactive:false}),{625:{original:true}});
+ assert.deepEqual(opened,['nota fiscal.pdf']);
  assert.equal(await source(),`${site}/AllSites.Read`);
  assert.deepEqual(seen.map(([scope,options])=>[scope,options.interaction]),[
   [`${site}/AllSites.Write`,'popup'],[`${site}/AllSites.Read`,'popup'],
