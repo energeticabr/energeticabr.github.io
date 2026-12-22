@@ -31,6 +31,7 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
   let cards = [];
   const selected = new Set();
   const individualAmounts = new Map();
+  let useInitialCardAmounts = true;
   // The provider shares one authenticated session with the balance collector.
   let detailQueue = Promise.resolve();
 
@@ -184,6 +185,7 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
   amount.value = '55,00';
   amount.setAttribute('aria-label', 'Valor da recarga por cartão');
   amount.addEventListener('input', () => {
+    useInitialCardAmounts = false;
     individualAmounts.clear();
     showCards();
   });
@@ -196,10 +198,16 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
   total.setAttribute('aria-live', 'polite');
   footer.append(total, button('Conferir pedido', prepare, true));
 
+  function cardAmount(card) {
+    const defaultAmount = useInitialCardAmounts && normalize(card.name).trim() === 'mauricio honorato de souza'
+      ? '0,00' : amount.value;
+    return individualAmounts.get(card.id) ?? defaultAmount;
+  }
+
   function selectedItems() {
     return cards.filter(card => selected.has(card.id)).map(card => ({
       id: card.id,
-      amountCents: parseBenefitAmount(individualAmounts.get(card.id) ?? amount.value),
+      amountCents: parseBenefitAmount(cardAmount(card)),
     }));
   }
 
@@ -236,7 +244,7 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
       individual.autocomplete = 'off';
       individual.placeholder = '0,00';
       individual.setAttribute('aria-label', `Valor para ${card.name}${card.cardLast4 ? `, cartão final ${card.cardLast4}` : ''}`);
-      individual.value = individualAmounts.get(card.id) ?? amount.value;
+      individual.value = cardAmount(card);
       individual.addEventListener('input', () => {
         individualAmounts.set(card.id, individual.value);
         updateTotal();

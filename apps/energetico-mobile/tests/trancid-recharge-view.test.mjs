@@ -109,6 +109,35 @@ test('Trancid defaults to 55, applies the general field to every card and preser
   assert.deepEqual([value(a), value(b)], ['65,00', '65,00']);
 });
 
+test('Trancid starts Mauricio at zero and allows explicit recharge amounts', async t => {
+  const mauricio = { id: 'card-m', name: 'MAURICIO HONORATO DE SOUZA', cardLast4: '4218' };
+  const calls = [];
+  const { document, click, input } = await fixture(t, async (operation, body) => {
+    if (operation === 'directory') return [...cards, mauricio];
+    calls.push(body);
+    return { ...preview, creditCents: 1250, items: [{ ...mauricio, amountCents: 1250 }] };
+  });
+  const field = '[aria-label="Valor para MAURICIO HONORATO DE SOUZA, cartão final 4218"]';
+  const value = () => document.querySelector(field)?.value;
+  assert.equal(value(), '0,00');
+  assert.equal(document.querySelector('[aria-label="Valor para Pessoa Ávila, cartão final 0101"]').value, '55,00');
+  input('[type=search]', '4218');
+  assert.equal(value(), '0,00');
+  document.querySelector('[aria-label="Selecionar MAURICIO HONORATO DE SOUZA, cartão final 4218"]').click();
+  click('Conferir pedido');
+  await settle();
+  assert.deepEqual(calls, []);
+  input(field, '12,50');
+  assert.match(document.querySelector('.swile-footer').textContent, /12,50/);
+  click('Conferir pedido');
+  await settle();
+  assert.deepEqual(calls, [{ items: [{ id: mauricio.id, amountCents: 1250 }], paymentMethod: 'BOLETO' }]);
+  click('Editar valores');
+  assert.equal(value(), '12,50');
+  input('[aria-label="Valor da recarga por cartão"]', '60,00');
+  assert.equal(value(), '60,00');
+});
+
 test('Trancid prompts after a confirmed order and provisions only after the edited boleto date is accepted', async t => {
   const calls = [];
   const ui = await fixture(t, async (operation, body) => {
