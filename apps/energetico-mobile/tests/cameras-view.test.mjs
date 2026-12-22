@@ -1181,6 +1181,7 @@ test('oculta câmeras off-line e ao vivo sem reabrir os outros vídeos ou editar
   const controls = document.querySelector('[data-camera-channel-controls]');
   assert.equal(controls.hidden, false);
   controls.click();
+  document.querySelector('[data-camera-visual-save-no]').click();
   assert.equal(document.querySelector('[data-camera-video]').dataset.cameraVideo, 'site-3');
   assert.ok(document.querySelector('[data-camera-recordings]'));
   document.querySelector('[data-camera-dismiss]').click();
@@ -2516,9 +2517,23 @@ test('libera vagas do visual salvo para substituir câmeras offline durante a se
   assert.ok(starts.every(({ signal }) => !signal.aborted));
   assert.equal(localStorage.getItem(key), saved);
   document.querySelector('[data-camera-player-back]').click();
+  assert.ok(document.querySelector('[data-camera-visual-save-on-exit]'));
+  document.querySelector('[data-camera-visual-save-no]').click();
   document.querySelector('[data-camera-visual-open]').click();
   await flush();
   assert.deepEqual(videos().map(video => video.dataset.cameraVideo), ids.slice(0, 20));
+  document.querySelector('[data-camera-video="site-19"]').closest('.cameras-player__tile')
+    .querySelector('[data-camera-dismiss]').click();
+  add().click();
+  picker().querySelector('input[value="site-21"]').click();
+  picker().querySelector('form').requestSubmit();
+  document.querySelector('[data-camera-player-back]').click();
+  document.querySelector('[data-camera-visual-save-on-exit] form').requestSubmit();
+  await flush();
+  assert.deepEqual(JSON.parse(localStorage.getItem(key))[0].cameraIds,
+    [...ids.slice(0, 18), 'site-20', 'site-21']);
+  document.querySelector('[data-camera-visual-open]').click();
+  assert.deepEqual(playerOrder(document), [...ids.slice(0, 18), 'site-20', 'site-21']);
 });
 
 test('seletor mostra a última imagem salva de cada canal e informa quando ela não existe', async t => {
@@ -3006,7 +3021,7 @@ test('arrastar na grade temporária insere antes da câmera de destino mantendo 
   assert.deepEqual(playerOrder(document), ['site-1', 'site-2', 'site-4', 'site-3']);
 });
 
-test('reordena os canais salvos sem incluir uma câmera adicionada temporariamente no visual', async t => {
+test('salva as câmeras adicionadas e a nova ordem somente após confirmar a saída do visual', async t => {
   const catalog = Array.from({ length: 10 }, (_, index) => ({ id: `site-${index + 1}`, label: `Obra ${index + 1}` }));
   const originalIds = catalog.slice(0, 9).map(channel => channel.id);
   let saved = { id: 'a'.repeat(32), name: 'Entrada', cameraRevision: 0, cameraIds: originalIds };
@@ -3029,7 +3044,89 @@ test('reordena os canais salvos sem incluir uma câmera adicionada temporariamen
   await flush();
   const reorderedIds = ['site-4', ...originalIds.slice(0, 3), ...originalIds.slice(4)];
   assert.deepEqual(playerOrder(document), [...reorderedIds, 'site-10']);
-  assert.deepEqual(saved.cameraIds, reorderedIds);
+  assert.deepEqual(saved.cameraIds, originalIds);
+  document.querySelector('[data-camera-player-back]').click();
+  const confirmation = document.querySelector('[data-camera-visual-save-on-exit]');
+  assert.equal(confirmation.open, true);
+  assert.deepEqual(saved.cameraIds, originalIds);
+  confirmation.querySelector('form').requestSubmit();
+  await flush();
+  assert.equal(document.querySelector('.cameras-player'), null);
+  assert.deepEqual(saved.cameraIds, [...reorderedIds, 'site-10']);
+  assert.match(document.querySelector('.camera-visual-card__count').textContent, /10 câmeras/);
+  document.querySelector('[data-camera-visual-open]').click();
+  assert.deepEqual(playerOrder(document), [...reorderedIds, 'site-10']);
+  document.querySelector('[data-camera-player-back]').click();
+  assert.equal(document.querySelector('[data-camera-visual-save-on-exit]'), null);
+});
+
+test('mantém as câmeras e ordem salvas quando responde Não depois de uma substituição', async t => {
+  const originalIds = Array.from({ length: 10 }, (_, index) => `site-${index + 1}`);
+  const catalog = [...originalIds, 'site-11'].map(id => ({ id, label: id }));
+  const saved = { id: 'a'.repeat(32), name: 'Entrada', cameraRevision: 0, cameraIds: originalIds };
+  const writes = [];
+  const { document } = setup(t, { catalog, accountKey: 'conta', visualService: {
+    listVisuals: async () => [saved],
+    editVisualCameras: async edit => { writes.push(edit); throw new Error('Não deveria salvar'); },
+  } });
+  await flush();
+  document.querySelector('[data-camera-tab="visuals"]').click();
+  await flush();
+  document.querySelector('[data-camera-visual-open]').click();
+  document.querySelector('[data-camera-video="site-2"]').closest('.cameras-player__tile')
+    .querySelector('[data-camera-dismiss]').click();
+  document.querySelector('[data-camera-player-add]').click();
+  const picker = document.querySelector('[data-camera-player-picker]');
+  picker.querySelector('input[value="site-11"]').click();
+  picker.querySelector('form').requestSubmit();
+  dragChannel(document, 'site-11', 'site-1');
+  document.querySelector('[data-camera-player-back]').click();
+  assert.equal(document.querySelector('[data-camera-visual-save-on-exit]').open, true);
+  document.querySelector('[data-camera-visual-save-no]').click();
+  assert.equal(document.querySelector('.cameras-player'), null);
+  assert.deepEqual(writes, []);
+  document.querySelector('[data-camera-visual-open]').click();
+  assert.deepEqual(playerOrder(document), originalIds);
+});
+
+test('salva a substituição de uma câmera indisponível sem excluir outras que continuam pendentes', async t => {
+  const visibleIds = Array.from({ length: 9 }, (_, index) => `site-${index + 1}`);
+  const ids = ['missing-1', ...visibleIds.slice(0, 2), 'missing-2', ...visibleIds.slice(2)];
+  const catalog = [...visibleIds, 'site-10'].map(id => ({ id, label: id }));
+  const original = { id: 'a'.repeat(32), name: 'Entrada', cameraRevision: 2, cameraIds: ids };
+  let saved = original;
+  const writes = [];
+  const { document } = setup(t, { catalog, accountKey: 'conta', visualService: {
+    listVisuals: async () => [saved],
+    editVisualCameras: async edit => {
+      writes.push(edit);
+      if (writes.length === 1) throw new Error('Sem conexão');
+      saved = { ...saved, cameraIds: edit.cameraIds, cameraRevision: 3 };
+      return saved;
+    },
+  } });
+  await flush();
+  document.querySelector('[data-camera-tab="visuals"]').click();
+  await flush();
+  document.querySelector('[data-camera-visual-open]').click();
+  document.querySelector('[data-camera-player-add]').click();
+  const picker = document.querySelector('[data-camera-player-picker]');
+  picker.querySelector('input[value="site-10"]').click();
+  picker.querySelector('form').requestSubmit();
+  document.querySelector('.cameras-view').dispatchEvent(new document.defaultView.Event('cancel', { cancelable: true }));
+  const confirmation = document.querySelector('[data-camera-visual-save-on-exit]');
+  const expected = [...visibleIds.slice(0, 2), 'missing-2', ...visibleIds.slice(2), 'site-10'];
+  confirmation.querySelector('form').requestSubmit();
+  await flush();
+  assert.match(confirmation.querySelector('[role="alert"]').textContent, /não foi possível atualizar/i);
+  assert.equal(confirmation.open, true);
+  assert.deepEqual(saved.cameraIds, ids);
+  confirmation.querySelector('form').requestSubmit();
+  await flush();
+  assert.deepEqual(writes, [0, 1].map(() => ({ id: original.id, cameraRevision: 2,
+    previousCameraIds: ids, cameraIds: expected })));
+  assert.deepEqual(saved.cameraIds, expected);
+  assert.equal(document.querySelector('.cameras-player'), null);
 });
 
 test('restaura a ordem dos canais restantes se a gravação falhar após ocultar um deles', async t => {
