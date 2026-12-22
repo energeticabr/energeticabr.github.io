@@ -98,6 +98,39 @@ def additional_orders(row):
     return {int(part) for part in str(row.get('SICOOB_PEDIDOS_ADICIONAIS') or '').split(',') if part.strip().isdigit()}
 
 
+def pending_movement(row):
+    return (norm(row.get('ORIGEMMOVIMENTACAO')) == 'SICOOB'
+            and not row_id(row.get('IDPEDIDO')) and not additional_orders(row)
+            and not row.get('SICOOB_SEM_VINCULACAO_REGULAR'))
+
+
+def movement_issues(rows, exclude=()):
+    return [{'kind': 'Sicoob/sem vínculo', 'source': m['Id'], 'target': None,
+             'supplier': m.get('RAZAOSOCIALRECEBEDOR'), 'amount': abs(cents(m['VALOR'])) if cents(m.get('VALOR')) is not None else None,
+             'date': str(day(m.get('DATAPAGAMENTO')) or ''),
+             'detail': 'Transação sem vinculação a pedido. Conferir os lançamentos correspondentes.',
+             'status': 'Pendente de vinculação'}
+            for m in rows if pending_movement(m) and m['Id'] not in exclude]
+
+
+def movement_outbox(outbox, rows):
+    # Rebuild these alerts from confirmed current records, so a successful retry
+    # or manual regularization cannot leave a stale missing-link email queued.
+    current = {key: event for key, event in outbox.items() if not event['kind'].startswith('Sicoob/')}
+    for issue in movement_issues(rows):
+        current[event_key(issue)] = issue
+    return current
+
+
+def fiscal_document_match(lines, document):
+    document = re.sub(r'\D', '', str(document or ''))
+    if len(document) != 14:
+        return False
+    return any(key[6:20] == document and key[20:22] in ('55', '65')
+               for line in lines
+               for key in re.findall(r'\bchave\s*:?\s*(\d{44})(?!\d)', str(line.get('field_16') or ''), re.I))
+
+
 def unique_subset(rows, amount, value):
     """Only a unique exact combination is admissible; no nearest-price guess."""
     rows = [r for r in rows if 0 < (value(r) or 0) <= amount]
@@ -317,13 +350,16 @@ class Planner:
             for line in self.lines[o['Id']]:
                 by_day[day(line['field_4'])] += line_total(line, 'field_8', 'field_9', 'field_10')
             for pay_date, total in by_day.items():
+                paid_lines = [line for line in self.lines[o['Id']] if day(line['field_4']) == pay_date]
                 existing = [m for m in self.moves if day(m.get('DATAPAGAMENTO')) == pay_date and row_id(m.get('IDPEDIDO')) == o['Id'] and not m.get('SICOOB_PEDIDOS_ADICIONAIS')]
                 if any(o['Id'] in additional_orders(m) or (row_id(m.get('IDPEDIDO')) == o['Id'] and additional_orders(m)) for m in self.moves):
                     continue
                 if any(cents(m.get('VALOR')) is None for m in existing):
                     continue
                 remaining = total - sum(abs(cents(m['VALOR'])) for m in existing)
-                group = [m for m in self.moves if not row_id(m.get('IDPEDIDO')) and not m.get('SICOOB_PEDIDOS_ADICIONAIS') and day(m.get('DATAPAGAMENTO')) == pay_date and (cents(m.get('VALOR')) or 0) != 0 and any(self.same(name, m.get('RAZAOSOCIALRECEBEDOR'), m.get('DOCUMENTORECEBEDOR')) for name in names)]
+                group = [m for m in self.moves if not row_id(m.get('IDPEDIDO')) and not m.get('SICOOB_PEDIDOS_ADICIONAIS') and day(m.get('DATAPAGAMENTO')) == pay_date and (cents(m.get('VALOR')) or 0) != 0
+                         and (any(self.same(name, m.get('RAZAOSOCIALRECEBEDOR'), m.get('DOCUMENTORECEBEDOR')) for name in names)
+                              or fiscal_document_match(paid_lines, m.get('DOCUMENTORECEBEDOR')))]
                 combination = unique_subset(group, remaining, lambda m: abs(cents(m['VALOR'])))
                 if combination:
                     for m in combination:
@@ -434,6 +470,8 @@ def email_references(event):
     kind, source, target = (event[key] for key in ('kind', 'source', 'target'))
     if kind == 'DDA/provisão' and isinstance(target, list):
         return f'DDA {", ".join(map(str, target))}', f'Provisão {source}'
+    if kind == 'Sicoob/sem vínculo':
+        return f'Movimento {source}', 'Pedido sem vínculo'
     source_label, target_label = {
         'DDA/provisão': ('DDA', 'Provisão'),
         'DDA/pedido': ('DDA', 'Pedido'),
@@ -557,6 +595,7 @@ def main():
         raise
     planner = Planner(data, notes)
     proposals = planner.plan()
+    planned_movements = {p['source']['Id'] for p in proposals if p['kind'] == 'Sicoob/pedido'}
     result = {'at': dt.datetime.now(dt.timezone.utc).isoformat(), 'execute': args.execute, 'counts': {**{k: len(v) for k, v in data.items()}, 'NOTAS_FISCAIS_SEFAZ': len(notes)}, 'planned': [compact(p) for p in proposals], 'issues': planner.issues, 'results': []}
     if args.execute:
         for issue in planner.issues:
@@ -578,6 +617,19 @@ def main():
             else:
                 outbox[intent] = entry
             save_json(outbox_path, outbox)
+        # Only alert after all link attempts, using a new complete inventory.
+        # Include rows already present at planning time; newly imported rows
+        # will get a reconciliation attempt on the next cycle.
+        initial_ids = {m['Id'] for m in data['MOVIMENTACOESFINANCEIRAS']}
+        try:
+            current = [m for m in read_inventory(client, 'MOVIMENTACOESFINANCEIRAS') if m['Id'] in initial_ids]
+        except Exception as error:
+            event = {'kind': 'Falha técnica da conciliação', 'source': 'releitura Sicoob', 'target': 'SharePoint', 'amount': 0,
+                     'detail': type(error).__name__, 'status': 'não foi possível confirmar os vínculos após a gravação'}
+            notify(FiscalBridge(config), [event], journal)
+            raise
+        result['issues'].extend(movement_issues(current))
+        outbox = movement_outbox(outbox, current)
         save_json(STATE / 'last-result.json', result)
         # Drop successful links left in the notification queue by earlier versions.
         outbox = {key: event for key, event in outbox.items() if event.get('status') not in RESOLVED_STATUSES}
@@ -586,8 +638,10 @@ def main():
             result['notifications'] = notify(FiscalBridge(config), list(outbox.values()), journal)
             outbox = {key: event for key, event in outbox.items() if journal.get(event_key(event)) != 'sent'}
             save_json(outbox_path, outbox)
+    else:
+        result['issues'].extend(movement_issues(data['MOVIMENTACOESFINANCEIRAS'], planned_movements))
     save_json(STATE / ('last-result.json' if args.execute else 'preview.json'), result)
-    print(json.dumps({'counts': result['counts'], 'planned': len(proposals), 'issues': len(planner.issues), 'results': collections.Counter(r['status'] for r in result['results']), 'notifications': result.get('notifications', 0)}, ensure_ascii=False))
+    print(json.dumps({'counts': result['counts'], 'planned': len(proposals), 'issues': len(result['issues']), 'results': collections.Counter(r['status'] for r in result['results']), 'notifications': result.get('notifications', 0)}, ensure_ascii=False))
 
 
 if __name__ == '__main__':
