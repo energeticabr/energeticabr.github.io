@@ -29,6 +29,10 @@ test('Codex workspace fits mobile and desktop with a usable conversation menu an
         assert.ok(layout.sidebar.left >= -1 && layout.sidebar.right <= width + 1);
         assert.match(layout.credit, /41,80/);
         assert.equal(layout.hasChat, true);
+        assert.equal(layout.photosDecoded, true);
+        assert.equal(layout.viewerOpen, true);
+        assert.equal(layout.viewerClosed, true);
+        assert.ok(layout.viewer.width <= width + 1 && layout.viewer.height <= 845);
         if (process.env.CODEX_CAPTURE_DIR) {
           mkdirSync(process.env.CODEX_CAPTURE_DIR, { recursive: true });
           writeFileSync(`${process.env.CODEX_CAPTURE_DIR}/codex-${width}.png`, result.screenshot);

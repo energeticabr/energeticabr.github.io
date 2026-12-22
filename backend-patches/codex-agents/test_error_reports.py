@@ -1,4 +1,5 @@
 import json
+import base64
 from pathlib import Path
 import tempfile
 import unittest
@@ -8,6 +9,45 @@ import codex_agents as agents
 
 
 class ErrorReportsTest(unittest.TestCase):
+    def test_message_photos_persist_and_are_scoped_to_the_conversation(self):
+        identity = {"oid": "owner-1", "email": agents.OWNER}
+        session = {"id": "sess_example12345", "metadata": {
+            "app": agents.APP, "owner": identity["oid"], "request_id": "request-1234567890"}}
+        image = base64.b64encode(b"\x89PNG\r\n\x1a\nphoto").decode()
+        body = {"attachments": [{"name": "Foto.png", "data": image},
+                                {"name": "dados.txt", "data": "YWJj"}]}
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(agents, "JOURNAL", Path(directory) / "starts.sqlite3"):
+            for scope, request_id, mode in (("start:request-1234567890", "request-1234567890", "cloud"),
+                                            (session["id"], "request-1234567891", "local")):
+                files = agents.attachments(body, request_id, mode)
+                agents.save_attachments(identity["oid"], scope, files)
+                agents.save_attachments(identity["oid"], scope, files)
+                content = agents.input_text("Veja as fotos", files)
+                item = {"id": "user", "type": "message", "role": "user",
+                        "content": [{"type": "input_text", "text": content}]}
+                with patch.object(agents, "api", side_effect=[{"data": [item]}, {"data": []}]):
+                    snapshot = agents.snapshot(session)
+                message = snapshot["messages"][0]
+                self.assertEqual(message["text"], "Veja as fotos")
+                self.assertEqual(message["attachments"], [
+                    {"id": files[0]["id"], "name": "Foto.png", "mime": "image/png"},
+                    {"id": files[1]["id"], "name": "dados.txt", "mime": ""}])
+                self.assertEqual(snapshot["timeline"][0], message)
+                self.assertNotIn(image, json.dumps(snapshot))
+                with patch.object(agents, "get_session", return_value=session):
+                    code, result = agents.handle_portal(identity, {"action": "codex_attachment",
+                        "sessionId": session["id"], "attachmentId": files[0]["id"]})
+                self.assertEqual(code, 200)
+                self.assertEqual(result["codex"]["data"], image)
+                other = {**session, "id": "sess_other1234567", "metadata": {
+                    **session["metadata"], "request_id": "different-request"}}
+                with self.assertRaises(agents.PortalError):
+                    agents.attachment_image(other, files[0]["id"])
+            self.assertEqual(agents.message_attachments(session, "mensagem sem foto"), ("mensagem sem foto", []))
+            legacy = agents.input_text("mensagem antiga", agents.attachments(body, "legacy-request-1234", "local"))
+            self.assertEqual(agents.message_attachments(session, legacy), (legacy, []))
+
     def test_snapshot_preserves_commentary_and_activity_in_chronological_order(self):
         session = {"id": "sess_example", "metadata": {}, "status": "in_progress"}
         user = {"id": "user", "type": "message", "role": "user", "content": [{"type": "input_text", "text": "Teste"}]}

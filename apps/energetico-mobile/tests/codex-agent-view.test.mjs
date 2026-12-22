@@ -133,3 +133,62 @@ test('Codex displays chronological activity during a turn and keeps expanded det
   assert.match(history.lastElementChild.textContent, /Testes concluídos/);
   assert.equal(history.querySelectorAll('[data-activity-id="cmd"]').length, 1);
 });
+
+test('photos can be opened before sending, immediately after sending and after reopening the conversation', async t => {
+  const dom = new JSDOM('<body></body>');
+  const doc = dom.window.document;
+  const chat = { id: 'sess_photo', title: 'Fotos', status: 'idle' };
+  const data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN3sAAAAASUVORK5CYII=';
+  const descriptor = { name: 'Foto.png', id: 'stored-photo', mime: 'image/png' };
+  let submitted;
+  let confirmed = false;
+  const request = async (operation, payload) => {
+    if (operation === 'list') return { chats: submitted ? [chat] : [], folders: [] };
+    if (operation === 'start') { submitted = payload; return chat; }
+    if (operation === 'status') {
+      const messages = confirmed ? [{ id: 'u', role: 'user', text: 'Veja', attachments: [descriptor] }] : [];
+      return { ...chat, messages, timeline: messages, status: confirmed ? 'idle' : 'in_progress' };
+    }
+    if (operation === 'attachment') {
+      assert.equal(payload.sessionId, chat.id);
+      assert.equal(payload.attachmentId, descriptor.id);
+      return { ...descriptor, data };
+    }
+    if (operation === 'credit') return {};
+  };
+  let panel = openCodexAgentView({ document: doc, request });
+  t.after(() => { panel.close(); dom.window.close(); });
+  await setImmediate();
+  const pick = doc.querySelector('input[type=file]');
+  const bytes = Buffer.from(data, 'base64');
+  Object.defineProperty(pick, 'files', { value: [new dom.window.File([bytes], descriptor.name, { type: descriptor.mime })] });
+  pick.dispatchEvent(new dom.window.Event('change'));
+  await setTimeout(40);
+  const verifyPhoto = async selector => {
+    await setImmediate();
+    const image = doc.querySelector(selector + ' .codex-agent-photo img');
+    assert.equal(image.getAttribute('src'), 'data:image/png;base64,' + data);
+    image.dispatchEvent(new dom.window.Event('load'));
+    image.closest('button').click();
+    const viewer = doc.querySelector('.codex-agent-photo-viewer');
+    assert.equal(viewer.hidden, false);
+    assert.equal(viewer.querySelector('img').src, image.src);
+    doc.querySelector('.codex-agent-photo-close').click();
+    assert.equal(viewer.hidden, true);
+  };
+  await verifyPhoto('.codex-agent-form');
+  assert.ok(doc.querySelector('[aria-label="Remover Foto.png"]'));
+  const input = doc.querySelector('textarea');
+  input.value = 'Veja';
+  input.dispatchEvent(new dom.window.Event('input'));
+  doc.querySelector('.codex-agent-form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await setImmediate();
+  await verifyPhoto('.codex-agent-messages');
+  assert.deepEqual(submitted.attachments, [{ name: descriptor.name, data }]);
+  assert.equal(doc.querySelector('.codex-agent-form .codex-agent-photo'), null);
+  confirmed = true;
+  panel.close();
+  panel = openCodexAgentView({ document: doc, request });
+  await setImmediate();
+  await verifyPhoto('.codex-agent-messages');
+});

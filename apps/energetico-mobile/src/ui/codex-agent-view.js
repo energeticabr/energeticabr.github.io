@@ -52,6 +52,21 @@ function readFile(doc, file) {
   });
 }
 
+const PHOTO_TYPES = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif',
+  webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif', heic: 'image/heic', heif: 'image/heic',
+};
+
+function photoType(file) {
+  const extension = file.name.split('.').pop().toLowerCase();
+  return Object.values(PHOTO_TYPES).includes(file.type) ? file.type
+    : Object.hasOwn(PHOTO_TYPES, extension) ? PHOTO_TYPES[extension] : '';
+}
+
+function photoSource(mime, data) {
+  return Object.values(PHOTO_TYPES).includes(mime) && data ? `data:${mime};base64,${data}` : '';
+}
+
 export function openCodexAgentView({ document: doc, request, onClose }) {
   function make(tag, text, className) {
     const element = doc.createElement(tag);
@@ -154,13 +169,25 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
   form.append(filesList, input, actions);
   const shade = button('', 'codex-agent-shade');
   shade.setAttribute('aria-label', 'Fechar menu de conversas');
+  const photoViewer = make('section', '', 'codex-agent-photo-viewer');
+  photoViewer.hidden = true;
+  photoViewer.setAttribute('role', 'dialog');
+  photoViewer.setAttribute('aria-label', 'Visualizar foto');
+  photoViewer.setAttribute('aria-modal', 'true');
+  const closePhoto = button('×', 'codex-agent-photo-close');
+  closePhoto.setAttribute('aria-label', 'Fechar foto');
+  const enlargedPhoto = make('img');
+  photoViewer.append(closePhoto, enlargedPhoto);
   pane.append(header, settings, messages, status, error, form);
-  dialog.append(sidebar, shade, pane);
+  dialog.append(sidebar, shade, pane, photoViewer);
 
   const abort = new AbortController();
   let currentId = '', chats = [], folders = [], conversation = null, files = [];
   let loading = false, closed = false, accessDenied = false, computerOnline = false, freeBalance = null;
   let creditTimer, pollTimer, revision = 0, pendingSend = null, awaitingMessage = null;
+  const fileReads = new WeakMap();
+  const photoReads = new Map();
+  let photoOpener;
   const live = ticket => !closed && ticket === revision;
   const processing = () => conversation?.status === 'in_progress' || Boolean(conversation?.waitingForComputer)
     || ['queued', 'in_progress', 'waiting'].includes(conversation?.turnStatus) || Boolean(awaitingMessage);
@@ -241,10 +268,13 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
   }
   function renderFiles() {
     filesList.replaceChildren(...files.map((file, index) => {
-      const item = make('span', file.name, 'codex-agent-file');
-      const remove = button('×');
+      const mime = photoType(file);
+      const item = mime ? photoCard(file.name, readDraft(file).then(value => photoSource(mime, value.data)))
+        : make('span', file.name, 'codex-agent-file');
+      const remove = button('×', 'codex-agent-file-remove');
       remove.setAttribute('aria-label', 'Remover ' + file.name);
       remove.addEventListener('click', () => {
+        if (loading) return;
         files.splice(index, 1);
         pendingSend = null;
         renderFiles();
@@ -253,6 +283,61 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
       item.append(remove);
       return item;
     }));
+  }
+  function readDraft(file) {
+    if (!fileReads.has(file)) fileReads.set(file, readFile(doc, file));
+    return fileReads.get(file);
+  }
+  function hidePhoto() {
+    if (photoViewer.hidden) return;
+    photoViewer.hidden = true;
+    enlargedPhoto.removeAttribute('src');
+    sidebar.inert = pane.inert = shade.inert = false;
+    photoOpener?.focus({ preventScroll: true });
+  }
+  function photoCard(name, source) {
+    const item = make('div', '', 'codex-agent-photo');
+    const open = button('', 'codex-agent-photo-open');
+    open.setAttribute('aria-label', 'Abrir foto ' + name);
+    const image = make('img');
+    image.alt = name;
+    image.hidden = true;
+    const fallback = make('span', name, 'codex-agent-photo-fallback');
+    open.append(image, fallback);
+    open.disabled = true;
+    image.addEventListener('load', () => {
+      image.hidden = false;
+      fallback.hidden = true;
+      open.disabled = false;
+    });
+    image.addEventListener('error', () => {
+      image.hidden = true;
+      fallback.hidden = false;
+      open.disabled = true;
+    });
+    Promise.resolve(source).then(src => { if (src && !closed) image.src = src; }).catch(() => {});
+    open.addEventListener('click', () => {
+      photoOpener = open;
+      enlargedPhoto.alt = name;
+      enlargedPhoto.src = image.src;
+      photoViewer.hidden = false;
+      sidebar.inert = pane.inert = shade.inert = true;
+      closePhoto.focus();
+    });
+    item.append(open);
+    return item;
+  }
+  function messagePhoto(file) {
+    if (file.data) return photoSource(file.mime, file.data);
+    const key = currentId + ':' + file.id;
+    if (!photoReads.has(key)) {
+      photoReads.set(key, request('attachment', { sessionId: currentId, attachmentId: file.id },
+        { signal: abort.signal }).then(result => photoSource(result.mime, result.data)).catch(reason => {
+        photoReads.delete(key);
+        throw reason;
+      }));
+    }
+    return photoReads.get(key);
   }
   function renderActivity(item, opened) {
     const labels = ACTIVITY_LABELS[item.kind];
@@ -291,7 +376,16 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
       if (message.kind) return ACTIVITY_LABELS[message.kind] ? [renderActivity(message, opened)] : [];
       const bubble = make('article', '', 'codex-agent-message codex-agent-message--' + message.role);
       if (message.phase === 'commentary') bubble.classList.add('codex-agent-commentary');
-      bubble.append(make('strong', message.role === 'user' ? 'Você' : 'Codex', 'codex-agent-author'), renderMarkdown(doc, message.text));
+      bubble.append(make('strong', message.role === 'user' ? 'Você' : 'Codex', 'codex-agent-author'));
+      if (message.attachments?.length) {
+        const attachments = make('div', '', 'codex-agent-files codex-agent-message-files');
+        for (const file of message.attachments) {
+          attachments.append(file.mime ? photoCard(file.name, messagePhoto(file))
+            : make('span', file.name, 'codex-agent-file'));
+        }
+        bubble.append(attachments);
+      }
+      bubble.append(renderMarkdown(doc, message.text));
       if (message.role === 'assistant') {
         const copy = button('Copiar', 'codex-agent-copy');
         copy.addEventListener('click', async () => {
@@ -326,7 +420,7 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
   async function loadConversation(ticket, applySettings = false) {
     if (!live(ticket) || !currentId) return;
     try {
-      const result = await request('status', { sessionId: currentId }, { signal: abort.signal });
+      const result = await request('status', { sessionId: currentId, includeAttachments: true }, { signal: abort.signal });
       if (!live(ticket)) return;
       if (typeof result.computerOnline === 'boolean') computerOnline = result.computerOnline;
       if (awaitingMessage && (result.messages?.some(item => item.role === 'user'
@@ -335,7 +429,7 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
       const unconfirmed = awaitingMessage && result.status === 'idle' && Date.now() > awaitingMessage.deadline;
       if (unconfirmed) awaitingMessage = null;
       if (awaitingMessage && !result.messages?.some(item => item.role === 'user' && !awaitingMessage.previousIds.has(item.id))) {
-        const optimistic = { role: 'user', text: awaitingMessage.text };
+        const optimistic = { role: 'user', text: awaitingMessage.text, attachments: awaitingMessage.attachments };
         result.messages = [...(result.messages || []), optimistic];
         if (result.timeline) result.timeline = [...result.timeline, optimistic];
       }
@@ -381,6 +475,8 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
     clearTimeout(pollTimer);
     currentId = id;
     conversation = pendingSend = awaitingMessage = null;
+    hidePhoto();
+    photoReads.clear();
     files = [];
     input.value = error.textContent = '';
     heading.textContent = 'Codex';
@@ -411,7 +507,8 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
     updateControls();
     const previousIds = new Set((conversation?.messages || []).map(item => item.id));
     try {
-      const attachments = await Promise.all(files.map(file => readFile(doc, file)));
+      const attachments = await Promise.all(files.map(readDraft));
+      const previews = attachments.map((file, index) => ({ ...file, mime: photoType(files[index]) }));
       if (!live(ticket)) return;
       const result = await request(currentId ? 'send' : 'start', {
         text, requestId: pendingSend.requestId, ...selected, attachments, ...(currentId ? { sessionId: currentId } : {}),
@@ -419,10 +516,10 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
       if (!live(ticket)) return;
       currentId = result.id;
       const prior = conversation?.messages || [];
-      const optimistic = { role: 'user', text };
+      const optimistic = { role: 'user', text, attachments: previews };
       conversation = { ...result, status: 'in_progress', messages: [...prior, optimistic],
         timeline: [...(conversation?.timeline || prior), optimistic] };
-      awaitingMessage = { text, previousIds, deadline: Date.now() + 60_000 };
+      awaitingMessage = { text, attachments: previews, previousIds, deadline: Date.now() + 60_000 };
       const index = chats.findIndex(chat => chat.id === result.id);
       if (index < 0) chats.unshift(result);
       else chats[index] = result;
@@ -465,7 +562,13 @@ export function openCodexAgentView({ document: doc, request, onClose }) {
   back.addEventListener('click', close);
   menu.addEventListener('click', () => setMenu(!dialog.classList.contains('codex-agent-menu-open')));
   shade.addEventListener('click', () => setMenu(false));
-  dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+  closePhoto.addEventListener('click', hidePhoto);
+  photoViewer.addEventListener('click', event => { if (event.target === photoViewer) hidePhoto(); });
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (!photoViewer.hidden) hidePhoto();
+    else close();
+  });
   newChat.addEventListener('click', () => { setMenu(false); void selectConversation(''); });
   search.addEventListener('input', renderHistory);
   refresh.addEventListener('click', () => void loadHistory());
