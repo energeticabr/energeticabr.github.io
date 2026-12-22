@@ -363,7 +363,10 @@ def automatic_launch_reply(step, state, fields):
     if step.get('kind') in {'number', 'date', 'text'}:
         text = str(value)
         if step.get('kind') == 'date' and re.fullmatch(r'\d{4}-\d{2}-\d{2}', text):
-            text = datetime.fromisoformat(text).strftime('%d/%m/%Y')
+            try:
+                text = datetime.fromisoformat(text).strftime('%d/%m/%Y')
+            except ValueError:
+                return None
         if normalize_text(text) in {'opa', 'cancelar', 'menu', 'voltar', 'confirm_yes', 'sim', 'finalizar'}:
             return None
         return {'text': text, 'reply_id': None}

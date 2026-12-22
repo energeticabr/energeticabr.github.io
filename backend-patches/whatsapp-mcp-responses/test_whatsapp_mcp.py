@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from whatsapp_mcp import (ATTACHMENT_QUESTION, UNAVAILABLE, cached_answer, parse_model_reply,
                           record_attachment_receipt, route_whatsapp, proposal_response,
-                          confirmation_command, confirm_proposal)
+                          confirmation_command, confirm_proposal, automatic_launch_reply)
 
 
 class ModelReplyTests(unittest.TestCase):
@@ -294,6 +294,13 @@ class ProposalTests(unittest.TestCase):
             self.confirm(code)
             start.assert_called_once()
         self.assertFalse(self.writes)
+
+    def test_invalid_suggested_date_is_left_to_the_official_form(self):
+        step = {'kind': 'date', 'key': 'data_pgto_efetuado_lancamento', 'target_field': 'DATA PGTO EFETUADO'}
+        with patch.dict(sys.modules, {'logic': SimpleNamespace(normalize_text=lambda value: value.casefold())}):
+            self.assertIsNone(automatic_launch_reply(step, {}, {'DATA PGTO EFETUADO': '2026-02-31'}))
+            self.assertEqual(automatic_launch_reply(step, {}, {'DATA PGTO EFETUADO': '2026-12-22'})['text'],
+                             '22/12/2026')
 
     def test_unqualified_confirmation_after_intervening_question_is_not_applied(self):
         plan = {'kind': 'launch_edit', 'launch_id': 42, 'fields': {'QUANTIDADE': 3}, 'text': 'Proposta'}
