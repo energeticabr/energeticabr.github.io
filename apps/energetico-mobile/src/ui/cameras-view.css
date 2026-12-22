@@ -508,7 +508,8 @@ dialog.camera-visual-editor::backdrop { background: #101113a8; }
   font-weight: 650;
   cursor: pointer;
 }
-.camera-name-editor__actions :is([data-camera-name-cancel], [data-camera-visual-cancel], [data-camera-tag-close], [data-camera-player-picker-cancel]) { background: #eef0f3; color: #343a40; }
+.camera-name-editor__actions :is([data-camera-name-cancel], [data-camera-visual-cancel], [data-camera-tag-close], [data-camera-player-picker-cancel], [data-camera-visual-save-no]) { background: #eef0f3; color: #343a40; }
+[data-camera-visual-save-on-exit] form > p { margin: 0; }
 .camera-name-editor__actions button[type="submit"] { background: #2674e8; color: #fff; }
 .camera-name-editor__actions button:disabled { opacity: .5; cursor: default; }
 [data-camera-visual-delete-form] button[type="submit"] { background: #a1261d; }

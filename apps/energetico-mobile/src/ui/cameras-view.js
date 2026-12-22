@@ -169,6 +169,7 @@ export function createCamerasView(documentRef) {
     let visualEditor = null, visualEditorReturnFocus = null;
     let playerReturnFocus = null, playerReturnChannelId = null;
     let refreshOpenVisual = null;
+    let requestPlayerExit = null;
     let playerSuspended = false;
     let backgroundTimer = null, backgroundSince = null;
     let thumbnailsChanged = false;
@@ -1359,6 +1360,7 @@ export function createCamerasView(documentRef) {
       playback = [];
       playerChannels = [];
       refreshOpenVisual = null;
+      requestPlayerExit = null;
       playerSuspended = false;
       player?.remove(); player = null;
       for (const node of background) node.inert = false;
@@ -1854,7 +1856,7 @@ export function createCamerasView(documentRef) {
       const header = make('header', 'cameras-player__header');
       const back = make('button', 'cameras-player__back', '‹'); back.type = 'button'; back.dataset.cameraPlayerBack = '';
       back.setAttribute('aria-label', 'Voltar para a lista de câmeras');
-      back.addEventListener('click', () => stopPlayer());
+      back.addEventListener('click', () => leavePlayer());
       const title = make('strong', 'cameras-player__title', visualName || (chosen.length === 1 ? channelDisplayName(chosen[0]) : `${chosen.length} câmeras`));
       const liveState = make('span', 'cameras-player__live-state', 'Conectando…');
       liveState.setAttribute('role', 'status');
@@ -1884,6 +1886,9 @@ export function createCamerasView(documentRef) {
       let focusedCameraId = null;
       let pendingCameraTap = null;
       let visualOrderMessage = '';
+      let saveExitDialog = null;
+      let pendingExit = null;
+      requestPlayerExit = leavePlayer;
       function updateBackButton() {
         back.hidden = tileItems.length === 1 || Boolean(focusedCameraId);
       }
@@ -1904,8 +1909,8 @@ export function createCamerasView(documentRef) {
         channelControls.setAttribute('aria-label', 'Abrir controles da câmera');
         channelControls.addEventListener('click', () => {
           const [entry] = tileItems;
-          if (tileItems.length === 1) openPlayer([entry.channel], channelControls,
-            { quality: entry.item.quality, playbackUrl: entry.item.liveUrl });
+          if (tileItems.length === 1) leavePlayer(() => openPlayer([entry.channel], channelControls,
+            { quality: entry.item.quality, playbackUrl: entry.item.liveUrl }));
         });
         header.insertBefore(channelControls, expand);
       }
@@ -1962,6 +1967,127 @@ export function createCamerasView(documentRef) {
         pendingCameraTap = null;
         layoutTiles();
       }
+      function currentVisualCameraIds() {
+        const visible = playerChannels.map(channel => String(channel.id));
+        const retained = new Set([...visible, ...pending]);
+        const available = new Map(channels.map(channel => [String(channel.id), channel]));
+        let index = 0;
+        // Unavailable cameras keep their place unless the user replaces them.
+        const ordered = visualCameraOrder(visual, available).filter(id => retained.has(id))
+          .map(id => pending.has(id) ? id : visible[index++]);
+        return [...ordered, ...visible.slice(index)];
+      }
+      function hasVisualMembershipChanges() {
+        const current = new Set([...playerChannels.map(channel => String(channel.id)), ...pending]);
+        return current.size !== visual.cameraIds.length || visual.cameraIds.some(id => !current.has(id));
+      }
+      function visualUpdateUnavailable() {
+        return staleVisualOrders.has(visual.id) || (listVisuals && (!visual.id || !editVisualCameras));
+      }
+      async function persistPlayerVisual(original, cameraIds) {
+        if (visualRefresh) await visualRefresh;
+        if (page.signal.aborted) return;
+        if (original.id) {
+          const saved = await writeVisualCameras({ id: original.id, cameraRevision: original.cameraRevision ?? 0,
+            cameraIds, previousCameraIds: original.cameraIds });
+          if (page.signal.aborted) return;
+          visuals = visuals.map(entry => entry.id === saved.id ? saved : entry);
+          visual = saved;
+        } else {
+          const index = visuals.indexOf(original);
+          const local = loadVisuals();
+          if (index < 0 || JSON.stringify(local[index]) !== JSON.stringify(original)) {
+            throw new Error('O visual salvo foi alterado.');
+          }
+          const saved = { ...original, cameraIds, manualOrder: true };
+          const next = local.map((entry, position) => position === index ? saved : entry);
+          windowRef.localStorage.setItem(visualStorageKey, JSON.stringify(next));
+          visuals = next;
+          visual = saved;
+        }
+      }
+      function leavePlayer(afterExit = stopPlayer) {
+        if (saveExitDialog) return;
+        if (savingVisual) { pendingExit = afterExit; return; }
+        if (!visual) { afterExit(); return; }
+        const cameraIds = currentVisualCameraIds();
+        const available = new Map(channels.map(channel => [String(channel.id), channel]));
+        const previous = visualCameraOrder(visual, available);
+        if (cameraIds.length === previous.length && cameraIds.every((id, index) => id === previous[index])) {
+          afterExit();
+          return;
+        }
+        const original = visual;
+        const confirmation = make('dialog', 'camera-visual-editor');
+        saveExitDialog = confirmation;
+        confirmation.dataset.cameraVisualSaveOnExit = '';
+        confirmation.setAttribute('aria-labelledby', 'camera-visual-save-on-exit-title');
+        confirmation.innerHTML = `
+          <form class="camera-name-editor__form">
+            <h2 id="camera-visual-save-on-exit-title">Deseja atualizar este visual?</h2>
+            <p>As câmeras atuais serão exibidas na próxima vez que você abrir o visual.</p>
+            <p class="camera-name-editor__error" role="alert"></p>
+            <div class="camera-name-editor__actions">
+              <button type="button" data-camera-visual-save-no>Não</button>
+              <button type="submit" data-camera-visual-save-yes>Sim</button>
+            </div>
+          </form>`;
+        const no = confirmation.querySelector('[data-camera-visual-save-no]');
+        const yes = confirmation.querySelector('[data-camera-visual-save-yes]');
+        const error = confirmation.querySelector('[role="alert"]');
+        function closeConfirmation() {
+          confirmation.close?.();
+          confirmation.remove();
+          saveExitDialog = null;
+        }
+        confirmation.addEventListener('cancel', event => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (savingVisual) return;
+          closeConfirmation();
+          focusPlayerExit();
+          if (pending.size) restoreVisualCameras();
+        });
+        no.addEventListener('click', () => {
+          if (savingVisual) return;
+          closeConfirmation();
+          afterExit();
+        });
+        confirmation.querySelector('form').addEventListener('submit', async event => {
+          event.preventDefault();
+          if (savingVisual) return;
+          if (visualUpdateUnavailable()) {
+            error.textContent = 'Saia sem salvar e reabra o visual sincronizado para atualizar as câmeras.';
+            return;
+          }
+          savingVisual = yes.disabled = no.disabled = true;
+          error.textContent = '';
+          try {
+            await persistPlayerVisual(original, cameraIds);
+          } catch (failure) {
+            if (page.signal.aborted) return;
+            if ([404, 409].includes(failure?.status)) staleVisualOrders.add(original.id);
+            error.textContent = failure?.status === 409
+              ? 'Este visual foi alterado em outro aparelho. Saia sem salvar e reabra o visual.'
+              : failure?.status === 404 ? 'Este visual não está mais disponível na conta.'
+                : 'Não foi possível atualizar o visual. Tente novamente.';
+            return;
+          } finally {
+            savingVisual = yes.disabled = no.disabled = false;
+          }
+          if (page.signal.aborted) return;
+          closeConfirmation();
+          if (activeTab === 'visuals') {
+            render();
+            playerReturnFocus = dialog.querySelector(`[data-camera-visual-open="${visuals.indexOf(visual)}"]`);
+            status.textContent = 'Câmeras do visual atualizadas.';
+          }
+          afterExit();
+        });
+        player.append(confirmation);
+        confirmation.showModal();
+        no.focus({ preventScroll: true });
+      }
       async function reorderTiles(source, destination) {
         const from = tileItems.findIndex(({ tile }) => tile === source);
         const to = tileItems.findIndex(({ tile }) => tile === destination);
@@ -1971,7 +2097,7 @@ export function createCamerasView(documentRef) {
         const [moved] = nextOrder.splice(from, 1);
         // Insert before the covered tile, taking the vacated source slot into account.
         nextOrder.splice(from < to ? to - 1 : to, 0, moved);
-        if (!visual) { applyTileOrder(nextOrder); return; }
+        if (!visual || hasVisualMembershipChanges()) { applyTileOrder(nextOrder); return; }
         const original = visual;
         const savedIds = new Set(original.cameraIds);
         const visibleSavedIds = order => order.map(({ channel }) => String(channel.id)).filter(id => savedIds.has(id));
@@ -1981,7 +2107,7 @@ export function createCamerasView(documentRef) {
           applyTileOrder(nextOrder);
           return;
         }
-        if (staleVisualOrders.has(original.id) || (listVisuals && (!original.id || !editVisualCameras))) {
+        if (visualUpdateUnavailable()) {
           visualOrderMessage = 'Reabra o visual após a sincronização para alterar a ordem das câmeras.';
           updateVisualNotice();
           return;
@@ -1996,21 +2122,8 @@ export function createCamerasView(documentRef) {
         visualOrderMessage = 'Salvando ordem das câmeras…';
         updateVisualNotice();
         try {
-          if (visualRefresh) await visualRefresh;
+          await persistPlayerVisual(original, cameraIds);
           if (page.signal.aborted) return;
-          if (original.id) {
-            const saved = await writeVisualCameras({ id: original.id, cameraRevision: original.cameraRevision ?? 0,
-              cameraIds, previousCameraIds: original.cameraIds });
-            if (page.signal.aborted) return;
-            visuals = visuals.map(entry => entry.id === saved.id ? saved : entry);
-            visual = saved;
-          } else {
-            const saved = { ...original, cameraIds, manualOrder: true };
-            const next = visuals.map(entry => entry === original ? saved : entry);
-            windowRef.localStorage.setItem(visualStorageKey, JSON.stringify(next));
-            visuals = next;
-            visual = saved;
-          }
           visualOrderMessage = '';
         } catch (failure) {
           if (page.signal.aborted) return;
@@ -2030,7 +2143,11 @@ export function createCamerasView(documentRef) {
           if (!page.signal.aborted) {
             if (stage.isConnected) {
               updateVisualNotice();
-              if (pending.size) restoreVisualCameras();
+              if (pendingExit) {
+                const afterExit = pendingExit;
+                pendingExit = null;
+                leavePlayer(afterExit);
+              } else if (pending.size) restoreVisualCameras();
             } else if (activeTab === 'visuals' && !player) {
               status.textContent = visualOrderMessage || savedVisualStatus();
             }
@@ -2062,7 +2179,7 @@ export function createCamerasView(documentRef) {
       }
       function restoreVisualCameras() {
         // Let the user choose a replacement before an unavailable camera reclaims its place.
-        if (savingVisual || player.querySelector('[data-camera-player-picker]')) return;
+        if (savingVisual || saveExitDialog || player.querySelector('[data-camera-player-picker]')) return;
         const { ordered, active } = visualChannels(visual, { requireOnline: true });
         const recovered = active.filter(channel => pending.has(String(channel.id)));
         if (!recovered.length) return;
@@ -2200,7 +2317,7 @@ export function createCamerasView(documentRef) {
       function dismissCamera(item, slot) {
         const index = playback.indexOf(item);
         if (index < 0) return;
-        if (playback.length === 1) { stopPlayer(); return; }
+        if (playback.length === 1) { leavePlayer(); return; }
         saveThumbnail(item);
         rememberLiveVideo(item);
         clearUnavailableDeadline(item);
@@ -2638,7 +2755,7 @@ export function createCamerasView(documentRef) {
       if (nameEditor) closeNameEditor();
       else if (visualEditor) closeVisualEditor();
       else if (cameraTags?.open) cameraTags.cancel();
-      else if (player) stopPlayer();
+      else if (player) requestPlayerExit?.();
       else if (editingVisual) closeVisualCameraSelection();
       else close();
     });
