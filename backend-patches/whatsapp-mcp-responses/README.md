@@ -2,7 +2,7 @@
 
 As mensagens de texto privadas do número autorizado são encaminhadas ao modelo OpenAI com as ferramentas MCP de consulta do Site Energético. O Site valida o token específico do canal, o vínculo com a conta Microsoft e a sessão conectada. O modelo consulta os dados reais e devolve um texto pelo gateway. O canal administrativo do aplicativo, os grupos, anexos de remetentes não vinculados e respostas a botões de operações existentes seguem seu encaminhamento habitual. Em caso de falha do MCP, a consulta informa a indisponibilidade.
 
-O Site precisa estar publicado com `/api/whatsapp/mcp`, com a conta Microsoft vinculada pelo botão Vincular WhatsApp. As ferramentas de consulta são descobertas pelo modelo através do protocolo MCP. Operações de escrita não são expostas nesse canal de consultas.
+O Site precisa estar publicado com `/api/whatsapp/mcp`, com a conta Microsoft vinculada pelo botão Vincular WhatsApp. As ferramentas de consulta são descobertas pelo modelo através do protocolo MCP. As ferramentas MCP do canal continuam sendo de leitura. A confirmação de edição de lançamento usa a galeria oficial da VM; a confirmação de uma proposta de criação inicia o formulário oficial de lançamento.
 
 ## Implantação
 
@@ -19,3 +19,7 @@ Quando houver ambiguidade que os dados do MCP não resolvam, o atendimento devol
 Para atualizar uma instalação existente, calcule os SHA-256 dos arquivos `worker/whatsapp_mcp.py` nos dois roots e execute `bash deploy.sh --check-update LIVE_SHA MIRROR_SHA`, seguido de `bash deploy.sh --apply-update LIVE_SHA MIRROR_SHA`.
 
 Ao receber uma foto ou outro anexo no WhatsApp privado vinculado, o canal preserva os arquivos no repositório de mídias e registra o recebimento. A única resposta inicial é "O que deseja fazer com essa foto?", inclusive para vários anexos recebidos no mesmo evento. O histórico da consulta seguinte inclui os nomes e tipos dos arquivos recebidos.
+
+## Propostas de lançamentos
+
+Pedidos explícitos de criação ou edição recebem uma imagem com a proposta. Em edição são exibidos o ID, os valores anteriores e os novos, além do total quando aplicável. A proposta é vinculada ao remetente e conversa, expira em 24 horas e pode ser confirmada por SIM ou pelo código específico. Uma proposta posterior substitui a anterior. O servidor exige a revisão apresentada para editar pela galeria e registra a confirmação antes da escrita. Em criação, SIM abre o formulário oficial e reaproveita as respostas identificadas, valida as opções e apresenta a imagem final antes de gravar. Caso faltem dados ou opções, o formulário os solicita. Não é feito um lançamento real nos testes.
