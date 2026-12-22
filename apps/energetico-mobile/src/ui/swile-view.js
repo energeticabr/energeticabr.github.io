@@ -112,7 +112,7 @@ function matchMealEmployees(items, directory) {
   return matched;
 }
 
-export function openSwileView({ document: doc, request, gallery = false, previewDocument, previewDocuments,
+export function openSwileView({ document: doc, request, gallery = false, initialGalleryFilter = 'pending', previewDocument, previewDocuments,
   closePreview, onClose, onHome, mealItems, now = () => new Date() }) {
   const controller = new AbortController();
   const { signal } = controller;
@@ -177,7 +177,7 @@ export function openSwileView({ document: doc, request, gallery = false, preview
   let people = [];
   let loaded = false;
   let busy = false;
-  let galleryFilter = 'pending';
+  let galleryFilter = initialGalleryFilter;
   let displayedOrderCode = null;
   let viewingDocuments = false;
   let mealOrderHandled = false;
