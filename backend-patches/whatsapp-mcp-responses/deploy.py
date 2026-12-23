@@ -62,7 +62,8 @@ def replace(target, data, expected, attrs):
         temp.unlink(missing_ok=True)
 
 
-def main(mode, expected_live, expected_mirror, expected_helper_live=None, expected_helper_mirror=None):
+def main(mode, expected_live, expected_mirror, expected_helper_live=None, expected_helper_mirror=None,
+         expected_tasks_live=None, expected_tasks_mirror=None):
     if os.geteuid() != 0 or PACKAGE.parent != Path('/var/lib/energetica-deploy'):
         raise RuntimeError('Requires protected root deployment stage')
     for path in (PACKAGE, *PACKAGE.iterdir()):
@@ -75,9 +76,11 @@ def main(mode, expected_live, expected_mirror, expected_helper_live=None, expect
         raise RuntimeError('Missing protected MCP configuration')
     module = (PACKAGE / 'whatsapp_mcp.py').read_bytes()
     helper = (PACKAGE / 'whatsapp_catalog_recommendations.py').read_bytes()
+    tasks_module = (PACKAGE / 'whatsapp_scheduled_tasks.py').read_bytes()
     update = mode in {'--check-update', '--apply-update'}
     plan = []
-    for root, expected, expected_helper in zip(ROOTS, (expected_live, expected_mirror), (expected_helper_live, expected_helper_mirror)):
+    for root, expected, expected_helper, expected_tasks in zip(ROOTS, (expected_live, expected_mirror),
+            (expected_helper_live, expected_helper_mirror), (expected_tasks_live, expected_tasks_mirror)):
         bridge = root / 'channel_bridge.py'
         target = root / 'worker/whatsapp_mcp.py'
         before = bridge.read_bytes()
@@ -95,6 +98,16 @@ def main(mode, expected_live, expected_mirror, expected_helper_live=None, expect
         if helper_before != helper:
             plan.append((helper_target, helper_before, helper,
                          helper_target.stat() if helper_before is not None else (root / 'worker/launch_gallery.py').stat()))
+        tasks_target = root / 'worker/whatsapp_scheduled_tasks.py'
+        compile(tasks_module, str(tasks_target), 'exec')
+        if tasks_target.is_symlink():
+            raise RuntimeError('Unexpected scheduled-task module alias')
+        tasks_before = tasks_target.read_bytes() if tasks_target.exists() else None
+        if (digest(tasks_before) if tasks_before is not None else None) != expected_tasks:
+            raise RuntimeError('Scheduled-task source drift: ' + str(root))
+        if tasks_before != tasks_module:
+            plan.append((tasks_target, tasks_before, tasks_module,
+                         tasks_target.stat() if tasks_before is not None else (root / 'worker/launch_gallery.py').stat()))
         if update:
             installed = target.read_bytes()
             if digest(installed) != expected or b'from whatsapp_mcp import route_whatsapp' not in before:
@@ -144,6 +157,6 @@ def main(mode, expected_live, expected_mirror, expected_helper_live=None, expect
 
 
 if __name__ == '__main__':
-    if len(sys.argv) not in (4, 6) or sys.argv[1] not in {'--check', '--apply', '--check-update', '--apply-update'}:
-        raise SystemExit('deploy.py --check|--apply|--check-update|--apply-update LIVE_SHA256 MIRROR_SHA256 [HELPER_LIVE_SHA256 HELPER_MIRROR_SHA256]')
+    if len(sys.argv) not in (4, 6, 8) or sys.argv[1] not in {'--check', '--apply', '--check-update', '--apply-update'}:
+        raise SystemExit('deploy.py --check|--apply|--check-update|--apply-update LIVE_SHA256 MIRROR_SHA256 [HELPER_LIVE_SHA256 HELPER_MIRROR_SHA256 [TASKS_LIVE_SHA256 TASKS_MIRROR_SHA256]]')
     main(*sys.argv[1:])
