@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -82,6 +83,9 @@ def normalized_snapshot(value, source):
             'run_status': run_status,
             'result': clean(original.get('result'), 5000) or None,
             'result_at': iso(original.get('result_at')),
+            'unchanged_since': iso(original.get('unchanged_since')),
+            'prior_result': clean(original.get('prior_result'), 5000) or None,
+            'prior_result_at': iso(original.get('prior_result_at')),
             'aliases': [clean(alias, 100) for alias in aliases[:12] if clean(alias, 100)],
             'observed_at': observed,
         })
@@ -226,11 +230,147 @@ def date_label(value):
     return datetime.fromisoformat(parsed).astimezone(TZ).strftime('%d/%m/%Y às %H:%M')
 
 
-def format_status(task_ids, all_tasks, tasks=None):
+def short_date(value):
+    parsed = iso(value)
+    if not parsed:
+        return 'data indisponível'
+    return datetime.fromisoformat(parsed).astimezone(TZ).strftime('%d/%m/%Y')
+
+
+def compact_result(result, maximum=480):
+    """Extract a concise, source-faithful result without another model call."""
+    text = str(result or '').strip()
+    # The recorded result often begins with a task/day heading; the check time
+    # is supplied separately. Preserve substantive sentences, names and values.
+    text = re.sub(r'^\s*(?:\*\*)?(?:[^—\n]{1,70}—\s*)?\d{1,2}/\d{1,2}'
+                  r'(?:/\d{4})?[, ]*\s*(?:às|as)\s*\d{1,2}(?:h\d{0,2}|:\d{2})'
+                  r'\s*[—.:-]\s*(?:\*\*)?\s*', '', text, count=1, flags=re.I)
+    text = re.sub(r'\s*\[(?:ver|abrir|acessar) [^\]]+\]\(https?://[^)]+\)\.?', '', text, flags=re.I)
+    text = re.sub(r'\[([^\]]+)\]\(https?://[^)]+\)', r'\1', text)
+    text = re.sub(r'\*\*([^*]+)\*\*', r'*\1*', text)
+    text = re.sub(r'\s+', ' ', text).strip()
+    if len(text) <= maximum:
+        return text
+    sentences = [sentence.strip() for sentence in re.split(r'(?<=[.!?])\s+', text) if sentence.strip()]
+    state = re.compile(r'\b(?:permanece|continua|aguarda|aprov|reprov|conclu|mud|atualiz|'
+                       r'movimenta|novidad|altera|penden|status|resultado|falh|execu|defer|indefer)', re.I)
+    relevant = [sentence for sentence in sentences if state.search(sentence)]
+    selected = relevant if relevant else sentences
+    parts = []
+    for sentence in selected:
+        if len(' '.join(parts + [sentence])) > maximum:
+            if not parts:
+                parts.append(sentence[:maximum].rsplit(' ', 1)[0] + '…')
+            break
+        parts.append(sentence)
+        if len(parts) >= 3:
+            break
+    return ' '.join(parts)
+
+
+def schedule_fields(question):
+    query = str(question or '').casefold()
+    if re.search(r'\b(detalhes t[eé]cnicos|dados t[eé]cnicos|informaç[oõ]es completas|detalhes da tarefa)\b', query):
+        return {'next', 'last', 'frequency', 'source', 'sync'}
+    fields = set()
+    if re.search(r'pr[oó]xim[ao]|quando (?:vai |será |ser[aá] executada|roda|executa)|hor[aá]rio', query):
+        fields.add('next')
+    if re.search(r'[uú]ltima execu[cç][aã]o|quando (?:foi executad[ao]|rodou|foi a [uú]ltima)', query):
+        fields.add('last')
+    if re.search(r'frequ[eê]ncia|periodicidade|recorr[eê]ncia|de quanto em quanto tempo', query):
+        fields.add('frequency')
+    if re.search(r'\bfonte\b|\borigem\b|onde (?:executa|roda)', query):
+        fields.add('source')
+    if re.search(r'sincroniza[cç][aã]o|sincronizad[ao]', query):
+        fields.add('sync')
+    return fields
+
+
+def requested_details(item, fields):
+    lines = []
+    if 'next' in fields:
+        lines.append('Próxima execução em ' + date_label(item.get('next_run')) + '.'
+                     if item.get('next_run') else 'Não há próxima execução registrada.')
+    if 'last' in fields:
+        if item.get('last_run'):
+            state = RUN_STATES.get(item.get('run_status'), 'Situação indisponível').lower()
+            lines.append(f"Última execução em {date_label(item['last_run'])} ({state}).")
+        else:
+            lines.append('Ainda não há execução registrada.')
+    if 'frequency' in fields:
+        lines.append('Frequência ' + (item.get('schedule') or 'não informada') + '.')
+    if 'source' in fields:
+        lines.append('Fonte ' + SOURCES[item['source']] + '.')
+    if 'sync' in fields:
+        lines.append('Última sincronização em ' + date_label(item.get('observed_at')) + '.')
+    return lines
+
+
+def status_summary(item):
+    run = item.get('run_status')
+    last = item.get('last_run')
+    result_at = item.get('result_at')
+    result = compact_result(item.get('result'))
+    lines = []
+    if item['source'] == 'server' and run in {'completed', 'failed', 'in_progress'}:
+        if run == 'completed':
+            lines.append('A última execução foi concluída com sucesso.')
+        elif run == 'failed':
+            lines.append('A última execução falhou' + (f" ({result})" if result else '') + '.')
+        else:
+            lines.append('A rotina está em execução.')
+    elif result:
+        unchanged = item.get('unchanged_since')
+        if unchanged:
+            # A quiet run can report only the absence of news. Preserve the
+            # latest recorded state from the preceding substantive analysis.
+            has_state = re.search(r'em an[aá]lise|aguard|aprov|reprov|conclu|defer|indefer|'
+                                  r'em andamento|encaminh|pendente|permanece em|continua em', result, re.I)
+            if not has_state and item.get('prior_result'):
+                prior = compact_result(item['prior_result'], maximum=260)
+                if prior:
+                    lines.append(prior)
+            tail = re.search(r'([,.]\s+)((?:sem (?:novidades|nov[ao]s?|mudanças)|nenhum[ao] nov[ao])[^.!?]*)[.!?]?$', result, re.I)
+            if tail and 'desde' not in tail.group(2).casefold():
+                delta = tail.group(2).strip()
+                result = result[:tail.start()].rstrip(' .') + '. ' + delta[0].upper() + delta[1:] + (
+                    ' desde a análise de ' + short_date(unchanged) + '.')
+            elif 'desde' not in result.casefold():
+                result = result.rstrip() + ' Sem novidades nas verificações desde ' + short_date(unchanged) + '.'
+        lines.append(result)
+        if run == 'failed':
+            lines.append('A verificação mais recente falhou.')
+        elif run == 'in_progress':
+            lines.append('Uma nova verificação está em andamento.')
+        elif run == 'no_update' and last != result_at:
+            lines.append('A última verificação não registrou novas informações.')
+    else:
+        if run == 'failed':
+            lines.append('A última verificação falhou. Ainda não há um resultado disponível.')
+        elif run == 'in_progress':
+            lines.append('A verificação está em andamento.')
+        elif run == 'no_update':
+            lines.append('A última verificação não registrou novas informações.')
+        else:
+            lines.append('A tarefa está ativa. Ainda não há resultado registrado.'
+                         if item['status'] == 'active' else 'Ainda não há resultado registrado.')
+    if item['status'] in {'paused', 'finished', 'disabled'}:
+        lines.append('O acompanhamento está ' + {'paused': 'pausado', 'finished': 'encerrado',
+                                                  'disabled': 'desativado'}[item['status']] + '.')
+    checked = last if item['source'] == 'server' or run == 'no_update' else result_at
+    if checked:
+        lines.append('Última verificação em ' + date_label(checked) + '.')
+    if run == 'failed' and last and last != checked:
+        lines.append('A tentativa mais recente ocorreu em ' + date_label(last) + '.')
+    return lines
+
+
+def format_status(task_ids, all_tasks, tasks=None, *, question=''):
     rows = inventory() if tasks is None else tasks
     if not rows:
         return 'Ainda não há informações sincronizadas sobre as tarefas agendadas.'
     selected = [row for row in rows if row['id'] in set(task_ids)]
+    fields = schedule_fields(question)
     if all_tasks:
         sections = []
         for source, label in SOURCES.items():
@@ -240,9 +380,9 @@ def format_status(task_ids, all_tasks, tasks=None):
             sections.append(f"*{label} ({len(items)})*")
             for item in sorted(items, key=lambda value: (value['status'] != 'active', value['title'].casefold())):
                 line = f"• {item['title']} — {STATUSES[item['status']]}"
-                if item.get('next_run'):
+                if 'next' in fields and item.get('next_run'):
                     line += f" · próxima {date_label(item['next_run'])}"
-                elif item.get('last_run'):
+                if 'last' in fields and item.get('last_run'):
                     line += f" · última {date_label(item['last_run'])}"
                 sections.append(line)
         return '\n'.join(sections)
@@ -250,20 +390,13 @@ def format_status(task_ids, all_tasks, tasks=None):
         return 'Qual tarefa agendada você deseja consultar? Posso consultar pelo nome, assunto ou listar todas.'
     blocks = []
     for item in selected:
-        lines = [f"*{item['title']}*", f"Fonte: {SOURCES[item['source']]}",
-                 f"Situação: {STATUSES[item['status']]}",
-                 f"Última execução: {date_label(item.get('last_run'))}"]
-        if item.get('run_status'):
-            lines.append('Execução: ' + RUN_STATES.get(item['run_status'], 'Resultado indisponível'))
-        if item.get('result'):
-            lines.append(f"Último resultado ({date_label(item.get('result_at'))}):\n{item['result']}")
-        else:
-            lines.append('Resultado registrado: indisponível.')
-        if item.get('status') == 'active':
-            lines.append('Próxima execução prevista: ' + date_label(item.get('next_run')))
-        if item.get('schedule'):
-            lines.append('Frequência: ' + item['schedule'])
-        lines.append('Dados sincronizados: ' + date_label(item.get('observed_at')))
+        lines = [f"*{item['title']}*"] if len(selected) > 1 else []
+        wants_state = bool(re.search(r'\b(status|situação|situacao|andamento|resultado|mudou|novidades)\b',
+                                     str(question or ''), re.I))
+        if not fields or wants_state:
+            lines.extend(status_summary(item))
+        if fields:
+            lines.extend(requested_details(item, fields))
         blocks.append('\n'.join(lines))
     return '\n\n'.join(blocks)
 

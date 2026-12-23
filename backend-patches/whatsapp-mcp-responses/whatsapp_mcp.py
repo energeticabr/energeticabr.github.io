@@ -50,7 +50,11 @@ INSTRUCTIONS = (
     'Quando corresponder ao catálogo de tarefas abaixo, use kind=scheduled_status, indique task_ids '
     'com os IDs exatos das tarefas pertinentes e all_tasks=true somente se quiser a lista de todas. '
     'Não solicite os dados de um processo já acompanhado por uma tarefa cadastrada. O servidor lê o '
-    'último resultado real registrado, a situação, horários e data da sincronização. Não invente status. '
+    'último resultado real registrado e as datas verificadas. Não invente status. '
+    'Quando a pergunta for sobre o status de qualquer processo, atendimento, pedido ou tarefa, responda '
+    'de forma direta: estado atual, mudanças relevantes desde a análise anterior ou ausência de '
+    'novidades, e data da última verificação efetivamente realizada. Use poucas frases. '
+    'Informe os horários da agenda, frequência, origem ou sincronização somente se solicitados. '
     'Uma consulta de status não executa nem altera a tarefa agendada. '
 
     'Interprete a solicitação considerando as mensagens anteriores. Se houver dúvida material sobre '
@@ -149,7 +153,7 @@ def direct_task_plan(question, tasks):
     if general_list and re.search(r'\b(todas|todos)\b', query):
         return {'kind': 'scheduled_status', 'text': 'Consultando as tarefas.', 'task_ids': [], 'all_tasks': True}
     if not general_list and not re.search(r'\b(status|situacao|andamento|veja|verifique|consulte|resultado|processo|'
-                     r'acompanhamento|reclamacao|novidades|proxima|ultima|execucao|ficou)\b', query):
+                     r'acompanhamento|reclamacao|novidades|proxima|ultima|execucao|ficou|horario|frequencia|quando|roda|rodou)\b', query):
         return None
     if re.search(r'\b(provisao|lancamento|pagamento|compra|produto|fornecedor)\b', query):
         return None
@@ -1568,7 +1572,7 @@ def historical_provision_amount(sharepoint, child, target):
     return None
 
 
-def provision_lookup_text(groups, fields):
+def provision_lookup_text(groups, fields, *, question=''):
     if not any(value not in (None, '') for value in fields.values()):
         return 'Qual valor, fornecedor, produto ou data da provisão você deseja localizar?'
     options = find_provisions(groups, fields)
@@ -1585,7 +1589,10 @@ def provision_lookup_text(groups, fields):
         header = 'Encontrei a provisão:' if len(options) == 1 else 'Encontrei estas provisões:'
     else:
         header = 'Estas são as provisões mais semelhantes aos dados informados:'
-    lines = [header]
+    concise = len(exact_options) == 1 and bool(re.search(
+        r'\b(status|situacao|andamento|foi pag[ao]|ja pagou|ja foi baixad[ao]|esta baixad[ao])\b',
+        normalize(question)))
+    lines = [] if concise else [header]
     for index, (group, exact, difference) in enumerate(options, 1):
         supplier = str(group.get('FORNECEDOR') or 'Fornecedor não informado')
         branch = str(group.get('FILIAL') or 'Filial não informada')
@@ -1600,6 +1607,11 @@ def provision_lookup_text(groups, fields):
         details = [f'{index}. *ID {group["Id"]} — {supplier}*',
                    f'Valor atual: {total} · Vencimento: {due}', f'Filial: {branch}',
                    f'Situação: {provision_state(group)}']
+        if concise:
+            details = [f"Provisão ID {group['Id']} — {supplier}. {provision_state(group).capitalize()}.",
+                       f'Valor atual {total}.']
+            if group.get('PENDING CHILD IDS'):
+                details.append(f'Vencimento em {due}.')
         paid_date = group.get('DATA PGTO EFETUADO')
         if paid_date and not group.get('PENDING CHILD IDS') and provision_state(group) == 'PAGAMENTO EFETUADO — BAIXADA':
             try:
@@ -1617,6 +1629,10 @@ def provision_lookup_text(groups, fields):
                 version_label = ''
             details.append('Valor anterior confirmado no histórico: ' + display_money(group['previousAmount'])
                            + (f' ({version_label})' if version_label else ''))
+        if concise:
+            if group.get('settlementBlocked'):
+                details.append('Total não validado pelos itens vinculados.')
+            return ' '.join(details)
         if products:
             details.append('Produto: ' + products[:250])
         if group.get('OBS'):
@@ -1642,7 +1658,7 @@ def provision_lookup_response(bridge, event, answer, *, journal=JOURNAL, reader=
         try:
             with bridge.lock:
                 groups = reader(bridge.engine.sharepoint, answer['fields'])
-            response = provision_lookup_text(groups, answer['fields'])
+            response = provision_lookup_text(groups, answer['fields'], question=event.get('text', ''))
         except Exception as exc:
             logging.getLogger(__name__).warning('whatsapp_provision_lookup_failed type=%s', type(exc).__name__)
             return [{'type': 'text', 'text': 'Não consegui consultar as provisões agora. Tente novamente em instantes.'}]
@@ -1661,7 +1677,7 @@ def scheduled_status_response(event, answer, *, journal=JOURNAL, inventory=sched
         response = answer['rendered']
     else:
         response = scheduled_status(answer.get('task_ids', []), answer.get('all_tasks') is True,
-                                    tasks=inventory())
+                                    tasks=inventory(), question=event.get('text', ''))
         with LOCK, closing(sqlite3.connect(journal, timeout=10)) as db:
             ensure_reply_table(db)
             with db:
