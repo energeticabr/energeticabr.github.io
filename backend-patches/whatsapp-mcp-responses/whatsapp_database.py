@@ -17,6 +17,7 @@ from uuid import UUID
 
 from whatsapp_catalog_recommendations import normalize
 from whatsapp_dda import stage_attachment
+from whatsapp_database_index import search_index, tokens as index_tokens
 
 
 ROOT = Path('/var/lib/energetica-whatsapp/outbound-documents/whatsapp-databases')
@@ -24,7 +25,7 @@ CACHE = {}
 SCHEMAS = {}
 CACHE_LOCK = threading.Lock()
 TTL = 300
-OPERATIONS = {'listar_bases', 'estrutura', 'buscar', 'contar', 'somar', 'media', 'minimo', 'maximo', 'anexos', 'exportar'}
+OPERATIONS = {'listar_bases', 'estrutura', 'buscar', 'contar', 'somar', 'media', 'minimo', 'maximo', 'anexos', 'analisar', 'exportar'}
 SCALAR_TYPES = {'Text', 'Note', 'Number', 'Currency', 'Integer', 'Counter', 'DateTime', 'Boolean', 'Choice', 'MultiChoice', 'Calculated', 'URL'}
 SYSTEM_COLUMNS = {'_ColorTag', 'ComplianceAssetId', '_UIVersionString', 'ContentType', 'Author', 'Editor',
                   'FileSystemObjectType', 'AppAuthor', 'AppEditor'}
@@ -55,7 +56,7 @@ def catalog(client):
         if saved and time.monotonic() - saved[0] < TTL:
             return saved[1]
     result = []
-    for item in pages(client, 'web/lists', {'$select': 'Id,Title,Hidden,BaseType,BaseTemplate,ItemCount', '$top': '5000'}):
+    for item in pages(client, 'web/lists', {'$select': 'Id,Title,Hidden,BaseType,BaseTemplate,ItemCount,LastItemModifiedDate,LastItemDeletedDate,EnableAttachments', '$top': '5000'}):
         if item.get('Hidden') or item.get('BaseTemplate') not in (100, 101, 700):
             continue
         try:
@@ -63,7 +64,8 @@ def catalog(client):
         except (ValueError, TypeError):
             continue
         result.append({'id': identifier, 'name': str(item['Title']), 'library': item.get('BaseType') == 1,
-                       'count': int(item.get('ItemCount') or 0)})
+                       'count': int(item.get('ItemCount') or 0), 'modified': item.get('LastItemModifiedDate'),
+                       'deleted': item.get('LastItemDeletedDate'), 'enable_attachments': item.get('EnableAttachments')})
     result.sort(key=lambda item: normalize(item['name']))
     with CACHE_LOCK:
         CACHE[key] = (time.monotonic(), result)
@@ -114,7 +116,10 @@ def schema(client, item):
         # not by scanning opaque or computed system fields.
         if field.get('ReadOnlyField') and internal not in {'Created', 'Modified', 'Title'}:
             continue
-        columns.setdefault(name, {'name': name, 'internal': internal, 'type': field.get('TypeAsString')})
+        # SharePoint exposes encoded business fields prefixed with an underscore
+        # under an OData_ property name in item payloads and projections.
+        rest_name = 'OData_' + internal if internal.startswith('_x') else internal
+        columns.setdefault(name, {'name': name, 'internal': rest_name, 'type': field.get('TypeAsString')})
     columns['Anexos'] = {'name': 'Anexos', 'internal': 'Attachments', 'type': 'Boolean'}
     if item['library']:
         columns.pop('Anexos', None)
@@ -283,9 +288,32 @@ def direct_database_plan(question, history=(), last_database=None):
         prior = last_database or (direct_database_plan(previous) if previous else None)
         if prior and prior.get('operation') not in {'listar_bases', 'estrutura'}:
             return {**prior, 'database': base}
-    if last_database and re.match(r'^(?:envie|mande|me envie|me mande|mostre|abra)\s+(?:o )?(?:id )?\d+\b', query):
-        identifier = re.search(r'\b\d+\b', query)
-        return {**last_database, 'operation': 'anexos', 'record_id': int(identifier.group()), 'query': '', 'filters': []}
+    if last_database:
+        options = last_database.get('lookup_candidates') or []
+        resolved = last_database.get('resolved_record')
+        if resolved and re.search(r'\b(o que (?:diz|consta|tem|esta escrito)|conteudo|resuma|leia|analise|quais itens)\b', query) and re.search(r'\b(esse|essa|este|esta|dele|dela|contrato|arquivo|documento|anexo|conteudo)\b', query):
+            return {**plan_from_fields([]), 'database': resolved['database'], 'record_id': resolved['id'],
+                    'operation': 'analisar'}
+        selection = re.fullmatch(r'(?:(?:envie|mande|mostre|abra|quero|escolho|opcao)\s+)?(?:o\s+)?(?:numero\s+)?(\d+|primeiro|segundo|terceiro)', query)
+        position = 0
+        if selection:
+            value = selection.group(1)
+            position = int(value) if value.isdigit() else {'primeiro': 1, 'segundo': 2, 'terceiro': 3}[value]
+        if options and 1 <= position <= len(options):
+            chosen = options[position-1]
+            operation = 'anexos' if re.search(r'\b(envie|mande|abra)\b', query) else last_database['operation']
+            return {**plan_from_fields([]), 'database': chosen['database'], 'operation': operation,
+                    'record_id': chosen['id']}
+        if re.match(r'^(?:envie|mande|me envie|me mande|mostre|abra)\s+(?:o )?id\s+\d+\b', query) and last_database.get('database'):
+            identifier = re.search(r'\b\d+\b', query)
+            return {**plan_from_fields([]), 'database': last_database['database'], 'operation': 'anexos',
+                    'record_id': int(identifier.group())}
+        if re.fullmatch(r'(?:e\s+)?(?:(?:me\s+)?(?:envie|mande|mostre|abra)\s+)?(?:os?\s+|as?\s+)?(?:anexos?|arquivos?|documentos?|pdfs?)(?:\s+(?:dele|dela|do registro))?', query):
+            resolved = last_database.get('resolved_record')
+            return {**plan_from_fields([]), 'database': resolved['database'] if resolved else last_database.get('database', ''),
+                    'record_id': resolved['id'] if resolved else last_database.get('record_id'),
+                    'query': '' if resolved else last_database.get('query', ''), 'operation': 'anexos',
+                    'filters': [] if resolved else last_database.get('filters', [])}
     if not re.search(r'\b(envie|enviar|mande|manda|procure|localize|ache|mostre|cad[eê]|me passe|'
                      r'me de|abra|busque|anexos?)\b', query):
         return None
@@ -303,6 +331,11 @@ def direct_database_plan(question, history=(), last_database=None):
         if ident:
             return plan_from_fields([{'field': 'BASE', 'value': base}, {'field': 'OPERACAO', 'value': 'anexos'},
                                      {'field': 'ID', 'value': ident.group(1)}])
+    if not base:
+        file_request = re.search(r'\b(?:envie|enviar|mande|manda|abra|localize|busque|procure|ache)\s+(?:o\s+|a\s+|os\s+|as\s+)?(?:arquivos?|anexos?|documentos?|pdfs?)\s+(?:d[oaes]\s+)?(.+)', query)
+        if file_request and index_tokens(file_request.group(1)):
+            return {**plan_from_fields([]), 'operation': 'anexos' if re.search(r'\b(envie|enviar|mande|manda|abra)\b', query) else 'buscar',
+                    'query': file_request.group(1)}
     return None
 
 
@@ -369,14 +402,83 @@ def text_messages(text):
     return chunks
 
 
+def candidate_messages(candidates, coverage, exact, *, operation):
+    label = 'Encontrei estes registros' if exact else 'Encontrei opções semelhantes'
+    lines = [label + ':']
+    options = []
+    for position, (item, record, columns, names) in enumerate(candidates, 1):
+        identifier = int(record.get('Id') or record.get('ID'))
+        options.append({'database': item['name'], 'id': identifier})
+        lines.append(f"{position}. *{item['name']}* · {record_text(record, columns, [])}")
+        if names:
+            lines.append('   Arquivos: ' + ', '.join(names[:5]))
+    if coverage['errors'] or coverage['bases'] != coverage['indexed_bases']:
+        lines.append('A cobertura da pesquisa ainda está sendo atualizada.')
+    if len(options) > 1 or not exact:
+        lines.append('Responda com o número da opção desejada.')
+    messages = text_messages('\n'.join(lines))
+    messages[0]['_lookup_candidates'] = options
+    if len(options) == 1 and exact:
+        messages[0]['_resolved_record'] = options[0]
+    return messages
+
+
+def indexed_lookup(client, items, plan, event, root, *, base_ids=()):
+    operation = plan['operation']
+    hits, exact, coverage = search_index(client, plan.get('query'), base_ids=base_ids,
+                                         limit=max(10, min(40, plan.get('limit', 10) * 2)),
+                                         require_files=operation in {'anexos', 'analisar'})
+    by_id = {item['id']: item for item in items}
+    candidates = []
+    for hit in hits:
+        item = by_id.get(hit['base_id'])
+        if not item:
+            continue
+        try:
+            columns = schema(client, item)
+            records, _ = query_records(client, item, columns, {**plan, 'query': '', 'record_id': hit['item_id']})
+            if not records:
+                continue
+            record = records[0]
+            names = []
+            if item['library'] and record.get('FSObjType') == 0:
+                names = [str(record.get('FileLeafRef') or '')]
+            elif record.get('Attachments'):
+                names = sorted(client.get_attachment_names(int(hit['item_id']), item['name']))
+            if operation in {'anexos', 'analisar'} and not names:
+                continue
+            live_text = normalize(' '.join([item['name'], *(str(record.get(column['internal']) or '') for column in columns.values()), *names]))
+            if exact and not all(word in live_text for word in index_tokens(plan.get('query'))):
+                continue
+            candidates.append((item, record, columns, names))
+        except Exception as exc:
+            logging.getLogger(__name__).warning('whatsapp_database_candidate_failed type=%s', type(exc).__name__)
+        if len(candidates) >= plan.get('limit', 10):
+            break
+    if not candidates:
+        return text_messages('Não encontrei registros correspondentes nas bases consultadas. Posso pesquisar por outro termo ou nome de arquivo.')
+    if operation in {'anexos', 'analisar'} and exact and len(hits) == len(candidates) == 1 and coverage['bases'] == coverage['indexed_bases'] and not coverage['errors']:
+        item, record, _, names = candidates[0]
+        terms = index_tokens(plan.get('query'))
+        matching_names = [name for name in names if all(term in normalize(name) for term in terms)]
+        return database_messages(client, {**plan, 'database': item['name'], 'query': '',
+                                         'attachment_names': matching_names,
+                                         'record_id': int(record.get('Id') or record.get('ID'))}, event, root=root)
+    return candidate_messages(candidates, coverage, exact, operation=operation)
+
+
 def database_messages(client, plan, event, *, root=ROOT):
     items = catalog(client)
     operation = plan['operation']
     if operation == 'listar_bases':
         return text_messages(f'*Bases de dados disponíveis ({len(items)})*\n' + '\n'.join(
             f"• {item['name']} ({item['count']} registros)" for item in items))
+    if (not plan.get('database') or normalize(plan['database']) in {'todas', 'todas as bases'}) and plan.get('query') and operation in {'buscar', 'anexos', 'analisar'}:
+        return indexed_lookup(client, items, plan, event, root)
     matches, exact_base = resolve_base(items, plan.get('database'))
     if not exact_base:
+        if len(matches) == 1 and plan.get('query') and operation in {'buscar', 'anexos', 'analisar'}:
+            return indexed_lookup(client, items, plan, event, root, base_ids=(matches[0]['id'],))
         options = ', '.join(item['name'] for item in matches)
         return text_messages('Qual base de dados você deseja consultar?' + (f' Encontrei opções semelhantes: {options}.' if options else ''))
     item = matches[0]
@@ -384,8 +486,12 @@ def database_messages(client, plan, event, *, root=ROOT):
     if operation == 'estrutura':
         return text_messages(f"*Campos da base {item['name']}*\n" + '\n'.join(
             f"• {field['name']} ({field['type']})" for field in columns.values()))
+    if item['library'] and item['count'] > 10000 and not plan.get('record_id') and plan.get('query') and operation in {'buscar', 'anexos', 'analisar'}:
+        return indexed_lookup(client, items, plan, event, root, base_ids=(item['id'],))
     records, exact = query_records(client, item, columns, plan)
     if not records:
+        if plan.get('query') and operation in {'buscar', 'anexos', 'analisar'}:
+            return indexed_lookup(client, items, plan, event, root, base_ids=(item['id'],))
         return text_messages(f"Não encontrei registros em {item['name']} com os dados solicitados.")
     if exact and operation == 'contar':
         return text_messages(f"Encontrei {len(records)} registro(s) na base {item['name']} com esses critérios.")
@@ -421,7 +527,7 @@ def database_messages(client, plan, event, *, root=ROOT):
         message = stage_attachment({'filename': item['name'] + '.csv', 'content': data, 'size': len(data),
                                     'mime_type': 'text/csv'}, 0, directory, lambda _: None)
         return [{'type': 'text', 'text': f"Exportei {len(records)} registros da base {item['name']}."}, message]
-    if exact and operation == 'anexos':
+    if exact and operation in {'anexos', 'analisar'}:
         downloadable = [record for record in records if record.get('Attachments') or
                         (item['library'] and record.get('FSObjType') == 0)]
         if len(downloadable) == 1 or plan.get('all_attachments'):
@@ -431,6 +537,9 @@ def database_messages(client, plan, event, *, root=ROOT):
                 identifier = int(record.get('Id') or record.get('ID'))
                 try:
                     attachments = item_attachments(client, item, record)
+                    if plan.get('attachment_names'):
+                        expected_names = set(plan['attachment_names'])
+                        attachments = [file for file in attachments if file.get('filename') in expected_names]
                     for attachment in attachments:
                         message = stage_attachment(attachment, identifier, directory, validate_document_pdf)
                         message['caption'] = f"{item['name']} · ID {identifier}"
@@ -445,16 +554,24 @@ def database_messages(client, plan, event, *, root=ROOT):
                     record_text(record, columns, plan.get('columns', [])) for record in downloadable]
                 if missing:
                     lines.append('Anexos indisponíveis nos IDs ' + ', '.join(map(str, missing)) + '.')
-                return [*text_messages('\n'.join(lines)), *documents]
+                response = text_messages('\n'.join(lines))
+                if len(downloadable) == 1:
+                    response[0]['_resolved_record'] = {'database': item['name'], 'id': int(downloadable[0].get('Id') or downloadable[0].get('ID'))}
+                return [*response, *documents]
         if not downloadable:
             return text_messages(f"Encontrei {len(records)} registro(s) em {item['name']}, sem arquivos anexados.\n" +
                                  '\n'.join(record_text(record, columns, plan.get('columns', [])) for record in records[:10]))
         records = downloadable
     label = f"Encontrei {len(records)} registro(s) em {item['name']}." if exact else f"Registros semelhantes em {item['name']}:"
     shown = records[:plan.get('limit', 10)]
-    lines = [label, *['• ' + record_text(record, columns, plan.get('columns', [])) for record in shown]]
+    lines = [label, *[f'{position}. ' + record_text(record, columns, plan.get('columns', [])) for position, record in enumerate(shown, 1)]]
     if len(records) > len(shown):
         lines.append(f'Exibindo {len(shown)} de {len(records)} registros. É possível solicitar a exportação da base filtrada.')
-    if operation == 'anexos' or not exact:
-        lines.append('Qual ID você deseja consultar ou receber?')
-    return text_messages('\n'.join(lines))
+    if operation in {'anexos', 'analisar'} or not exact:
+        lines.append('Responda com o número da opção ou informe o ID desejado.')
+    messages = text_messages('\n'.join(lines))
+    options = [{'database': item['name'], 'id': int(record.get('Id') or record.get('ID'))} for record in shown]
+    messages[0]['_lookup_candidates'] = options
+    if len(options) == 1 and exact:
+        messages[0]['_resolved_record'] = options[0]
+    return messages

@@ -1,11 +1,14 @@
 import tempfile
 import unittest
+import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from whatsapp_database import (CACHE, SCHEMAS, direct_database_plan, catalog, catalog_text,
                                 database_messages, plan_from_fields)
 from whatsapp_mcp import direct_plan, route_whatsapp, database_lookup_response, encode_reply, decode_reply
+from whatsapp_database_index import initialize, replace_base, search_index
 
 DOC_GUID = '00000000-0000-0000-0000-000000000001'
 OTHER_GUID = '00000000-0000-0000-0000-000000000002'
@@ -45,6 +48,9 @@ class FakeClient:
     def get_item_attachments(self, identifier, base):
         self.calls.append(('attachment', identifier, base))
         return [{'filename': 'contrato.pdf', 'size': 5, 'content': b'%PDF-', 'mime_type': 'application/pdf'}]
+
+    def get_attachment_names(self, identifier, base):
+        return {'contrato.pdf'}
 
 
 class DatabaseTests(unittest.TestCase):
@@ -101,6 +107,41 @@ class DatabaseTests(unittest.TestCase):
                           lookup=lambda c, p, ev: database_messages(c, p, ev, root=root)))
             self.assertEqual(result['messages'][1]['type'], 'document')
             self.assertEqual(result['messages'][1]['sender'], 'private')
+
+    def test_index_search_fuzzy_attachment_and_live_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / 'search.sqlite'
+            items = catalog(self.client)
+            with sqlite3.connect(path) as db:
+                initialize(db)
+                db.execute("INSERT INTO meta VALUES('site', ?)", (self.client.site_url,))
+                for item in items:
+                    db.execute('INSERT INTO bases(base_id,title,library) VALUES(?,?,0)', (item['id'], item['name']))
+                    records = [(DOC_GUID, 3, 'Contrato Alfa', 'contrato empresa alfa', 'contrato pdf', None, 1)] if item['id'] == DOC_GUID else [
+                        (OTHER_GUID, 10, 'A', 'empresa alfa', '', None, 0)]
+                    replace_base(db, item, records)
+            hits, exact, coverage = search_index(self.client, 'Alfa', path=path)
+            self.assertTrue(exact)
+            self.assertEqual(len(hits), 2)
+            self.assertEqual(coverage['indexed_bases'], 2)
+            hits, exact, _ = search_index(self.client, 'contrto', path=path, require_files=True)
+            self.assertFalse(exact)
+            self.assertEqual(hits[0]['item_id'], 3)
+            with patch('whatsapp_database.search_index', side_effect=lambda *a, **kw: search_index(*a, path=path, **kw)):
+                plan = direct_database_plan('Envie o arquivo contrato.pdf')
+                messages = database_messages(self.client, plan, self.event, root=root)
+            self.assertEqual(messages[1]['type'], 'document')
+            selection = messages[0]['_resolved_record']
+            followup = direct_database_plan('O que diz esse documento?', last_database={**plan, 'resolved_record': selection})
+            self.assertEqual(followup['operation'], 'analisar')
+            self.assertEqual(followup['record_id'], 3)
+
+    def test_choice_preserves_base_and_id(self):
+        prior = {**plan_from_fields([]), 'lookup_candidates': [
+            {'database': 'DOCUMENTOS', 'id': 3}, {'database': 'BASE EXEMPLO', 'id': 10}]}
+        answer = direct_database_plan('Envie o segundo', last_database=prior)
+        self.assertEqual((answer['database'], answer['record_id'], answer['operation']), ('BASE EXEMPLO', 10, 'anexos'))
 
 
 if __name__ == '__main__':
