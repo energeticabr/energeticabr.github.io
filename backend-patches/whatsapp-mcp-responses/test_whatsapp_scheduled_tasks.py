@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from whatsapp_mcp import parse_model_reply, route_whatsapp, scheduled_status_response
-from whatsapp_scheduled_tasks import format_status, normalized_snapshot, server_tasks
+from whatsapp_scheduled_tasks import format_status, normalized_snapshot, server_tasks, merge_task_history
 
 
 OBSERVED = '2026-12-22T20:03:00+00:00'
@@ -68,6 +68,31 @@ class ScheduledStatusTests(unittest.TestCase):
         self.assertIn('A verificação mais recente falhou.', text)
         self.assertIn('22/12/2026 às 17:03', text)
         self.assertIn('22/12/2026 às 20:00', text)
+
+    def test_history_returns_prior_events_instead_of_current_status(self):
+        task = {**self.tasks()[0], 'result': 'Estado atual: em análise.',
+                'history': [
+                    {'last_run': OBSERVED, 'status': 'completed', 'result': 'Estado atual: em análise.', 'quiet': True},
+                    {'last_run': '2026-12-21T20:00:00+00:00', 'status': 'completed', 'result': 'O processo foi encaminhado.'},
+                    {'last_run': '2026-12-20T20:00:00+00:00', 'status': 'completed', 'result': 'O pedido foi protocolado.'}]}
+        response = format_status(['local:betha'], False, [task], question='E o histórico anterior?')
+        self.assertIn('O pedido foi protocolado.', response)
+        self.assertIn('O processo foi encaminhado.', response)
+        self.assertNotIn('Estado atual: em análise.', response)
+        self.assertLess(response.index('protocolado'), response.index('encaminhado'))
+
+    def test_history_does_not_repeat_only_current_result(self):
+        response = format_status(['local:betha'], False, self.tasks(), question='E o histórico anterior?')
+        self.assertIn('ainda não está registrado', response)
+        self.assertNotIn('Processo em análise.', response)
+
+    def test_snapshot_retains_previous_results(self):
+        previous = {'tasks': self.tasks()}
+        new_item = {**self.tasks()[0], 'last_run': '2026-12-23T20:00:00+00:00',
+                    'result_at': '2026-12-23T20:00:00+00:00', 'result': 'Pedido aprovado.'}
+        current = merge_task_history({'tasks': [new_item]}, previous)
+        self.assertEqual([entry['result'] for entry in current['tasks'][0]['history']],
+                         ['Pedido aprovado.', 'Processo em análise.'])
 
     def test_long_inventory_is_split_without_losing_tasks(self):
         tasks = [{**self.tasks()[0], 'id': f'local:{i}', 'title': f'Tarefa {i} ' + 'X' * 100}

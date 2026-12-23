@@ -18,7 +18,7 @@ from whatsapp_mcp import (ATTACHMENT_QUESTION, UNAVAILABLE, cached_answer, parse
                           has_attachment_context, transcribe_upload, answering_attachment_question,
                           catalog_confirmation_command, confirm_catalog_request,
                           find_provisions, provision_lookup_text, provision_lookup_response,
-                          direct_task_plan, direct_provision_plan)
+                          direct_task_plan, direct_provision_plan, direct_plan, last_task_selection, encode_reply, task_evidence)
 from whatsapp_catalog_recommendations import CatalogSnapshot
 
 
@@ -218,6 +218,38 @@ class FastPathTests(unittest.TestCase):
         self.assertEqual(result['fields'], {'FORNECEDOR': 'Transpio', 'VALOR TOTAL': 1050.0})
         self.assertIsNone(direct_provision_plan('Crie a provisão de R$ 1.050,00', []))
         self.assertIsNone(direct_provision_plan('Baixe a provisão indicada no comprovante', history))
+
+class ConversationTopicsTests(unittest.TestCase):
+    tasks = [{'id': 'local:betha', 'title': 'Acompanhar processo Betha', 'aliases': ['000123/2026'],
+              'result': 'Em análise', 'result_at': '2026-12-22T20:00:00+00:00'}]
+
+    def test_previous_history_is_followup_and_new_topics_are_independent(self):
+        plan = direct_task_plan('E o histórico anterior?', self.tasks, ['local:betha'])
+        self.assertEqual(plan['task_ids'], ['local:betha'])
+        self.assertIsNone(direct_plan('Qual a capital da França?', [], self.tasks, ['local:betha']))
+        self.assertIsNone(direct_plan('Me fale sobre o histórico da Segunda Guerra Mundial', [], self.tasks, ['local:betha']))
+        self.assertIsNone(direct_task_plan('Qual o número do processo?', self.tasks, ['local:betha']))
+        self.assertEqual(task_evidence('Qual o número do processo?', self.tasks, ['local:betha'])[0]['aliases'], ['000123/2026'])
+
+    def test_open_topic_answer_does_not_require_mcp_and_company_still_does(self):
+        result = ModelReplyTests.response('general_answer', 'A capital da França é Paris.')
+        self.assertEqual(parse_model_reply(result), 'A capital da França é Paris.')
+        with self.assertRaisesRegex(RuntimeError, 'Company data'):
+            parse_model_reply(result, company_required=True)
+        task_result = ModelReplyTests.response('task_answer', 'O número é 000123/2026.')
+        reply = parse_model_reply(task_result, task_evidence_ids=['local:betha'])
+        self.assertEqual(reply['task_ids'], ['local:betha'])
+        with self.assertRaisesRegex(RuntimeError, 'Task evidence'):
+            parse_model_reply(task_result)
+
+    def test_previous_selection_is_saved_as_context(self):
+        with sqlite3.connect(':memory:') as db:
+            db.execute('CREATE TABLE replies(sender TEXT, event_id TEXT, question TEXT, answer TEXT, created_at INTEGER)')
+            previous = {'kind': 'scheduled_status', 'task_ids': ['local:betha'], 'rendered': 'Em análise.'}
+            db.execute('INSERT INTO replies VALUES(?,?,?,?,?)', ('s', '1', 'Betha', encode_reply(previous), 1))
+            self.assertEqual(last_task_selection(db, 's'), ['local:betha'])
+            db.execute('INSERT INTO replies VALUES(?,?,?,?,?)', ('s', '2', 'Capital da França', 'Paris', 2))
+            self.assertEqual(last_task_selection(db, 's'), [])
 
 class RouteTests(unittest.TestCase):
     def setUp(self):

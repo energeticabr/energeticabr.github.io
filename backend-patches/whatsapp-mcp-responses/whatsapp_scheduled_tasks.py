@@ -23,6 +23,8 @@ STATUSES = {'active': 'Ativa', 'paused': 'Pausada', 'finished': 'Encerrada',
 RUN_STATES = {'completed': 'Concluída', 'in_progress': 'Em execução', 'failed': 'Falhou',
               'no_update': 'Sem novidades', 'unknown': 'Resultado indisponível'}
 SNAPSHOT_MAX_BYTES = 2_000_000
+HISTORY_LIMIT = 30
+HISTORY_RESULT_LIMIT = 1200
 _TIMER_CACHE = {'at': 0, 'tasks': []}
 _TIMER_LOCK = threading.Lock()
 
@@ -47,6 +49,55 @@ def from_usec(value):
 
 def clean(value, maximum):
     return str(value or '').strip()[:maximum]
+
+
+def normalized_history(entries):
+    if not isinstance(entries, list):
+        return []
+    by_date = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        checked = iso(entry.get('last_run') or entry.get('result_at'))
+        if not checked:
+            continue
+        status = entry.get('status')
+        if status not in RUN_STATES:
+            status = 'unknown'
+        result = clean(entry.get('result'), HISTORY_RESULT_LIMIT) or None
+        item = {'last_run': checked, 'result_at': iso(entry.get('result_at')) or checked,
+                'status': status, 'result': result, 'quiet': entry.get('quiet') is True}
+        previous = by_date.get(checked)
+        if previous and not result:
+            continue
+        by_date[checked] = item
+    return sorted(by_date.values(), key=lambda item: item['last_run'], reverse=True)[:HISTORY_LIMIT]
+
+
+def task_history(item):
+    entries = list(item.get('history') or [])
+    if item.get('result') and item.get('result_at'):
+        # Do not associate a previous result with a failed or quiet later run.
+        entries.append({'last_run': item.get('result_at'), 'result_at': item.get('result_at'),
+                        'status': item.get('run_status') if item.get('result_at') == item.get('last_run') else 'completed',
+                        'result': item.get('result'), 'quiet': bool(item.get('unchanged_since'))})
+    if item.get('last_run') and item.get('last_run') != item.get('result_at'):
+        entries.append({'last_run': item.get('last_run'), 'status': item.get('run_status'), 'result': None})
+    if item.get('prior_result') and item.get('prior_result_at'):
+        entries.append({'last_run': item.get('prior_result_at'), 'result_at': item.get('prior_result_at'),
+                        'status': 'completed', 'result': item.get('prior_result')})
+    # Existing explicit run records must take precedence over reconstructed ones.
+    entries = entries[len(item.get('history') or []):] + list(item.get('history') or [])
+    return normalized_history(entries)
+
+
+def merge_task_history(snapshot, previous):
+    old = {item['id']: item for item in previous.get('tasks', [])}
+    for item in snapshot['tasks']:
+        earlier = old.get(item['id'])
+        item['history'] = normalized_history(
+            (task_history(earlier) if earlier else []) + task_history(item))
+    return snapshot
 
 
 def normalized_snapshot(value, source):
@@ -86,6 +137,7 @@ def normalized_snapshot(value, source):
             'unchanged_since': iso(original.get('unchanged_since')),
             'prior_result': clean(original.get('prior_result'), 5000) or None,
             'prior_result_at': iso(original.get('prior_result_at')),
+            'history': normalized_history(original.get('history')),
             'aliases': [clean(alias, 100) for alias in aliases[:12] if clean(alias, 100)],
             'observed_at': observed,
         })
@@ -125,6 +177,9 @@ def receive(data, root=SNAPSHOT_ROOT):
                 if snapshot['observed_at'] <= previous['observed_at']:
                     published[source] = {'count': len(previous['tasks']), 'updated': False}
                     continue
+                snapshot = merge_task_history(snapshot, previous)
+            else:
+                snapshot = merge_task_history(snapshot, {})
             descriptor, temporary = tempfile.mkstemp(prefix='.' + source + '-', dir=root)
             path = Path(temporary)
             try:
@@ -365,6 +420,57 @@ def status_summary(item):
     return lines
 
 
+def history_requested(question):
+    return bool(re.search(r'\b(hist[oó]rico|cronologia|movimenta[cç][oõ]es anteriores|'
+                          r'an[aá]lises anteriores|verifica[cç][oõ]es anteriores|antes disso|'
+                          r'o que aconteceu antes|quais foram as etapas|linha do tempo|passado|[uú]ltimas movimenta[cç][oõ]es|[uú]ltimas verifica[cç][oõ]es)\b',
+                          str(question or ''), re.I))
+
+
+def format_history(item, question):
+    entries = task_history(item)
+    if re.search(r'\b(anterior|anteriores|antes disso|antes)\b', str(question or ''), re.I) and entries:
+        entries = entries[1:]
+    if not entries:
+        return (f"Histórico anterior de {item['title']} ainda não está registrado."
+                if item.get('result_at') else 'Ainda não há histórico de verificações registrado.')
+    entries = list(reversed(entries))
+    lines = [f"*Histórico de {item['title']}*"]
+    quiet_group = []
+
+    def flush_quiet():
+        if not quiet_group:
+            return
+        first = quiet_group[0]
+        last = quiet_group[-1]
+        if len(quiet_group) == 1:
+            lines.append(f"• {date_label(first['last_run'])} — {compact_result(first.get('result'), 360) or 'Sem novidades registradas.'}")
+        else:
+            # Preserve the first available description, then consolidate repeated checks.
+            lines.append(f"• {date_label(first['last_run'])} — {compact_result(first.get('result'), 360) or 'Sem novidades registradas.'}")
+            first_quiet = short_date(quiet_group[1]['last_run'])
+            last_quiet = short_date(last['last_run'])
+            period = first_quiet if first_quiet == last_quiet else f"De {first_quiet} a {last_quiet}"
+            count = len(quiet_group) - 1
+            verification = 'verificação' if count == 1 else 'verificações'
+            lines.append(f"• {period} — {count} {verification} sem novidades.")
+        quiet_group.clear()
+
+    for entry in entries:
+        if entry.get('quiet') and entry.get('status') == 'completed':
+            quiet_group.append(entry)
+            continue
+        flush_quiet()
+        result = compact_result(entry.get('result'), 480)
+        if not result:
+            result = RUN_STATES.get(entry['status'], 'Resultado indisponível')
+            if entry['status'] in {'completed', 'no_update'}:
+                result += ', sem conteúdo anterior registrado'
+        lines.append(f"• {date_label(entry['last_run'])} — {result}")
+    flush_quiet()
+    return '\n'.join(lines)
+
+
 def format_status(task_ids, all_tasks, tasks=None, *, question=''):
     rows = inventory() if tasks is None else tasks
     if not rows:
@@ -388,6 +494,8 @@ def format_status(task_ids, all_tasks, tasks=None, *, question=''):
         return '\n'.join(sections)
     if not selected:
         return 'Qual tarefa agendada você deseja consultar? Posso consultar pelo nome, assunto ou listar todas.'
+    if history_requested(question):
+        return '\n\n'.join(format_history(item, question) for item in selected)
     blocks = []
     for item in selected:
         lines = [f"*{item['title']}*"] if len(selected) > 1 else []

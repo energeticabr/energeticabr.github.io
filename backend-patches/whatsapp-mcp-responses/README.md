@@ -65,3 +65,9 @@ As consultas individuais de status apresentam primeiro o resultado substantivo, 
 O atendimento privado interpreta consultas por vencimento e solicitações de anexos dos DDAs como consultas financeiras, independentemente do agendamento dos lembretes. A pesquisa usa a mesma fonte autenticada e seleção de DDAs em aberto ou agendados usada pelos avisos de vencimento. Vencimentos podem ser consultados por dia, semana, mês ou intervalo. Ao solicitar os documentos, o canal baixa e entrega todos os anexos existentes nos itens encontrados, inclusive documentos fiscais, preservando os bytes e identificando o fornecedor e o valor. Nenhuma operação de pagamento é iniciada pela consulta.
 
 Na atualização seguinte do pacote, informe também os hashes live e mirror de whatsapp_dda.py depois dos hashes de whatsapp_scheduled_tasks.py.
+
+## Histórico e conversas abertas
+
+A consulta de histórico apresenta os resultados anteriores disponíveis em ordem cronológica, consolidando verificações consecutivas sem novidades. O sincronizador local publica as execuções registradas e o receptor preserva resultados anteriores por ID e horário, inclusive para tarefas da nuvem. Uma continuação como "E o histórico anterior?" usa a última tarefa consultada; perguntas específicas sobre o processo recebem os dados de acompanhamento pertinentes.
+
+Perguntas independentes de conhecimento geral são tratadas como uma nova intenção e podem ser respondidas sem uma consulta MCP. Pesquisas públicas explicitamente pedidas usam uma chamada separada, sem o histórico privado ou as ferramentas do Energético. As respostas sobre registros da empresa continuam exigindo fontes autenticadas e as confirmações existentes.
