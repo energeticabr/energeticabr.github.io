@@ -231,6 +231,13 @@ class ConversationTopicsTests(unittest.TestCase):
         self.assertIsNone(direct_task_plan('Qual o número do processo?', self.tasks, ['local:betha']))
         self.assertEqual(task_evidence('Qual o número do processo?', self.tasks, ['local:betha'])[0]['aliases'], ['000123/2026'])
 
+    def test_all_movements_follows_the_subject_and_does_not_confuse_financial_data(self):
+        plan = direct_task_plan('Quero todas as movimentações do processo', self.tasks, ['local:betha'])
+        self.assertEqual(plan['task_ids'], ['local:betha'])
+        self.assertIsNone(direct_task_plan('Quero todas as movimentações financeiras', self.tasks, ['local:betha']))
+        self.assertIsNone(direct_task_plan('O que falta no processo?', self.tasks, ['local:betha']))
+        self.assertEqual(task_evidence('O que falta', self.tasks, ['local:betha'])[0]['id'], 'local:betha')
+
     def test_open_topic_answer_does_not_require_mcp_and_company_still_does(self):
         result = ModelReplyTests.response('general_answer', 'A capital da França é Paris.')
         self.assertEqual(parse_model_reply(result), 'A capital da França é Paris.')

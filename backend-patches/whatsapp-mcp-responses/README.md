@@ -77,3 +77,9 @@ Perguntas independentes de conhecimento geral são tratadas como uma nova inten�
 O atendimento privado descobre dinamicamente as listas e bibliotecas visíveis no site SharePoint já autorizado. Permite listar bases, consultar campos, pesquisar registros, filtrar e contar, calcular agregações de campos numéricos, exportar resultados e receber arquivos vinculados. O modelo pode selecionar a base pelos nomes reais do catálogo; o servidor valida os campos e acessa os registros sem realizar gravações. Para contratos e documentos, a busca utiliza o tipo e os termos informados e entrega o arquivo localizado quando há uma correspondência inequívoca. Em bibliotecas muito grandes, a pesquisa usa o nome ou caminho do arquivo e pode exigir uma referência mais específica se o SharePoint limitar a consulta.
 
 Nas atualizações seguintes, informe também os hashes live e mirror de whatsapp_database.py depois dos hashes de whatsapp_dda.py.
+
+## Histórico integral das fontes acompanhadas
+
+Pedidos sobre todos os andamentos, todas as movimentações ou o histórico desde o início consultam os eventos da fonte acompanhada, quando disponíveis, além do estado atual e dos documentos relevantes. O histórico das verificações agendadas permanece acessível quando especificamente solicitado. As tarefas de acompanhamento podem atualizar um arquivo privado subject-history/<ID>.json com a cronologia verificada; o sincronizador publica esses dados preservando eventos históricos por chave. Na ausência de dados integrais da fonte, a resposta identifica o alcance dos registros disponíveis.
+
+Perguntas específicas, por exemplo quem recebeu o processo, quando foi protocolado, quantos andamentos ocorreram ou o que consta pendente, usam o histórico da fonte como evidência e recebem uma resposta ao detalhe solicitado.
