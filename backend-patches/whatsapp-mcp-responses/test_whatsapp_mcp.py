@@ -18,7 +18,8 @@ from whatsapp_mcp import (ATTACHMENT_QUESTION, UNAVAILABLE, cached_answer, parse
                           has_attachment_context, transcribe_upload, answering_attachment_question,
                           catalog_confirmation_command, confirm_catalog_request,
                           find_provisions, provision_lookup_text, provision_lookup_response,
-                          direct_task_plan, direct_provision_plan, direct_plan, last_task_selection, encode_reply, task_evidence)
+                          direct_task_plan, direct_provision_plan, direct_plan, last_task_selection, encode_reply, task_evidence,
+                          model_answer)
 from whatsapp_catalog_recommendations import CatalogSnapshot
 
 
@@ -47,6 +48,25 @@ def fixture_snapshot(engine=None, with_history=True):
 
 
 class ModelReplyTests(unittest.TestCase):
+    def test_verified_document_uses_focused_read_only_response(self):
+        with tempfile.TemporaryDirectory() as directory:
+            key = Path(directory) / 'api'
+            key.write_text('test')
+            requests = []
+            def request(call, timeout):
+                requests.append(json.loads(call.data))
+                return io.StringIO(json.dumps({'status': 'completed', 'output': [
+                    {'type': 'message', 'content': [{'type': 'output_text', 'text': 'Objeto: serviço contratado.'}]}]}))
+            with patch.dict(sys.modules, {'codex_agents': SimpleNamespace(free_credit_cents=lambda: 100)}), \
+                    patch('whatsapp_mcp.API_KEY', key):
+                result = model_answer({'site_token': 'test', 'mcp_token': 'test'}, [
+                    {'role': 'user', 'content': [{'type': 'input_file', 'filename': 'contrato.pdf', 'file_data': 'data:application/pdf;base64,AAAA'}]}],
+                    'Qual o objeto deste contrato?', request=request, tasks=[], verified_document=True)
+            self.assertEqual(result, 'Objeto: serviço contratado.')
+            self.assertNotIn('tools', requests[0])
+            self.assertNotIn('text', requests[0])
+            self.assertEqual(requests[0]['input'][0]['content'][0]['filename'], 'contrato.pdf')
+
     @staticmethod
     def response(kind, text, *calls):
         return {'status': 'completed', 'output': [*calls, {
