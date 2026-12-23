@@ -8,8 +8,10 @@ import json
 import logging
 import mimetypes
 import re
+import subprocess
 import threading
 import time
+import zipfile
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import date, datetime, timedelta
 from calendar import monthrange
@@ -35,6 +37,10 @@ SCALAR_TYPES = {'Text', 'Note', 'Number', 'Currency', 'Integer', 'Counter', 'Dat
 SYSTEM_COLUMNS = {'_ColorTag', 'ComplianceAssetId', '_UIVersionString', 'ContentType', 'Author', 'Editor',
                   'FileSystemObjectType', 'AppAuthor', 'AppEditor'}
 STOP_WORDS = {'o', 'a', 'os', 'as', 'de', 'do', 'da', 'dos', 'das', 'um', 'uma', 'e', 'no', 'na'}
+AUTO_ATTACHMENT_OPTIONS = 3
+CONTENT_RECORD_LIMIT = 8
+CONTENT_TIME_LIMIT = 12
+CONTENT_SIZE_LIMIT = 20 * 1024 * 1024
 
 
 def pages(client, endpoint, params):
@@ -202,6 +208,9 @@ def rows(client, item, columns, plan):
             if getattr(getattr(exc, 'response', None), 'status_code', None) in (400, 429, 500, 503):
                 raise ValueError('A biblioteca exige uma pesquisa mais específica. Informe o nome completo, caminho ou ID do arquivo.') from None
             raise
+    if plan.get('include_attachment_names') and not item['library'] and item.get('enable_attachments') is not False:
+        params['$select'] += ',AttachmentFiles/FileName'
+        params['$expand'] = 'AttachmentFiles'
     result = []
     after = 0
     while True:
@@ -211,6 +220,9 @@ def rows(client, item, columns, plan):
         except Exception as exc:
             if after or '$select' not in params or getattr(getattr(exc, 'response', None), 'status_code', None) != 400:
                 raise
+            if params.pop('$expand', None):
+                params['$select'] = params['$select'].replace(',AttachmentFiles/FileName', '')
+                continue
             if item['library']:
                 params['$select'] = 'Id,Title,FileLeafRef,FileRef,FSObjType,Created,Modified'
                 if query['$select'] == params['$select']:
@@ -249,8 +261,7 @@ def matches_filter(value, expected, operator):
     return False
 
 
-def query_records(client, item, columns, plan):
-    records = rows(client, item, columns, plan)
+def filter_records(records, columns, plan):
     filters = []
     for rule in plan.get('filters', []):
         column = resolve_column(columns, rule['field'])
@@ -258,8 +269,12 @@ def query_records(client, item, columns, plan):
             names = ', '.join(columns.keys())
             raise ValueError(f"Não encontrei o campo {rule['field']} em {item['name']}. Campos disponíveis: {names}")
         filters.append((column['internal'], rule['operator'], rule['value']))
-    records = [record for record in records if all(matches_filter(record.get(key), value, op)
-                                                    for key, op, value in filters)]
+    return [record for record in records if all(matches_filter(record.get(key), value, op)
+                                                for key, op, value in filters)]
+
+
+def query_records(client, item, columns, plan):
+    records = filter_records(rows(client, item, columns, plan), columns, plan)
     terms = [term for term in normalize(plan.get('query')).split() if term not in STOP_WORDS]
     if not terms:
         return records, True
@@ -308,6 +323,7 @@ def plan_from_fields(fields):
             'target_unit': str(values.get('UNIDADE_DESEJADA') or ''),
             'assume_missing_unit': str(values.get('ASSUMIR_UNIDADE_VAZIA') or ''),
             'include_records': normalize(values.get('LISTAR')) in {'sim', 'true', '1'},
+            'preferred_document_type': str(values.get('PREFERENCIA_TIPO') or ''),
             'all_attachments': normalize(values.get('TODOS_ANEXOS')) in {'sim', 'true', '1'}}
 
 
@@ -581,29 +597,45 @@ def direct_database_plan(question, history=(), last_database=None, database_name
             return {**plan_from_fields([]), 'database': resolved['database'] if resolved else last_database.get('database', ''),
                     'record_id': resolved['id'] if resolved else last_database.get('record_id'),
                     'query': '' if resolved else last_database.get('query', ''), 'operation': 'anexos',
-                    'filters': [] if resolved else last_database.get('filters', [])}
-    if not re.search(r'\b(envie|enviar|mande|manda|procure|localize|ache|mostre|cad[eê]|me passe|'
+                    'filters': [] if resolved else last_database.get('filters', []),
+                    'preferred_document_type': last_database.get('preferred_document_type', '')}
+        if last_database.get('operation') == 'anexos' and not last_database.get('record_id') and last_database.get('query'):
+            terms = set(index_tokens(query))
+            prior_terms = set(index_tokens(last_database['query']))
+            if 1 <= len(terms) <= 8 and terms & prior_terms and not re.search(r'\b(?:quanto|quantos|qual|quais|quando|como|liste|some|compare|analise|status|historico)\b', query):
+                filters = last_database.get('filters', [])
+                preference = last_database.get('preferred_document_type', '')
+                if not preference and any(item.get('role') == 'user' and isinstance(item.get('content'), str) and
+                                          re.search(r'\bcontrato\b', normalize(item['content'])) for item in history[-4:]):
+                    filters = [rule for rule in filters if not (normalize(rule['field']) == 'tipodocumento' and rule['operator'] == 'contains' and normalize(rule['value']) == 'contrato')]
+                return {**plan_from_fields([]), 'database': last_database.get('database', ''), 'operation': 'anexos',
+                        'query': question, 'filters': filters, 'preferred_document_type': preference}
+    if not re.search(r'\b(envie|enviar|mande|manda|procure|localize|ache|mostre|cad[eê]|me passe|consiga|encontre|quero|'
                      r'me de|abra|busque|anexos?)\b', query):
         return None
     contract = re.search(r'\bcontrato\s+(?:d[oa]\s+|de\s+)?([^?.!,]+)', question, re.I)
     if contract and not re.search(r'\b(lancamento|provisao|DDA)\b', query, re.I):
         term = re.split(r'\b(?:na|da) base de dados\b', contract.group(1), flags=re.I)[0].strip()
+        explicit_base = bool(base or re.search(r'\bem documentos\b', query))
         if term and normalize(term) not in {'assinado', 'contrato'}:
             return {**plan_from_fields([{'field': 'BASE', 'value': base or 'DOCUMENTOS'},
-                                       {'field': 'OPERACAO', 'value': 'anexos' if re.search(
-                                           r'\b(envie|enviar|mande|manda|me passe|abra|anexos?)\b', query) else 'buscar'},
+                                       {'field': 'OPERACAO', 'value': 'anexos'},
                                        {'field': 'BUSCA', 'value': term},
-                                       {'field': 'FILTRO:TIPODOCUMENTO', 'value': 'CONTRATO'}])}
+                                       {'field': 'PREFERENCIA_TIPO', 'value': 'CONTRATO'}]),
+                    'search_other_bases': not explicit_base}
     if base and re.search(r'\b(anexos?|arquivos?|envie|mande)\b', query):
         ident = re.search(r'\bid\s*#?\s*(\d+)\b', question, re.I)
         if ident:
             return plan_from_fields([{'field': 'BASE', 'value': base}, {'field': 'OPERACAO', 'value': 'anexos'},
                                      {'field': 'ID', 'value': ident.group(1)}])
-    if not base:
-        file_request = re.search(r'\b(?:envie|enviar|mande|manda|abra|localize|busque|procure|ache)\s+(?:o\s+|a\s+|os\s+|as\s+)?(?:arquivos?|anexos?|documentos?|pdfs?)\s+(?:d[oaes]\s+)?(.+)', query)
-        if file_request and index_tokens(file_request.group(1)):
-            return {**plan_from_fields([]), 'operation': 'anexos' if re.search(r'\b(envie|enviar|mande|manda|abra)\b', query) else 'buscar',
-                    'query': file_request.group(1)}
+    file_request = re.search(r'\b(?:envie|enviar|mande|manda|abra|localize|busque|procure|ache|consiga|encontre|quero|me passe|mostre)\s+(?:(?:o|a|os|as|todos|todas)\s+)*(?:arquivos?|anexos?|documentos?|pdfs?)\s+(?:d[oaes]\s+)?(.+)', query)
+    if file_request:
+        subject = re.split(r'\s+(?:na|em|da)\s+(?:base de dados|lista)\b', file_request.group(1), maxsplit=1)[0]
+        if subject.endswith(' em documentos'):
+            subject, base = subject[:-len(' em documentos')], base or 'DOCUMENTOS'
+        if index_tokens(subject):
+            return {**plan_from_fields([]), 'database': base, 'operation': 'anexos', 'query': subject,
+                    'all_attachments': bool(re.search(r'\b(?:todos|todas)\b', query))}
     return None
 
 
@@ -1005,7 +1037,189 @@ def verified_aggregate(client, item, columns, plan):
     return text_messages('\n\n'.join(lines))
 
 
-def candidate_messages(candidates, coverage, exact, *, operation, event):
+def attachment_terms(query):
+    ignored = {'que', 'tiver', 'tenha', 'relacionados', 'relacionadas', 'relacionado', 'relacionada',
+               'todos', 'todas', 'sobre', 'referente', 'referentes', 'pdf'}
+    return [term for term in index_tokens(query) if term not in ignored]
+
+
+def attachment_names(record, item):
+    if item['library'] and record.get('FSObjType') == 0:
+        return [str(record.get('FileLeafRef') or '')]
+    files = record.get('AttachmentFiles') or []
+    if isinstance(files, dict):
+        files = files.get('results') or files.get('value') or []
+    return sorted({str(file['FileName']) for file in files if isinstance(file, dict) and file.get('FileName')})
+
+
+def attachment_metadata(candidate):
+    item, record, columns, names = candidate
+    values = [str(record.get(column['internal']) or '')[:1200] for column in columns.values()]
+    return normalize(' '.join([item['name'], *values, *names]))[:12000]
+
+
+def term_scores(terms, text):
+    words = set(normalize(text).split())
+    aliases = {'seguro': {'apolice', 'apolices'}, 'apolice': {'seguro', 'seguros'},
+               'contrato': {'instrumento', 'contratual'}, 'comprovante': {'recibo'},
+               'recibo': {'comprovante'}, 'boleto': {'cobranca'}, 'danfe': {'nfe', 'fiscal'}}
+    scores = []
+    for term in terms:
+        if term in words:
+            scores.append(1.0)
+        elif len(term) >= 4 and any(word.startswith(term) for word in words):
+            scores.append(0.95)
+        elif aliases.get(term, set()) & words:
+            scores.append(0.85)
+        else:
+            scores.append(max((SequenceMatcher(None, term, word).ratio() for word in words
+                               if len(term) >= 4 and word[0] == term[0] and abs(len(word) - len(term)) <= 2), default=0.0))
+    return scores
+
+
+def attachment_content_text(attachment, deadline):
+    """Inspect the original bytes locally, including PDF titles and scanned pages."""
+    data = attachment.get('content')
+    if not isinstance(data, bytes) or not data or len(data) > CONTENT_SIZE_LIMIT:
+        return ''
+    mime = str(attachment.get('mime_type') or '')
+    extension = Path(str(attachment.get('filename') or '')).suffix.lower()
+
+    def run(command, source, timeout=4):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return b''
+        try:
+            result = subprocess.run(command, input=source, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                    timeout=min(timeout, remaining), check=False)
+            return result.stdout if result.returncode == 0 else b''
+        except (OSError, subprocess.TimeoutExpired):
+            return b''
+
+    if extension == '.pdf' or mime == 'application/pdf':
+        info = run(['pdfinfo', '-'], data, 2).decode('utf-8', errors='replace')
+        title = '\n'.join(line.partition(':')[2].strip() for line in info.splitlines()
+                          if line.startswith(('Title:', 'Subject:', 'Keywords:')))
+        text = run(['pdftotext', '-f', '1', '-l', '20', '-layout', '-', '-'], data).decode('utf-8', errors='replace')
+        if len(normalize(text)) < 50:
+            image = run(['pdftoppm', '-f', '1', '-l', '1', '-scale-to', '1700', '-png', '-'], data, 3)
+            if image:
+                text += '\n' + run(['tesseract', 'stdin', 'stdout', '-l', 'por+eng'], image, 5).decode('utf-8', errors='replace')
+        return (title + '\n' + text)[:40000].strip()
+    if mime.startswith('image/') or extension in {'.jpg', '.jpeg', '.png', '.tif', '.tiff'}:
+        return run(['tesseract', 'stdin', 'stdout', '-l', 'por+eng'], data, 5).decode('utf-8', errors='replace')[:40000]
+    if extension in {'.txt', '.csv'} or mime.startswith('text/'):
+        return data[:40000].decode('utf-8', errors='replace')
+    if extension == '.docx':
+        from xml.etree import ElementTree
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                if archive.getinfo('word/document.xml').file_size > 2 * 1024 * 1024:
+                    return ''
+                tree = ElementTree.fromstring(archive.read('word/document.xml'))
+                return ' '.join(node.text or '' for node in tree.iter() if node.tag.endswith('}t'))[:40000]
+        except (ValueError, KeyError, zipfile.BadZipFile, ElementTree.ParseError):
+            return ''
+    return ''
+
+
+def candidate_key(candidate):
+    item, record, _, _ = candidate
+    return item['id'], int(record.get('Id') or record.get('ID'))
+
+
+def preferred_attachment(candidate, preference, content=''):
+    _, record, columns, names = candidate
+    type_column = resolve_column(columns, 'TIPODOCUMENTO')
+    document_type = record.get(type_column['internal']) if type_column else ''
+    # A filename or extracted title can identify a contract even when the
+    # record's document type was registered imprecisely.
+    return all(score >= 0.85 for score in term_scores(index_tokens(preference),
+                                                      ' '.join([str(document_type or ''), *names, content[:500]])))
+
+
+def attachment_matches(client, candidates, plan, coverage):
+    terms = attachment_terms(plan.get('query', ''))
+    preference = plan.get('preferred_document_type')
+    if not terms:
+        return candidates, True, {}
+    ranked = []
+    for candidate in candidates:
+        scores = term_scores(terms, attachment_metadata(candidate))
+        ranked.append((scores, candidate))
+    def quality(entry):
+        scores, _ = entry
+        return (sum(score >= 0.95 for score in scores), sum(score >= 0.8 for score in scores), sum(scores))
+    ranked.sort(key=quality, reverse=True)
+    downloaded = {}
+    evidence = {}
+    exact = [(scores, candidate) for scores, candidate in ranked if min(scores) >= 0.95]
+    if not exact:
+        # Search the most relevant files when metadata and file names alone
+        # do not establish a match. A partial record is only a lead.
+        plausible = [entry for entry in ranked if max(entry[0]) >= 0.8]
+        preferred_leads = [entry for entry in ranked if preference and preferred_attachment(entry[1], preference)]
+        to_inspect = plausible or preferred_leads or (ranked if len(ranked) <= CONTENT_RECORD_LIMIT else [])
+        deadline = time.monotonic() + CONTENT_TIME_LIMIT
+        inspected = set()
+        for scores, candidate in to_inspect[:CONTENT_RECORD_LIMIT]:
+            if time.monotonic() >= deadline:
+                break
+            item, record, _, _ = candidate
+            key = candidate_key(candidate)
+            try:
+                files = item_attachments(client, item, record)
+                downloaded[key] = files
+                contents = []
+                for file in files:
+                    if time.monotonic() >= deadline:
+                        break
+                    text = attachment_content_text(file, deadline)
+                    if text:
+                        contents.append(text)
+                if contents:
+                    evidence[key] = '\n'.join(contents)
+                    inspected.add(key)
+            except Exception as exc:
+                logging.getLogger(__name__).warning('whatsapp_attachment_content_failed type=%s', type(exc).__name__)
+        coverage['content_partial'] = True
+        coverage['content_examined'] = len(inspected)
+        coverage['content_matches'] = {candidate_key(candidate): [term for term, before, after in zip(
+            terms, scores, term_scores(terms, evidence[candidate_key(candidate)])) if before < 0.8 and after >= 0.8]
+            for scores, candidate in ranked if candidate_key(candidate) in evidence}
+        ranked = [(term_scores(terms, attachment_metadata(candidate) + ' ' + evidence.get(candidate_key(candidate), '')), candidate)
+                  for _, candidate in ranked]
+        ranked.sort(key=quality, reverse=True)
+        exact = [(scores, candidate) for scores, candidate in ranked if min(scores) >= 0.95]
+    selected = exact or [(scores, candidate) for scores, candidate in ranked if min(scores) >= 0.8]
+    if not selected:
+        # Return only materially correlated alternatives, not arbitrary files
+        # sharing a single generic word with a multi-term request.
+        selected = [(scores, candidate) for scores, candidate in ranked
+                    if sum(score >= 0.8 for score in scores) >= max(2, (len(terms) * 2 + 2) // 3)]
+    exact_match = bool(exact)
+    if preference and selected:
+        preferred = [entry for entry in selected if preferred_attachment(entry[1], preference, evidence.get(candidate_key(entry[1]), ''))]
+        if preferred:
+            # A specific document-topic term in the registered type is also
+            # meaningful evidence, even when another result is a contract.
+            other_topic = []
+            for entry in selected:
+                _, record, columns, _ = entry[1]
+                type_column = resolve_column(columns, 'TIPODOCUMENTO')
+                label = record.get(type_column['internal']) if type_column else ''
+                if entry not in preferred and len(terms) > 1 and any(score >= 0.95 for score in term_scores(terms, label)):
+                    other_topic.append(entry)
+            selected = [*preferred, *other_topic]
+            if other_topic:
+                coverage['alternative_type'] = True
+        else:
+            exact_match = False
+            coverage['alternative_type'] = True
+    return [candidate for _, candidate in selected], exact_match, downloaded
+
+
+def candidate_messages(candidates, coverage, exact, *, operation, event, automatic=False):
     label = 'Encontrei estes registros' if exact else 'Encontrei opções semelhantes'
     lines = [label + ':']
     options = []
@@ -1014,9 +1228,12 @@ def candidate_messages(candidates, coverage, exact, *, operation, event):
     for position, (item, record, columns, names) in enumerate(candidates, 1):
         identifier = int(record.get('Id') or record.get('ID'))
         options.append({'database': item['name'], 'id': identifier})
+        found_in_content = coverage.get('content_matches', {}).get((item['id'], identifier), [])
         if use_table:
             description = '\n'.join(f'{table_label(column)}: {record_cell(column, value, [])}'
                                    for column, value in record_fields(record, columns, []))
+            if found_in_content:
+                description += '\nReferências no conteúdo: ' + ', '.join(found_in_content)
             file_list = '\n'.join(names[:5]) or 'Nenhum localizado'
             if len(names) > 5:
                 file_list += f'\n+ {len(names) - 5} arquivo(s)'
@@ -1025,24 +1242,117 @@ def candidate_messages(candidates, coverage, exact, *, operation, event):
             lines.append(f"{position}. *{item['name']}* · {record_text(record, columns, [])}")
             if names:
                 lines.append('   Arquivos: ' + ', '.join(names[:5]))
+            if found_in_content:
+                lines.append('   Referências no conteúdo: ' + ', '.join(found_in_content))
     if use_table:
         lines.append(markdown_table(['Opção', 'Base', 'ID', 'Dados do registro', 'Arquivos'], entries))
     if coverage['errors'] or coverage['bases'] != coverage['indexed_bases']:
         lines.append('A cobertura da pesquisa ainda está sendo atualizada.')
-    if len(options) > 1 or not exact:
+    if coverage.get('content_partial'):
+        if coverage.get('content_examined'):
+            lines.append(f'Examinei o conteúdo de {coverage["content_examined"]} registro(s) mais provável(is). Outros arquivos podem conter referências semelhantes.')
+        else:
+            lines.append('A pesquisa de conteúdo não cobriu todos os arquivos.')
+    if coverage.get('alternative_type'):
+        lines.append('Os registros correspondem ao assunto, mas o tipo cadastrado ou o nome do arquivo pode ser diferente do termo solicitado.')
+    if not automatic and (len(options) > 1 or not exact):
         lines.append('Responda com o número da opção desejada.')
     messages = text_messages('\n'.join(lines))
     messages[0]['_lookup_candidates'] = options
-    if len(options) == 1 and exact:
+    if len(options) == 1 and (exact or automatic):
         messages[0]['_resolved_record'] = options[0]
     return messages
 
 
+def deliver_attachment_options(client, candidates, coverage, exact, downloaded, plan, event, root):
+    if not candidates:
+        message = 'Não encontrei anexos com correspondência suficiente nos registros consultados.'
+        if coverage.get('content_partial') or coverage.get('errors') or coverage.get('bases') != coverage.get('indexed_bases'):
+            message += ' A pesquisa por conteúdo não foi integral. Outros arquivos podem conter o assunto.'
+        return text_messages(message)
+    operation = plan['operation']
+    if len(candidates) > AUTO_ATTACHMENT_OPTIONS and not (plan.get('all_attachments') and exact):
+        shown = candidates[:plan.get('limit', 10)]
+        messages = candidate_messages(shown, coverage, exact, operation=operation, event=event)
+        if len(shown) != len(candidates):
+            messages.append({'type': 'text', 'text': f'Exibindo {len(shown)} de {len(candidates)} opções encontradas.'})
+        return messages
+    directory = Path(root) / hashlib.sha256(f"{event['sender']}:{event['message_id']}".encode()).hexdigest()
+    documents = []
+    missing = []
+    delivered = []
+    for position, candidate in enumerate(candidates, 1):
+        item, record, columns, names = candidate
+        identifier = candidate_key(candidate)[1]
+        try:
+            files = downloaded.get(candidate_key(candidate))
+            if files is None:
+                files = item_attachments(client, item, record)
+            if plan.get('attachment_names'):
+                expected = set(plan['attachment_names'])
+                files = [file for file in files if file.get('filename') in expected]
+            if not files:
+                missing.append(f"{item['name']} · ID {identifier}")
+            names = [str(file.get('filename') or 'anexo') for file in files]
+            for file in files:
+                try:
+                    message = stage_attachment(file, identifier, directory / item['id'], validate_document_pdf)
+                    message['caption'] = f"{item['name']} · ID {identifier} · Opção {position}/{len(candidates)}"
+                    documents.append(message)
+                except Exception as exc:
+                    logging.getLogger(__name__).warning('whatsapp_database_attachment_failed type=%s', type(exc).__name__)
+                    missing.append(f"{item['name']} · ID {identifier} · {file.get('filename') or 'anexo'}")
+        except Exception as exc:
+            logging.getLogger(__name__).warning('whatsapp_database_attachment_failed type=%s', type(exc).__name__)
+            missing.append(f"{item['name']} · ID {identifier}")
+        delivered.append((item, record, columns, names))
+    messages = candidate_messages(delivered, coverage, exact, operation=operation, event=event, automatic=True)
+    if documents:
+        messages[0]['text'] = f'Encontrei {len(documents)} anexo(s) em {len(candidates)} opção(ões). Seguem os arquivos originais.\n\n' + messages[0]['text']
+    else:
+        messages[0]['text'] = 'Encontrei os registros, mas não consegui baixar os anexos.\n\n' + messages[0]['text']
+    if missing:
+        messages.append({'type': 'text', 'text': 'Anexos indisponíveis: ' + '; '.join(missing)})
+    return [*messages, *documents]
+
+
+def live_attachment_lookup(client, item, columns, plan, event, root):
+    records = filter_records(rows(client, item, columns, {**plan, 'include_attachment_names': True}), columns, plan)
+    downloadable = [record for record in records if record.get('Attachments') or
+                    (item['library'] and record.get('FSObjType') == 0)]
+    coverage = {'bases': 1, 'indexed_bases': 1, 'errors': 0}
+    candidates = [(item, record, columns, attachment_names(record, item)) for record in downloadable]
+    # When a list does not support AttachmentFiles expansion, use its index
+    # and live names of the records most likely to contain the file.
+    missing = [candidate for candidate in candidates if not candidate[3]]
+    if missing and not item['library']:
+        terms = attachment_terms(plan.get('query', ''))
+        hits, _, _ = search_index(client, ' '.join(terms), base_ids=(item['id'],), limit=40,
+                                  require_files=True, allow_partial=True) if terms else ([], False, {})
+        indexed_ids = {hit['item_id'] for hit in hits}
+        missing.sort(key=lambda candidate: (candidate_key(candidate)[1] in indexed_ids,
+                                           sum(term_scores(terms, attachment_metadata(candidate)))), reverse=True)
+        for candidate in missing[:40]:
+            try:
+                candidate[3].extend(sorted(client.get_attachment_names(candidate_key(candidate)[1], item['name'])))
+            except Exception as exc:
+                logging.getLogger(__name__).warning('whatsapp_database_candidate_failed type=%s', type(exc).__name__)
+                coverage['errors'] += 1
+        if len(missing) > 40:
+            coverage['errors'] += 1
+    candidates, exact, downloaded = attachment_matches(client, candidates, plan, coverage)
+    if not candidates and plan.get('search_other_bases') and attachment_terms(plan.get('query', '')):
+        return indexed_lookup(client, catalog(client), {**plan, 'search_other_bases': False}, event, root)
+    return deliver_attachment_options(client, candidates, coverage, exact, downloaded, plan, event, root)
+
+
 def indexed_lookup(client, items, plan, event, root, *, base_ids=()):
     operation = plan['operation']
-    hits, exact, coverage = search_index(client, plan.get('query'), base_ids=base_ids,
-                                         limit=max(10, min(40, plan.get('limit', 10) * 2)),
-                                         require_files=operation in {'anexos', 'analisar'})
+    attachment_operation = operation in {'anexos', 'analisar'}
+    query = ' '.join(attachment_terms(plan.get('query', ''))) if attachment_operation else plan.get('query')
+    hit_limit = 40 if attachment_operation else max(10, min(40, plan.get('limit', 10) * 2))
+    hits, exact, coverage = search_index(client, query, base_ids=base_ids, limit=hit_limit,
+                                         require_files=attachment_operation, allow_partial=attachment_operation)
     by_id = {item['id']: item for item in items}
     candidates = []
     for hit in hits:
@@ -1063,22 +1373,20 @@ def indexed_lookup(client, items, plan, event, root, *, base_ids=()):
             if operation in {'anexos', 'analisar'} and not names:
                 continue
             live_text = normalize(' '.join([item['name'], *(str(record.get(column['internal']) or '') for column in columns.values()), *names]))
-            if exact and not all(word in live_text for word in index_tokens(plan.get('query'))):
+            if not attachment_operation and exact and not all(word in live_text for word in index_tokens(plan.get('query'))):
                 continue
             candidates.append((item, record, columns, names))
         except Exception as exc:
             logging.getLogger(__name__).warning('whatsapp_database_candidate_failed type=%s', type(exc).__name__)
-        if len(candidates) >= plan.get('limit', 10):
+        if not attachment_operation and len(candidates) >= plan.get('limit', 10):
             break
+    if attachment_operation:
+        if len(hits) >= hit_limit:
+            coverage['errors'] += 1
+        candidates, exact, downloaded = attachment_matches(client, candidates, plan, coverage)
+        return deliver_attachment_options(client, candidates, coverage, exact, downloaded, plan, event, root)
     if not candidates:
         return text_messages('Não encontrei registros correspondentes nas bases consultadas. Posso pesquisar por outro termo ou nome de arquivo.')
-    if operation in {'anexos', 'analisar'} and exact and len(hits) == len(candidates) == 1 and coverage['bases'] == coverage['indexed_bases'] and not coverage['errors']:
-        item, record, _, names = candidates[0]
-        terms = index_tokens(plan.get('query'))
-        matching_names = [name for name in names if all(term in normalize(name) for term in terms)]
-        return database_messages(client, {**plan, 'database': item['name'], 'query': '',
-                                         'attachment_names': matching_names,
-                                         'record_id': int(record.get('Id') or record.get('ID'))}, event, root=root)
     return candidate_messages(candidates, coverage, exact, operation=operation, event=event)
 
 
@@ -1111,6 +1419,8 @@ def database_messages(client, plan, event, *, root=ROOT):
         return historical_prices(client, item, columns, plan, event)
     if item['library'] and item['count'] > 10000 and not plan.get('record_id') and plan.get('query') and operation in {'buscar', 'anexos', 'analisar'}:
         return indexed_lookup(client, items, plan, event, root, base_ids=(item['id'],))
+    if operation in {'anexos', 'analisar'}:
+        return live_attachment_lookup(client, item, columns, plan, event, root)
     records, exact = query_records(client, item, columns, plan)
     if not records:
         if plan.get('query') and operation in {'buscar', 'anexos', 'analisar'}:
@@ -1136,41 +1446,6 @@ def database_messages(client, plan, event, *, root=ROOT):
         message = stage_attachment({'filename': item['name'] + '.csv', 'content': data, 'size': len(data),
                                     'mime_type': 'text/csv'}, 0, directory, lambda _: None)
         return [{'type': 'text', 'text': f"Exportei {len(records)} registros da base {item['name']}."}, message]
-    if exact and operation in {'anexos', 'analisar'}:
-        downloadable = [record for record in records if record.get('Attachments') or
-                        (item['library'] and record.get('FSObjType') == 0)]
-        if len(downloadable) == 1 or plan.get('all_attachments'):
-            documents = []
-            missing = []
-            for record in downloadable:
-                identifier = int(record.get('Id') or record.get('ID'))
-                try:
-                    attachments = item_attachments(client, item, record)
-                    if plan.get('attachment_names'):
-                        expected_names = set(plan['attachment_names'])
-                        attachments = [file for file in attachments if file.get('filename') in expected_names]
-                    for attachment in attachments:
-                        message = stage_attachment(attachment, identifier, directory, validate_document_pdf)
-                        message['caption'] = f"{item['name']} · ID {identifier}"
-                        documents.append(message)
-                    if not attachments:
-                        missing.append(identifier)
-                except Exception as exc:
-                    logging.getLogger(__name__).warning('whatsapp_database_attachment_failed type=%s', type(exc).__name__)
-                    missing.append(identifier)
-            if documents:
-                lines = [f"Encontrei {len(documents)} anexo(s) em {item['name']}."] + record_listing(
-                    downloadable, columns, plan.get('columns', []), event, numbered=False, database_name=item['name'])
-                if missing:
-                    lines.append('Anexos indisponíveis nos IDs ' + ', '.join(map(str, missing)) + '.')
-                response = text_messages('\n'.join(lines))
-                if len(downloadable) == 1:
-                    response[0]['_resolved_record'] = {'database': item['name'], 'id': int(downloadable[0].get('Id') or downloadable[0].get('ID'))}
-                return [*response, *documents]
-        if not downloadable:
-            return text_messages(f"Encontrei {len(records)} registro(s) em {item['name']}, sem arquivos anexados.\n" +
-                                 '\n'.join(record_listing(records[:10], columns, plan.get('columns', []), event, numbered=False, database_name=item['name'])))
-        records = downloadable
     label = f"Encontrei {len(records)} registro(s) em {item['name']}." if exact else f"Registros semelhantes em {item['name']}:"
     shown = records[:plan.get('limit', 10)]
     lines = [label, *record_listing(shown, columns, plan.get('columns', []), event, database_name=item['name'])]
