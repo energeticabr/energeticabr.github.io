@@ -165,8 +165,15 @@ INSTRUCTIONS = (
     'FILTRO_EQ:<nome> para igualdade, FILTRO_GTE:<nome> ou FILTRO_LTE:<nome> para datas AAAA-MM-DD '
     'ou valores numéricos. A base, os campos, os registros e os arquivos são verificados pelo servidor. '
     'Se a base já estiver identificável, faça a busca pelos termos fornecidos antes de pedir ID, '
-    'nome completo ou outra referência. Quando pedir o envio de um contrato, procure primeiro na base '
-    'DOCUMENTOS pelos termos e tipo de documento, salvo se o usuário indicar outra base. '
+    'nome completo ou outra referência. Para localizar um arquivo, anexo, contrato, PDF ou documento, use '
+    'OPERACAO=anexos mesmo quando o usuário disser apenas procurar ou localizar. O servidor pesquisa o '
+    'cadastro, o nome dos arquivos e, quando preciso, o título e o conteúdo dos documentos, inclusive '
+    'PDF digitalizado. Use PREFERENCIA_TIPO para um tipo mencionado informalmente, como contrato, '
+    'seguro ou apólice; reserve FILTRO:TIPODOCUMENTO para uma restrição explícita de cadastro. '
+    'Quando pedir um contrato, procure primeiro na base DOCUMENTOS, salvo se indicar outra base. '
+    'Se houver até três opções compatíveis, o servidor envia todos os anexos originais dessas opções '
+    'automaticamente. Acima disso, apresenta as opções para escolha; se o usuário pedir todos os anexos, '
+    'respeite a solicitação. Se uma busca de anexos for refinada na conversa, preserve a intenção de enviar. '
     'Para cálculos sobre registros, inclusive totais, médias, contagens, quantidades por produto e '
     'comparações agrupadas, use kind=database_lookup com operação de agregação; o servidor consulta '
     'todas as páginas, confere a leitura e calcula com Decimal. Não faça a aritmética mentalmente '
@@ -722,6 +729,13 @@ def model_answer(config, history, question, *, request=urlopen, tasks=None, last
                     parsed['source_id'] = None
                     parsed['source_origin'] = 'search'
         if isinstance(parsed, dict) and parsed.get('kind') == 'database_lookup':
+            if parsed.get('operation') in {'anexos', 'analisar'} and parsed.get('query') and not re.search(
+                    r'\b(?:tipo de documento|tipodocumento|classificacao cadastrada)\b', normalize(question)):
+                type_filters = [rule for rule in parsed.get('filters', []) if normalize(rule['field']) == 'tipodocumento' and
+                                rule['operator'] in {'eq', 'contains'}]
+                if len(type_filters) == 1:
+                    parsed['preferred_document_type'] = parsed.get('preferred_document_type') or str(type_filters[0]['value'])
+                    parsed['filters'] = [rule for rule in parsed['filters'] if rule not in type_filters]
             if parsed.get('operation') == 'historico_precos':
                 try:
                     return complete_price_plan(parsed, parsed.get('price_items', []), question, last_database)

@@ -219,7 +219,7 @@ def fts_group(words):
     return '(' + ' OR '.join('"' + word.replace('"', '""') + '"*' for word in words) + ')'
 
 
-def search_index(client, query, *, base_ids=(), limit=40, path=INDEX_PATH, require_files=False):
+def search_index(client, query, *, base_ids=(), limit=40, path=INDEX_PATH, require_files=False, allow_partial=False):
     words = tokens(query)
     path = Path(path)
     if not words or not path.is_file():
@@ -253,7 +253,12 @@ def search_index(client, query, *, base_ids=(), limit=40, path=INDEX_PATH, requi
             scored = sorted(((SequenceMatcher(None, word, row[0]).ratio(), row[0]) for row in candidates),
                             key=lambda pair: -pair[0])
             groups.append([word] + [term for score, term in scored[:4] if score >= 0.72 and term != word])
-        return search(groups), False, coverage
+        similar = search(groups)
+        if similar or not allow_partial or len(groups) == 1:
+            return similar, False, coverage
+        # Partial matches are candidates for live inspection of the file's
+        # contents, not confirmed search results.
+        return [dict(row) for row in db.execute(sql, [' OR '.join(fts_group(group) for group in groups), *extra, limit])], False, coverage
 
 
 def main():

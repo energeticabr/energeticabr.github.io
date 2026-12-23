@@ -1,4 +1,5 @@
 import tempfile
+import io
 import unittest
 import sqlite3
 from pathlib import Path
@@ -52,10 +53,11 @@ class FakeClient:
         return {'value': [row for row in (self.documents if document else self.other) if row['Id'] > after]}
     def get_item_attachments(self, identifier, base):
         self.calls.append(('attachment', identifier, base))
-        return [{'filename': 'contrato.pdf', 'size': 5, 'content': b'%PDF-', 'mime_type': 'application/pdf'}]
+        return [{'filename': name, 'size': 5, 'content': b'%PDF-', 'mime_type': 'application/pdf'}
+                for name in sorted(self.get_attachment_names(identifier, base))]
 
     def get_attachment_names(self, identifier, base):
-        return {'contrato.pdf'}
+        return {'estimativa.pdf'} if identifier == 2 else {'contrato.pdf'}
 
 
 class DatabaseTests(unittest.TestCase):
@@ -231,6 +233,87 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(messages[1]['type'], 'document')
             self.assertEqual(Path(messages[1]['path']).read_bytes(), b'%PDF-')
         self.assertEqual([call for call in self.client.calls if isinstance(call, tuple)], [('attachment', 3, 'DOCUMENTOS')])
+
+    def test_rcpm_contract_query_sends_all_three_related_records(self):
+        self.client.documents = [
+            {'Id': identifier, 'TIPODOCUMENTO': 'SEGURO RCPM', 'PESSOARELACIONADA': 'RAYNER CORREIA DE CASTRO',
+             'STATUS': 'SUBMETIDO', 'Attachments': True, 'AttachmentFiles': [{'FileName': f'seguro-{identifier}.pdf'}]}
+            for identifier in (190, 376, 380)]
+        self.client.get_attachment_names = lambda identifier, base: {f'seguro-{identifier}.pdf', 'adicional.pdf'} if identifier == 380 else {f'seguro-{identifier}.pdf'}
+        plan = direct_database_plan('Me envie o contrato rcpm rayner')
+        self.assertEqual(plan['filters'], [])
+        self.assertEqual(plan['preferred_document_type'], 'CONTRATO')
+        with tempfile.TemporaryDirectory() as tmp:
+            messages = database_messages(self.client, plan, self.event, root=Path(tmp))
+            files = [message for message in messages if message['type'] == 'document']
+            self.assertEqual(len(files), 4)
+            self.assertEqual({candidate['id'] for candidate in messages[0]['_lookup_candidates']}, {190, 376, 380})
+            self.assertTrue(all(Path(message['path']).read_bytes() == b'%PDF-' for message in files))
+            self.assertFalse(any('Responda com o número' in message.get('text', '') for message in messages))
+            self.client.documents.append({**self.client.documents[0], 'Id': 381})
+            self.client.calls.clear()
+            messages = database_messages(self.client, plan, self.event, root=Path(tmp))
+            self.assertEqual(len(messages[0]['_lookup_candidates']), 4)
+            self.assertFalse(any(message['type'] == 'document' for message in messages))
+            self.assertFalse(any(isinstance(call, tuple) for call in self.client.calls))
+        refined = direct_database_plan('Rcpm rayner', history=[{'role': 'user', 'content': 'Me envie o contrato rcpm rayner'}], last_database=plan)
+        self.assertEqual((refined['operation'], refined['query']), ('anexos', 'Rcpm rayner'))
+
+    def test_attachment_search_reads_pdf_title_and_content_when_metadata_is_incomplete(self):
+        from reportlab.pdfgen.canvas import Canvas
+        buffer = io.BytesIO()
+        pdf = Canvas(buffer)
+        pdf.setTitle('Apólice de seguro RCPM')
+        pdf.drawString(60, 730, 'Seguro para o contrato de Rayner')
+        pdf.save()
+        data = buffer.getvalue()
+        self.client.documents = [
+            {'Id': 20, 'TIPODOCUMENTO': 'OUTROS', 'PESSOARELACIONADA': 'RAYNER', 'STATUS': 'SUBMETIDO',
+             'Attachments': True, 'AttachmentFiles': [{'FileName': 'digitalizado.pdf'}]},
+            {'Id': 21, 'TIPODOCUMENTO': 'RECIBO', 'PESSOARELACIONADA': 'EMPRESA ALFA', 'STATUS': 'SUBMETIDO',
+             'Attachments': True, 'AttachmentFiles': [{'FileName': 'recibo.pdf'}]}]
+        self.client.get_item_attachments = lambda identifier, base: [{'filename': 'digitalizado.pdf', 'content': data,
+            'size': len(data), 'mime_type': 'application/pdf'}] if identifier == 20 else []
+        plan = direct_database_plan('Me envie o contrato rcpm rayner')
+        with tempfile.TemporaryDirectory() as tmp:
+            messages = database_messages(self.client, plan, self.event, root=Path(tmp))
+            self.assertIn('Referências no conteúdo: rcpm', messages[0]['text'])
+            self.assertEqual(messages[0]['_resolved_record']['id'], 20)
+            self.assertEqual(Path(messages[1]['path']).read_bytes(), data)
+
+    def test_cross_base_search_inspects_partial_index_hit_and_delivers_multiple(self):
+        self.client.documents = [
+            {'Id': identifier, 'TIPODOCUMENTO': 'OUTROS', 'PESSOARELACIONADA': 'RAYNER', 'STATUS': 'SUBMETIDO',
+             'Attachments': True, 'AttachmentFiles': [{'FileName': 'digitalizado.pdf'}]} for identifier in (20, 21)]
+        self.client.get_attachment_names = lambda *_: {'digitalizado.pdf'}
+        self.client.get_item_attachments = lambda *_: [{'filename': 'digitalizado.pdf', 'content': b'%PDF-', 'size': 5, 'mime_type': 'application/pdf'}]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / 'index.sqlite'
+            with sqlite3.connect(path) as db:
+                initialize(db)
+                db.execute("INSERT INTO meta VALUES('site',?)", (self.client.site_url,))
+                for item in catalog(self.client):
+                    db.execute('INSERT INTO bases(base_id,title,library,expected_count) VALUES(?,?,?,?)',
+                               (item['id'], item['name'], 0, item['count']))
+                    records = [(DOC_GUID, i, 'Rayner', 'rayner outros', 'digitalizado pdf', None, 1) for i in (20, 21)] if item['id'] == DOC_GUID else []
+                    replace_base(db, item, records)
+            with patch('whatsapp_database.search_index', side_effect=lambda *args, **kwargs: search_index(*args, path=path, **kwargs)), \
+                    patch('whatsapp_database.attachment_content_text', return_value='Apólice RCPM'):
+                result = database_messages(self.client, direct_database_plan('Envie o anexo RCPM Rayner'), self.event, root=root)
+            self.assertEqual({candidate['id'] for candidate in result[0]['_lookup_candidates']}, {20, 21})
+            self.assertEqual(len([message for message in result if message['type'] == 'document']), 2)
+
+    def test_attachment_search_uses_file_name_even_when_record_title_is_generic(self):
+        self.client.documents = [{'Id': 20, 'TIPODOCUMENTO': 'OUTROS', 'PESSOARELACIONADA': 'SEM DADOS',
+                                  'STATUS': 'SUBMETIDO', 'Attachments': True,
+                                  'AttachmentFiles': [{'FileName': 'RCPM RAYNER.pdf'}]}]
+        self.client.get_attachment_names = lambda *_: {'RCPM RAYNER.pdf'}
+        plan = direct_database_plan('Procure o anexo RCPM Rayner em documentos')
+        self.assertEqual((plan['operation'], plan['database']), ('anexos', 'DOCUMENTOS'))
+        with tempfile.TemporaryDirectory() as tmp:
+            messages = database_messages(self.client, plan, self.event, root=Path(tmp))
+            self.assertEqual(messages[1]['fileName'], 'RCPM RAYNER.pdf')
 
     def test_database_clarification_reuses_prior_request(self):
         history = [{'role': 'user', 'content': 'Envie o contrato Alfa'}]
