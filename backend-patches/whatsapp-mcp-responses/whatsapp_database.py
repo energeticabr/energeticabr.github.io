@@ -29,7 +29,7 @@ CACHE = {}
 SCHEMAS = {}
 CACHE_LOCK = threading.Lock()
 TTL = 300
-OPERATIONS = {'listar_bases', 'estrutura', 'buscar', 'contar', 'somar', 'media', 'minimo', 'maximo', 'anexos', 'analisar', 'exportar'}
+OPERATIONS = {'listar_bases', 'estrutura', 'buscar', 'contar', 'somar', 'media', 'minimo', 'maximo', 'anexos', 'analisar', 'exportar', 'historico_precos'}
 AGGREGATES = {'contar', 'somar', 'media', 'minimo', 'maximo'}
 SCALAR_TYPES = {'Text', 'Note', 'Number', 'Currency', 'Integer', 'Counter', 'DateTime', 'Boolean', 'Choice', 'MultiChoice', 'Calculated', 'URL'}
 SYSTEM_COLUMNS = {'_ColorTag', 'ComplianceAssetId', '_UIVersionString', 'ContentType', 'Author', 'Editor',
@@ -945,6 +945,9 @@ def database_messages(client, plan, event, *, root=ROOT):
             f"• {field['name']} ({field['type']})" for field in columns.values()))
     if operation in AGGREGATES:
         return verified_aggregate(client, item, columns, plan)
+    if operation == 'historico_precos':
+        from whatsapp_price_history import historical_prices
+        return historical_prices(client, item, columns, plan, event)
     if item['library'] and item['count'] > 10000 and not plan.get('record_id') and plan.get('query') and operation in {'buscar', 'anexos', 'analisar'}:
         return indexed_lookup(client, items, plan, event, root, base_ids=(item['id'],))
     records, exact = query_records(client, item, columns, plan)

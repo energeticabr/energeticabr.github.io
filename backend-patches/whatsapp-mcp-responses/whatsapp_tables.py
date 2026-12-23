@@ -209,27 +209,31 @@ def stage_image(image, directory, filename):
     return target
 
 
-def render_table(columns, rows, event, root=ROOT):
+def render_table(columns, rows, event, root=ROOT, *, title='Resultados da consulta', context=(), highlights=()):
     from PIL import Image, ImageDraw, ImageFont
 
     font = ImageFont.truetype('DejaVuSans.ttf', 29)
     bold = ImageFont.truetype('DejaVuSans-Bold.ttf', 29)
     title_font = ImageFont.truetype('DejaVuSans-Bold.ttf', 38)
     small = ImageFont.truetype('DejaVuSans.ttf', 24)
-    digest = hashlib.sha256(json.dumps([event['sender'], event['message_id'], columns, rows],
+    highlights = set(highlights)
+    digest = hashlib.sha256(json.dumps([event['sender'], event['message_id'], columns, rows, title, list(context), sorted(highlights)],
                                       ensure_ascii=False).encode()).hexdigest()
     directory = Path(root) / digest[:32]
     common = []
     if len(columns) > MAX_COLUMNS and len(rows) > 1:
         repeated = [index for index, label in enumerate(columns)
-                    if label.casefold() not in {'id', 'opção', '#'} and rows[0][index] and
+                    if label.casefold() not in {'id', 'opção', '#'} and not any(col == index for _, col in highlights) and rows[0][index] and
                     all(row[index] == rows[0][index] for row in rows)]
         repeated = repeated[:max(0, len(columns) - 2)]
         common = [f'{columns[index]}: {rows[0][index]}' for index in repeated]
         retained = [index for index in range(len(columns)) if index not in repeated]
+        highlights = {(row, retained.index(column)) for row, column in highlights if column in retained}
         columns = [columns[index] for index in retained]
         rows = [[row[index] for index in retained] for row in rows]
-    context_lines = wrap_cell('  ·  '.join(common), small, WIDTH - 2 * PADDING) if common else []
+    context_lines = []
+    for value in [*context, *common]:
+        context_lines.extend(wrap_cell(str(value), small, WIDTH - 2 * PADDING))
     context_height = len(context_lines) * 32 + 12 if context_lines else 0
     bands = [list(range(len(columns)))] if len(columns) <= MAX_COLUMNS else [
         [0, *range(start, min(len(columns), start + MAX_COLUMNS - 1))]
@@ -242,8 +246,14 @@ def render_table(columns, rows, event, root=ROOT):
         headings = [wrap_cell(label, bold, width - 24) for label, width in zip(labels, widths)]
         header_height = max(map(len, headings)) * 36 + 28
         prepared = []
-        for row in values:
-            cells = [wrap_cell(cell, font, width - 24) for cell, width in zip(row, widths)]
+        for row_index, row in enumerate(values):
+            cells = []
+            for cell, width, column in zip(row, widths, indices):
+                highlighted = (row_index, column) in highlights
+                lines = wrap_cell(cell, bold if highlighted else font, width - 24)
+                if highlighted:
+                    lines.append('MENOR')
+                cells.append(lines)
             height = max(map(len, cells)) * 36 + 26
             if height + header_height + 155 + context_height > 2800:
                 raise ValueError('Table row too tall to render legibly')
@@ -266,7 +276,7 @@ def render_table(columns, rows, event, root=ROOT):
             image = Image.new('RGB', (WIDTH, height), '#f5f8fa')
             draw = ImageDraw.Draw(image)
             draw.rectangle((0, 0, WIDTH, 98), fill='#12334a')
-            draw.text((PADDING, 18), 'Resultados da consulta', font=title_font, fill='white')
+            draw.text((PADDING, 18), title, font=title_font, fill='white')
             counter = f'Registros {first}–{last} de {len(rows)}'
             if len(bands) > 1:
                 counter += f'  •  Parte {band_number}/{len(bands)}'
@@ -287,10 +297,13 @@ def render_table(columns, rows, event, root=ROOT):
             for offset, (cells, row_height) in enumerate(page):
                 x = PADDING
                 background = '#ffffff' if (first + offset) % 2 else '#e7f0f5'
-                for lines, width in zip(cells, widths):
-                    draw.rectangle((x, y, x + width - 1, y + row_height - 1), fill=background, outline='#d5e1e8')
+                for lines, width, column in zip(cells, widths, indices):
+                    highlighted = (first + offset - 1, column) in highlights
+                    fill = '#d1f4df' if highlighted else background
+                    draw.rectangle((x, y, x + width - 1, y + row_height - 1), fill=fill, outline='#d5e1e8')
                     for line_number, line in enumerate(lines):
-                        draw.text((x + 12, y + 12 + line_number * 36), line, font=font, fill='#18384a')
+                        draw.text((x + 12, y + 12 + line_number * 36), line,
+                                  font=bold if highlighted else font, fill='#17633d' if highlighted else '#18384a')
                     x += width
                 y += row_height
             draw.text((PADDING, y + 10), f'Página {page_number}/{len(pages)}', font=small, fill='#456373')
