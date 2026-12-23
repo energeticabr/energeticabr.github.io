@@ -87,6 +87,14 @@ class DatabaseTests(unittest.TestCase):
         plan = direct_plan('Liste as compras em uma foto', history, [])
         self.assertEqual(plan['filters'], [{'field': 'FORNECEDOR', 'operator': 'supplier_words', 'value': 'ml cimentos'}])
         self.assertTrue(plan['include_records'])
+        history.extend([{'role': 'user', 'content': 'Liste as compras em uma foto'},
+                        {'role': 'assistant', 'content': 'Não consigo gerar uma foto.'}])
+        plan = direct_plan('Consegue colocar isso em um PDF?', history, [])
+        self.assertEqual(plan['filters'], [{'field': 'FORNECEDOR', 'operator': 'supplier_words', 'value': 'ml cimentos'}])
+        self.assertTrue(plan['include_records'])
+        plan = direct_plan('Consegue colocar isso em um PDF?', history, [], last_database={**prior, 'include_records': True})
+        self.assertEqual(plan['filters'], prior['filters'])
+        self.assertTrue(plan['include_records'])
 
 
     def test_documents_are_presented_in_semantic_columns_and_keep_selection(self):

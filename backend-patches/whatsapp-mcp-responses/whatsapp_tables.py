@@ -17,21 +17,37 @@ WIDTH = 1440
 PADDING = 28
 MAX_HEIGHT = 1550
 MAX_COLUMNS = 7
+FORMAT_NAMES = r'(?:pdfs?|fotos?|image(?:m|ns)|png|jpe?g|tabelas?)'
+FORMAT_PREFIX = r'(?:em|como|para|no formato de|formato de|formato)\s+(?:(?:um|uma|arquivo)\s+)*'
+REPORT_ACTIONS = (r'(?:liste|listar|mostre|mostrar|envie|enviar|mande|manda|mandar|gere|gerar|crie|criar|'
+                  r'monte|montar|produza|produzir|faca|fazer|transforme|transformar|converta|converter|'
+                  r'coloque|coloca|colocar|ponha|por|passe|passar|salve|salvar|exporte|exportar|'
+                  r'formate|formatar|organize|organizar|prepare|preparar|ser)')
+REPORT_REFERENCES = (r'(?:compras|registros|lancamentos|dados|resultado|resultados|lista|relatorio|resumo|texto|resposta|'
+                     r'tabela|isso|isto|aquilo|disso|disto|tudo|dessa resposta|desses dados|dessas compras|'
+                     r'do resultado|da lista|dessa lista|do relatorio|dessa tabela|desse relatorio|'
+                     r'desses registros|desses lancamentos)')
+
+
+def normalized_report_text(question):
+    return ' '.join(re.findall(r'[a-z0-9]+', ''.join(c for c in unicodedata.normalize('NFKD', str(question).casefold())
+                                                   if not unicodedata.combining(c))))
 
 
 def requested_formats(question):
     """Identify output formats rather than references to incoming attachments."""
-    query = ''.join(c for c in unicodedata.normalize('NFKD', str(question).casefold())
-                    if not unicodedata.combining(c))
+    query = normalized_report_text(question)
     if re.search(r'\b(?:em texto(?: simples)?|sem (?:imagem|imagens|foto|fotos|tabela)|para copiar)\b', query):
         return set()
-    format_phrase = r'\b(?:em|como|no formato de|formato)\s+(?:(?:um|uma|arquivo)\s+)*(pdfs?|fotos?|image(?:m|ns)|png|jpe?g)\b'
-    create_phrase = r'\b(?:gere|gerar|crie|criar|monte|montar|produza|faca|fazer|transforme|converta)\s+(?:(?:um|uma|arquivo)\s+)*(pdfs?|fotos?|image(?:m|ns)|png|jpe?g)\b'
+    format_phrase = rf'\b{FORMAT_PREFIX}({FORMAT_NAMES})\b'
+    create_phrase = rf'\b(?:gere|gerar|crie|criar|monte|montar|produza|produzir|faca|fazer|transforme|transformar|converta|converter|exporte|exportar|prepare|preparar|ser)\s+(?:(?:um|uma|arquivo)\s+)*({FORMAT_NAMES})\b'
     matches = re.findall(format_phrase + '|' + create_phrase, query)
     values = [value for pair in matches for value in pair if value]
-    values.extend(re.findall(r'\b(?:envie|mande|manda|quero|mostre)\s+(?:um|uma)\s+(pdf|foto|imagem|png|jpeg)\b', query))
-    if values and re.search(r'\b(?:e|tambem)\s+(?:(?:em|um|uma)\s+)*(pdfs?|fotos?|image(?:m|ns)|png|jpe?g)\b', query):
-        values.extend(re.findall(r'\b(?:e|tambem)\s+(?:(?:em|um|uma)\s+)*(pdfs?|fotos?|image(?:m|ns)|png|jpe?g)\b', query))
+    values.extend(re.findall(rf'\b(?:envie|enviar|mande|manda|mandar|quero|mostre|mostrar)\s+(?:um|uma)\s+({FORMAT_NAMES})\b', query))
+    if re.match(rf'^(?:me\s+)?(?:envie|enviar|mande|manda|mandar|quero|mostre|mostrar|{FORMAT_NAMES})\b', query):
+        values.extend(re.findall(rf'\b({FORMAT_NAMES})\s+(?:de|com)?\s*{REPORT_REFERENCES}\b', query))
+    if values:
+        values.extend(re.findall(rf'\b(?:e|tambem)\s+(?:(?:em|um|uma)\s+)*({FORMAT_NAMES})\b', query))
     return {'pdf' if value.startswith('pdf') else 'image' for value in values}
 
 
@@ -39,12 +55,25 @@ def report_followup(question):
     """True only for a request to present the immediately preceding subject."""
     if not requested_formats(question):
         return False
-    query = ''.join(c for c in unicodedata.normalize('NFKD', str(question).casefold())
-                    if not unicodedata.combining(c))
-    query = re.sub(r'\b(?:em|como|no formato de|formato)\s+(?:(?:um|uma|arquivo)\s+)*(?:pdfs?|fotos?|image(?:m|ns)|png|jpe?g)\b', '', query)
-    query = re.sub(r'\b(?:pdfs?|fotos?|image(?:m|ns)|png|jpe?g)\b', '', query)
-    query = ' '.join(re.findall(r'[a-z0-9]+', query))
-    return bool(re.fullmatch(r'(?:(?:e|tambem|agora|por favor|me)\s+)*(?:(?:liste|mostre|envie|mande|gere|crie|monte|produza|faca|transforme|converta|quero|pode gerar)\s*)?(?:(?:os|as|o|a|um|uma|um arquivo|arquivo|todas as|todos os)\s+)*(?:compras|registros|lancamentos|dados|resultado|resultados|lista|relatorio|resposta|tabela|isso|disso|dessa resposta|desses dados|do resultado|da lista|dessa lista|do relatorio|dessa tabela|tudo)?(?:\s+(?:e|tambem|por favor|um|uma))*', query))
+    query = normalized_report_text(question)
+    query = re.sub(rf'\b{FORMAT_PREFIX}{FORMAT_NAMES}\b', ' ', query)
+    query = re.sub(rf'\b{FORMAT_NAMES}\b', ' ', query)
+    query = ' '.join(query.split())
+    # Polite modal questions are orders for an output format in conversational
+    # Portuguese. Remove only known request words; retain any new subject.
+    prefix = (r'^(?:(?:e possivel|seria possivel|gostaria de|por favor|por gentileza|da para|tem como|'
+              r'e|tambem|agora|me|voce|vc|consegue|conseguiria|pode|poderia|quero)\b\s*)*')
+    query = re.sub(prefix, '', query)
+    query = re.sub(rf'^{REPORT_ACTIONS}\b\s*', '', query)
+    query = re.sub(r'^(?:(?:me|os|as|o|a|um|uma|arquivo|todas|todos|com|de)\b\s*)*', '', query)
+    query = re.sub(r'(?:(?:\s+|^)(?:e|tambem|por favor|por gentileza|um|uma))*$', '', query).strip()
+    return not query or bool(re.fullmatch(rf'{REPORT_REFERENCES}(?:\s+(?:anterior(?:es)?|acima|abaixo|que voce enviou|que voce mostrou))?', query))
+
+
+def report_failure(text):
+    query = normalized_report_text(text)
+    return bool(re.match(r'^nao (?:consigo|consegui|posso) (?:gerar|criar|enviar|disponibilizar|consultar|preparar|'
+                         r'produzir|montar|acessar|localizar|transformar|converter|fazer)\b', query))
 
 
 def plain(value):
@@ -504,6 +533,8 @@ def render_pdf(parts, event, root):
 
 def explicit_report_messages(messages, event, formats, root):
     parts = list(report_parts(messages))
+    if len(parts) == 1 and parts[0][0] == 'text' and report_failure(parts[0][1]):
+        return messages
     original_documents = [value for kind, value in parts if kind == 'media' and value.get('type') == 'document']
     has_visual = any(kind == 'table' or kind == 'media' and value.get('type') == 'image' for kind, value in parts)
     if original_documents and not has_visual and any(value.get('mimeType') == 'application/pdf' for value in original_documents):
