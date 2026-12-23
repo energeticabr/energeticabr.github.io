@@ -232,6 +232,11 @@ def rows(client, item, columns, plan):
 
 def matches_filter(value, expected, operator):
     left, right = normalize(value), normalize(expected)
+    if operator == 'supplier_words':
+        def words(text):
+            return {word[:-1] if len(word) > 4 and word.endswith('s') else word
+                    for word in text.split() if word not in {'de', 'da', 'do', 'dos', 'das'}}
+        return bool(words(right)) and words(right) <= words(left)
     if operator == 'contains':
         return right in left
     if operator == 'eq':
@@ -492,6 +497,36 @@ def direct_database_plan(question, history=(), last_database=None, database_name
     followed = aggregate_followup(question, last_database)
     if followed:
         return followed
+    from whatsapp_tables import report_followup, requested_formats
+    if report_followup(question):
+        if last_database and last_database.get('operation') in AGGREGATES | {'buscar', 'historico_precos', 'listar_bases', 'estrutura'}:
+            plan = {key: value for key, value in last_database.items()
+                    if key not in {'rendered', 'rendered_messages', 'lookup_candidates', 'resolved_record'}}
+            if plan['operation'] in AGGREGATES and re.search(r'\b(liste|compras|registros|lancamentos|lista)\b', query):
+                plan['include_records'] = True
+                plan['report_details'] = True
+            if plan['operation'] == 'buscar' and re.search(r'\b(liste|registros|lista|todos|todas)\b', query):
+                plan['limit'] = 100
+            return plan
+        # Older conversations stored only the prose response. Recover a simple
+        # supplier-only purchase query from the user's actual previous words.
+        for item in reversed(history):
+            if item.get('role') != 'user' or not isinstance(item.get('content'), str):
+                continue
+            previous = item['content']
+            if report_followup(previous):
+                continue
+            supplier_plan = simple_supplier_purchase(previous)
+            if supplier_plan:
+                return {**supplier_plan, 'include_records': True, 'report_details': True}
+            break
+    elif requested_formats(question):
+        question = re.sub(r'\s+(?:em|como|no formato de)\s+(?:(?:um|uma|arquivo)\s+)*(?:pdf|foto|imagem|png|jpe?g)\s*[.!?]?$', '', question, flags=re.I)
+        query = normalize(question)
+    if re.search(r'\b(?:do fornecedor|da fornecedora)\b', query):
+        supplier_plan = simple_supplier_purchase(question)
+        if supplier_plan:
+            return supplier_plan
     # A named database is authoritative. In particular, "em documentos"
     # must not be routed to the separate financial launch search.
     scoped = re.fullmatch(r'(?:o que (?:voce )?tem|o que existe|quais registros|quais itens|'
@@ -570,6 +605,19 @@ def direct_database_plan(question, history=(), last_database=None, database_name
             return {**plan_from_fields([]), 'operation': 'anexos' if re.search(r'\b(envie|enviar|mande|manda|abra)\b', query) else 'buscar',
                     'query': file_request.group(1)}
     return None
+
+
+def simple_supplier_purchase(question):
+    query = normalize(question)
+    match = re.fullmatch(r'quanto (?:ja )?(?:comprei|compramos|gastei|foi comprado|foi gasto) (?:do fornecedor|da fornecedora|d[oa]|de) (.+)', query)
+    if not match:
+        return None
+    supplier = match.group(1)
+    if re.search(r'\b(?:filial|obra|produto|nos|nas|no|na|em|entre|desde|ate|durante|por|ultimos|ultimas|periodo|e liste)\b', supplier):
+        return None
+    return {**plan_from_fields([]), 'database': 'LANCAMENTOS', 'operation': 'somar',
+            'amount_field': 'TOTAL LANCAMENTO',
+            'filters': [{'field': 'FORNECEDOR', 'operator': 'supplier_words', 'value': supplier}]}
 
 
 def record_fields(record, columns, selected_fields):
@@ -791,7 +839,7 @@ def verified_aggregate(client, item, columns, plan):
 
     listed_columns = []
     if plan.get('include_records'):
-        defaults = ['ID', 'DATA', 'FORNECEDOR', 'PRODUTO', 'QUANTIDADE', 'UN', 'VALOR UNITÁRIO', 'FRETE'] if normalize(item['name']) == 'lancamentos' else ['ID', *[name for name in columns if name != 'ID'][:5]]
+        defaults = ['ID', 'DATA', 'FORNECEDOR', 'FILIAL', 'PRODUTO', 'QUANTIDADE', 'UN', 'VALOR UNITÁRIO', 'FRETE'] if normalize(item['name']) == 'lancamentos' else ['ID', *[name for name in columns if name != 'ID'][:5]]
         requested = plan.get('columns') or defaults
         listed_columns = [require(name) for name in requested if not (
             normalize(item['name']) == 'lancamentos' and normalize(name) in {'total lancamento', 'valor total', 'total'})]
@@ -839,7 +887,7 @@ def verified_aggregate(client, item, columns, plan):
             selected.append(record)
 
     for column, operator, expected in filters:
-        if normalize(column['name']) == 'fornecedor' and operator == 'contains' and not any(group == column for group in grouping):
+        if normalize(column['name']) == 'fornecedor' and operator in {'contains', 'supplier_words'} and not any(group == column for group in grouping):
             names = sorted({str(record[column['internal']]) for record in selected}, key=normalize)
             if len({normalize(name) for name in names}) > 1:
                 raise ValueError('Encontrei mais de um fornecedor com esse nome: ' + ', '.join(names[:10]) +
@@ -893,7 +941,7 @@ def verified_aggregate(client, item, columns, plan):
         if used_assumption:
             warnings.append(f'{used_assumption} registro(s) sem unidade considerados como {plan["assume_missing_unit"]}, por sua orientação.')
     title = f'*{item["name"]} — cálculo conferido*' if not uncertain and not missing else f'*{item["name"]} — cálculo parcial*'
-    criteria = '; '.join(f'{column["name"]} { {"eq": "=", "contains": "contém", "gte": "≥", "lte": "≤"}[operator]} {display_field(column, expected)}'
+    criteria = '; '.join(f'{column["name"]} { {"eq": "=", "contains": "contém", "supplier_words": "corresponde a", "gte": "≥", "lte": "≤"}[operator]} {display_field(column, expected)}'
                          for column, operator, expected in filters)
     lines = [title]
     if warnings:
@@ -943,6 +991,14 @@ def verified_aggregate(client, item, columns, plan):
                 total = line_total(record)
                 detail.append(decimal_text(total, True) if total is not None else 'Não confirmado')
             details.append(detail)
+        if plan.get('report_details') and not plan.get('columns') and 'QUANTIDADE' in labels and 'UN' in labels:
+            quantity_index, unit_index = labels.index('QUANTIDADE'), labels.index('UN')
+            labels[quantity_index] = 'Quantidade / unidade'
+            labels.pop(unit_index)
+            for detail in details:
+                unit_value = detail[unit_index]
+                detail[quantity_index] += '\n' + ('Sem unidade' if unit_value == 'Sem informação' else unit_value)
+                detail.pop(unit_index)
         lines.append(markdown_table(labels, details))
         if len(selected) > len(details):
             lines.append(f'Exibindo {len(details)} de {len(selected)} registros; o cálculo usa o conjunto completo. Solicite a exportação para receber todos.')
