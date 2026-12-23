@@ -78,6 +78,58 @@ def report_failure(text):
                          r'produzir|montar|acessar|localizar|transformar|converter|fazer)\b', query))
 
 
+def saved_options_table(text, options):
+    """Reformat previously displayed numbered records without changing their IDs."""
+    if not options:
+        return text
+    # Older answers carried the record and filenames as numbered prose.
+    # Match each row against the persisted, authoritative option mapping.
+    pattern = re.compile(r'^([0-9]+)[.)][ \t]+(?:\*([^*\n]+)\*[ \t]*[·—–][ \t]*)?'
+                         r'ID[ \t]+([0-9]+)[ \t]*(?:[—–-][ \t]*)?([^\n]*)$', re.M)
+    matches = list(pattern.finditer(text))
+    if len(matches) != len(options):
+        return text
+    rows = []
+    footer = ''
+    for index, (match, option) in enumerate(zip(matches, options)):
+        position, base, identifier, details = match.groups()
+        if not isinstance(option, dict) or int(position) != index + 1 or identifier != str(option.get('id')) or not option.get('database') or (base and base.casefold() != str(option['database']).casefold()):
+            return text
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        continuation = text[match.end():end].splitlines()
+        description = [plain(field) for field in SEPARATOR.split(details) if field.strip()]
+        files = []
+        after = []
+        for line in continuation:
+            if not line.strip():
+                continue
+            if not line.startswith((' ', '\t')):
+                after.append(line)
+                continue
+            if line.strip().startswith('Arquivos:'):
+                names = line.strip().partition(':')[2].strip()
+                files.append(re.sub(r'(?i)(\.[a-z0-9]{1,8}),\s+', r'\1\n', names))
+            else:
+                description.append(plain(line))
+        if after and index + 1 < len(matches):
+            # Never discard text interleaved between records.
+            return text
+        if after:
+            footer = '\n'.join(after)
+        file_list = '\n'.join(files)
+        # The file name already has its own column in the report. Retain it in
+        # the description only if it differs from the actual file list.
+        description = [field for field in description if not (
+            field.startswith('Nome do arquivo ') and field[len('Nome do arquivo '):] in file_list.splitlines())]
+        description = [field.replace('Modified ', 'Modificado em ', 1) if field.startswith('Modified ') else
+                       field.replace('Created ', 'Criado em ', 1) if field.startswith('Created ') else field
+                       for field in description]
+        rows.append([position, str(option['database']), identifier, '\n'.join(description), file_list or '—'])
+    from whatsapp_database import markdown_table
+    return '\n\n'.join(part for part in (text[:matches[0].start()].strip(),
+        markdown_table(['Opção', 'Base', 'ID', 'Dados do registro', 'Arquivos'], rows), footer.strip()) if part)
+
+
 def plain(value):
     value = re.sub(r'\*\*([^*\n]+)\*\*', r'\1', value)
     return re.sub(r'(?<!\w)\*([^*\n]+)\*(?!\w)', r'\1', value).strip()
