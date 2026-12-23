@@ -37,6 +37,9 @@ class TableTests(unittest.TestCase):
             'Tem como passar os dados acima para um PDF?': {'pdf'},
             'É possível colocar os registros em um PDF?': {'pdf'},
             'Me envie isso em tabela': {'image'},
+            'Gere um PDF dessa tabela': {'pdf'},
+            'Me envia essa tabela em PDF': {'pdf'},
+            'Pode colocar o que você acabou de mostrar em PDF?': {'pdf'},
             'Pode ser PDF?': {'pdf'},
             'Gere um PDF e uma imagem': {'pdf', 'image'},
         }

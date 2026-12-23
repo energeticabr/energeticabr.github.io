@@ -19,14 +19,14 @@ MAX_HEIGHT = 1550
 MAX_COLUMNS = 7
 FORMAT_NAMES = r'(?:pdfs?|fotos?|image(?:m|ns)|png|jpe?g|tabelas?)'
 FORMAT_PREFIX = r'(?:em|como|para|no formato de|formato de|formato)\s+(?:(?:um|uma|arquivo)\s+)*'
-REPORT_ACTIONS = (r'(?:liste|listar|mostre|mostrar|envie|enviar|mande|manda|mandar|gere|gerar|crie|criar|'
+REPORT_ACTIONS = (r'(?:liste|listar|mostre|mostrar|envie|envia|enviar|mande|manda|mandar|gere|gerar|crie|criar|'
                   r'monte|montar|produza|produzir|faca|fazer|transforme|transformar|converta|converter|'
                   r'coloque|coloca|colocar|ponha|por|passe|passar|salve|salvar|exporte|exportar|'
                   r'formate|formatar|organize|organizar|prepare|preparar|ser)')
-REPORT_REFERENCES = (r'(?:compras|registros|lancamentos|dados|resultado|resultados|lista|relatorio|resumo|texto|resposta|'
-                     r'tabela|isso|isto|aquilo|disso|disto|tudo|dessa resposta|desses dados|dessas compras|'
-                     r'do resultado|da lista|dessa lista|do relatorio|dessa tabela|desse relatorio|'
-                     r'desses registros|desses lancamentos)')
+REPORT_REFERENCES = (r'(?:(?:(?:essa|esta|esse|este|essas|estas|esses|estes|dessa|desta|desse|deste|'
+                     r'dessas|destas|desses|destes|da|do|das|dos)\s+)?(?:compras|registros|lancamentos|dados|'
+                     r'resultado|resultados|lista|relatorio|resumo|texto|resposta|tabela)|'
+                     r'isso|isto|aquilo|disso|disto|tudo|que voce acabou de mostrar|que voce acabou de enviar)')
 
 
 def normalized_report_text(question):
@@ -57,7 +57,9 @@ def report_followup(question):
         return False
     query = normalized_report_text(question)
     query = re.sub(rf'\b{FORMAT_PREFIX}{FORMAT_NAMES}\b', ' ', query)
-    query = re.sub(rf'\b{FORMAT_NAMES}\b', ' ', query)
+    # A table can also be the subject, e.g. "gere um PDF dessa tabela".
+    query = re.sub(rf'\b(?:(essa|esta|dessa|desta|da|das)\s+)?({FORMAT_NAMES})\b',
+                   lambda match: match.group(0) if match.group(1) else ' ', query)
     query = ' '.join(query.split())
     # Polite modal questions are orders for an output format in conversational
     # Portuguese. Remove only known request words; retain any new subject.
