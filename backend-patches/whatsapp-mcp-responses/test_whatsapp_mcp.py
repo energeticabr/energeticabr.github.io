@@ -431,6 +431,42 @@ class RouteTests(unittest.TestCase):
                                answer=lambda *_: self.fail('A resposta já está disponível no histórico'), journal=journal)
         self.assertEqual(result, summary)
 
+    def test_table_followup_reuses_attachment_options_and_keeps_selection(self):
+        from whatsapp_database import direct_database_plan
+        from whatsapp_mcp import database_lookup_response
+        from whatsapp_tables import table_sections, formatted_messages
+        journal = Path(self.tmp.name) / 'journal.db'
+        options = [{'database': 'Documents', 'id': 1391}, {'database': 'LANCAMENTOS', 'id': 1342}]
+        summary = ('Encontrei estes registros:\n'
+                   '1. *Documents* · ID 1391 — Nome do arquivo FOTO AMAEL.jpg · Modified 2024-05-16\n'
+                   '   Arquivos: FOTO AMAEL.jpg\n'
+                   '2. *LANCAMENTOS* · ID 1342 — FORNECEDOR PLANALTO TINTAS · com anexo\n'
+                   '   Arquivos: AMAEL 2933.pdf, AMAEL 2934.pdf\n'
+                   'Responda com o número da opção desejada.')
+        plan = {'kind': 'database_lookup', 'operation': 'anexos', 'database': '', 'query': 'Amael',
+                'lookup_candidates': options, 'rendered': summary, 'rendered_messages': [{'type': 'text', 'text': summary}]}
+        cached_answer({**self.event, 'text': 'Me consiga todos os anexos de Amael'}, {}, answer=lambda *_: plan, journal=journal)
+        with closing(sqlite3.connect(journal)) as db, db:
+            timestamp = db.execute('SELECT created_at FROM replies').fetchone()[0]
+            db.execute('INSERT INTO replies VALUES (?, ?, ?, ?, ?)',
+                       (self.event['sender'], 'table-refusal', 'Me envie isso em tabela', UNAVAILABLE, timestamp))
+        event = {**self.event, 'message_id': 'table-retry', 'text': 'Me envie isso em tabela'}
+        result = cached_answer(event, {}, answer=lambda *_: self.fail('Não deve haver nova consulta'), journal=journal)
+        self.assertEqual(result['lookup_candidates'], options)
+        columns, table = next(value for kind, value in table_sections(result['rendered']) if kind == 'table')
+        self.assertEqual(columns, ['Opção', 'Base', 'ID', 'Dados do registro', 'Arquivos'])
+        self.assertEqual(table[0][:3], ['1', 'Documents', '1391'])
+        self.assertEqual(table[1][:3], ['2', 'LANCAMENTOS', '1342'])
+        self.assertEqual(table[1][-1], 'AMAEL 2933.pdf\nAMAEL 2934.pdf')
+        self.assertIn('Responda com o número', result['rendered'])
+        saved_messages = database_lookup_response(SimpleNamespace(), event, result, journal=journal,
+                                                  lookup=lambda *_: self.fail('Não deve consultar novamente'))
+        with tempfile.TemporaryDirectory() as tmp:
+            output = formatted_messages(saved_messages, event, root=Path(tmp))
+            self.assertTrue(any(message['type'] == 'image' for message in output))
+        chosen = direct_database_plan('2', last_database=result)
+        self.assertEqual((chosen['database'], chosen['record_id'], chosen['operation']), ('LANCAMENTOS', 1342, 'anexos'))
+
     def test_clarification_keeps_original_request_for_next_turn(self):
         journal = Path(self.tmp.name) / 'journal.db'
         question = 'De qual produto você quer saber o preço?'

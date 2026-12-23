@@ -31,8 +31,9 @@ from whatsapp_scheduled_tasks import (inventory as scheduled_inventory, catalog_
 from whatsapp_dda import direct_dda_plan, lookup_messages as dda_lookup_messages
 from whatsapp_database import (direct_database_plan, plan_from_fields as database_plan_from_fields,
                                database_messages, catalog_text as database_catalog_text,
+                               text_messages as database_text_messages,
                                AGGREGATES, explicit_unit_assumption, unit_key, explicit_sum_reply, confirm_aggregate_scope)
-from whatsapp_tables import formatted_messages, report_failure, report_followup, requested_formats
+from whatsapp_tables import formatted_messages, report_failure, report_followup, requested_formats, saved_options_table, table_sections
 from whatsapp_price_history import price_history_requested, complete_price_plan
 from whatsapp_attachment_actions import (attachment_add_requested, direct_attachment_plan, action_from_fields,
                                          attachment_continuation, execute_attachment_action)
@@ -1247,7 +1248,7 @@ def last_database_selection(db, sender, *, for_report=False):
     return None
 
 
-def last_report_content(db, sender):
+def last_report_content(db, sender, current_question=''):
     rows = db.execute('SELECT question, answer FROM replies WHERE sender=? AND created_at>=? ORDER BY rowid DESC LIMIT 6',
                       (sender, int(time.time()) - MEDIA_CONTEXT_SECONDS)).fetchall()
     for question, encoded in rows:
@@ -1260,9 +1261,30 @@ def last_report_content(db, sender):
             # refusal. Keep its actual content, otherwise retry the source.
             parts = re.split(r'\n\s*\n', text, maxsplit=1)
             if len(parts) == 2 and parts[1].strip() and not report_failure(parts[1]):
-                return parts[1].strip()
-            continue
-        return None if report_failure(text) else text
+                text = parts[1].strip()
+            else:
+                continue
+        if report_failure(text):
+            return None
+        query = normalize(current_question)
+        options = answer.get('lookup_candidates', []) if isinstance(answer, dict) else []
+        if re.search(r'\b(todos|todas)\b', query) and re.search(r'\bexibindo\s+\d+\s+de\s+\d+|primeira pagina', normalize(text)):
+            return None
+        if re.search(r'\b(liste|listar|compras|registros|lancamentos)\b', query) and not options and not any(
+                kind == 'table' for kind, _ in table_sections(text)):
+            # Listing the rows behind a summary is a new data request.
+            return None
+        if isinstance(answer, dict) and answer.get('kind') == 'database_lookup':
+            text = saved_options_table(text, options)
+            images = [message for message in answer.get('rendered_messages', [])
+                      if message.get('type') == 'image' and Path(message.get('path', '')).is_file()]
+            # A prior price-history report may have had images rather than a
+            # text table; regenerate its source if the original images expired.
+            if answer.get('operation') == 'historico_precos' and not images and not any(
+                    kind == 'table' for kind, _ in table_sections(text)):
+                return None
+            return {**answer, 'rendered': text, 'rendered_messages': [*database_text_messages(text), *images]}
+        return text
     return None
 
 
@@ -1357,6 +1379,15 @@ def cached_answer(event, config, *, answer=model_answer, journal=JOURNAL, media_
         existing = db.execute('SELECT answer FROM replies WHERE sender=? AND event_id=?', (sender, event_id)).fetchone()
         if existing:
             return decode_reply(existing[0])
+        if report_followup(question):
+            saved = last_report_content(db, sender, question)
+            if saved is not None:
+                # A change of output format is local and preserves the exact
+                # order and record IDs already shown to the user.
+                with db:
+                    db.execute('INSERT INTO replies VALUES (?, ?, ?, ?, ?)', (sender, event_id, question, encode_reply(saved), int(time.time())))
+                    db.execute('DELETE FROM replies WHERE created_at<?', (int(time.time()) - 7 * 86400,))
+                return saved
         history = recent_history(db, sender, media_root, transcribe=transcribe, include_media=False)
         try:
             tasks = scheduled_inventory() if answer is model_answer else []
@@ -1365,8 +1396,6 @@ def cached_answer(event, config, *, answer=model_answer, journal=JOURNAL, media_
             last_action = last_attachment_action_selection(db, sender)
             last_document = last_document_selection(db, sender, quoted=bool(event.get('reply_id') or event.get('_quoted_document')))
             text = direct_plan(question, history, tasks, last_ids, last_database, last_action, last_document) if answer is model_answer else None
-            if text is None and report_followup(question) and not re.search(r'\b(liste|compras|registros|lancamentos)\b', normalize(question)):
-                text = last_report_content(db, sender)
             database_names = ''
             if text is None and answer is model_answer and database_client is not None and not (
                     clearly_general(question) or public_search_requested(question)):
