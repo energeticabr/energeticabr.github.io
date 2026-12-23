@@ -1,0 +1,12 @@
+[Unit]
+Description=Atualiza o índice privado de pesquisa do WhatsApp
+
+[Service]
+Type=oneshot
+User=energetica-whatsapp
+Group=energetica-whatsapp
+WorkingDirectory=/opt/energetica-whatsapp
+ExecStart=/opt/energetica-whatsapp/.venv/bin/python -B /opt/energetica-whatsapp/worker/whatsapp_database_index.py
+UMask=0077
+Nice=10
+TimeoutStartSec=20min

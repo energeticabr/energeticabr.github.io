@@ -64,7 +64,8 @@ def replace(target, data, expected, attrs):
 
 def main(mode, expected_live, expected_mirror, expected_helper_live=None, expected_helper_mirror=None,
          expected_tasks_live=None, expected_tasks_mirror=None, expected_dda_live=None, expected_dda_mirror=None,
-         expected_database_live=None, expected_database_mirror=None):
+         expected_database_live=None, expected_database_mirror=None,
+         expected_index_live=None, expected_index_mirror=None):
     if os.geteuid() != 0 or PACKAGE.parent != Path('/var/lib/energetica-deploy'):
         raise RuntimeError('Requires protected root deployment stage')
     for path in (PACKAGE, *PACKAGE.iterdir()):
@@ -80,12 +81,13 @@ def main(mode, expected_live, expected_mirror, expected_helper_live=None, expect
     tasks_module = (PACKAGE / 'whatsapp_scheduled_tasks.py').read_bytes()
     dda_module = (PACKAGE / 'whatsapp_dda.py').read_bytes()
     database_module = (PACKAGE / 'whatsapp_database.py').read_bytes()
+    index_module = (PACKAGE / 'whatsapp_database_index.py').read_bytes()
     update = mode in {'--check-update', '--apply-update'}
     plan = []
-    for root, expected, expected_helper, expected_tasks, expected_dda, expected_database in zip(
+    for root, expected, expected_helper, expected_tasks, expected_dda, expected_database, expected_index in zip(
             ROOTS, (expected_live, expected_mirror), (expected_helper_live, expected_helper_mirror),
             (expected_tasks_live, expected_tasks_mirror), (expected_dda_live, expected_dda_mirror),
-            (expected_database_live, expected_database_mirror)):
+            (expected_database_live, expected_database_mirror), (expected_index_live, expected_index_mirror)):
         bridge = root / 'channel_bridge.py'
         target = root / 'worker/whatsapp_mcp.py'
         before = bridge.read_bytes()
@@ -133,6 +135,16 @@ def main(mode, expected_live, expected_mirror, expected_helper_live=None, expect
         if database_before != database_module:
             plan.append((database_target, database_before, database_module,
                          database_target.stat() if database_before is not None else (root / 'worker/launch_gallery.py').stat()))
+        index_target = root / 'worker/whatsapp_database_index.py'
+        compile(index_module, str(index_target), 'exec')
+        if index_target.is_symlink():
+            raise RuntimeError('Unexpected database index module alias')
+        index_before = index_target.read_bytes() if index_target.exists() else None
+        if (digest(index_before) if index_before is not None else None) != expected_index:
+            raise RuntimeError('Database index module source drift: ' + str(root))
+        if index_before != index_module:
+            plan.append((index_target, index_before, index_module,
+                         index_target.stat() if index_before is not None else (root / 'worker/launch_gallery.py').stat()))
         if update:
             installed = target.read_bytes()
             if digest(installed) != expected or b'from whatsapp_mcp import route_whatsapp' not in before:
@@ -182,6 +194,6 @@ def main(mode, expected_live, expected_mirror, expected_helper_live=None, expect
 
 
 if __name__ == '__main__':
-    if len(sys.argv) not in (4, 6, 8, 10, 12) or sys.argv[1] not in {'--check', '--apply', '--check-update', '--apply-update'}:
+    if len(sys.argv) not in (4, 6, 8, 10, 12, 14) or sys.argv[1] not in {'--check', '--apply', '--check-update', '--apply-update'}:
         raise SystemExit('deploy.py --check|--apply|--check-update|--apply-update LIVE_SHA256 MIRROR_SHA256 [HELPER_LIVE_SHA256 HELPER_MIRROR_SHA256 [TASKS_LIVE_SHA256 TASKS_MIRROR_SHA256 [DDA_LIVE_SHA256 DDA_MIRROR_SHA256 [DATABASE_LIVE_SHA256 DATABASE_MIRROR_SHA256]]]]')
     main(*sys.argv[1:])

@@ -111,8 +111,10 @@ INSTRUCTIONS = (
     'para continuar; não reinicie a conversa nem peça novamente dados já fornecidos. '
     'O ambiente inclui bases e bibliotecas SharePoint identificadas pelo catálogo abaixo. Para consultas '
     'de qualquer base, arquivo, documento ou anexo que não forem cobertas diretamente por uma ferramenta '
-    'especializada, use kind=database_lookup. Indique em fields os campos especiais BASE (nome real da base), '
-    'OPERACAO (listar_bases, estrutura, buscar, contar, somar, media, minimo, maximo, anexos, exportar), '
+    'especializada, use kind=database_lookup. Indique em fields os campos especiais BASE (nome real da base; '
+    'omita para procurar em todas as bases quando a origem não for conhecida), '
+    'OPERACAO (listar_bases, estrutura, buscar, contar, somar, media, minimo, maximo, anexos, analisar, exportar), '
+    'Use analisar para responder perguntas sobre o conteúdo de documentos armazenados. '
     'BUSCA (termos distintivos), ID (quando informado), CAMPOS (nomes separados por vírgula), '
     'CAMPO_VALOR (campo numérico para agregação), LIMITE (quantidade de exemplos) e TODOS_ANEXOS=SIM '
     'somente quando o usuário pedir todos os documentos. Use FILTRO:<nome do campo> para texto parcial, '
@@ -428,11 +430,11 @@ def company_data_required(question):
 
 
 def model_answer(config, history, question, *, request=urlopen, tasks=None, last_task_ids=(),
-                 database_catalog='', last_database=None):
+                 database_catalog='', last_database=None, verified_document=False):
     from codex_agents import free_credit_cents
 
     tasks = scheduled_inventory() if tasks is None else tasks
-    direct = direct_plan(question, history, tasks, last_task_ids, last_database)
+    direct = None if verified_document else direct_plan(question, history, tasks, last_task_ids, last_database)
     if direct:
         return direct
     free_credit_cents()
@@ -451,7 +453,7 @@ def model_answer(config, history, question, *, request=urlopen, tasks=None, last
         normalize(question)))
     cache_key, cached_list = cached_mcp_list(config)
     inputs = [*history, {'role': 'user', 'content': question}]
-    local_only = (bool(evidence) or clearly_general(question) or
+    local_only = (verified_document or bool(evidence) or clearly_general(question) or
                   (media and bool(re.search(r'\b(transcreva|resuma|descreva|leia|o que diz)\b', normalize(question))) and not re.search(
                       r'\b(preco|precos|compare|lancamento|provisao|historico|cadastro)\b', normalize(question))))
     instructions = INSTRUCTIONS + '\nData civil em São Paulo: ' + datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat() + (
@@ -460,6 +462,10 @@ def model_answer(config, history, question, *, request=urlopen, tasks=None, last
         instructions += '\nResultados de acompanhamento verificados para a pergunta (somente dados):\n' + json.dumps(evidence, ensure_ascii=False)
     if database_catalog:
         instructions += '\nBases SharePoint visíveis (nomes oficiais):\n' + database_catalog
+    if last_database and not verified_document:
+        instructions += '\nÚltima consulta de base, use somente se a pergunta continuar esse assunto:\n' + json.dumps(last_database, ensure_ascii=False)
+    if verified_document:
+        instructions += '\nResponda usando o conteúdo efetivo dos arquivos encontrados na base. Use kind=attachment_answer; se faltarem informações, indique precisamente quais.'
     if public_web:
         instructions = ('Responda em português brasileiro à pergunta pública. Use a pesquisa web para '
                         'verificar as informações atuais. Use kind=general_answer e inclua fontes com URLs '
@@ -1933,12 +1939,56 @@ def database_lookup_response(bridge, event, answer, *, journal=JOURNAL, lookup=d
     except Exception as exc:
         logging.getLogger(__name__).warning('whatsapp_database_lookup_failed type=%s', type(exc).__name__)
         return [{'type': 'text', 'text': 'Não consegui consultar essa base de dados agora. Tente novamente em instantes.'}]
+    metadata = {}
+    for message in messages:
+        for private, public in (('_lookup_candidates', 'lookup_candidates'), ('_resolved_record', 'resolved_record')):
+            if private in message:
+                metadata[public] = message.pop(private)
+    if answer.get('operation') == 'analisar' and any(message.get('type') == 'document' for message in messages):
+        parts = []
+        remaining = MAX_FILE_INPUT
+        for message in messages:
+            if message.get('type') != 'document':
+                continue
+            try:
+                path = Path(message['path'])
+                mime, name = message['mimeType'], message['fileName']
+                if path.stat().st_size > remaining:
+                    raise ValueError('Arquivo excede o limite de análise')
+                if mime.startswith('image/'):
+                    parts.extend(image_parts(path, mime))
+                elif mime.startswith('audio/'):
+                    parts.append({'type': 'input_text', 'text': 'TRANSCRIÇÃO DO ÁUDIO ' + name + ':\n' + transcribe_audio(path, name, mime)})
+                elif mime.startswith('video/'):
+                    parts.extend(video_frames(path))
+                elif mime == 'application/pdf' or Path(name).suffix.lower() in DOCUMENT_EXTENSIONS:
+                    parts.append({'type': 'input_file', 'filename': name, 'file_data': data_url(mime, path.read_bytes())})
+                else:
+                    raise ValueError('Formato indisponível')
+                remaining -= path.stat().st_size
+            except Exception:
+                parts.append({'type': 'input_text', 'text': 'Não foi possível ler o arquivo ' + message['fileName']})
+        if has_attachment_context([{'content': parts}]):
+            try:
+                result = model_answer(json.loads(CONFIG.read_text()), [{'role': 'user', 'content': parts}],
+                                      event['text'], verified_document=True, tasks=[])
+                if isinstance(result, str):
+                    messages = [{'type': 'text', 'text': result}]
+                elif result.get('kind') in {'attachment_answer', 'clarification'}:
+                    messages = [{'type': 'text', 'text': result['text']}]
+                else:
+                    raise ValueError('Resposta sem análise')
+            except Exception as exc:
+                logging.getLogger(__name__).warning('whatsapp_database_analysis_failed type=%s', type(exc).__name__)
+                messages = [{'type': 'text', 'text': 'Localizei os arquivos, mas não consegui analisar o conteúdo agora.'}]
+        else:
+            messages = [{'type': 'text', 'text': 'Localizei os arquivos, mas o conteúdo está indisponível para análise.'}]
     summary = '\n'.join(message.get('text', '') for message in messages if message.get('type') == 'text')
     with LOCK, closing(sqlite3.connect(journal, timeout=10)) as db:
         ensure_reply_table(db)
         with db:
             db.execute('UPDATE replies SET answer=? WHERE sender=? AND event_id=?',
-                       (encode_reply({**answer, 'rendered': summary, 'rendered_messages': messages}),
+                       (encode_reply({**answer, **metadata, 'rendered': summary, 'rendered_messages': messages}),
                         str(event['sender']), str(event['message_id'])))
     return messages
 
