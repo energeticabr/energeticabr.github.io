@@ -62,7 +62,7 @@ def replace(target, data, expected, attrs):
         temp.unlink(missing_ok=True)
 
 
-def main(mode, expected_live, expected_mirror):
+def main(mode, expected_live, expected_mirror, expected_helper_live=None, expected_helper_mirror=None):
     if os.geteuid() != 0 or PACKAGE.parent != Path('/var/lib/energetica-deploy'):
         raise RuntimeError('Requires protected root deployment stage')
     for path in (PACKAGE, *PACKAGE.iterdir()):
@@ -74,15 +74,27 @@ def main(mode, expected_live, expected_mirror):
     if not config.is_file() or config.is_symlink() or config.stat().st_mode & 0o007:
         raise RuntimeError('Missing protected MCP configuration')
     module = (PACKAGE / 'whatsapp_mcp.py').read_bytes()
+    helper = (PACKAGE / 'whatsapp_catalog_recommendations.py').read_bytes()
     update = mode in {'--check-update', '--apply-update'}
     plan = []
-    for root, expected in zip(ROOTS, (expected_live, expected_mirror)):
+    for root, expected, expected_helper in zip(ROOTS, (expected_live, expected_mirror), (expected_helper_live, expected_helper_mirror)):
         bridge = root / 'channel_bridge.py'
         target = root / 'worker/whatsapp_mcp.py'
         before = bridge.read_bytes()
         if bridge.is_symlink() or target.is_symlink():
             raise RuntimeError('Source drift: ' + str(root))
         compile(module, str(target), 'exec')
+        helper_target = root / 'worker/whatsapp_catalog_recommendations.py'
+        compile(helper, str(helper_target), 'exec')
+        if helper_target.is_symlink():
+            raise RuntimeError('Unexpected recommendation helper alias')
+        helper_before = helper_target.read_bytes() if helper_target.exists() else None
+        helper_hash = digest(helper_before) if helper_before is not None else None
+        if helper_hash != expected_helper:
+            raise RuntimeError('Recommendation helper source drift: ' + str(root))
+        if helper_before != helper:
+            plan.append((helper_target, helper_before, helper,
+                         helper_target.stat() if helper_before is not None else (root / 'worker/launch_gallery.py').stat()))
         if update:
             installed = target.read_bytes()
             if digest(installed) != expected or b'from whatsapp_mcp import route_whatsapp' not in before:
@@ -104,7 +116,7 @@ def main(mode, expected_live, expected_mirror):
     for target, before, _, _ in plan:
         if before is not None:
             destination = backup / ('live' if target.is_relative_to(ROOTS[0]) else 'mirror') / target.name
-            destination.parent.mkdir(mode=0o700)
+            destination.parent.mkdir(mode=0o700, exist_ok=True)
             shutil.copy2(target, destination)
             if digest(destination.read_bytes()) != digest(before):
                 raise RuntimeError('Backup verification failed: ' + str(target))
@@ -132,6 +144,6 @@ def main(mode, expected_live, expected_mirror):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 4 or sys.argv[1] not in {'--check', '--apply', '--check-update', '--apply-update'}:
-        raise SystemExit('deploy.py --check|--apply|--check-update|--apply-update LIVE_SHA256 MIRROR_SHA256')
+    if len(sys.argv) not in (4, 6) or sys.argv[1] not in {'--check', '--apply', '--check-update', '--apply-update'}:
+        raise SystemExit('deploy.py --check|--apply|--check-update|--apply-update LIVE_SHA256 MIRROR_SHA256 [HELPER_LIVE_SHA256 HELPER_MIRROR_SHA256]')
     main(*sys.argv[1:])

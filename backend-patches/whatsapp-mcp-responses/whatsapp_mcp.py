@@ -22,6 +22,8 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+from whatsapp_catalog_recommendations import CatalogSnapshot, CatalogClarification, recommend, REGISTRATIONS, normalize
+
 
 SITE = 'https://energetico-mcp.adventurouscanopy128.chatgpt.site/api/whatsapp/mcp'
 CONFIG = Path('/etc/energetica-codex/whatsapp-mcp.json')
@@ -63,16 +65,27 @@ INSTRUCTIONS = (
     'Ao receber tente novamente, retome a última solicitação de fato, incluindo os anexos pertinentes. '
     'Responda de maneira direta, sem menus ou enquetes. '
     'Quando o usuário pedir expressamente para criar um lançamento, use kind=launch_create e preencha fields '
-    'com os dados fornecidos ou identificados com segurança; faça uma pergunta material antes se a intenção '
+    'com os dados expressamente fornecidos pelo usuário ou pelo documento; faça uma pergunta material antes se a intenção '
     'ou os dados principais forem ambíguos. Use os nomes dos campos do Energético: TIPO DE PEDIDO '
     '(NOVO PEDIDO ou PEDIDO EXISTENTE), AGRUPAR (ID do pedido existente), DATA PGTO EFETUADO, '
     'FORNECEDOR, FILIAL, ETAPA, CONTA, DESCRIÇÃO, PRODUTO, UN, QUANTIDADE, VALOR UNITÁRIO e FRETE. '
     'Quando a proposta de criação de lançamento usar um documento como origem, indique em source_files os nomes exatos usados. '
-    'Não invente dados, documentos, fornecedores, datas ou valores. Se não houver observação ou frete '
+    'Não invente dados, documentos, fornecedores, datas ou valores. Preserve a descrição original dos produtos e '
+    'unidades do documento, inclusive códigos, medidas e embalagem. Não troque modelo ou código por um parecido. '
+    'Se o usuário confirmar expressamente a equivalência com outro nome registrado, utilize o nome escolhido. '
+    'Informe a razão social como FORNECEDOR e, se constarem do documento, supplier_alias como nome comercial '
+    'e supplier_document como CPF/CNPJ. O servidor usa os cadastros reais e o histórico dos lançamentos para '
+    'identificar produtos e sugerir fornecedor, filial, etapa e conta. Não invente esses campos; se não '
+    'foram expressamente informados, deixe o servidor recomendar, inclusive preço unitário histórico se não houver valor informado. '
+    'Nunca crie cadastro para preencher uma proposta. Se não houver item semelhante, o servidor pode perguntar '
+    'se o usuário autoriza cadastrar um novo produto ou fornecedor. Em caso de ordem explícita para cadastrar '
+    'um novo item, use kind=catalog_create com catalog_kind (product, supplier, stage, account ou unit) e catalog_name, sem confundir com criação financeira. '
+    'Se não houver observação ou frete '
+
     'explicitamente indicados, omita o campo correspondente. Para mais de uma linha, esclareça os itens. '
     'Quando pedir para cadastrar uma provisão de pagamento, use kind=provision_create. '
     'Preencha fields com DATA PREVISTO PGTO, FORNECEDOR, FILIAL, ETAPA, IMOVEL, OBS e FRETE quando '
-    'informados, e lines com cada produto, unidade, quantidade e preço unitário lidos da solicitação ou do documento. '
+    'expressamente informados, e lines com cada descrição original de produto, unidade, quantidade e preço unitário lidos da solicitação ou do documento. '
     'Se houver uma nota ou pedido anexado que seja a origem da provisão, indique em source_files apenas '
     'os nomes exatos dos arquivos usados. Não invente itens ou valores. Dados de cadastro que faltam '
     'serão solicitados pelo formulário oficial após o usuário aprovar a proposta. '
@@ -108,7 +121,7 @@ def model_answer(config, history, question, *, request=urlopen):
             'schema': {
                 'type': 'object', 'additionalProperties': False,
                 'properties': {
-                    'kind': {'type': 'string', 'enum': ['clarification', 'answer', 'attachment_answer', 'launch_create', 'launch_edit', 'provision_create']},
+                    'kind': {'type': 'string', 'enum': ['clarification', 'answer', 'attachment_answer', 'launch_create', 'launch_edit', 'provision_create', 'catalog_create']},
                     'text': {'type': 'string'},
                     'launch_id': {'type': ['integer', 'null']},
                     'fields': {'type': 'array', 'items': {
@@ -122,12 +135,16 @@ def model_answer(config, history, question, *, request=urlopen):
                         'properties': {'product': {'type': 'string'},
                                        'unit': {'type': ['string', 'null']},
                                        'quantity': {'type': 'number'},
-                                       'unit_price': {'type': 'number'}},
+                                       'unit_price': {'type': ['number', 'null']}},
                         'required': ['product', 'unit', 'quantity', 'unit_price'],
                     }},
                     'source_files': {'type': 'array', 'items': {'type': 'string'}},
+                    'supplier_alias': {'type': ['string', 'null']},
+                    'supplier_document': {'type': ['string', 'null']},
+                    'catalog_kind': {'type': ['string', 'null'], 'enum': [None, 'product', 'supplier', 'stage', 'account', 'unit']},
+                    'catalog_name': {'type': ['string', 'null']},
                 },
-                'required': ['kind', 'text', 'launch_id', 'fields', 'lines', 'source_files'],
+                'required': ['kind', 'text', 'launch_id', 'fields', 'lines', 'source_files', 'supplier_alias', 'supplier_document', 'catalog_kind', 'catalog_name'],
             },
         }},
     }
@@ -165,8 +182,12 @@ def parse_model_reply(result, *, attachment_context=False):
         if kind == 'launch_edit':
             if not isinstance(reply.get('launch_id'), int) or reply['launch_id'] <= 0:
                 raise RuntimeError('Launch ID missing')
-    elif kind not in {'launch_create', 'provision_create'}:
+    elif kind not in {'launch_create', 'provision_create', 'catalog_create'}:
         raise RuntimeError('Invalid WhatsApp reply kind')
+    if kind == 'catalog_create':
+        if reply.get('catalog_kind') not in REGISTRATIONS or not str(reply.get('catalog_name') or '').strip():
+            raise RuntimeError('Cadastro não identificado')
+        return {'kind': kind, 'text': text, 'catalog_kind': reply['catalog_kind'], 'catalog_name': reply['catalog_name']}
     if kind in {'launch_create', 'launch_edit', 'provision_create'}:
         items = reply.get('fields') or []
         fields = {item['field']: item['value'] for item in items}
@@ -178,11 +199,16 @@ def parse_model_reply(result, *, attachment_context=False):
             if not lines or len(lines) > 50:
                 raise RuntimeError('Invalid provision items')
             for line in lines:
-                if not line.get('product') or Decimal(str(line['quantity'])) <= 0 or Decimal(str(line['unit_price'])) <= 0:
+                if (not line.get('product') or Decimal(str(line['quantity'])) <= 0
+                        or (line.get('unit_price') is not None and Decimal(str(line['unit_price'])) <= 0)):
                     raise RuntimeError('Invalid provision item')
             plan['lines'] = lines
-        if kind in {'launch_create', 'provision_create'} and reply.get('source_files'):
-            plan['source_files'] = reply['source_files']
+        if kind in {'launch_create', 'provision_create'}:
+            if reply.get('source_files'):
+                plan['source_files'] = reply['source_files']
+            clues = {'alias': reply.get('supplier_alias'), 'document': reply.get('supplier_document')}
+            if any(clues.values()):
+                plan['supplier_clues'] = clues
         return plan
     return text[:12000]
 
@@ -197,7 +223,7 @@ def decode_reply(value):
             parsed = json.loads(value[len('launch-proposal:'):])
         except ValueError:
             return value
-        if isinstance(parsed, dict) and parsed.get('kind') in {'launch_create', 'launch_edit', 'provision_create'}:
+        if isinstance(parsed, dict) and parsed.get('kind') in {'launch_create', 'launch_edit', 'provision_create', 'catalog_create'}:
             return parsed
     return value
 
@@ -541,6 +567,8 @@ def proposal_rows(bridge, plan):
         missing = sorted(CREATE_FIELDS - fields.keys() - {'AGRUPAR', 'DESCRIÇÃO'})
         if missing:
             rows.append({'label': 'A DEFINIR NO CADASTRO', 'value': ', '.join(missing)})
+        rows.extend({'label': 'REFERÊNCIA DO CADASTRO / HISTÓRICO', 'value': note}
+                    for note in plan.get('recommendation_notes', []))
         return rows, plan
 
     if plan['kind'] == 'provision_create':
@@ -555,12 +583,15 @@ def proposal_rows(bridge, plan):
             total += amount
             rows.append({'label': f'PRODUTO {index}', 'value':
                          f"{line['product']} · QTD {quantity} {line.get('unit') or ''} · "
-                         f"UNITÁRIO {display_money(price)} · TOTAL {display_money(amount)}"})
+                         f"UNITÁRIO {display_money(price)} · TOTAL {display_money(amount)}"
+                         + (f" · ETAPA {line['stage']}" if line.get('stage') else "")})
         total += Decimal(str(fields.get('FRETE') or 0))
         rows.append({'label': 'TOTAL PROPOSTO', 'value': display_money(total)})
         missing = sorted({'DATA PREVISTO PGTO', 'FORNECEDOR', 'FILIAL', 'ETAPA'} - fields.keys())
         if missing:
             rows.append({'label': 'A DEFINIR NO CADASTRO', 'value': ', '.join(missing)})
+        rows.extend({'label': 'REFERÊNCIA DO CADASTRO / HISTÓRICO', 'value': note}
+                    for note in plan.get('recommendation_notes', []))
         return rows, plan
 
     from launch_gallery import LaunchGalleryService, LAUNCHES, EDIT_FIELDS, READ_FIELDS
@@ -623,7 +654,139 @@ def proposal_source_attachments(db, sender, names, root):
     return list(selected.values())
 
 
-def proposal_response(bridge, event, proposal, *, journal=JOURNAL):
+def catalog_request_table(db):
+    db.execute('CREATE TABLE IF NOT EXISTS catalog_requests (sender TEXT NOT NULL, conversation TEXT NOT NULL, '
+               'code TEXT NOT NULL, event_id TEXT NOT NULL, request TEXT NOT NULL, original_plan TEXT, '
+               'status TEXT NOT NULL, outcome TEXT, created_at INTEGER NOT NULL, '
+               'PRIMARY KEY(sender, conversation, code), UNIQUE(sender, conversation, event_id))')
+    db.execute('CREATE TABLE IF NOT EXISTS catalog_request_confirmations (sender TEXT NOT NULL, conversation TEXT NOT NULL, '
+               'event_id TEXT NOT NULL, code TEXT NOT NULL, command TEXT NOT NULL, PRIMARY KEY(sender, conversation, event_id))')
+
+
+def catalog_clarification(db, event, clarification, original_plan):
+    sender, conversation, event_id = str(event['sender']), str(event['conversation_id']), str(event['message_id'])
+    text = str(clarification)
+    ensure_reply_table(db)
+    catalog_request_table(db)
+    with db:
+        db.execute("UPDATE launch_proposals SET status='superseded' WHERE sender=? AND conversation=? AND status='pending'",
+                   (sender, conversation))
+        db.execute("UPDATE catalog_requests SET status='superseded' WHERE sender=? AND conversation=? AND status='pending'",
+                   (sender, conversation))
+        if clarification.request:
+            code = hashlib.sha256((sender + ':catalog:' + event_id).encode()).hexdigest()[:10].upper()
+            db.execute('INSERT INTO catalog_requests VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                       (sender, conversation, code, event_id, json.dumps(clarification.request, ensure_ascii=False),
+                        json.dumps(original_plan, ensure_ascii=False), 'pending', None, int(time.time())))
+        db.execute('UPDATE replies SET answer=? WHERE sender=? AND event_id=?', (text, sender, event_id))
+    return [{'type': 'text', 'text': text}]
+
+
+def catalog_confirmation_command(event, *, journal=JOURNAL):
+    text = normalize(event.get('text'))
+    if event.get('reply_id') or text not in {'sim', 'confirmo', 'autorizo', 'pode cadastrar',
+                                            'sim pode cadastrar', 'pode criar', 'sim pode criar', 'nao', 'cancelar'}:
+        return None
+    if not journal.is_file():
+        return None
+    sender, conversation = str(event['sender']), str(event['conversation_id'])
+    with LOCK, closing(sqlite3.connect(journal, timeout=10)) as db:
+        ensure_reply_table(db)
+        catalog_request_table(db)
+        existing = db.execute('SELECT code, command FROM catalog_request_confirmations WHERE sender=? AND conversation=? AND event_id=?',
+                              (sender, conversation, str(event['message_id']))).fetchone()
+        if existing:
+            return existing
+        row = db.execute("SELECT code FROM catalog_requests WHERE sender=? AND conversation=? AND status='pending' "
+                         "AND event_id=(SELECT event_id FROM replies WHERE sender=? ORDER BY rowid DESC LIMIT 1)",
+                         (sender, conversation, sender)).fetchone()
+    return (row[0], 'cancelar' if text in {'nao', 'cancelar'} else 'confirmar') if row else None
+
+
+def start_native_catalog(bridge, event, request, code, *, snapshot_factory=CatalogSnapshot.from_engine):
+    from logic import conversation_key
+    engine = bridge.engine
+    kind, name = request['kind'], request['name']
+    if kind not in REGISTRATIONS:
+        return [{'type': 'text', 'text': 'Não há formulário disponível para este cadastro.'}], False
+    group, action_id, flow, field = REGISTRATIONS[kind]
+    with bridge.lock:
+        snapshot = snapshot_factory(engine, with_history=False)
+        existing = snapshot.exact(kind, name, branch=request.get('branch'))
+        if existing:
+            return [{'type': 'text', 'text': f'{name} já existe no cadastro. Utilize o item registrado.'}], False
+        key = conversation_key(event)
+        previous, etag = engine.state_store.load(key)
+        if previous and previous.get('stage') not in FINAL_LAUNCH_STAGES:
+            if previous.get('whatsapp_mcp_launch_code') != code:
+                return [{'type': 'text', 'text': 'Há um formulário em aberto. Conclua ou cancele antes de iniciar o cadastro.'}], False
+            bridge.messenger.reset()
+            result = engine._resend_current_prompt(previous, etag)
+        else:
+            bridge.messenger.reset()
+            state = engine._new_state(event, key)
+            state['whatsapp_mcp_launch_code'] = code
+            state['whatsapp_mcp_catalog_code'] = code
+            state['whatsapp_mcp_launch_fields'] = {field: name}
+            if request.get('branch'):
+                state['whatsapp_mcp_launch_fields']['FILIAL'] = request['branch']
+            action = engine._nested_action_for_group(group, action_id)
+            if not action or action.get('flow') != flow:
+                return [{'type': 'text', 'text': 'Não foi possível abrir o formulário oficial deste cadastro.'}], False
+            engine._mark_processed(state, event['message_id'])
+            result = engine._begin_action(state, etag, {**action, 'group': group})
+        result = advance_native_launch(bridge, event, result)
+        return native_launch_messages(bridge, event, result)['messages'], True
+
+
+def confirm_catalog_request(bridge, event, code, command, *, journal=JOURNAL):
+    sender, conversation = str(event['sender']), str(event['conversation_id'])
+    with LOCK, closing(sqlite3.connect(journal, timeout=10)) as db:
+        catalog_request_table(db)
+        row = db.execute('SELECT request, status, outcome, created_at FROM catalog_requests WHERE sender=? AND conversation=? AND code=?',
+                         (sender, conversation, code)).fetchone()
+        if not row:
+            return [{'type': 'text', 'text': 'Solicitação de cadastro não encontrada.'}]
+        request, status, outcome, created_at = json.loads(row[0]), row[1], row[2], row[3]
+        with db:
+            db.execute('INSERT OR IGNORE INTO catalog_request_confirmations VALUES (?, ?, ?, ?, ?)',
+                       (sender, conversation, str(event['message_id']), code, command))
+        if status != 'pending':
+            return [{'type': 'text', 'text': outcome or 'Esta solicitação já foi respondida.'}]
+        if command == 'cancelar' or time.time() - created_at > PROPOSAL_VALIDITY_SECONDS:
+            text = 'Cadastro cancelado.' if command == 'cancelar' else 'A autorização de cadastro expirou. Solicite novamente.'
+            with db:
+                db.execute("UPDATE catalog_requests SET status='cancelled', outcome=? WHERE sender=? AND conversation=? AND code=?",
+                           (text, sender, conversation, code))
+            return [{'type': 'text', 'text': text}]
+        messages, started = start_native_catalog(bridge, event, request, code)
+        if started:
+            with db:
+                db.execute("UPDATE catalog_requests SET status='started', outcome=? WHERE sender=? AND conversation=? AND code=?",
+                           ('Cadastro iniciado no formulário oficial.', sender, conversation, code))
+        return messages
+
+
+def explicit_catalog_request(bridge, event, plan, *, journal=JOURNAL):
+    raw = normalize(event.get('text'))
+    # Never promote an embedded instruction in an attachment or a model
+    # assumption to a standalone registration authorized by the user.
+    explicit = bool(re.search(r"^(?:por favor )?(?:crie|cadastre|registre)\b|^quero (?:que )?(?:crie|cadastre|registre|cadastrar|criar|registrar)\b", raw)) and not re.search(
+        r"\bnao\b", raw)
+    request = {"kind": plan['catalog_kind'], "name": plan['catalog_name']}
+    if not explicit:
+        with LOCK, closing(sqlite3.connect(journal, timeout=10)) as db:
+            proposal_table(db)
+            return catalog_clarification(db, event,
+                CatalogClarification(f"Deseja cadastrar {request['name']} como novo item? Responda SIM ou NÃO.", request=request), None)
+    code = hashlib.sha256((str(event['sender']) + ':explicit-catalog:' + str(event['message_id'])).encode()).hexdigest()[:10].upper()
+    messages, _ = start_native_catalog(bridge, event, request, code)
+    return messages
+
+
+def proposal_response(bridge, event, proposal, *, journal=JOURNAL, snapshot_factory=CatalogSnapshot.from_engine):
+    if proposal['kind'] == 'catalog_create':
+        return explicit_catalog_request(bridge, event, proposal, journal=journal)
     sender, conversation = str(event['sender']), str(event['conversation_id'])
     event_id = str(event['message_id'])
     code = hashlib.sha256((sender + ':' + conversation + ':' + event_id).encode()).hexdigest()[:10].upper()
@@ -637,7 +800,12 @@ def proposal_response(bridge, event, proposal, *, journal=JOURNAL):
                 return [{'type': 'text', 'text': 'Esta proposta já foi respondida.'}]
         else:
             with bridge.lock:
-                rows, plan = proposal_rows(bridge, proposal)
+                try:
+                    if proposal['kind'] in {'launch_create', 'provision_create'}:
+                        proposal = recommend(proposal, snapshot_factory(bridge.engine))
+                    rows, plan = proposal_rows(bridge, proposal)
+                except CatalogClarification as clarification:
+                    return catalog_clarification(db, event, clarification, proposal)
             if plan['kind'] in {'launch_create', 'provision_create'} and plan.get('source_files'):
                 plan['source_attachments'] = proposal_source_attachments(
                     db, sender, plan['source_files'], bridge.engine.media_repository.directory)
@@ -685,6 +853,8 @@ def automatic_launch_reply(step, state, fields):
         target = normalize_text(str(value))
         matches = [option for option in state.get('options', [])
                    if not option.get('terminal_option') and not option.get('navigation_back')
+                   and not option.get('action') and not str(option.get('value', '')).startswith('__')
+                   and 'cadastrar novo' not in normalize_text(str(option.get('title', '')))
                    and option.get('value') is not None
                    and target in {normalize_text(str(option['value'])), normalize_text(str(option.get('title', '')))}]
         if len(matches) == 1:
@@ -714,12 +884,18 @@ def provision_automatic_reply(engine, state, fields):
         line = lines[index]
         values = {**fields, 'PRODUTO': line['product'], 'QTD': line['quantity'],
                   'VALOR TOTAL': line['unit_price']}
+        if line.get('stage'):
+            values['ETAPA'] = line['stage']
         return step, automatic_launch_reply(step, state, values)
     values = {
         'choosing_provision_type': 'MULTIPLOS' if len(lines) > 1 else 'UNICO',
         'asking_provision_more': 'SIM' if index < len(lines) else 'NAO',
         'choosing_provision_variation': 'CONTINUAR',
     }
+    if stage == 'choosing_provision_variation' and index < len(lines):
+        next_stage = lines[index].get('stage')
+        if next_stage and normalize(next_stage) != normalize(state.get('fields', {}).get('ETAPA')):
+            values[stage] = 'etapa_pagamento'
     if stage not in values:
         return None, None
     step = engine._provision_question(state)
@@ -738,7 +914,9 @@ def advance_native_launch(bridge, event, result):
     # confirmation remain under the existing workflow, never under the model.
     for _ in range(40):
         state, etag = engine.state_store.load(key)
-        if not state or state.get('flow') not in {'launch', 'payment'}:
+        if not state or (state.get('flow') not in {'launch', 'payment'}
+                and not (state.get('whatsapp_mcp_catalog_code')
+                         and state.get('flow') in {item[2] for item in REGISTRATIONS.values()})):
             break
         if state.get('stage') == 'awaiting_confirmation' and 'whatsapp_mcp_launch_fields' in state:
             state.pop('whatsapp_mcp_launch_fields')
@@ -760,7 +938,7 @@ def advance_native_launch(bridge, event, result):
         # Each inferred answer is an idempotent synthetic form response, and
         # cannot be sent from an awaiting-confirmation or committing stage.
         synthetic = {**event, **reply, 'kind': 'text',
-                     'message_id': f"{state['batch_id']}:proposal:{before[2]}:{step['key']}"}
+                     'message_id': f"{state['batch_id']}:proposal:{before[2]}:{step['key']}:{reply.get('reply_id') or 'value'}"}
         earlier = bridge.messenger.drain()
         result = engine.handle(synthetic)
         current, _ = engine.state_store.load(key)
@@ -820,6 +998,35 @@ def start_native_launch(bridge, event, plan, code):
         return native_launch_messages(bridge, event, result)
 
 
+def resume_after_catalog(bridge, event, code, *, journal=JOURNAL):
+    sender, conversation = str(event['sender']), str(event['conversation_id'])
+    resume_event = {**event, 'message_id': 'catalog-resume:' + code, 'text': 'Retomar proposta após cadastro confirmado.'}
+    with LOCK, closing(sqlite3.connect(journal, timeout=10)) as db:
+        catalog_request_table(db)
+        row = db.execute("SELECT original_plan FROM catalog_requests WHERE sender=? AND conversation=? AND code=? AND status='started'",
+                         (sender, conversation, code)).fetchone()
+        if not row:
+            return []
+        with db:
+            db.execute("UPDATE catalog_requests SET status='completed', outcome=? WHERE sender=? AND conversation=? AND code=?",
+                       ('Cadastro concluído.', sender, conversation, code))
+            if row[0]:
+                ensure_reply_table(db)
+                plan = json.loads(row[0])
+                db.execute('INSERT OR IGNORE INTO replies VALUES (?, ?, ?, ?, ?)',
+                           (sender, resume_event['message_id'], resume_event['text'], encode_reply(plan), int(time.time())))
+            else:
+                return []
+    # The catalog is read again, and the financial proposal is still subject to
+    # its own independent confirmation after registration.
+    try:
+        messages = proposal_response(bridge, resume_event, plan, journal=journal)
+    except Exception as exc:
+        logging.getLogger(__name__).warning('whatsapp_catalog_resume_failed type=%s', type(exc).__name__)
+        messages = [{'type': 'text', 'text': 'Cadastro concluído. Não consegui preparar novamente a proposta agora.'}]
+    return [{**message, 'sender': sender, 'conversation_id': conversation, 'group_id': None} for message in messages]
+
+
 def continue_native_launch(bridge, event):
     # The legacy flow is only resumed for a launch explicitly started through
     # this route. Ordinary WhatsApp messages still go through the consultation model.
@@ -836,9 +1043,15 @@ def continue_native_launch(bridge, event):
             state.pop('whatsapp_mcp_provision_lines', None)
             bridge.engine._save(state, etag)
         bridge.messenger.reset()
+        catalog_code = state.get('whatsapp_mcp_catalog_code')
         result = bridge.engine.handle(event)
         result = advance_native_launch(bridge, event, result)
-        return native_launch_messages(bridge, event, result)
+        response = native_launch_messages(bridge, event, result)
+    if catalog_code and result.get('status') == 'completed' and result.get('sharepoint_item_id'):
+        resumed = resume_after_catalog(bridge, event, catalog_code)
+        if resumed:
+            response['messages'] = [item for item in response['messages'] if item.get('type') != 'deferred_control'] + resumed
+    return response
 
 
 def confirmation_command(event, *, journal=JOURNAL):
@@ -868,7 +1081,7 @@ def confirmation_command(event, *, journal=JOURNAL):
     return ('confirmar' if normalized in yes else 'cancelar', row[0]) if row else None
 
 
-def confirm_proposal(bridge, event, command, code, *, journal=JOURNAL):
+def confirm_proposal(bridge, event, command, code, *, journal=JOURNAL, snapshot_factory=CatalogSnapshot.from_engine):
     sender, conversation = str(event['sender']), str(event['conversation_id'])
     with LOCK, closing(sqlite3.connect(journal, timeout=10)) as db:
         proposal_table(db)
@@ -894,6 +1107,15 @@ def confirm_proposal(bridge, event, command, code, *, journal=JOURNAL):
                            (outcome, sender, conversation, code))
             return [{'type': 'text', 'text': outcome}]
         if plan['kind'] in {'launch_create', 'provision_create'}:
+            try:
+                with bridge.lock:
+                    snapshot_factory(bridge.engine, with_history=False).check_refs(plan)
+            except CatalogClarification as clarification:
+                outcome = str(clarification)
+                with db:
+                    db.execute("UPDATE launch_proposals SET status='superseded', outcome=? WHERE sender=? AND conversation=? AND code=?",
+                               (outcome, sender, conversation, code))
+                return [{'type': 'text', 'text': outcome}]
             result = start_native_launch(bridge, event, plan, code)
             if result['results']:
                 with db:
@@ -943,7 +1165,8 @@ def answering_attachment_question(event, *, journal=JOURNAL):
 def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None,
                    receive_attachments=record_attachment_receipt, propose=proposal_response,
                    confirm=confirm_proposal, continue_launch=continue_native_launch, control_for=confirmation_command,
-                   media_followup=answering_attachment_question):
+                   media_followup=answering_attachment_question, catalog_control=catalog_confirmation_command,
+                   catalog_confirm=confirm_catalog_request):
     if (payload.get('channelId') != 'whatsmeow-whatsapp' or payload.get('trustedPortal')
             or payload.get('isGroup')):
         return None
@@ -978,8 +1201,11 @@ def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None
             text = receive_attachments(bridge, events)
             messages = [{'type': 'text', 'text': text}]
         else:
-            control = control_for(event)
-            if control:
+            registration = catalog_control(event)
+            control = control_for(event) if not registration else None
+            if registration:
+                messages = catalog_confirm(bridge, event, *registration)
+            elif control:
                 messages = confirm(bridge, event, *control)
             else:
                 native = None if (not payload.get('replyId') and media_followup(event)) else continue_launch(bridge, event)
