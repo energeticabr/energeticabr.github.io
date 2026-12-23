@@ -131,24 +131,24 @@ class ProvisionSearchTests(unittest.TestCase):
         self.assertIn('10/02/2027', text)
 
     def test_paid_supplier_and_prior_amount_are_found_before_unrelated_pending(self):
-        paid = self.group(141, 'TRANSPIO TRANSPORTES SERVICOS E LOCACOES LTDA', '999.99998', '2026-12-31')
-        paid.update({'PENDING CHILD IDS': [], 'DATA PGTO EFETUADO': '2026-12-22',
+        paid = self.group(41, 'ALFA TRANSPORTES SERVICOS LTDA', '999.99998', '2027-02-28')
+        paid.update({'PENDING CHILD IDS': [], 'DATA PGTO EFETUADO': '2027-02-15',
                      'totalDisplay': 'R$ 1.000,00', 'previousAmount': '1050.00',
-                     'previousAmountDate': '2026-12-23T00:47:30Z'})
+                     'previousAmountDate': '2027-02-16T00:47:30Z'})
         paid['CHILDREN'][0]['STATUS'] = 'PAGAMENTO EFETUADO'
-        unrelated = self.group(166, 'SWILE', 1080)
-        fields = {'FORNECEDOR': 'Transpio', 'VALOR TOTAL': 1050}
+        unrelated = self.group(66, 'OUTRO FORNECEDOR', 1080)
+        fields = {'FORNECEDOR': 'Alfa', 'VALOR TOTAL': 1050}
         options = find_provisions([unrelated, paid], fields)
-        self.assertEqual(options[0][0]['Id'], 141)
+        self.assertEqual(options[0][0]['Id'], 41)
         self.assertEqual(options[0][2], 50)
         text = provision_lookup_text([paid, unrelated], fields)
         self.assertIn('PAGAMENTO EFETUADO', text)
         self.assertIn('Valor atual: R$ 1.000,00', text)
         self.assertIn('Valor anterior confirmado no histórico: R$ 1.050,00', text)
-        self.assertNotIn('SWILE', text)
+        self.assertNotIn('OUTRO FORNECEDOR', text)
         self.assertIn('já está baixada', text)
-        self.assertIn('22/12/2026 às 21:47', text)
-        self.assertIn('Data do pagamento: 22/12/2026', text)
+        self.assertIn('15/02/2027 às 21:47', text)
+        self.assertIn('Data do pagamento: 15/02/2027', text)
 
     def test_financial_matching_uses_cents_not_subcent_precision(self):
         options = find_provisions([self.group(1, 'EMPRESA', '1049.99998')], {'VALOR TOTAL': 1050})
