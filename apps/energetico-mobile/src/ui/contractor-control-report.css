@@ -85,6 +85,7 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-order-summary::-webkit-details-marker { display:none; }
 .ccr-order-select { inline-size:20px; block-size:20px; flex:none; margin:0; accent-color:var(--ccr-blue); cursor:pointer; }
 .ccr-partial { margin:8px 0; border:1px solid var(--ccr-border); border-radius:5px; }
+.ccr-partial-summary { column-gap:8px; }
 .ccr-partial-summary[data-tone=active] { background:#ffd0a6; color:#612a09; }
 .ccr-partial-summary[data-tone=finalized] { background:#c6ecd2; color:#104e2d; }
 .ccr-partial-orders { padding-inline:clamp(0px,1vw,10px); }
@@ -141,8 +142,8 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-order-attachments label { display:grid; gap:4px; min-width:0; max-width:100%; font-weight:600; }
 .ccr-order-attachments input { min-width:0; width:100%; font:inherit; }
 .ccr-order-attachments .ccr-payment-status { flex-basis:100%; }
-.ccr-partial-documents { margin:8px 10px; padding:8px; background:#fff; border:1px solid var(--ccr-border); border-radius:5px; }
-.ccr-partial-note-text { margin:4px 0 0; font:400 12px/1.4 Arial,sans-serif; white-space:pre-wrap; overflow-wrap:anywhere; }
+.ccr-partial-note { max-width:min(100%,18rem); }
+.ccr-partial-note strong { white-space:pre-wrap; overflow-wrap:anywhere; }
 .ccr-partial-document-form label { font-size:13px; }
 .ccr-partial-document-form :is(textarea,input[type=file]) { font:400 13px/1.4 Arial,sans-serif; min-width:0; }
 .ccr-main-table .ccr-contract-disclosure > td { text-align:start; padding:0 8px 8px; background:var(--ccr-blue-wash); }

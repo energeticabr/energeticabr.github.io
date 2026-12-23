@@ -33,8 +33,8 @@ try {
   const launchRows=scrollCase?Array.from({length:28},(_,i)=>({...launch,id:String(100+i)})):[launch];
   const remaining=()=>launchRows.filter(row=>row.id!==excluded);
   const measurement=()=>provisionCase?{orders:provisionLinked?[{...provision,measurementId:'98'}]:[],
-    partialMeasurements:[{id:'98',status:'ATIVO',startDate:'2026-12-01',total:provisionLinked?provision.total:0,paidTotal:0,estimatedValue:212.5},
-      {id:'97',status:'INATIVO',startDate:'2026-11-01',endDate:'2026-11-30',total:300,paidTotal:300,estimatedValue:300}],
+    partialMeasurements:[{id:'98',status:'ATIVO',startDate:'2026-12-01',total:provisionLinked?provision.total:0,paidTotal:0,estimatedValue:212.5,notes:'SEGUNDA LAJE'},
+      {id:'97',status:'INATIVO',startDate:'2026-11-01',endDate:'2026-11-30',total:300,paidTotal:300,estimatedValue:300,notes:'Conferência de serviços executados na primeira laje, incluindo armação, escoramento e execução de formas.'}],
     unresolvedLaunchIds:[],totalMeasurements:provisionLinked?provision.total:0}:({orders:linked?[{id:'625',date:launch.date,description:scrollCase?'':'PAGAMENTO ACERTO SEGUNDA LAJE',status:'PENDENTE',
     total:remaining().length*launch.total,launches:remaining(),excludedLaunchIds:excluded?[excluded]:[]}]:[],
     unresolvedLaunchIds:[],totalMeasurements:linked?remaining().length*launch.total:0});
@@ -107,7 +107,8 @@ try {
     })));
     const partialsFit=partialHeaders.every(summary=>summary.scrollWidth===summary.clientWidth &&
       [...summary.querySelectorAll('.ccr-order-field')].every(field=>field.scrollWidth===field.clientWidth));
-    document.documentElement.dataset.layout=JSON.stringify({galleryFits,orderRect,provisionRect,partialFields,partialsFit,
+    const collapsedObservationVisible=!partialHeaders[1].parentElement.open && partialHeaders[1].querySelector('.ccr-partial-note').getBoundingClientRect().height>0;
+    document.documentElement.dataset.layout=JSON.stringify({galleryFits,orderRect,provisionRect,partialFields,partialsFit,collapsedObservationVisible,
       actionFits:actions.scrollWidth===actions.clientWidth,cardFits:header.scrollWidth===header.clientWidth,
       inMeasurement:card.closest('[data-partial-id]')?.dataset.partialId, badge:badge.textContent,
       fill:getComputedStyle(header).backgroundColor,badgeFill:getComputedStyle(badge).backgroundColor,

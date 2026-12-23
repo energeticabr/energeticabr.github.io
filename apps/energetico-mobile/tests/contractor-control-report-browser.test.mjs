@@ -226,11 +226,14 @@ test('descritivo de provisão aparece ao lado do vínculo externo e em laranja d
       assert.equal(result.fill,'rgb(255, 219, 179)',detail);
       assert.equal(result.badgeFill,'rgb(169, 75, 9)',detail);
       assert.equal(result.partialsFit,true,detail);
-      const green='rgb(225, 243, 231)',red='rgb(251, 227, 228)';
+      assert.equal(result.collapsedObservationVisible,true,detail);
+      const green='rgb(225, 243, 231)',red='rgb(251, 227, 228)',white='rgb(255, 255, 255)';
       assert.deepEqual(result.partialFields,[
-        [{label:'Início',value:'01/12/2026',fill:green},{label:'Fim',value:'PENDENTE',fill:red},
+        [{label:'Medição',value:'98',fill:white},{label:'Observação',value:'SEGUNDA LAJE',fill:white},
+          {label:'Início',value:'01/12/2026',fill:green},{label:'Fim',value:'PENDENTE',fill:red},
           {label:'Valor',value:'R$ 0,00',fill:red},{label:'Valor estimado',value:'R$ 212,50',fill:red},{label:'Status',value:'Ativo',fill:green}],
-        [{label:'Início',value:'01/11/2026',fill:green},{label:'Fim',value:'30/11/2026',fill:red},
+        [{label:'Medição',value:'97',fill:white},{label:'Observação',value:'Conferência de serviços executados na primeira laje, incluindo armação, escoramento e execução de formas.',fill:white},
+          {label:'Início',value:'01/11/2026',fill:green},{label:'Fim',value:'30/11/2026',fill:red},
           {label:'Valor',value:'R$ 300,00',fill:green},{label:'Valor estimado',value:'R$ 300,00',fill:green},{label:'Status',value:'Inativo',fill:red}],
       ],detail);
       if(width>=844) {
