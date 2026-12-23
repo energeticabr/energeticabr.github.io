@@ -17,6 +17,7 @@ import time
 import unicodedata
 from contextlib import closing
 from datetime import datetime
+from difflib import SequenceMatcher
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -48,6 +49,26 @@ INSTRUCTIONS = (
     'a intenção, o que deve ser feito, o registro, a obra, o período ou qualquer dado necessário, '
     'pergunte diretamente ao usuário antes de responder com uma suposição. '
     'Use kind=clarification e formule no campo text uma pergunta objetiva e específica sobre o que falta. '
+    'Se a busca exata ficar vazia ou o usuário usar um nome aproximado, tente primeiro alternativas reais: '
+    'pesquise termos separados, partes distintivas, variações de grafia, nome comercial e razão social, '
+    'remova filtros duvidosos e consulte também pelo valor, produto, obra, data ou descrição disponíveis. '
+    'Examine as páginas pertinentes antes de concluir que não há resultado. Ordene os registros mais '
+    'parecidos, priorizando ID informado e valores exatos, depois proximidade de valor, de nome e demais '
+    'indícios. Mostre até cinco opções reais com ID, nome registrado, valor, data e filial quando '
+    'disponíveis, explicando as diferenças em relação à busca. Pergunte qual delas o usuário quis dizer. '
+    'Mesmo se houver apenas uma opção aproximada, solicite a escolha explícita antes de propor qualquer '
+    'alteração. Não escolha um registro por conta própria. Faça nova pergunta sobre dados faltantes '
+    'somente se não houver alternativa plausível depois da busca ampliada. '
+    'Use kind=provision_lookup para localizar uma provisão de pagamento existente e pendente, inclusive '
+    'quando o objetivo for dar baixa e o usuário disser apenas um valor ou nome na continuação. '
+    'Informe em fields somente os indícios fornecidos: ID (do descritivo), FORNECEDOR, VALOR TOTAL '
+    '(número em reais), DATA PREVISTO PGTO (AAAA-MM-DD), FILIAL, PRODUTO, OBS. '
+    'Preserve indícios anteriores, mesmo quando o fornecedor for aproximado, e dê prioridade a correções '
+    'do usuário. Se o comprovante tiver valor ou beneficiário diferente, priorize o valor e fornecedor '
+    'que o usuário informar para procurar a provisão. O servidor consulta todas as provisões pendentes '
+    'diretamente, independentemente da data e entrega as opções reais. '
+    'Quando o usuário escolher uma opção por número, ID ou descrição, utilize o ID exibido na resposta. '
+    'Não confunda a escolha de uma provisão com autorização de baixa ou gravação. '
     'Se houver alternativas concretas já identificadas, apresente-as brevemente na pergunta. '
     'Não faça perguntas redundantes quando a intenção estiver clara ou puder ser esclarecida pelos dados '
     'do MCP. Quando o usuário responder a uma pergunta sua, use essa resposta e a solicitação original '
@@ -133,7 +154,7 @@ def model_answer(config, history, question, *, request=urlopen, tasks=None):
             'schema': {
                 'type': 'object', 'additionalProperties': False,
                 'properties': {
-                    'kind': {'type': 'string', 'enum': ['clarification', 'answer', 'attachment_answer', 'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status']},
+                    'kind': {'type': 'string', 'enum': ['clarification', 'answer', 'attachment_answer', 'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status', 'provision_lookup']},
                     'text': {'type': 'string'},
                     'launch_id': {'type': ['integer', 'null']},
                     'fields': {'type': 'array', 'items': {
@@ -196,8 +217,14 @@ def parse_model_reply(result, *, attachment_context=False):
         if kind == 'launch_edit':
             if not isinstance(reply.get('launch_id'), int) or reply['launch_id'] <= 0:
                 raise RuntimeError('Launch ID missing')
-    elif kind not in {'launch_create', 'provision_create', 'catalog_create', 'scheduled_status'}:
+    elif kind not in {'launch_create', 'provision_create', 'catalog_create', 'scheduled_status', 'provision_lookup'}:
         raise RuntimeError('Invalid WhatsApp reply kind')
+    if kind == 'provision_lookup':
+        items = reply.get('fields') or []
+        fields = {item['field']: item['value'] for item in items if item['value'] is not None}
+        if set(fields) - PROVISION_SEARCH_FIELDS:
+            raise RuntimeError('Invalid provision search fields')
+        return {'kind': kind, 'text': text, 'fields': fields}
     if kind == 'scheduled_status':
         return {'kind': kind, 'text': text, 'task_ids': reply.get('task_ids') or [], 'all_tasks': reply.get('all_tasks') is True}
     if kind == 'catalog_create':
@@ -239,7 +266,7 @@ def decode_reply(value):
             parsed = json.loads(value[len('launch-proposal:'):])
         except ValueError:
             return value
-        if isinstance(parsed, dict) and parsed.get('kind') in {'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status'}:
+        if isinstance(parsed, dict) and parsed.get('kind') in {'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status', 'provision_lookup'}:
             return parsed
     return value
 
@@ -544,6 +571,7 @@ CREATE_FIELDS = {
     'TIPO DE PEDIDO', 'AGRUPAR', 'DATA PGTO EFETUADO', 'FORNECEDOR', 'FILIAL',
     'ETAPA', 'CONTA', 'DESCRIÇÃO', 'PRODUTO', 'UN', 'QUANTIDADE', 'VALOR UNITÁRIO', 'FRETE',
 }
+PROVISION_SEARCH_FIELDS = {'ID', 'FORNECEDOR', 'VALOR TOTAL', 'DATA PREVISTO PGTO', 'FILIAL', 'PRODUTO', 'OBS'}
 PROVISION_FIELDS = {'DATA PREVISTO PGTO', 'FORNECEDOR', 'FILIAL', 'ETAPA', 'IMOVEL', 'OBS', 'FRETE'}
 FINAL_LAUNCH_STAGES = {'completed', 'cancelled', 'choosing_group'}
 PROPOSAL_VALIDITY_SECONDS = 86400
@@ -1180,6 +1208,135 @@ def answering_attachment_question(event, *, journal=JOURNAL):
     return bool(row and row[0] == ATTACHMENT_QUESTION)
 
 
+def search_similarity(query, candidate):
+    query, candidate = normalize(query), normalize(candidate)
+    if not query or not candidate:
+        return 0.0
+    if query == candidate:
+        return 1.0
+    if query in candidate:
+        return 0.9
+    parts = candidate.split()
+    return max(SequenceMatcher(None, query, value).ratio() for value in [candidate, *parts])
+
+
+def search_amount(value):
+    try:
+        text = str(value).strip().replace('R$', '').replace(' ', '')
+        if ',' in text:
+            text = text.replace('.', '').replace(',', '.')
+        amount = Decimal(text)
+        return amount if amount.is_finite() and amount >= 0 else None
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def find_pending_provisions(groups, fields, limit=5):
+    """Rank fresh pending groups without changing their IDs or amounts."""
+    requested_id = str(fields.get('ID') or '').strip()
+    target_amount = search_amount(fields.get('VALOR TOTAL'))
+    target_date = str(fields.get('DATA PREVISTO PGTO') or '')[:10]
+    text_fields = {key: fields[key] for key in ('FORNECEDOR', 'FILIAL', 'PRODUTO', 'OBS')
+                   if fields.get(key)}
+    options = []
+    for group in groups:
+        identifier = str(group['Id'])
+        # An explicit ID is the strongest identifier. Do not approximate an ID.
+        if requested_id and identifier != requested_id:
+            continue
+        children = group.get('CHILDREN') or []
+        values = {key: str(group.get(key) or '') for key in ('FORNECEDOR', 'FILIAL', 'OBS')}
+        for key in ('PRODUTO', 'OBS'):
+            values[key] = ' / '.join(dict.fromkeys(
+                value for value in [values.get(key, ''), *(str(child.get(key) or '') for child in children)] if value))
+        # Amounts are the authoritative whole-descriptive total, never a reconstructed guess.
+        amount = search_amount(group.get('VALOR TOTAL DESCRITIVO')) if not group.get('settlementBlocked') else None
+        difference = abs(amount - target_amount) if amount is not None and target_amount is not None else None
+        exact_amount = difference == 0
+        close_amount = difference is not None and difference <= max(Decimal('30'), target_amount * Decimal('0.10'))
+        due = str(group.get('DATA PREVISTO PGTO') or '')[:10]
+        date_distance = None
+        if target_date and due:
+            try:
+                date_distance = abs((datetime.fromisoformat(due) - datetime.fromisoformat(target_date)).days)
+            except ValueError:
+                pass
+        scores = {key: search_similarity(query, values.get(key)) for key, query in text_fields.items()}
+        text_match = any(score >= 0.60 for score in scores.values())
+        if not (requested_id or exact_amount or close_amount or text_match or
+                date_distance is not None and date_distance <= 3):
+            continue
+        date_match = date_distance == 0 if target_date else True
+        exact = ((target_amount is None or exact_amount) and date_match and
+                 all(score == 1.0 for score in scores.values()))
+        rank = (not exact, not exact_amount if target_amount is not None else False,
+                not close_amount if target_amount is not None else False,
+                -sum(scores.values()), date_distance if date_distance is not None else 999999,
+                difference if difference is not None else Decimal('Infinity'), identifier)
+        options.append((rank, group, exact, difference))
+    return [(group, exact, difference) for _, group, exact, difference in sorted(options, key=lambda row: row[0])[:limit]]
+
+
+def provision_lookup_text(groups, fields):
+    if not any(value not in (None, '') for value in fields.values()):
+        return 'Qual valor, fornecedor, produto ou data da provisão você deseja localizar?'
+    options = find_pending_provisions(groups, fields)
+    # If an entered ID was wrong, use any other clues to find the alternatives.
+    if not options and fields.get('ID') and len(fields) > 1:
+        options = find_pending_provisions(groups, {key: value for key, value in fields.items() if key != 'ID'})
+        options = [(group, False, difference) for group, _, difference in options]
+    if not options:
+        return ('Consultei todas as provisões pendentes, inclusive as de datas futuras, e não encontrei '
+                'registros semelhantes aos dados informados. Você lembra de outro valor, fornecedor, produto ou data?')
+    exact_count = sum(exact for _, exact, _ in options)
+    header = ('Encontrei estas provisões pendentes:' if exact_count else
+              'Não encontrei uma correspondência exata. Estas são as provisões pendentes mais semelhantes:')
+    lines = [header]
+    for index, (group, exact, difference) in enumerate(options, 1):
+        supplier = str(group.get('FORNECEDOR') or 'Fornecedor não informado')
+        branch = str(group.get('FILIAL') or 'Filial não informada')
+        due = str(group.get('DATA PREVISTO PGTO') or '')[:10]
+        try:
+            due = datetime.fromisoformat(due).strftime('%d/%m/%Y')
+        except ValueError:
+            due = due or 'Data não informada'
+        total = group.get('totalDisplay') or 'Total indisponível'
+        products = ' / '.join(dict.fromkeys(str(child.get('PRODUTO')) for child in group.get('CHILDREN', [])
+                                           if child.get('PRODUTO')))
+        details = [f'{index}. *ID {group["Id"]} — {supplier}*',
+                   f'Valor: {total} · Vencimento: {due}', f'Filial: {branch}']
+        if products:
+            details.append('Produto: ' + products[:250])
+        if difference is not None:
+            details.append('Valor exato' if difference == 0 else 'Diferença do valor informado: ' + display_money(difference))
+        if fields.get('FORNECEDOR') and normalize(supplier) != normalize(fields['FORNECEDOR']):
+            details.append('Nome cadastrado diferente do informado.')
+        if group.get('settlementBlocked'):
+            details.append('Total inválido no cadastro; pagamento bloqueado.')
+        lines.append('\n'.join(details))
+    lines.append('Qual ID corresponde à provisão que você deseja consultar?')
+    return '\n\n'.join(lines)
+
+
+def provision_lookup_response(bridge, event, answer, *, journal=JOURNAL):
+    if 'rendered' in answer:
+        response = answer['rendered']
+    else:
+        try:
+            with bridge.lock:
+                groups = bridge.engine.sharepoint.get_pending_provision_descriptions()
+            response = provision_lookup_text(groups, answer['fields'])
+        except Exception as exc:
+            logging.getLogger(__name__).warning('whatsapp_provision_lookup_failed type=%s', type(exc).__name__)
+            return [{'type': 'text', 'text': 'Não consegui consultar as provisões pendentes agora. Tente novamente em instantes.'}]
+        with LOCK, closing(sqlite3.connect(journal, timeout=10)) as db:
+            ensure_reply_table(db)
+            with db:
+                db.execute('UPDATE replies SET answer=? WHERE sender=? AND event_id=?',
+                           (encode_reply({**answer, 'rendered': response}), str(event['sender']), str(event['message_id'])))
+    return [{'type': 'text', 'text': response}]
+
+
 def scheduled_status_response(event, answer, *, journal=JOURNAL, inventory=scheduled_inventory):
     # The model only selects identifiers. All dates and results come from the
     # private snapshot or live server timers, and are rendered without a model.
@@ -1211,7 +1368,8 @@ def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None
                    receive_attachments=record_attachment_receipt, propose=proposal_response,
                    confirm=confirm_proposal, continue_launch=continue_native_launch, control_for=confirmation_command,
                    media_followup=answering_attachment_question, catalog_control=catalog_confirmation_command,
-                   catalog_confirm=confirm_catalog_request, task_status=scheduled_status_response):
+                   catalog_confirm=confirm_catalog_request, task_status=scheduled_status_response,
+                   provision_lookup=provision_lookup_response):
     if (payload.get('channelId') != 'whatsmeow-whatsapp' or payload.get('trustedPortal')
             or payload.get('isGroup')):
         return None
@@ -1265,8 +1423,12 @@ def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None
                     answer = UNAVAILABLE
                 if isinstance(answer, dict):
                     try:
-                        messages = (task_status(event, answer) if answer.get('kind') == 'scheduled_status'
-                                    else propose(bridge, event, answer))
+                        if answer.get('kind') == 'scheduled_status':
+                            messages = task_status(event, answer)
+                        elif answer.get('kind') == 'provision_lookup':
+                            messages = provision_lookup(bridge, event, answer)
+                        else:
+                            messages = propose(bridge, event, answer)
                     except (OSError, ValueError, KeyError, InvalidOperation, sqlite3.Error) as exc:
                         logging.getLogger(__name__).warning('whatsapp_proposal_failed type=%s', type(exc).__name__)
                         message = str(exc) if isinstance(exc, ValueError) else 'Não consegui preparar a proposta. Confira os dados e tente novamente.'

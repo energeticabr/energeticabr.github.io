@@ -16,7 +16,8 @@ from whatsapp_mcp import (ATTACHMENT_QUESTION, UNAVAILABLE, cached_answer, parse
                           record_attachment_receipt, route_whatsapp, proposal_response,
                           confirmation_command, confirm_proposal, automatic_launch_reply,
                           has_attachment_context, transcribe_upload, answering_attachment_question,
-                          catalog_confirmation_command, confirm_catalog_request)
+                          catalog_confirmation_command, confirm_catalog_request,
+                          find_pending_provisions, provision_lookup_text, provision_lookup_response)
 from whatsapp_catalog_recommendations import CatalogSnapshot
 
 
@@ -104,6 +105,60 @@ class ModelReplyTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'MCP tool call not confirmed'):
                 parse_model_reply(self.response('answer', text, *calls))
         self.assertEqual(parse_model_reply(self.response('answer', text, {'type': 'mcp_call', 'output': 'dados'})), text)
+
+
+class ProvisionSearchTests(unittest.TestCase):
+    @staticmethod
+    def group(identifier, supplier, amount, due='2027-02-10'):
+        return {'Id': identifier, 'FORNECEDOR': supplier, 'FILIAL': '004',
+                'DATA PREVISTO PGTO': due, 'VALOR TOTAL DESCRITIVO': str(amount),
+                'totalDisplay': f'R$ {amount},00', 'CHILDREN': [{'PRODUTO': 'TRANSPORTE'}],
+                'PENDING CHILD IDS': [str(identifier + 100)]}
+
+    def test_inexact_supplier_and_exact_amount_find_future_pending(self):
+        groups = [self.group(20, 'TRANSPORTE PIO LTDA', 1080),
+                  self.group(21, 'PEREIRA TRANSPORTES', 1050),
+                  self.group(22, 'EMPRESA SEM RELACAO', 8000)]
+        fields = {'FORNECEDOR': 'Transpio', 'VALOR TOTAL': 1050}
+        matches = find_pending_provisions(groups, fields)
+        self.assertEqual([group['Id'] for group, _, _ in matches], [21, 20])
+        text = provision_lookup_text(groups, fields)
+        self.assertIn('ID 21', text)
+        self.assertIn('ID 20', text)
+        self.assertNotIn('ID 22', text)
+        self.assertIn('Nome cadastrado diferente', text)
+        self.assertIn('R$ 30,00', text)
+        self.assertIn('10/02/2027', text)
+
+    def test_exact_id_and_other_clues_for_wrong_id(self):
+        groups = [self.group(42, 'EMPRESA', 1050), self.group(43, 'EMPRESA', 1080)]
+        self.assertEqual([group['Id'] for group, _, _ in find_pending_provisions(groups, {'ID': 42})], [42])
+        self.assertIn('ID 42', provision_lookup_text(groups, {'ID': 999, 'VALOR TOTAL': 1050}))
+        self.assertNotIn('ID 42', provision_lookup_text(groups, {'ID': 999}))
+
+    def test_status_lookup_is_read_only_and_uses_complete_reader(self):
+        group = self.group(99, 'TRANSPORTE', 1050)
+        plan = {'kind': 'provision_lookup', 'text': 'Consultando', 'fields': [{'field': 'VALOR TOTAL', 'value': 1050}]}
+        reply = parse_model_reply({'status': 'completed', 'output': [{'type': 'message',
+              'content': [{'type': 'output_text', 'text': json.dumps(plan)}]}]})
+        calls = []
+        reader = SimpleNamespace(get_pending_provision_descriptions=lambda: calls.append('read') or [group])
+        engine = SimpleNamespace(sharepoint=reader, _event_allowed=lambda event: True)
+        bridge = SimpleNamespace(engine=engine, lock=threading.Lock())
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp) / 'config.json'
+            config.write_text(json.dumps({'sender_ids': ['123']}))
+            journal = Path(temp) / 'journal.sqlite'
+            event = {'message_id': '1', 'sender': '123', 'conversation_id': 'c',
+                     'kind': 'text', 'text': 'A provisão de 1050'}
+            result = route_whatsapp(bridge, {'channelId': 'whatsmeow-whatsapp'}, lambda _: [event],
+                                    config_path=config, reply=lambda *_: reply,
+                                    catalog_control=lambda _: None, control_for=lambda _: None,
+                                    media_followup=lambda _: False,
+                                    provision_lookup=lambda b, ev, answer: provision_lookup_response(
+                                        b, ev, answer, journal=journal))
+        self.assertEqual(calls, ['read'])
+        self.assertIn('ID 99', result['messages'][0]['text'])
 
 
 class RouteTests(unittest.TestCase):

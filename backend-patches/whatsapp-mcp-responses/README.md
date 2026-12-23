@@ -43,3 +43,9 @@ O instalador inclui o módulo whatsapp_catalog_recommendations.py. Na primeira i
 O assistente privado permite consultar pelo assunto, título ou listar todas as tarefas. O inventário inclui temporizadores do servidor em tempo real e duas fontes de tarefas Codex, publicadas pelo sincronizador local. A resposta usa diretamente os últimos resultados registrados, inclusive execuções sem notificação, com situação, horário e data da sincronização. A consulta não executa nem altera uma tarefa.
 
 O computador publica o inventário local periodicamente com sync_scheduled_tasks.py e encaminha o snapshot das tarefas da nuvem quando disponível. Use Python 3.11+ com dateutil e tzdata e configure a identidade SSH já autorizada no arquivo sync-config.json fora do repositório. A publicação é atômica e o servidor valida a origem, os identificadores e a data. O resultado permanece consultável se o computador estiver offline, com a data da última sincronização. Em atualizações posteriores do pacote, informe também os hashes live e mirror de whatsapp_scheduled_tasks.py.
+
+## Busca por correspondências aproximadas
+
+Quando uma pesquisa exata não encontra registros, o assistente amplia a consulta com os indícios disponíveis, inclusive grafias alternativas, termos parciais e valores. Apresenta opções reais identificadas e pede ao usuário que escolha a correspondente.
+
+A busca de uma provisão específica consulta diretamente todos os descritivos com filhos pendentes, incluindo vencimentos futuros. Prioriza ID explícito, valor exato, proximidade de valor e semelhança de fornecedor, filial, produto, observações e data. Exibe o ID, fornecedor cadastrado, total do descritivo, vencimento, filial e diferenças pertinentes. A escolha de um registro é uma etapa de identificação e não efetua a baixa.
