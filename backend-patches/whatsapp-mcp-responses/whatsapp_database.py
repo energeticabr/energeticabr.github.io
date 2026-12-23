@@ -485,13 +485,32 @@ def explicit_sum_reply(question):
     return notation + f'*Soma: {decimal_text(total, unit == "R$")}{(" " + unit) if unit and unit != "R$" else ""}*'
 
 
-def direct_database_plan(question, history=(), last_database=None):
+def direct_database_plan(question, history=(), last_database=None, database_names=()):
     query = normalize(question)
     if re.search(r'\b(crie|cadastre|registre|exclua|apague|edite|altere|corrija|baixe pagamento)\b', query):
         return None
     followed = aggregate_followup(question, last_database)
     if followed:
         return followed
+    # A named database is authoritative. In particular, "em documentos"
+    # must not be routed to the separate financial launch search.
+    scoped = re.fullmatch(r'(?:o que (?:voce )?tem|o que existe|quais registros|quais itens|'
+                          r'liste os registros|mostre os registros)\s+(?:de|do|da|sobre)\s+(.+?)\s+'
+                          r'(?:em|no|na|nos|nas)\s+(.+)', query)
+    if scoped:
+        term, origin = scoped.groups()
+        explicit = re.match(r'^(base de dados|base|lista)\s+(.+)$', origin)
+        name = explicit.group(2) if explicit else origin
+        known = next((base for base in database_names if normalize(base) == origin), None) or next(
+            (base for base in database_names if normalize(base) == name), None)
+        if known or name == 'documentos' or (explicit and (explicit.group(1) != 'base' or database_names)):
+            return plan_from_fields([{'field': 'BASE', 'value': known or name},
+                                     {'field': 'OPERACAO', 'value': 'buscar'},
+                                     {'field': 'BUSCA', 'value': term}])
+    document_subject = re.fullmatch(r'(?:quais documentos|liste os documentos|mostre os documentos)\s+(?:de|do|da|sobre)\s+(.+)', query)
+    if document_subject:
+        return plan_from_fields([{'field': 'BASE', 'value': 'DOCUMENTOS'}, {'field': 'OPERACAO', 'value': 'buscar'},
+                                 {'field': 'BUSCA', 'value': document_subject.group(1)}])
     if re.search(r'\b(quais|liste|mostre|todas)\b', query) and re.search(r'\bbases de dados\b|\blistas sharepoint\b', query):
         return plan_from_fields([{'field': 'OPERACAO', 'value': 'listar_bases'}])
     named = re.search(r'\b(?:base de dados|lista)\s+(?:de\s+)?(.+?)(?=\s+(?:com|onde|que|do item|id)\b|[?.!,]|$)', question, re.I)
@@ -553,8 +572,8 @@ def direct_database_plan(question, history=(), last_database=None):
     return None
 
 
-def record_text(record, columns, selected_fields):
-    label = f"ID {record.get('Id') or record.get('ID')}"
+def record_fields(record, columns, selected_fields):
+    """Select the same meaningful fields used in the existing record summary."""
     preferred = ['TIPODOCUMENTO', 'PESSOARELACIONADA', 'NUMCONTRATO', 'FORNECEDOR', 'PRODUTO',
                  'Nome do arquivo', 'STATUS', 'FILIAL', 'DATA', 'VALOR', 'Title']
     if selected_fields:
@@ -570,17 +589,88 @@ def record_text(record, columns, selected_fields):
         value = record.get(column['internal'])
         if value in (None, '', []):
             continue
-        value = str(value)
-        if column['type'] == 'DateTime':
-            value = value[:10]
-        if name == 'Title' and value.startswith('WA-'):
+        if name == 'Title' and str(value).startswith('WA-'):
             continue
-        values.append(f'{name} {value[:150]}')
+        values.append((column, value))
         if not selected_fields and len(values) >= 5:
             break
+    return values
+
+
+def record_text(record, columns, selected_fields):
+    label = f"ID {record.get('Id') or record.get('ID')}"
+    values = [f"{column['name']} {str(value)[:10] if column['type'] == 'DateTime' else str(value)[:150]}"
+              for column, value in record_fields(record, columns, selected_fields)]
     if record.get('Attachments'):
         values.append('com anexo')
     return label + (' — ' + ' · '.join(values) if values else '')
+
+
+TABLE_LABELS = {'TIPODOCUMENTO': 'Tipo de documento', 'PESSOARELACIONADA': 'Pessoa relacionada',
+                'NUMCONTRATO': 'Contrato', 'FORNECEDOR': 'Fornecedor', 'PRODUTO': 'Produto',
+                'STATUS': 'Status', 'FILIAL': 'Filial', 'DATA': 'Data', 'VALOR': 'Valor', 'Title': 'Título'}
+
+
+def table_label(column):
+    return TABLE_LABELS.get(column['name'], column['name'])
+
+
+def record_cell(column, value, selected_fields):
+    if value in (None, '', []):
+        return 'Sem informação'
+    if not selected_fields and column['name'] == 'Title' and str(value).startswith('WA-'):
+        return '—'
+    text = display_field(column, value)
+    if not selected_fields and len(text) > 150:
+        return text[:147] + '…'
+    return text
+
+
+def wants_record_table(event, count, text_length=0):
+    question = str(event.get('text') or '')
+    if re.search(r'\b(?:em texto(?: simples)?|sem (?:imagem|imagens|tabela)|para copiar)\b', question, re.I):
+        return False
+    return count >= 3 or (count >= 2 and text_length >= 240) or bool(
+        count and re.search(r'\b(?:tabela|em imagem|em foto)\b', question, re.I))
+
+
+def record_listing(records, columns, selected_fields, event, *, numbered=True, database_name=''):
+    """Render real schema columns instead of reconstructing fields from prose."""
+    labels = [record_text(record, columns, selected_fields) for record in records]
+    if not wants_record_table(event, len(records), sum(map(len, labels))):
+        return [f'{index}. {label}' if numbered else label for index, label in enumerate(labels, 1)]
+
+    selected = {}
+    if not selected_fields and normalize(database_name) == 'documentos':
+        # The document list has dedicated business fields. Technical titles
+        # such as WhatsApp request IDs are not useful in its document overview.
+        for name in ('TIPODOCUMENTO', 'PESSOARELACIONADA', 'NUMCONTRATO', 'STATUS', 'FILIAL'):
+            if name in columns:
+                column = columns[name]
+                selected[column['internal']] = column
+    else:
+        for record in records:
+            for column, _ in record_fields(record, columns, selected_fields):
+                selected.setdefault(column['internal'], column)
+    if selected_fields:
+        # Include explicitly requested fields even if the queried rows are
+        # blank, so missing data is visible in the table.
+        for field in selected_fields:
+            column = resolve_column(columns, field)
+            if column and column['name'] not in {'ID', 'Anexos', 'Tipo de item', 'Caminho do arquivo'}:
+                selected.setdefault(column['internal'], column)
+    has_attachment_field = any('Attachments' in record for record in records)
+    heading = (['Opção'] if numbered else []) + ['ID'] + (['Base'] if database_name else []) + [table_label(column) for column in selected.values()]
+    if has_attachment_field:
+        heading.append('Anexo')
+    rows = []
+    for index, record in enumerate(records, 1):
+        row = ([index] if numbered else []) + [record.get('Id') or record.get('ID')] + ([database_name] if database_name else [])
+        row.extend(record_cell(column, record.get(internal), selected_fields) for internal, column in selected.items())
+        if has_attachment_field:
+            row.append('Sim' if record.get('Attachments') else 'Não' if 'Attachments' in record else 'Sem informação')
+        rows.append(row)
+    return [markdown_table(heading, rows)]
 
 
 def validate_document_pdf(data):
@@ -859,16 +949,28 @@ def verified_aggregate(client, item, columns, plan):
     return text_messages('\n\n'.join(lines))
 
 
-def candidate_messages(candidates, coverage, exact, *, operation):
+def candidate_messages(candidates, coverage, exact, *, operation, event):
     label = 'Encontrei estes registros' if exact else 'Encontrei opções semelhantes'
     lines = [label + ':']
     options = []
+    use_table = wants_record_table(event, len(candidates), sum(len(record_text(record, columns, [])) for _, record, columns, _ in candidates))
+    entries = []
     for position, (item, record, columns, names) in enumerate(candidates, 1):
         identifier = int(record.get('Id') or record.get('ID'))
         options.append({'database': item['name'], 'id': identifier})
-        lines.append(f"{position}. *{item['name']}* · {record_text(record, columns, [])}")
-        if names:
-            lines.append('   Arquivos: ' + ', '.join(names[:5]))
+        if use_table:
+            description = '\n'.join(f'{table_label(column)}: {record_cell(column, value, [])}'
+                                   for column, value in record_fields(record, columns, []))
+            file_list = '\n'.join(names[:5]) or 'Nenhum localizado'
+            if len(names) > 5:
+                file_list += f'\n+ {len(names) - 5} arquivo(s)'
+            entries.append([position, item['name'], identifier, description, file_list])
+        else:
+            lines.append(f"{position}. *{item['name']}* · {record_text(record, columns, [])}")
+            if names:
+                lines.append('   Arquivos: ' + ', '.join(names[:5]))
+    if use_table:
+        lines.append(markdown_table(['Opção', 'Base', 'ID', 'Dados do registro', 'Arquivos'], entries))
     if coverage['errors'] or coverage['bases'] != coverage['indexed_bases']:
         lines.append('A cobertura da pesquisa ainda está sendo atualizada.')
     if len(options) > 1 or not exact:
@@ -921,7 +1023,7 @@ def indexed_lookup(client, items, plan, event, root, *, base_ids=()):
         return database_messages(client, {**plan, 'database': item['name'], 'query': '',
                                          'attachment_names': matching_names,
                                          'record_id': int(record.get('Id') or record.get('ID'))}, event, root=root)
-    return candidate_messages(candidates, coverage, exact, operation=operation)
+    return candidate_messages(candidates, coverage, exact, operation=operation, event=event)
 
 
 def database_messages(client, plan, event, *, root=ROOT):
@@ -941,8 +1043,11 @@ def database_messages(client, plan, event, *, root=ROOT):
     item = matches[0]
     columns = schema(client, item)
     if operation == 'estrutura':
-        return text_messages(f"*Campos da base {item['name']}*\n" + '\n'.join(
-            f"• {field['name']} ({field['type']})" for field in columns.values()))
+        heading = f"*Campos da base {item['name']}*"
+        if wants_record_table(event, len(columns)):
+            return text_messages(heading + '\n' + markdown_table(['Campo', 'Tipo'], [
+                [field['name'], field['type']] for field in columns.values()]))
+        return text_messages(heading + '\n' + '\n'.join(f"• {field['name']} ({field['type']})" for field in columns.values()))
     if operation in AGGREGATES:
         return verified_aggregate(client, item, columns, plan)
     if operation == 'historico_precos':
@@ -998,8 +1103,8 @@ def database_messages(client, plan, event, *, root=ROOT):
                     logging.getLogger(__name__).warning('whatsapp_database_attachment_failed type=%s', type(exc).__name__)
                     missing.append(identifier)
             if documents:
-                lines = [f"Encontrei {len(documents)} anexo(s) em {item['name']}."] + [
-                    record_text(record, columns, plan.get('columns', [])) for record in downloadable]
+                lines = [f"Encontrei {len(documents)} anexo(s) em {item['name']}."] + record_listing(
+                    downloadable, columns, plan.get('columns', []), event, numbered=False, database_name=item['name'])
                 if missing:
                     lines.append('Anexos indisponíveis nos IDs ' + ', '.join(map(str, missing)) + '.')
                 response = text_messages('\n'.join(lines))
@@ -1008,11 +1113,11 @@ def database_messages(client, plan, event, *, root=ROOT):
                 return [*response, *documents]
         if not downloadable:
             return text_messages(f"Encontrei {len(records)} registro(s) em {item['name']}, sem arquivos anexados.\n" +
-                                 '\n'.join(record_text(record, columns, plan.get('columns', [])) for record in records[:10]))
+                                 '\n'.join(record_listing(records[:10], columns, plan.get('columns', []), event, numbered=False, database_name=item['name'])))
         records = downloadable
     label = f"Encontrei {len(records)} registro(s) em {item['name']}." if exact else f"Registros semelhantes em {item['name']}:"
     shown = records[:plan.get('limit', 10)]
-    lines = [label, *[f'{position}. ' + record_text(record, columns, plan.get('columns', [])) for position, record in enumerate(shown, 1)]]
+    lines = [label, *record_listing(shown, columns, plan.get('columns', []), event, database_name=item['name'])]
     if len(records) > len(shown):
         lines.append(f'Exibindo {len(shown)} de {len(records)} registros. É possível solicitar a exportação da base filtrada.')
     if operation in {'anexos', 'analisar'} or not exact:

@@ -137,8 +137,10 @@ INSTRUCTIONS = (
     'as opções para escolha. Nunca diga que adicionou um arquivo antes da confirmação de gravação. '
     'O ambiente inclui bases e bibliotecas SharePoint identificadas pelo catálogo abaixo. Para consultas '
     'de qualquer base, arquivo, documento ou anexo que não forem cobertas diretamente por uma ferramenta '
-    'especializada, use kind=database_lookup. Indique em fields os campos especiais BASE (nome real da base; '
-    'omita para procurar em todas as bases quando a origem não for conhecida), '
+    'especializada, use kind=database_lookup. '
+    'Se o usuário indicar expressamente a base a consultar, como "em DOCUMENTOS", use essa base '
+    'no plano de consulta, sem trocar por uma lista de lançamentos ou outra origem. '
+    'Indique em fields os campos especiais BASE (nome real da base; omita para procurar em todas as bases quando a origem não for conhecida), '
     'OPERACAO (listar_bases, estrutura, buscar, contar, somar, media, minimo, maximo, anexos, analisar, exportar, historico_precos), '
     'Use analisar para responder perguntas sobre o conteúdo de documentos armazenados. '
     'BUSCA (termos distintivos), ID (quando informado), CAMPOS (nomes separados por vírgula), '
@@ -411,8 +413,12 @@ def direct_plan(question, history, tasks, last_task_ids=(), last_database=None, 
         return direct_sum
     if unrelated_conceptual_question(question):
         return None
+    database_plan = direct_database_plan(question, history, last_database)
+    if database_plan and database_plan.get('operation') == 'buscar' and re.search(
+            r'\b(?:em documentos|base de dados|quais documentos|liste os documentos|mostre os documentos)\b', normalize(question)):
+        return database_plan
     return (direct_dda_plan(question, history) or direct_task_plan(question, tasks, last_task_ids)
-            or direct_provision_plan(question, history) or direct_database_plan(question, history, last_database))
+            or direct_provision_plan(question, history) or database_plan)
 
 
 def cached_mcp_list(config):
@@ -512,6 +518,8 @@ def model_answer(config, history, question, *, request=urlopen, tasks=None, last
 
     tasks = scheduled_inventory() if tasks is None else tasks
     direct = None if verified_document else direct_plan(question, history, tasks, last_task_ids, last_database, last_attachment_action)
+    if direct is None and database_catalog and not verified_document:
+        direct = direct_database_plan(question, history, last_database, database_names=database_catalog.split(', '))
     if direct:
         return direct
     free_credit_cents()

@@ -177,6 +177,8 @@ def column_widths(columns, rows, font, bold):
         # on one line. Reserve their full width before allocating descriptions.
         compact_values = [font.getlength(value) for value in values
                           if re.fullmatch(r'(?:ID\s+|R\$\s*|total\s+R\$\s*)?\d[\d.,/\-]*(?:\s*[/\w%]+)?', value, re.I)]
+        if column.casefold() in {'status', 'situação', 'anexo', 'id', 'opção'}:
+            compact_values.extend(font.getlength(value) for value in values if '\n' not in value and len(value) <= 20)
         minimum = max(96, min(290, int(max([longest_heading_word, *compact_values]) + 26)))
         longest = max([bold.getlength(column), *(font.getlength(line) for value in values
                        for line in value.split('\n'))])
@@ -221,9 +223,13 @@ def render_table(columns, rows, event, root=ROOT, *, title='Resultados da consul
                                       ensure_ascii=False).encode()).hexdigest()
     directory = Path(root) / digest[:32]
     common = []
-    if len(columns) > MAX_COLUMNS and len(rows) > 1:
+    context_fields = {'base', 'pessoa relacionada', 'contrato', 'filial', 'status', 'anexo',
+                      'fornecedor', 'produto', 'tipo de documento', 'unidade', 'título'}
+    compact_records = len(rows) >= 3 and len(columns) >= 5 and not highlights and title == 'Resultados da consulta'
+    if (len(columns) > MAX_COLUMNS or compact_records) and len(rows) > 1:
         repeated = [index for index, label in enumerate(columns)
                     if label.casefold() not in {'id', 'opção', '#'} and not any(col == index for _, col in highlights) and rows[0][index] and
+                    (len(columns) > MAX_COLUMNS or label.casefold() in context_fields) and
                     all(row[index] == rows[0][index] for row in rows)]
         repeated = repeated[:max(0, len(columns) - 2)]
         common = [f'{columns[index]}: {rows[0][index]}' for index in repeated]
