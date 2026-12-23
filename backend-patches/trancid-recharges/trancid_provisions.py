@@ -1,6 +1,6 @@
 """Prepare and register a verified Trancid order as one payment provision."""
 
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from difflib import get_close_matches
 import json
 import os
@@ -14,6 +14,7 @@ from trancid_recharges import GatewayError, PAYMENT_METHOD
 
 PARENT = 'DESCRITIVOPROVISAO'
 CHILD = 'PROVISÃO PGTOS'
+DEFAULT_RUBRIC = 'VALE TRANSPORTE'
 SUPPORTED_STATUSES = {'ENVIADO', 'AGUARDANDO PAGAMENTO', 'PAGO', 'FINALIZADO'}
 
 
@@ -117,6 +118,15 @@ def result(row, source, code):
             'lineCount': len(plan['children']), 'parentId': row['parent_id'], 'locked': True}
 
 
+def payroll_months():
+    today = datetime.now(timezone(timedelta(hours=-3))).date()
+    months = []
+    for offset, label in ((-1, 'Anterior'), (0, 'Atual'), (1, 'Próximo')):
+        year, month = divmod(today.year * 12 + today.month - 1 + offset, 12)
+        months.append({'value': f'{year:04d}-{month + 1:02d}', 'label': label})
+    return months
+
+
 def prepare(service, owner, identifier, store=None):
     with service.connect() as db:
         order, code = confirmed_order(db, owner, identifier)
@@ -131,10 +141,17 @@ def prepare(service, owner, identifier, store=None):
     source = json.loads(saved['source'])
     if saved['plan']:
         return result(saved, source, code)
-    cards, suppliers = supplier_choices(source, store or load_store(), links)
+    store = store or load_store()
+    cards, suppliers = supplier_choices(source, store, links)
+    unresolved = any(card['supplierId'] is None for card in cards)
+    eligible = suppliers if unresolved else [supplier for supplier in suppliers
+                                             if supplier['id'] in {card['supplierId'] for card in cards}]
+    stages = {branch: store.stages(branch) for branch in sorted({supplier['branch'] for supplier in eligible})}
     return {'orderCode': code, 'dueDate': source['boletoDueDate'], 'totalCents': source['totalCents'],
             'locked': False, 'cards': cards,
-            'suppliers': suppliers if any(card['supplierId'] is None for card in cards) else []}
+            'suppliers': suppliers if unresolved else eligible,
+            'stages': stages, 'payrollMonths': payroll_months(), 'rubrics': store.rubrics(),
+            'defaultRubric': DEFAULT_RUBRIC}
 
 
 def build_plan(source, code, due, selection, store, links=None):
@@ -175,7 +192,25 @@ def build_plan(source, code, due, selection, store, links=None):
             'children': children}
 
 
-def register(service, owner, identifier, due, selection, store=None):
+def apply_payroll(plan, store, assignment):
+    if not isinstance(assignment, dict):
+        raise GatewayError('Informe a etapa e a competência da folha antes de cadastrar a provisão.')
+    stages, month, rubric = (assignment.get(key) for key in ('stages', 'month', 'rubric'))
+    if not isinstance(stages, dict) or month not in {option['value'] for option in payroll_months()}:
+        raise GatewayError('Selecione a etapa e a competência da folha (anterior, atual ou próxima).')
+    if rubric not in store.rubrics():
+        raise GatewayError('Selecione uma rubrica cadastrada.')
+    branches = {child['FILIAL'] for child in plan['children']}
+    for branch in branches:
+        stage = stages.get(branch)
+        if not stage or stage not in store.stages(branch):
+            raise GatewayError(f'Selecione uma etapa da filial {branch}.')
+    for child in plan['children']:
+        child.update(ETAPA=stages[child['FILIAL']], TIPOPGTO=rubric,
+                     FOLHAPROGRAMADA=f'month:{month}')
+
+
+def register(service, owner, identifier, due, selection, store=None, assignment=None):
     try:
         if not isinstance(due, str) or date.fromisoformat(due).isoformat() != due:
             raise ValueError()
@@ -196,6 +231,7 @@ def register(service, owner, identifier, due, selection, store=None):
     store.verify_keys()
     if not saved['plan']:
         candidate = build_plan(source, code, due, selection, store, links)
+        apply_payroll(candidate, store, assignment)
         with service.portal() as portal:
             checked_order(portal, code, order['credit'])
         with service.connect() as db:

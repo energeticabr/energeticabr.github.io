@@ -167,6 +167,26 @@ class TaxSettlementTest(unittest.TestCase):
                          ("21", str(w.launch_id), "VALE TRANSPORTE", "2027-02-18"))
         self.assertEqual(w.provision_writes, [{"IDFOLHA": 21, "FOLHAPROGRAMADA": ""}])
 
+    def test_trancid_schedule_resolves_the_chosen_month_only_on_confirmed_settlement(self):
+        w = Worker()
+        w.rows = []
+        w.source.update(Title="VALE TRANSPORTE", TIPOPGTO="VALE TRANSPORTE", IDFOLHA=None,
+                        FOLHAOPERACAO="trancid:789805:253", FOLHAPROGRAMADA="month:2027-01",
+                        PGTOAGENDADO="PAGO")
+        self.assertTrue(w._settlement_sync_payroll_tax(w.provision_id))
+        self.assertEqual(w.creates, [])
+        for count in (0, 2):
+            w.sheet_count = count
+            with self.assertRaises(ValueError):
+                w._settlement_sync_payroll_tax(w.provision_id, w.launch_id)
+            self.assertEqual(w.creates, [])
+        w.sheet_count = 1
+        self.assertTrue(w._settlement_sync_payroll_tax(w.provision_id, w.launch_id))
+        self.assertEqual(len(w.creates), 1)
+        self.assertEqual((w.row["IDFOLHA"], w.row["IDLANCAMENTO"], w.row["TIPOPGTO"]),
+                         ("21", str(w.launch_id), "VALE TRANSPORTE"))
+        self.assertEqual(w.provision_writes, [{"IDFOLHA": 21, "FOLHAPROGRAMADA": ""}])
+
     def test_monthly_provision_uses_its_saved_rubric_and_reference_on_confirmed_payment(self):
         for rubric in ("SALÁRIO", "VALE TRANSPORTE", "INSS"):
             with self.subTest(rubric=rubric):

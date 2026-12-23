@@ -404,6 +404,21 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
     dateFields.append(field('Data de vencimento', due));
     section.append(dateFields);
     const selections = new Map();
+    const stageInputs = new Map();
+    let month, rubric;
+    function selectField(label, options, initial = '') {
+      const select = make('select');
+      select.required = true;
+      select.append(make('option', 'Selecione'));
+      select.firstChild.value = '';
+      for (const [value, caption] of options) {
+        const option = make('option', caption);
+        option.value = value;
+        select.append(option);
+      }
+      select.value = initial;
+      return [field(label, select), select];
+    }
     if (prepared.locked) {
       section.append(make('p', `Cadastro iniciado com ${prepared.lineCount} ${prepared.lineCount === 1 ? 'linha' : 'linhas'} de provisão pgto.`));
     } else {
@@ -432,6 +447,31 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
         list.append(row);
       }
       section.append(list);
+      const assignmentFields = make('div', '', 'swile-provision-fields');
+      const stageFields = make('div', '', 'swile-provision-fields');
+      const suppliersById = new Map(prepared.suppliers.map(supplier => [supplier.id, supplier]));
+      function renderStages() {
+        const branches = new Set(prepared.cards.map(card =>
+          suppliersById.get(card.supplierId || Number(selections.get(card.id)?.value))?.branch).filter(Boolean));
+        const previous = new Map([...stageInputs].map(([branch, input]) => [branch, input.value]));
+        stageInputs.clear();
+        stageFields.replaceChildren();
+        for (const branch of branches) {
+          const options = (prepared.stages[branch] || []).map(stage => [stage, stage]);
+          const [label, input] = selectField(`Etapa do lançamento · ${branch}`, options, previous.get(branch));
+          stageInputs.set(branch, input);
+          stageFields.append(label);
+        }
+      }
+      for (const select of selections.values()) select.addEventListener('change', renderStages);
+      renderStages();
+      const [monthField, monthInput] = selectField('ID da folha para vincular na baixa',
+        prepared.payrollMonths.map(({ value, label }) => [value, `${label} · ${value.split('-').reverse().join('/')}`]));
+      const [rubricField, rubricInput] = selectField('Rubrica', prepared.rubrics.map(value => [value, value]), prepared.defaultRubric);
+      month = monthInput;
+      rubric = rubricInput;
+      assignmentFields.append(stageFields, monthField, rubricField);
+      section.append(assignmentFields);
     }
     const actions = make('div', '', 'swile-actions');
     actions.append(button(isGallery ? 'Voltar à galeria' : 'Voltar ao pedido', goBack), button(
@@ -449,13 +489,25 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
             return;
           }
         }
+        for (const select of [...stageInputs.values(), month, rubric].filter(Boolean)) {
+          if (!select.value) {
+            message('Informe a etapa, a folha e a rubrica para vincular na baixa.', true);
+            select.focus();
+            return;
+          }
+        }
+        const assignment = prepared.locked ? undefined : {
+          stages: Object.fromEntries([...stageInputs].map(([branch, input]) => [branch, input.value])),
+          month: month.value, rubric: rubric.value,
+        };
         const suppliers = Object.fromEntries([...selections].map(([id, select]) => [id, Number(select.value)]));
         void run(async () => {
           message('Cadastrando o descritivo e as linhas de provisão pgto…');
           confirming = true;
           closeButton.disabled = true;
           try {
-            const saved = await request('provision', { id: order.id, dueDate: due.value, suppliers });
+            const saved = await request('provision', { id: order.id, dueDate: due.value, suppliers,
+              ...(assignment ? { assignment } : {}) });
             if (!Number.isSafeInteger(saved?.parentId) || saved.parentId <= 0) {
               throw new Error('Não foi possível confirmar a provisão. Abra a conferência novamente para retomar.');
             }

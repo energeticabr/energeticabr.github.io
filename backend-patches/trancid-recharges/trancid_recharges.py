@@ -509,7 +509,8 @@ def handle_portal(identity, body):
             value = prepare(service, owner, body.get('id'))
         elif action == 'trancid_recharge_provision':
             from trancid_provisions import register
-            value = register(service, owner, body.get('id'), body.get('dueDate'), body.get('suppliers'))
+            value = register(service, owner, body.get('id'), body.get('dueDate'), body.get('suppliers'),
+                             assignment=body.get('assignment'))
         else:
             raise GatewayError('Operação Trancid inválida.')
         return 200, {'status': 'processed', 'messages': [], 'trancid': value}
