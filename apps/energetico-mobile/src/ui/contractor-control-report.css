@@ -93,6 +93,9 @@ button.ccr-plus:disabled { color:#64748b; background:#f1f5f9; cursor:default; }
 .ccr-partial-actions { margin-inline-start:auto; display:inline-flex; align-items:center; gap:6px; }
 .ccr-partial-actions .ccr-partial-action { margin-inline-start:0; }
 .ccr-partial-edit { flex:none; width:36px; padding:0; font:normal 20px/1 Arial,sans-serif; }
+.ccr-partial-estimate { grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:7px; }
+.ccr-partial-estimate > :is(.ccr-order-field-label,strong) { grid-column:1; }
+.ccr-estimate-edit { grid-column:2; grid-row:1 / span 2; width:32px; min-height:32px; padding:0; font:normal 20px/1 Arial,sans-serif; }
 .ccr-order-identity { display:inline-flex; align-items:center; flex-wrap:wrap; gap:6px; max-width:100%; }
 .ccr-order-identity strong { overflow-wrap:anywhere; }
 .ccr-order-field {

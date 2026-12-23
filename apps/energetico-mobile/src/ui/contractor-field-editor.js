@@ -1,6 +1,6 @@
 import { PDF_ATTACHMENT_ICON } from './report-pdf-attachment-icon.js';
 
-function parseEstimatedValue(value) {
+export function parseEstimatedValue(value) {
   const raw = value.trim().replace(/^R\$\s*/, '');
   if (!raw) return null;
   if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(raw)) {
