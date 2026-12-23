@@ -94,6 +94,45 @@ def response_text(raw, expected_id):
     return text[:5000] or None
 
 
+def explicitly_quiet(raw, result):
+    if not raw or not result:
+        return False
+    try:
+        text = str(json.loads(raw).get('text') or '')
+    except (TypeError, ValueError):
+        return False
+    decision = re.search(r'<decision>\s*DONT_NOTIFY\s*</decision>', text)
+    unchanged = re.search(r'\b(?:sem (?:novidades|nov[ao]s? (?:movimentaç|respost|decis|parecer|notificaç|'
+                          r'alteraç|atualizaç)|mudanças|alteraç|atualizaç)|'
+                          r'nenhum[ao] nov[ao] (?:movimentaç|respost|decis|parecer|notificaç|alteraç|atualizaç)|'
+                          r'nada mudou|não houve (?:novidades|mudanças|nov[ao]s? (?:movimentaç|respost)))', result, re.I)
+    return bool(decision and unchanged)
+
+
+def quiet_history(runs):
+    if not runs or not runs[0].get('quiet') or runs[0].get('status') != 'completed':
+        return {}
+    streak = []
+    for run in runs:
+        if run.get('status') != 'completed' or not run.get('quiet') or not run.get('result'):
+            break
+        streak.append(run)
+    if not streak:
+        return {}
+    # Only extend the quiet period across completed, explicitly no-change runs.
+    # A previous result provides the comparison baseline when it exists.
+    preceding = runs[len(streak):]
+    baseline = preceding[0] if preceding and preceding[0].get('status') == 'completed' and preceding[0].get('result') else None
+    metadata = {'unchanged_since': (baseline or streak[-1]).get('result_at')}
+    prior = next((run for run in preceding if run.get('status') == 'completed' and
+                  run.get('result') and not run.get('quiet')), None)
+    if prior is None:
+        prior = next((run for run in runs[1:] if run.get('status') == 'completed' and run.get('result')), None)
+    if prior:
+        metadata.update(prior_result=prior['result'], prior_result_at=prior['result_at'])
+    return metadata
+
+
 def task_runs(db, identifier, target_thread):
     sql = '''
         SELECT t.status, t.started_at, t.completed_at, trigger.item_json, final.item_json
@@ -119,8 +158,10 @@ def task_runs(db, identifier, target_thread):
             continue
         mapped = {'completed': 'completed', 'in_progress': 'in_progress', 'running': 'in_progress',
                   'failed': 'failed', 'interrupted': 'failed', 'cancelled': 'failed'}.get(status, 'unknown')
+        result = response_text(final, identifier)
         runs.append({'status': mapped, 'last_run': timestamp(completed or started),
-                     'result': response_text(final, identifier), 'result_at': timestamp(completed or started)})
+                     'result': result, 'result_at': timestamp(completed or started),
+                     'quiet': explicitly_quiet(final, result)})
     return runs
 
 
@@ -150,6 +191,7 @@ def collect_local(root=CODEX_HOME, now=None):
                 'source': 'local', 'status': status, 'schedule': schedule_label(task.get('rrule')),
                 'next_run': upcoming, 'last_run': latest.get('last_run'), 'run_status': latest.get('status'),
                 'result': result.get('result'), 'result_at': result.get('result_at'), 'aliases': list(dict.fromkeys(aliases)),
+                **quiet_history(runs),
             })
     return {'schema': 1, 'source': 'local', 'observed_at': now.astimezone(timezone.utc).isoformat(), 'tasks': tasks}
 

@@ -25,9 +25,49 @@ class ScheduledStatusTests(unittest.TestCase):
         result = format_status(['local:betha'], False, self.tasks())
         self.assertIn('Processo em análise.', result)
         self.assertIn('22/12/2026 às 17:03', result)
-        self.assertIn('23/12/2026 às 09:00', result)
+        self.assertNotIn('23/12/2026 às 09:00', result)
+        self.assertNotIn('Fonte', result)
+        self.assertNotIn('Sincronizados', result)
+        requested = format_status(['local:betha'], False, self.tasks(), question='Qual a próxima execução?')
+        self.assertIn('23/12/2026 às 09:00', requested)
+        self.assertNotIn('Processo em análise', requested)
         self.assertIn('Qual tarefa', format_status(['invented'], False, self.tasks()))
         self.assertIn('Consultar processo Betha', format_status([], True, self.tasks()))
+
+    def test_quiet_status_uses_verified_baseline_and_last_check(self):
+        task = {**self.tasks()[0], 'result': '22/12, às 17h — Processo permanece em análise, sem novas movimentações.',
+                'unchanged_since': '2026-12-20T20:02:00+00:00'}
+        text = format_status(['local:betha'], False, [task], question='Verifique o processo agora')
+        self.assertIn('Processo permanece em análise.', text)
+        self.assertIn('Sem novas movimentações desde a análise de 20/12/2026.', text)
+        self.assertIn('Última verificação em 22/12/2026 às 17:03.', text)
+        self.assertNotIn('Próxima execução', text)
+        self.assertNotIn('22/12, às 17h', text)
+
+    def test_quiet_result_without_state_uses_preceding_substantive_result(self):
+        task = {**self.tasks()[0], 'result': 'Sem novidades.',
+                'prior_result': 'Pedido aprovado, aguardando pagamento.',
+                'unchanged_since': '2026-12-22T13:00:00+00:00'}
+        text = format_status(['local:betha'], False, [task])
+        self.assertIn('Pedido aprovado, aguardando pagamento.', text)
+        self.assertIn('22/12/2026', text)
+
+    def test_changed_result_contains_outcome_without_agenda_metadata(self):
+        task = {**self.tasks()[0],
+                'result': '**Pedido — 22/12, às 17h.** A seguradora aprovou reembolso de R$ 150,00. O pagamento aguarda documentação.'}
+        text = format_status(['local:betha'], False, [task])
+        self.assertIn('A seguradora aprovou reembolso de R$ 150,00.', text)
+        self.assertIn('O pagamento aguarda documentação.', text)
+        self.assertNotIn('Pedido —', text)
+        self.assertNotIn('Próxima execução', text)
+
+    def test_latest_failed_check_does_not_claim_freshness(self):
+        task = {**self.tasks()[0], 'run_status': 'failed', 'last_run': '2026-12-22T23:00:00+00:00'}
+        text = format_status(['local:betha'], False, [task])
+        self.assertIn('Processo em análise.', text)
+        self.assertIn('A verificação mais recente falhou.', text)
+        self.assertIn('22/12/2026 às 17:03', text)
+        self.assertIn('22/12/2026 às 20:00', text)
 
     def test_long_inventory_is_split_without_losing_tasks(self):
         tasks = [{**self.tasks()[0], 'id': f'local:{i}', 'title': f'Tarefa {i} ' + 'X' * 100}
@@ -87,6 +127,17 @@ class ScheduledStatusTests(unittest.TestCase):
 
 @unittest.skipUnless(sys.version_info >= (3, 11), 'Local collector needs Python 3.11+')
 class LocalRunTests(unittest.TestCase):
+    def test_quiet_period_stops_at_prior_analysis_or_failed_run(self):
+        from sync_scheduled_tasks import explicitly_quiet, quiet_history
+        raw = json.dumps({'text': '<heartbeat><decision>DONT_NOTIFY</decision></heartbeat>'})
+        self.assertTrue(explicitly_quiet(raw, 'Processo em análise, sem novas movimentações.'))
+        self.assertFalse(explicitly_quiet(raw, 'Pagamento aprovado.'))
+        self.assertFalse(explicitly_quiet(raw.replace('DONT_NOTIFY', 'NOTIFY'), 'Sem novidades.'))
+        first = {'status': 'completed', 'quiet': True, 'result': 'Sem novidades.', 'result_at': '2026-12-22T20:00:00+00:00'}
+        earlier = {'status': 'completed', 'quiet': False, 'result': 'Pagamento aprovado.', 'result_at': '2026-12-21T20:00:00+00:00'}
+        self.assertEqual(quiet_history([first, earlier])['unchanged_since'], earlier['result_at'])
+        self.assertEqual(quiet_history([first, {'status': 'failed'}, earlier])['unchanged_since'], first['result_at'])
+
     def test_tasks_sharing_thread_and_quiet_runs(self):
         import sqlite3
         from sync_scheduled_tasks import task_runs

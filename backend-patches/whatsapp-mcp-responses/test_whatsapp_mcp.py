@@ -151,6 +151,18 @@ class ProvisionSearchTests(unittest.TestCase):
         self.assertIn('15/02/2027 às 21:47', text)
         self.assertIn('Data do pagamento: 15/02/2027', text)
 
+    def test_explicit_provision_status_is_concise(self):
+        group = self.group(99, 'EMPRESA', 1050)
+        group['PENDING CHILD IDS'] = []
+        group['CHILDREN'][0]['STATUS'] = 'PAGAMENTO EFETUADO'
+        group['DATA PGTO EFETUADO'] = '2026-12-22'
+        text = provision_lookup_text([group], {'ID': 99}, question='Qual o status da provisão ID 99?')
+        self.assertIn('Id 99'.casefold(), text.casefold())
+        self.assertIn('baixada', text)
+        self.assertIn('22/12/2026', text)
+        self.assertNotIn('Produto:', text)
+        self.assertNotIn('Qual ID', text)
+
     def test_financial_matching_uses_cents_not_subcent_precision(self):
         options = find_provisions([self.group(1, 'EMPRESA', '1049.99998')], {'VALOR TOTAL': 1050})
         self.assertEqual(options[0][2], 0)
