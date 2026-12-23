@@ -485,7 +485,9 @@ def recent_history(db, sender, media_root, *, transcribe=transcribe_audio):
     for row_id, question, answer, _ in sorted(rows):
         history.append({'role': 'user', 'content': prepared.get(row_id, question)})
         if answer != UNAVAILABLE:
-            history.append({'role': 'assistant', 'content': answer})
+            decoded = decode_reply(answer)
+            content = decoded.get('rendered', answer) if isinstance(decoded, dict) else answer
+            history.append({'role': 'assistant', 'content': content})
     return history
 
 
@@ -1191,7 +1193,18 @@ def scheduled_status_response(event, answer, *, journal=JOURNAL, inventory=sched
             with db:
                 db.execute('UPDATE replies SET answer=? WHERE sender=? AND event_id=?',
                            (encode_reply({**answer, 'rendered': response}), str(event['sender']), str(event['message_id'])))
-    return [{'type': 'text', 'text': response}]
+    # Keep long inventories and multi-task results within WhatsApp text limits.
+    chunks = []
+    remaining = response
+    while len(remaining) > 3500:
+        boundary = remaining.rfind('\n', 0, 3500)
+        if boundary <= 0:
+            boundary = 3500
+        chunks.append({'type': 'text', 'text': remaining[:boundary]})
+        remaining = remaining[boundary:].lstrip('\n')
+    if remaining:
+        chunks.append({'type': 'text', 'text': remaining})
+    return chunks
 
 
 def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None,

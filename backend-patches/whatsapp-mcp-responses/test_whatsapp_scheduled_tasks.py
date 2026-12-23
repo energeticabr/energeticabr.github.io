@@ -29,6 +29,18 @@ class ScheduledStatusTests(unittest.TestCase):
         self.assertIn('Qual tarefa', format_status(['invented'], False, self.tasks()))
         self.assertIn('Consultar processo Betha', format_status([], True, self.tasks()))
 
+    def test_long_inventory_is_split_without_losing_tasks(self):
+        tasks = [{**self.tasks()[0], 'id': f'local:{i}', 'title': f'Tarefa {i} ' + 'X' * 100}
+                 for i in range(70)]
+        event = {'sender': '123', 'message_id': 'long'}
+        with tempfile.TemporaryDirectory() as tmp:
+            messages = scheduled_status_response(event, {'all_tasks': True},
+                                                journal=Path(tmp) / 'journal.sqlite',
+                                                inventory=lambda: tasks)
+        self.assertGreater(len(messages), 1)
+        self.assertTrue(all(len(message['text']) <= 3500 for message in messages))
+        self.assertIn('Tarefa 69', '\n'.join(message['text'] for message in messages))
+
     def test_strict_source_and_identifier(self):
         with self.assertRaises(ValueError):
             normalized_snapshot({'schema': 1, 'source': 'cloud', 'observed_at': OBSERVED,

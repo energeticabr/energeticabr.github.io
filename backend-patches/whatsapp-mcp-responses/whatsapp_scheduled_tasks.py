@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 import subprocess
 import sys
 import tempfile
@@ -91,6 +90,7 @@ def normalized_snapshot(value, source):
 
 def receive(data, root=SNAPSHOT_ROOT):
     """Only the authenticated SSH publisher calls this as root."""
+    import fcntl
     import grp
     if os.geteuid() != 0:
         raise PermissionError('Scheduled task publication requires root')
@@ -109,31 +109,33 @@ def receive(data, root=SNAPSHOT_ROOT):
     gid = grp.getgrnam('energetica-whatsapp').gr_gid
     os.chown(root, 0, gid)
     os.chmod(root, 0o750)
-    published = {}
-    for source, snapshot in snapshots.items():
-        target = root / (source + '.json')
-        if target.is_symlink():
-            raise ValueError('Unsafe snapshot file')
-        if target.exists():
-            previous = normalized_snapshot(json.loads(target.read_text(encoding='utf-8')), source)
-            if snapshot['observed_at'] <= previous['observed_at']:
-                published[source] = {'count': len(previous['tasks']), 'updated': False}
-                continue
-        descriptor, temporary = tempfile.mkstemp(prefix='.' + source + '-', dir=root)
-        path = Path(temporary)
-        try:
-            with os.fdopen(descriptor, 'wb') as file:
-                file.write(json.dumps(snapshot, ensure_ascii=False).encode('utf-8'))
-                file.flush()
-                os.fsync(file.fileno())
-                os.fchown(file.fileno(), 0, gid)
-                os.fchmod(file.fileno(), 0o640)
-            os.replace(path, target)
-            subprocess.run(['restorecon', str(target)], check=True, capture_output=True)
-        finally:
-            path.unlink(missing_ok=True)
-        published[source] = {'count': len(snapshot['tasks']), 'updated': True}
-    return published
+    with (root / '.publish.lock').open('a') as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        published = {}
+        for source, snapshot in snapshots.items():
+            target = root / (source + '.json')
+            if target.is_symlink():
+                raise ValueError('Unsafe snapshot file')
+            if target.exists():
+                previous = normalized_snapshot(json.loads(target.read_text(encoding='utf-8')), source)
+                if snapshot['observed_at'] <= previous['observed_at']:
+                    published[source] = {'count': len(previous['tasks']), 'updated': False}
+                    continue
+            descriptor, temporary = tempfile.mkstemp(prefix='.' + source + '-', dir=root)
+            path = Path(temporary)
+            try:
+                with os.fdopen(descriptor, 'wb') as file:
+                    file.write(json.dumps(snapshot, ensure_ascii=False).encode('utf-8'))
+                    file.flush()
+                    os.fsync(file.fileno())
+                    os.fchown(file.fileno(), 0, gid)
+                    os.fchmod(file.fileno(), 0o640)
+                os.replace(path, target)
+                subprocess.run(['restorecon', str(target)], check=True, capture_output=True)
+            finally:
+                path.unlink(missing_ok=True)
+            published[source] = {'count': len(snapshot['tasks']), 'updated': True}
+        return published
 
 
 def command(*args):
