@@ -192,6 +192,8 @@ def collect_local(root=CODEX_HOME, now=None):
                 'next_run': upcoming, 'last_run': latest.get('last_run'), 'run_status': latest.get('status'),
                 'result': result.get('result'), 'result_at': result.get('result_at'), 'aliases': list(dict.fromkeys(aliases)),
                 **quiet_history(runs),
+                'history': [{**run, 'result': run['result'][:1200] if run.get('result') else None}
+                            for run in runs[:30]],
             })
     return {'schema': 1, 'source': 'local', 'observed_at': now.astimezone(timezone.utc).isoformat(), 'tasks': tasks}
 
