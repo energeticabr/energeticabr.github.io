@@ -534,7 +534,7 @@ class ServiceTests(unittest.TestCase):
             upstream.assert_not_called()
 
     def test_pending_gallery_paginates_corporate_orders_and_omits_closed_groups(self):
-        slip = 'https://dash-rh.swile.com.br/boleto/ORDER-A'
+        slip = 'https://dash-rh.swile.com.br/boleto/A?token=k1.1800673199.example_token'
         nota = 'https://nfe.prefeitura.sp.gov.br/contribuinte/notaprint.aspx?inscricao=1&nf=2&verificacao=X'
         groups = [
             {'orderGroups': [
@@ -601,6 +601,27 @@ class ServiceTests(unittest.TestCase):
             open_document.side_effect = serve_boleto
             self.assertEqual(b'%PDF-verified', download_document('boleto', boleto))
             self.assertEqual(1, open_document.call_count)
+
+    def test_shared_boleto_download_uses_the_order_code_and_token(self):
+        boleto = 'https://dash-rh.swile.com.br/boleto/ORDER-A?token=k1.1800673199.example_token'
+        self.assertEqual(boleto, document_url('boleto', boleto))
+        for bad in (boleto + '&token=another', boleto + '&redirect=elsewhere',
+                    boleto.replace('token=', 'unknown='), boleto.replace('dash-rh.swile.com.br', 'external.test'),
+                    boleto.replace('/boleto/', '/api/')):
+            self.assertIsNone(document_url('boleto', bad))
+        self.assertIsNone(document_url('boleto', boleto.split('=')[0] + '='))
+        with patch('swile_recharges.build_opener') as opener:
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.headers = Message()
+            response.headers['Content-Type'] = 'application/pdf'
+            response.read.return_value = b'%PDF-verified'
+            self.assertEqual(b'%PDF-verified', download_document('boleto', boleto))
+            request = opener.return_value.open.call_args.args[0]
+            self.assertEqual('https://dash-rh.swile.com.br/api/v2/bank-slip/ORDER-A/shared', request.full_url)
+            self.assertEqual('POST', request.get_method())
+            self.assertEqual({'token': 'k1.1800673199.example_token'}, json.loads(request.data))
+            self.assertEqual('application/json', request.get_header('Content-type'))
+            self.assertIsNone(request.get_header('Authorization'))
 
     def test_document_download_only_accepts_verified_pdf_sources(self):
         municipal = 'https://nfe.prefeitura.sp.gov.br/contribuinte/notaprint.aspx?inscricao=1&nf=2&verificacao=X'
