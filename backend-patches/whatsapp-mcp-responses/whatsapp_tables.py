@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import tempfile
+import unicodedata
 from pathlib import Path
 
 ROOT = Path('/var/lib/energetica-whatsapp/outbound-documents/whatsapp-tables')
@@ -16,6 +17,34 @@ WIDTH = 1440
 PADDING = 28
 MAX_HEIGHT = 1550
 MAX_COLUMNS = 7
+
+
+def requested_formats(question):
+    """Identify output formats rather than references to incoming attachments."""
+    query = ''.join(c for c in unicodedata.normalize('NFKD', str(question).casefold())
+                    if not unicodedata.combining(c))
+    if re.search(r'\b(?:em texto(?: simples)?|sem (?:imagem|imagens|foto|fotos|tabela)|para copiar)\b', query):
+        return set()
+    format_phrase = r'\b(?:em|como|no formato de|formato)\s+(?:(?:um|uma|arquivo)\s+)*(pdfs?|fotos?|image(?:m|ns)|png|jpe?g)\b'
+    create_phrase = r'\b(?:gere|gerar|crie|criar|monte|montar|produza|faca|fazer|transforme|converta)\s+(?:(?:um|uma|arquivo)\s+)*(pdfs?|fotos?|image(?:m|ns)|png|jpe?g)\b'
+    matches = re.findall(format_phrase + '|' + create_phrase, query)
+    values = [value for pair in matches for value in pair if value]
+    values.extend(re.findall(r'\b(?:envie|mande|manda|quero|mostre)\s+(?:um|uma)\s+(pdf|foto|imagem|png|jpeg)\b', query))
+    if values and re.search(r'\b(?:e|tambem)\s+(?:(?:em|um|uma)\s+)*(pdfs?|fotos?|image(?:m|ns)|png|jpe?g)\b', query):
+        values.extend(re.findall(r'\b(?:e|tambem)\s+(?:(?:em|um|uma)\s+)*(pdfs?|fotos?|image(?:m|ns)|png|jpe?g)\b', query))
+    return {'pdf' if value.startswith('pdf') else 'image' for value in values}
+
+
+def report_followup(question):
+    """True only for a request to present the immediately preceding subject."""
+    if not requested_formats(question):
+        return False
+    query = ''.join(c for c in unicodedata.normalize('NFKD', str(question).casefold())
+                    if not unicodedata.combining(c))
+    query = re.sub(r'\b(?:em|como|no formato de|formato)\s+(?:(?:um|uma|arquivo)\s+)*(?:pdfs?|fotos?|image(?:m|ns)|png|jpe?g)\b', '', query)
+    query = re.sub(r'\b(?:pdfs?|fotos?|image(?:m|ns)|png|jpe?g)\b', '', query)
+    query = ' '.join(re.findall(r'[a-z0-9]+', query))
+    return bool(re.fullmatch(r'(?:(?:e|tambem|agora|por favor|me)\s+)*(?:(?:liste|mostre|envie|mande|gere|crie|monte|produza|faca|transforme|converta|quero|pode gerar)\s*)?(?:(?:os|as|o|a|um|uma|um arquivo|arquivo|todas as|todos os)\s+)*(?:compras|registros|lancamentos|dados|resultado|resultados|lista|relatorio|resposta|tabela|isso|disso|dessa resposta|desses dados|do resultado|da lista|dessa lista|do relatorio|dessa tabela|tudo)?(?:\s+(?:e|tambem|por favor|um|uma))*', query))
 
 
 def plain(value):
@@ -102,6 +131,25 @@ def table_sections(text):
                 rows.append(cells)
                 end += 1
             if rows:
+                if pending:
+                    yield 'text', '\n'.join(pending).strip()
+                    pending.clear()
+                yield 'table', (header, rows)
+                position = end
+                continue
+        # Some answers use pipe-delimited text without a Markdown divider.
+        # The first line is a header only when at least two following rows
+        # have the same number of cells.
+        if len(header) >= 2 and not any(re.fullmatch(r':?-{3,}:?', cell) for cell in header):
+            end = position + 1
+            rows = []
+            while end < len(lines):
+                cells = markdown_cells(lines[end])
+                if len(cells) != len(header):
+                    break
+                rows.append(cells)
+                end += 1
+            if len(rows) >= 2 and not any(re.match(r'^\d', label) for label in header):
                 if pending:
                     yield 'text', '\n'.join(pending).strip()
                     pending.clear()
@@ -211,17 +259,8 @@ def stage_image(image, directory, filename):
     return target
 
 
-def render_table(columns, rows, event, root=ROOT, *, title='Resultados da consulta', context=(), highlights=()):
-    from PIL import Image, ImageDraw, ImageFont
-
-    font = ImageFont.truetype('DejaVuSans.ttf', 29)
-    bold = ImageFont.truetype('DejaVuSans-Bold.ttf', 29)
-    title_font = ImageFont.truetype('DejaVuSans-Bold.ttf', 38)
-    small = ImageFont.truetype('DejaVuSans.ttf', 24)
+def compact_table(columns, rows, highlights=(), title='Resultados da consulta'):
     highlights = set(highlights)
-    digest = hashlib.sha256(json.dumps([event['sender'], event['message_id'], columns, rows, title, list(context), sorted(highlights)],
-                                      ensure_ascii=False).encode()).hexdigest()
-    directory = Path(root) / digest[:32]
     common = []
     context_fields = {'base', 'pessoa relacionada', 'contrato', 'filial', 'status', 'anexo',
                       'fornecedor', 'produto', 'tipo de documento', 'unidade', 'título'}
@@ -237,6 +276,21 @@ def render_table(columns, rows, event, root=ROOT, *, title='Resultados da consul
         highlights = {(row, retained.index(column)) for row, column in highlights if column in retained}
         columns = [columns[index] for index in retained]
         rows = [[row[index] for index in retained] for row in rows]
+    return columns, rows, highlights, common
+
+
+def render_table(columns, rows, event, root=ROOT, *, title='Resultados da consulta', context=(), highlights=()):
+    from PIL import Image, ImageDraw, ImageFont
+
+    font = ImageFont.truetype('DejaVuSans.ttf', 29)
+    bold = ImageFont.truetype('DejaVuSans-Bold.ttf', 29)
+    title_font = ImageFont.truetype('DejaVuSans-Bold.ttf', 38)
+    small = ImageFont.truetype('DejaVuSans.ttf', 24)
+    highlights = set(highlights)
+    digest = hashlib.sha256(json.dumps([event['sender'], event['message_id'], columns, rows, title, list(context), sorted(highlights)],
+                                      ensure_ascii=False).encode()).hexdigest()
+    directory = Path(root) / digest[:32]
+    columns, rows, highlights, common = compact_table(columns, rows, highlights, title)
     context_lines = []
     for value in [*context, *common]:
         context_lines.extend(wrap_cell(str(value), small, WIDTH - 2 * PADDING))
@@ -321,10 +375,169 @@ def render_table(columns, rows, event, root=ROOT, *, title='Resultados da consul
     return messages
 
 
+def report_parts(messages):
+    """Join adjacent text messages so a paginated answer remains one report."""
+    pending = []
+    for message in messages:
+        if message.get('type') == 'text':
+            pending.append(message.get('text', ''))
+            continue
+        if pending:
+            yield from table_sections('\n'.join(pending))
+            pending.clear()
+        yield 'media', message
+    if pending:
+        yield from table_sections('\n'.join(pending))
+
+
+def render_prose(text, event, root):
+    from PIL import Image, ImageDraw, ImageFont
+
+    font = ImageFont.truetype('DejaVuSans.ttf', 33)
+    heading = ImageFont.truetype('DejaVuSans-Bold.ttf', 40)
+    small = ImageFont.truetype('DejaVuSans.ttf', 24)
+    lines = wrap_cell(plain(text), font, WIDTH - 2 * PADDING - 32)
+    pages = [lines[start:start + 29] for start in range(0, len(lines), 29)]
+    digest = hashlib.sha256(json.dumps([event['sender'], event['message_id'], text], ensure_ascii=False).encode()).hexdigest()
+    result = []
+    for index, page in enumerate(pages, 1):
+        image = Image.new('RGB', (WIDTH, 160 + len(page) * 43), '#f5f8fa')
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((0, 0, WIDTH, 88), fill='#12334a')
+        draw.text((PADDING, 19), 'Relatório', font=heading, fill='white')
+        for line_number, line in enumerate(page):
+            draw.text((PADDING + 16, 110 + line_number * 43), line, font=font, fill='#18384a')
+        draw.text((PADDING, 118 + len(page) * 43), f'Página {index}/{len(pages)}', font=small, fill='#456373')
+        filename = f'relatorio-{index}.png'
+        path = stage_image(image, Path(root) / digest[:32], filename)
+        result.append({'type': 'image', 'path': str(path), 'fileName': filename, 'mimeType': 'image/png',
+                       'caption': f'Relatório · Página {index}/{len(pages)}'})
+    return result
+
+
+def render_pdf(parts, event, root):
+    from xml.sax.saxutils import escape
+    from PIL import ImageFont
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_LEFT
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.platypus import Image, LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
+
+    normal_font = ImageFont.truetype('DejaVuSans.ttf', 29)
+    bold_font = ImageFont.truetype('DejaVuSans-Bold.ttf', 29)
+    for name, font in [('ReportSans', normal_font), ('ReportSansBold', bold_font)]:
+        if name not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(TTFont(name, font.path))
+    page_width, page_height = landscape(A4)
+    available = page_width - 82
+    body = ParagraphStyle('ReportBody', fontName='ReportSans', fontSize=10, leading=14,
+                          textColor=colors.HexColor('#18384a'), alignment=TA_LEFT, spaceAfter=5)
+    cell = ParagraphStyle('ReportCell', parent=body, fontSize=9, leading=12, spaceAfter=0)
+    head = ParagraphStyle('ReportHead', parent=cell, fontName='ReportSansBold', textColor=colors.white)
+    title = ParagraphStyle('ReportTitle', parent=body, fontName='ReportSansBold', fontSize=19, leading=24, spaceAfter=12)
+
+    def paragraph(value, style=body):
+        return Paragraph(escape(plain(str(value))).replace('\n', '<br/>'), style)
+
+    story = [paragraph('Relatório', title)]
+    for kind, value in parts:
+        if kind == 'text':
+            for line in value.splitlines():
+                story.append(paragraph(line) if line.strip() else Spacer(1, 5))
+        elif kind == 'media' and value.get('type') == 'image':
+            if value.get('caption'):
+                story.append(paragraph(value['caption']))
+            drawing = Image(value['path'])
+            factor = min((available - 10) / drawing.imageWidth, (page_height - 100) / drawing.imageHeight)
+            drawing.drawWidth, drawing.drawHeight = drawing.imageWidth * factor, drawing.imageHeight * factor
+            story.extend([drawing, Spacer(1, 10)])
+        elif kind == 'table':
+            headers, rows, _, common = compact_table(*value)
+            for field in common:
+                story.append(paragraph(field))
+            bands = [list(range(len(headers)))] if len(headers) <= MAX_COLUMNS else [
+                [0, *range(start, min(len(headers), start + MAX_COLUMNS - 1))]
+                for start in range(1, len(headers), MAX_COLUMNS - 1)]
+            for band in bands:
+                labels = [headers[index] for index in band]
+                records = [[row[index] for index in band] for row in rows]
+                widths = column_widths(labels, records, normal_font, bold_font)
+                widths = [available * width / sum(widths) for width in widths]
+                data = [[paragraph(label, head) for label in labels],
+                        *[[paragraph(value, cell) for value in row] for row in records]]
+                table = LongTable(data, colWidths=widths, repeatRows=1, splitInRow=1, hAlign='LEFT')
+                table.setStyle(TableStyle([
+                    ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#176d70')),
+                    ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#e7f0f5')]),
+                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                    ('GRID', (0, 0), (-1, -1), .35, colors.HexColor('#d5e1e8')),
+                    ('TOPPADDING', (0, 0), (-1, -1), 6), ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+                ]))
+                story.extend([table, Spacer(1, 12)])
+
+    directory = Path(root) / hashlib.sha256(json.dumps([event['sender'], event['message_id']], ensure_ascii=False).encode()).hexdigest()[:32]
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    target = directory / 'relatorio.pdf'
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=directory, suffix='.pdf', delete=False) as stream:
+            temporary = Path(stream.name)
+        os.chmod(temporary, 0o600)
+        def footer(canvas, doc):
+            canvas.setFont('ReportSans', 8)
+            canvas.setFillColor(colors.HexColor('#456373'))
+            canvas.drawRightString(page_width - 35, 20, f'Página {doc.page}')
+        SimpleDocTemplate(str(temporary), pagesize=(page_width, page_height), leftMargin=35, rightMargin=35,
+                          topMargin=30, bottomMargin=35, title='Relatório Energético').build(story, onFirstPage=footer, onLaterPages=footer)
+        if target.is_symlink():
+            raise ValueError('Unsafe PDF path')
+        os.replace(temporary, target)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return {'type': 'document', 'path': str(target), 'fileName': target.name, 'mimeType': 'application/pdf',
+            'caption': 'Relatório em PDF'}
+
+
+def explicit_report_messages(messages, event, formats, root):
+    parts = list(report_parts(messages))
+    original_documents = [value for kind, value in parts if kind == 'media' and value.get('type') == 'document']
+    has_visual = any(kind == 'table' or kind == 'media' and value.get('type') == 'image' for kind, value in parts)
+    if original_documents and not has_visual and any(value.get('mimeType') == 'application/pdf' for value in original_documents):
+        # A retrieved original PDF is already the requested document.
+        if formats == {'pdf'}:
+            return messages
+    result = []
+    if 'image' in formats:
+        for kind, value in parts:
+            if kind == 'table':
+                result.extend(render_table(*value, event, root=root))
+            elif kind == 'text' and value:
+                if has_visual:
+                    result.append({'type': 'text', 'text': value})
+                else:
+                    result.extend(render_prose(value, event, root))
+            elif kind == 'media' and value.get('type') != 'document':
+                result.append(value)
+    if 'pdf' in formats and any(kind in {'text', 'table'} or kind == 'media' and value.get('type') == 'image' for kind, value in parts):
+        result.append(render_pdf(parts, event, root))
+    return [*result, *original_documents] or messages
+
+
 def formatted_messages(messages, event, *, root=ROOT):
     question = str(event.get('text') or '')
     if re.search(r'\b(?:em texto(?: simples)?|sem (?:imagem|imagens|tabela)|para copiar)\b', question, re.I):
         return messages
+    formats = requested_formats(question)
+    if formats:
+        try:
+            return explicit_report_messages(messages, event, formats, root)
+        except Exception as exc:
+            logging.getLogger(__name__).warning('whatsapp_report_render_failed type=%s', type(exc).__name__)
+            return [{'type': 'text', 'text': 'Não consegui gerar o arquivo solicitado. Seguem os dados disponíveis.'}, *messages]
     output = []
     position = 0
     while position < len(messages):

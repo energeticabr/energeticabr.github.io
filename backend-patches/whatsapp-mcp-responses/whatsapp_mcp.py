@@ -32,7 +32,7 @@ from whatsapp_dda import direct_dda_plan, lookup_messages as dda_lookup_messages
 from whatsapp_database import (direct_database_plan, plan_from_fields as database_plan_from_fields,
                                database_messages, catalog_text as database_catalog_text,
                                AGGREGATES, explicit_unit_assumption, unit_key, explicit_sum_reply, confirm_aggregate_scope)
-from whatsapp_tables import formatted_messages
+from whatsapp_tables import formatted_messages, report_followup, requested_formats
 from whatsapp_price_history import price_history_requested, complete_price_plan
 from whatsapp_attachment_actions import (attachment_add_requested, direct_attachment_plan, action_from_fields,
                                          attachment_continuation, execute_attachment_action)
@@ -62,7 +62,11 @@ INSTRUCTIONS = (
     'preserve IDs, datas em dd/mm/aaaa, valores monetários com R$, unidades e totais, '
     'e mantenha resumo e observações fora da tabela. Se todos os registros têm o mesmo fornecedor, '
     'filial ou outra informação, indique esse dado comum uma vez no resumo. '
-    'O servidor converte essas tabelas em imagens legíveis; respeite pedidos explícitos de texto simples. '
+    'O servidor gera imagens PNG e documentos PDF a partir da resposta, inclusive de texto corrido. '
+    'Quando o usuário pedir foto, imagem ou PDF, forneça o conteúdo solicitado completo e em tabelas '
+    'Markdown quando houver registros. Nunca diga que não consegue gerar o arquivo nem peça ao usuário '
+    'para tirar print. O formato é aplicado pelo servidor. Se pedir uma lista a partir de um total '
+    'anterior, consulte os registros da mesma fonte e preserve os filtros. Respeite pedidos de texto simples. '
     'Respostas breves e estados simples ficam em texto. '
     'O usuário pode perguntar sobre qualquer tarefa agendada, inclusive por assunto: '
     'por exemplo, veja meu processo no Betha, o que aconteceu na Fairfax, situação das tarefas ou próxima execução. '
@@ -415,6 +419,10 @@ def direct_provision_plan(question, history):
 
 def direct_plan(question, history, tasks, last_task_ids=(), last_database=None, last_attachment_action=None,
                 last_document=None):
+    if report_followup(question):
+        report_plan = direct_database_plan(question, history, last_database)
+        if report_plan:
+            return report_plan
     document = direct_document_plan(question, history, last_document)
     if document:
         return document
@@ -567,6 +575,10 @@ def model_answer(config, history, question, *, request=urlopen, tasks=None, last
         instructions += '\nBases SharePoint visíveis (nomes oficiais):\n' + database_catalog
     if last_database and not verified_document:
         instructions += '\nÚltima consulta de base, use somente se a pergunta continuar esse assunto:\n' + json.dumps(last_database, ensure_ascii=False)
+    if requested_formats(question):
+        instructions += ('\nO usuário pediu um arquivo de saída. Produza o conteúdo integral solicitado. '
+                         'O servidor vai criar o arquivo automaticamente. Quando a pergunta se referir a '
+                         'registros da empresa, planeje a consulta de base com LISTAR=SIM quando solicitada a lista.')
     if requires_aggregate:
         instructions += ('\nA pergunta exige um cálculo de registros da empresa. Responda exclusivamente com '
                          'kind=database_lookup e uma operação contar, somar, media, minimo ou maximo, ou '
@@ -1333,6 +1345,10 @@ def cached_answer(event, config, *, answer=model_answer, journal=JOURNAL, media_
                                   database_catalog=database_names, last_database=last_database,
                                   last_attachment_action=last_action, last_document=last_document)
                 return answer(config, current_history, question)
+            if text is None and report_followup(question) and not re.search(r'\b(liste|compras|registros|lancamentos)\b', normalize(question)):
+                previous = next((item.get('content') for item in reversed(history) if item.get('role') == 'assistant'), None)
+                if isinstance(previous, str) and previous.strip() and previous not in {UNAVAILABLE, ATTACHMENT_QUESTION}:
+                    text = previous
             if text is None:
                 independent = (clearly_general(question) or public_search_requested(question)) and not re.search(
                     r'\b(foto|imagem|pdf|arquivo|documento|anexo|audio|video|isso|essa|esse)\b', normalize(question))
@@ -2466,14 +2482,14 @@ def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None
                 messages = confirm(bridge, event, *control)
             else:
                 question = event.get('text', '')
-                independent = attachment_intent or document_intent or (not payload.get('replyId') and (
+                independent = attachment_intent or document_intent or bool(requested_formats(question)) or (not payload.get('replyId') and (
                     unrelated_conceptual_question(question) or public_search_requested(question) or
                     history_requested(question) or direct_dda_plan(question) or direct_database_plan(question) or
                     explicit_sum_reply(question) or aggregate_requested(question) or price_history_requested(question)))
                 native = None if independent or (not payload.get('replyId') and media_followup(event)) else continue_launch(bridge, event)
                 if native is not None:
                     return native
-                if (event.get('reply_id') or payload.get('replyId')) and not attachment_intent and not document_intent:
+                if (event.get('reply_id') or payload.get('replyId')) and not attachment_intent and not document_intent and not requested_formats(question):
                     return None
                 if document_intent and quoted:
                     event = {**event, '_quoted_document': True}

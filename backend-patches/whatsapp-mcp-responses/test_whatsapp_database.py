@@ -74,6 +74,21 @@ class DatabaseTests(unittest.TestCase):
         self.assertIn('2 registro(s)', text)
         self.assertEqual(decode_reply(encode_reply(plan)), plan)
 
+    def test_report_followup_reuses_verified_scope(self):
+        prior = plan_from_fields([{'field': 'BASE', 'value': 'LANCAMENTOS'}, {'field': 'OPERACAO', 'value': 'somar'},
+                                  {'field': 'CAMPO_VALOR', 'value': 'TOTAL LANCAMENTO'},
+                                  {'field': 'FILTRO:FORNECEDOR', 'value': 'ML COMERCIO CIMENTO'},
+                                  {'field': 'FILTRO_EQ:FILIAL', 'value': '004 - EDIFÍCIO XAVANTE'}])
+        plan = direct_plan('Liste as compras em uma foto', [], [], last_database=prior)
+        self.assertEqual(plan['filters'], prior['filters'])
+        self.assertTrue(plan['include_records'])
+        history = [{'role': 'user', 'content': 'Quanto já comprei de ml cimentos'},
+                   {'role': 'assistant', 'content': 'Compras da ML COMERCIO CIMENTO.'}]
+        plan = direct_plan('Liste as compras em uma foto', history, [])
+        self.assertEqual(plan['filters'], [{'field': 'FORNECEDOR', 'operator': 'supplier_words', 'value': 'ml cimentos'}])
+        self.assertTrue(plan['include_records'])
+
+
     def test_documents_are_presented_in_semantic_columns_and_keep_selection(self):
         self.client.documents[0]['TIPODOCUMENTO'] = None
         plan = plan_from_fields([{'field': 'BASE', 'value': 'DOCUMENTOS'}, {'field': 'BUSCA', 'value': 'Alfa'}])

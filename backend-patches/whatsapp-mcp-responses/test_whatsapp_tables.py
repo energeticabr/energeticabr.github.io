@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from whatsapp_mcp import route_whatsapp
-from whatsapp_tables import formatted_messages, table_sections, column_widths, wrap_cell
+from whatsapp_tables import formatted_messages, table_sections, column_widths, wrap_cell, requested_formats, report_followup
 
 
 EVENT = {'sender': 'private', 'message_id': '1', 'conversation_id': 'c',
@@ -20,6 +20,39 @@ ANSWER = '\n'.join(['Encontrei 10 compras.', '', HEADER, DIVIDER, *ROWS, '', 'To
 
 
 class TableTests(unittest.TestCase):
+    def test_requested_media_is_not_confused_with_receiving_attachment(self):
+        self.assertEqual(requested_formats('Liste as compras em uma foto'), {'image'})
+        self.assertTrue(report_followup('Liste as compras em uma foto'))
+        self.assertTrue(report_followup('Gere um PDF disso'))
+        self.assertEqual(requested_formats('Gere um PDF e uma imagem'), {'image', 'pdf'})
+        self.assertEqual(requested_formats('Analise a foto que enviei'), set())
+        self.assertEqual(requested_formats('Envie o PDF do contrato Israel'), set())
+        self.assertFalse(report_followup('Liste as compras de cimento em PDF'))
+
+    def test_explicit_image_handles_delimited_report_without_markdown_divider(self):
+        answer = '\n'.join(['Compras — ML Comércio Cimento', HEADER.strip('| '), *[row.strip('| ') for row in ROWS]])
+        event = {**EVENT, 'text': 'Liste as compras em uma foto'}
+        with tempfile.TemporaryDirectory() as tmp:
+            output = formatted_messages([{'type': 'text', 'text': answer}], event, root=Path(tmp))
+            images = [item for item in output if item['type'] == 'image']
+            self.assertTrue(images)
+            self.assertIn('10 de 10', images[-1]['caption'])
+
+    def test_explicit_pdf_and_image_generate_files_for_tables_and_prose(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            event = {**EVENT, 'text': 'Gere um PDF e uma imagem'}
+            for content in (ANSWER, 'Relatório de acompanhamento.\nAguardando parecer.\nÚltima análise: 22/12/2026.'):
+                output = formatted_messages([{'type': 'text', 'text': content}], event, root=Path(tmp))
+                pdf = next(item for item in output if item['type'] == 'document')
+                self.assertEqual(pdf['mimeType'], 'application/pdf')
+                self.assertTrue(Path(pdf['path']).read_bytes().startswith(b'%PDF-'))
+                self.assertTrue(any(item['type'] == 'image' for item in output))
+                for item in output:
+                    if item['type'] == 'image':
+                        with Image.open(item['path']) as image:
+                            self.assertEqual(image.format, 'PNG')
+
     def test_markup_table_preserves_cells_and_summary(self):
         sections = list(table_sections(ANSWER))
         self.assertEqual(sections[0], ('text', 'Encontrei 10 compras.'))
@@ -97,6 +130,22 @@ class TableTests(unittest.TestCase):
             self.assertTrue(images)
             self.assertEqual(images[0]['sender'], 'private')
             self.assertTrue(Path(images[0]['path']).is_file())
+
+    def test_private_whatsapp_route_delivers_requested_pdf(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = root / 'config.json'
+            config.write_text('{"sender_ids":["private"]}')
+            bridge = SimpleNamespace(engine=SimpleNamespace(_event_allowed=lambda _: True))
+            event = {**EVENT, 'text': 'Liste as compras em PDF'}
+            with patch('whatsapp_mcp.formatted_messages', side_effect=lambda msgs, ev: formatted_messages(msgs, ev, root=root)):
+                response = route_whatsapp(bridge, {'channelId': 'whatsmeow-whatsapp'}, lambda _: [event],
+                                          config_path=config, reply=lambda *_: ANSWER,
+                                          control_for=lambda _: None, catalog_control=lambda _: None,
+                                          continue_launch=lambda *_: None, media_followup=lambda _: False)
+            pdf = next(message for message in response['messages'] if message['type'] == 'document')
+            self.assertEqual((pdf['sender'], pdf['mimeType']), ('private', 'application/pdf'))
+            self.assertTrue(Path(pdf['path']).read_bytes().startswith(b'%PDF-'))
 
 
 if __name__ == '__main__':
