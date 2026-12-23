@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from whatsapp_database import (CACHE, SCHEMAS, direct_database_plan, catalog, catalog_text,
-                                database_messages, plan_from_fields, rows)
+                                database_messages, plan_from_fields, rows, explicit_sum_reply, confirm_aggregate_scope)
 from whatsapp_mcp import direct_plan, route_whatsapp, database_lookup_response, encode_reply, decode_reply
 from whatsapp_database_index import initialize, replace_base, search_index
 
@@ -37,9 +37,12 @@ class FakeClient:
                 {'Id': DOC_GUID, 'Title': 'DOCUMENTOS', 'Hidden': False, 'BaseType': 0, 'BaseTemplate': 100, 'ItemCount': 4},
                 {'Id': OTHER_GUID, 'Title': 'BASE EXEMPLO', 'Hidden': False, 'BaseType': 0, 'BaseTemplate': 100, 'ItemCount': 2}]}
         document = DOC_GUID in endpoint
+        if endpoint.endswith("')"):
+            return {'ItemCount': len(self.documents if document else self.other),
+                    'LastItemModifiedDate': '2026-12-22T22:00:00Z', 'LastItemDeletedDate': None}
         if endpoint.endswith('/fields'):
-            names = ('TIPODOCUMENTO', 'PESSOARELACIONADA', 'STATUS') if document else ('Title', 'VALOR', 'STATUS')
-            return {'value': [{'Title': name, 'InternalName': name, 'TypeAsString': 'Text', 'Hidden': False} for name in names]}
+            names = ('TIPODOCUMENTO', 'PESSOARELACIONADA', 'STATUS') if document else tuple(name for name in self.other[0] if name not in {'Id', 'Attachments'})
+            return {'value': [{'Title': name, 'InternalName': name, 'TypeAsString': 'DateTime' if name == 'DATA' else 'Text', 'Hidden': False} for name in names]}
         if '/items(' in endpoint:
             identifier = int(endpoint.rsplit('(', 1)[1][:-1])
             return next(row for row in (self.documents if document else self.other) if row['Id'] == identifier)
@@ -68,6 +71,76 @@ class DatabaseTests(unittest.TestCase):
         self.assertIn('30,50', text)
         self.assertIn('2 registro(s)', text)
         self.assertEqual(decode_reply(encode_reply(plan)), plan)
+
+    def test_grouped_quantities_include_all_units_and_reconcile_total(self):
+        self.client.other = [
+            {'Id': 1, 'PRODUTO': 'AÇO 10 MM', 'FORNECEDOR': 'ARCELOR MITTAL', 'QUANTIDADE': '3236,40', 'UN': None},
+            {'Id': 2, 'PRODUTO': 'AÇO 10 MM', 'FORNECEDOR': 'ARCELOR MITTAL', 'QUANTIDADE': '2529,60', 'UN': 'KG'},
+            {'Id': 3, 'PRODUTO': 'AÇO 12,5 MM', 'FORNECEDOR': 'ARCELOR MITTAL', 'QUANTIDADE': 2340, 'UN': 'KG'},
+            {'Id': 4, 'PRODUTO': 'AÇO 12,5 MM', 'FORNECEDOR': 'ARCELOR MITTAL', 'QUANTIDADE': 585, 'UN': 'UN'},
+        ]
+        plan = plan_from_fields([{'field': 'BASE', 'value': 'BASE EXEMPLO'}, {'field': 'OPERACAO', 'value': 'somar'},
+                                 {'field': 'CAMPO_VALOR', 'value': 'QUANTIDADE'}, {'field': 'AGRUPAR_POR', 'value': 'PRODUTO'},
+                                 {'field': 'FILTRO_EQ:FORNECEDOR', 'value': 'ARCELOR MITTAL'}])
+        text = database_messages(self.client, plan, self.event)[0]['text']
+        self.assertIn('5.766,00', text)
+        self.assertIn('2.925,00', text)
+        self.assertIn('8.691,00', text)
+        self.assertIn('unidades diferentes ou ausentes', text)
+        self.assertLess(text.index('Atenção'), text.index('5.766,00'))
+        followup = direct_database_plan('Kg total', last_database=plan)
+        self.assertEqual(followup['group_fields'], [])
+        total = database_messages(self.client, followup, self.event)[0]['text']
+        self.assertIn('8.691,00', total)
+        self.assertIn('4.869,60', total)
+        assume = direct_database_plan('Considere que é tudo kg', last_database=followup)
+        self.assertEqual(assume['assume_missing_unit'], 'kg')
+        self.assertIn('por sua orientação', database_messages(self.client, assume, self.event)[0]['text'])
+
+    def test_missing_value_is_reported_before_partial_total(self):
+        self.client.other[0]['VALOR'] = None
+        plan = plan_from_fields([{'field': 'BASE', 'value': 'BASE EXEMPLO'}, {'field': 'OPERACAO', 'value': 'somar'},
+                                 {'field': 'CAMPO_VALOR', 'value': 'VALOR'}])
+        text = database_messages(self.client, plan, self.event)[0]['text']
+        self.assertIn('cálculo parcial', text)
+        self.assertIn('valor numérico ausente', text)
+        self.assertIn('20,00', text)
+
+    def test_explicit_sum_ignores_unit_differences_but_discloses_them(self):
+        response = explicit_sum_reply('Some 10 kg + 2 un + 3,50')
+        self.assertIn('15,50', response)
+        self.assertIn('unidades diferentes ou ausentes', response)
+        self.assertEqual(explicit_sum_reply('Some R$ 1.000,00 e R$ 50,50'), '*Soma: R$ 1.050,50*')
+        self.assertIsNone(explicit_sum_reply('Some as compras de cimento'))
+
+    def test_supplier_switch_preserves_period_without_carrying_old_product(self):
+        prior = plan_from_fields([{'field': 'BASE', 'value': 'LANCAMENTOS'}, {'field': 'OPERACAO', 'value': 'contar'},
+                                  {'field': 'FILTRO:PRODUTO', 'value': 'cimento'},
+                                  {'field': 'FILTRO_GTE:DATA', 'value': '2026-09-22'},
+                                  {'field': 'FILTRO_LTE:DATA', 'value': '2026-12-22'}])
+        question = 'Quanto foi comprado da Arcelor nesse mesmo período'
+        expected = [{'field': 'DATA', 'operator': 'gte', 'value': '2026-09-22'},
+                    {'field': 'DATA', 'operator': 'lte', 'value': '2026-12-22'},
+                    {'field': 'FORNECEDOR', 'operator': 'contains', 'value': 'arcelor'}]
+        direct = direct_database_plan(question, last_database=prior)
+        self.assertEqual(direct['amount_field'], 'TOTAL LANCAMENTO')
+        self.assertCountEqual(direct['filters'], expected)
+        omitted_scope = {**plan_from_fields([]), 'database': 'LANCAMENTOS', 'operation': 'somar',
+                         'amount_field': 'TOTAL LANCAMENTO'}
+        repaired = confirm_aggregate_scope(omitted_scope, question, prior)
+        self.assertCountEqual(repaired['filters'], expected)
+
+    def test_scope_guard_rejects_unfiltered_explicit_period_from_unknown_base(self):
+        plan = {**plan_from_fields([]), 'database': 'BASE EXEMPLO', 'operation': 'somar', 'amount_field': 'VALOR'}
+        with self.assertRaisesRegex(ValueError, 'filtros da consulta'):
+            confirm_aggregate_scope(plan, 'Some os valores dos últimos 3 meses')
+
+    def test_incomplete_source_refuses_to_confirm_total(self):
+        plan = plan_from_fields([{'field': 'BASE', 'value': 'BASE EXEMPLO'}, {'field': 'OPERACAO', 'value': 'somar'},
+                                 {'field': 'CAMPO_VALOR', 'value': 'VALOR'}])
+        with patch('whatsapp_database.source_snapshot', return_value=(99, 'changed', None)):
+            with self.assertRaisesRegex(ValueError, 'leitura ficou incompleta'):
+                database_messages(self.client, plan, self.event)
 
     def test_contract_search_selects_only_the_matching_attachment(self):
         plan = direct_database_plan('Envie o contrato Alfa')

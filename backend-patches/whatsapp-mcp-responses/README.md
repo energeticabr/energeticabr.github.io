@@ -88,6 +88,14 @@ Respostas tabulares são renderizadas em PNG com Pillow, mantendo os dados origi
 
 Em atualizações posteriores, acrescente os hashes live e mirror de whatsapp_tables.py depois dos hashes de whatsapp_database_index.py.
 
+## Cálculos verificados
+
+Contagens, somas, médias, mínimos, máximos e agrupamentos de registros são executados no servidor em Decimal. A consulta lê todos os itens da base com os campos necessários e confere quantidade, data de modificação e exclusão antes e depois da leitura. Divergências de leitura são repetidas uma vez e, se persistirem, o total fica sem confirmação. A soma agrupada é reconciliada com a soma geral. Valores ausentes ou filtros não verificáveis são sinalizados antes dos resultados parciais.
+
+As quantidades são somadas independentemente da unidade registrada. A descrição informa quando há unidades diferentes ou ausentes e apresenta a composição do total; uma unidade só é atribuída a registros vazios quando o usuário a autoriza. Para lançamentos, o total financeiro utiliza quantidade × valor unitário + frete, arredondado por lançamento. A resposta mantém os filtros da consulta e o número de registros lidos e considerados.
+
+O modelo seleciona o escopo e a operação de cálculo, e a resposta quantitativa é produzida pelos dados da fonte. Resultados do MCP que explicitamente indiquem falhas ou paginação incompleta recebem aviso antes das informações apresentadas.
+
 ## Histórico integral das fontes acompanhadas
 
 Pedidos sobre todos os andamentos, todas as movimentações ou o histórico desde o início consultam os eventos da fonte acompanhada, quando disponíveis, além do estado atual e dos documentos relevantes. O histórico das verificações agendadas permanece acessível quando especificamente solicitado. As tarefas de acompanhamento podem atualizar um arquivo privado subject-history/<ID>.json com a cronologia verificada; o sincronizador publica esses dados preservando eventos históricos por chave. Na ausência de dados integrais da fonte, a resposta identifica o alcance dos registros disponíveis.
