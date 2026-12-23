@@ -521,7 +521,7 @@ def direct_database_plan(question, history=(), last_database=None, database_name
                 return {**supplier_plan, 'include_records': True, 'report_details': True}
             break
     elif requested_formats(question):
-        question = re.sub(r'\s+(?:em|como|no formato de)\s+(?:(?:um|uma|arquivo)\s+)*(?:pdf|foto|imagem|png|jpe?g)\s*[.!?]?$', '', question, flags=re.I)
+        question = re.sub(r'\s+(?:em|como|no formato de)\s+(?:(?:um|uma|arquivo)\s+)*(?:pdf|foto|imagem|png|jpe?g|tabela)\s*[.!?]?$', '', question, flags=re.I)
         query = normalize(question)
     if re.search(r'\b(?:do fornecedor|da fornecedora)\b', query):
         supplier_plan = simple_supplier_purchase(question)

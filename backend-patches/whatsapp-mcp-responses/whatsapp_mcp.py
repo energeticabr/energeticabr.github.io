@@ -32,7 +32,7 @@ from whatsapp_dda import direct_dda_plan, lookup_messages as dda_lookup_messages
 from whatsapp_database import (direct_database_plan, plan_from_fields as database_plan_from_fields,
                                database_messages, catalog_text as database_catalog_text,
                                AGGREGATES, explicit_unit_assumption, unit_key, explicit_sum_reply, confirm_aggregate_scope)
-from whatsapp_tables import formatted_messages, report_followup, requested_formats
+from whatsapp_tables import formatted_messages, report_failure, report_followup, requested_formats
 from whatsapp_price_history import price_history_requested, complete_price_plan
 from whatsapp_attachment_actions import (attachment_add_requested, direct_attachment_plan, action_from_fields,
                                          attachment_continuation, execute_attachment_action)
@@ -1221,11 +1221,34 @@ def last_task_selection(db, sender):
     return []
 
 
-def last_database_selection(db, sender):
-    row = db.execute('SELECT answer FROM replies WHERE sender=? ORDER BY rowid DESC LIMIT 1', (sender,)).fetchone()
-    previous = decode_reply(row[0]) if row else None
-    if isinstance(previous, dict) and previous.get('kind') == 'database_lookup':
-        return {key: value for key, value in previous.items() if key not in {'rendered', 'rendered_messages'}}
+def last_database_selection(db, sender, *, for_report=False):
+    rows = db.execute('SELECT question, answer FROM replies WHERE sender=? ORDER BY rowid DESC LIMIT ?',
+                      (sender, 6 if for_report else 1)).fetchall()
+    for question, encoded in rows:
+        previous = decode_reply(encoded)
+        if isinstance(previous, dict) and previous.get('kind') == 'database_lookup':
+            return {key: value for key, value in previous.items() if key not in {'rendered', 'rendered_messages'}}
+        if not (for_report and report_followup(question) and isinstance(previous, str) and report_failure(previous)):
+            break
+    return None
+
+
+def last_report_content(db, sender):
+    rows = db.execute('SELECT question, answer FROM replies WHERE sender=? AND created_at>=? ORDER BY rowid DESC LIMIT 6',
+                      (sender, int(time.time()) - MEDIA_CONTEXT_SECONDS)).fetchall()
+    for question, encoded in rows:
+        answer = decode_reply(encoded)
+        text = answer.get('rendered') if isinstance(answer, dict) else answer
+        if not isinstance(text, str) or not text.strip() or text == ATTACHMENT_QUESTION:
+            return None
+        if report_followup(question) and report_failure(text):
+            # Old versions sometimes prefixed a real list with a false media
+            # refusal. Keep its actual content, otherwise retry the source.
+            parts = re.split(r'\n\s*\n', text, maxsplit=1)
+            if len(parts) == 2 and parts[1].strip() and not report_failure(parts[1]):
+                return parts[1].strip()
+            continue
+        return None if report_failure(text) else text
     return None
 
 
@@ -1324,10 +1347,12 @@ def cached_answer(event, config, *, answer=model_answer, journal=JOURNAL, media_
         try:
             tasks = scheduled_inventory() if answer is model_answer else []
             last_ids = last_task_selection(db, sender)
-            last_database = last_database_selection(db, sender)
+            last_database = last_database_selection(db, sender, for_report=report_followup(question))
             last_action = last_attachment_action_selection(db, sender)
             last_document = last_document_selection(db, sender, quoted=bool(event.get('reply_id') or event.get('_quoted_document')))
             text = direct_plan(question, history, tasks, last_ids, last_database, last_action, last_document) if answer is model_answer else None
+            if text is None and report_followup(question) and not re.search(r'\b(liste|compras|registros|lancamentos)\b', normalize(question)):
+                text = last_report_content(db, sender)
             database_names = ''
             if text is None and answer is model_answer and database_client is not None and not (
                     clearly_general(question) or public_search_requested(question)):
@@ -1345,10 +1370,6 @@ def cached_answer(event, config, *, answer=model_answer, journal=JOURNAL, media_
                                   database_catalog=database_names, last_database=last_database,
                                   last_attachment_action=last_action, last_document=last_document)
                 return answer(config, current_history, question)
-            if text is None and report_followup(question) and not re.search(r'\b(liste|compras|registros|lancamentos)\b', normalize(question)):
-                previous = next((item.get('content') for item in reversed(history) if item.get('role') == 'assistant'), None)
-                if isinstance(previous, str) and previous.strip() and previous not in {UNAVAILABLE, ATTACHMENT_QUESTION}:
-                    text = previous
             if text is None:
                 independent = (clearly_general(question) or public_search_requested(question)) and not re.search(
                     r'\b(foto|imagem|pdf|arquivo|documento|anexo|audio|video|isso|essa|esse)\b', normalize(question))

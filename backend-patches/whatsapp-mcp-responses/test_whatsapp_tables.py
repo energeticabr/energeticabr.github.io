@@ -29,6 +29,33 @@ class TableTests(unittest.TestCase):
         self.assertEqual(requested_formats('Envie o PDF do contrato Israel'), set())
         self.assertFalse(report_followup('Liste as compras de cimento em PDF'))
 
+    def test_natural_requests_reference_the_previous_answer(self):
+        cases = {
+            'Consegue colocar isso em um PDF?': {'pdf'},
+            'Você conseguiria me mandar isso em uma imagem?': {'image'},
+            'Poderia transformar a resposta anterior em PDF?': {'pdf'},
+            'Tem como passar os dados acima para um PDF?': {'pdf'},
+            'É possível colocar os registros em um PDF?': {'pdf'},
+            'Me envie isso em tabela': {'image'},
+            'Gere um PDF dessa tabela': {'pdf'},
+            'Me envia essa tabela em PDF': {'pdf'},
+            'Pode colocar o que você acabou de mostrar em PDF?': {'pdf'},
+            'Pode ser PDF?': {'pdf'},
+            'Gere um PDF e uma imagem': {'pdf', 'image'},
+        }
+        for question, formats in cases.items():
+            with self.subTest(question=question):
+                self.assertEqual(requested_formats(question), formats)
+                self.assertTrue(report_followup(question))
+        self.assertFalse(report_followup('Consegue colocar as compras de cimento em PDF?'))
+        self.assertEqual(requested_formats('Analise a foto da lista'), set())
+
+    def test_refusal_is_not_exported_as_a_pdf(self):
+        event = {**EVENT, 'text': 'Consegue colocar isso em um PDF?'}
+        failure = [{'type': 'text', 'text': 'Não consegui consultar essa base de dados agora.'}]
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(formatted_messages(failure, event, root=Path(tmp)), failure)
+
     def test_explicit_image_handles_delimited_report_without_markdown_divider(self):
         answer = '\n'.join(['Compras — ML Comércio Cimento', HEADER.strip('| '), *[row.strip('| ') for row in ROWS]])
         event = {**EVENT, 'text': 'Liste as compras em uma foto'}
@@ -137,7 +164,7 @@ class TableTests(unittest.TestCase):
             config = root / 'config.json'
             config.write_text('{"sender_ids":["private"]}')
             bridge = SimpleNamespace(engine=SimpleNamespace(_event_allowed=lambda _: True))
-            event = {**EVENT, 'text': 'Liste as compras em PDF'}
+            event = {**EVENT, 'text': 'Consegue colocar isso em um PDF?'}
             with patch('whatsapp_mcp.formatted_messages', side_effect=lambda msgs, ev: formatted_messages(msgs, ev, root=root)):
                 response = route_whatsapp(bridge, {'channelId': 'whatsmeow-whatsapp'}, lambda _: [event],
                                           config_path=config, reply=lambda *_: ANSWER,

@@ -418,6 +418,19 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(self.calls[-1], [{'role': 'user', 'content': self.event['text']},
                                           {'role': 'assistant', 'content': 'Resposta MCP'}])
 
+    def test_report_followup_recovers_content_after_previous_format_refusal(self):
+        journal = Path(self.tmp.name) / 'journal.db'
+        summary = 'Processo em análise desde 18/12. Aguardando parecer.'
+        cached_answer({**self.event, 'text': 'Qual o estado do processo?'}, {}, answer=lambda *_: summary, journal=journal)
+        with closing(sqlite3.connect(journal)) as db, db:
+            timestamp = db.execute('SELECT created_at FROM replies').fetchone()[0]
+            db.execute('INSERT INTO replies VALUES (?, ?, ?, ?, ?)',
+                       (self.event['sender'], 'previous-refusal', 'Consegue colocar isso em um PDF?',
+                        'Não consigo gerar um arquivo PDF diretamente aqui.', timestamp))
+        result = cached_answer({**self.event, 'message_id': 'report-retry', 'text': 'Pode fazer isso em PDF?'}, {},
+                               answer=lambda *_: self.fail('A resposta já está disponível no histórico'), journal=journal)
+        self.assertEqual(result, summary)
+
     def test_clarification_keeps_original_request_for_next_turn(self):
         journal = Path(self.tmp.name) / 'journal.db'
         question = 'De qual produto você quer saber o preço?'
