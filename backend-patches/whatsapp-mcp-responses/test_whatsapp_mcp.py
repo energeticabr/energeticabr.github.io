@@ -15,7 +15,33 @@ from unittest.mock import patch
 from whatsapp_mcp import (ATTACHMENT_QUESTION, UNAVAILABLE, cached_answer, parse_model_reply,
                           record_attachment_receipt, route_whatsapp, proposal_response,
                           confirmation_command, confirm_proposal, automatic_launch_reply,
-                          has_attachment_context, transcribe_upload, answering_attachment_question)
+                          has_attachment_context, transcribe_upload, answering_attachment_question,
+                          catalog_confirmation_command, confirm_catalog_request)
+from whatsapp_catalog_recommendations import CatalogSnapshot
+
+
+def fixture_snapshot(engine=None, with_history=True):
+    class Service:
+        def _rows(self, name, labels):
+            data = {
+                'CADASTROPRODUTO': [
+                    {'ID': 1, 'PRODUTO': 'CIMENTO', 'UNIDADE': 'SACO', 'SATUS': 'ATIVO', 'TIPO': 'DESPESA'},
+                    {'ID': 2, 'PRODUTO': 'AREIA', 'UNIDADE': 'm³', 'SATUS': 'ATIVO', 'TIPO': 'DESPESA'}],
+                'FORNECEDORES': [{'ID': 3, 'CADASTRO': 'Exemplo', 'FILIAL': '004', 'STATUS': 'ATIVO'}],
+                'FILIAIS': [{'ID': 4, 'FILIAL': '004', 'STATUS': 'ATIVO'}],
+                'LANCAMENTOOBRA': [{'ID': 5, 'ETAPA': 'FUNDAÇÃO', 'FILIAL': '004', 'STATUS': 'INICIADO'}],
+                'CADASTROUNIDADEMEDIDA': [{'ID': 6, 'UNIDADE MEDIDA': 'SACO', 'STATUS': 'ATIVO'},
+                                          {'ID': 7, 'UNIDADE MEDIDA': 'm³', 'STATUS': 'ATIVO'}],
+                'CADASTROCONTA': [{'ID': 8, 'CONTA': 'CAIXA', 'STATUS': 'ATIVO'}],
+                'IMOVEL CADASTRADO': [],
+                'LANCAMENTOS': [{'ID': 30 + i, 'PRODUTO': product, 'FORNECEDOR': 'Exemplo', 'FILIAL': '004',
+                                  'ETAPA': 'FUNDAÇÃO', 'CONTA': 'CAIXA', 'DATA': '2026-12-20',
+                                  'UN': unit, 'VALOR UNITÁRIO': price}
+                                for i, (product, unit, price) in enumerate([
+                                    ('CIMENTO', 'SACO', 10), ('AREIA', 'm³', 4)])],
+            }
+            return data[name]
+    return CatalogSnapshot(Service(), with_history=with_history)
 
 
 class ModelReplyTests(unittest.TestCase):
@@ -253,14 +279,14 @@ class ProposalTests(unittest.TestCase):
         event = event or self.event
         cached = cached_answer(event, {}, answer=lambda *_: plan, journal=self.journal)
         self.assertEqual(cached, plan)
-        message = proposal_response(self.bridge, event, cached, journal=self.journal)[0]
+        message = proposal_response(self.bridge, event, cached, journal=self.journal, snapshot_factory=fixture_snapshot)[0]
         self.assertEqual(message['type'], 'image')
         code = message['caption'].split()[-1].rstrip('.')
         return code
 
     def confirm(self, code, message_id='yes', command='confirmar'):
         return confirm_proposal(self.bridge, {**self.event, 'message_id': message_id}, command, code,
-                                journal=self.journal)
+                                journal=self.journal, snapshot_factory=fixture_snapshot)
 
     def test_edit_image_contains_current_and_proposed_and_requires_confirmation(self):
         plan = {'kind': 'launch_edit', 'launch_id': 42, 'fields': {'QUANTIDADE': 3}, 'text': 'Proposta'}
@@ -322,6 +348,24 @@ class ProposalTests(unittest.TestCase):
             self.assertIsNone(automatic_launch_reply(step, {}, {'DATA PGTO EFETUADO': '2026-02-31'}))
             self.assertEqual(automatic_launch_reply(step, {}, {'DATA PGTO EFETUADO': '2026-12-22'})['text'],
                              '22/12/2026')
+
+    def test_missing_item_requests_explicit_catalog_consent(self):
+        plan = {'kind': 'launch_create', 'launch_id': None, 'text': 'Proposta', 'fields': {
+            'FORNECEDOR':'Exemplo', 'PRODUTO':'PARAFUSO XYZ', 'QUANTIDADE':2, 'VALOR UNITÁRIO':10}}
+        cached_answer(self.event, {}, answer=lambda *_: plan, journal=self.journal)
+        result=proposal_response(self.bridge,self.event,plan,journal=self.journal,snapshot_factory=fixture_snapshot)
+        self.assertEqual(result[0]['type'],'text')
+        self.assertIn('Deseja cadastrar',result[0]['text'])
+        self.assertFalse(self.writes)
+        yes={**self.event,'message_id':'catalog-yes','text':'SIM'}
+        code, command = catalog_confirmation_command(yes,journal=self.journal)
+        with patch('whatsapp_mcp.start_native_catalog', return_value=([{'type':'text','text':'Formulário'}], True)) as start:
+            start.assert_not_called()
+            confirm_catalog_request(self.bridge,yes,code,command,journal=self.journal)
+            start.assert_called_once()
+            self.assertEqual(start.call_args.args[2]['name'],'PARAFUSO XYZ')
+            confirm_catalog_request(self.bridge,yes,code,command,journal=self.journal)
+            start.assert_called_once()
 
     def test_unqualified_confirmation_after_intervening_question_is_not_applied(self):
         plan = {'kind': 'launch_edit', 'launch_id': 42, 'fields': {'QUANTIDADE': 3}, 'text': 'Proposta'}
@@ -398,7 +442,7 @@ class MediaAnalysisTests(unittest.TestCase):
                 'source_files':['pedido.pdf']}
         event = {**self.event, 'message_id':'proposal','text':'Crie a provisão'}
         cached_answer(event, {}, answer=lambda *_: plan, journal=self.journal)
-        image = proposal_response(self.bridge,event,plan,journal=self.journal)[0]
+        image = proposal_response(self.bridge,event,plan,journal=self.journal,snapshot_factory=fixture_snapshot)[0]
         self.assertEqual(image['type'],'image')
         self.assertEqual(cards[-1]['title'],'PROPOSTA DE PROVISÃO')
         self.assertIn({'label':'TOTAL PROPOSTO','value':'R$ 32,00'},cards[-1]['rows'])
@@ -406,7 +450,7 @@ class MediaAnalysisTests(unittest.TestCase):
         code = image['caption'].split()[-1].rstrip('.')
         with patch('whatsapp_mcp.start_native_launch', return_value={'results':[{'status':'waiting'}], 'messages':[]}) as start:
             self.assertFalse(start.called)
-            confirm_proposal(self.bridge, {**event,'message_id':'yes'}, 'confirmar', code, journal=self.journal)
+            confirm_proposal(self.bridge, {**event,'message_id':'yes'}, 'confirmar', code, journal=self.journal, snapshot_factory=fixture_snapshot)
             self.assertEqual(start.call_args.args[2]['source_attachments'][0]['sha256'], hashlib.sha256(b'%PDF-test').hexdigest())
 
     def test_pdf_and_image_bytes_follow_receipt_and_failed_question_is_preserved(self):
