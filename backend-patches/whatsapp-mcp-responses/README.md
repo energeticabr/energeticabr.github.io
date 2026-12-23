@@ -51,3 +51,9 @@ Quando uma pesquisa exata não encontra registros, o assistente amplia a consult
 A busca de uma provisão específica consulta diretamente os descritivos de todas as situações, incluindo vencimentos futuros e pagamentos já efetuados. Prioriza ID explícito, valor exato, proximidade de valor e semelhança de fornecedor, filial, produto, observações e data. Exibe o ID, fornecedor cadastrado, total do descritivo, vencimento, filial e diferenças pertinentes. A escolha de um registro é uma etapa de identificação e não efetua a baixa.
 
 A consulta de provisões pesquisa também os descritivos já pagos e informa a situação e o valor atuais. A correspondência monetária é feita em centavos. Quando um descritivo de item único apresenta valor diferente e o fornecedor ou ID corresponde aos indícios, a consulta pode verificar versões recentes do item para identificar um valor anterior confirmado. A resposta informa a data da baixa quando registrada, preserva os valores atuais e não oferece uma nova baixa de uma provisão já paga.
+
+## Desempenho
+
+Consultas explícitas de tarefas e buscas simples de provisões são identificadas localmente e respondidas com os dados reais do servidor, sem uma consulta ao modelo. As demais consultas de texto usam um modelo menor, enquanto operações complexas ou que exigem a interpretação de mídias usam o modelo anterior.
+
+O histórico textual é carregado primeiro. Os arquivos são verificados e disponibilizados somente quando a pergunta depende deles ou é um seguimento direto do recebimento. Se necessário, o modelo solicita ao servidor que recupere os anexos. A lista de ferramentas MCP é reutilizada por até cinco minutos para a mesma configuração autorizada; resultados de consultas não são reutilizados. A serialização das respostas é por remetente, evitando que chamadas externas segurem o bloqueio geral do registro de anexos.

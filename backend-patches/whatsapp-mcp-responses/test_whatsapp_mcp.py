@@ -17,7 +17,8 @@ from whatsapp_mcp import (ATTACHMENT_QUESTION, UNAVAILABLE, cached_answer, parse
                           confirmation_command, confirm_proposal, automatic_launch_reply,
                           has_attachment_context, transcribe_upload, answering_attachment_question,
                           catalog_confirmation_command, confirm_catalog_request,
-                          find_provisions, provision_lookup_text, provision_lookup_response)
+                          find_provisions, provision_lookup_text, provision_lookup_response,
+                          direct_task_plan, direct_provision_plan)
 from whatsapp_catalog_recommendations import CatalogSnapshot
 
 
@@ -185,6 +186,26 @@ class ProvisionSearchTests(unittest.TestCase):
         self.assertEqual(calls, ['read'])
         self.assertIn('ID 99', result['messages'][0]['text'])
 
+
+class FastPathTests(unittest.TestCase):
+    def test_named_task_is_resolved_without_model(self):
+        tasks = [{'id': 'local:1', 'title': 'Acompanhar processo Betha', 'aliases': []},
+                 {'id': 'local:2', 'title': 'Acompanhar reclamação Fairfax', 'aliases': []}]
+        result = direct_task_plan('Veja o meu processo no Betha', tasks)
+        self.assertEqual(result['task_ids'], ['local:1'])
+        self.assertTrue(direct_task_plan('Qual status de todas as tarefas agendadas?', tasks)['all_tasks'])
+        self.assertIsNone(direct_task_plan('Cancele a tarefa Betha', tasks))
+        self.assertIsNone(direct_task_plan('Qual o lançamento da Betha?', tasks))
+
+    def test_provision_amount_supplier_and_continuation(self):
+        history = [{'role': 'user', 'content': 'Baixe a provisão da Transpio'},
+                   {'role': 'assistant', 'content': 'Qual o valor?'}]
+        result = direct_provision_plan('O valor é 1.050', history)
+        self.assertEqual(result['fields'], {'FORNECEDOR': 'Transpio', 'VALOR TOTAL': 1050.0})
+        result = direct_provision_plan('Achou? Essa provisão cujo valor é 1050? O nome do fornecedor não é exatamente esse', history)
+        self.assertEqual(result['fields'], {'FORNECEDOR': 'Transpio', 'VALOR TOTAL': 1050.0})
+        self.assertIsNone(direct_provision_plan('Crie a provisão de R$ 1.050,00', []))
+        self.assertIsNone(direct_provision_plan('Baixe a provisão indicada no comprovante', history))
 
 class RouteTests(unittest.TestCase):
     def setUp(self):
@@ -585,6 +606,19 @@ class MediaAnalysisTests(unittest.TestCase):
                                 if isinstance(item['content'], list) for part in item['content']))
             return 'Reenvie o arquivo'
         self.assertEqual(self.query('next', 'Leia o PDF', answer), 'Reenvie o arquivo')
+
+    def test_old_media_is_lazy_and_reloaded_only_when_requested(self):
+        self.receipt('original.pdf', 'application/pdf', b'%PDF-test')
+        self.query('read', 'Leia o PDF', lambda *_: 'Li o documento.')
+        calls = []
+        def answer(config, history, question):
+            calls.append(has_attachment_context(history))
+            if len(calls) == 1:
+                return {'kind': 'media_required', 'text': 'Preciso do documento.'}
+            return 'Análise concluída'
+        self.query('unrelated', 'Qual a previsão do tempo?', lambda c, h, q: self.assertFalse(has_attachment_context(h)) or 'Resposta')
+        self.assertEqual(self.query('related', 'Calcule a quantidade', answer), 'Análise concluída')
+        self.assertEqual(calls, [False, True])
 
     def test_latest_upload_remains_available_after_more_than_twelve_turns(self):
         self.receipt('original.pdf', 'application/pdf', b'%PDF-test')
