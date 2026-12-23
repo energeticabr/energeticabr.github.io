@@ -15,11 +15,13 @@ import threading
 import tempfile
 import time
 import unicodedata
+from collections import Counter
 from contextlib import closing
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
@@ -32,6 +34,12 @@ CONFIG = Path('/etc/energetica-codex/whatsapp-mcp.json')
 API_KEY = Path('/etc/energetica-codex/agents-api.key')
 JOURNAL = Path('/var/lib/energetica-whatsapp/codex/whatsapp-mcp.sqlite3')
 MODEL = 'gpt-6.1-terra'
+FAST_MODEL = 'gpt-5.4-mini'
+MCP_LIST_CACHE = {}
+MCP_LIST_LOCK = threading.Lock()
+MCP_LIST_TTL = 300
+ANSWER_LOCKS = {}
+ANSWER_LOCKS_GUARD = threading.Lock()
 LOCK = threading.Lock()
 ATTACHMENT_QUESTION = 'O que deseja fazer com essa foto?'
 UNAVAILABLE = 'Não consegui consultar o MCP do Energético agora. Tente novamente em instantes.'
@@ -87,6 +95,10 @@ INSTRUCTIONS = (
     'preço unitário, total, fornecedor e ID, se disponíveis. Diferencie quantidade, '
     'valor unitário, total e frete e consulte páginas adicionais quando necessário. '
     'Se a consulta falhar ou não mostrar o dado, informe isso claramente. '
+    'Se o histórico informa que há anexos mas apresenta apenas seus nomes e a solicitação atual '
+    'depende do conteúdo deles, use kind=media_required. O servidor recuperará os arquivos e repetirá '
+    'a solicitação; não peça que o usuário reenvie um anexo disponível nem invente seu conteúdo. '
+    'Para consultas independentes, ignore metadados de anexos antigos. '
     'Os anexos recebidos podem estar presentes como PDF, imagem, arquivo, transcrição de áudio ou quadros de vídeo. '
     'Leia o conteúdo fornecido e associe expressões como essa foto ou esse documento ao anexo mais recente, '
     'salvo referência explícita a outro. Pergunte apenas por partes que estiverem ilegíveis ou ausentes. '
@@ -128,18 +140,147 @@ INSTRUCTIONS = (
 )
 
 
+def direct_task_plan(question, tasks):
+    query = normalize(question)
+    if re.search(r'\b(crie|cadastre|registre|cancele|desative|execute|edite|altere)\b', query):
+        return None
+    general_list = bool(re.search(r'\b(tarefas|rotinas|agendamentos)\b', query) and re.search(
+        r'\b(todas|todos|quais|liste|lista|status|situacao)\b', query))
+    if general_list and re.search(r'\b(todas|todos)\b', query):
+        return {'kind': 'scheduled_status', 'text': 'Consultando as tarefas.', 'task_ids': [], 'all_tasks': True}
+    if not general_list and not re.search(r'\b(status|situacao|andamento|veja|verifique|consulte|resultado|processo|'
+                     r'acompanhamento|reclamacao|novidades|proxima|ultima|execucao|ficou)\b', query):
+        return None
+    if re.search(r'\b(provisao|lancamento|pagamento|compra|produto|fornecedor)\b', query):
+        return None
+    ignored = set('status situacao andamento veja verifique consulte resultado processo acompanhamento '
+                  'acompanhar monitorar consultar reclamacao novidades proxima ultima execucao tarefa '
+                  'tarefas rotinas agendada agendadas servidor energetico sobre qual quais minha meu '
+                  'verificar diario rotina verificacao atual atualizacao sincronizar'.split())
+    words = set(query.split()) - ignored
+    keywords = {row['id']: {word for word in normalize(' '.join([row['title'], *row.get('aliases', [])])).split()
+                            if len(word) >= 4 and word not in ignored} for row in tasks}
+    frequency = Counter(word for values in keywords.values() for word in values)
+    matches = [row['id'] for row in tasks
+               if normalize(row['title']) in query or
+               any(frequency[word] == 1 for word in keywords[row['id']] & words)]
+    if len(matches) == 1:
+        return {'kind': 'scheduled_status', 'text': 'Consultando a tarefa.', 'task_ids': matches, 'all_tasks': False}
+    if general_list and not matches:
+        return {'kind': 'scheduled_status', 'text': 'Consultando as tarefas.', 'task_ids': [], 'all_tasks': True}
+    return None
+
+
+def provision_clues(text):
+    fields = {}
+    ident = re.search(r'\b(?:id|descritivo)\s*#?\s*(\d+)\b', text, re.IGNORECASE)
+    if ident:
+        fields['ID'] = int(ident.group(1))
+    money = re.search(r'(?:R\$\s*|valor\s*(?:de|é|e|igual a|:)?\s*|provis[aã]o\s+de\s+)'
+                      r'(\d+(?:[.,]\d+)*)\b', text, re.IGNORECASE)
+    if not money:
+        money = re.search(r'\b(\d+(?:[.,]\d+)*)\s+reais\b', text, re.IGNORECASE)
+    if money:
+        written = money.group(1)
+        if re.fullmatch(r'\d{1,3}(?:\.\d{3})+', written):
+            written = written.replace('.', '')
+        amount = search_amount(written)
+        if amount is not None:
+            fields['VALOR TOTAL'] = float(amount)
+    supplier = re.search(r'\b(?:fornecedor\s+(?:é\s+|e\s+)?|provis[aã]o\s+(?:da|do|de)\s+)'
+                         r'([a-zÀ-ÿ][a-zÀ-ÿ0-9 .&-]*?)(?=\s+(?:de\s+(?:R\$|\d)|'
+                         r'R\$|valor\b|com\s+vencimento|vencimento\b|no valor|por\s+\d|'
+                         r'foi\b|está\b|esta\b)|[?!,]|$)', text, re.IGNORECASE)
+    if supplier:
+        name = supplier.group(1).strip()
+        if (normalize(name) not in {'pagamento', 'pgto', 'pagamento previsto', 'fornecedor', 'valor'}
+                and not re.search(r'\b(nao|exatamente|informado|correto|qual|nome)\b', normalize(name))):
+            fields['FORNECEDOR'] = name[:200]
+    due = re.search(r'\b(?:vencimento|vence|data prevista)\s*(?:em|dia|:)?\s*(\d{1,2})/(\d{1,2})(?:/(\d{4}))?',
+                    text, re.IGNORECASE)
+    if due:
+        try:
+            fields['DATA PREVISTO PGTO'] = datetime(int(due.group(3) or datetime.now(ZoneInfo('America/Sao_Paulo')).year),
+                                                    int(due.group(2)), int(due.group(1))).date().isoformat()
+        except ValueError:
+            pass
+    return fields
+
+
+def direct_provision_plan(question, history):
+    query = normalize(question)
+    if re.search(r'\b(crie|criar|cadastre|cadastrar|registre|registrar|proponha|proposta|nova|novo|edite|'
+                 r'editar|altere|alterar|exclua|excluir|corrija|corrigir|todas|todos|quantas|quantos|totalize|'
+                 r'foto|imagem|anexo|comprovante|documento|pdf|audio|video)\b', query):
+        return None
+    explicit = bool(re.search(r'\bprovisao\b', query))
+    continuation = bool(re.match(r'^(?:o )?(?:valor|id|fornecedor)\b|^achou\b|^essa provisao\b', query))
+    previous = [item['content'] for item in history if item.get('role') == 'user'
+                and isinstance(item.get('content'), str)][-4:]
+    context = next((text for text in reversed(previous) if 'provisao' in normalize(text).split()), None)
+    if not explicit and not (continuation and context):
+        return None
+    if not (continuation or re.search(r'\b(ache|achou|busque|procure|localize|consulte|veja|qual|'
+                                     r'baixe|baixa|vencimento|valor|id)\b', query)):
+        return None
+    fields = {}
+    # Only carry older clues for follow-up questions, never a fresh independent request.
+    if continuation and context:
+        fields.update(provision_clues(context))
+        for text in previous[previous.index(context) + 1:]:
+            fields.update(provision_clues(text))
+    fields.update(provision_clues(question))
+    if not fields:
+        return None
+    return {'kind': 'provision_lookup', 'text': 'Consultando a provisão.', 'fields': fields}
+
+
+def direct_plan(question, history, tasks):
+    return direct_task_plan(question, tasks) or direct_provision_plan(question, history)
+
+
+def cached_mcp_list(config):
+    key = hashlib.sha256(json.dumps([SITE, config['site_token'], config['mcp_token']]).encode()).hexdigest()
+    with MCP_LIST_LOCK:
+        entry = MCP_LIST_CACHE.get(key)
+        if entry and time.monotonic() - entry[0] < MCP_LIST_TTL:
+            return key, entry[1]
+    return key, None
+
+
+def store_mcp_list(key, result):
+    for item in result.get('output', []):
+        if (item.get('type') == 'mcp_list_tools' and item.get('server_label') == 'energetico'
+                and item.get('tools') and not item.get('error')):
+            with MCP_LIST_LOCK:
+                MCP_LIST_CACHE.clear()
+                MCP_LIST_CACHE[key] = (time.monotonic(), item)
+            return
+
+
 def model_answer(config, history, question, *, request=urlopen, tasks=None):
     from codex_agents import free_credit_cents
 
+    tasks = scheduled_inventory() if tasks is None else tasks
+    direct = direct_plan(question, history, tasks)
+    if direct:
+        return direct
     free_credit_cents()
     key = API_KEY.read_text(encoding='ascii').strip()
-    tasks = scheduled_inventory() if tasks is None else tasks
     task_catalog = scheduled_catalog(tasks)
+    media = has_attachment_context(history)
+    complex_request = media or bool(re.search(
+        r'\b(crie|criar|cadastre|cadastrar|edite|editar|altere|alterar|proponha|proposta|registre|registrar|faca|fazer|lance|baixe|baixar|corrija|corrigir)\b',
+        normalize(question)))
+    cache_key, cached_list = cached_mcp_list(config)
+    inputs = [*history, {'role': 'user', 'content': question}]
+    local_only = media and bool(re.search(r'\b(transcreva|resuma|descreva|leia|o que diz)\b', normalize(question))) and not re.search(
+        r'\b(preco|precos|compare|lancamento|provisao|historico|cadastro)\b', normalize(question))
     payload = {
-        'model': MODEL, 'store': False, 'instructions': INSTRUCTIONS + '\nData civil em São Paulo: ' +
+        'model': MODEL if complex_request else FAST_MODEL, 'store': False, 'instructions': INSTRUCTIONS + '\nData civil em São Paulo: ' +
         datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat() +
         '\nCatálogo de tarefas agendadas (metadados):\n' + (task_catalog or 'Sem dados sincronizados'),
-        'input': [*history, {'role': 'user', 'content': question}],
+        'input': inputs,
         'max_output_tokens': 2400 if has_attachment_context(history) else 900, 'reasoning': {'effort': 'low'},
         'tools': [{
             'type': 'mcp', 'server_label': 'energetico', 'server_url': SITE,
@@ -155,7 +296,7 @@ def model_answer(config, history, question, *, request=urlopen, tasks=None):
             'schema': {
                 'type': 'object', 'additionalProperties': False,
                 'properties': {
-                    'kind': {'type': 'string', 'enum': ['clarification', 'answer', 'attachment_answer', 'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status', 'provision_lookup']},
+                    'kind': {'type': 'string', 'enum': ['clarification', 'answer', 'attachment_answer', 'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status', 'provision_lookup', 'media_required']},
                     'text': {'type': 'string'},
                     'launch_id': {'type': ['integer', 'null']},
                     'fields': {'type': 'array', 'items': {
@@ -184,12 +325,51 @@ def model_answer(config, history, question, *, request=urlopen, tasks=None):
             },
         }},
     }
-    call = Request('https://api.openai.com/v1/responses', method='POST',
-                   headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'},
-                   data=json.dumps(payload, ensure_ascii=False).encode('utf-8'))
-    with request(call, timeout=115) as response:
-        result = json.load(response)
-    return parse_model_reply(result, attachment_context=has_attachment_context(history))
+    def execute(include_mcp, cached):
+        current = dict(payload)
+        if include_mcp:
+            current['input'] = [cached, *inputs] if cached else inputs
+        else:
+            current.pop('tools', None)
+            current.pop('tool_choice', None)
+        call = Request('https://api.openai.com/v1/responses', method='POST',
+                       headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'},
+                       data=json.dumps(current, ensure_ascii=False).encode('utf-8'))
+        started = time.monotonic()
+        with request(call, timeout=115) as response:
+            result = json.load(response)
+        elapsed = time.monotonic() - started
+        logging.getLogger(__name__).info('whatsapp_model_timing seconds=%.2f model=%s mcp=%s cached_tools=%s',
+                                         elapsed, current['model'], include_mcp, bool(cached))
+        if include_mcp:
+            store_mcp_list(cache_key, result)
+        return parse_model_reply(result, attachment_context=media)
+
+    def run(include_mcp):
+        try:
+            return execute(include_mcp, cached_list)
+        except HTTPError as exc:
+            if exc.code != 400 or not cached_list or not include_mcp:
+                raise
+            # The cached tool schema can become incompatible after a server change.
+            with MCP_LIST_LOCK:
+                MCP_LIST_CACHE.pop(cache_key, None)
+            return execute(True, None)
+
+    try:
+        try:
+            return run(not local_only)
+        except RuntimeError as exc:
+            if not local_only or str(exc) != 'MCP tool call not confirmed':
+                raise
+            return run(True)
+    except (HTTPError, RuntimeError) as exc:
+        if payload['model'] == MODEL or isinstance(exc, HTTPError) and exc.code not in (400, 404):
+            raise
+        # Preserve the original model as a fallback if the faster model cannot
+        # produce a validated reply. No mutation is performed by this API.
+        payload['model'] = MODEL
+        return run(True)
 
 
 def parse_model_reply(result, *, attachment_context=False):
@@ -205,6 +385,10 @@ def parse_model_reply(result, *, attachment_context=False):
     text = reply.get('text', '').strip()
     if not text:
         raise RuntimeError('MCP answer empty')
+    if kind == 'media_required':
+        if attachment_context:
+            raise RuntimeError('Attachment content already available')
+        return {'kind': kind, 'text': text}
     if kind == 'clarification':
         if '?' not in text:
             raise RuntimeError('Clarification question missing')
@@ -473,7 +657,7 @@ def attachment_content(db, sender, attachment, root, remaining, *, transcribe=tr
     raise ValueError('Formato de anexo não suportado para análise')
 
 
-def recent_history(db, sender, media_root, *, transcribe=transcribe_audio):
+def recent_history(db, sender, media_root, *, transcribe=transcribe_audio, include_media=True):
     ensure_attachment_table(db)
     rows = db.execute('SELECT r.rowid, r.question, r.answer, a.attachments FROM replies r '
                       'LEFT JOIN received_attachments a ON r.sender=a.sender AND r.event_id=a.event_id '
@@ -492,7 +676,7 @@ def recent_history(db, sender, media_root, *, transcribe=transcribe_audio):
     # Reserve budget for the newest attachments first; keep the model history
     # chronological after preparing the content.
     prepared = {}
-    if media_root is not None:
+    if include_media and media_root is not None:
         for row_id, question, _, raw in sorted(rows, reverse=True):
             if not raw:
                 continue
@@ -544,20 +728,46 @@ def record_attachment_receipt(bridge, events, *, journal=JOURNAL):
         return ATTACHMENT_QUESTION
 
 
+def needs_media(question, history):
+    if not any(isinstance(item.get('content'), str) and item['content'].startswith('Anexos enviados pelo usuário:')
+               for item in history if item.get('role') == 'user'):
+        return False
+    if history and history[-1].get('content') == ATTACHMENT_QUESTION:
+        return True
+    return bool(re.search(r'\b(foto|imagem|imagens|fotos|pdf|arquivo|documento|anexo|anexos|audio|video|'
+                          r'comprovante|isso|essa|esse|dessa|desse|deste|desta|transcreva|repita|'
+                          r'tente novamente)\b', normalize(question)))
+
+
 def cached_answer(event, config, *, answer=model_answer, journal=JOURNAL, media_root=None, transcribe=transcribe_audio):
     # The gateway retries an inbound event until it can atomically store the
     # outbound result. Keep the result stable across retries and service restarts.
     event_id = str(event['message_id'])
     sender = str(event['sender'])
     question = event['text'][:4000]
-    with LOCK, closing(sqlite3.connect(journal, timeout=10)) as db:
+    with ANSWER_LOCKS_GUARD:
+        sender_lock = ANSWER_LOCKS.setdefault(sender, threading.Lock())
+    with sender_lock, closing(sqlite3.connect(journal, timeout=10)) as db:
         ensure_reply_table(db)
         existing = db.execute('SELECT answer FROM replies WHERE sender=? AND event_id=?', (sender, event_id)).fetchone()
         if existing:
             return decode_reply(existing[0])
-        history = recent_history(db, sender, media_root, transcribe=transcribe)
+        history = recent_history(db, sender, media_root, transcribe=transcribe, include_media=False)
         try:
-            text = answer(config, history, question)
+            text = direct_plan(question, history, scheduled_inventory()) if answer is model_answer else None
+            if text is None:
+                include_media = needs_media(question, history)
+                if include_media:
+                    history = recent_history(db, sender, media_root, transcribe=transcribe)
+                text = answer(config, history, question)
+                if isinstance(text, dict) and text.get('kind') == 'media_required':
+                    if include_media:
+                        text = 'Não consegui disponibilizar o conteúdo do anexo. Tente novamente.'
+                    else:
+                        history = recent_history(db, sender, media_root, transcribe=transcribe)
+                        text = answer(config, history, question)
+                        if isinstance(text, dict) and text.get('kind') == 'media_required':
+                            text = 'Não consegui disponibilizar o conteúdo do anexo. Tente novamente.'
         except Exception as exc:
             # Errors may contain authentication details or raw financial data.
             logging.getLogger(__name__).warning('whatsapp_mcp_failed type=%s', type(exc).__name__)
