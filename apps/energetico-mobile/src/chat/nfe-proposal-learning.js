@@ -90,7 +90,7 @@ export function createNfeLearningExample(invoice, fiscal, baseline, reviewed, ma
     const identity = lineIdentity(original);
     if (identity.description && productId) lines.push({ ...identity, productId, stageId, branchId, changed });
   }
-  const hasHeader = Object.values(header).every(Boolean);
+  const hasHeader = Boolean(header.supplierId && header.branchId);
   if (!hasHeader && !lines.length) return null;
   const compact = lines.reduce((size, line) => size + line.code.length + line.description.length, 0) > 20_000;
   return {

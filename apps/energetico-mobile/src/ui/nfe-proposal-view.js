@@ -269,9 +269,9 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
       if (catalog.historyUnavailable) body.append(el('p', 'nfe-proposal-hint', 'Histórico de uso indisponível. Selecione as etapas pelo cadastro da filial.'));
       const supplier = field(headerFields, 'Fornecedor', 'supplierId', 'select', value => {
         entry.manualStages.clear();
-        entry.draft = updateNfeProposalSupplier(entry.draft, value, catalog);
+        entry.draft = updateNfeProposalSupplier(entry.draft, value, catalog, { provision });
         branch.value = entry.draft.branchId;
-        account.value = entry.draft.accountId;
+        if (account) account.value = entry.draft.accountId;
         pickers.get(headerFields)?.sync();
         updateStages();
       });
@@ -289,10 +289,10 @@ export function createNfeProposalView({ document:doc, host, service, onPosted, o
         paymentDate.required = true;
         paymentDate.value = draft.paymentDate || '';
       }
-      const account = field(headerFields, 'Conta / forma de pagamento', 'accountId', 'select', value => { entry.draft.accountId = value; });
+      const account = provision ? null : field(headerFields, 'Conta / forma de pagamento', 'accountId', 'select', value => { entry.draft.accountId = value; });
       populate(supplier, catalog.suppliers, draft.supplierId, 'Selecione o fornecedor');
       populate(branch, catalog.branches, draft.branchId, 'Selecione a filial');
-      populate(account, catalog.accounts, draft.accountId, provision ? 'Sem conta (opcional)' : 'Selecione a conta');
+      if (account) populate(account, catalog.accounts, draft.accountId, 'Selecione a conta');
       pickers.set(headerFields, bindSearchableFilterSelects(headerFields, pickerOptions));
       const list = el('div', 'nfe-proposal-lines');
       body.append(list);

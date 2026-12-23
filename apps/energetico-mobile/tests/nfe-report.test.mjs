@@ -973,7 +973,7 @@ const testProvisionDueDate = invoiceDueDate => async t => {
     accounts:[{ id:'40',label:'CONTA TESTE' }], stages:[{ id:'30',label:'FUNDAÇÃO',branch:'OBRA A' }],
     products:[{ id:'20',label:'CIMENTO EXEMPLO',unit:'KG',expenseType:'MATERIAL' }],
   };
-  const draft = { supplierId:'1',branchId:'10',accountId:'40',date:fiscal.issueDate,
+  const draft = { supplierId:'1',branchId:'10',accountId:'',date:fiscal.issueDate,
     lines:[{ ...fiscal.lines[0],productId:'20',stageId:'30',date:fiscal.issueDate,dueDate:fiscal.dueDate }] };
   const report = createNfeReportView({ document, data:{
     loadSnapshot:async () => ({ rows:[invoice] }),
@@ -1013,10 +1013,7 @@ const testProvisionDueDate = invoiceDueDate => async t => {
   assert.equal(card.querySelectorAll('[name="dueDate"]').length, 1);
   line.open = false;
   line.dispatchEvent(new dom.window.Event('toggle'));
-  const account = root.querySelector('[name="accountId"]');
-  assert.match(account.options[0].textContent, /opcional/i);
-  account.value = '';
-  account.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(root.querySelector('[name="accountId"]'), null);
   if (!invoiceDueDate) {
     root.querySelector('[data-nfe-proposal-submit]').click();
     assert.match(root.querySelector('.nfe-proposal-status[role="alert"]').textContent, /vencimento do item 1/i);

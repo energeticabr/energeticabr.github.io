@@ -107,6 +107,7 @@ async function verifyCrossPosting(t, firstIsProvision) {
   const attachments = new Map();
   const table = list => tables[list];
   let historyUnavailable = true;
+  let accountReads = 0;
   const repository = {
     resolveList:async (_site, [name]) => ({ status:'resolved', id:name }),
     getColumns:async (_site, list) => [{
@@ -121,6 +122,7 @@ async function verifyCrossPosting(t, firstIsProvision) {
       }
       const match = decodeURIComponent(query).match(/fields\/(NFEORIGEM|NFELINHA) eq '([A-Z0-9-]+)'/);
       if (match) return structuredClone(table(list).filter(record => record.fields[match[1]] === match[2]));
+      if (list === 'CADASTROCONTA') accountReads++;
       return choices[list];
     },
     async getItem(_site, list, id) { return structuredClone(table(list).find(record => record.id === id)); },
@@ -166,12 +168,17 @@ async function verifyCrossPosting(t, firstIsProvision) {
   assert.equal(notes[0].fields[firstIsProvision ? 'NFEDESCRITIVO' : 'IDPEDIDO'], 40);
   assert.equal(notes[0].fields[firstIsProvision ? 'IDPEDIDO' : 'NFEDESCRITIVO'], undefined);
   assert.ok(notes[0].fields.NFEAPRENDIZADO, 'successful fiscal link persists the reviewed choices');
+  assert.equal(accountReads, firstIsProvision ? 0 : 2);
+  if (firstIsProvision) {
+    assert.equal(tables.DESCRITIVOPROVISAO[0].fields.FORMAPGTO, null);
+    assert.equal(tables['PROVISÃO PGTOS'][0].fields.FORMAPGTO, null);
+  }
 
   historyUnavailable = false;
   const reopened = service(!firstIsProvision);
   const later = await reopened.load(next);
   assert.equal(later.draft.paymentDate, '', 'payment dates must be reviewed for each new invoice');
-  assert.deepEqual([later.draft.supplierId, later.draft.branchId, later.draft.accountId], ['11','12','16']);
+  assert.deepEqual([later.draft.supplierId, later.draft.branchId, later.draft.accountId], ['11','12',firstIsProvision ? '16' : '']);
   const { productId, stageId, quantity, date } = later.draft.lines[0];
   assert.deepEqual([productId, stageId, quantity, date], ['13','15','4',next.date]);
   assert.equal(later.draft.lines[0].dueDate, '', 'the previous posting cannot supply the new note’s due date');
@@ -179,6 +186,7 @@ async function verifyCrossPosting(t, firstIsProvision) {
   if (!firstIsProvision) later.draft.lines[0].dueDate = '2026-12-02';
   later.draft.paymentDate = '2026-11-19';
   await reopened.submit(next, later.draft, { ...later, manualStages:new Set() });
+  assert.equal(accountReads, 2);
   const confirmation = JSON.parse(notes[1].fields.NFEAPRENDIZADO);
   assert.deepEqual(confirmation.headerChanged, []);
   assert.deepEqual(confirmation.lines.map(line => [line.productId,line.stageId,line.changed]),
