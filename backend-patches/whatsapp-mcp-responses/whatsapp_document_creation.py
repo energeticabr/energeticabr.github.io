@@ -72,7 +72,7 @@ def direct_document_plan(question, history=(), previous=None):
         if state == 'awaiting_details' and not question.rstrip().endswith('?') and not re.search(
                 r'^(?:como|quanto|qual|quais|o que|me envie|verifique|adicione|anexe|crie)\b', query):
             missing = previous.get('missing_field')
-            if missing in FIELDS and query and len(question.strip()) <= 150:
+            if missing in {*FIELDS, 'DATA', 'DATAVALIDADE', 'OBS'} and query and len(question.strip()) <= 150:
                 return {**previous, 'document_fields': {**previous['document_fields'], missing: question.strip()},
                         'document_state': 'draft', 'decision': '', 'rendered': ''}
         if state == 'awaiting_file':
@@ -173,7 +173,8 @@ def resolve_document_fields(client, plan):
     canonical_contract = ''
     if key:
         labels = contracts[key]
-        canonical_contract = max(Counter(labels), key=lambda label: (Counter(labels)[label], len(str(label))))
+        counts = Counter(labels)
+        canonical_contract = max(counts, key=lambda label: (counts[label], len(str(label))))
         records = [row for row in records if contract_number(row.get(names['NUMCONTRATO'])) == key]
     resolved = {'PESSOARELACIONADA': canonical_person, 'NUMCONTRATO': canonical_contract}
     for label in ('FILIAL', 'IMOVEL'):
@@ -247,7 +248,7 @@ def existing_document(client, fields, files):
     base = next(item for item in catalog(client) if item['name'] == 'DOCUMENTOS')
     columns = schema(client, base)
     rules = [{'field': 'FILTRO_EQ:' + name, 'value': fields[name]} for name in
-             ('PESSOARELACIONADA', 'TIPODOCUMENTO', 'NUMCONTRATO', 'FILIAL') if fields.get(name)]
+             ('PESSOARELACIONADA', 'TIPODOCUMENTO', 'NUMCONTRATO', 'FILIAL', 'IMOVEL') if fields.get(name)]
     records, _ = query_records(client, base, columns, plan_from_fields([{'field': 'BASE', 'value': 'DOCUMENTOS'}, *rules]))
     wanted = {hashlib.sha256(file['content']).hexdigest() for file in files}
     for record in records:
