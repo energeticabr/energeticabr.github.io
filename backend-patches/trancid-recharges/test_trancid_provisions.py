@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import test_trancid_recharges
 from trancid_portal_adapter import PortalError, parse_boleto_terms
-from trancid_provisions import build_plan, prepare, register, supplier_links
+from trancid_provisions import build_plan, payroll_months, prepare, register, supplier_links
 from trancid_recharges import GatewayError
 
 
@@ -46,6 +46,10 @@ class ProvisionTests(unittest.TestCase):
             {'Id': 71, 'Title': 'Colaborador', 'FILIAL': 'A', 'PROFISSAO': 'SERVENTE'},
             {'Id': 72, 'Title': 'Outra Pessoa', 'FILIAL': 'B', 'PROFISSAO': 'PEDREIRO'},
         ]
+        self.store.stages.side_effect = lambda branch: [f'ETAPA {branch}']
+        self.store.rubrics.return_value = ['VALE TRANSPORTE', 'OUTRA']
+        self.assignment = {'stages': {'A': 'ETAPA A', 'B': 'ETAPA B'},
+                           'month': payroll_months()[1]['value'], 'rubric': 'VALE TRANSPORTE'}
         self.records = {}
         self.fail_child_once = False
 
@@ -71,7 +75,7 @@ class ProvisionTests(unittest.TestCase):
         self.assertEqual([card['supplierId'] for card in prepared['cards']], [71, None])
         self.store.ensure.assert_not_called()
         with self.assertRaises(GatewayError):
-            register(self.service, 'owner', self.identifier, '2026-12-15', {}, self.store)
+            register(self.service, 'owner', self.identifier, '2026-12-15', {}, self.store, assignment=self.assignment)
         self.store.ensure.assert_not_called()
 
     def test_an_incomplete_homonym_still_requires_an_explicit_supplier_choice(self):
@@ -95,11 +99,11 @@ class ProvisionTests(unittest.TestCase):
 
         prepared = prepare(self.service, 'owner', self.identifier, self.store)
         self.assertEqual([card['supplierId'] for card in prepared['cards']], [71, 72])
-        self.assertEqual(prepared['suppliers'], [])
+        self.assertEqual([row['id'] for row in prepared['suppliers']], [71, 72])
         with self.assertRaises(GatewayError):
-            register(self.service, 'owner', self.identifier, prepared['dueDate'], {card['id']: 71}, self.store)
+            register(self.service, 'owner', self.identifier, prepared['dueDate'], {card['id']: 71}, self.store, assignment=self.assignment)
         self.store.ensure.assert_not_called()
-        result = register(self.service, 'owner', self.identifier, prepared['dueDate'], {}, self.store)
+        result = register(self.service, 'owner', self.identifier, prepared['dueDate'], {}, self.store, assignment=self.assignment)
         self.assertEqual(result['lineCount'], 2)
         self.assertEqual(self.records['trancid:789805:72'][1]['FORNECEDOR'], 'Outra Pessoa')
         with self.service.connect() as db:
@@ -138,13 +142,13 @@ class ProvisionTests(unittest.TestCase):
         choices = {prepared['cards'][1]['id']: 71}
         self.fail_child_once = True
         with self.assertRaises(OSError):
-            register(self.service, 'owner', self.identifier, '2026-12-15', choices, self.store)
+            register(self.service, 'owner', self.identifier, '2026-12-15', choices, self.store, assignment=self.assignment)
         locked = prepare(self.service, 'owner', self.identifier, self.store)
         self.assertTrue(locked['locked'])
         self.assertEqual(locked['dueDate'], '2026-12-15')
         with self.assertRaises(GatewayError):
-            register(self.service, 'owner', self.identifier, '2026-12-16', {}, self.store)
-        result = register(self.service, 'owner', self.identifier, '2026-12-15', {}, self.store)
+            register(self.service, 'owner', self.identifier, '2026-12-16', {}, self.store, assignment=self.assignment)
+        result = register(self.service, 'owner', self.identifier, '2026-12-15', {}, self.store, assignment=self.assignment)
         self.assertEqual(result['parentId'], 1)
         self.assertEqual(result['lineCount'], 1)
         self.assertEqual(set(self.records), {'trancid:789805', 'trancid:789805:71'})
@@ -152,15 +156,28 @@ class ProvisionTests(unittest.TestCase):
         child = self.records['trancid:789805:71'][1]
         self.assertEqual(parent['DATAPREVISTOPGTO'], '2026-12-15T03:00:00Z')
         self.assertEqual(child['DATAPREVISTOPGTO'], parent['DATAPREVISTOPGTO'])
+        self.assertEqual((child['ETAPA'], child['TIPOPGTO'], child['FOLHAPROGRAMADA']),
+                         ('ETAPA A', 'VALE TRANSPORTE', 'month:' + self.assignment['month']))
+        self.assertNotIn('IDFOLHA', child)
         self.assertEqual((parent['VALORTOTAL'], child['VALORTOTAL']), ('111,10', '111,10'))
         self.assertEqual((parent['FORNECEDOR'], child['FORNECEDOR'], child['DESCRITIVOPROVISAO']), ('TRANCID', 'Colaborador', '1'))
-        self.assertEqual(register(self.service, 'owner', self.identifier, '2026-12-15', {}, self.store), result)
+        self.assertEqual(register(self.service, 'owner', self.identifier, '2026-12-15', {}, self.store, assignment=self.assignment), result)
         self.assertEqual(len(self.portal.submissions), 1)
+
+    def test_registration_rejects_missing_or_invalid_assignment_before_any_write(self):
+        prepared = prepare(self.service, 'owner', self.identifier, self.store)
+        choices = {prepared['cards'][1]['id']: 71}
+        for assignment in (None, {**self.assignment, 'stages': {'A': 'invalid'}},
+                           {**self.assignment, 'month': '1900-01'}, {**self.assignment, 'rubric': 'invalid'}):
+            with self.assertRaises(GatewayError):
+                register(self.service, 'owner', self.identifier, prepared['dueDate'], choices,
+                         self.store, assignment=assignment)
+        self.store.ensure.assert_not_called()
 
     def test_separate_suppliers_reconcile_to_the_boleto_total(self):
         prepared = prepare(self.service, 'owner', self.identifier, self.store)
         result = register(self.service, 'owner', self.identifier, prepared['dueDate'],
-                          {prepared['cards'][1]['id']: 72}, self.store)
+                          {prepared['cards'][1]['id']: 72}, self.store, assignment=self.assignment)
         self.assertEqual(result['lineCount'], 2)
         self.assertEqual([self.records[f'trancid:789805:{ident}'][1]['VALORTOTAL'] for ident in (71, 72)],
                          ['55,55', '55,55'])

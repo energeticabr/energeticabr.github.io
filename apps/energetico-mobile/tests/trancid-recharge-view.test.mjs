@@ -150,6 +150,10 @@ test('Trancid prompts after a confirmed order and provisions only after the edit
       orderCode: '790001', dueDate: '2026-12-11', totalCents: 5555, locked: false,
       cards: [{ ...cards[0], amountCents: 5500, supplierId: null }],
       suppliers: [{ id: 71, name: 'Pessoa Avila', branch: 'A', product: 'Servente' }],
+      stages: { A: ['ETAPA A'] },
+      payrollMonths: [{ label: 'Anterior', value: '2026-11' }, { label: 'Atual', value: '2026-12' },
+        { label: 'Próximo', value: '2027-01' }],
+      rubrics: ['VALE TRANSPORTE', 'OUTRA'], defaultRubric: 'VALE TRANSPORTE',
     };
     if (operation === 'provision') return { parentId: 18, lineCount: 1, dueDate: '2026-12-14' };
     throw new Error(operation);
@@ -170,10 +174,20 @@ test('Trancid prompts after a confirmed order and provisions only after the edit
   assert.equal(calls.at(-1)[0], 'provision_preview');
   ui.input('input[type=date]', '2026-12-14');
   ui.input('select', '71');
+  ui.document.querySelector('select').dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  const fields = [...ui.document.querySelectorAll('.swile-provision-fields select')];
+  assert.equal(fields.length, 3);
+  assert.equal(fields[2].value, 'VALE TRANSPORTE');
+  ui.click('Confirmar descritivo provisão');
+  await settle();
+  assert.equal(calls.at(-1)[0], 'provision_preview');
+  fields[0].value = 'ETAPA A';
+  fields[1].value = '2027-01';
   t.mock.timers.enable({ apis: ['setTimeout'] });
   ui.click('Confirmar descritivo provisão');
   await settle();
-  assert.deepEqual(calls.at(-1), ['provision', { id: preview.id, dueDate: '2026-12-14', suppliers: { 'card-a': 71 } }]);
+  assert.deepEqual(calls.at(-1), ['provision', { id: preview.id, dueDate: '2026-12-14', suppliers: { 'card-a': 71 },
+    assignment: { stages: { A: 'ETAPA A' }, month: '2027-01', rubric: 'VALE TRANSPORTE' } }]);
   const confirmation = ui.document.querySelector('dialog[open]');
   assert.match(confirmation.textContent, /Descritivo provisão 18 cadastrado com sucesso.*14\/12\/2026/s);
   assert.equal(confirmation.querySelector('button:not([hidden])'), null);
