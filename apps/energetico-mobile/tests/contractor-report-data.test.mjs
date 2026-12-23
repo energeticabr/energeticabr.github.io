@@ -361,10 +361,58 @@ test("edita somente o campo do contrato e verifica o vínculo do descritivo", as
   });
   const data = module.createContractorReportData({repository:repo});
   await data.saveContractField("237","estimateDocumentId","215","216");
-  await data.saveContractField("237","globalEstimatedValue",3386.08,4200.15);
+  await assert.rejects(data.saveContractField("237","globalEstimatedValue",3386.08,4200.15),/calculado pelas medições/);
   await assert.rejects(data.saveContractField("237","contractDocumentId","214","999"),/Documento não encontrado/);
   await assert.rejects(data.saveContractField("237","estimateDocumentId","215","214"),/campo foi alterado/);
-  assert.deepEqual(writes,[{estimate:216},{estimated:"4200,15"}]);
+  assert.deepEqual(writes,[{estimate:216}]);
+});
+
+test("recalcula e confirma a estimativa global com todas as medições do contrato", async () => {
+  const parent = {id:"237",eTag:'"1"',fields:{estimated:"3,00"}};
+  const measurements = [
+    {id:"98",eTag:'"1"',fields:{NUMEROCONTRATO:"237",STATUS:"INATIVO",VALORESTIMADO:10.01}},
+    {id:"99",eTag:'"1"',fields:{NUMEROCONTRATO:"237",STATUS:"ATIVO"}},
+    {id:"100",eTag:'"1"',fields:{NUMEROCONTRATO:"238",VALORESTIMADO:999}},
+  ];
+  let rejectParent = true;
+  const writes = [];
+  const {repo} = repository({
+    async getColumns(_site,list) {
+      return list === "EMPREITEIRO" ? [{name:"estimated",displayName:"VALORGLOBALESTIMADO",text:{}}]
+        : [{name:"VALORESTIMADO",number:{}}];
+    },
+    async getItem(_site,list,id) {
+      return structuredClone(list === "EMPREITEIRO" ? parent : measurements.find(row=>row.id===id));
+    },
+    async getItemsPage(_site,list,_query,options) {
+      assert.equal(list,"DESCRICAOMEDICOES");
+      return options.pageNumber === 1 ? {items:structuredClone(measurements.slice(0,1)),hasMore:true,nextLink:"next"}
+        : {items:structuredClone(measurements.slice(1)),hasMore:false,nextLink:""};
+    },
+    async updateItem(_site,list,id,patch,{eTag}) {
+      const row = list === "EMPREITEIRO" ? parent : measurements.find(row=>row.id===id);
+      assert.equal(eTag,row.eTag);
+      if (list === "EMPREITEIRO" && rejectParent) {
+        rejectParent = false;
+        measurements[0].fields.VALORESTIMADO = 11.01;
+        parent.eTag = '"2"';
+        throw Object.assign(new Error("Conflict"),{status:412});
+      }
+      writes.push([id,patch]);
+      Object.assign(row.fields,patch);
+      return structuredClone(row);
+    },
+  });
+  const data = module.createContractorReportData({repository:repo});
+  await data.savePartialEstimatedValue("237","99",20.02,{previousValue:null});
+  assert.equal(parent.fields.estimated,"31,03");
+  assert.deepEqual(writes,[["99",{VALORESTIMADO:20.02}],["237",{estimated:"31,03"}]]);
+  parent.fields.estimated = "1,00"; // Retry an already saved measurement after an interrupted parent write.
+  await data.savePartialEstimatedValue("237","99",20.02,{previousValue:null});
+  assert.equal(parent.fields.estimated,"31,03");
+  assert.equal(writes.filter(([id])=>id==="99").length,1);
+  await data.savePartialEstimatedValue("237","99",null,{previousValue:20.02});
+  assert.equal(parent.fields.estimated,"11,01");
 });
 
 test("adiciona, substitui e exclui anexos apenas do documento vinculado", async () => {

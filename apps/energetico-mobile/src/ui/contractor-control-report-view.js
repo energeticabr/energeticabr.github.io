@@ -99,7 +99,11 @@ export function createContractorControlReportView({document:doc=globalThis.docum
   const landscape = bindReportLandscape(root);
   addReportCloseControl({root, toolbar:filters, onClose:close, button:dismiss});
   const selected=()=>Object.fromEntries([...controls].map(([name,node])=>[name,node.value]));
-  const result=()=>contractorReport(snapshot?.rows || [],selected());
+  const withEstimate = row => {
+    const total = snapshot?.measurementsByContract?.[row.id]?.globalEstimatedValue;
+    return Number.isFinite(total) ? {...row,globalEstimatedValue:total,globalEstimatedValueKnownBlank:false} : row;
+  };
+  const result=()=>contractorReport((snapshot?.rows || []).map(withEstimate),selected());
   const confirmation=make('dialog','ccr-link-confirmation');
   confirmation.setAttribute('aria-label','Confirmar vinculação');
   confirmation.setAttribute('data-report-screen-only','');
@@ -337,6 +341,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     return {text:value};
   }
   function renderContractFields(row) {
+    row = withEstimate(row);
     const fields=make('dl','ccr-contract-fields');
     fields.setAttribute('data-report-screen-only','');
     for (const [name,label] of CONTRACT_FIELDS) {
@@ -344,7 +349,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       display.dataset.column=name;
       display.dataset.tone=value.tone ?? (display.textContent==='PENDENTE'?'pending':'neutral');
       const heading=make('dt','',label);
-      if (['contractDocumentId','estimateDocumentId','globalEstimatedValue'].includes(name) && data.saveContractField) {
+      if (['contractDocumentId','estimateDocumentId'].includes(name) && data.saveContractField) {
         const edit=button('ccr-field-edit',`Editar ${label}`,'✎');
         edit.title=edit.getAttribute('aria-label');
         edit.addEventListener('click',()=>contractEditor.open(row,name,label,edit));
@@ -454,6 +459,16 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const row=main.body.querySelector(`[data-row-id="${id}"]`);
     if (!row) return;
     row.querySelector('[data-column=totalMeasurements]').textContent=formatReportMoney(measurement.totalMeasurements);
+    if (Number.isFinite(measurement.globalEstimatedValue)) {
+      const total = formatReportMoney(measurement.globalEstimatedValue);
+      const globalCell = row.querySelector('[data-column=globalEstimatedValue]');
+      if (globalCell) globalCell.textContent = total;
+      if (selectedContract === id) {
+        const display = detail.querySelector('.ccr-contract-fields [data-column=globalEstimatedValue]');
+        if (display) {display.textContent = total;display.dataset.tone='neutral';}
+      }
+      metricValues.get('activeGlobalValue').textContent = formatReportMoney(result().metrics.activeGlobalValue);
+    }
     if (measurement.pendingCount || measurement.unresolvedLaunchIds?.length) row.dataset.measurementPending='true';
     else delete row.dataset.measurementPending;
   }
