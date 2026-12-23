@@ -148,8 +148,9 @@ def document_url(kind, value):
     if link.scheme != 'https' or link.fragment:
         return None
     if kind == 'boleto':
-        if (link.netloc == 'dash-rh.swile.com.br' and not link.query
-                and re.fullmatch(r'/boleto/[A-Za-z0-9_-]+', link.path)):
+        if (link.netloc == 'dash-rh.swile.com.br'
+                and re.fullmatch(r'/boleto/[A-Za-z0-9_-]+', link.path)
+                and (not link.query or re.fullmatch(r'token=[A-Za-z0-9._~-]+', link.query))):
             return value
     elif (kind == 'invoice' and link.netloc == 'nfe.prefeitura.sp.gov.br'
           and link.path.lower() in ('/contribuinte/notaprint.aspx', '/contribuinte/notaprintpdf.aspx')):
@@ -176,11 +177,20 @@ def download_document(kind, link):
     if not url:
         raise SwileError('Documento indisponível para este pedido.', 404)
     headers = {'Accept': 'application/pdf'}
+    body = None
     if kind == 'boleto':
         # Dash RH serves these boleto links to browsers and rejects urllib's default user agent.
         headers['User-Agent'] = BOLETO_USER_AGENT
+        link = urlsplit(url)
+        if link.query:
+            # Shared boleto pages now download the PDF through Dash RH's token-authenticated endpoint.
+            order_code = link.path.removeprefix('/boleto/')
+            token = parse_qs(link.query)['token'][0]
+            url = f'https://dash-rh.swile.com.br/api/v2/bank-slip/{order_code}/shared'
+            headers['Content-Type'] = 'application/json'
+            body = json.dumps({'token': token}).encode('utf-8')
     try:
-        with build_opener(NoRedirect()).open(Request(url, headers=headers), timeout=12) as response:
+        with build_opener(NoRedirect()).open(Request(url, headers=headers, data=body), timeout=12) as response:
             if response.headers.get_content_type() == 'application/pdf':
                 data = response.read(MAX_DOCUMENT_BYTES + 1)
                 if len(data) <= MAX_DOCUMENT_BYTES and data.startswith(b'%PDF-'):
