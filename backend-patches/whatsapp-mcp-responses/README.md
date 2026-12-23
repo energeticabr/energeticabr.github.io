@@ -102,6 +102,12 @@ Comparações de cotações e pedidos de histórico de preço unitário consulta
 
 Em atualizações seguintes, acrescente os hashes live e mirror de whatsapp_price_history.py depois dos hashes de whatsapp_tables.py.
 
+## Inclusão de anexos por ordem explícita
+
+Ordens privadas de adicionar um documento a um registro existente resolvem o destino pelo nome da base e ID e localizam o arquivo original em um registro de origem, no índice de pesquisa ou na mídia recebida pelo WhatsApp. Quando a origem é única e exata, a inclusão é executada diretamente; opções ambíguas ficam disponíveis para seleção. A operação preserva todos os arquivos anteriores e verifica os bytes gravados por SHA-256. Conteúdo idêntico já vinculado é reconhecido em uma nova tentativa, e colisões de nome com conteúdo distinto recebem um nome de cópia. A confirmação de conclusão é armazenada no histórico e pode ser verificada novamente quando o usuário perguntar se a ação foi feita.
+
+Em atualizações seguintes, acrescente os hashes live e mirror de whatsapp_attachment_actions.py após os hashes de whatsapp_price_history.py.
+
 ## Histórico integral das fontes acompanhadas
 
 Pedidos sobre todos os andamentos, todas as movimentações ou o histórico desde o início consultam os eventos da fonte acompanhada, quando disponíveis, além do estado atual e dos documentos relevantes. O histórico das verificações agendadas permanece acessível quando especificamente solicitado. As tarefas de acompanhamento podem atualizar um arquivo privado subject-history/<ID>.json com a cronologia verificada; o sincronizador publica esses dados preservando eventos históricos por chave. Na ausência de dados integrais da fonte, a resposta identifica o alcance dos registros disponíveis.
