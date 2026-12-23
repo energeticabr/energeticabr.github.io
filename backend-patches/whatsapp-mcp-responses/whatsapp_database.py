@@ -10,7 +10,11 @@ import mimetypes
 import re
 import threading
 import time
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from datetime import date, datetime, timedelta
+from calendar import monthrange
+from zoneinfo import ZoneInfo
+from collections import defaultdict
 from difflib import SequenceMatcher
 from pathlib import Path
 from uuid import UUID
@@ -26,6 +30,7 @@ SCHEMAS = {}
 CACHE_LOCK = threading.Lock()
 TTL = 300
 OPERATIONS = {'listar_bases', 'estrutura', 'buscar', 'contar', 'somar', 'media', 'minimo', 'maximo', 'anexos', 'analisar', 'exportar'}
+AGGREGATES = {'contar', 'somar', 'media', 'minimo', 'maximo'}
 SCALAR_TYPES = {'Text', 'Note', 'Number', 'Currency', 'Integer', 'Counter', 'DateTime', 'Boolean', 'Choice', 'MultiChoice', 'Calculated', 'URL'}
 SYSTEM_COLUMNS = {'_ColorTag', 'ComplianceAssetId', '_UIVersionString', 'ContentType', 'Author', 'Editor',
                   'FileSystemObjectType', 'AppAuthor', 'AppEditor'}
@@ -293,13 +298,200 @@ def plan_from_fields(fields):
             'query': str(values.get('BUSCA') or ''), 'record_id': int(record_id) if record_id else None,
             'filters': filters, 'columns': [x.strip() for x in str(values.get('CAMPOS') or '').split(',') if x.strip()],
             'amount_field': str(values.get('CAMPO_VALOR') or ''), 'limit': limit,
+            'group_fields': [value.strip() for value in str(values.get('AGRUPAR_POR') or '').split(',') if value.strip()],
+            'unit_field': str(values.get('CAMPO_UNIDADE') or ''),
+            'target_unit': str(values.get('UNIDADE_DESEJADA') or ''),
+            'assume_missing_unit': str(values.get('ASSUMIR_UNIDADE_VAZIA') or ''),
+            'include_records': normalize(values.get('LISTAR')) in {'sim', 'true', '1'},
             'all_attachments': normalize(values.get('TODOS_ANEXOS')) in {'sim', 'true', '1'}}
+
+
+def unit_key(value):
+    key = normalize(value)
+    if key in {'kg', 'quilo', 'quilos', 'quilograma', 'quilogramas', 'kilograma', 'kilogramas'}:
+        return 'kg'
+    return key
+
+
+def explicit_unit_assumption(question, last_unit=''):
+    query = normalize(question)
+    if not re.search(r'\b(considere|considerar|assuma|assumir|trate|pode considerar)\b', query):
+        return ''
+    if not re.search(r'\b(tudo|todos|todas|sem unidade|unidade vazia|unidades vazias|em branco)\b', query):
+        return ''
+    if re.search(r'\b(kg|quilo|quilos|quilogramas?)\b', query):
+        return 'kg'
+    if last_unit and re.search(r'\b(mesma unidade|essa unidade|essa mesma unidade)\b', query):
+        return last_unit
+    return ''
+
+
+def purchase_supplier(question):
+    query = normalize(question)
+    match = re.search(r'\b(?:quanto (?:foi comprado|(?:ja )?comprei|compramos|foi gasto|gastei)|'
+                      r'total (?:comprado|de compras)|compras)\s+(?:do fornecedor|da fornecedora|da|do)\s+'
+                      r'(.+?)(?=\s+(?:nesse|neste|no|na|nos|nas|em|entre|desde|ate|durante|por|e liste)\b|$)', query)
+    if not match:
+        return ''
+    supplier = match.group(1).strip()
+    return '' if not supplier or supplier.split()[0] in {'obra', 'filial', 'produto', 'empresa'} else supplier
+
+
+def explicit_period(question, today=None):
+    query = normalize(question)
+    today = today or datetime.now(ZoneInfo('America/Sao_Paulo')).date()
+    match = re.search(r'\bultim[oa]s?\s+(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|doze)\s+(mes(?:es)?|dias?|semanas?)\b', query)
+    if match:
+        word, unit = match.groups()
+        amount = int(word) if word.isdigit() else {'um': 1, 'uma': 1, 'dois': 2, 'duas': 2, 'tres': 3, 'quatro': 4,
+                                                 'cinco': 5, 'seis': 6, 'sete': 7, 'oito': 8, 'nove': 9, 'dez': 10, 'doze': 12}[word]
+        if amount <= 0 or amount > 12000:
+            return None
+        if unit.startswith('mes'):
+            year, month = divmod(today.year * 12 + today.month - 1 - amount, 12)
+            if year < 1:
+                return None
+            start = date(year, month + 1, min(today.day, monthrange(year, month + 1)[1]))
+        else:
+            start = today - timedelta(days=amount * (7 if unit.startswith('semana') else 1))
+        return start.isoformat(), today.isoformat()
+    dates = re.findall(r'\b(\d{2}/\d{2}/\d{4})\b', question)
+    if len(dates) == 2:
+        try:
+            start, end = (datetime.strptime(value, '%d/%m/%Y').date() for value in dates)
+        except ValueError:
+            return None
+        if start <= end:
+            return start.isoformat(), end.isoformat()
+    return None
+
+
+def confirm_aggregate_scope(plan, question, last_database=None):
+    if plan['operation'] not in AGGREGATES:
+        return plan
+    query = normalize(question)
+    filters = list(plan.get('filters', []))
+    if normalize(plan.get('database')) == 'lancamentos':
+        supplier = purchase_supplier(question)
+        if supplier:
+            filters = [rule for rule in filters if normalize(rule['field']) != 'fornecedor']
+            filters.append({'field': 'FORNECEDOR', 'operator': 'contains', 'value': supplier})
+        product = re.search(r'\bcompras de\s+(.+?)(?=\s+(?:foram|feitas|realizadas|nos|nas|no|na|entre|desde|'
+                            r'durante|nesse|neste|em|por|e liste)\b|$)', query)
+        if product and not product.group(1).startswith(('mes', 'dia', 'semana', 'dezembro', 'janeiro')):
+            name = product.group(1).strip()
+            if name:
+                filters = [rule for rule in filters if normalize(rule['field']) != 'produto']
+                filters.append({'field': 'PRODUTO', 'operator': 'contains', 'value': name})
+        grouped = re.search(r'\bpor\s+(produto|fornecedor|filial|etapa)\b', query)
+        if grouped and not plan.get('group_fields'):
+            plan = {**plan, 'group_fields': [grouped.group(1).upper()]}
+        if re.search(r'\bquantidade por produto\b', query):
+            plan = {**plan, 'operation': 'somar', 'amount_field': 'QUANTIDADE', 'group_fields': ['PRODUTO']}
+        period = explicit_period(question)
+        if period:
+            filters = [rule for rule in filters if normalize(rule['field']) != 'data']
+            filters.extend({'field': 'DATA', 'operator': operator, 'value': value}
+                           for operator, value in zip(('gte', 'lte'), period))
+        elif re.search(r'\b(?:nesse|neste|mesmo|no mesmo) periodo\b', query):
+            previous = [rule for rule in (last_database or {}).get('filters', []) if normalize(rule['field']) == 'data']
+            if previous:
+                filters = [rule for rule in filters if normalize(rule['field']) != 'data'] + previous
+            elif not any(normalize(rule['field']) == 'data' for rule in filters):
+                raise ValueError('Não consegui confirmar o período solicitado para este cálculo.')
+    # Never allow an unfiltered total when the request clearly identifies a
+    # subset. This catches a model plan that drops the requested scope.
+    scoped = re.search(r'\b(?:nesse periodo|neste periodo|mesmo periodo|ultimos|ultimas|entre|'
+                       r'compras de|comprei de|comprado d[oa]|fornecedor|filial)\b', query)
+    prior_filters = (last_database or {}).get('filters', [])
+    if not filters and (scoped or (prior_filters and re.search(r'\b(por produto|por fornecedor|por filial|total|quantidade)\b', query))):
+        raise ValueError('Não consegui confirmar os filtros da consulta. Não posso apresentar um total sem verificar o escopo solicitado.')
+    return {**plan, 'filters': filters}
+
+
+def aggregate_followup(question, previous):
+    if not previous:
+        return None
+    query = normalize(question)
+    # A short, referring question can reuse the verified filters without model
+    # reconstruction. Changing supplier/date/product goes through a new plan.
+    common = {key: value for key, value in previous.items() if key not in {'rendered', 'rendered_messages',
+                                                                          'lookup_candidates', 'resolved_record'}}
+    if normalize(previous.get('database')) == 'lancamentos' and not previous.get('query'):
+        supplier = purchase_supplier(question)
+        if supplier and re.search(r'\b(?:nesse|neste|mesmo|no mesmo) periodo\b', query):
+            period = [rule for rule in previous.get('filters', []) if normalize(rule['field']) == 'data']
+            if period:
+                return {**plan_from_fields([]), 'database': previous['database'], 'operation': 'somar',
+                        'amount_field': 'TOTAL LANCAMENTO', 'filters': [*period, {'field': 'FORNECEDOR',
+                                                                                  'operator': 'contains', 'value': supplier}]}
+        grouped = re.fullmatch(r'(?:e\s+)?(?:quanto (?:foi comprado|comprei|compramos|gastei)|valor|total|quantidade)\s+por\s+(produto|fornecedor|filial|etapa)', query)
+        if grouped and previous.get('filters'):
+            return {**common, 'operation': 'somar', 'amount_field': 'QUANTIDADE' if 'quantidade' in query else 'TOTAL LANCAMENTO',
+                    'group_fields': [grouped.group(1).upper()], 'target_unit': '', 'include_records': False}
+    if previous.get('operation') not in AGGREGATES:
+        return None
+    assumption = explicit_unit_assumption(question, previous.get('target_unit', ''))
+    if assumption and normalize(previous.get('amount_field')) in {'quantidade', 'qtd'}:
+        return {**common, 'assume_missing_unit': assumption, 'target_unit': previous.get('target_unit') or assumption}
+    if re.fullmatch(r'(?:e\s+)?(?:kg|quilos?|quilogramas?)\s*(?:total)?|(?:e\s+)?total\s*(?:em\s+)?(?:kg|quilos?|quilogramas?)', query):
+        return {**common, 'operation': 'somar', 'amount_field': 'QUANTIDADE', 'group_fields': [],
+                'target_unit': 'kg', 'include_records': False}
+    if re.fullmatch(r'(?:e\s+)?(?:a\s+)?quantidade\s+(?:por|de cada)\s+produto', query):
+        return {**common, 'operation': 'somar', 'amount_field': 'QUANTIDADE', 'group_fields': ['PRODUTO'],
+                'include_records': False}
+    if re.fullmatch(r'(?:e\s+)?(?:o\s+)?total(?:\s+geral)?', query):
+        return {**common, 'group_fields': [], 'include_records': False}
+    if re.fullmatch(r'(?:pode )?(?:some|somar)\s+(?:as\s+)?quantidades(?:\s+(?:todas|independentemente da unidade))?', query):
+        return {**common, 'operation': 'somar', 'amount_field': 'QUANTIDADE', 'group_fields': [], 'include_records': False}
+    if previous.get('operation') == 'somar' and re.fullmatch(r'(?:pode )?(?:some|somar)(?:\s+(?:tudo|todos|todas|o total|os valores))?', query):
+        return {**common, 'group_fields': [], 'include_records': False}
+    return None
+
+
+def explicit_sum_reply(question):
+    """Handle explicit numeric operands without asking the language model to add them."""
+    match = re.fullmatch(r'\s*(?:some|somar|soma(?: de)?|calcule a soma de)\s*:?\s+(.+?)\s*[?]?\s*',
+                         question, re.I | re.S)
+    if not match:
+        return None
+    parts = re.split(r'\s*\+\s*|\s*;\s*|,\s+|\n+|\s+e\s+', match.group(1))
+    if len(parts) < 2:
+        return None
+    values = []
+    units = []
+    grouped_thousands = False
+    for part in parts:
+        number_unit = re.fullmatch(r'\s*(R\$\s*)?(-?\d+(?:[.,]\d+)*)(?:\s*([\w²³%/]+))?\s*', part, re.I)
+        if not number_unit:
+            return None
+        currency, literal, unit = number_unit.groups()
+        if re.fullmatch(r'-?\d{1,3}(?:\.\d{3})+', literal):
+            literal = literal.replace('.', '')
+            grouped_thousands = True
+        value = number(literal)
+        if value is None:
+            return None
+        values.append(value)
+        units.append('R$' if currency else unit_key(unit))
+    total = sum(values, Decimal(0))
+    unique = set(units)
+    notation = 'Considerei o ponto como separador de milhares.\n\n' if grouped_thousands else ''
+    if len(unique) > 1:
+        return (notation + 'Somei todos os valores informados. Há unidades diferentes ou ausentes (' +
+                ', '.join(sorted(unit or 'sem unidade' for unit in unique)) +
+                f').\n\n*Soma numérica: {decimal_text(total)}*')
+    unit = units[0]
+    return notation + f'*Soma: {decimal_text(total, unit == "R$")}{(" " + unit) if unit and unit != "R$" else ""}*'
 
 
 def direct_database_plan(question, history=(), last_database=None):
     query = normalize(question)
     if re.search(r'\b(crie|cadastre|registre|exclua|apague|edite|altere|corrija|baixe pagamento)\b', query):
         return None
+    followed = aggregate_followup(question, last_database)
+    if followed:
+        return followed
     if re.search(r'\b(quais|liste|mostre|todas)\b', query) and re.search(r'\bbases de dados\b|\blistas sharepoint\b', query):
         return plan_from_fields([{'field': 'OPERACAO', 'value': 'listar_bases'}])
     named = re.search(r'\b(?:base de dados|lista)\s+(?:de\s+)?(.+?)(?=\s+(?:com|onde|que|do item|id)\b|[?.!,]|$)', question, re.I)
@@ -424,6 +616,249 @@ def text_messages(text):
     return chunks
 
 
+def source_snapshot(client, item):
+    data = client._request('GET', base_endpoint(item),
+                           params={'$select': 'ItemCount,LastItemModifiedDate,LastItemDeletedDate'})
+    count = data.get('ItemCount')
+    if type(count) is not int or 'LastItemModifiedDate' not in data or 'LastItemDeletedDate' not in data:
+        raise ValueError('Não consegui conferir a integridade da leitura da base. Não posso confirmar um total.')
+    return count, data['LastItemModifiedDate'], data['LastItemDeletedDate']
+
+
+def decimal_text(value, money=False):
+    decimals = 2 if money else max(2, -value.normalize().as_tuple().exponent)
+    formatted = format(value, f',.{decimals}f').translate(str.maketrans(',.', '.,'))
+    return 'R$ ' + formatted if money else formatted
+
+
+def display_field(column, value):
+    if value in (None, ''):
+        return 'Sem informação'
+    if column['type'] == 'DateTime':
+        try:
+            if column['name'] in {'Created', 'Modified'}:
+                timestamp = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+                if timestamp.tzinfo:
+                    timestamp = timestamp.astimezone(ZoneInfo('America/Sao_Paulo'))
+                return timestamp.strftime('%d/%m/%Y às %H:%M')
+            return date.fromisoformat(str(value)[:10]).strftime('%d/%m/%Y')
+        except ValueError:
+            return str(value)
+    if column['name'] != 'ID' and column['type'] in {'Number', 'Currency', 'Integer', 'Counter'}:
+        amount = number(value)
+        if amount is not None:
+            return decimal_text(amount, column['type'] == 'Currency' or 'valor' in normalize(column['name']) or 'frete' in normalize(column['name']))
+    return str(value)
+
+
+def markdown_table(labels, values):
+    def cell(value):
+        return str(value if value is not None else '').replace('|', r'\|').replace('\n', '<br>')
+    return '\n'.join(['| ' + ' | '.join(map(cell, labels)) + ' |',
+                      '| ' + ' | '.join('---' for _ in labels) + ' |',
+                      *['| ' + ' | '.join(map(cell, row)) + ' |' for row in values]])
+
+
+def verified_aggregate(client, item, columns, plan):
+    """Calculate from a complete live read, never from search previews or model arithmetic."""
+    operation = plan['operation']
+    if plan.get('query'):
+        raise ValueError('Para confirmar o cálculo, preciso de filtros por campo da base, pois uma busca livre pode misturar registros.')
+    if item['library'] and item['count'] > 10000 and not plan.get('record_id'):
+        raise ValueError('A biblioteca é extensa. Não consegui verificar todos os registros para calcular um total.')
+
+    required = {'ID': columns['ID']}
+    def require(name):
+        column = resolve_column(columns, name)
+        if not name or not column:
+            raise ValueError(f"Não encontrei o campo {name or 'numérico'} em {item['name']}.")
+        required[column['name']] = column
+        return column
+
+    filters = [(require(rule['field']), rule['operator'], rule['value']) for rule in plan.get('filters', [])]
+    grouping = [require(name) for name in plan.get('group_fields', [])]
+    launch_total = normalize(item['name']) == 'lancamentos' and normalize(plan.get('amount_field')) in {
+        'total lancamento', 'valor total', 'total'}
+    amount = None
+    quantity = False
+    money = False
+    if operation != 'contar':
+        if launch_total:
+            quantity_column, price_column, freight_column = [require(name) for name in ('QUANTIDADE', 'VALOR UNITÁRIO', 'FRETE')]
+            money = True
+        else:
+            amount = require(plan.get('amount_field'))
+            quantity = normalize(amount['name']) in {'quantidade', 'qtd', 'qtde'}
+            money = amount['type'] == 'Currency' or 'valor' in normalize(amount['name']) or 'frete' in normalize(amount['name'])
+    unit = None
+    if plan.get('unit_field'):
+        unit = require(plan['unit_field'])
+    elif quantity:
+        for name in ('UN', 'UNIDADE', 'UNIDADE MEDIDA', 'UNIDADE DE MEDIDA'):
+            if any(normalize(column['name']) == normalize(name) for column in columns.values()):
+                unit = require(name)
+                break
+
+    listed_columns = []
+    if plan.get('include_records'):
+        defaults = ['ID', 'DATA', 'FORNECEDOR', 'PRODUTO', 'QUANTIDADE', 'UN', 'VALOR UNITÁRIO', 'FRETE'] if normalize(item['name']) == 'lancamentos' else ['ID', *[name for name in columns if name != 'ID'][:5]]
+        requested = plan.get('columns') or defaults
+        listed_columns = [require(name) for name in requested if not (
+            normalize(item['name']) == 'lancamentos' and normalize(name) in {'total lancamento', 'valor total', 'total'})]
+        if normalize(item['name']) == 'lancamentos':
+            quantity_column, price_column, freight_column = [require(name) for name in ('QUANTIDADE', 'VALOR UNITÁRIO', 'FRETE')]
+
+    for attempt in range(2):
+        initial = source_snapshot(client, item)
+        raw = rows(client, item, required, plan)
+        final = source_snapshot(client, item)
+        if initial == final and (plan.get('record_id') or len(raw) == final[0]):
+            break
+    else:
+        raise ValueError('A base mudou durante a consulta ou a leitura ficou incompleta. Não posso confirmar o total agora.')
+    if any(column['internal'] not in record for record in raw for column in required.values()):
+        raise ValueError('Alguns campos necessários não foram retornados pela base. Não posso confirmar o cálculo.')
+
+    def check(record, column, operator, expected):
+        actual = record.get(column['internal'])
+        if actual in (None, ''):
+            return None
+        if column['type'] == 'DateTime':
+            try:
+                actual_date, expected_date = date.fromisoformat(str(actual)[:10]), date.fromisoformat(str(expected)[:10])
+            except ValueError:
+                return None
+            return {'eq': actual_date == expected_date, 'contains': actual_date == expected_date,
+                    'gte': actual_date >= expected_date, 'lte': actual_date <= expected_date}[operator]
+        if operator in {'gte', 'lte'}:
+            actual_value, expected_value = number(actual), number(expected)
+            if actual_value is None or expected_value is None:
+                return None
+            return actual_value >= expected_value if operator == 'gte' else actual_value <= expected_value
+        return matches_filter(actual, expected, operator)
+
+    selected = []
+    uncertain = 0
+    for record in raw:
+        checks = [check(record, *rule) for rule in filters]
+        if False in checks:
+            continue
+        if None in checks:
+            uncertain += 1
+        else:
+            selected.append(record)
+
+    for column, operator, expected in filters:
+        if normalize(column['name']) == 'fornecedor' and operator == 'contains' and not any(group == column for group in grouping):
+            names = sorted({str(record[column['internal']]) for record in selected}, key=normalize)
+            if len({normalize(name) for name in names}) > 1:
+                raise ValueError('Encontrei mais de um fornecedor com esse nome: ' + ', '.join(names[:10]) +
+                                 '. Informe qual deseja ou solicite a soma agrupada por fornecedor.')
+
+    def line_total(record):
+        q = number(record[quantity_column['internal']])
+        price = number(record[price_column['internal']])
+        freight_raw = record[freight_column['internal']]
+        freight = Decimal(0) if freight_raw in (None, '') else number(freight_raw)
+        if q is None or price is None or freight is None:
+            return None
+        return (q * price + freight).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    values = []
+    missing = 0
+    used_assumption = 0
+    unit_totals = defaultdict(lambda: [Decimal(0), 0])
+    groups = defaultdict(list)
+    for record in selected:
+        value = Decimal(1) if operation == 'contar' else line_total(record) if launch_total else number(record[amount['internal']])
+        if value is None:
+            missing += 1
+            continue
+        if quantity or unit:
+            actual = unit_key(record.get(unit['internal'])) if unit else ''
+            if not actual and plan.get('assume_missing_unit'):
+                actual = unit_key(plan['assume_missing_unit'])
+                used_assumption += 1
+            unit_totals[actual][0] += value
+            unit_totals[actual][1] += 1
+        key = tuple(str(record[column['internal']] if record[column['internal']] not in (None, '') else 'Sem informação') for column in grouping)
+        groups[key].append(value)
+        values.append(value)
+
+    if (sum((sum(group, Decimal(0)) for group in groups.values()), Decimal(0)) != sum(values, Decimal(0))
+            or sum(map(len, groups.values())) != len(values)):
+        raise RuntimeError('Aggregate reconciliation failed')
+
+    warnings = []
+    if uncertain:
+        warnings.append(f'{uncertain} registro(s) com campos de filtro ausentes ou inválidos podem afetar o resultado; o cálculo usa somente os registros confirmados.')
+    if missing:
+        warnings.append(f'{missing} registro(s) do conjunto filtrado têm valor numérico ausente ou inválido; o resultado é parcial.')
+    if quantity or unit:
+        labels = [f'{name or "sem unidade registrada"} ({decimal_text(total)}; {count} registro(s))'
+                  for name, (total, count) in sorted(unit_totals.items())]
+        if len(unit_totals) > 1 or '' in unit_totals or not unit:
+            warnings.append('Foram somadas todas as quantidades numéricas; há unidades diferentes ou ausentes. ' +
+                            ('Composição: ' + '; '.join(labels) + '.' if labels else 'Unidade de medida não confirmada.'))
+        if used_assumption:
+            warnings.append(f'{used_assumption} registro(s) sem unidade considerados como {plan["assume_missing_unit"]}, por sua orientação.')
+    title = f'*{item["name"]} — cálculo conferido*' if not uncertain and not missing else f'*{item["name"]} — cálculo parcial*'
+    criteria = '; '.join(f'{column["name"]} { {"eq": "=", "contains": "contém", "gte": "≥", "lte": "≤"}[operator]} {display_field(column, expected)}'
+                         for column, operator, expected in filters)
+    lines = [title]
+    if warnings:
+        lines.append('*Atenção:* ' + ' '.join(warnings))
+    if criteria:
+        lines.append('Filtros: ' + criteria + '.')
+    if (quantity or unit) and len(unit_totals) == 1 and '' not in unit_totals:
+        lines.append('Unidade considerada: ' + next(iter(unit_totals)) + '.')
+    lines.append(f'{len(selected)} registro(s) encontrados; {len(values)} considerado(s) no cálculo. ' +
+                 ('Registro relido na fonte.' if plan.get('record_id') else 'Fonte lida integralmente.'))
+    if not values:
+        lines.append('Nenhum valor confirmado para calcular.' if operation != 'contar' else 'Quantidade de registros: 0.')
+        return text_messages('\n'.join(lines))
+
+    def compute(numbers):
+        if operation in {'contar', 'somar'}:
+            return sum(numbers, Decimal(0))
+        if operation == 'media':
+            return sum(numbers, Decimal(0)) / len(numbers)
+        return min(numbers) if operation == 'minimo' else max(numbers)
+
+    def display(value):
+        return str(int(value)) if operation == 'contar' else decimal_text(value, money)
+
+    measure = 'Registros' if operation == 'contar' else 'Total do lançamento' if launch_total else amount['name']
+    if grouping:
+        labels = [column['name'] for column in grouping]
+        entries = [[*key, display(compute(group)), len(group)] for key, group in sorted(groups.items())]
+        lines.append(markdown_table([*labels, measure, 'Registros considerados'], entries))
+    result_label = {'contar': 'Quantidade de registros', 'somar': f'Soma de {measure}', 'media': f'Média de {measure}',
+                    'minimo': f'Mínimo de {measure}', 'maximo': f'Máximo de {measure}'}[operation]
+    lines.append(f'*{result_label}: {display(compute(values))}*')
+    if plan.get('target_unit') and unit_totals:
+        target = unit_key(plan['target_unit'])
+        if target in unit_totals:
+            total, count = unit_totals[target]
+            lines.append(f'Quantidade somada em {target}: {decimal_text(total)} ({count} registro(s)); o total numérico acima inclui todas as unidades.')
+        else:
+            lines.append(f'Nenhum registro com unidade {target} confirmada; a soma numérica inclui as unidades disponíveis.')
+    if plan.get('include_records'):
+        include_total = normalize(item['name']) == 'lancamentos'
+        labels = [column['name'] for column in listed_columns] + (['Total do lançamento'] if include_total else [])
+        details = []
+        for record in selected[:100]:
+            detail = [display_field(column, record[column['internal']]) for column in listed_columns]
+            if include_total:
+                total = line_total(record)
+                detail.append(decimal_text(total, True) if total is not None else 'Não confirmado')
+            details.append(detail)
+        lines.append(markdown_table(labels, details))
+        if len(selected) > len(details):
+            lines.append(f'Exibindo {len(details)} de {len(selected)} registros; o cálculo usa o conjunto completo. Solicite a exportação para receber todos.')
+    return text_messages('\n\n'.join(lines))
+
+
 def candidate_messages(candidates, coverage, exact, *, operation):
     label = 'Encontrei estes registros' if exact else 'Encontrei opções semelhantes'
     lines = [label + ':']
@@ -508,6 +943,8 @@ def database_messages(client, plan, event, *, root=ROOT):
     if operation == 'estrutura':
         return text_messages(f"*Campos da base {item['name']}*\n" + '\n'.join(
             f"• {field['name']} ({field['type']})" for field in columns.values()))
+    if operation in AGGREGATES:
+        return verified_aggregate(client, item, columns, plan)
     if item['library'] and item['count'] > 10000 and not plan.get('record_id') and plan.get('query') and operation in {'buscar', 'anexos', 'analisar'}:
         return indexed_lookup(client, items, plan, event, root, base_ids=(item['id'],))
     records, exact = query_records(client, item, columns, plan)
@@ -515,20 +952,6 @@ def database_messages(client, plan, event, *, root=ROOT):
         if plan.get('query') and operation in {'buscar', 'anexos', 'analisar'}:
             return indexed_lookup(client, items, plan, event, root, base_ids=(item['id'],))
         return text_messages(f"Não encontrei registros em {item['name']} com os dados solicitados.")
-    if exact and operation == 'contar':
-        return text_messages(f"Encontrei {len(records)} registro(s) na base {item['name']} com esses critérios.")
-    if exact and operation in {'somar', 'media', 'minimo', 'maximo'}:
-        column = resolve_column(columns, plan.get('amount_field'))
-        if not column:
-            return text_messages('Qual campo numérico deseja calcular? Campos disponíveis: ' + ', '.join(columns.keys()))
-        values = [number(record.get(column['internal'])) for record in records]
-        usable = [value for value in values if value is not None]
-        if not usable:
-            return text_messages(f"O campo {column['name']} não possui valores numéricos encontrados.")
-        amount = {'somar': sum(usable), 'media': sum(usable) / len(usable), 'minimo': min(usable), 'maximo': max(usable)}[operation]
-        formatted = format(amount, ',.2f').translate(str.maketrans(',.', '.,'))
-        return text_messages(f"{item['name']} — {operation} de {column['name']}: {formatted}. "
-                             f"{len(usable)} registro(s) com valor em {len(records)} encontrados.")
     key = hashlib.sha256(f"{event['sender']}:{event['message_id']}".encode()).hexdigest()
     directory = Path(root) / key
     if exact and operation == 'exportar':

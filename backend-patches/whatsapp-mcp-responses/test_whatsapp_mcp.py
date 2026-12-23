@@ -19,7 +19,7 @@ from whatsapp_mcp import (ATTACHMENT_QUESTION, UNAVAILABLE, cached_answer, parse
                           catalog_confirmation_command, confirm_catalog_request,
                           find_provisions, provision_lookup_text, provision_lookup_response,
                           direct_task_plan, direct_provision_plan, direct_plan, last_task_selection, encode_reply, task_evidence,
-                          model_answer)
+                          model_answer, aggregate_requested)
 from whatsapp_catalog_recommendations import CatalogSnapshot
 
 
@@ -48,6 +48,29 @@ def fixture_snapshot(engine=None, with_history=True):
 
 
 class ModelReplyTests(unittest.TestCase):
+    def test_aggregate_cannot_be_answered_by_model_arithmetic(self):
+        response = self.response('answer', 'Total de R$ 22,00', {'type': 'mcp_call', 'output': 'uma página'})
+        with self.assertRaisesRegex(RuntimeError, 'Unverified aggregate'):
+            parse_model_reply(response, require_aggregate=True)
+        result = {'status': 'completed', 'output': [{'type': 'message', 'content': [
+            {'type': 'output_text', 'text': json.dumps({'kind': 'database_lookup', 'text': 'Calculando', 'fields': [
+                {'field': 'BASE', 'value': 'LANCAMENTOS'}, {'field': 'OPERACAO', 'value': 'somar'},
+                {'field': 'CAMPO_VALOR', 'value': 'QUANTIDADE'}, {'field': 'AGRUPAR_POR', 'value': 'PRODUTO'}]})}]}]}
+        plan = parse_model_reply(result, require_aggregate=True)
+        self.assertEqual(plan['group_fields'], ['PRODUTO'])
+        history = [{'role': 'user', 'content': 'Quanto comprei da Arcelor nesse período?'}]
+        self.assertTrue(aggregate_requested('Quantidade por produto', history))
+        self.assertFalse(aggregate_requested('Quantos habitantes tem Paris?', history))
+
+    def test_partial_mcp_result_is_disclosed_before_answer(self):
+        result = self.response('answer', 'Foram encontrados 3 registros.',
+                               {'type': 'mcp_call', 'name': 'list', 'output': json.dumps({'pagination': {'hasMore': True}})})
+        self.assertTrue(parse_model_reply(result).startswith('*Atenção:'))
+        failed = self.response('answer', 'Foram encontrados 3 registros.',
+                               {'type': 'mcp_call', 'output': json.dumps({'success': False, 'error': 'falha'})})
+        with self.assertRaisesRegex(RuntimeError, 'MCP tool call not confirmed'):
+            parse_model_reply(failed)
+
     def test_verified_document_uses_focused_read_only_response(self):
         with tempfile.TemporaryDirectory() as directory:
             key = Path(directory) / 'api'
