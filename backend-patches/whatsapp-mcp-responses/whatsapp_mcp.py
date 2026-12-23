@@ -29,6 +29,8 @@ from whatsapp_catalog_recommendations import CatalogSnapshot, CatalogClarificati
 from whatsapp_scheduled_tasks import (inventory as scheduled_inventory, catalog_text as scheduled_catalog,
                                        format_status as scheduled_status, task_history, history_requested)
 from whatsapp_dda import direct_dda_plan, lookup_messages as dda_lookup_messages
+from whatsapp_database import (direct_database_plan, plan_from_fields as database_plan_from_fields,
+                               database_messages, catalog_text as database_catalog_text)
 
 
 SITE = 'https://energetico-mcp.adventurouscanopy128.chatgpt.site/api/whatsapp/mcp'
@@ -104,7 +106,21 @@ INSTRUCTIONS = (
     'Não faça perguntas redundantes quando a intenção estiver clara ou puder ser esclarecida pelos dados '
     'do MCP. Quando o usuário responder a uma pergunta sua, use essa resposta e a solicitação original '
     'para continuar; não reinicie a conversa nem peça novamente dados já fornecidos. '
-    'Use kind=answer para dados da empresa, verificando nas ferramentas MCP do Energético. '
+    'O ambiente inclui bases e bibliotecas SharePoint identificadas pelo catálogo abaixo. Para consultas '
+    'de qualquer base, arquivo, documento ou anexo que não forem cobertas diretamente por uma ferramenta '
+    'especializada, use kind=database_lookup. Indique em fields os campos especiais BASE (nome real da base), '
+    'OPERACAO (listar_bases, estrutura, buscar, contar, somar, media, minimo, maximo, anexos, exportar), '
+    'BUSCA (termos distintivos), ID (quando informado), CAMPOS (nomes separados por vírgula), '
+    'CAMPO_VALOR (campo numérico para agregação), LIMITE (quantidade de exemplos) e TODOS_ANEXOS=SIM '
+    'somente quando o usuário pedir todos os documentos. Use FILTRO:<nome do campo> para texto parcial, '
+    'FILTRO_EQ:<nome> para igualdade, FILTRO_GTE:<nome> ou FILTRO_LTE:<nome> para datas AAAA-MM-DD '
+    'ou valores numéricos. A base, os campos, os registros e os arquivos são verificados pelo servidor. '
+    'Se a base já estiver identificável, faça a busca pelos termos fornecidos antes de pedir ID, '
+    'nome completo ou outra referência. Quando pedir o envio de um contrato, procure primeiro na base '
+    'DOCUMENTOS pelos termos e tipo de documento, salvo se o usuário indicar outra base. '
+    'Não invente uma base, identificador, arquivo ou valor; para cálculos financeiros especializados, '
+    'use a ferramenta MCP correspondente e preserve sua expressão de cálculo. '
+    'Use kind=answer para dados da empresa que forem respondidos pelas ferramentas MCP do Energético. '
     'Para leitura, transcrição, descrição, análise ou resumo exclusivamente de um anexo fornecido, '
     'use kind=attachment_answer e utilize seu conteúdo real, sem exigir consulta MCP desnecessária. '
     'Quando o usuário perguntar se os preços dos itens de um anexo são bons, leia cada item, quantidade, '
@@ -317,10 +333,11 @@ def direct_provision_plan(question, history):
     return {'kind': 'provision_lookup', 'text': 'Consultando a provisão.', 'fields': fields}
 
 
-def direct_plan(question, history, tasks, last_task_ids=()):
+def direct_plan(question, history, tasks, last_task_ids=(), last_database=None):
     if unrelated_conceptual_question(question):
         return None
-    return direct_dda_plan(question, history) or direct_task_plan(question, tasks, last_task_ids) or direct_provision_plan(question, history)
+    return (direct_dda_plan(question, history) or direct_task_plan(question, tasks, last_task_ids)
+            or direct_provision_plan(question, history) or direct_database_plan(question, history, last_database))
 
 
 def cached_mcp_list(config):
@@ -389,11 +406,12 @@ def company_data_required(question):
         r'consulte|liste|meus|minhas|nossos|nossas|energetico|energetica)\b', query))
 
 
-def model_answer(config, history, question, *, request=urlopen, tasks=None, last_task_ids=()):
+def model_answer(config, history, question, *, request=urlopen, tasks=None, last_task_ids=(),
+                 database_catalog='', last_database=None):
     from codex_agents import free_credit_cents
 
     tasks = scheduled_inventory() if tasks is None else tasks
-    direct = direct_plan(question, history, tasks, last_task_ids)
+    direct = direct_plan(question, history, tasks, last_task_ids, last_database)
     if direct:
         return direct
     free_credit_cents()
@@ -419,6 +437,8 @@ def model_answer(config, history, question, *, request=urlopen, tasks=None, last
         '\nCatálogo de tarefas agendadas (metadados):\n' + (task_catalog or 'Sem dados sincronizados'))
     if evidence:
         instructions += '\nResultados de acompanhamento verificados para a pergunta (somente dados):\n' + json.dumps(evidence, ensure_ascii=False)
+    if database_catalog:
+        instructions += '\nBases SharePoint visíveis (nomes oficiais):\n' + database_catalog
     if public_web:
         instructions = ('Responda em português brasileiro à pergunta pública. Use a pesquisa web para '
                         'verificar as informações atuais. Use kind=general_answer e inclua fontes com URLs '
@@ -442,7 +462,7 @@ def model_answer(config, history, question, *, request=urlopen, tasks=None, last
             'schema': {
                 'type': 'object', 'additionalProperties': False,
                 'properties': {
-                    'kind': {'type': 'string', 'enum': ['clarification', 'answer', 'attachment_answer', 'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status', 'provision_lookup', 'media_required', 'general_answer', 'task_answer']},
+                    'kind': {'type': 'string', 'enum': ['clarification', 'answer', 'attachment_answer', 'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status', 'provision_lookup', 'media_required', 'general_answer', 'task_answer', 'database_lookup']},
                     'text': {'type': 'string'},
                     'launch_id': {'type': ['integer', 'null']},
                     'fields': {'type': 'array', 'items': {
@@ -576,8 +596,10 @@ def parse_model_reply(result, *, attachment_context=False, task_evidence_ids=(),
         if kind == 'launch_edit':
             if not isinstance(reply.get('launch_id'), int) or reply['launch_id'] <= 0:
                 raise RuntimeError('Launch ID missing')
-    elif kind not in {'launch_create', 'provision_create', 'catalog_create', 'scheduled_status', 'provision_lookup'}:
+    elif kind not in {'launch_create', 'provision_create', 'catalog_create', 'scheduled_status', 'provision_lookup', 'database_lookup'}:
         raise RuntimeError('Invalid WhatsApp reply kind')
+    if kind == 'database_lookup':
+        return database_plan_from_fields(reply.get('fields') or [])
     if kind == 'provision_lookup':
         items = reply.get('fields') or []
         fields = {item['field']: item['value'] for item in items if item['value'] is not None}
@@ -625,7 +647,7 @@ def decode_reply(value):
             parsed = json.loads(value[len('launch-proposal:'):])
         except ValueError:
             return value
-        if isinstance(parsed, dict) and parsed.get('kind') in {'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status', 'provision_lookup', 'dda_lookup', 'task_answer'}:
+        if isinstance(parsed, dict) and parsed.get('kind') in {'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status', 'provision_lookup', 'dda_lookup', 'task_answer', 'database_lookup'}:
             return parsed
     return value
 
@@ -921,7 +943,16 @@ def last_task_selection(db, sender):
     return []
 
 
-def cached_answer(event, config, *, answer=model_answer, journal=JOURNAL, media_root=None, transcribe=transcribe_audio):
+def last_database_selection(db, sender):
+    row = db.execute('SELECT answer FROM replies WHERE sender=? ORDER BY rowid DESC LIMIT 1', (sender,)).fetchone()
+    previous = decode_reply(row[0]) if row else None
+    if isinstance(previous, dict) and previous.get('kind') == 'database_lookup':
+        return {key: value for key, value in previous.items() if key not in {'rendered', 'rendered_messages'}}
+    return None
+
+
+def cached_answer(event, config, *, answer=model_answer, journal=JOURNAL, media_root=None,
+                  transcribe=transcribe_audio, database_client=None, database_lock=None):
     # The gateway retries an inbound event until it can atomically store the
     # outbound result. Keep the result stable across retries and service restarts.
     event_id = str(event['message_id'])
@@ -938,10 +969,23 @@ def cached_answer(event, config, *, answer=model_answer, journal=JOURNAL, media_
         try:
             tasks = scheduled_inventory() if answer is model_answer else []
             last_ids = last_task_selection(db, sender)
-            text = direct_plan(question, history, tasks, last_ids) if answer is model_answer else None
+            last_database = last_database_selection(db, sender)
+            text = direct_plan(question, history, tasks, last_ids, last_database) if answer is model_answer else None
+            database_names = ''
+            if text is None and answer is model_answer and database_client is not None and not (
+                    clearly_general(question) or public_search_requested(question)):
+                try:
+                    if database_lock is None:
+                        database_names = database_catalog_text(database_client)
+                    else:
+                        with database_lock:
+                            database_names = database_catalog_text(database_client)
+                except Exception as exc:
+                    logging.getLogger(__name__).warning('whatsapp_database_catalog_failed type=%s', type(exc).__name__)
             def respond(current_history):
                 if answer is model_answer:
-                    return answer(config, current_history, question, tasks=tasks, last_task_ids=last_ids)
+                    return answer(config, current_history, question, tasks=tasks, last_task_ids=last_ids,
+                                  database_catalog=database_names, last_database=last_database)
                 return answer(config, current_history, question)
             if text is None:
                 independent = (clearly_general(question) or public_search_requested(question)) and not re.search(
@@ -1856,6 +1900,28 @@ def provision_lookup_response(bridge, event, answer, *, journal=JOURNAL, reader=
     return [{'type': 'text', 'text': response}]
 
 
+def database_lookup_response(bridge, event, answer, *, journal=JOURNAL, lookup=database_messages):
+    cached = answer.get('rendered_messages')
+    if cached and all(message.get('type') != 'document' or Path(message['path']).is_file() for message in cached):
+        return cached
+    try:
+        with bridge.lock:
+            messages = lookup(bridge.engine.sharepoint, answer, event)
+    except ValueError as exc:
+        return [{'type': 'text', 'text': str(exc)}]
+    except Exception as exc:
+        logging.getLogger(__name__).warning('whatsapp_database_lookup_failed type=%s', type(exc).__name__)
+        return [{'type': 'text', 'text': 'Não consegui consultar essa base de dados agora. Tente novamente em instantes.'}]
+    summary = '\n'.join(message.get('text', '') for message in messages if message.get('type') == 'text')
+    with LOCK, closing(sqlite3.connect(journal, timeout=10)) as db:
+        ensure_reply_table(db)
+        with db:
+            db.execute('UPDATE replies SET answer=? WHERE sender=? AND event_id=?',
+                       (encode_reply({**answer, 'rendered': summary, 'rendered_messages': messages}),
+                        str(event['sender']), str(event['message_id'])))
+    return messages
+
+
 def dda_lookup_response(event, answer, *, journal=JOURNAL, lookup=dda_lookup_messages):
     cached = answer.get('rendered_messages')
     if cached and all(message.get('type') != 'document' or Path(message['path']).is_file() for message in cached):
@@ -1906,7 +1972,8 @@ def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None
                    confirm=confirm_proposal, continue_launch=continue_native_launch, control_for=confirmation_command,
                    media_followup=answering_attachment_question, catalog_control=catalog_confirmation_command,
                    catalog_confirm=confirm_catalog_request, task_status=scheduled_status_response,
-                   provision_lookup=provision_lookup_response, dda_lookup=dda_lookup_response):
+                   provision_lookup=provision_lookup_response, dda_lookup=dda_lookup_response,
+                   database_lookup=database_lookup_response):
     if (payload.get('channelId') != 'whatsmeow-whatsapp' or payload.get('trustedPortal')
             or payload.get('isGroup')):
         return None
@@ -1951,7 +2018,7 @@ def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None
                 question = event.get('text', '')
                 independent = not payload.get('replyId') and (
                     unrelated_conceptual_question(question) or public_search_requested(question) or
-                    history_requested(question) or direct_dda_plan(question))
+                    history_requested(question) or direct_dda_plan(question) or direct_database_plan(question))
                 native = None if independent or (not payload.get('replyId') and media_followup(event)) else continue_launch(bridge, event)
                 if native is not None:
                     return native
@@ -1959,7 +2026,9 @@ def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None
                     return None
                 try:
                     answer = (reply(event, config) if reply is not None else
-                              cached_answer(event, config, media_root=bridge.engine.media_repository.directory))
+                              cached_answer(event, config, media_root=bridge.engine.media_repository.directory,
+                                            database_client=getattr(bridge.engine, 'sharepoint', None),
+                                            database_lock=getattr(bridge, 'lock', None)))
                 except (OSError, ValueError, KeyError, sqlite3.Error):
                     answer = UNAVAILABLE
                 if isinstance(answer, dict):
@@ -1972,6 +2041,8 @@ def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None
                             messages = dda_lookup(event, answer)
                         elif answer.get('kind') == 'task_answer':
                             messages = [{'type': 'text', 'text': answer['text']}]
+                        elif answer.get('kind') == 'database_lookup':
+                            messages = database_lookup(bridge, event, answer)
                         else:
                             messages = propose(bridge, event, answer)
                     except (OSError, ValueError, KeyError, InvalidOperation, sqlite3.Error) as exc:
