@@ -82,6 +82,12 @@ O índice privado SQLite FTS5 permite procurar termos e nomes de anexos nas base
 
 O arquivo de índice fica em /var/lib/energetica-whatsapp/codex/database-search.sqlite3. Instale energetica-whatsapp-database-index.service e energetica-whatsapp-database-index.timer para atualizar a cada 30 minutos, com atualização somente das bases alteradas. A primeira execução deve ser concluída antes da ativação da consulta transversal. Em atualizações posteriores, acrescente os hashes live e mirror de whatsapp_database_index.py à chamada do instalador.
 
+## Tabelas em imagens
+
+Respostas tabulares são renderizadas em PNG com Pillow, mantendo os dados originais, os cabeçalhos, a ordem dos registros e o resumo em texto. As imagens são paginadas para manter a leitura e usam fonte DejaVu Sans, instalada no servidor. Listas de registros delimitadas também podem ser convertidas sem uma nova chamada ao modelo. Respostas curtas, solicitações de texto simples e falhas de renderização conservam o texto original. O histórico registra a resposta textual completa e os anexos originais continuam disponíveis.
+
+Em atualizações posteriores, acrescente os hashes live e mirror de whatsapp_tables.py depois dos hashes de whatsapp_database_index.py.
+
 ## Histórico integral das fontes acompanhadas
 
 Pedidos sobre todos os andamentos, todas as movimentações ou o histórico desde o início consultam os eventos da fonte acompanhada, quando disponíveis, além do estado atual e dos documentos relevantes. O histórico das verificações agendadas permanece acessível quando especificamente solicitado. As tarefas de acompanhamento podem atualizar um arquivo privado subject-history/<ID>.json com a cronologia verificada; o sincronizador publica esses dados preservando eventos históricos por chave. Na ausência de dados integrais da fonte, a resposta identifica o alcance dos registros disponíveis.
