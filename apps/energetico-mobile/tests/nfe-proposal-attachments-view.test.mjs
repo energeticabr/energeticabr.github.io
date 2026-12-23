@@ -19,6 +19,18 @@ function fixture(t, overrides = {}, provision = false) {
 }
 const tick = () => new Promise(resolve=>setImmediate(resolve));
 
+test('provision proposals omit the account selector while launch proposals retain it', async t => {
+  const provision = fixture(t, {}, true);
+  await provision.view.show({id:'7',pdfName:'nota.pdf'});
+  assert.equal(provision.host.querySelector('[name="accountId"]'), null);
+  const supplier = provision.host.querySelector('[name="supplierId"]');
+  supplier.dispatchEvent(new provision.dom.window.Event('change'));
+  assert.equal(provision.host.querySelector('[name="accountId"]'), null);
+  const launch = fixture(t);
+  await launch.view.show({id:'8',pdfName:'nota.pdf'});
+  assert.ok(launch.host.querySelector('[name="accountId"]'));
+});
+
 test('internal tray follows all lines, accepts each source and submits its files', async t => {
   const h = fixture(t); await h.view.show({id:'7',pdfName:'nota.pdf'});
   const tray=h.host.querySelector('.nfe-proposal-attachments');

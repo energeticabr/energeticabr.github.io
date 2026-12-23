@@ -84,10 +84,10 @@ export function updateNfeProposalBranch(draft, branchId, catalog) {
   })) };
 }
 
-export function updateNfeProposalSupplier(draft, supplierId, catalog) {
+export function updateNfeProposalSupplier(draft, supplierId, catalog, { provision = false } = {}) {
   const supplier = select(catalog.suppliers, supplierId);
   const branchId = selectionId(byLabel(catalog.branches, supplier?.branch));
-  const accountId = selectionId(byLabel(catalog.accounts, supplier?.account));
+  const accountId = provision ? '' : selectionId(byLabel(catalog.accounts, supplier?.account));
   return updateNfeProposalBranch({ ...draft, supplierId, accountId }, branchId, catalog);
 }
 
@@ -96,12 +96,12 @@ export function updateNfeProposalProduct(draft, number, productId, catalog) {
     ? { ...line, productId, stageId:proposedStage(catalog, draft.branchId, productId, number, draft.supplierId) } : line) };
 }
 
-export function buildNfeProposal(invoice, fiscal, catalog) {
+export function buildNfeProposal(invoice, fiscal, catalog, { provision = false } = {}) {
   const proposedProduct = createNfeProductMatcher(catalog.products);
   const header = catalog.learning?.header;
   const supplierId = header?.supplierId || selectionId(proposedSupplier(invoice, catalog.suppliers));
-  const draft = updateNfeProposalSupplier({ date:fiscal.issueDate, paymentDate:'', lines:[] }, supplierId, catalog);
-  if (header?.accountId) draft.accountId = header.accountId;
+  const draft = updateNfeProposalSupplier({ date:fiscal.issueDate, paymentDate:'', lines:[] }, supplierId, catalog, { provision });
+  if (!provision && header?.accountId) draft.accountId = header.accountId;
   const branchId = header?.branchId || draft.branchId;
   const context = { supplierId, branchId };
   const lines = fiscal.lines.map(line => ({
@@ -144,13 +144,14 @@ function checkedDate(value, label, optional = false) {
   return value;
 }
 
-export function validateNfeProposal(draft, fiscal, catalog, { provision = false, legacyUnits = false, legacyPaymentDate = false } = {}) {
+export function validateNfeProposal(draft, fiscal, catalog, { provision = false, legacyUnits = false, legacyPaymentDate = false, reserved = false } = {}) {
   const supplier = select(catalog.suppliers, draft.supplierId);
   const branch = select(catalog.branches, draft.branchId);
-  const account = select(catalog.accounts, draft.accountId);
+  // Frozen reservations must retain their original financial fields for safe retries.
+  const account = !provision || reserved ? select(catalog.accounts, draft.accountId) : undefined;
   if (provision) {
     if (!supplier || !branch) throw new Error('Selecione um fornecedor e uma filial cadastrados.');
-    if (draft.accountId && !account) throw new Error('Selecione uma conta cadastrada ou deixe o campo em branco.');
+    if (reserved && draft.accountId && !account) throw new Error('Selecione uma conta cadastrada ou deixe o campo em branco.');
   } else if (!supplier || !branch || !account) {
     throw new Error('Selecione um fornecedor, uma filial e uma conta cadastrada.');
   }

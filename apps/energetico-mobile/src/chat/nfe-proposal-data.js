@@ -189,13 +189,13 @@ export function createNfeProposalData({ repository, fiscalData, tokenProvider, s
     return rows;
   }
 
-  async function loadCatalog(signal, history = false) {
+  async function loadCatalog(signal, history = false, includeAccounts = !provision) {
     const [suppliers, branches, products, stages, accounts, usage] = await Promise.all([
       items(['FORNECEDORES'], ['Title','DOCUMENTOFORNECEDOR','FILIAL','FORMAPGTO','STATUS'], signal),
       items(['FILIAIS'], ['Title','STATUS'], signal),
       items(['CADASTROPRODUTO','CADASTRO PRODUTO'], ['field_1','SATUS','TIPO','TIPODESPESA','UNIDADE','GERADESEMBOLSO'], signal),
       items(['LANCAMENTOOBRA','LANCAMENTO OBRA'], ['field_3','FILIAL','STATUS'], signal),
-      items(['CADASTROCONTA'], ['Title','STATUS'], signal),
+      includeAccounts ? items(['CADASTROCONTA'], ['Title','STATUS'], signal) : [],
       history ? items(['LANCAMENTOS'], ['Title','field_6','field_7'], signal).catch(() => { active(signal); return null; }) : [],
     ]);
     return {
@@ -240,7 +240,9 @@ export function createNfeProposalData({ repository, fiscalData, tokenProvider, s
     repository, assertSession, authorizeWrite, downloadAttachments, provision,
     resolveLearningScope:async row => (await learningIdentity(row))?.scope,
     async prepare(row, draft, { signal, baseline, manualStages, reserved }) {
-      const [{ fiscal, xmlHash }, catalog] = await Promise.all([loadXml(row, signal), loadCatalog(signal)]);
+      const [{ fiscal, xmlHash }, catalog] = await Promise.all([
+        loadXml(row, signal), loadCatalog(signal, false, !provision || Boolean(reserved && draft.accountId)),
+      ]);
       active(signal);
       if (draft.reviewStamp !== await reviewStamp(draft, catalog, xmlHash)) {
         throw new Error('O XML ou os cadastros desta proposta mudaram. Reabra o relatório para conferir os dados.');
@@ -248,7 +250,7 @@ export function createNfeProposalData({ repository, fiscalData, tokenProvider, s
       // Regenerate old frozen plans exactly; their hashes also protect partially posted records.
       const legacyUnits = reserved && legacyUnitDraft(draft);
       const legacyPaymentDate = reserved && !Object.hasOwn(draft, 'paymentDate');
-      const proposal = (provision ? materializeNfeProvision : materializeNfeProposal)(row, fiscal, draft, catalog, { legacyUnits, legacyPaymentDate });
+      const proposal = (provision ? materializeNfeProvision : materializeNfeProposal)(row, fiscal, draft, catalog, { legacyUnits, legacyPaymentDate, reserved });
       if (baseline) {
         const identity = await learningIdentity(row);
         const example = identity && createNfeLearningExample(identity.invoice, fiscal, baseline, proposal.draft, manualStages);
@@ -270,7 +272,7 @@ export function createNfeProposalData({ repository, fiscalData, tokenProvider, s
       const reserved = await posting.loadReservation(row, { signal });
       await authorizeWrite({ signal });
       const [{ fiscal, xmlHash }, catalog, learning] = await Promise.all([
-        loadXml(row, signal), loadCatalog(signal, !reserved), reserved ? null : loadExamples(row, signal),
+        loadXml(row, signal), loadCatalog(signal, !reserved, !provision || Boolean(reserved?.accountId)), reserved ? null : loadExamples(row, signal),
       ]);
       active(signal);
       if (learning?.examples.length) {
@@ -280,7 +282,7 @@ export function createNfeProposalData({ repository, fiscalData, tokenProvider, s
           stage:(number, branchId, productId, supplierId) => model.stage(lines.get(number), branchId, productId, supplierId),
         };
       }
-      const draft = reserved || buildNfeProposal(row, fiscal, catalog);
+      const draft = reserved || buildNfeProposal(row, fiscal, catalog, { provision });
       const baseline = learning ? { ...draft, lines:draft.lines.map(line => ({ ...line })) } : null;
       return { fiscal, catalog, xmlHash, draft, baseline, reserved:Boolean(reserved),
         legacyUnits:Boolean(reserved) && legacyUnitDraft(draft) };
