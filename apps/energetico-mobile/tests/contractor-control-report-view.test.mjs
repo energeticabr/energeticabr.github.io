@@ -1195,7 +1195,8 @@ test('permite nova consulta de anexos do pedido após falha de autorização',as
 
 test('edita o valor estimado sem expandir a medição e destaca os dois valores quando iguais',async t=>{
   const partial={id:'99',status:'ATIVO',startDate:'2026-08-10',total:180,paidTotal:120.5,estimatedValue:null};
-  const summary=()=>structuredClone({orders:[],partialMeasurements:[partial],totalMeasurements:180,pendingCount:0});
+  const summary=()=>structuredClone({orders:[],partialMeasurements:[partial],totalMeasurements:180,pendingCount:0,
+    globalEstimatedValue:partial.estimatedValue ?? 0});
   const calls=[];
   const {view,root}=setup(t,{
     loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:summary()}}),
@@ -1223,12 +1224,16 @@ test('edita o valor estimado sem expandir a medição e destaca os dois valores 
   editor().querySelector('[type=submit]').click();await tick();
   assert.deepEqual(calls,[['1','99',120.5,null]]);
   assert.equal(editor(),null);
+  assert.match(root.querySelector('.ccr-contract-fields [data-column="globalEstimatedValue"]').textContent,/120,50/);
+  assert.match(metric(root,'activeGlobalValue'),/120,50/);
   assert.ok(fields().every(field=>field.classList.contains('ccr-order-field--success')));
   edit().click();
   assert.equal(editor().querySelector('[name=estimatedValue]').value,'120,50');
   editor().querySelector('[name=estimatedValue]').value='121,00';
   editor().querySelector('[type=submit]').click();await tick();
   assert.ok(fields().every(field=>field.classList.contains('ccr-order-field--danger')));
+  assert.match(root.querySelector('.ccr-contract-fields [data-column="globalEstimatedValue"]').textContent,/121,00/);
+  assert.match(metric(root,'activeGlobalValue'),/121,00/);
 });
 
 test('edita observações e anexos pelo lápis e exibe número e observação no cabeçalho recolhido',async t=>{
@@ -1366,7 +1371,7 @@ test('abre o único contrato ativo após filtrar e permite recolher e atualizar'
   assert.equal(root.querySelector('[data-row-id="2"] button').getAttribute('aria-expanded'),'true');
 });
 
-test('abre os três editores e permite atualizar IDs, anexos e valor',async t=>{
+test('abre os editores de IDs e anexos e mantém o total estimado calculado',async t=>{
   let contract=row(1);
   let files=['Contrato.pdf'];
   const calls=[];
@@ -1401,8 +1406,6 @@ test('abre os três editores e permite atualizar IDs, anexos e valor',async t=>{
   activate('ID ESTIMATIVA');await tick();submit('903');await tick();
   editor.querySelector('[aria-label="Fechar edição"]').click();await tick();
   assert.match(root.querySelector('[data-column="estimateDocumentId"]').textContent,/903/);
-  activate('VALOR GLOBAL ESTIMADO');submit('3.386,08');await tick();
-  assert.equal(editor.open,false);
-  assert.match(metric(root,'activeGlobalValue'),/3\.386,08/);
-  assert.ok(calls.some(call=>call[0]==='globalEstimatedValue' && call[1]===3386.08));
+  assert.equal(root.querySelector('[aria-label="Editar VALOR GLOBAL ESTIMADO"]'),null);
+  assert.match(metric(root,'activeGlobalValue'),/1\.200,50/);
 });

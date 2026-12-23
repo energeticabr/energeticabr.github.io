@@ -4,7 +4,7 @@ import { createSharePointRepository } from "../../../../portal/data/sharepoint-r
 import { createSharePointAttachmentTransport } from "../../../../portal/data/attachments.js";
 import { createContractorMeasurementPdfs } from "./contractor-measurement-pdfs.js";
 import { normalizeContractorRow, normalizeLaunchRow, normalizeMeasurementRow } from "./contractor-report-model.js";
-import { createContractorOrderMeasurements } from "./contractor-order-measurements.js";
+import { createContractorOrderMeasurements, sumMeasurementEstimates } from "./contractor-order-measurements.js";
 import { createContractorPaymentLinks, readContractorLegacyLinks } from "./contractor-payment-links.js";
 
 const SITE = "personal";
@@ -282,26 +282,59 @@ export function createContractorReportData({
   }
 
   async function saveContractField(id, field, expected, value, {signal} = {}) {
+    if (field === "globalEstimatedValue") throw new Error("O valor global estimado é calculado pelas medições.");
     const {list, item, column, value: current} = await readEditableContract(id, field, signal);
     if (current !== expected && current !== value) throw new Error("O campo foi alterado. Atualize o relatório e tente novamente.");
     const numeric = Boolean(column.number || column.currency || column.integer);
     if (!numeric && !column.text) throw new Error("Tipo da coluna incompatível com a edição.");
-    if (field === "globalEstimatedValue") {
-      if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value < 0)) throw new Error("Informe um valor estimado válido.");
-    } else {
-      if (value !== "" && !validId(value)) throw new Error("Informe um ID de descritivo válido.");
-      if (value && value !== current) {
-        const documents = await resolve("documents", signal);
-        await repository.getItem(SITE, documents, value, "$expand=fields", {signal});
-      }
+    if (value !== "" && !validId(value)) throw new Error("Informe um ID de descritivo válido.");
+    if (value && value !== current) {
+      const documents = await resolve("documents", signal);
+      await repository.getItem(SITE, documents, value, "$expand=fields", {signal});
     }
     if (current === value) return;
-    const stored = value === "" || value === null ? null : numeric ? Number(value)
-      : field === "globalEstimatedValue" ? String(value).replace(".", ",") : String(value);
+    const stored = value === "" ? null : numeric ? Number(value) : String(value);
     const eTag = item.eTag ?? item["@odata.etag"] ?? item.fields?.["@odata.etag"];
     await repository.updateItem(SITE, list, id, {[column.name]: stored}, {eTag, signal});
     const confirmed = await readEditableContract(id, field, signal);
     if (confirmed.value !== value) throw new Error("O SharePoint não confirmou o valor gravado. Atualize e tente novamente.");
+  }
+
+  async function savePartialEstimatedValue(id, measurementId, value, options = {}) {
+    const {signal} = options;
+    const field = "globalEstimatedValue";
+    const validateParent = ({column, item}) => {
+      if (column.readOnly || !(column.number || column.currency || column.integer || column.text)) {
+        throw new Error("A coluna de valor global estimado não permite atualização.");
+      }
+      const version = item.eTag ?? item["@odata.etag"] ?? item.fields?.["@odata.etag"];
+      if (!version || version === "*") throw new Error("Não foi possível verificar a versão do contrato.");
+      return version;
+    };
+    validateParent(await readEditableContract(id, field, signal));
+    const measurements = await resolve("measurements", signal);
+    const sum = async () => sumMeasurementEstimates((await allItems(measurements, queryFor(), signal))
+      .filter(item => String(item.fields.NUMEROCONTRATO ?? "").trim() === id)
+      .map(item => item.fields.VALORESTIMADO == null || item.fields.VALORESTIMADO === "" ? null : Number(item.fields.VALORESTIMADO)));
+    await orderMeasurements.savePartialEstimatedValue(id, measurementId, value, options);
+    // Read the parent version before the children so a concurrent parent
+    // update forces a retry instead of accepting an older sum.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const parent = await readEditableContract(id, field, signal);
+      const eTag = validateParent(parent);
+      const total = await sum();
+      try {
+        if (parent.value !== total) {
+          const stored = parent.column.text ? total.toFixed(2).replace(".", ",") : total;
+          await repository.updateItem(SITE, parent.list, id, {[parent.column.name]: stored}, {eTag, signal});
+        }
+      } catch (error) {
+        rethrowAbort(error, signal);
+      }
+      const confirmed = await readEditableContract(id, field, signal);
+      if (confirmed.value === await sum()) return value;
+    }
+    throw new Error("A medição foi gravada, mas o total do contrato não foi confirmado. Salve novamente para atualizar o total.");
   }
 
   async function manageContractDocument(id, field, documentId, operation, details = {}, {signal} = {}) {
@@ -326,7 +359,7 @@ export function createContractorReportData({
     loadExternalProvisions: orderMeasurements.loadExternalProvisions, linkProvision: orderMeasurements.linkProvision,
     assignOrderToPartial: orderMeasurements.assignOrderToPartial, finishPartialMeasurement: orderMeasurements.finishPartialMeasurement,
     savePartialMeasurementNotes: orderMeasurements.savePartialMeasurementNotes,
-    savePartialEstimatedValue: orderMeasurements.savePartialEstimatedValue,
+    savePartialEstimatedValue,
     unlinkOrderLaunch: orderMeasurements.unlinkOrderLaunch, ...measurementPdfs,
   });
 }

@@ -30,6 +30,17 @@ const orderTotal = rows => rows.some(row=>row.total===null) ? null
   : rows.reduce((sum,row)=>sum.plus(new Decimal(row.total).toDecimalPlaces(2)),new Decimal(0)).toNumber();
 const estimatedValue = value => value == null || value === '' ? null : Number(value);
 
+export function sumMeasurementEstimates(values) {
+  let sum = new Decimal(0);
+  for (const value of values) {
+    if (value === null) continue;
+    if (!Number.isFinite(value) || value < 0) throw new Error('Há uma medição com valor estimado inválido.');
+    sum = sum.plus(new Decimal(value).toDecimalPlaces(2));
+  }
+  if (!Number.isSafeInteger(sum.times(100).toNumber())) throw new Error('O total estimado excede o limite válido.');
+  return sum.toNumber();
+}
+
 function partialLink(order, launches) {
   const references = [...new Set([order.fields[PARTIAL], ...launches.map(row=>row.partial)].map(numericId).filter(Boolean))];
   return {id:references.length===1 ? references[0] : '', conflict:references.length>1,
@@ -347,6 +358,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
       summary.totalMeasurements = orderTotal(summary.orders);
       if (partials) {
         summary.partialMeasurements ??= [];
+        summary.globalEstimatedValue = sumMeasurementEstimates(summary.partialMeasurements.map(row=>row.estimatedValue));
         const byId = new Map(summary.partialMeasurements.map(row=>[row.id,[]]));
         for (const order of summary.orders) {
           byId.get(order.measurementId)?.push(order);
