@@ -1207,12 +1207,12 @@ test('edita o valor estimado sem expandir a medição e destaca os dois valores 
   });
   await view.open();openContract(root.querySelector('.ccr-select-row'));
   const group=root.querySelector('[data-partial-id="99"]');
-  const fields=()=>[...group.querySelectorAll('summary .ccr-order-field')];
+  const fields=()=>[...group.querySelectorAll('summary .ccr-order-field')].filter(field=>['Valor','Valor estimado'].includes(field.querySelector('.ccr-order-field-label').textContent));
   const edit=()=>group.querySelector('.ccr-estimate-edit');
   const editor=()=>root.querySelector('.ccr-partial-editor[open]');
-  assert.deepEqual(fields().slice(2,4).map(field=>field.querySelector('.ccr-order-field-label').textContent),['Valor','Valor estimado']);
-  assert.deepEqual(fields().slice(2,4).map(field=>field.querySelector('strong').textContent),['R$ 120,50','PENDENTE']);
-  assert.ok(fields().slice(2,4).every(field=>field.classList.contains('ccr-order-field--danger')));
+  assert.deepEqual(fields().map(field=>field.querySelector('.ccr-order-field-label').textContent),['Valor','Valor estimado']);
+  assert.deepEqual(fields().map(field=>field.querySelector('strong').textContent),['R$ 120,50','PENDENTE']);
+  assert.ok(fields().every(field=>field.classList.contains('ccr-order-field--danger')));
   edit().click();
   assert.equal(group.open,false);
   editor().querySelector('[name=estimatedValue]').value='120,50';
@@ -1223,18 +1223,18 @@ test('edita o valor estimado sem expandir a medição e destaca os dois valores 
   editor().querySelector('[type=submit]').click();await tick();
   assert.deepEqual(calls,[['1','99',120.5,null]]);
   assert.equal(editor(),null);
-  assert.ok(fields().slice(2,4).every(field=>field.classList.contains('ccr-order-field--success')));
+  assert.ok(fields().every(field=>field.classList.contains('ccr-order-field--success')));
   edit().click();
   assert.equal(editor().querySelector('[name=estimatedValue]').value,'120,50');
   editor().querySelector('[name=estimatedValue]').value='121,00';
   editor().querySelector('[type=submit]').click();await tick();
-  assert.ok(fields().slice(2,4).every(field=>field.classList.contains('ccr-order-field--danger')));
+  assert.ok(fields().every(field=>field.classList.contains('ccr-order-field--danger')));
 });
 
-test('edita observações e anexos pelo lápis sem expandir a medição e exibe o texto salvo junto aos pedidos',async t=>{
+test('edita observações e anexos pelo lápis e exibe número e observação no cabeçalho recolhido',async t=>{
   const calls=[];
   const partial={id:'99',status:'ATIVO',startDate:'2026-08-10',endDate:'',total:0,notes:'Anterior',hasAttachments:false};
-  const final={...partial,id:'98',status:'FINALIZADO'};
+  const final={...partial,id:'98',status:'FINALIZADO',notes:''};
   const order={id:'626',description:'Serviço',total:0,launches:[],measurementId:'99'};
   const summary=()=>structuredClone({orders:[order],partialMeasurements:[partial,final],totalMeasurements:0,pendingCount:0});
   let failUpload=true;
@@ -1255,7 +1255,13 @@ test('edita observações e anexos pelo lápis sem expandir a medição e exibe 
   await view.open();openContract(root.querySelector('.ccr-select-row'));
   const group=root.querySelector('[data-partial-id="99"]');
   const icon=()=>group.querySelector('.ccr-partial-attachment-icon');
-  assert.equal(icon().nextElementSibling.textContent,'Medição 99');
+  const identity=()=>icon().nextElementSibling;
+  const observation=()=>identity().nextElementSibling;
+  assert.equal(identity().querySelector('.ccr-order-field-label').textContent,'Medição');
+  assert.equal(identity().querySelector('strong').textContent,'99');
+  assert.equal(observation().querySelector('.ccr-order-field-label').textContent,'Observação');
+  assert.equal(observation().querySelector('strong').textContent,'Anterior');
+  assert.equal(root.querySelector('[data-partial-id="98"] summary .ccr-partial-note strong').textContent,'—');
   assert.equal(icon().disabled,true);
   const edit=()=>group.querySelector('.ccr-partial-edit');
   const editor=()=>root.querySelector('.ccr-partial-editor[open]');
@@ -1278,15 +1284,17 @@ test('edita observações e anexos pelo lápis sem expandir a medição e exibe 
   assert.equal(files.multiple,true);
   files.form.querySelector('[type=submit]').click();await tick();
   assert.match(editor().textContent,/Submeta novamente/);
-  assert.equal(group.querySelector('.ccr-partial-note-text').textContent,'Armação revisada');
+  assert.equal(group.open,false);
+  assert.equal(observation().querySelector('strong').textContent,'Armação revisada');
   failUpload=false;
   files.form.querySelector('[type=submit]').click();await tick();
   assert.equal(editor(),null);
   assert.equal(group.open,false);
   assert.equal(icon().disabled,false);
   group.open=true;
-  assert.equal(group.querySelector('.ccr-partial-documents').querySelector('textarea,input,button'),null);
-  assert.equal(group.querySelector('.ccr-partial-note-text').textContent,'Armação revisada');
+  assert.equal(observation().querySelector('textarea,input,button'),null);
+  assert.equal(observation().querySelector('strong').textContent,'Armação revisada');
+  assert.equal(group.querySelectorAll('.ccr-partial-note').length,1);
   assert.ok(group.querySelector('[data-order-id="626"]'));
   icon().click();await tick();
   assert.equal(group.open,true);

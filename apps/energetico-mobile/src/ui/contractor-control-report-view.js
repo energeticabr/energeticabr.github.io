@@ -835,7 +835,6 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         if (oldHeader) oldHeader.replaceWith(header);
         else group.append(header);
       }
-      syncPartialNotes(group,partial);
       const orders = group.querySelector(':scope > .ccr-partial-orders') ?? make('div','ccr-partial-orders');
       if (!orders.parentNode) group.append(orders);
       syncOrders(orders,assigned.get(partial.id),contractId,savedOrderId,true);
@@ -868,12 +867,13 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         empty:'Nenhum anexo na medição.',error:'Não foi possível abrir os anexos da medição.',loading:'Consultando anexos…',
       },contractId,partial.id,status));
     }
-    header.append(make('strong','',`Medição ${partial.id}`));
     const paidTotal = Object.hasOwn(partial,'paidTotal') ? partial.paidTotal : partial.total;
     const matchesEstimate = Number.isFinite(paidTotal) && Number.isFinite(partial.estimatedValue)
       && Math.round(paidTotal*100)===Math.round(partial.estimatedValue*100);
     const valueTone = matchesEstimate ? 'success' : 'danger';
     const fields = [
+      ['Medição',partial.id,'neutral'],
+      ['Observação',partial.notes || '—','neutral'],
       ['Início',formatReportDate(partial.startDate),'success'],
       ['Fim',formatReportDate(partial.endDate),'danger'],
       ['Valor',formatReportMoney(paidTotal),valueTone],
@@ -884,6 +884,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     for (const [label,value,tone] of fields) {
       const field = make('span',`ccr-order-field ccr-order-field--${tone}`);
       field.append(make('span','ccr-order-field-label',label),make('strong','',value));
+      if (label==='Observação') field.classList.add('ccr-partial-note');
       if (label==='Valor estimado' && data.savePartialEstimatedValue) {
         field.classList.add('ccr-partial-estimate');
         const edit=button('ccr-action ccr-estimate-edit',`Editar valor estimado da medição ${partial.id}`,'✎');
@@ -920,17 +921,6 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     if (actions.childElementCount) header.append(actions);
     header.append(status);
     return header;
-  }
-
-  function syncPartialNotes(group,partial) {
-    const existing=group.querySelector(':scope > .ccr-partial-documents');
-    if (!partial.notes) {
-      existing?.remove();
-      return;
-    }
-    const section=existing ?? make('div','ccr-partial-documents');
-    section.replaceChildren(make('strong','','Observações da medição'),make('p','ccr-partial-note-text',partial.notes));
-    if (!existing) group.querySelector(':scope > summary').after(section);
   }
 
   function openPartialEstimateEditor(contractId,partial) {
