@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 
 from whatsapp_catalog_recommendations import CatalogSnapshot, CatalogClarification, recommend, REGISTRATIONS, normalize
 from whatsapp_scheduled_tasks import inventory as scheduled_inventory, catalog_text as scheduled_catalog, format_status as scheduled_status
+from whatsapp_dda import direct_dda_plan, lookup_messages as dda_lookup_messages
 
 
 SITE = 'https://energetico-mcp.adventurouscanopy128.chatgpt.site/api/whatsapp/mcp'
@@ -47,6 +48,9 @@ INSTRUCTIONS = (
     'Você responde no WhatsApp do Energético, em português brasileiro. '
     'O usuário pode perguntar sobre qualquer tarefa agendada, inclusive por assunto: '
     'por exemplo, veja meu processo no Betha, o que aconteceu na Fairfax, situação das tarefas ou próxima execução. '
+    'Perguntas sobre DDAs individuais, vencimentos, boletos, valores ou documentos financeiros '
+    'se referem aos registros de DDAs, e não ao estado de um agendamento. A consulta direta de DDA '
+    'é identificada pelo servidor, incluindo o período e o envio de anexos. '
     'Quando corresponder ao catálogo de tarefas abaixo, use kind=scheduled_status, indique task_ids '
     'com os IDs exatos das tarefas pertinentes e all_tasks=true somente se quiser a lista de todas. '
     'Não solicite os dados de um processo já acompanhado por uma tarefa cadastrada. O servidor lê o '
@@ -146,6 +150,10 @@ INSTRUCTIONS = (
 
 def direct_task_plan(question, tasks):
     query = normalize(question)
+    if re.search(r'\bddas?\b', query) and re.search(r'\b(vencem?|vence|vencimento|vencidos?|'
+        r'boletos?|anexos?|parcelas?|valor|pagar|pendentes?|agendados?)\b', query) and not re.search(
+        r'\b(rotina|tarefa|timer|lembrete|automacao)\b', query):
+        return None
     if re.search(r'\b(crie|cadastre|registre|cancele|desative|execute|edite|altere)\b', query):
         return None
     general_list = bool(re.search(r'\b(tarefas|rotinas|agendamentos)\b', query) and re.search(
@@ -240,7 +248,7 @@ def direct_provision_plan(question, history):
 
 
 def direct_plan(question, history, tasks):
-    return direct_task_plan(question, tasks) or direct_provision_plan(question, history)
+    return direct_dda_plan(question, history) or direct_task_plan(question, tasks) or direct_provision_plan(question, history)
 
 
 def cached_mcp_list(config):
@@ -455,7 +463,7 @@ def decode_reply(value):
             parsed = json.loads(value[len('launch-proposal:'):])
         except ValueError:
             return value
-        if isinstance(parsed, dict) and parsed.get('kind') in {'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status', 'provision_lookup'}:
+        if isinstance(parsed, dict) and parsed.get('kind') in {'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status', 'provision_lookup', 'dda_lookup'}:
             return parsed
     return value
 
@@ -1670,6 +1678,24 @@ def provision_lookup_response(bridge, event, answer, *, journal=JOURNAL, reader=
     return [{'type': 'text', 'text': response}]
 
 
+def dda_lookup_response(event, answer, *, journal=JOURNAL, lookup=dda_lookup_messages):
+    cached = answer.get('rendered_messages')
+    if cached and all(message.get('type') != 'document' or Path(message['path']).is_file() for message in cached):
+        return cached
+    try:
+        messages = lookup(answer, event)
+    except Exception as exc:
+        logging.getLogger(__name__).warning('whatsapp_dda_lookup_failed type=%s', type(exc).__name__)
+        return [{'type': 'text', 'text': 'Não consegui consultar a lista de DDAs do Sicoob agora. Tente novamente em instantes.'}]
+    with LOCK, closing(sqlite3.connect(journal, timeout=10)) as db:
+        ensure_reply_table(db)
+        with db:
+            db.execute('UPDATE replies SET answer=? WHERE sender=? AND event_id=?',
+                       (encode_reply({**answer, 'rendered': messages[0]['text'], 'rendered_messages': messages}),
+                        str(event['sender']), str(event['message_id'])))
+    return messages
+
+
 def scheduled_status_response(event, answer, *, journal=JOURNAL, inventory=scheduled_inventory):
     # The model only selects identifiers. All dates and results come from the
     # private snapshot or live server timers, and are rendered without a model.
@@ -1702,7 +1728,7 @@ def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None
                    confirm=confirm_proposal, continue_launch=continue_native_launch, control_for=confirmation_command,
                    media_followup=answering_attachment_question, catalog_control=catalog_confirmation_command,
                    catalog_confirm=confirm_catalog_request, task_status=scheduled_status_response,
-                   provision_lookup=provision_lookup_response):
+                   provision_lookup=provision_lookup_response, dda_lookup=dda_lookup_response):
     if (payload.get('channelId') != 'whatsmeow-whatsapp' or payload.get('trustedPortal')
             or payload.get('isGroup')):
         return None
@@ -1744,7 +1770,8 @@ def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None
             elif control:
                 messages = confirm(bridge, event, *control)
             else:
-                native = None if (not payload.get('replyId') and media_followup(event)) else continue_launch(bridge, event)
+                independent_dda = not payload.get('replyId') and direct_dda_plan(event.get('text', ''))
+                native = None if independent_dda or (not payload.get('replyId') and media_followup(event)) else continue_launch(bridge, event)
                 if native is not None:
                     return native
                 if event.get('reply_id') or payload.get('replyId'):
@@ -1760,6 +1787,8 @@ def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None
                             messages = task_status(event, answer)
                         elif answer.get('kind') == 'provision_lookup':
                             messages = provision_lookup(bridge, event, answer)
+                        elif answer.get('kind') == 'dda_lookup':
+                            messages = dda_lookup(event, answer)
                         else:
                             messages = propose(bridge, event, answer)
                     except (OSError, ValueError, KeyError, InvalidOperation, sqlite3.Error) as exc:

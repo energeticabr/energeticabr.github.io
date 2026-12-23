@@ -59,3 +59,9 @@ Consultas explícitas de tarefas e buscas simples de provisões são identificad
 O histórico textual é carregado primeiro. Os arquivos são verificados e disponibilizados somente quando a pergunta depende deles ou é um seguimento direto do recebimento. Se necessário, o modelo solicita ao servidor que recupere os anexos. A lista de ferramentas MCP é reutilizada por até cinco minutos para a mesma configuração autorizada; resultados de consultas não são reutilizados. A serialização das respostas é por remetente, evitando que chamadas externas segurem o bloqueio geral do registro de anexos.
 
 As consultas individuais de status apresentam primeiro o resultado substantivo, mudanças ou ausência de novidades quando confirmada pelas execuções, e a data da última verificação. A sincronização local preserva a data inicial de uma sequência de resultados explícitos sem novidades e o resultado anterior para contextualizar verificações silenciosas. Horários agendados, frequência, fonte e data de sincronização aparecem somente quando solicitados.
+
+## Consultas de DDA e anexos
+
+O atendimento privado interpreta consultas por vencimento e solicitações de anexos dos DDAs como consultas financeiras, independentemente do agendamento dos lembretes. A pesquisa usa a mesma fonte autenticada e seleção de DDAs em aberto ou agendados usada pelos avisos de vencimento. Vencimentos podem ser consultados por dia, semana, mês ou intervalo. Ao solicitar os documentos, o canal baixa e entrega todos os anexos existentes nos itens encontrados, inclusive documentos fiscais, preservando os bytes e identificando o fornecedor e o valor. Nenhuma operação de pagamento é iniciada pela consulta.
+
+Na atualização seguinte do pacote, informe também os hashes live e mirror de whatsapp_dda.py depois dos hashes de whatsapp_scheduled_tasks.py.
