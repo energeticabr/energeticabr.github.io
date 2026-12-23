@@ -23,6 +23,7 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 from whatsapp_catalog_recommendations import CatalogSnapshot, CatalogClarification, recommend, REGISTRATIONS, normalize
+from whatsapp_scheduled_tasks import inventory as scheduled_inventory, catalog_text as scheduled_catalog, format_status as scheduled_status
 
 
 SITE = 'https://energetico-mcp.adventurouscanopy128.chatgpt.site/api/whatsapp/mcp'
@@ -35,6 +36,14 @@ ATTACHMENT_QUESTION = 'O que deseja fazer com essa foto?'
 UNAVAILABLE = 'Não consegui consultar o MCP do Energético agora. Tente novamente em instantes.'
 INSTRUCTIONS = (
     'Você responde no WhatsApp do Energético, em português brasileiro. '
+    'O usuário pode perguntar sobre qualquer tarefa agendada, inclusive por assunto: '
+    'por exemplo, veja meu processo no Betha, o que aconteceu na Fairfax, situação das tarefas ou próxima execução. '
+    'Quando corresponder ao catálogo de tarefas abaixo, use kind=scheduled_status, indique task_ids '
+    'com os IDs exatos das tarefas pertinentes e all_tasks=true somente se quiser a lista de todas. '
+    'Não solicite os dados de um processo já acompanhado por uma tarefa cadastrada. O servidor lê o '
+    'último resultado real registrado, a situação, horários e data da sincronização. Não invente status. '
+    'Uma consulta de status não executa nem altera a tarefa agendada. '
+
     'Interprete a solicitação considerando as mensagens anteriores. Se houver dúvida material sobre '
     'a intenção, o que deve ser feito, o registro, a obra, o período ou qualquer dado necessário, '
     'pergunte diretamente ao usuário antes de responder com uma suposição. '
@@ -97,14 +106,17 @@ INSTRUCTIONS = (
 )
 
 
-def model_answer(config, history, question, *, request=urlopen):
+def model_answer(config, history, question, *, request=urlopen, tasks=None):
     from codex_agents import free_credit_cents
 
     free_credit_cents()
     key = API_KEY.read_text(encoding='ascii').strip()
+    tasks = scheduled_inventory() if tasks is None else tasks
+    task_catalog = scheduled_catalog(tasks)
     payload = {
         'model': MODEL, 'store': False, 'instructions': INSTRUCTIONS + '\nData civil em São Paulo: ' +
-        datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat(),
+        datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat() +
+        '\nCatálogo de tarefas agendadas (metadados):\n' + (task_catalog or 'Sem dados sincronizados'),
         'input': [*history, {'role': 'user', 'content': question}],
         'max_output_tokens': 2400 if has_attachment_context(history) else 900, 'reasoning': {'effort': 'low'},
         'tools': [{
@@ -121,7 +133,7 @@ def model_answer(config, history, question, *, request=urlopen):
             'schema': {
                 'type': 'object', 'additionalProperties': False,
                 'properties': {
-                    'kind': {'type': 'string', 'enum': ['clarification', 'answer', 'attachment_answer', 'launch_create', 'launch_edit', 'provision_create', 'catalog_create']},
+                    'kind': {'type': 'string', 'enum': ['clarification', 'answer', 'attachment_answer', 'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status']},
                     'text': {'type': 'string'},
                     'launch_id': {'type': ['integer', 'null']},
                     'fields': {'type': 'array', 'items': {
@@ -143,8 +155,10 @@ def model_answer(config, history, question, *, request=urlopen):
                     'supplier_document': {'type': ['string', 'null']},
                     'catalog_kind': {'type': ['string', 'null'], 'enum': [None, 'product', 'supplier', 'stage', 'account', 'unit']},
                     'catalog_name': {'type': ['string', 'null']},
+                    'task_ids': {'type': 'array', 'items': {'type': 'string'}},
+                    'all_tasks': {'type': 'boolean'},
                 },
-                'required': ['kind', 'text', 'launch_id', 'fields', 'lines', 'source_files', 'supplier_alias', 'supplier_document', 'catalog_kind', 'catalog_name'],
+                'required': ['kind', 'text', 'launch_id', 'fields', 'lines', 'source_files', 'supplier_alias', 'supplier_document', 'catalog_kind', 'catalog_name', 'task_ids', 'all_tasks'],
             },
         }},
     }
@@ -182,8 +196,10 @@ def parse_model_reply(result, *, attachment_context=False):
         if kind == 'launch_edit':
             if not isinstance(reply.get('launch_id'), int) or reply['launch_id'] <= 0:
                 raise RuntimeError('Launch ID missing')
-    elif kind not in {'launch_create', 'provision_create', 'catalog_create'}:
+    elif kind not in {'launch_create', 'provision_create', 'catalog_create', 'scheduled_status'}:
         raise RuntimeError('Invalid WhatsApp reply kind')
+    if kind == 'scheduled_status':
+        return {'kind': kind, 'text': text, 'task_ids': reply.get('task_ids') or [], 'all_tasks': reply.get('all_tasks') is True}
     if kind == 'catalog_create':
         if reply.get('catalog_kind') not in REGISTRATIONS or not str(reply.get('catalog_name') or '').strip():
             raise RuntimeError('Cadastro não identificado')
@@ -223,7 +239,7 @@ def decode_reply(value):
             parsed = json.loads(value[len('launch-proposal:'):])
         except ValueError:
             return value
-        if isinstance(parsed, dict) and parsed.get('kind') in {'launch_create', 'launch_edit', 'provision_create', 'catalog_create'}:
+        if isinstance(parsed, dict) and parsed.get('kind') in {'launch_create', 'launch_edit', 'provision_create', 'catalog_create', 'scheduled_status'}:
             return parsed
     return value
 
@@ -1162,11 +1178,27 @@ def answering_attachment_question(event, *, journal=JOURNAL):
     return bool(row and row[0] == ATTACHMENT_QUESTION)
 
 
+def scheduled_status_response(event, answer, *, journal=JOURNAL, inventory=scheduled_inventory):
+    # The model only selects identifiers. All dates and results come from the
+    # private snapshot or live server timers, and are rendered without a model.
+    if 'rendered' in answer:
+        response = answer['rendered']
+    else:
+        response = scheduled_status(answer.get('task_ids', []), answer.get('all_tasks') is True,
+                                    tasks=inventory())
+        with LOCK, closing(sqlite3.connect(journal, timeout=10)) as db:
+            ensure_reply_table(db)
+            with db:
+                db.execute('UPDATE replies SET answer=? WHERE sender=? AND event_id=?',
+                           (encode_reply({**answer, 'rendered': response}), str(event['sender']), str(event['message_id'])))
+    return [{'type': 'text', 'text': response}]
+
+
 def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None,
                    receive_attachments=record_attachment_receipt, propose=proposal_response,
                    confirm=confirm_proposal, continue_launch=continue_native_launch, control_for=confirmation_command,
                    media_followup=answering_attachment_question, catalog_control=catalog_confirmation_command,
-                   catalog_confirm=confirm_catalog_request):
+                   catalog_confirm=confirm_catalog_request, task_status=scheduled_status_response):
     if (payload.get('channelId') != 'whatsmeow-whatsapp' or payload.get('trustedPortal')
             or payload.get('isGroup')):
         return None
@@ -1220,7 +1252,8 @@ def route_whatsapp(bridge, payload, normalize, *, config_path=CONFIG, reply=None
                     answer = UNAVAILABLE
                 if isinstance(answer, dict):
                     try:
-                        messages = propose(bridge, event, answer)
+                        messages = (task_status(event, answer) if answer.get('kind') == 'scheduled_status'
+                                    else propose(bridge, event, answer))
                     except (OSError, ValueError, KeyError, InvalidOperation, sqlite3.Error) as exc:
                         logging.getLogger(__name__).warning('whatsapp_proposal_failed type=%s', type(exc).__name__)
                         message = str(exc) if isinstance(exc, ValueError) else 'Não consegui preparar a proposta. Confira os dados e tente novamente.'

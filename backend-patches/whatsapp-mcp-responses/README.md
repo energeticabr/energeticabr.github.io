@@ -37,3 +37,9 @@ Propostas de criação consultam os catálogos vigentes e o histórico de LANCAM
 A imagem identifica os valores canônicos e as referências usadas. Quando há código, unidade ou identidade ambígua, o usuário deve confirmar o cadastro correspondente. Se não houver item semelhante, o assistente pergunta se pode cadastrar o item; o SIM é vinculado à solicitação pendente, e o cadastro é feito pelo formulário oficial com confirmação final. Também é possível solicitar explicitamente um novo cadastro. A proposta financeira original é reavaliada após a conclusão do cadastro. Nenhuma proposta financeira avança se os cadastros validados tiverem mudado antes da confirmação.
 
 O instalador inclui o módulo whatsapp_catalog_recommendations.py. Na primeira instalação, os hashes anteriores do módulo auxiliar são ausentes; nas atualizações seguintes, informe também HELPER_LIVE_SHA256 e HELPER_MIRROR_SHA256 ao executar deploy.sh.
+
+## Status das tarefas agendadas
+
+O assistente privado permite consultar pelo assunto, título ou listar todas as tarefas. O inventário inclui temporizadores do servidor em tempo real e duas fontes de tarefas Codex, publicadas pelo sincronizador local. A resposta usa diretamente os últimos resultados registrados, inclusive execuções sem notificação, com situação, horário e data da sincronização. A consulta não executa nem altera uma tarefa.
+
+O computador publica o inventário local periodicamente com sync_scheduled_tasks.py e encaminha o snapshot das tarefas da nuvem quando disponível. Use Python 3.11+ com dateutil e tzdata e configure a identidade SSH já autorizada no arquivo sync-config.json fora do repositório. A publicação é atômica e o servidor valida a origem, os identificadores e a data. O resultado permanece consultável se o computador estiver offline, com a data da última sincronização. Em atualizações posteriores do pacote, informe também os hashes live e mirror de whatsapp_scheduled_tasks.py.
