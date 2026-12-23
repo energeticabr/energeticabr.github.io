@@ -91,12 +91,57 @@ def task_history(item):
     return normalized_history(entries)
 
 
+def normalized_subject_history(value):
+    if not isinstance(value, dict) or value.get('schema') != 1:
+        return None
+    verified = iso(value.get('verified_at'))
+    subject = clean(value.get('subject'), 500)
+    source = clean(value.get('source'), 500)
+    if not verified or not subject or not source or not isinstance(value.get('events'), list):
+        return None
+    events = {}
+    for original in value['events'][:500]:
+        if not isinstance(original, dict):
+            continue
+        occurred = iso(original.get('at'))
+        description = clean(original.get('description'), 2000)
+        if not occurred or not description:
+            continue
+        key = clean(original.get('key'), 200) or occurred + ':' + description.casefold()[:180]
+        events[key] = {'key': key, 'at': occurred, 'description': description}
+    details = value.get('details') or []
+    if not isinstance(details, list):
+        details = []
+    source_url = clean(value.get('source_url'), 1000)
+    if not source_url.startswith('https://') or 'keyaccess' in source_url.casefold():
+        source_url = None
+    return {'schema': 1, 'verified_at': verified, 'subject': subject, 'source': source,
+            'source_url': source_url, 'current_status': clean(value.get('current_status'), 2000) or None,
+            'events': sorted(events.values(), key=lambda event: event['at']),
+            'incomplete': bool(value.get('incomplete') or len(value['events']) > 500 or len(events) < min(len(value['events']), 500)),
+            'details': [clean(detail, 1500) for detail in details[:30] if clean(detail, 1500)]}
+
+
+def merge_subject_history(previous, current):
+    if not previous:
+        return current
+    if not current or current['verified_at'] < previous['verified_at']:
+        return previous
+    # Preserve older verified events while permitting a correction by stable event key.
+    events = {event['key']: event for event in previous['events']}
+    events.update({event['key']: event for event in current['events']})
+    return {**current, 'events': sorted(events.values(), key=lambda event: event['at'])[:500],
+            'incomplete': bool(current.get('incomplete') or previous.get('incomplete') or len(events) > 500)}
+
+
 def merge_task_history(snapshot, previous):
     old = {item['id']: item for item in previous.get('tasks', [])}
     for item in snapshot['tasks']:
         earlier = old.get(item['id'])
         item['history'] = normalized_history(
             (task_history(earlier) if earlier else []) + task_history(item))
+        item['subject_history'] = merge_subject_history(
+            earlier.get('subject_history') if earlier else None, item.get('subject_history'))
     return snapshot
 
 
@@ -138,6 +183,7 @@ def normalized_snapshot(value, source):
             'prior_result': clean(original.get('prior_result'), 5000) or None,
             'prior_result_at': iso(original.get('prior_result_at')),
             'history': normalized_history(original.get('history')),
+            'subject_history': normalized_subject_history(original.get('subject_history')),
             'aliases': [clean(alias, 100) for alias in aliases[:12] if clean(alias, 100)],
             'observed_at': observed,
         })
@@ -362,6 +408,14 @@ def requested_details(item, fields):
 
 
 def status_summary(item):
+    subject = item.get('subject_history')
+    if subject and subject.get('current_status') and subject['verified_at'] > (item.get('result_at') or ''):
+        lines = [subject['current_status']]
+        if subject.get('events'):
+            last_event = subject['events'][-1]
+            lines.append(f"Último evento registrado em {date_label(last_event['at'])}: {last_event['description']}")
+        lines.append('Última consulta à fonte em ' + date_label(subject['verified_at']) + '.')
+        return lines
     run = item.get('run_status')
     last = item.get('last_run')
     result_at = item.get('result_at')
@@ -421,13 +475,52 @@ def status_summary(item):
 
 
 def history_requested(question):
-    return bool(re.search(r'\b(hist[oó]rico|cronologia|movimenta[cç][oõ]es anteriores|'
+    query = str(question or '')
+    exhaustive = re.search(r'\b(tod[ao]s?|tudo|completo|integral|desde (?:o |a )?(?:in[ií]cio|abertura))\b',
+                           query, re.I)
+    focused = re.search(r'\b(quantas|quantos|qual foi a [uú]ltima|qual a [uú]ltima|'
+                        r'somente|apenas|s[oó] as datas|resuma|em poucas palavras)\b', query, re.I)
+    if focused and not exhaustive:
+        return False
+    return bool(re.search(r'\b(hist[oó]rico|cronologia|movimenta[cç][oõ]es|andamentos|'
                           r'an[aá]lises anteriores|verifica[cç][oõ]es anteriores|antes disso|'
-                          r'o que aconteceu antes|quais foram as etapas|linha do tempo|passado|[uú]ltimas movimenta[cç][oõ]es|[uú]ltimas verifica[cç][oõ]es)\b',
+                          r'o que aconteceu antes|tudo (?:o )?que aconteceu|quais foram as etapas|'
+                          r'linha do tempo|desde (?:o |a )?(?:in[ií]cio|abertura|protocolo)|'
+                          r'passado|[uú]ltimas verifica[cç][oõ]es)\b', query, re.I))
+
+
+def monitoring_history_requested(question):
+    return bool(re.search(r'hist[oó]rico (?:d[ao]s? )?(?:verifica[cç]|execu[cç]|agendamento|rotina|monitoramento)|'
+                          r'(?:[uú]ltimas|anteriores) (?:verifica[cç]|execu[cç])|'
+                          r'(?:quando|quantas|quais) (?:vezes )?(?:foi|foram) (?:verificad|executad)',
                           str(question or ''), re.I))
 
 
+def format_subject_history(subject):
+    lines = [f"*Histórico do {subject['subject']}*"]
+    for event in subject.get('events', []):
+        lines.append(f"• {date_label(event['at'])} — {event['description']}")
+    if subject.get('current_status'):
+        lines.append(f"*Situação atual:* {subject['current_status']}")
+    if subject.get('details'):
+        lines.extend(f"• {detail}" for detail in subject['details'])
+    if subject.get('incomplete'):
+        lines.append('Parte dos eventos da fonte não está disponível no registro sincronizado.')
+    lines.append(f"Verificado em {date_label(subject['verified_at'])} na fonte {subject['source']}.")
+    if subject.get('source_url'):
+        lines.append(subject['source_url'])
+    return '\n'.join(lines)
+
+
 def format_history(item, question):
+    subject = item.get('subject_history')
+    if subject and not monitoring_history_requested(question):
+        result = format_subject_history(subject)
+        if item.get('result_at') and item['result_at'] > subject['verified_at'] and not item.get('unchanged_since'):
+            latest = compact_result(item.get('result'))
+            if latest:
+                result += '\n\nAtualização posterior registrada em ' + date_label(item['result_at']) + ': ' + latest
+        return result
     entries = task_history(item)
     if re.search(r'\b(anterior|anteriores|antes disso|antes)\b', str(question or ''), re.I) and entries:
         entries = entries[1:]
@@ -435,7 +528,9 @@ def format_history(item, question):
         return (f"Histórico anterior de {item['title']} ainda não está registrado."
                 if item.get('result_at') else 'Ainda não há histórico de verificações registrado.')
     entries = list(reversed(entries))
-    lines = [f"*Histórico de {item['title']}*"]
+    lines = [f"*Histórico das verificações de {item['title']}*"]
+    if not monitoring_history_requested(question):
+        lines.append('O histórico integral da fonte ainda não foi sincronizado. Estes são os registros disponíveis do acompanhamento.')
     quiet_group = []
 
     def flush_quiet():

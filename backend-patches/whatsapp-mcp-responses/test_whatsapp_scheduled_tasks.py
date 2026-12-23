@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from whatsapp_mcp import parse_model_reply, route_whatsapp, scheduled_status_response
-from whatsapp_scheduled_tasks import format_status, normalized_snapshot, server_tasks, merge_task_history
+from whatsapp_scheduled_tasks import format_status, normalized_snapshot, server_tasks, merge_task_history, normalized_subject_history, history_requested
 
 
 OBSERVED = '2026-12-22T20:03:00+00:00'
@@ -68,6 +68,34 @@ class ScheduledStatusTests(unittest.TestCase):
         self.assertIn('A verificação mais recente falhou.', text)
         self.assertIn('22/12/2026 às 17:03', text)
         self.assertIn('22/12/2026 às 20:00', text)
+
+    def test_full_subject_history_uses_source_events_not_monitoring_checks(self):
+        task = {**self.tasks()[0], 'subject_history': normalized_subject_history({
+            'schema': 1, 'subject': 'Processo exemplo', 'source': 'Portal oficial',
+            'verified_at': '2026-12-23T01:00:00+00:00', 'current_status': 'Em análise.',
+            'events': [
+                {'key': '1', 'at': '2026-12-14T18:00:00+00:00', 'description': 'Pedido apresentado.'},
+                {'key': '2', 'at': '2026-12-15T14:00:00+00:00', 'description': 'Protocolado.'},
+                {'key': '3', 'at': '2026-12-18T11:00:00+00:00', 'description': 'Transferido ao setor.'}],
+            'details': ['Não há parecer registrado.']})}
+        question = 'Quero todas as movimentações do processo'
+        self.assertTrue(history_requested(question))
+        result = format_status(['local:betha'], False, [task], question=question)
+        self.assertIn('14/12/2026', result)
+        self.assertIn('15/12/2026', result)
+        self.assertIn('18/12/2026', result)
+        self.assertIn('Não há parecer registrado.', result)
+        self.assertNotIn('Histórico das verificações', result)
+        checks = format_status(['local:betha'], False, [task], question='Histórico das verificações')
+        self.assertIn('Histórico das verificações', checks)
+        self.assertNotIn('Pedido apresentado.', checks)
+
+    def test_subject_history_is_preserved_when_new_sync_lacks_source_data(self):
+        task = {**self.tasks()[0], 'subject_history': normalized_subject_history({
+            'schema': 1, 'subject': 'Processo exemplo', 'source': 'Portal oficial',
+            'verified_at': OBSERVED, 'events': [{'key': 'a', 'at': OBSERVED, 'description': 'Evento verificado.'}]})}
+        current = merge_task_history({'tasks': [self.tasks()[0]]}, {'tasks': [task]})
+        self.assertEqual(current['tasks'][0]['subject_history']['events'][0]['description'], 'Evento verificado.')
 
     def test_history_returns_prior_events_instead_of_current_status(self):
         task = {**self.tasks()[0], 'result': 'Estado atual: em análise.',

@@ -69,8 +69,11 @@ INSTRUCTIONS = (
     'referências e continuações reais. Use kind=general_answer para conhecimentos gerais, explicações, '
     'cálculos, ideias, redação, traduções e outras perguntas abertas que não dependem de dados da empresa. '
     'Responda naturalmente, sem exigir consulta MCP ou atribuir essas perguntas a uma tarefa agendada. '
-    'Se a pergunta pede histórico, informe eventos e resultados anteriores em ordem cronológica e não '
-    'repita apenas a situação atual. Para perguntas específicas sobre a tarefa, como número do processo, '
+    'Se a pergunta pede todas as movimentações, todos os andamentos, o histórico desde o início '
+    'ou tudo que aconteceu, apresente o histórico integral da fonte do processo ou assunto, em ordem '
+    'cronológica, quando estiver registrado. A data das consultas agendadas é apenas o histórico do '
+    'monitoramento. Se o usuário corrigir uma resposta anterior, priorize o escopo corrigido e não repita '
+    'a resposta padrão. Para perguntas específicas sobre a tarefa, como número do processo, '
     'responsável, motivo, documentos e mudanças, use kind=task_answer somente com os dados de acompanhamento '
     'fornecidos pelo servidor. Responda primeiro e apenas ao detalhe solicitado; cite datas relevantes '
     'e indique quais informações faltam, evitando repetir a situação já informada. '
@@ -199,7 +202,11 @@ def task_detail_question(question):
     query = normalize(question)
     return bool(re.search(r'\b(numero (?:do|da)|protocolo|responsavel|quem|motivo|documentos?|'
                           r'parecer|o que mudou|qual foi a ultima movimentacao|quando comecou|'
-                          r'mais detalhes|fale mais|explique melhor|aprofunde)\b', query))
+                          r'mais detalhes|fale mais|explique melhor|aprofunde|por que|porque|o que falta|o que devo fazer|'
+                          r'qual o proximo passo|quando foi protocolado|quem transferiu|para quem|'
+                          r'qual o pedido|pedido inicial|o que foi solicitado|resuma o pedido|foi aprovado|foi deferido|'
+                          r'quantas movimentacoes|quantas transferencias|quantos andamentos|'
+                          r'quem recebeu|quando foi transferido|qual setor|ultima movimentacao)\b', query))
 
 
 def unrelated_conceptual_question(question):
@@ -223,13 +230,26 @@ def related_task_ids(question, tasks, last_task_ids=()):
         r'(?:e )?(?:(?:o |a )?(?:historico|cronologia|linha do tempo|movimentacoes|analises|verificacoes)'
         r'(?: anterior(?:es)?| completo| completa)?(?: d[oa] (?:processo|tarefa|reclamacao|acompanhamento))?'
         r'|antes disso|o que aconteceu antes|quando comecou|quais foram as etapas)', query))
+    broad_history = history_requested(question) and not re.search(
+        r'\b(financeir[ao]s?|bancari[ao]s?|contas?|saldo|dda|ddas|provisao|lancamentos?|estoque)\b', query) and (
+        bool(re.search(r'\b(do processo|dessa tarefa|deste processo|desse processo|da reclamacao|do acompanhamento)\b', query))
+        or bool(re.fullmatch(r'(?:e |quero |quero saber |me diga |mostre |me mostre |'
+                             r'me conte )?(?:todas as movimentacoes|todos os andamentos|todo o historico|'
+                             r'tudo (?:o )?que aconteceu|historico completo)(?: no historico)?'
+                             r'(?: ate agora| desde o inicio| desde a abertura| antes)?', query)))
     generic_detail = bool(re.fullmatch(
         r'(?:e )?(?:quem esta analisando|quem e o responsavel|qual (?:e )?o numero(?: do processo)?|'
         r'qual (?:e )?o protocolo|qual o motivo|quais (?:sao )?os documentos|qual foi a ultima movimentacao|'
-        r'o que mudou|mais detalhes|fale mais|explique melhor|e antes|e agora|qual o status)', query))
-    explicit_reference = bool(re.search(r'\b(?:desse|dessa|deste|desta|esse|essa) (?:processo|tarefa|'
-                                        r'reclamacao|acompanhamento|protocolo)\b', query))
-    if generic_history or generic_detail or explicit_reference:
+        r'o que falta|quais documentos faltam|por que demorou|o que devo fazer agora|quando foi protocolado|'
+        r'quem transferiu|para quem foi transferido|qual o pedido|qual foi o pedido inicial|qual o proximo passo|'
+        r'quantas movimentacoes|quantas transferencias|quantos andamentos|qual foi a ultima movimentacao|'
+        r'o que mudou|mais detalhes|fale mais|explique melhor|e antes|e agora|qual o status)'
+        r'(?: no processo| do processo| dessa tarefa)?', query))
+    explicit_reference = bool(re.search(r'\b(?:desse|dessa|deste|desta|esse|essa|do|no|da|na) '
+                                        r'(?:processo|tarefa|reclamacao|acompanhamento|protocolo)\b', query)
+                              and not re.search(r'\b(financeir[ao]s?|bancari[ao]s?|contas?|saldo|dda|ddas|'
+                                                r'provisao|lancamentos?|estoque)\b', query))
+    if generic_history or broad_history or generic_detail or explicit_reference:
         available = {row['id'] for row in tasks}
         return [identifier for identifier in last_task_ids if identifier in available]
     return []
@@ -255,7 +275,7 @@ def direct_task_plan(question, tasks, last_task_ids=()):
             r'acompanhamento|reclamacao|novidades|proxima|ultima|execucao|ficou|horario|frequencia|'
             r'quando|roda|rodou|me fale)\b', query):
         return None
-    if re.search(r'\b(provisao|lancamento|pagamento|compra|produto|fornecedor)\b', query):
+    if re.search(r'\b(provisao|lancamentos?|pagamento|compra|produto|fornecedor|financeir[ao]s?|bancari[ao]s?|estoque)\b', query):
         return None
     if not historical and task_detail_question(question):
         return None
@@ -367,7 +387,8 @@ def task_evidence(question, tasks, last_task_ids):
             continue
         selected.append({'id': item['id'], 'title': item['title'], 'aliases': item.get('aliases', []),
                          'result': item.get('result'), 'result_at': item.get('result_at'),
-                         'history': task_history(item)[:12]})
+                         'history': task_history(item)[:12],
+                         'subject_history': item.get('subject_history')})
         if len(selected) >= 3:
             break
     return selected

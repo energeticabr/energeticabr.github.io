@@ -165,7 +165,23 @@ def task_runs(db, identifier, target_thread):
     return runs
 
 
-def collect_local(root=CODEX_HOME, now=None):
+def read_subject_history(identifier, directory):
+    # A task writes verified source facts to its own non-repository file.
+    if not re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', identifier):
+        return None
+    path = Path(directory) / (identifier + '.json')
+    try:
+        if not path.is_file() or path.stat().st_size > 512_000:
+            return None
+        value = json.loads(path.read_text(encoding='utf-8-sig'))
+        if value.get('schema') == 1 and value.get('task_id') == identifier and value.get('verified_at'):
+            return value
+    except (OSError, ValueError, TypeError, AttributeError):
+        LOG.warning('Subject history unavailable for a scheduled task')
+    return None
+
+
+def collect_local(root=CODEX_HOME, now=None, *, subject_directory=INSTALL / 'subject-history'):
     now = now or datetime.now(timezone.utc)
     root = Path(root)
     directory = root / 'automations'
@@ -194,6 +210,7 @@ def collect_local(root=CODEX_HOME, now=None):
                 **quiet_history(runs),
                 'history': [{**run, 'result': run['result'][:1200] if run.get('result') else None}
                             for run in runs[:30]],
+                'subject_history': read_subject_history(identifier, subject_directory),
             })
     return {'schema': 1, 'source': 'local', 'observed_at': now.astimezone(timezone.utc).isoformat(), 'tasks': tasks}
 
