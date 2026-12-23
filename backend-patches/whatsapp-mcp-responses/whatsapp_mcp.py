@@ -16,9 +16,9 @@ import tempfile
 import time
 import unicodedata
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timezone
 from difflib import SequenceMatcher
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
@@ -59,14 +59,15 @@ INSTRUCTIONS = (
     'Mesmo se houver apenas uma opção aproximada, solicite a escolha explícita antes de propor qualquer '
     'alteração. Não escolha um registro por conta própria. Faça nova pergunta sobre dados faltantes '
     'somente se não houver alternativa plausível depois da busca ampliada. '
-    'Use kind=provision_lookup para localizar uma provisão de pagamento existente e pendente, inclusive '
+    'Use kind=provision_lookup para localizar uma provisão de pagamento existente, pendente ou já baixada, inclusive '
     'quando o objetivo for dar baixa e o usuário disser apenas um valor ou nome na continuação. '
     'Informe em fields somente os indícios fornecidos: ID (do descritivo), FORNECEDOR, VALOR TOTAL '
     '(número em reais), DATA PREVISTO PGTO (AAAA-MM-DD), FILIAL, PRODUTO, OBS. '
     'Preserve indícios anteriores, mesmo quando o fornecedor for aproximado, e dê prioridade a correções '
     'do usuário. Se o comprovante tiver valor ou beneficiário diferente, priorize o valor e fornecedor '
-    'que o usuário informar para procurar a provisão. O servidor consulta todas as provisões pendentes '
-    'diretamente, independentemente da data e entrega as opções reais. '
+    'que o usuário informar para procurar a provisão. O servidor consulta descritivos de todas as datas '
+    'e situações, inclusive os baixados, e entrega as opções reais com a situação atual. '
+    'Se encontrar a provisão já paga, informe a baixa e a data registrada, sem propor nova baixa. '
     'Quando o usuário escolher uma opção por número, ID ou descrição, utilize o ID exibido na resposta. '
     'Não confunda a escolha de uma provisão com autorização de baixa ou gravação. '
     'Se houver alternativas concretas já identificadas, apresente-as brevemente na pergunta. '
@@ -1226,13 +1227,13 @@ def search_amount(value):
         if ',' in text:
             text = text.replace('.', '').replace(',', '.')
         amount = Decimal(text)
-        return amount if amount.is_finite() and amount >= 0 else None
+        return amount.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) if amount.is_finite() and amount >= 0 else None
     except (InvalidOperation, ValueError):
         return None
 
 
-def find_pending_provisions(groups, fields, limit=5):
-    """Rank fresh pending groups without changing their IDs or amounts."""
+def find_provisions(groups, fields, limit=5):
+    """Rank current and historical groups without changing their IDs or amounts."""
     requested_id = str(fields.get('ID') or '').strip()
     target_amount = search_amount(fields.get('VALOR TOTAL'))
     target_date = str(fields.get('DATA PREVISTO PGTO') or '')[:10]
@@ -1252,6 +1253,8 @@ def find_pending_provisions(groups, fields, limit=5):
         # Amounts are the authoritative whole-descriptive total, never a reconstructed guess.
         amount = search_amount(group.get('VALOR TOTAL DESCRITIVO')) if not group.get('settlementBlocked') else None
         difference = abs(amount - target_amount) if amount is not None and target_amount is not None else None
+        previous = group.get('previousAmount')
+        historical_match = previous is not None and search_amount(previous) == target_amount
         exact_amount = difference == 0
         close_amount = difference is not None and difference <= max(Decimal('30'), target_amount * Decimal('0.10'))
         due = str(group.get('DATA PREVISTO PGTO') or '')[:10]
@@ -1263,34 +1266,115 @@ def find_pending_provisions(groups, fields, limit=5):
                 pass
         scores = {key: search_similarity(query, values.get(key)) for key, query in text_fields.items()}
         text_match = any(score >= 0.60 for score in scores.values())
-        if not (requested_id or exact_amount or close_amount or text_match or
+        if not (requested_id or exact_amount or historical_match or close_amount or text_match or
                 date_distance is not None and date_distance <= 3):
             continue
         date_match = date_distance == 0 if target_date else True
-        exact = ((target_amount is None or exact_amount) and date_match and
-                 all(score == 1.0 for score in scores.values()))
-        rank = (not exact, not exact_amount if target_amount is not None else False,
+        name_match = scores.get('FORNECEDOR', 0) >= 0.90
+        amount_match = exact_amount or historical_match
+        exact = ((target_amount is None or amount_match) and date_match and
+                 all(score >= 0.90 for score in scores.values()))
+        # Matching both the amount and the supplied supplier outranks an unrelated exact amount.
+        rank = (not exact, not (name_match and (amount_match or close_amount)),
+                not amount_match if target_amount is not None else False,
                 not close_amount if target_amount is not None else False,
-                -sum(scores.values()), date_distance if date_distance is not None else 999999,
+                -sum(scores.values()), not bool(group.get('PENDING CHILD IDS')),
+                date_distance if date_distance is not None else 999999,
                 difference if difference is not None else Decimal('Infinity'), identifier)
         options.append((rank, group, exact, difference))
     return [(group, exact, difference) for _, group, exact, difference in sorted(options, key=lambda row: row[0])[:limit]]
 
 
+def provision_state(group):
+    children = group.get('CHILDREN') or []
+    if group.get('PENDING CHILD IDS'):
+        return 'PAGAMENTO PREVISTO — PENDENTE'
+    if children and all(normalize(child.get('STATUS')) == 'pagamento efetuado' or
+                        normalize(child.get('PGTOAGENDADO')) == 'pago' or child.get('DATA PGTO EFETUADO')
+                        for child in children):
+        return 'PAGAMENTO EFETUADO — BAIXADA'
+    if not children:
+        return 'SEM ITENS VINCULADOS'
+    return ' / '.join(dict.fromkeys(str(child.get('STATUS') or 'Situação não informada') for child in children))
+
+
+def read_provision_groups(sharepoint, fields):
+    from provision_description_query import (ProvisionDescriptionQuery, PARENT_LIST, PARENT_FIELDS,
+                                             PARENT_ALIASES, OPTIONAL_PARENT_FIELDS)
+    query = ProvisionDescriptionQuery(sharepoint)
+    parents = query._items(PARENT_LIST, query._projection(PARENT_LIST, PARENT_FIELDS,
+                           aliases=PARENT_ALIASES, optional=OPTIONAL_PARENT_FIELDS))
+    linked = query._linked(query._children())
+    groups = []
+    for parent in parents:
+        children = linked.get(str(parent['Id']), [])
+        if children:
+            groups.append(query._group(parent, children, allow_invalid_totals=True))
+        else:
+            amount = search_amount(parent.get('VALORTOTAL'))
+            groups.append({**parent, 'CHILDREN': [], 'PENDING CHILD IDS': [],
+                           'VALOR TOTAL DESCRITIVO': None, 'settlementBlocked': True,
+                           'totalDisplay': display_money(amount) + ' (valor registrado no descritivo)'
+                                           if amount is not None else 'Total indisponível'})
+    # Inspect recent versions only for the closest single-line matches for which
+    # the user supplied a different amount and a matching supplier or explicit ID.
+    target = search_amount(fields.get('VALOR TOTAL'))
+    if target is not None:
+        candidates = find_provisions(groups, fields, limit=5)
+        for group, _, difference in candidates:
+            if difference is None or difference == 0 or len(group['CHILDREN']) != 1:
+                continue
+            supplier_matches = search_similarity(fields.get('FORNECEDOR'), group.get('FORNECEDOR')) >= 0.90
+            if not supplier_matches and str(fields.get('ID') or '') != str(group['Id']):
+                continue
+            verified = historical_provision_amount(sharepoint, group['CHILDREN'][0], target)
+            if verified:
+                group.update(verified)
+    return groups
+
+
+def historical_provision_amount(sharepoint, child, target):
+    from payment_provision_group import provision_line_total
+    from provision_description_query import CHILD_LIST
+    try:
+        columns = {field: sharepoint._internal_field(CHILD_LIST, field)
+                   for field in ('QTD', 'VALOR TOTAL', 'FRETE')}
+        endpoint = sharepoint._list_endpoint(CHILD_LIST) + f"/items({int(child['Id'])})/versions"
+        versions = sharepoint._values(sharepoint._request('GET', endpoint, params={'$top': '20'}))
+        for version in versions:
+            if not all(column in version for column in columns.values()):
+                continue
+            fields = {field: version[column] for field, column in columns.items()}
+            if fields['FRETE'] in (None, ''):
+                fields['FRETE'] = '0'
+            try:
+                amount = search_amount(provision_line_total(fields))
+            except ValueError:
+                continue
+            if amount == target:
+                return {'previousAmount': str(amount), 'previousAmountDate': version.get('Modified') or version.get('Created')}
+    except Exception as exc:
+        logging.getLogger(__name__).warning('whatsapp_provision_version_unavailable type=%s', type(exc).__name__)
+    return None
+
+
 def provision_lookup_text(groups, fields):
     if not any(value not in (None, '') for value in fields.values()):
         return 'Qual valor, fornecedor, produto ou data da provisão você deseja localizar?'
-    options = find_pending_provisions(groups, fields)
+    options = find_provisions(groups, fields)
     # If an entered ID was wrong, use any other clues to find the alternatives.
     if not options and fields.get('ID') and len(fields) > 1:
-        options = find_pending_provisions(groups, {key: value for key, value in fields.items() if key != 'ID'})
+        options = find_provisions(groups, {key: value for key, value in fields.items() if key != 'ID'})
         options = [(group, False, difference) for group, _, difference in options]
     if not options:
-        return ('Consultei todas as provisões pendentes, inclusive as de datas futuras, e não encontrei '
+        return ('Consultei as provisões de todas as datas e situações, inclusive as baixadas, e não encontrei '
                 'registros semelhantes aos dados informados. Você lembra de outro valor, fornecedor, produto ou data?')
-    exact_count = sum(exact for _, exact, _ in options)
-    header = ('Encontrei estas provisões pendentes:' if exact_count else
-              'Não encontrei uma correspondência exata. Estas são as provisões pendentes mais semelhantes:')
+    exact_options = [option for option in options if option[1]]
+    if exact_options:
+        options = exact_options
+        header = 'Encontrei a provisão:' if len(options) == 1 else 'Encontrei estas provisões:'
+    else:
+        header = 'Estas são as provisões mais semelhantes aos dados informados:'
     lines = [header]
     for index, (group, exact, difference) in enumerate(options, 1):
         supplier = str(group.get('FORNECEDOR') or 'Fornecedor não informado')
@@ -1304,31 +1388,54 @@ def provision_lookup_text(groups, fields):
         products = ' / '.join(dict.fromkeys(str(child.get('PRODUTO')) for child in group.get('CHILDREN', [])
                                            if child.get('PRODUTO')))
         details = [f'{index}. *ID {group["Id"]} — {supplier}*',
-                   f'Valor: {total} · Vencimento: {due}', f'Filial: {branch}']
+                   f'Valor atual: {total} · Vencimento: {due}', f'Filial: {branch}',
+                   f'Situação: {provision_state(group)}']
+        paid_date = group.get('DATA PGTO EFETUADO')
+        if paid_date and not group.get('PENDING CHILD IDS') and provision_state(group) == 'PAGAMENTO EFETUADO — BAIXADA':
+            try:
+                details.append('Data do pagamento: ' + datetime.fromisoformat(str(paid_date)[:10]).strftime('%d/%m/%Y'))
+            except ValueError:
+                details.append('Data do pagamento: ' + str(paid_date))
+        if group.get('previousAmount') is not None:
+            previous_date = group.get('previousAmountDate')
+            try:
+                recorded = datetime.fromisoformat(str(previous_date).replace('Z', '+00:00'))
+                if recorded.tzinfo is None:
+                    recorded = recorded.replace(tzinfo=timezone.utc)
+                version_label = recorded.astimezone(ZoneInfo('America/Sao_Paulo')).strftime('%d/%m/%Y às %H:%M')
+            except ValueError:
+                version_label = ''
+            details.append('Valor anterior confirmado no histórico: ' + display_money(group['previousAmount'])
+                           + (f' ({version_label})' if version_label else ''))
         if products:
             details.append('Produto: ' + products[:250])
+        if group.get('OBS'):
+            details.append('Observação: ' + str(group['OBS'])[:250])
         if difference is not None:
-            details.append('Valor exato' if difference == 0 else 'Diferença do valor informado: ' + display_money(difference))
-        if fields.get('FORNECEDOR') and normalize(supplier) != normalize(fields['FORNECEDOR']):
+            details.append('Valor exato' if difference == 0 else 'Diferença do valor atual em relação ao informado: ' + display_money(difference))
+        if fields.get('FORNECEDOR') and search_similarity(fields['FORNECEDOR'], supplier) < 0.90:
             details.append('Nome cadastrado diferente do informado.')
         if group.get('settlementBlocked'):
-            details.append('Total inválido no cadastro; pagamento bloqueado.')
+            details.append('Total não validado pelos itens vinculados; verifique antes de efetuar pagamento.')
         lines.append('\n'.join(details))
-    lines.append('Qual ID corresponde à provisão que você deseja consultar?')
+    if len(options) == 1 and provision_state(options[0][0]) == 'PAGAMENTO EFETUADO — BAIXADA':
+        lines.append('Essa provisão já está baixada. É o registro que você procurava?')
+    else:
+        lines.append('Qual ID corresponde à provisão que você deseja consultar?')
     return '\n\n'.join(lines)
 
 
-def provision_lookup_response(bridge, event, answer, *, journal=JOURNAL):
+def provision_lookup_response(bridge, event, answer, *, journal=JOURNAL, reader=read_provision_groups):
     if 'rendered' in answer:
         response = answer['rendered']
     else:
         try:
             with bridge.lock:
-                groups = bridge.engine.sharepoint.get_pending_provision_descriptions()
+                groups = reader(bridge.engine.sharepoint, answer['fields'])
             response = provision_lookup_text(groups, answer['fields'])
         except Exception as exc:
             logging.getLogger(__name__).warning('whatsapp_provision_lookup_failed type=%s', type(exc).__name__)
-            return [{'type': 'text', 'text': 'Não consegui consultar as provisões pendentes agora. Tente novamente em instantes.'}]
+            return [{'type': 'text', 'text': 'Não consegui consultar as provisões agora. Tente novamente em instantes.'}]
         with LOCK, closing(sqlite3.connect(journal, timeout=10)) as db:
             ensure_reply_table(db)
             with db:
