@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from whatsapp_database import (CACHE, SCHEMAS, direct_database_plan, catalog, catalog_text,
-                                database_messages, plan_from_fields)
+                                database_messages, plan_from_fields, rows)
 from whatsapp_mcp import direct_plan, route_whatsapp, database_lookup_response, encode_reply, decode_reply
 from whatsapp_database_index import initialize, replace_base, search_index
 
@@ -142,6 +142,22 @@ class DatabaseTests(unittest.TestCase):
             {'database': 'DOCUMENTOS', 'id': 3}, {'database': 'BASE EXEMPLO', 'id': 10}]}
         answer = direct_database_plan('Envie o segundo', last_database=prior)
         self.assertEqual((answer['database'], answer['record_id'], answer['operation']), ('BASE EXEMPLO', 10, 'anexos'))
+
+    def test_library_id_lookup_recovers_when_custom_projection_fails(self):
+        calls = []
+        def request(method, endpoint, params=None):
+            calls.append(params)
+            if 'CustomField' in params['$select']:
+                error = RuntimeError('Unsupported field')
+                error.response = SimpleNamespace(status_code=400)
+                raise error
+            return {'Id': 3, 'FileLeafRef': 'logo.png', 'FSObjType': 0}
+        client = SimpleNamespace(_request=request)
+        columns = {'ID': {'internal': 'Id'}, 'Extra': {'internal': 'CustomField'}}
+        item = {'id': DOC_GUID, 'library': True, 'count': 100000}
+        result = rows(client, item, columns, {'record_id': 3})
+        self.assertEqual(result[0]['FileLeafRef'], 'logo.png')
+        self.assertEqual(len(calls), 2)
 
 
 if __name__ == '__main__':
