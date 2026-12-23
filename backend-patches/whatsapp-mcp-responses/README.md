@@ -86,6 +86,8 @@ O arquivo de índice fica em /var/lib/energetica-whatsapp/codex/database-search.
 
 Respostas tabulares são renderizadas em PNG com Pillow, mantendo os dados originais, os cabeçalhos, a ordem dos registros e o resumo em texto. As imagens são paginadas para manter a leitura e usam fonte DejaVu Sans, instalada no servidor. Listas de registros delimitadas também podem ser convertidas sem uma nova chamada ao modelo. Respostas curtas, solicitações de texto simples e falhas de renderização conservam o texto original. O histórico registra a resposta textual completa e os anexos originais continuam disponíveis.
 
+Consultas diretas a listas e bibliotecas também produzem tabelas a partir dos campos reais do esquema. Os IDs, as opções de seleção e o indicador de anexos ficam visíveis; informações comuns podem aparecer no cabeçalho para reduzir repetição. Resultados em várias bases incluem a base e o ID de cada registro. Solicitações de texto simples conservam a listagem textual.
+
 Em atualizações posteriores, acrescente os hashes live e mirror de whatsapp_tables.py depois dos hashes de whatsapp_database_index.py.
 
 ## Cálculos verificados

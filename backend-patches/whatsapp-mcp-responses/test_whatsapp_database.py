@@ -6,9 +6,11 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from whatsapp_database import (CACHE, SCHEMAS, direct_database_plan, catalog, catalog_text,
-                                database_messages, plan_from_fields, rows, explicit_sum_reply, confirm_aggregate_scope)
+                                database_messages, plan_from_fields, rows, explicit_sum_reply, confirm_aggregate_scope,
+                                candidate_messages, schema)
 from whatsapp_mcp import direct_plan, route_whatsapp, database_lookup_response, encode_reply, decode_reply
 from whatsapp_database_index import initialize, replace_base, search_index
+from whatsapp_tables import formatted_messages, table_sections
 
 DOC_GUID = '00000000-0000-0000-0000-000000000001'
 OTHER_GUID = '00000000-0000-0000-0000-000000000002'
@@ -71,6 +73,58 @@ class DatabaseTests(unittest.TestCase):
         self.assertIn('30,50', text)
         self.assertIn('2 registro(s)', text)
         self.assertEqual(decode_reply(encode_reply(plan)), plan)
+
+    def test_documents_are_presented_in_semantic_columns_and_keep_selection(self):
+        self.client.documents[0]['TIPODOCUMENTO'] = None
+        plan = plan_from_fields([{'field': 'BASE', 'value': 'DOCUMENTOS'}, {'field': 'BUSCA', 'value': 'Alfa'}])
+        event = {**self.event, 'text': 'O que você tem de Alfa em documentos'}
+        result = database_messages(self.client, plan, event)
+        text = '\n'.join(message['text'] for message in result)
+        table = next(value for kind, value in table_sections(text) if kind == 'table')
+        columns, rows = table
+        self.assertIn('Tipo de documento', columns)
+        self.assertIn('Pessoa relacionada', columns)
+        self.assertIn('Anexo', columns)
+        self.assertEqual([row[columns.index('ID')] for row in rows], ['1', '2', '3'])
+        self.assertEqual(rows[0][columns.index('Tipo de documento')], 'Sem informação')
+        self.assertEqual(rows[0][columns.index('Anexo')], 'Não')
+        self.assertEqual(rows[1][columns.index('Anexo')], 'Sim')
+        followup = direct_database_plan('Envie o segundo', last_database={**plan, 'lookup_candidates': result[0]['_lookup_candidates']})
+        self.assertEqual((followup['database'], followup['record_id']), ('DOCUMENTOS', 2))
+        with tempfile.TemporaryDirectory() as tmp:
+            rendered = formatted_messages(result, event, root=Path(tmp))
+            self.assertIn('Encontrei 3', rendered[0]['text'])
+            self.assertTrue(any(message['type'] == 'image' and Path(message['path']).is_file() for message in rendered))
+
+    def test_user_named_database_is_not_replaced_by_launch_search(self):
+        plan = direct_plan('O que você tem de rayner em documentos', [], [])
+        self.assertEqual(plan['database'].upper(), 'DOCUMENTOS')
+        self.assertEqual(plan['query'], 'rayner')
+        self.assertEqual(plan['operation'], 'buscar')
+        dynamic = direct_database_plan('O que existe de alfa em Base Exemplo', database_names=['BASE EXEMPLO'])
+        self.assertEqual(dynamic['database'], 'BASE EXEMPLO')
+        self.assertIsNone(direct_database_plan('O que você tem de ideias em mente'))
+
+    def test_explicit_text_preference_keeps_document_list(self):
+        plan = plan_from_fields([{'field': 'BASE', 'value': 'DOCUMENTOS'}, {'field': 'BUSCA', 'value': 'Alfa'}])
+        result = database_messages(self.client, plan, {**self.event, 'text': 'Liste em texto simples'})
+        self.assertIn('ID 1', result[0]['text'])
+        self.assertNotIn('| ---', result[0]['text'])
+        self.assertEqual(len(result[0]['_lookup_candidates']), 3)
+
+    def test_cross_database_candidates_keep_base_and_id_in_table(self):
+        items = catalog(self.client)
+        docs = next(item for item in items if item['name'] == 'DOCUMENTOS')
+        other = next(item for item in items if item['name'] == 'BASE EXEMPLO')
+        result = candidate_messages([(docs, self.client.documents[1], schema(self.client, docs), ['contrato.pdf']),
+                                     (other, self.client.other[0], schema(self.client, other), []),
+                                     (docs, self.client.documents[2], schema(self.client, docs), ['estimativa.pdf'])],
+                                    {'bases': 2, 'indexed_bases': 2, 'errors': 0}, True, operation='buscar',
+                                    event={**self.event, 'text': 'Busque documentos'})
+        table = next(value for kind, value in table_sections(result[0]['text']) if kind == 'table')
+        self.assertEqual(table[0], ['Opção', 'Base', 'ID', 'Dados do registro', 'Arquivos'])
+        self.assertEqual(table[1][1][:3], ['2', 'BASE EXEMPLO', '10'])
+        self.assertEqual(result[0]['_lookup_candidates'][1], {'database': 'BASE EXEMPLO', 'id': 10})
 
     def test_grouped_quantities_include_all_units_and_reconcile_total(self):
         self.client.other = [
