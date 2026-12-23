@@ -10826,7 +10826,8 @@ export function createAppController({
           if (payment) {
             const possiblyCommitted = method === 'linkLaunch' || method === 'linkOrder' ||
               method === 'createPaymentLines' || method === 'unlinkOrderLaunch' || method === 'linkProvision' ||
-              method === 'assignOrderToPartial' || method === 'finishPartialMeasurement' || method === 'savePartialMeasurementNotes' || method === 'saveContractField';
+              method === 'assignOrderToPartial' || method === 'finishPartialMeasurement' || method === 'savePartialMeasurementNotes' ||
+              method === 'savePartialEstimatedValue' || method === 'saveContractField';
             let result;
             try {
               result = await rawSource[method](id, ...payment, { ...options, signal });
@@ -10930,6 +10931,7 @@ export function createAppController({
       assignOrderToPartial: (id, orderId, options) => query('assignOrderToPartial', id, options, [orderId]),
       finishPartialMeasurement: (id, measurementId, endDate, options) => query('finishPartialMeasurement', id, options, [measurementId, endDate]),
       savePartialMeasurementNotes: (id, measurementId, notes, options) => query('savePartialMeasurementNotes', id, options, [measurementId, notes]),
+      savePartialEstimatedValue: (id, measurementId, value, options) => query('savePartialEstimatedValue', id, options, [measurementId, value]),
       linkOrder: (id, orderId, options) => query('linkOrder', id, options, [orderId]),
       loadExternalProvisions: options => query('loadExternalProvisions', null, options),
       linkProvision: (id, provisionId, options) => query('linkProvision', id, options, [provisionId]),
