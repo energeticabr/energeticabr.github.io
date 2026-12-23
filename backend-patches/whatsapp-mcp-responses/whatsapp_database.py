@@ -118,7 +118,7 @@ def schema(client, item):
             continue
         # SharePoint exposes encoded business fields prefixed with an underscore
         # under an OData_ property name in item payloads and projections.
-        rest_name = 'OData_' + internal if internal.startswith('_x') else internal
+        rest_name = 'OData_' + internal if internal.startswith('_') else internal
         columns.setdefault(name, {'name': name, 'internal': rest_name, 'type': field.get('TypeAsString')})
     columns['Anexos'] = {'name': 'Anexos', 'internal': 'Attachments', 'type': 'Boolean'}
     if item['library']:
@@ -160,9 +160,20 @@ def rows(client, item, columns, plan):
     wanted = [field for field in wanted if 'html' not in field.casefold() or any('html' in n for n in requested_names)]
     params = {'$select': ','.join(wanted), '$orderby': 'Id asc', '$top': '5000'}
     if plan.get('record_id'):
+        target = endpoint + f"({int(plan['record_id'])})"
         try:
-            record = client._request('GET', endpoint + f"({int(plan['record_id'])})", params={'$select': params['$select']})
-            return [record] if record.get('Id') else []
+            try:
+                record = client._request('GET', target, params={'$select': params['$select']})
+            except Exception as exc:
+                if getattr(getattr(exc, 'response', None), 'status_code', None) != 400:
+                    raise
+                # Libraries can contain custom fields that cannot be projected.
+                # The authoritative file identity remains available separately.
+                if item['library']:
+                    record = client._request('GET', target, params={'$select': 'Id,Title,FileLeafRef,FileRef,FSObjType,Created,Modified'})
+                else:
+                    record = client._request('GET', target)
+            return [record] if record.get('Id') or record.get('ID') else []
         except Exception as exc:
             if getattr(getattr(exc, 'response', None), 'status_code', None) == 404:
                 return []
@@ -190,7 +201,18 @@ def rows(client, item, columns, plan):
     after = 0
     while True:
         query = {**params, '$filter': f'Id gt {after}'}
-        data = client._values(client._request('GET', endpoint, params=query))
+        try:
+            data = client._values(client._request('GET', endpoint, params=query))
+        except Exception as exc:
+            if after or '$select' not in params or getattr(getattr(exc, 'response', None), 'status_code', None) != 400:
+                raise
+            if item['library']:
+                params['$select'] = 'Id,Title,FileLeafRef,FileRef,FSObjType,Created,Modified'
+                if query['$select'] == params['$select']:
+                    raise
+            else:
+                params.pop('$select')
+            continue
         if not data:
             return result
         for row in data:
