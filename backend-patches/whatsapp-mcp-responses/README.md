@@ -71,3 +71,9 @@ Na atualização seguinte do pacote, informe também os hashes live e mirror de 
 A consulta de histórico apresenta os resultados anteriores disponíveis em ordem cronológica, consolidando verificações consecutivas sem novidades. O sincronizador local publica as execuções registradas e o receptor preserva resultados anteriores por ID e horário, inclusive para tarefas da nuvem. Uma continuação como "E o histórico anterior?" usa a última tarefa consultada; perguntas específicas sobre o processo recebem os dados de acompanhamento pertinentes.
 
 Perguntas independentes de conhecimento geral são tratadas como uma nova intenção e podem ser respondidas sem uma consulta MCP. Pesquisas públicas explicitamente pedidas usam uma chamada separada, sem o histórico privado ou as ferramentas do Energético. As respostas sobre registros da empresa continuam exigindo fontes autenticadas e as confirmações existentes.
+
+## Consulta genérica de bases de dados
+
+O atendimento privado descobre dinamicamente as listas e bibliotecas visíveis no site SharePoint já autorizado. Permite listar bases, consultar campos, pesquisar registros, filtrar e contar, calcular agregações de campos numéricos, exportar resultados e receber arquivos vinculados. O modelo pode selecionar a base pelos nomes reais do catálogo; o servidor valida os campos e acessa os registros sem realizar gravações. Para contratos e documentos, a busca utiliza o tipo e os termos informados e entrega o arquivo localizado quando há uma correspondência inequívoca. Em bibliotecas muito grandes, a pesquisa usa o nome ou caminho do arquivo e pode exigir uma referência mais específica se o SharePoint limitar a consulta.
+
+Nas atualizações seguintes, informe também os hashes live e mirror de whatsapp_database.py depois dos hashes de whatsapp_dda.py.

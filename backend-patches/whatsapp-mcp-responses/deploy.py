@@ -63,7 +63,8 @@ def replace(target, data, expected, attrs):
 
 
 def main(mode, expected_live, expected_mirror, expected_helper_live=None, expected_helper_mirror=None,
-         expected_tasks_live=None, expected_tasks_mirror=None, expected_dda_live=None, expected_dda_mirror=None):
+         expected_tasks_live=None, expected_tasks_mirror=None, expected_dda_live=None, expected_dda_mirror=None,
+         expected_database_live=None, expected_database_mirror=None):
     if os.geteuid() != 0 or PACKAGE.parent != Path('/var/lib/energetica-deploy'):
         raise RuntimeError('Requires protected root deployment stage')
     for path in (PACKAGE, *PACKAGE.iterdir()):
@@ -78,11 +79,13 @@ def main(mode, expected_live, expected_mirror, expected_helper_live=None, expect
     helper = (PACKAGE / 'whatsapp_catalog_recommendations.py').read_bytes()
     tasks_module = (PACKAGE / 'whatsapp_scheduled_tasks.py').read_bytes()
     dda_module = (PACKAGE / 'whatsapp_dda.py').read_bytes()
+    database_module = (PACKAGE / 'whatsapp_database.py').read_bytes()
     update = mode in {'--check-update', '--apply-update'}
     plan = []
-    for root, expected, expected_helper, expected_tasks, expected_dda in zip(ROOTS, (expected_live, expected_mirror),
-            (expected_helper_live, expected_helper_mirror), (expected_tasks_live, expected_tasks_mirror),
-            (expected_dda_live, expected_dda_mirror)):
+    for root, expected, expected_helper, expected_tasks, expected_dda, expected_database in zip(
+            ROOTS, (expected_live, expected_mirror), (expected_helper_live, expected_helper_mirror),
+            (expected_tasks_live, expected_tasks_mirror), (expected_dda_live, expected_dda_mirror),
+            (expected_database_live, expected_database_mirror)):
         bridge = root / 'channel_bridge.py'
         target = root / 'worker/whatsapp_mcp.py'
         before = bridge.read_bytes()
@@ -120,6 +123,16 @@ def main(mode, expected_live, expected_mirror, expected_helper_live=None, expect
         if dda_before != dda_module:
             plan.append((dda_target, dda_before, dda_module,
                          dda_target.stat() if dda_before is not None else (root / 'worker/launch_gallery.py').stat()))
+        database_target = root / 'worker/whatsapp_database.py'
+        compile(database_module, str(database_target), 'exec')
+        if database_target.is_symlink():
+            raise RuntimeError('Unexpected database query module alias')
+        database_before = database_target.read_bytes() if database_target.exists() else None
+        if (digest(database_before) if database_before is not None else None) != expected_database:
+            raise RuntimeError('Database query module source drift: ' + str(root))
+        if database_before != database_module:
+            plan.append((database_target, database_before, database_module,
+                         database_target.stat() if database_before is not None else (root / 'worker/launch_gallery.py').stat()))
         if update:
             installed = target.read_bytes()
             if digest(installed) != expected or b'from whatsapp_mcp import route_whatsapp' not in before:
@@ -169,6 +182,6 @@ def main(mode, expected_live, expected_mirror, expected_helper_live=None, expect
 
 
 if __name__ == '__main__':
-    if len(sys.argv) not in (4, 6, 8, 10) or sys.argv[1] not in {'--check', '--apply', '--check-update', '--apply-update'}:
-        raise SystemExit('deploy.py --check|--apply|--check-update|--apply-update LIVE_SHA256 MIRROR_SHA256 [HELPER_LIVE_SHA256 HELPER_MIRROR_SHA256 [TASKS_LIVE_SHA256 TASKS_MIRROR_SHA256 [DDA_LIVE_SHA256 DDA_MIRROR_SHA256]]]')
+    if len(sys.argv) not in (4, 6, 8, 10, 12) or sys.argv[1] not in {'--check', '--apply', '--check-update', '--apply-update'}:
+        raise SystemExit('deploy.py --check|--apply|--check-update|--apply-update LIVE_SHA256 MIRROR_SHA256 [HELPER_LIVE_SHA256 HELPER_MIRROR_SHA256 [TASKS_LIVE_SHA256 TASKS_MIRROR_SHA256 [DDA_LIVE_SHA256 DDA_MIRROR_SHA256 [DATABASE_LIVE_SHA256 DATABASE_MIRROR_SHA256]]]]')
     main(*sys.argv[1:])
