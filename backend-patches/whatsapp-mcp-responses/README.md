@@ -110,6 +110,12 @@ Ordens privadas de adicionar um documento a um registro existente resolvem o des
 
 Em atualizações seguintes, acrescente os hashes live e mirror de whatsapp_attachment_actions.py após os hashes de whatsapp_price_history.py.
 
+## Cadastro de novos documentos pelo WhatsApp
+
+O novo cadastro em DOCUMENTOS é preparado com os dados existentes da pessoa, do contrato, da filial, do imóvel e do tipo de documento, vinculando os bytes originais do arquivo recebido. A proposta persistente é apresentada em imagem e aceita confirmação por texto ou resposta à mensagem, mesmo após uma resposta inválida. Após a confirmação, o servidor cria ou retoma o registro por uma chave determinística, verifica o anexo pelo conteúdo e somente então grava a situação SUBMETIDO. Documentos idênticos no mesmo vínculo são reconhecidos sem criar uma duplicidade.
+
+Em atualizações seguintes, acrescente os hashes live e mirror de whatsapp_document_creation.py depois de whatsapp_attachment_actions.py.
+
 ## Histórico integral das fontes acompanhadas
 
 Pedidos sobre todos os andamentos, todas as movimentações ou o histórico desde o início consultam os eventos da fonte acompanhada, quando disponíveis, além do estado atual e dos documentos relevantes. O histórico das verificações agendadas permanece acessível quando especificamente solicitado. As tarefas de acompanhamento podem atualizar um arquivo privado subject-history/<ID>.json com a cronologia verificada; o sincronizador publica esses dados preservando eventos históricos por chave. Na ausência de dados integrais da fonte, a resposta identifica o alcance dos registros disponíveis.
