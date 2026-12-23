@@ -66,7 +66,8 @@ def main(mode, expected_live, expected_mirror, expected_helper_live=None, expect
          expected_tasks_live=None, expected_tasks_mirror=None, expected_dda_live=None, expected_dda_mirror=None,
          expected_database_live=None, expected_database_mirror=None,
          expected_index_live=None, expected_index_mirror=None,
-         expected_tables_live=None, expected_tables_mirror=None):
+         expected_tables_live=None, expected_tables_mirror=None,
+         expected_prices_live=None, expected_prices_mirror=None):
     if os.geteuid() != 0 or PACKAGE.parent != Path('/var/lib/energetica-deploy'):
         raise RuntimeError('Requires protected root deployment stage')
     for path in (PACKAGE, *PACKAGE.iterdir()):
@@ -84,13 +85,14 @@ def main(mode, expected_live, expected_mirror, expected_helper_live=None, expect
     database_module = (PACKAGE / 'whatsapp_database.py').read_bytes()
     index_module = (PACKAGE / 'whatsapp_database_index.py').read_bytes()
     tables_module = (PACKAGE / 'whatsapp_tables.py').read_bytes()
+    prices_module = (PACKAGE / 'whatsapp_price_history.py').read_bytes()
     update = mode in {'--check-update', '--apply-update'}
     plan = []
-    for root, expected, expected_helper, expected_tasks, expected_dda, expected_database, expected_index, expected_tables in zip(
+    for root, expected, expected_helper, expected_tasks, expected_dda, expected_database, expected_index, expected_tables, expected_prices in zip(
             ROOTS, (expected_live, expected_mirror), (expected_helper_live, expected_helper_mirror),
             (expected_tasks_live, expected_tasks_mirror), (expected_dda_live, expected_dda_mirror),
             (expected_database_live, expected_database_mirror), (expected_index_live, expected_index_mirror),
-            (expected_tables_live, expected_tables_mirror)):
+            (expected_tables_live, expected_tables_mirror), (expected_prices_live, expected_prices_mirror)):
         bridge = root / 'channel_bridge.py'
         target = root / 'worker/whatsapp_mcp.py'
         before = bridge.read_bytes()
@@ -158,6 +160,16 @@ def main(mode, expected_live, expected_mirror, expected_helper_live=None, expect
         if tables_before != tables_module:
             plan.append((tables_target, tables_before, tables_module,
                          tables_target.stat() if tables_before is not None else (root / 'worker/launch_gallery.py').stat()))
+        prices_target = root / 'worker/whatsapp_price_history.py'
+        compile(prices_module, str(prices_target), 'exec')
+        if prices_target.is_symlink():
+            raise RuntimeError('Unexpected price history module alias')
+        prices_before = prices_target.read_bytes() if prices_target.exists() else None
+        if (digest(prices_before) if prices_before is not None else None) != expected_prices:
+            raise RuntimeError('Price history source drift: ' + str(root))
+        if prices_before != prices_module:
+            plan.append((prices_target, prices_before, prices_module,
+                         prices_target.stat() if prices_before is not None else (root / 'worker/launch_gallery.py').stat()))
         if update:
             installed = target.read_bytes()
             if digest(installed) != expected or b'from whatsapp_mcp import route_whatsapp' not in before:
@@ -207,6 +219,6 @@ def main(mode, expected_live, expected_mirror, expected_helper_live=None, expect
 
 
 if __name__ == '__main__':
-    if len(sys.argv) not in (4, 6, 8, 10, 12, 14, 16) or sys.argv[1] not in {'--check', '--apply', '--check-update', '--apply-update'}:
-        raise SystemExit('deploy.py MODE LIVE MIRROR [HELPER_LIVE HELPER_MIRROR [TASKS_LIVE TASKS_MIRROR [DDA_LIVE DDA_MIRROR [DATABASE_LIVE DATABASE_MIRROR [INDEX_LIVE INDEX_MIRROR [TABLES_LIVE TABLES_MIRROR]]]]]]')
+    if len(sys.argv) not in (4, 6, 8, 10, 12, 14, 16, 18) or sys.argv[1] not in {'--check', '--apply', '--check-update', '--apply-update'}:
+        raise SystemExit('deploy.py MODE LIVE MIRROR [HELPER_LIVE HELPER_MIRROR [TASKS_LIVE TASKS_MIRROR [DDA_LIVE DDA_MIRROR [DATABASE_LIVE DATABASE_MIRROR [INDEX_LIVE INDEX_MIRROR [TABLES_LIVE TABLES_MIRROR [PRICES_LIVE PRICES_MIRROR]]]]]]]')
     main(*sys.argv[1:])

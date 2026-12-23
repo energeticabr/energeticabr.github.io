@@ -96,6 +96,12 @@ As quantidades são somadas independentemente da unidade registrada. A descriç�
 
 O modelo seleciona o escopo e a operação de cálculo, e a resposta quantitativa é produzida pelos dados da fonte. Resultados do MCP que explicitamente indiquem falhas ou paginação incompleta recebem aviso antes das informações apresentadas.
 
+## Histórico de preços em imagens
+
+Comparações de cotações e pedidos de histórico de preço unitário consultam integralmente LANCAMENTOS, respeitando a filial e o período solicitados. As tabelas mostram as compras em ordem cronológica, com data, ID, cadastro de produto, fornecedor, quantidade, unidade e valor unitário. A célula em verde, identificada como MENOR, corresponde ao menor preço registrado do mesmo produto cadastrado e unidade, inclusive empates. Referências de especificações semelhantes são informadas separadamente, e registros com unidade ausente ou preço inválido permanecem visíveis sem serem usados como mínimos comparáveis.
+
+Em atualizações seguintes, acrescente os hashes live e mirror de whatsapp_price_history.py depois dos hashes de whatsapp_tables.py.
+
 ## Histórico integral das fontes acompanhadas
 
 Pedidos sobre todos os andamentos, todas as movimentações ou o histórico desde o início consultam os eventos da fonte acompanhada, quando disponíveis, além do estado atual e dos documentos relevantes. O histórico das verificações agendadas permanece acessível quando especificamente solicitado. As tarefas de acompanhamento podem atualizar um arquivo privado subject-history/<ID>.json com a cronologia verificada; o sincronizador publica esses dados preservando eventos históricos por chave. Na ausência de dados integrais da fonte, a resposta identifica o alcance dos registros disponíveis.
