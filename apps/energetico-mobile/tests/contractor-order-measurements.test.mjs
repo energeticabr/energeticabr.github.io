@@ -13,7 +13,7 @@ const launch = (id, contract, group) => ({id, fields:{
 const text = name => ({name,text:{}});
 const schema = {
   orders:[text('CONTRATOGLOBALMEDICAO'),text('DETALHAMENTOMEDICAO'),text('LANCAMENTOSFORAMEDICAO')],
-  launches:[text('CONTRATO'),text('AGRUPAR'),{...text('Title'),displayName:'FILIAL'}, ...['field_8','field_9','field_10'].map(name=>({name,number:{}}))],
+  launches:[text('CONTRATO'),text('AGRUPAR'),{...text('Title'),displayName:'FILIAL'}, {name:'field_4',dateTime:{}}, ...['field_8','field_9','field_10'].map(name=>({name,number:{}}))],
 };
 function makeSource({orders, launches, partials, descriptions, provisions, rejectProjection = false, beforeWrite}) {
   const calls = [];
@@ -40,7 +40,7 @@ function makeSource({orders, launches, partials, descriptions, provisions, rejec
     },
     repository:{
       async getColumns(_site,list) {
-        if (list==='measurements') return [{...text('PEDIDOORIGEMMEDICAO'),enforceUniqueValues:true,indexed:true}];
+        if (list==='measurements') return [{...text('PEDIDOORIGEMMEDICAO'),enforceUniqueValues:true,indexed:true},{name:'VALORESTIMADO',number:{}}];
         if (list==='provisionDescriptions') return [text('CONTRATOGLOBALMEDICAO'),text('MEDICAOPARCIAL')];
         if (list==='provisions') return ['DESCRITIVOPROVISAO','IDPEDIDO','IDLANCAMENTOS'].map(text);
         return [...schema[list],text('MEDICAOPARCIAL')];
@@ -82,6 +82,31 @@ test('agrupa os pedidos 625 e 627 pela medição legada e mantém o 624 disponí
   const [finished]=(await read()).partialMeasurements;
   assert.equal(finished.status,'INATIVO');
   assert.match(finished.endDate,/^2026-08-21/);
+});
+
+test('salva o estimado em cada medição e compara com lançamentos pagos, sem incluir lançamentos pendentes', async () => {
+  const paid=launch('3959','237','625'), pending=launch('3961','237','627');
+  paid.fields.MEDICAOPARCIAL=pending.fields.MEDICAOPARCIAL='98';
+  paid.fields.field_4='2026-12-10';
+  const partials=[{id:'98',eTag:'"98,1"',fields:{NUMEROCONTRATO:'237',STATUS:'ATIVO'}}];
+  const {service,calls}=makeSource({orders:[order('625'),order('627')],launches:[paid,pending],partials});
+  const read=async()=>(await service.loadOrderMeasurements(contracts))['237'].partialMeasurements[0];
+  assert.equal((await read()).estimatedValue,null);
+  assert.equal((await read()).total,100);
+  assert.equal((await read()).paidTotal,50);
+  await assert.rejects(service.savePartialEstimatedValue('238','98',50,{previousValue:null}),/não pertence/);
+  await assert.rejects(service.savePartialEstimatedValue('237','98',50.001,{previousValue:null}),/valor estimado/);
+  await service.savePartialEstimatedValue('237','98',50,{previousValue:null});
+  assert.equal((await read()).estimatedValue,50);
+  assert.deepEqual(calls.at(-1).fields,{VALORESTIMADO:50});
+  await assert.rejects(service.savePartialEstimatedValue('237','98',100,{previousValue:null}),/mudou/);
+  const writes=calls.length;
+  await service.savePartialEstimatedValue('237','98',50,{previousValue:null});
+  assert.equal(calls.length,writes);
+  await service.savePartialEstimatedValue('237','98',0,{previousValue:50});
+  assert.equal((await read()).estimatedValue,0);
+  await service.savePartialEstimatedValue('237','98',null,{previousValue:0});
+  assert.equal((await read()).estimatedValue,null);
 });
 
 test('retoma a criação quando um lançamento ainda não recebeu o vínculo, sem duplicar medições', async () => {

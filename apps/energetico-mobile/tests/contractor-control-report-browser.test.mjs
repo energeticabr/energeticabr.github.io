@@ -229,9 +229,9 @@ test('descritivo de provisão aparece ao lado do vínculo externo e em laranja d
       const green='rgb(225, 243, 231)',red='rgb(251, 227, 228)';
       assert.deepEqual(result.partialFields,[
         [{label:'Início',value:'01/12/2026',fill:green},{label:'Fim',value:'PENDENTE',fill:red},
-          {label:'Valor',value:'R$ 212,50',fill:red},{label:'Status',value:'Ativo',fill:green}],
+          {label:'Valor',value:'R$ 0,00',fill:red},{label:'Valor estimado',value:'R$ 212,50',fill:red},{label:'Status',value:'Ativo',fill:green}],
         [{label:'Início',value:'01/11/2026',fill:green},{label:'Fim',value:'30/11/2026',fill:red},
-          {label:'Valor',value:'R$ 300,00',fill:red},{label:'Status',value:'Inativo',fill:red}],
+          {label:'Valor',value:'R$ 300,00',fill:green},{label:'Valor estimado',value:'R$ 300,00',fill:green},{label:'Status',value:'Inativo',fill:red}],
       ],detail);
       if(width>=844) {
         assert.equal(result.orderRect.top,result.provisionRect.top,detail);

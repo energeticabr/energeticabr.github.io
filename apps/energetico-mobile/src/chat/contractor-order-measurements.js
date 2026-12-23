@@ -14,6 +14,7 @@ const ORIGIN_ORDER = 'PEDIDOORIGEMMEDICAO';
 const START_DATE = 'DATAIN_x00cd_CIO';
 const END_DATE = 'DATAFIM';
 const NOTES = 'OBSERVACAO';
+const ESTIMATED = 'VALORESTIMADO';
 export const MEASUREMENT_DESCRIPTION_LIMIT = 10000;
 const idPattern = /^[1-9]\d{0,14}$/;
 const clean = value => String(value ?? '').trim();
@@ -27,6 +28,7 @@ const newestFirst = (left,right) => Number(right.id)-Number(left.id);
 const excludedLaunches = order => new Set(clean(order.fields[EXCLUDED_LAUNCHES]).split(',').map(numericId).filter(Boolean));
 const orderTotal = rows => rows.some(row=>row.total===null) ? null
   : rows.reduce((sum,row)=>sum.plus(new Decimal(row.total).toDecimalPlaces(2)),new Decimal(0)).toNumber();
+const estimatedValue = value => value == null || value === '' ? null : Number(value);
 
 function partialLink(order, launches) {
   const references = [...new Set([order.fields[PARTIAL], ...launches.map(row=>row.partial)].map(numericId).filter(Boolean))];
@@ -332,6 +334,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
         if (!summary) continue;
         (summary.partialMeasurements ??= []).push({id:String(item.id), startDate:clean(item.fields[START_DATE]),
           endDate:clean(item.fields[END_DATE]), status:clean(item.fields[END_DATE]) && comparable(item.fields.STATUS)==='ATIVO' ? 'INATIVO' : comparable(item.fields.STATUS), notes:clean(item.fields[NOTES]),
+          estimatedValue:estimatedValue(item.fields[ESTIMATED]),
           ...(typeof item.fields.Attachments==='boolean' ? {hasAttachments:item.fields.Attachments} : {})});
       }
     }
@@ -349,7 +352,12 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
           byId.get(order.measurementId)?.push(order);
           if (order.measurementId && !byId.has(order.measurementId)) order.measurementConflict = true;
         }
-        for (const partial of summary.partialMeasurements) partial.total = orderTotal(byId.get(partial.id));
+        for (const partial of summary.partialMeasurements) {
+          const orders = byId.get(partial.id);
+          partial.total = orderTotal(orders);
+          partial.paidTotal = orderTotal(orders.flatMap(order=>order.provisionId
+            ? order.provisions.filter(isPaidProvision) : order.launches.filter(launch=>launch.paidDate)));
+        }
       }
     }
     return result;
@@ -357,9 +365,11 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
 
   async function ensureColumns(list, fields, signal) {
     let columns = await repository.getColumns(SITE,list,{signal});
-    for (const [name,allowMultipleLines,unique] of fields) {
+    for (const [name,allowMultipleLines,unique,numeric] of fields) {
       const readColumn = () => columns.find(column=>column.name===name);
-      const valid = column => validColumn(column) && (!unique || column.enforceUniqueValues===true && column.indexed===true);
+      const valid = column => (numeric
+        ? Boolean((column?.number || column?.currency) && !column.readOnly && !column.required)
+        : validColumn(column)) && (!unique || column.enforceUniqueValues===true && column.indexed===true);
       if (valid(readColumn())) continue;
       if (readColumn() || !graph) throw new Error(`A coluna ${name} está indisponível para edição no SharePoint.`);
       const {personal} = await repository.resolveSites();
@@ -367,7 +377,8 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
       try {
         await graph.request(`/sites/${personal.id}/lists/${encodeURIComponent(list)}/columns`, {
           method:'POST', scopes:['Sites.Manage.All'], signal,
-          body:{name,displayName:name,required:false,text:{allowMultipleLines},
+          body:{name,displayName:name,required:false,
+            ...(numeric ? {number:{decimalPlaces:'two',minimum:0}} : {text:{allowMultipleLines}}),
             ...(unique ? {indexed:true,enforceUniqueValues:true} : {})},
         });
       } catch (error) {
@@ -533,6 +544,7 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
 
   async function updatePartialFields(list, item, fields, signal) {
     const confirms = row => Object.entries(fields).every(([name,value])=>{
+      if (name===ESTIMATED) return Boolean(row?.fields) && estimatedValue(row.fields[name])===value;
       const actual = clean(row?.fields?.[name]);
       return name===END_DATE ? actual.slice(0,10)===value.slice(0,10) : actual===value;
     });
@@ -674,8 +686,23 @@ export function createContractorOrderMeasurements({ repository, graph, resolve, 
     return notes;
   }
 
+  async function savePartialEstimatedValue(contractId, id, value, {previousValue,signal} = {}) {
+    if (value!==null && (!Number.isFinite(value) || value<0 || !Number.isSafeInteger(Math.round(value*100))
+      || !new Decimal(value).equals(new Decimal(value).toDecimalPlaces(2)))) {
+      throw new Error('Informe um valor estimado válido, com até duas casas decimais.');
+    }
+    const {list} = await readPartialMeasurement(contractId,id,signal);
+    await ensureColumns(list,[[ESTIMATED,false,false,true]],signal);
+    const item = await getPartial(list,contractId,id,signal);
+    const current = estimatedValue(item.fields[ESTIMATED]);
+    if (current===value) return value;
+    if (current!==(previousValue ?? null)) throw new Error('O valor estimado mudou em outra sessão. Atualize o relatório antes de salvar.');
+    await updatePartialFields(list,item,{[ESTIMATED]:value},signal);
+    return value;
+  }
+
   const linkOrder = (contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier,selectedLaunchIds,expectedSelection} = {}) =>
     updateMeasurement(contractId,orderId,{signal,launchId,legacyLinks,requiredLaunchSupplier,selectedLaunchIds,expectedSelection});
   return {loadOrderMeasurements,saveOrderMeasurement,linkOrder,unlinkOrderLaunch,readLinkedOrder,assignOrderToPartial,finishPartialMeasurement,
-    readPartialMeasurement,savePartialMeasurementNotes,loadExternalProvisions,linkProvision};
+    readPartialMeasurement,savePartialMeasurementNotes,savePartialEstimatedValue,loadExternalProvisions,linkProvision};
 }

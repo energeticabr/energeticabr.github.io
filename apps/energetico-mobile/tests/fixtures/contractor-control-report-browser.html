@@ -33,8 +33,8 @@ try {
   const launchRows=scrollCase?Array.from({length:28},(_,i)=>({...launch,id:String(100+i)})):[launch];
   const remaining=()=>launchRows.filter(row=>row.id!==excluded);
   const measurement=()=>provisionCase?{orders:provisionLinked?[{...provision,measurementId:'98'}]:[],
-    partialMeasurements:[{id:'98',status:'ATIVO',startDate:'2026-12-01',total:provisionLinked?provision.total:0},
-      {id:'97',status:'INATIVO',startDate:'2026-11-01',endDate:'2026-11-30',total:300}],
+    partialMeasurements:[{id:'98',status:'ATIVO',startDate:'2026-12-01',total:provisionLinked?provision.total:0,paidTotal:0,estimatedValue:212.5},
+      {id:'97',status:'INATIVO',startDate:'2026-11-01',endDate:'2026-11-30',total:300,paidTotal:300,estimatedValue:300}],
     unresolvedLaunchIds:[],totalMeasurements:provisionLinked?provision.total:0}:({orders:linked?[{id:'625',date:launch.date,description:scrollCase?'':'PAGAMENTO ACERTO SEGUNDA LAJE',status:'PENDENTE',
     total:remaining().length*launch.total,launches:remaining(),excludedLaunchIds:excluded?[excluded]:[]}]:[],
     unresolvedLaunchIds:[],totalMeasurements:linked?remaining().length*launch.total:0});
@@ -50,7 +50,7 @@ try {
       async loadPendingPayments(){return {pending:linked?[]:[launch],linkedByContract:{},
         externalOrders:Array.from({length:30},(_,i)=>({id:String(700+i),branch:'BH',supplier:'Fornecedor externo',date:'2026-12-17',total:100}))};},
       async linkLaunch(){linked=true;},async linkOrder(){},
-      ...(provisionCase?{async loadExternalProvisions(){return [provision];},async linkProvision(){provisionLinked=true;return '98';},async assignOrderToPartial(){}}:{}),
+      ...(provisionCase?{async loadExternalProvisions(){return [provision];},async linkProvision(){provisionLinked=true;return '98';},async assignOrderToPartial(){},async savePartialEstimatedValue(){}}:{}),
       async saveOrderMeasurement(){},
       async unlinkOrderLaunch(_contract,_order,id){excluded=id;},
       async uploadOrderAttachments(){return 0;},

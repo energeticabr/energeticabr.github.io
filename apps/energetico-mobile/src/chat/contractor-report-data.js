@@ -326,6 +326,7 @@ export function createContractorReportData({
     loadExternalProvisions: orderMeasurements.loadExternalProvisions, linkProvision: orderMeasurements.linkProvision,
     assignOrderToPartial: orderMeasurements.assignOrderToPartial, finishPartialMeasurement: orderMeasurements.finishPartialMeasurement,
     savePartialMeasurementNotes: orderMeasurements.savePartialMeasurementNotes,
+    savePartialEstimatedValue: orderMeasurements.savePartialEstimatedValue,
     unlinkOrderLaunch: orderMeasurements.unlinkOrderLaunch, ...measurementPdfs,
   });
 }

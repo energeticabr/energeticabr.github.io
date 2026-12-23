@@ -1,4 +1,4 @@
-import { createContractFieldEditor } from './contractor-field-editor.js';
+import { createContractFieldEditor, parseEstimatedValue } from './contractor-field-editor.js';
 import { bindReportLandscape } from './report-landscape.js';
 import { matchesOrderGallerySearch } from '../chat/order-gallery-search.js';
 import { addReportCloseControl } from './report-close-control.js';
@@ -869,16 +869,32 @@ export function createContractorControlReportView({document:doc=globalThis.docum
       },contractId,partial.id,status));
     }
     header.append(make('strong','',`Medição ${partial.id}`));
+    const paidTotal = Object.hasOwn(partial,'paidTotal') ? partial.paidTotal : partial.total;
+    const matchesEstimate = Number.isFinite(paidTotal) && Number.isFinite(partial.estimatedValue)
+      && Math.round(paidTotal*100)===Math.round(partial.estimatedValue*100);
+    const valueTone = matchesEstimate ? 'success' : 'danger';
     const fields = [
       ['Início',formatReportDate(partial.startDate),'success'],
       ['Fim',formatReportDate(partial.endDate),'danger'],
-      ['Valor',formatReportMoney(partial.total),'danger'],
+      ['Valor',formatReportMoney(paidTotal),valueTone],
+      ['Valor estimado',formatReportMoney(partial.estimatedValue),valueTone],
       ['Status',active ? 'Ativo' : partial.status==='INATIVO' ? 'Inativo' : finalized ? 'Finalizada' : text(partial.status),
         active ? 'success' : finalized ? 'danger' : 'neutral'],
     ];
     for (const [label,value,tone] of fields) {
       const field = make('span',`ccr-order-field ccr-order-field--${tone}`);
       field.append(make('span','ccr-order-field-label',label),make('strong','',value));
+      if (label==='Valor estimado' && data.savePartialEstimatedValue) {
+        field.classList.add('ccr-partial-estimate');
+        const edit=button('ccr-action ccr-estimate-edit',`Editar valor estimado da medição ${partial.id}`,'✎');
+        edit.title=edit.getAttribute('aria-label');
+        edit.setAttribute('data-report-screen-only','');
+        edit.addEventListener('click',event=>{
+          event.preventDefault();
+          openPartialEstimateEditor(contractId,partial);
+        });
+        field.append(edit);
+      }
       header.append(field);
     }
     const actions=make('span','ccr-partial-actions');
@@ -915,6 +931,41 @@ export function createContractorControlReportView({document:doc=globalThis.docum
     const section=existing ?? make('div','ccr-partial-documents');
     section.replaceChildren(make('strong','','Observações da medição'),make('p','ccr-partial-note-text',partial.notes));
     if (!existing) group.querySelector(':scope > summary').after(section);
+  }
+
+  function openPartialEstimateEditor(contractId,partial) {
+    if (paymentAction || partialEditor.open) return;
+    const title=`Valor estimado da medição ${partial.id}`;
+    partialEditor.setAttribute('aria-label',title);
+    const form=make('form','ccr-measurement-form');
+    const label=make('label','','Valor estimado (R$)');
+    const input=Object.assign(make('input'),{name:'estimatedValue',type:'text',inputMode:'decimal',
+      value:Number.isFinite(partial.estimatedValue) ? new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(partial.estimatedValue) : ''});
+    label.append(input);
+    const feedback=make('p','ccr-payment-status');
+    feedback.setAttribute('role','status');
+    const actions=make('div','ccr-payment-actions');
+    const cancel=button('ccr-action','Cancelar');
+    cancel.addEventListener('click',closePartialEditor);
+    const submit=button('ccr-action ccr-action--primary','Salvar');
+    submit.type='submit';
+    actions.append(cancel,submit);
+    form.append(label,feedback,actions);
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      void applyOrderAction(form,feedback,async()=>{
+        const value=parseEstimatedValue(input.value);
+        await data.savePartialEstimatedValue(contractId,partial.id,value,{previousValue:partial.estimatedValue ?? null});
+        await refreshMeasurements(contractId,{feedback,onReadback:()=>{
+          closePartialEditor();
+          detail.querySelector(`[data-partial-id="${partial.id}"] .ccr-estimate-edit`)?.focus({preventScroll:true});
+        }});
+      });
+    });
+    partialEditor.replaceChildren(make('h2','',title),form);
+    if (typeof partialEditor.showModal==='function') partialEditor.showModal();
+    else partialEditor.setAttribute('open','');
+    input.focus();
   }
 
   function openPartialDocumentsEditor(contractId,partial) {
@@ -1442,7 +1493,7 @@ export function createContractorControlReportView({document:doc=globalThis.docum
         void loadLaunchQueue({reload:true});
       }
       const message = String(error?.message ?? '');
-      feedback.textContent = /^(Informe|Pedido ou contrato|O pedido|O fornecedor|A coluna|A filial|O detalhamento foi|A data de fim|A medição|A observação)/.test(message)
+      feedback.textContent = /^(Informe|Pedido ou contrato|O pedido|O fornecedor|A coluna|A filial|O detalhamento foi|A data de fim|A medição|A observação|O valor estimado)/.test(message)
         ? message : 'Não foi possível salvar. Atualize o relatório e tente novamente.';
     } finally {
       finishPaymentAction();

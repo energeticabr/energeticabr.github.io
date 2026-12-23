@@ -1193,6 +1193,44 @@ test('permite nova consulta de anexos do pedido após falha de autorização',as
   assert.deepEqual(prompts,[false,true]);assert.equal(original.disabled,false);assert.equal(retry.hidden,true);
 });
 
+test('edita o valor estimado sem expandir a medição e destaca os dois valores quando iguais',async t=>{
+  const partial={id:'99',status:'ATIVO',startDate:'2026-08-10',total:180,paidTotal:120.5,estimatedValue:null};
+  const summary=()=>structuredClone({orders:[],partialMeasurements:[partial],totalMeasurements:180,pendingCount:0});
+  const calls=[];
+  const {view,root}=setup(t,{
+    loadOverview:async()=>({...snapshot(),rows:[row(1)],measurementsByContract:{1:summary()}}),
+    loadMeasurementSummaries:async()=>({1:summary()}),
+    savePartialEstimatedValue:async(contract,id,value,options)=>{
+      calls.push([contract,id,value,options.previousValue]);
+      partial.estimatedValue=value;
+    },
+  });
+  await view.open();openContract(root.querySelector('.ccr-select-row'));
+  const group=root.querySelector('[data-partial-id="99"]');
+  const fields=()=>[...group.querySelectorAll('summary .ccr-order-field')];
+  const edit=()=>group.querySelector('.ccr-estimate-edit');
+  const editor=()=>root.querySelector('.ccr-partial-editor[open]');
+  assert.deepEqual(fields().slice(2,4).map(field=>field.querySelector('.ccr-order-field-label').textContent),['Valor','Valor estimado']);
+  assert.deepEqual(fields().slice(2,4).map(field=>field.querySelector('strong').textContent),['R$ 120,50','PENDENTE']);
+  assert.ok(fields().slice(2,4).every(field=>field.classList.contains('ccr-order-field--danger')));
+  edit().click();
+  assert.equal(group.open,false);
+  editor().querySelector('[name=estimatedValue]').value='120,50';
+  editor().querySelector('[aria-label="Cancelar"]').click();
+  assert.deepEqual(calls,[]);
+  edit().click();
+  editor().querySelector('[name=estimatedValue]').value='120,50';
+  editor().querySelector('[type=submit]').click();await tick();
+  assert.deepEqual(calls,[['1','99',120.5,null]]);
+  assert.equal(editor(),null);
+  assert.ok(fields().slice(2,4).every(field=>field.classList.contains('ccr-order-field--success')));
+  edit().click();
+  assert.equal(editor().querySelector('[name=estimatedValue]').value,'120,50');
+  editor().querySelector('[name=estimatedValue]').value='121,00';
+  editor().querySelector('[type=submit]').click();await tick();
+  assert.ok(fields().slice(2,4).every(field=>field.classList.contains('ccr-order-field--danger')));
+});
+
 test('edita observações e anexos pelo lápis sem expandir a medição e exibe o texto salvo junto aos pedidos',async t=>{
   const calls=[];
   const partial={id:'99',status:'ATIVO',startDate:'2026-08-10',endDate:'',total:0,notes:'Anterior',hasAttachments:false};
