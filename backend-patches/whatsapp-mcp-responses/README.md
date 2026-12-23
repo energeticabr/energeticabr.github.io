@@ -18,8 +18,14 @@ Quando houver ambiguidade que os dados do MCP não resolvam, o atendimento devol
 
 Para atualizar uma instalação existente, calcule os SHA-256 dos arquivos `worker/whatsapp_mcp.py` nos dois roots e execute `bash deploy.sh --check-update LIVE_SHA MIRROR_SHA`, seguido de `bash deploy.sh --apply-update LIVE_SHA MIRROR_SHA`.
 
-Ao receber uma foto ou outro anexo no WhatsApp privado vinculado, o canal preserva os arquivos no repositório de mídias e registra o recebimento. A única resposta inicial é "O que deseja fazer com essa foto?", inclusive para vários anexos recebidos no mesmo evento. O histórico da consulta seguinte inclui os nomes e tipos dos arquivos recebidos.
+Ao receber uma foto ou outro anexo no WhatsApp privado vinculado, o canal preserva os arquivos no repositório de mídias e registra o recebimento. A única resposta inicial é "O que deseja fazer com essa foto?", inclusive para vários anexos recebidos no mesmo evento. Quando o usuário responde, o canal recupera os anexos originais pelo recibo e verifica tamanho e SHA-256 antes de disponibilizar seu conteúdo ao modelo.
 
 ## Propostas de lançamentos
 
 Pedidos explícitos de criação ou edição recebem uma imagem com a proposta. Em edição são exibidos o ID, os valores anteriores e os novos, além do total quando aplicável. A proposta é vinculada ao remetente e conversa, expira em 24 horas e pode ser confirmada por SIM ou pelo código específico. Uma proposta posterior substitui a anterior. O servidor exige a revisão apresentada para editar pela galeria e registra a confirmação antes da escrita. Em criação, SIM abre o formulário oficial e reaproveita as respostas identificadas, valida as opções e apresenta a imagem final antes de gravar. Caso faltem dados ou opções, o formulário os solicita. Não é feito um lançamento real nos testes.
+
+## Análise de anexos
+
+A resposta inicial de recebimento permanece uma única pergunta de texto. PDFs são disponibilizados ao modelo com o próprio arquivo, fotos e imagens com visão, documentos e planilhas compatíveis como arquivos, áudios com transcrição e vídeos com quadros amostrados e transcrição da fala quando disponível. Os conteúdos são associados à conversa privada do remetente. O histórico preserva a solicitação anterior mesmo depois de uma falha temporária, para permitir uma nova tentativa. Uma resposta que compara preços com a empresa exige consulta confirmada ao MCP, enquanto a leitura exclusiva de um anexo pode ser feita sem essa consulta. Os arquivos originais são preservados.
+
+Uma solicitação explícita de provisão a partir dos documentos gera proposta por imagem com produtos, quantidades, preços e total. Após a confirmação, o formulário oficial recebe os dados propostos e os arquivos de origem selecionados e exige sua confirmação final antes de gravar a provisão.

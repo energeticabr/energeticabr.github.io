@@ -1,3 +1,6 @@
+import base64
+import hashlib
+import io
 import json
 import sqlite3
 import sys
@@ -11,7 +14,8 @@ from unittest.mock import patch
 
 from whatsapp_mcp import (ATTACHMENT_QUESTION, UNAVAILABLE, cached_answer, parse_model_reply,
                           record_attachment_receipt, route_whatsapp, proposal_response,
-                          confirmation_command, confirm_proposal, automatic_launch_reply)
+                          confirmation_command, confirm_proposal, automatic_launch_reply,
+                          has_attachment_context, transcribe_upload, answering_attachment_question)
 
 
 class ModelReplyTests(unittest.TestCase):
@@ -46,6 +50,23 @@ class ModelReplyTests(unittest.TestCase):
         edit = parse_model_reply(response('launch_edit', 42, fields, [
             {'type': 'mcp_call', 'output': 'dados consultados'}]))
         self.assertEqual(edit['launch_id'], 42)
+
+    def test_attachment_answer_requires_attachment_content(self):
+        response = self.response('attachment_answer', 'O documento informa R$ 42,00.')
+        with self.assertRaisesRegex(RuntimeError, 'No attachment content available'):
+            parse_model_reply(response)
+        self.assertEqual(parse_model_reply(response, attachment_context=True), 'O documento informa R$ 42,00.')
+
+    def test_provision_plan_includes_document_items_and_source(self):
+        result = {'status': 'completed', 'output': [{'type': 'message', 'content': [
+            {'type': 'output_text', 'text': json.dumps({'kind': 'provision_create', 'text': 'Proposta',
+              'launch_id': None, 'fields': [{'field': 'FORNECEDOR', 'value': 'A'}],
+              'lines': [{'product': 'CIMENTO', 'unit': 'SACO', 'quantity': 2, 'unit_price': 10}],
+              'source_files': ['pedido.pdf']})}]}]}
+        proposal = parse_model_reply(result, attachment_context=True)
+        self.assertEqual(proposal['kind'], 'provision_create')
+        self.assertEqual(proposal['lines'][0]['quantity'], 2)
+        self.assertEqual(proposal['source_files'], ['pedido.pdf'])
 
     def test_clarification_requires_an_actual_question(self):
         with self.assertRaisesRegex(RuntimeError, 'Clarification question missing'):
@@ -309,6 +330,146 @@ class ProposalTests(unittest.TestCase):
                       answer=lambda *_: 'Outra resposta', journal=self.journal)
         self.assertIsNone(confirmation_command({**self.event, 'message_id': 'yes', 'text': 'Sim'},
                                                journal=self.journal))
+
+
+class MediaAnalysisTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.journal = self.root / 'journal.db'
+        self.media = self.root / 'media'
+        self.media.mkdir()
+        self.event = {'sender': 'authorized', 'conversation_id': 'authorized', 'kind': 'text'}
+        self.attachment_index = 0
+        self.bridge = SimpleNamespace(engine=SimpleNamespace(media_repository=SimpleNamespace(stage=self.stage)))
+
+    def stage(self, event, batch, state_key):
+        filename = event['original_filename']
+        path = self.media / (event['message_id'] + '-' + filename)
+        data = Path(event['local_path']).read_bytes()
+        path.write_bytes(data)
+        return {'original_name': filename, 'mime_type': event['mime_type'],
+                'message_id': event['message_id'], 'object_name': path.name,
+                'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+
+    def receipt(self, name, mime, data, *, sender='authorized'):
+        self.attachment_index += 1
+        event_id = f'attachment-{self.attachment_index}'
+        source = self.root / name
+        source.write_bytes(data)
+        event = {**self.event, 'sender': sender, 'kind': 'attachment',
+                 'message_id': event_id, 'original_filename': name,
+                 'mime_type': mime, 'local_path': str(source)}
+        text = record_attachment_receipt(self.bridge, [event], journal=self.journal)
+        self.assertEqual(text, ATTACHMENT_QUESTION)
+        source.unlink()
+        return self.media / (event_id + '-' + name)
+
+    def query(self, message_id, question, answer, *, sender='authorized', transcribe=None):
+        kwargs = {'transcribe': transcribe} if transcribe else {}
+        return cached_answer({**self.event, 'sender': sender, 'message_id': message_id, 'text': question},
+                             {}, answer=answer, journal=self.journal, media_root=self.media, **kwargs)
+
+    def test_attachment_followup_bypasses_active_native_form(self):
+        self.receipt('pedido.pdf', 'application/pdf', b'%PDF-test')
+        event = {**self.event, 'message_id': 'followup', 'kind': 'text', 'text': 'Analise o PDF.'}
+        self.assertTrue(answering_attachment_question(event, journal=self.journal))
+        config = self.root / 'config.json'
+        config.write_text(json.dumps({'sender_ids': ['authorized']}))
+        self.bridge.engine._event_allowed = lambda _: True
+        result = route_whatsapp(self.bridge, {'channelId': 'whatsmeow-whatsapp'}, lambda _: [event],
+                               config_path=config, control_for=lambda _: None,
+                               media_followup=lambda ev: answering_attachment_question(ev, journal=self.journal),
+                               continue_launch=lambda *_: self.fail('Native form must stay paused for media analysis'),
+                               reply=lambda *_: 'Análise')
+        self.assertEqual(result['messages'][0]['text'], 'Análise')
+
+    def test_provision_image_uses_verified_source_and_all_items(self):
+        self.receipt('pedido.pdf', 'application/pdf', b'%PDF-test')
+        cards = []
+        self.bridge.lock = threading.Lock()
+        self.bridge.engine.media_repository.directory = self.media
+        self.bridge.engine.summary_builder = SimpleNamespace(build=lambda **kw: cards.append(kw) or
+                                                             {'path':'preview.png', 'filename':'preview.png'})
+        plan = {'kind':'provision_create', 'text':'Proposta', 'fields':{'FRETE':0},
+                'lines':[{'product':'CIMENTO','unit':'SACO','quantity':2,'unit_price':10},
+                         {'product':'AREIA','unit':'M3','quantity':3,'unit_price':4}],
+                'source_files':['pedido.pdf']}
+        event = {**self.event, 'message_id':'proposal','text':'Crie a provisão'}
+        cached_answer(event, {}, answer=lambda *_: plan, journal=self.journal)
+        image = proposal_response(self.bridge,event,plan,journal=self.journal)[0]
+        self.assertEqual(image['type'],'image')
+        self.assertEqual(cards[-1]['title'],'PROPOSTA DE PROVISÃO')
+        self.assertIn({'label':'TOTAL PROPOSTO','value':'R$ 32,00'},cards[-1]['rows'])
+        self.assertEqual(cards[-1]['attachments'][0]['name'],'pedido.pdf')
+        code = image['caption'].split()[-1].rstrip('.')
+        with patch('whatsapp_mcp.start_native_launch', return_value={'results':[{'status':'waiting'}], 'messages':[]}) as start:
+            self.assertFalse(start.called)
+            confirm_proposal(self.bridge, {**event,'message_id':'yes'}, 'confirmar', code, journal=self.journal)
+            self.assertEqual(start.call_args.args[2]['source_attachments'][0]['sha256'], hashlib.sha256(b'%PDF-test').hexdigest())
+
+    def test_pdf_and_image_bytes_follow_receipt_and_failed_question_is_preserved(self):
+        from PIL import Image
+        buffer = io.BytesIO()
+        Image.new('RGB', (12, 12), 'white').save(buffer, format='PNG')
+        pdf = b'%PDF-1.7 test document'
+        self.receipt('pedido.pdf', 'application/pdf', pdf)
+        self.receipt('foto.png', 'image/png', buffer.getvalue())
+        self.query('failed', 'Os produtos estão baratos?', lambda *_: UNAVAILABLE)
+
+        def answer(config, history, question):
+            self.assertEqual(question, 'Tente novamente')
+            self.assertIn('Os produtos estão baratos?', [item['content'] for item in history if item['role'] == 'user'])
+            parts = [part for item in history if isinstance(item['content'], list) for part in item['content']]
+            file_part = next(part for part in parts if part['type'] == 'input_file')
+            image_part = next(part for part in parts if part['type'] == 'input_image')
+            self.assertEqual(file_part['filename'], 'pedido.pdf')
+            self.assertEqual(base64.b64decode(file_part['file_data'].split(',', 1)[1]), pdf)
+            self.assertEqual(base64.b64decode(image_part['image_url'].split(',', 1)[1]), buffer.getvalue())
+            self.assertTrue(has_attachment_context(history))
+            return 'Comparação efetuada'
+        self.assertEqual(self.query('retry', 'Tente novamente', answer), 'Comparação efetuada')
+
+    def test_audio_transcription_is_cached_by_sender_and_hash(self):
+        self.receipt('audio.ogg', 'audio/ogg; codecs=opus', b'OggS synthetic')
+        calls = []
+        def transcribe(path, name, mime):
+            self.assertEqual(path.read_bytes(), b'OggS synthetic')
+            self.assertEqual(mime, 'audio/ogg')
+            calls.append(name)
+            return 'Compare o preço de cimento.'
+        def answer(config, history, question):
+            self.assertTrue(has_attachment_context(history))
+            self.assertTrue(any('Compare o preço de cimento.' in part.get('text', '') for item in history
+                                if isinstance(item['content'], list) for part in item['content']))
+            return 'Resultado'
+        self.query('first', 'Transcreva', answer, transcribe=transcribe)
+        self.query('second', 'Repita', answer, transcribe=transcribe)
+        self.assertEqual(calls, ['audio.ogg'])
+        def other(config, history, question):
+            self.assertFalse(has_attachment_context(history))
+            return 'Sem anexo'
+        self.query('other', 'O que está no áudio?', other, sender='other', transcribe=transcribe)
+
+    def test_tampered_attachment_is_not_sent(self):
+        path = self.receipt('original.pdf', 'application/pdf', b'%PDF-original')
+        path.write_bytes(b'%PDF-tampered')
+        def answer(config, history, question):
+            self.assertFalse(has_attachment_context(history))
+            self.assertTrue(any('Não foi possível disponibilizar' in part.get('text', '') for item in history
+                                if isinstance(item['content'], list) for part in item['content']))
+            return 'Reenvie o arquivo'
+        self.assertEqual(self.query('next', 'Leia o PDF', answer), 'Reenvie o arquivo')
+
+    def test_latest_upload_remains_available_after_more_than_twelve_turns(self):
+        self.receipt('original.pdf', 'application/pdf', b'%PDF-test')
+        for index in range(15):
+            self.query(f'other-{index}', 'Pergunta', lambda *_: 'Resposta')
+        def answer(config, history, question):
+            self.assertTrue(has_attachment_context(history))
+            return 'Lido'
+        self.assertEqual(self.query('last', 'Leia o documento novamente', answer), 'Lido')
 
 
 if __name__ == '__main__':
