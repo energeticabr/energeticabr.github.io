@@ -265,7 +265,7 @@ class ServiceTests(unittest.TestCase):
         orders.append({'orderCode': 'NEXT', 'requestDate': '2026-12-07', 'status': 'PAID'})
         save()
         self.assertEqual({'visible': True, 'gallery': True}, self.service.weekly_submission())
-        orders[0]['status'] = 'PAID'
+        orders[0]['status'] = 'PROCESSING'
         save()
         self.assertEqual({'visible': False, 'gallery': True}, self.service.weekly_submission())
         self.assertEqual(calls, self.gateway.calls)
@@ -283,7 +283,15 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual({'visible': True, 'gallery': False}, self.service.weekly_submission())
         self.now += 86400
         self.assertEqual({'visible': True, 'gallery': True}, self.service.weekly_submission())
-        for status in ('PAID', 'APPROVED'):
+        unpaid_statuses = ('CREATED', 'FINANCIALLY_INTEGRATED', 'WAITING_PAYMENT',
+                           'SENT_TO_ACCOUNTING', 'BILLED_FROM_ACCOUNTING', 'PROCESSING_CANCEL')
+        for status in unpaid_statuses:
+            orders[-1]['status'] = status
+            with self.service.gallery_db() as db:
+                db.execute('UPDATE gallery_snapshot SET history=?', (json.dumps(orders),))
+            with self.subTest(status=status):
+                self.assertEqual({'visible': True, 'gallery': True}, self.service.weekly_submission())
+        for status in ('PAID', 'ON_QUEUE', 'PROCESSING', 'APPROVED', 'APPROVED_PARTIALLY', 'PROCESSED_ERROR'):
             orders[-1]['status'] = status
             with self.service.gallery_db() as db:
                 db.execute('UPDATE gallery_snapshot SET history=?', (json.dumps(orders),))
