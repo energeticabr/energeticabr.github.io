@@ -54,7 +54,7 @@ test('Trancid only sends the reviewed recharge after confirmation', async t => {
   assert.match(document.querySelector('dialog').textContent, /Vale-transporte.*Pessoa Ávila.*0101/s);
   click('Conferir pedido');
   await settle();
-  assert.deepEqual(calls, [['directory', {}]]);
+  assert.deepEqual(calls, [['directory', { withStatus: true }]]);
   const firstCard = '[aria-label="Selecionar Pessoa Ávila, cartão final 0101"]';
   document.querySelector(firstCard).click();
   input('[aria-label="Valor da recarga por cartão"]', '55,00');
@@ -65,7 +65,7 @@ test('Trancid only sends the reviewed recharge after confirmation', async t => {
   click('Conferir pedido');
   await settle();
   assert.deepEqual(calls, [
-    ['directory', {}],
+    ['directory', { withStatus: true }],
     ['preview', { items: [{ id: 'card-a', amountCents: 5500 }], paymentMethod: 'BOLETO' }],
   ]);
   assert.match(document.body.textContent, /Boleto.*Pessoa Ávila.*0101.*55,00.*Taxa estimada.*0,55.*Total estimado.*55,55/s);
@@ -78,6 +78,21 @@ test('Trancid only sends the reviewed recharge after confirmation', async t => {
   click('Agora não');
   assert.doesNotMatch(document.body.textContent, /Deseja cadastrar um descritivo provisão/);
   assert.equal(calls.at(-1)[0], 'confirm');
+});
+
+test('Trancid opens the last verified directory and keeps it available when refresh fails', async t => {
+  const calls = [];
+  const { document } = await fixture(t, async (operation, body) => {
+    calls.push([operation, body]);
+    return { cards, checkedAt: '2026-12-20T21:00:00Z', cached: true, stale: body.refresh === true };
+  });
+  assert.match(document.body.textContent, /Exibindo o cadastro da última consulta/);
+  assert.match(document.body.textContent, /Pessoa Ávila/);
+  document.querySelector('[aria-label="Atualizar cartões"]').click();
+  await settle();
+  assert.deepEqual(calls.at(-1), ['directory', { withStatus: true, refresh: true }]);
+  assert.match(document.body.textContent, /Atualização indisponível/);
+  assert.match(document.body.textContent, /Pessoa Ávila/);
 });
 
 test('Trancid defaults to 55, applies the general field to every card and preserves individual edits', async t => {

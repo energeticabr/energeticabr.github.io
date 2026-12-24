@@ -64,7 +64,7 @@ export function openTrancidRechargeView({ document: doc, request, readProvisionS
   note.setAttribute('role', 'status');
   note.hidden = true;
   const content = make('div');
-  const refresh = button('', loadCards);
+  const refresh = button('', () => loadCards(true));
   refresh.className = 'swile-refresh';
   refresh.title = 'Atualizar cartões';
   refresh.setAttribute('aria-label', refresh.title);
@@ -264,17 +264,49 @@ export function openTrancidRechargeView({ document: doc, request, readProvisionS
     showCards();
   }
 
-  function loadCards() {
+  function loadCards(refresh = false) {
     return run(async () => {
       message('Consultando cartões na Trancid…');
-      const result = await request('directory', {}, { signal });
-      if (signal.aborted) return;
-      if (!Array.isArray(result)) throw new Error('A Trancid retornou uma lista de cartões inválida.');
-      cards = result;
-      const available = new Set(cards.map(card => card.id));
-      for (const id of selected) if (!available.has(id)) selected.delete(id);
-      for (const id of individualAmounts.keys()) if (!available.has(id)) individualAmounts.delete(id);
-      showForm();
+      const controller = new AbortController();
+      let cancel;
+      let timer;
+      try {
+        // Bound even transports that do not promptly settle after cancellation.
+        const timeout = new Promise((_, reject) => {
+          cancel = () => {
+            controller.abort();
+            reject(new DOMException('Consulta cancelada.', 'AbortError'));
+          };
+          signal.addEventListener('abort', cancel, { once: true });
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error('A Trancid demorou para responder. Toque em atualizar cartões para tentar novamente.'));
+          }, 30_000);
+        });
+        const result = await Promise.race([
+          request('directory', { withStatus: true, ...(refresh ? { refresh: true } : {}) }, { signal: controller.signal }),
+          timeout,
+        ]);
+        if (signal.aborted) return;
+        const directory = Array.isArray(result) ? result : result?.cards;
+        if (!Array.isArray(directory)) throw new Error('A Trancid retornou uma lista de cartões inválida.');
+        cards = directory;
+        const available = new Set(cards.map(card => card.id));
+        for (const id of selected) if (!available.has(id)) selected.delete(id);
+        for (const id of individualAmounts.keys()) if (!available.has(id)) individualAmounts.delete(id);
+        showForm();
+        if (result.cached) {
+          const checked = new Date(result.checkedAt);
+          const date = Number.isFinite(checked.getTime()) ? checked.toLocaleString('pt-BR', {
+            dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
+          }) : '';
+          message((result.stale ? 'Atualização indisponível. ' : '') +
+            'Exibindo o cadastro da última consulta' + (date ? ' de ' + date : '') + '.');
+        }
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', cancel);
+      }
     });
   }
 

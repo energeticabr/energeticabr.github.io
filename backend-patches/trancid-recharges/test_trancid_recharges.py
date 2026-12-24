@@ -67,6 +67,35 @@ class ServiceTests(unittest.TestCase):
     def new_service(self):
         return Service(self.portal.connect, self.database, b'test key', clock=lambda: self.now)
 
+    def test_saved_directory_opens_without_portal_and_preserves_legacy_response(self):
+        identity = {'oid': 'owner', 'email': 'test@example.test'}
+        request = {'action': 'trancid_recharge_directory'}
+        with patch('trancid_recharges.configured_service', return_value=self.new_service()), \
+                patch.object(self.portal, 'directory', side_effect=PortalError('Portal indisponível')) as live:
+            status, response = handle_portal(identity, request)
+            self.assertEqual(200, status)
+            self.assertEqual(self.public_id, response['trancid'][0]['id'])
+            live.assert_not_called()
+            status, response = handle_portal(identity, {**request, 'withStatus': True, 'refresh': True})
+            self.assertEqual(200, status)
+            self.assertTrue(response['trancid']['stale'])
+            self.assertEqual(self.public_id, response['trancid']['cards'][0]['id'])
+            with self.assertRaises(PortalError):
+                self.service.preview('owner', self.body)
+
+    def test_official_monitor_pdf_bootstraps_directory(self):
+        pdf = Path(self.folder.name) / 'last-balance.pdf'
+        pdf.write_bytes(b'%PDF-test')
+        text = 'ENERGETICA 06850000084216 Colaborador 1 Ativo 55,00 Total de Cartões: 1'
+        with patch('trancid_recharges.DIRECTORY_PDF', pdf), \
+                patch('trancid_recharges.extract_pdf_text', return_value=text), \
+                patch.object(self.portal, 'directory', side_effect=PortalError('Portal indisponível')) as live:
+            response = self.new_service().directory_result()
+            self.assertTrue(response['cached'])
+            self.assertEqual([{'id': self.service.public_id('06850000084216'), 'name': 'Colaborador',
+                               'cardLast4': '4216'}], response['cards'])
+            live.assert_not_called()
+
     def test_owner_bound_confirmation_and_durable_receipt(self):
         preview = self.service.preview('owner', self.body)
         self.assertNotEqual(self.public_id, 'portal-1234')
