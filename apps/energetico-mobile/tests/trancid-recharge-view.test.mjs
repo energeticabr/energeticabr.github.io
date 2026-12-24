@@ -13,14 +13,15 @@ const preview = {
 };
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-async function fixture(t, request, gallery = false, onHome, previewDocument) {
+async function fixture(t, request, gallery = false, onHome, previewDocument, provisionState = 'available') {
   const { window } = new JSDOM('<main id="app"><button>Abrir Trancid</button></main>');
   const { document } = window;
   const opener = document.querySelector('button');
   opener.focus();
   t.after(() => window.close());
   const { openTrancidRechargeView } = await import('../src/ui/trancid-recharge-view.js');
-  const view = openTrancidRechargeView({ document, request, gallery, onHome, previewDocument });
+  const view = openTrancidRechargeView({ document, request, gallery, onHome, previewDocument,
+    readProvisionStates: async orders => Object.fromEntries(orders.map(order => [order.orderCode, provisionState])) });
   t.after(() => view.close());
   await settle();
   return {
@@ -243,6 +244,7 @@ test('Trancid can resume a provision from the same gallery page', async t => {
     throw new Error(operation);
   }, true);
   ui.click('Descritivo provisão');
+  ui.click('Sim, criar');
   await settle();
   assert.equal(ui.document.querySelector('input[type=date]').disabled, true);
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -275,18 +277,12 @@ test('Trancid acknowledges a previously registered provision without submitting 
     if (operation === 'provision_preview') return { orderCode: '790001', dueDate: '2026-12-14',
       totalCents: 5555, locked: true, lineCount: 1, parentId: 18 };
     throw new Error(operation);
-  }, true);
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  ui.click('Descritivo provisão');
+  }, true, undefined, undefined, 'created');
   await settle();
-  assert.match(ui.document.querySelector('dialog[open]').textContent, /Descritivo provisão 18 cadastrado com sucesso/);
+  assert.equal(ui.document.querySelector('.trancid-order-provision'), null);
   assert.equal(ui.document.querySelector('input[type=date]'), null);
-  t.mock.timers.tick(1500);
-  await settle();
   assert.equal(ui.document.querySelector('dialog'), null);
   assert.deepEqual(calls, [
-    ['history', { page: 1 }],
-    ['provision_preview', { id: preview.id }],
     ['history', { page: 1 }],
   ]);
 });

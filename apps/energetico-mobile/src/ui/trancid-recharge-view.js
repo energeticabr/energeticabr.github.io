@@ -16,7 +16,7 @@ function cardLabel(card) {
   return card.cardLast4 ? `Cartão final ${card.cardLast4}` : '';
 }
 
-export function openTrancidRechargeView({ document: doc, request, gallery = false,
+export function openTrancidRechargeView({ document: doc, request, readProvisionStates, gallery = false,
   previewDocument, closePreview, onClose, onHome }) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
@@ -375,6 +375,14 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
 
   function beginProvision(order, goBack) {
     return run(async () => {
+      if (isGallery && readProvisionStates) {
+        const states = await readProvisionStates([order], { signal });
+        if (signal.aborted) return;
+        if (!['available', 'resume'].includes(states[order.orderCode])) {
+          setTimeout(goBack, 0);
+          return;
+        }
+      }
       message('Conferindo o vencimento do boleto e os fornecedores…');
       await detailQueue;
       if (signal.aborted) return;
@@ -385,9 +393,41 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
         throw new Error('A Trancid não confirmou a conferência desta provisão.');
       }
       message();
-      if (prepared.parentId) showProvisionComplete(order, prepared, goBack);
+      if (prepared.parentId && isGallery) setTimeout(goBack, 0);
+      else if (prepared.parentId) showProvisionComplete(order, prepared, goBack);
       else showProvision(order, prepared, goBack);
     });
+  }
+
+  function confirmGalleryProvision(order, goBack) {
+    if (busy || screen.querySelector('dialog[open]')) return;
+    const resume = order.provisionState === 'resume';
+    const dialog = make('dialog', '', 'swile-dialog trancid-provision-confirmation');
+    const heading = make('h3', resume ? 'Retomar provisão?' : 'Criar descritivo provisão?');
+    heading.id = 'trancid-provision-question';
+    dialog.setAttribute('aria-labelledby', heading.id);
+    dialog.setAttribute('aria-modal', 'true');
+    const body = make('div', '', 'swile-body');
+    const actions = make('div', '', 'swile-actions');
+    const opener = doc.activeElement;
+    function dismiss() {
+      if (typeof dialog.close === 'function' && dialog.open) dialog.close();
+      dialog.remove();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    }
+    const cancel = button('Agora não', dismiss);
+    actions.append(cancel, button(resume ? 'Sim, retomar' : 'Sim, criar', () => {
+      dismiss();
+      void beginProvision(order, goBack);
+    }, true));
+    body.append(heading, make('p', resume ? `Deseja retomar o cadastro do pedido ${order.orderCode}?`
+      : `Deseja criar um descritivo provisão para o pedido ${order.orderCode}?`), actions);
+    dialog.append(body);
+    dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+    screen.append(dialog);
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    cancel.focus({ preventScroll: true });
   }
 
   function showProvision(order, prepared, goBack) {
@@ -567,6 +607,20 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
         if (!Array.isArray(result?.orders) || !Number.isSafeInteger(result.page) || result.page < 1) {
           throw new Error('A Trancid retornou uma página de pedidos inválida.');
         }
+        const candidates = result.orders.filter(order => order.provisionRequestId);
+        if (candidates.length && readProvisionStates) {
+          try {
+            const states = await readProvisionStates(candidates, { signal });
+            if (signal.aborted) return;
+            result.orders = result.orders.map(order => ({ ...order, provisionState: states[order.orderCode] }));
+          } catch (error) {
+            if (signal.aborted) return;
+            result.orders = result.orders.map(order => ({ ...order, provisionState: 'unknown' }));
+            message('Não foi possível conferir os descritivos provisão. Atualize a galeria para tentar novamente.', true);
+            showGallery(result, focusPage);
+            return;
+          }
+        }
         message(result.stale ? 'Atualização indisponível. Exibindo a última consulta à Trancid.' : undefined);
         showGallery(result, focusPage);
       } catch (error) {
@@ -674,11 +728,12 @@ export function openTrancidRechargeView({ document: doc, request, gallery = fals
     }
     heading.append(summary);
     item.append(heading, details);
-    if (order.provisionRequestId) {
-      const action = button('Descritivo provisão', () => beginProvision(
-        { id: order.provisionRequestId, orderCode: order.orderCode }, () => loadGallery(page),
+    if (order.provisionRequestId && ['available', 'resume'].includes(order.provisionState)) {
+      const action = button(order.provisionState === 'resume' ? 'Retomar provisão' : 'Descritivo provisão', () => confirmGalleryProvision(
+        { id: order.provisionRequestId, orderCode: order.orderCode, provisionState: order.provisionState }, () => loadGallery(page),
       ));
       action.className = 'trancid-order-provision';
+      action.setAttribute('aria-haspopup', 'dialog');
       action.setAttribute('aria-label', `Descritivo provisão do pedido ${order.orderCode}`);
       item.append(action);
     }

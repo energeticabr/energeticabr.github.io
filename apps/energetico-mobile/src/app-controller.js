@@ -7456,12 +7456,22 @@ export function createAppController({
       const openView = provider === 'Trancid'
         ? (await import('./ui/trancid-recharge-view.js')).openTrancidRechargeView
         : (await import('./ui/swile-view.js')).openSwileView;
+      const readProvisionStates = provider === 'Trancid'
+        ? (await import('./chat/trancid-provision-status.js')).createTrancidProvisionStatus({
+          tokenProvider: async (scopes, options) => {
+            if (!current()) throw new Error('A sessão do Energético foi encerrada.');
+            const token = await auth.getToken(scopes, options);
+            if (!current()) throw new Error('A sessão do Energético foi encerrada.');
+            return token;
+          },
+        }) : undefined;
       if (!current() || hrBenefitOpening !== opening || !canOpen()) return false;
       hrBenefitPanel = openView({
         document: globalThis.document,
         gallery: weekly ? weeklyRechargeReminders[provider].gallery === true : gallery,
         initialGalleryFilter: weekly && provider === 'Swile' ? 'history' : undefined,
         mealItems: mealRecharge?.items,
+        readProvisionStates,
         request: async (operation, payload, options) => {
           if (!current()) throw new Error('A sessão do Energético foi encerrada.');
           const result = await requestHrBenefit(provider, operation, payload, options);
