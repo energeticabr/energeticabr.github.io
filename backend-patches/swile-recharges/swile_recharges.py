@@ -34,7 +34,10 @@ ORIGINS = {
 }
 SP = timezone(timedelta(hours=-3))
 CLOSED_ORDER_STATUSES = frozenset({'DRAFT', 'APPROVED', 'CANCELED', 'CREATION_ERROR'})
-PAID_ORDER_STATUSES = frozenset({'PAID', 'APPROVED'})
+# Credit processing and its terminal outcomes follow confirmed payment in the Swile flow.
+PAID_ORDER_STATUSES = frozenset({
+    'PAID', 'ON_QUEUE', 'PROCESSING', 'APPROVED', 'APPROVED_PARTIALLY', 'PROCESSED_ERROR',
+})
 INACTIVE_ORDER_STATUSES = frozenset({'DRAFT', 'CANCELED', 'CREATION_ERROR'})
 MIXED_CREDIT_STATUSES = frozenset({'PROCESSING', 'APPROVED_PARTIALLY', 'PROCESSED_ERROR', 'PROCESSING_CANCEL'})
 DOCUMENT_FIELDS = {'boleto': ('slipLink', 'Boleto'), 'invoice': ('invoiceLink', 'Nota fiscal')}
