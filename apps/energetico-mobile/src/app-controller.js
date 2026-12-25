@@ -1191,6 +1191,31 @@ export function createAppController({
   let commercialMilestonesOpening = null;
   let commercialMilestonesSession = null;
   let commercialDocumentsReport = null;
+  let practiceDialog = null;
+  async function openPractice() {
+    if (portalApp !== NB_PORTAL_APP || !account || stopped || sessionStatus !== 'authenticated'
+      || flowBusy() || store.getState().activeFlow || practiceDialog?.open) return;
+    const owner = account;
+    const revision = sessionRevision;
+    const current = () => !stopped && account === owner && sessionRevision === revision;
+    const [{openQuiz}, {sharePointHistory}] = await Promise.all([
+      import('./ui/praticagem.js'), import('./chat/praticagem-history.js')
+    ]);
+    if (!current() || practiceDialog?.open) return;
+    const user = owner.username.trim().toLowerCase();
+    const remote = sharePointHistory(async scopes => {
+      if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
+      try {
+        return await auth.getToken(scopes);
+      } catch (error) {
+        if (!current() || error?.code !== 'AUTH_REQUIRED' || !auth.authorize) throw error;
+        await auth.authorize(scopes, {resumeAction:'open-praticagem'});
+        if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
+        return auth.getToken(scopes);
+      }
+    });
+    practiceDialog = openQuiz({user, remote});
+  }
   let rentalsReportSession = null;
   let commercialDocumentsOpening = null;
   let commercialDocumentsSession = null;
@@ -6480,6 +6505,7 @@ export function createAppController({
   }
 
   function closeGalleryOverlays(preserveSacPathologies = false, preserveDepreciationReport = false, preserveDocumentControlReport = false, preserveTaskAssociationReport = false, preservePendingSupplierPaymentsReport = false, preserveContractorControlReport = false, preserveGeneral = false) {
+    practiceDialog?.close();
     disposeRentalsReport();
     disposePayrollSheetCreate();
     if (!preserveSacPathologies) disposeSacPathologiesReport();
@@ -10888,6 +10914,7 @@ export function createAppController({
   }
 
   async function signIn() {
+    practiceDialog?.close();
     disposeRentalsReport();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
@@ -11002,6 +11029,7 @@ export function createAppController({
   }
 
   async function signOut() {
+    practiceDialog?.close();
     disposeRentalsReport();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
@@ -12273,10 +12301,7 @@ export function createAppController({
     bind('open-commercial-documents', openCommercialDocuments);
     if (portalApp === NB_PORTAL_APP) {
       bind(RENTALS_REPORT_ACTION, openRentalsReport);
-      bind('open-praticagem', async () => {
-        const { openQuiz } = await import('./ui/praticagem.js');
-        openQuiz();
-      });
+      bind('open-praticagem', openPractice);
     }
     bind('opensacpathologies', openSacPathologies);
     bind('open-sac-pathologies', openSacPathologies);
@@ -12535,6 +12560,7 @@ export function createAppController({
     else if (pendingAction === COMMERCIAL_RECEIPTS_ID) await openCommercialReceipts();
     else if (pendingAction === COMMERCIAL_MILESTONES_ID) await openCommercialMilestones();
     else if (pendingAction === COMMERCIAL_DOCUMENTS_ID) await openCommercialDocuments();
+    else if (pendingAction === 'open-praticagem') await openPractice();
     else if (pendingAction === RENTALS_REPORT_ACTION) await openRentalsReport();
     else if (pendingAction === SAC_PATHOLOGIES_ID) await openSacPathologies();
     else if (pendingAction === DEPRECIATION_REPORT_ID) await openDepreciationReport();
@@ -12554,6 +12580,7 @@ export function createAppController({
   }
 
   function stop() {
+    practiceDialog?.close();
     disposeRentalsReport();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();

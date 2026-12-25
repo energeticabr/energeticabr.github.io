@@ -1,3 +1,5 @@
+import { createHistory, showHistory } from '../chat/praticagem-history.js'
+
 const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
 const rules = "RIPEAM-72 · Regra "
 const stability = "Fonseca · Arte Naval · Estabilidade e flutuabilidade"
@@ -158,7 +160,7 @@ function shuffle(items){
   return copy
 }
 
-export function openQuiz(){
+export function openQuiz({user='local', remote=null}={}){
   const bank=questions()
   const host=document.createElement("div")
   document.body.append(host)
@@ -178,15 +180,48 @@ export function openQuiz(){
   .yes{background:#cef6e6;color:#084934}.no{background:#ffe0dc;color:#802e27}
   p{font-weight:700}button:disabled{cursor:default;opacity:1}
   @media(max-width:340px){section{grid-template-columns:1fr}}
+  details{background:white;padding:12px;border-radius:14px;margin:10px 0}
+  details details{background:#f3f7fb;margin:6px 0}
+  summary{font-weight:700;cursor:pointer}
+  details small{white-space:pre-line;overflow-wrap:anywhere}
+  progress{width:100%;accent-color:#076978;height:10px}
+  [data-sync]{margin:8px 0 14px}
   </style><dialog aria-label="Praticagem"><header><b>⚓　Rumo Prático</b><button>Fechar</button></header><main></main></dialog>`
   const dialog=root.querySelector("dialog")
   const main=root.querySelector("main")
   const back=root.querySelector("button")
-  dialog.onclose=()=>host.remove()
-  const key="nb.praticagem.v1"
-  let score={}
-  try{score=JSON.parse(localStorage.getItem(key))||{}}catch{}
+  let view='home'
+  const score={}
+  let storage
+  try {storage=localStorage} catch {}
+  const history=createHistory(user,remote,storage,()=>{
+    for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'
+    if(view==='home') home()
+    else if(view==='history') showHistory(main,history,home)
+    else {
+      const label=main.querySelector('[data-sync]')
+      if(label) label.textContent=history.status()
+    }
+  })
+  function refresh(){void history.sync()}
+  function resume(){
+    if(document.visibilityState==='visible') refresh()
+  }
+  document.addEventListener('visibilitychange',resume)
+  document.defaultView.addEventListener('online',refresh)
+  dialog.onclose=()=>{
+    document.defaultView.removeEventListener('online',refresh)
+    document.removeEventListener('visibilitychange',resume)
+    host.remove()
+  }
+  // A versão antiga guardava só o último resultado sem autor ou horário.
+  // Preserve a revisão local sem criar tentativas retroativas.
+  if(user==='local' || user==='bernardonotini@energeticabr.com'){
+    try{Object.assign(score,JSON.parse(localStorage.getItem("nb.praticagem.v1"))||{})}catch{}
+  }
+  for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'
   function home(){
+    view='home'
     back.onclick=()=>dialog.close()
     back.textContent="Fechar"
     const solved=bank.filter(q=>q.id in score)
@@ -195,11 +230,21 @@ export function openQuiz(){
       <h1>Escolha um tema</h1>
       <button class="go">⤨　Modo aleatório</button>
       ${missed.length?`<button>Revisar erros (${missed.length})</button>`:""}
+      <button data-history>Meu histórico　↗</button>
+      <small data-sync></small>
       <section></section>
       <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>
-      <small>Última resposta por questão neste dispositivo. Exercícios autorais, com variações numéricas e associações. Para estudo. Consulte as publicações atualizadas para a navegação real.</small>`
+      <small>Última resposta por questão. O histórico conta cada tentativa datada. Exercícios autorais, com variações numéricas e associações. Para estudo. Consulte as publicações atualizadas para a navegação real.</small>`
     main.querySelector("button").onclick=()=>start(bank)
     if(missed.length) main.querySelectorAll("button")[1].onclick=()=>start(missed)
+    main.querySelector('[data-sync]').textContent=history.status()
+    main.querySelector('[data-history]').onclick=()=>{
+      view='history'
+      back.onclick=home
+      back.textContent='Temas'
+      showHistory(main,history,home)
+      dialog.scrollTop=0
+    }
     const colors=["#076978","#3755a5","#914379","#a54525","#265879","#227350"]
     const grid=main.querySelector("section")
     for(const topic of new Set(bank.map(q=>q.topic))){
@@ -213,6 +258,7 @@ export function openQuiz(){
     dialog.scrollTop=0
   }
   function start(pool){
+    view="quiz"
     const deck=shuffle(pool).sort((x,y)=>Number(x.id in score)-Number(y.id in score))
     back.textContent="Temas"
     back.onclick=home
@@ -233,10 +279,11 @@ export function openQuiz(){
         button.textContent="ABCD"[i]+"　"+option[0]
         main.append(button)
         button.onclick=()=>{
+          if(button.disabled) return
           const hit=option===q.options[0]
           correct+=Number(hit)
           score[q.id]=hit
-          try{localStorage.setItem(key,JSON.stringify(score))}catch{}
+          void history.record(q,option)
           status.innerHTML=`<p>${hit?"✓ Você acertou!":"Resposta incorreta"} · Gabarito ${"ABCD"[choices.indexOf(q.options[0])]}</p>`
           main.querySelectorAll("button").forEach((item,k)=>{
             item.disabled=true
@@ -244,7 +291,8 @@ export function openQuiz(){
             item.className=right?"yes":item===button?"no":""
             item.innerHTML=(right?"✓ ":item===button?"✗ ":"")+item.textContent+"<small>"+choices[k][1]+"</small>"
           })
-          main.insertAdjacentHTML("beforeend",`<small>Referência · ${q.source}</small><p>Treino · ${correct} de ${index+1}</p><button class="go">${index+1===deck.length?"Resultado":"Próxima questão →"}</button>`)
+          main.insertAdjacentHTML("beforeend",`<small data-sync></small><small>Referência · ${q.source}</small><p>Treino · ${correct} de ${index+1}</p><button class="go">${index+1===deck.length?"Resultado":"Próxima questão →"}</button>`)
+          main.querySelector('[data-sync]').textContent=history.status()
           main.lastElementChild.onclick=()=>show(index+1)
           status.scrollIntoView({block:"start"})
         }
@@ -254,4 +302,6 @@ export function openQuiz(){
   }
   home()
   dialog.showModal()
+  refresh()
+  return dialog
 }
