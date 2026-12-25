@@ -12,6 +12,10 @@ on:
         type: choice
         options: [prepare, setup-signing, group, tester-access, publish, attach]
         default: prepare
+      expected_tester:
+        description: Conferir o destinatário do grupo antes de publicar
+        type: string
+        required: false
       manual_signing:
         description: Usar perfis de distribuição já cadastrados para o NB
         type: boolean
@@ -54,8 +58,10 @@ jobs:
         run: node scripts/nb-apple.mjs register
       - if: inputs.operation == 'publish'
         env:
+          EXPECTED_TESTER: ${{ inputs.expected_tester }}
           NB_MANUAL_SIGNING: ${{ inputs.manual_signing }}
         run: |
+          node -e 'const target = process.env.EXPECTED_TESTER?.trim().toLowerCase(); if (target && target !== process.env.NBPAR_TESTER_EMAIL?.trim().toLowerCase()) throw Error("Destinatário diferente do configurado no NBPAR")'
           node scripts/nb-apple.mjs tester-check
           if [[ "$NB_MANUAL_SIGNING" == true ]]; then
             node scripts/nb-apple.mjs wait-profiles
@@ -199,4 +205,3 @@ jobs:
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" "${auth[@]}"
       - name: Confirmar a build e o grupo interno na Apple
         run: node scripts/nb-apple.mjs attach
-

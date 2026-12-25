@@ -12271,7 +12271,13 @@ export function createAppController({
     bind('open-commercial-receipts', openCommercialReceipts);
     bind('open-commercial-milestones', openCommercialMilestones);
     bind('open-commercial-documents', openCommercialDocuments);
-    if (portalApp === NB_PORTAL_APP) bind(RENTALS_REPORT_ACTION, openRentalsReport);
+    if (portalApp === NB_PORTAL_APP) {
+      bind(RENTALS_REPORT_ACTION, openRentalsReport);
+      bind('open-praticagem', async () => {
+        const { openQuiz } = await import('./ui/praticagem.js');
+        openQuiz();
+      });
+    }
     bind('opensacpathologies', openSacPathologies);
     bind('open-sac-pathologies', openSacPathologies);
     bind('open-depreciation-report', openDepreciationReport);

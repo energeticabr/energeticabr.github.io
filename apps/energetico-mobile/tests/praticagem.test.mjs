@@ -1,0 +1,45 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import {JSDOM} from "jsdom"
+import {questions, openQuiz} from "../src/ui/praticagem.js"
+import {renderChatMarkup} from "../src/ui/chat-view.js"
+
+test("banco de praticagem sem enunciados ou alternativas duplicados",()=>{
+  const bank=questions()
+  assert.ok(bank.length>=2000)
+  assert.equal(new Set(bank.map(q=>q.prompt)).size,bank.length)
+  for(const q of bank){
+    assert.ok(q.source && q.options.length===4)
+    assert.equal(new Set(q.options.map(x=>x[0])).size,4)
+    for(const [answer,note] of q.options) assert.ok(answer && note)
+  }
+})
+
+test("atalho exclusivo do NBPAR, correção e revisão",t=>{
+  const menu={type:"poll",role:"assistant",question:"QUAL ÁREA VOCÊ DESEJA ACESSAR?",options:[{id:"group_nb_participacoes",label:"NB PARTICIPAÇÕES"}]}
+  const state={sessionStatus:"authenticated",account:{name:"Teste"},messages:[menu]}
+  assert.match(renderChatMarkup(state,{portalApp:"nb-participacoes"}),/open-praticagem/)
+  assert.doesNotMatch(renderChatMarkup(state),/open-praticagem/)
+  const {window}=new JSDOM("<body></body>",{url:"https://localhost"})
+  globalThis.document=window.document
+  globalThis.localStorage=window.localStorage
+  t.after(()=>{window.close();delete globalThis.document;delete globalThis.localStorage})
+  window.HTMLElement.prototype.scrollIntoView=()=>{}
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+  openQuiz()
+  const root=document.body.lastChild.shadowRoot
+  root.querySelector("main button").click()
+  const buttons=root.querySelectorAll("main button")
+  const q=questions().find(item=>item.prompt===root.querySelector("h1").textContent)
+  const right=[...buttons].find(btn=>btn.textContent.slice(2)===q.options[0][0])
+  assert.ok(right)
+  ;[...buttons].find(btn=>btn!==right).click()
+  assert.ok(right.classList.contains("yes"))
+  assert.equal(root.querySelectorAll("button:disabled small").length,4)
+  assert.ok(root.querySelector("main").textContent.includes(q.source))
+  root.querySelector("header button").click()
+  root.querySelectorAll("main button")[1].click()
+  assert.equal(root.querySelector("h1").textContent,q.prompt)
+  ;[...root.querySelectorAll("main button")].find(btn=>btn.textContent.slice(2)===q.options[0][0]).click()
+  assert.match(root.querySelector("p").textContent,/acertou/)
+})

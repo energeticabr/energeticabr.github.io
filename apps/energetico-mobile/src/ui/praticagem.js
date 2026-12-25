@@ -1,0 +1,257 @@
+const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
+const rules = "RIPEAM-72 · Regra "
+const stability = "Fonseca · Arte Naval · Estabilidade e flutuabilidade"
+const fmt = n => +n.toFixed(2) + ""
+const bearing = n => ((n % 360) + 360) % 360
+export function questions() {
+  const bank = []
+  function add(topic, prompt, source, options) {
+    bank.push({topic, prompt, source, options, id:bank.length})
+  }
+  function calculate(topic, prompt, source, unit, values, reasons) {
+    add(topic, prompt, source, values.map((n,i)=>[fmt(n).replace(".",",")+unit,reasons[i]]))
+  }
+  for(let i=0;i<100;i++){
+    const a = i%10+5, b = Math.floor(i/10)+1
+    const t = b*9+6, d = a*b
+    const ref = nav+"Navegação estimada"
+    calculate("Navegação",`Em ${t} minutos a ${a} nós sobre o fundo, que distância se percorre em linha reta? Arredonde a duas casas se necessário.`,ref," MN",
+      [a*t/60,a*t/30,a*t/120,a*t], [`Um nó corresponde a uma milha náutica por hora. Multiplique ${a} por ${t}/60.`,"Dividir por 30 dobra o tempo em horas.","Dividir por 120 reduz o tempo à metade.","Faltou converter minutos em horas."])
+    calculate("Navegação",`Restam ${d} MN até o ponto de embarque. A ${a} nós constantes sobre o fundo, quantos minutos faltam?`,ref," min",
+      [60*b,30*b,b,60*(b+1)],[`${d} ÷ ${a} = ${b} h. Cada hora tem 60 min.`,"Cada hora contém dois períodos de 30 min.","Esse valor está em horas.","Isso acrescentaria uma hora ao percurso."])
+    const h=11*i%360, r=15+5*b
+    calculate("Passadiço",`Proa verdadeira ${h}°. Um farol está ${r}° a boreste da proa. Qual a marcação verdadeira?`,nav+"Rumos e marcações","°",
+      [h+r,h-r,h+r+180,h+r+90].map(bearing),[`A partir da proa, some ${r}° no sentido horário e reduza ao intervalo de 0° a 359°.`,"Subtrair coloca o farol a bombordo.","É a recíproca da marcação procurada.","A origem é a proa, não o través de boreste."])
+    calculate("Passadiço",`A agulha magnética indica ${h}°. Desvio de ${b}° W e declinação de ${a}° E. Qual é a proa verdadeira?`,nav+"Agulhas e correções","°",
+      [h-b+a,h+b+a,h-b-a,h-b].map(bearing),[`De agulha para verdadeira, oeste é negativo e leste positivo. Calcule ${h} − ${b} + ${a} e normalize.`,"O desvio oeste foi somado.","A declinação leste foi subtraída.","Só o desvio foi aplicado. Falta a declinação."])
+    const c=b/2
+    calculate("Correntes",`O navio mantém rumo norte verdadeiro a ${a} nós na água durante ${t} min. Corrente uniforme de ${fmt(c)} nós para leste, sem vento. Qual o afastamento lateral da linha norte-sul inicial em MN? Arredonde a duas casas se necessário.`,ref," MN",
+      [c*t/60,c*t/120,c*t/30,c*t],[`Só a corrente tem componente leste. Multiplique ${fmt(c)} por ${t}/60.`,"Esse deslocamento corresponde à metade do intervalo.","O intervalo em horas foi duplicado.","Faltou converter os minutos em horas."])
+    for(const s of [1,-1]){
+      calculate("Correntes",`Na água, o navio faz ${a} nós. A corrente de ${fmt(c)} nós atua exatamente ${s>0?"a favor":"contra o movimento"}. Qual a velocidade sobre o fundo?`,ref," nós",
+        [a+s*c,a-s*c,a,a+s*2*c],[`Some as componentes na mesma direção e subtraia as opostas. Aqui, ${a} ${s>0?"+":"−"} ${fmt(c)}.`,"O sentido da corrente foi invertido.","Esse é o valor relativo à água.","A contribuição da corrente foi contada duas vezes."])
+    }
+    const depth=a+3, draft=a-1, tide=b/5, squat=(a-4)/10
+    calculate("Águas rasas",`Sondagem de carta ${depth} m, maré +${fmt(tide)} m sobre o NR, calado estático ${draft} m e aumento por squat de ${fmt(squat)} m. Despreze outros efeitos. Qual a folga sob a quilha?`,nav+"Cartas náuticas e marés · PIANC Report 121, profundidade de canais"," m",
+      [4+tide-squat,4+tide,4+tide+squat,depth+tide],[`Profundidade disponível menos calado dinâmico = ${depth} + ${fmt(tide)} − ${draft} − ${fmt(squat)}.`,"Esse seria o resultado estático.","O afundamento reduz a folga.","É a profundidade total, ainda sem descontar o navio."])
+    calculate("Águas rasas",`Calado ${a} m, folga mínima exigida ${fmt(tide)} m e squat previsto ${fmt(squat)} m. Sem outras margens, que profundidade total mínima se exige?`,"PIANC Report 121 · Harbour Approach Channels – Design Guidelines · Vertical dimensions"," m",
+      [a+tide+squat,a+tide,a+tide-squat,a+tide+2*squat],[`A profundidade deve cobrir o calado, o afundamento e a folga. Some ${a}, ${fmt(squat)} e ${fmt(tide)}.`,"Falta a parcela dinâmica.","O squat aumenta a profundidade exigida.","O squat já foi incluído uma vez."])
+    calculate("Estabilidade",`KM = ${a+2} m e KG = ${a+2-c} m. Sem superfícies livres, qual a altura metacêntrica inicial?`,stability," m",
+      [c,2*(a+2)-c,-c,a+2],[`G e M estão referidos à quilha. GM = KM − KG = ${a+2} − ${a+2-c}.`,"Somar as cotas não mede a distância entre elas.","A ordem foi invertida. M está acima de G.","Isso mede de K até M."])
+    calculate("Estabilidade",`Embarque simétrico de ${a*b*2} t com TPC constante de ${a} t/cm, sem alteração de trim. Quanto aumenta o calado médio?`,stability," cm",
+      [2*b,b,20*b,2*b/100],[`Cada centímetro exige ${a} t. Divida ${a*b*2} por ${a}.`,"O TPC já considera a flutuação inteira. Não divida o peso entre bordos.","O resultado da divisão já está em centímetros. Multiplicar por dez dá milímetros.","Esse número representa a variação em metros."])
+    const range=a+b/10, closing=2*b+2
+    calculate("Radar",`Eco a ${fmt(range)} MN, marcação constante e aproximação radial uniforme de ${closing} nós. Em quantos minutos a distância projetada zera? Arredonde a duas casas quando necessário.`,nav+"Plotagem radar · movimento relativo"," min",
+      [range*60/closing,range*30/closing,range/closing,range*120/closing],[`Divida ${fmt(range)} MN por ${closing} nós e multiplique por 60 para obter minutos.`,"Usou meia hora por unidade de tempo.","O quociente direto está em horas.","O tempo de aproximação foi duplicado."])
+    calculate("Radar",`Em ${b+2} min, um eco passa de ${a+2} MN para ${fmt(a+2-(b+2)*a/60)} MN. Qual a taxa média de redução da distância em nós? Use o inteiro mais próximo.`,nav+"Radar · distâncias sucessivas"," nós",
+      [a,2*a,a+3,a-2],[`Subtraia a distância final da inicial e multiplique por 60/${b+2}. A precisão das leituras pede arredondamento.`,"O dobro da taxa exigiria o dobro da redução observada.","Essa taxa prevê uma redução maior que a medida.","Essa taxa prevê uma redução menor que a observada."])
+    const force=10*a, arm=b+2
+    calculate("Rebocadores",`Um rebocador aplica ${force} kN perpendicularmente ao eixo longitudinal, ${arm} m a vante do pivô no eixo. Qual o módulo do momento de guinada?`,"Hensen · Tug Use in Port · Tug assistance • momento de força"," kN·m",
+      [force*arm,force*arm/2,force*arm*2,force/arm],[`O braço perpendicular já vale ${arm} m. Multiplique-o pela força de ${force} kN.`,"Não há motivo para reduzir o braço à metade.","Foi aplicado o equivalente a duas forças iguais.","Dividir pelo braço produz kN/m."])
+    calculate("Rebocadores",`Para equilibrar um momento de ${force*arm} kN·m com uma única força transversal de sentido adequado, a ${arm} m do pivô, qual a força necessária?`,"Hensen · Tug Use in Port · Equilíbrio de momentos"," kN",
+      [force,force*2,force/2,force*arm],[`F = momento ÷ braço = ${force*arm} ÷ ${arm}.`,"Produziria o dobro do momento.","Compensaria só metade do momento.","A magnitude do momento ainda precisa ser dividida pelo braço."])
+    const speed=a+3, length=100+10*b
+    calculate("Manobra",`Em uma prova de giro, o diâmetro tático mediu ${speed*length/4} m. Se L = ${length} m, quantos comprimentos L representa essa medida?`,"IMO MSC.137(76) · §§ 4 e 5 · Turning ability"," L",
+      [speed/4,speed/8,speed/2,speed],[`Divida o diâmetro tático medido por L, ou seja, ${speed*length/4} ÷ ${length}.`,"Foi usado o raio no lugar do diâmetro.","O valor fornecido já é o diâmetro.","Usar um quarto do comprimento quadruplica a razão."])
+    calculate("Manobra",`Navio de ${length} m com velocidade inicial de ${speed} nós. Na parada em linha reta, admita desaceleração uniforme até zero em ${b+3} min. Qual o percurso em MN, arredondado a duas casas?`,"Miguens · Navegação, a Ciência e a Arte · Cinemática • modelo idealizado"," MN",
+      [1,2,0.5,4].map(k=>k*speed*(b+3)/120),[`Use velocidade média de ${speed/2} nós durante ${b+3}/60 h.`,"Essa distância exige velocidade inicial constante.","A média é metade da velocidade inicial. A redução foi aplicada duas vezes.","A média usada excede até a velocidade inicial."])
+  }
+  concepts(add)
+  return bank
+}
+
+function concepts(add){
+  // Two independent identifications per question. The first choice is the key before shuffling.
+  function match(topic, source, cases){
+    for(const [i,[first,key,why]] of cases.entries()){
+      for(const [j,[second,answer,reason]] of cases.entries()){
+        if(j<=i) continue
+        const next = (j+1)%cases.length
+        const other = cases[next===i ? 1 : next]
+        const [,wrong,detail]=other
+        add(topic,`Identifique os dois casos, na ordem indicada.\nI · ${first}\nII · ${second}`,source,[
+          [key+" / "+answer,why+". "+reason+"."],
+          [answer+" / "+key,"A ordem está invertida. "+why+". "+reason+"."],
+          [wrong+" / "+answer,"O primeiro caso não corresponde. "+detail+". "+why+"."],
+          [key+" / "+wrong,"O segundo caso não corresponde. "+detail+". "+reason+"."]
+        ])
+      }
+    }
+  }
+  match("RIPEAM",rules+"26 a 30 · Luzes circulares verticais à noite, de cima para baixo, sem considerar luzes adicionais",[
+    ["Dois encarnados, sem branco entre eles","Sem governo","Duas luzes encarnadas sinalizam incapacidade excepcional de manobrar"],
+    ["Encarnado, branco e encarnado","Manobra restrita","O branco intermediário distingue restrição pelo trabalho de falta de governo"],
+    ["Verde sobre branco","Arrasto","O verde superior distingue o arrasto das demais pescas"],
+    ["Encarnado sobre branco","Outra pesca","A pesca sem arrasto usa encarnado acima de branco"],
+    ["Três encarnados em linha vertical","Restrita pelo calado","O trio vertical é o sinal facultativo de restrição por calado"],
+    ["Branco sobre encarnado","Praticagem em serviço","A ordem branco sobre encarnado identifica a função de praticagem pela Regra 29"],
+    ["Dois encarnados no bordo de uma draga em operação","Bordo obstruído","O par encarnado lateral identifica a obstrução na dragagem"],
+    ["Dois verdes no bordo de uma draga em operação","Bordo livre","O par verde indica por onde outra embarcação pode passar"],
+    ["Três verdes, uma no mastro e duas nas extremidades da verga","Remoção de minas","A disposição triangular verde sinaliza perigo de aproximação a menos de 1000 m"],
+    ["Luzes de fundeio mais duas encarnadas verticais, navio de 80 m","Encalhada","O encalhe combina a sinalização de fundeio com o par encarnado"]
+  ])
+  match("RIPEAM",rules+"34 e 35 · Apito de navio de 120 m • C = curto, L = longo. Manobras à vista, sinais periódicos em visibilidade restrita. Identifique o sinal aplicável.",[
+    ["Propulsão mecânica, guinada a boreste à vista","C","Um curto indica mudança para boreste"],
+    ["Propulsão mecânica, guinada a bombordo à vista","CC","Dois curtos indicam mudança para bombordo"],
+    ["Máquinas dando atrás à vista","CCC","Três curtos indicam operação da propulsão a ré"],
+    ["Dúvida sobre a intenção do outro à vista","Pelo menos 5 C rápidos","A dúvida exige uma série rápida de no mínimo cinco curtos"],
+    ["Aproximação de curva com visão obstruída","L","A curva pede um longo, também usado periodicamente por navio a motor com seguimento em nevoeiro"],
+    ["Navio a motor convencional em viagem, parado sem seguimento em nevoeiro","LL","Sem seguimento dão-se dois longos separados por cerca de dois segundos"],
+    ["Veleiro em viagem sob vela apenas, em nevoeiro","LCC","A vela em visibilidade restrita usa um longo seguido de dois curtos"],
+    ["Último rebocado tripulado em nevoeiro, sinal de reboque","LCCC","O último rebocado com tripulação acrescenta três curtos ao longo"],
+    ["Canal estreito, intenção de ultrapassar pelo boreste do alcançado","LLC","Após dois longos, um curto especifica boreste do alcançado"],
+    ["Canal estreito, intenção de ultrapassar pelo bombordo do alcançado","LLCC","Após dois longos, dois curtos especificam bombordo do alcançado"],
+    ["Concordância com a ultrapassagem no canal estreito","LCLC","A concordância alterna longo e curto duas vezes"]
+  ])
+  match("Balizamento","IALA R1001 · Sistema de Balizamento Marítimo, região B • sentido convencional",[
+    ["Boia verde cilíndrica","Lateral de bombordo","Na região B o verde cilíndrico delimita bombordo na entrada"],
+    ["Boia encarnada cônica","Lateral de boreste","Na região B o encarnado cônico delimita boreste na entrada"],
+    ["Dois cones com pontas para cima","Cardinal norte","As duas pontas altas indicam águas seguras ao norte"],
+    ["Dois cones com pontas para baixo","Cardinal sul","As duas pontas baixas indicam passagem ao sul"],
+    ["Cones unidos pelas bases","Cardinal leste","Pontas afastadas caracterizam leste"],
+    ["Cones unidos pelos vértices","Cardinal oeste","Pontas convergentes caracterizam oeste"],
+    ["Duas esferas pretas superpostas","Perigo isolado","O par de esferas assinala perigo cercado por águas navegáveis"],
+    ["Faixas verticais brancas e encarnadas com esfera encarnada","Águas seguras","Há águas navegáveis em torno do sinal de faixas verticais"],
+    ["Boia amarela com X amarelo","Especial","A cruz amarela destaca uma área ou finalidade indicada na carta"],
+    ["Faixas verticais azuis e amarelas, luz alternada azul e amarela","Naufrágio de emergência","A alternância azul e amarela destaca um naufrágio recente"],
+    ["Verde com faixa horizontal larga encarnada","Canal preferencial a boreste","O sinal modificado de bombordo fica a bombordo de quem escolhe o ramo preferencial"],
+    ["Encarnada com faixa horizontal larga verde","Canal preferencial a bombordo","O sinal modificado de boreste fica a boreste de quem segue pelo ramo preferencial"]
+  ])
+  match("Inglês marítimo","IMO A.918(22) · Standard Marine Communication Phrases · A2/1 e A2/2",[
+    ["Midships","Leme a meio","Midships pede o leme no plano longitudinal"],
+    ["Steady as she goes","Manter a proa do instante da ordem","A referência é a proa observada quando se dá a ordem"],
+    ["Steady","Reduzir a velocidade de guinada o mais rápido possível","Steady visa conter a rotação"],
+    ["Hard-a-port","Todo o leme a bombordo","Hard indica o limite e port designa bombordo"],
+    ["Starboard ten","Leme dez graus a boreste","Starboard designa boreste e ten define o ângulo"],
+    ["Ease to five","Reduzir para cinco graus no mesmo bordo","Ease diminui o ângulo até o valor ordenado"],
+    ["Meet her","Contrariar a guinada","Usa-se o leme para verificar o movimento de rotação"],
+    ["Dead slow ahead","Muito devagar adiante","Dead slow é o menor regime de marcha e ahead indica avante"],
+    ["Full astern","Toda força atrás","Astern indica propulsão a ré e full indica o regime pleno"],
+    ["Stop engines","Parar máquinas","A ordem se refere à propulsão, mesmo com seguimento residual"],
+    ["Half ahead","Meia força adiante","Half indica o regime de meia força avante"],
+    ["Slow astern","Devagar atrás","Slow indica regime devagar e astern indica ré"]
+  ])
+  match("RIPEAM","RIPEAM-72 · Regras 5 a 19 • identifique a regra que trata diretamente de cada situação",[
+    ["Observação visual e auditiva permanente","5 · Vigilância","A regra 5 exige vigilância com os meios disponíveis apropriados"],
+    ["Escolha de velocidade considerando visibilidade e tráfego","6 · Velocidade segura","A regra 6 trata dos fatores que permitem manobra eficaz e parada adequada"],
+    ["Marcação praticamente constante de alvo que se aproxima","7 · Risco de colisão","A regra 7 usa a evolução da marcação na avaliação do risco"],
+    ["Verificação do resultado da ação evasiva até passar safo","8 · Manobra anticolisão","A regra 8 exige acompanhar a eficácia da ação"],
+    ["Manter-se próximo do limite exterior de boreste quando seguro e possível em passagem estreita","9 · Canais estreitos","A regra 9 disciplina a posição no canal"],
+    ["Cruzar uma via de tráfego com proa tão perpendicular ao fluxo quanto possível","10 · Separação de tráfego","A regra 10 trata da travessia de uma via de um esquema de separação"],
+    ["Dois veleiros à vista com vento por bordos diferentes e risco de colisão","12 · Vela","A regra 12 atribui a manobra ao que recebe vento por bombordo nesse caso"],
+    ["Aproximação pelo setor de popa além de 22,5° para ré do través, à vista","13 · Ultrapassagem","A regra 13 mantém a obrigação do alcançador até ficar safo"],
+    ["Dois navios a motor à vista em rumos opostos com risco de colisão","14 · Roda a roda","A regra 14 prevê que ambos guinem a boreste"],
+    ["Dois navios a motor à vista em rumos cruzados com risco de colisão, fora de ultrapassagem","15 · Cruzamento","A regra 15 atribui a manobra a quem vê o outro a boreste"],
+    ["Ação antecipada e substancial de quem deve se afastar","16 · Obrigação de manobrar","A regra 16 determina afastamento com antecedência e amplitude"],
+    ["Quando pode agir quem inicialmente deve manter rumo e velocidade","17 · Manutenção de rumo","A regra 17 permite ação quando se evidencia a omissão do outro e exige ação quando ele sozinho já não evita a colisão"],
+    ["Encontro sem contato visual dentro ou perto de área de visibilidade restrita","19 · Visibilidade restrita","A regra 19 disciplina esse encontro sem avistamento mútuo"]
+  ])
+}
+
+
+function shuffle(items){
+  const copy = [...items]
+  for(let i=copy.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1))
+    ;[copy[i],copy[j]]=[copy[j],copy[i]]
+  }
+  return copy
+}
+
+export function openQuiz(){
+  const bank=questions()
+  const host=document.createElement("div")
+  document.body.append(host)
+  const root=host.attachShadow({mode:"open"})
+  root.innerHTML=`<style>
+  dialog{background:#f3f7fb;color:#102e49;font:16px/1.42 system-ui;border:none;padding:0;width:100%;max-width:650px;height:100dvh;max-height:100%;overscroll-behavior:contain}
+  dialog::backdrop{background:#071e35bb}
+  header{display:flex;align-items:center;justify-content:space-between;background:#082947;color:white;padding:calc(env(safe-area-inset-top) + 14px) 18px 14px}
+  main{padding:18px 16px calc(30px + env(safe-area-inset-bottom))}
+  button{font:inherit;font-weight:650;cursor:pointer;border:0;border-radius:15px;padding:14px;text-align:left;background:white;color:inherit;box-shadow:0 3px 0 #d8e3ec;width:100%;margin-bottom:10px}
+  header button{width:auto;padding:7px 12px;background:#204661;box-shadow:none;margin:0}
+  h1{font-size:25px;margin:8px 0 16px;line-height:1.25;white-space:pre-line}
+  section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  section button{margin:0;background:var(--tile);color:white;min-height:94px;display:grid;align-content:space-between;box-shadow:inset 0 -4px #0002}
+  small{display:block;font-size:14px;font-weight:500;margin-top:6px;line-height:1.4}
+  .go{color:#092642;background:#ffbe50;text-align:center;box-shadow:0 3px #d79627}
+  .yes{background:#cef6e6;color:#084934}.no{background:#ffe0dc;color:#802e27}
+  p{font-weight:700}button:disabled{cursor:default;opacity:1}
+  @media(max-width:340px){section{grid-template-columns:1fr}}
+  </style><dialog aria-label="Praticagem"><header><b>⚓　Rumo Prático</b><button>Fechar</button></header><main></main></dialog>`
+  const dialog=root.querySelector("dialog")
+  const main=root.querySelector("main")
+  const back=root.querySelector("button")
+  dialog.onclose=()=>host.remove()
+  const key="nb.praticagem.v1"
+  let score={}
+  try{score=JSON.parse(localStorage.getItem(key))||{}}catch{}
+  function home(){
+    back.onclick=()=>dialog.close()
+    back.textContent="Fechar"
+    const solved=bank.filter(q=>q.id in score)
+    const missed=solved.filter(q=>!score[q.id])
+    main.innerHTML=`<small>PSCPP　·　${bank.length.toLocaleString("pt-BR")} questões de treino</small>
+      <h1>Escolha um tema</h1>
+      <button class="go">⤨　Modo aleatório</button>
+      ${missed.length?`<button>Revisar erros (${missed.length})</button>`:""}
+      <section></section>
+      <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>
+      <small>Última resposta por questão neste dispositivo. Exercícios autorais, com variações numéricas e associações. Para estudo. Consulte as publicações atualizadas para a navegação real.</small>`
+    main.querySelector("button").onclick=()=>start(bank)
+    if(missed.length) main.querySelectorAll("button")[1].onclick=()=>start(missed)
+    const colors=["#076978","#3755a5","#914379","#a54525","#265879","#227350"]
+    const grid=main.querySelector("section")
+    for(const topic of new Set(bank.map(q=>q.topic))){
+      const subset=bank.filter(q=>q.topic===topic)
+      const tile=document.createElement("button")
+      tile.style.setProperty("--tile",colors[grid.children.length%colors.length])
+      tile.innerHTML=`${topic}<small>${subset.filter(q=>q.id in score).length} de ${subset.length}</small>`
+      tile.onclick=()=>start(subset)
+      grid.append(tile)
+    }
+    dialog.scrollTop=0
+  }
+  function start(pool){
+    const deck=shuffle(pool).sort((x,y)=>Number(x.id in score)-Number(y.id in score))
+    back.textContent="Temas"
+    back.onclick=home
+    let correct=0
+    function show(index){
+      dialog.scrollTop=0
+      if(index===deck.length){
+        main.innerHTML=`<h1>${correct} acertos em ${index}</h1><button class="go">Voltar aos temas</button>`
+        main.querySelector("button").onclick=home
+        return
+      }
+      const q=deck[index]
+      main.innerHTML=`<small>${q.topic}　·　${index+1} / ${deck.length}</small><h1>${q.prompt}</h1><div aria-live="polite"></div>`
+      const status=main.querySelector("div")
+      const choices=shuffle(q.options)
+      choices.forEach((option,i)=>{
+        const button=document.createElement("button")
+        button.textContent="ABCD"[i]+"　"+option[0]
+        main.append(button)
+        button.onclick=()=>{
+          const hit=option===q.options[0]
+          correct+=Number(hit)
+          score[q.id]=hit
+          try{localStorage.setItem(key,JSON.stringify(score))}catch{}
+          status.innerHTML=`<p>${hit?"✓ Você acertou!":"Resposta incorreta"} · Gabarito ${"ABCD"[choices.indexOf(q.options[0])]}</p>`
+          main.querySelectorAll("button").forEach((item,k)=>{
+            item.disabled=true
+            const right=choices[k]===q.options[0]
+            item.className=right?"yes":item===button?"no":""
+            item.innerHTML=(right?"✓ ":item===button?"✗ ":"")+item.textContent+"<small>"+choices[k][1]+"</small>"
+          })
+          main.insertAdjacentHTML("beforeend",`<small>Referência · ${q.source}</small><p>Treino · ${correct} de ${index+1}</p><button class="go">${index+1===deck.length?"Resultado":"Próxima questão →"}</button>`)
+          main.lastElementChild.onclick=()=>show(index+1)
+          status.scrollIntoView({block:"start"})
+        }
+      })
+    }
+    show(0)
+  }
+  home()
+  dialog.showModal()
+}

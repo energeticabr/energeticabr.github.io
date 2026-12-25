@@ -938,7 +938,7 @@ function renderNbAreaMenu(message, busy, centered) {
     <div class="chat-bubble">
       ${hasInitialAreaMenuHeading(message) ? "" : `<p>${formatChatText(question)}</p>`}
       <div class="chat-choice-list chat-choice-list--single">${(message.options || []).map(option => pollButton(option, busy)).join("")}
-        ${centered ? `<button class="nb-rentals-button" type="button" data-action="open-rentals-report" aria-label="Abrir relatório de aluguéis" aria-haspopup="dialog"${busy ? " disabled" : ""}><img src="${RENTALS_MASCOT_URL}" alt=""><span>Aluguéis</span></button>` : ""}
+        ${centered ? `<button class="nb-rentals-button" type="button" data-action="open-rentals-report" aria-label="Abrir relatório de aluguéis" aria-haspopup="dialog"${busy ? " disabled" : ""}><img src="${RENTALS_MASCOT_URL}" alt=""><span>Aluguéis</span></button><button type="button" class="chat-choice-button" data-action="open-praticagem" aria-haspopup="dialog"${busy ? " disabled" : ""}>⚓ Praticagem</button>` : ""}
       </div>
     </div>
   </article>`;
