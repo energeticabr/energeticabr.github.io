@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { NB_APP_NAME, NB_BUNDLE_ID, NB_PORTAL_APP } from "../src/nb-participacoes.js";
+import { PRACTICE_ONLY, NB_APP_NAME, NB_BUNDLE_ID, NB_PORTAL_APP } from "../src/nb-participacoes.js";
 
 const root = new URL("../", import.meta.url);
 const originalBundle = "br.com.energetica.energetico";
@@ -31,7 +31,7 @@ await change(project, text => {
   return text.replaceAll("PRODUCT_BUNDLE_IDENTIFIER = " + originalBundle, "PRODUCT_BUNDLE_IDENTIFIER = " + NB_BUNDLE_ID);
 });
 await change(main + "Info.plist", text => text.replaceAll(originalBundle, NB_BUNDLE_ID)
-  .replaceAll("Energético", NB_APP_NAME).replace("<string>energetico</string>", "<string>nbparticipacoes</string>"));
+  .replaceAll("Energético", NB_APP_NAME).replace("<string>energetico</string>", `<string>${NB_BUNDLE_ID.split(".").at(-1)}</string>`));
 await change(share + "Info.plist", text => text.replaceAll("Energético", NB_APP_NAME)
   .replace("<dict>", `<dict>\n\t<key>PortalApp</key>\n\t<string>${NB_PORTAL_APP}</string>`));
 for (const file of [main + "App.entitlements", share + "ShareExtension.entitlements"]) {
@@ -46,7 +46,9 @@ await change(share + "ShareViewController.swift", text => text.replaceAll(origin
 await change(share + "SharedInboxStore.swift", text => text.replaceAll(originalBundle, NB_BUNDLE_ID));
 
 const assetCatalog = new URL(main + "Assets.xcassets/", root);
-const icon = await readFile(new URL("src/ui/nb-praticagem.svg", root));
+const icon = PRACTICE_ONLY
+  ? await readFile(new URL("src/ui/nb-praticagem.svg", root))
+  : Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect width="1024" height="1024" fill="#0c5568"/><text x="512" y="580" text-anchor="middle" font-family="Arial" font-size="226" font-weight="bold" fill="white">NBPAR</text></svg>');
 const iconSet = new URL("AppIcon.appiconset/", assetCatalog);
 const { images } = JSON.parse(await readFile(new URL("Contents.json", iconSet), "utf8"));
 await Promise.all([...new Map(images.map(image => [

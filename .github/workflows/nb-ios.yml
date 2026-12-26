@@ -7,6 +7,11 @@ on:
       - '.github/workflows/nb-ios.yml'
   workflow_dispatch:
     inputs:
+      variant:
+        description: Aplicativo
+        type: choice
+        options: [praticos, nbpar]
+        default: praticos
       operation:
         description: Operação
         type: choice
@@ -25,11 +30,15 @@ on:
         type: boolean
         default: false
 
+env:
+  NB_VARIANT: ${{ inputs.variant || 'praticos' }}
+  VITE_NB_VARIANT: ${{ inputs.variant || 'praticos' }}
+
 permissions:
   contents: read
 
 concurrency:
-  group: nb-ios-${{ github.event.pull_request.number || (inputs.operation == 'setup-signing' && 'setup-signing') || ((inputs.operation == 'group' || inputs.operation == 'tester-access') && 'group') || 'testflight' }}
+  group: nb-ios-${{ github.event.pull_request.number || (inputs.variant == 'nbpar' && 'finance') || (inputs.operation == 'setup-signing' && 'setup-signing') || ((inputs.operation == 'group' || inputs.operation == 'tester-access') && 'group') || 'testflight' }}
   cancel-in-progress: false
 
 defaults:
@@ -100,7 +109,8 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm guard:signature-gestures -- --base-ref origin/main
-          node --test tests/nb-participacoes.test.mjs tests/chat-client.test.mjs tests/demo-access.test.mjs tests/nb-rentals-entry.test.mjs tests/rentals-report.test.mjs tests/report-filter-picker.test.mjs
+          NB_VARIANT=nbpar node --test tests/nb-participacoes.test.mjs tests/chat-client.test.mjs tests/demo-access.test.mjs tests/nb-rentals-entry.test.mjs tests/rentals-report.test.mjs tests/report-filter-picker.test.mjs
+          node --test tests/praticos-home.test.mjs tests/mestre-amador.test.mjs
           node scripts/prepare-nb-ios.mjs
           pnpm build --mode nb-participacoes
           pnpm cap:sync
@@ -109,9 +119,15 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/nb-simulator.log" 2>&1 \
             || { tail -100 "$RUNNER_TEMP/nb-simulator.log"; exit 1; }
           app=build/nb-simulator/Build/Products/Debug-iphonesimulator/App.app
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = br.com.energetica.nbparticipacoes
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$app/Info.plist")" = NBPAR
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/PlugIns/ShareExtension.appex/Info.plist")" = br.com.energetica.nbparticipacoes.share
+          bundle=br.com.energetica.nbparticipacoes
+          name="PRÁTICOS"
+          if [[ "$NB_VARIANT" == nbpar ]]; then
+            bundle=br.com.energetica.nbpar
+            name=NBPAR
+          fi
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = "$bundle"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$app/Info.plist")" = "$name"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/PlugIns/ShareExtension.appex/Info.plist")" = "$bundle.share"
 
   testflight:
     name: Publicação no TestFlight interno

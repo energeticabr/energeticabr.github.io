@@ -13,7 +13,8 @@ team = os.environ['APPLE_TEAM_ID']
 temporary = pathlib.Path(os.environ['RUNNER_TEMP'])
 nb = sys.argv[1:] == ['--nb']
 assert not sys.argv[1:] or nb, 'Unknown distribution profile mode'
-bundle_base = 'br.com.energetica.nbparticipacoes' if nb else 'br.com.energetica.energetico'
+portal_bundle = 'br.com.energetica.nbparticipacoes' if os.getenv('NB_VARIANT') == 'praticos' else 'br.com.energetica.nbpar'
+bundle_base = portal_bundle if nb else 'br.com.energetica.energetico'
 variables = ('nb-app.mobileprovision', 'nb-share.mobileprovision') if nb else ('APPLE_APP_PROFILE_B64', 'APPLE_SHARE_PROFILE_B64')
 identities = subprocess.run(['security', 'find-identity', '-v', '-p', 'codesigning'], check=True,
                             capture_output=True, text=True).stdout if nb else ''
