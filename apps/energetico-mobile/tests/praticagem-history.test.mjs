@@ -1,7 +1,8 @@
+import {openQuiz,questions} from '../src/ui/praticagem.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
-import {attempt, dailyResults, createHistory, sharePointHistory, showHistory} from '../src/chat/praticagem-history.js'
+import {attempt, dailyResults, createHistory, sharePointHistory, showHistory, reviewData} from '../src/chat/praticagem-history.js'
 
 const user='aluno@example.org'
 const q={topic:'Radar',id:0,prompt:'Qual a distância?',options:[['1 MN'],['2 MN']]}
@@ -78,4 +79,94 @@ test('Graph lê páginas da conta e envia os campos da tentativa',async t=>{
   assert.equal(calls.length,4)
   assert.ok(decodeURIComponent(calls[1][0]).includes("fields/Usuario eq '"+user+"'"))
   assert.deepEqual(JSON.parse(calls[3][1].body),{fields:item})
+})
+
+function openStudent(t,rows=[]) {
+  const {window}=new JSDOM('<body></body>',{url:'https://localhost'})
+  globalThis.document=window.document
+  globalThis.localStorage=window.localStorage
+  t.after(()=>{window.close();delete globalThis.document;delete globalThis.localStorage})
+  window.HTMLElement.prototype.scrollIntoView=()=>{}
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+  for(const row of rows) localStorage.setItem('nb.praticagem.v2.local.'+row.Title,JSON.stringify(row))
+  const dialog=openQuiz()
+  const root=dialog.getRootNode()
+  const main=root.querySelector('main')
+  const back=()=>root.querySelector('[data-back]').click()
+  const history=()=>main.querySelector('[data-history]').click()
+  return {root,main,dialog,back,history}
+}
+
+test('lista das últimas tentativas, detalhes de acerto e erro, paginação e volta sem recontar',t=>{
+  const q=questions()[0]
+  const rows=Array.from({length:17},(_,i)=>attempt('local',q,q.options[i%2],new Date(Date.UTC(2026,11,20,13,i))))
+  const {main,dialog,back,history}=openStudent(t,rows)
+  const cards=()=>[...main.querySelectorAll('.attempts .attempt')]
+  history()
+  assert.equal(cards().length,15)
+  assert.ok(cards()[0].classList.contains('yes'))
+  assert.ok(cards()[1].classList.contains('no'))
+  assert.match(cards()[0].textContent,/10:16/)
+  assert.ok(cards()[1].textContent.includes(rows[15].Resposta))
+  assert.ok(cards()[1].textContent.includes(rows[15].Gabarito))
+  main.querySelector('.attempts').nextElementSibling.click()
+  assert.equal(cards().length,17)
+  dialog.scrollTop=600
+  cards()[1].click()
+  assert.equal(main.querySelector('h1').textContent,q.prompt)
+  assert.ok(main.querySelector('.reviewAnswers .yes').textContent.includes(q.options[0][0]))
+  assert.ok(main.querySelector('.reviewAnswers .no').textContent.includes(q.options[1][0]))
+  assert.ok(main.querySelector('.reviewAnswers button').disabled)
+  assert.ok(main.textContent.includes(q.source))
+  back()
+  assert.equal(dialog.scrollTop,600)
+  assert.equal(cards().length,17)
+  cards()[0].click()
+  assert.ok(main.querySelector('.reviewAnswers .yes').textContent.includes('Você marcou'))
+  assert.equal(main.querySelector('.reviewAnswers .no'),null)
+  assert.equal(Object.keys(localStorage).length,17)
+})
+
+test('abertura de prova preserva as letras, imagem e explicação de uma resposta errada',t=>{
+  const {main,root,back,history}=openStudent(t)
+  main.querySelector('aside details button:nth-of-type(2)').click()
+  const paper=main.querySelector('img').src
+  main.querySelector('.letters button').click()
+  root.querySelector('[data-shortcut]').click()
+  assert.match(main.querySelector('[data-history]').previousElementSibling.textContent,/Revisar erros/)
+  history()
+  const first=main.querySelector('.attempt')
+  assert.match(first.textContent,/Sua resposta · A · /)
+  assert.match(first.textContent,/Gabarito · B · /)
+  first.click()
+  assert.equal(main.querySelector('img').src,paper)
+  assert.ok(main.querySelector('.reviewAnswers .no').textContent.includes('A · '))
+  assert.ok(main.querySelector('.reviewAnswers .yes').textContent.includes('B · '))
+  assert.ok(main.querySelector('.note'))
+  back()
+  assert.equal(main.querySelectorAll('.attempt').length,1)
+})
+
+test('ordem sorteada persiste entre aparelhos e dados antigos continuam consultáveis',async t=>{
+  const q=questions()[0]
+  const ordered=[q.options[2],q.options[1],q.options[3],q.options[0]]
+  const rows=[]
+  const remote={read:async()=>rows,write:async data=>rows.push(JSON.parse(JSON.stringify(data)))}
+  const first=createHistory('local',remote,null,idle)
+  await first.record(q,ordered[1],ordered)
+  const second=createHistory('local',remote,null,idle)
+  await second.sync()
+  const [saved]=second.rows()
+  assert.deepEqual(reviewData(saved,q).choices,ordered)
+  assert.equal(reviewData(saved,q).selected,1)
+  assert.equal(reviewData({...saved,Title:'antiga'},q).letters,false)
+  assert.equal(reviewData({...saved,Title:'id~0000'},q).letters,false)
+  const {main,history}=openStudent(t,[saved])
+  history()
+  const card=main.querySelector('.attempt')
+  assert.ok(card.textContent.includes('Sua resposta · B · '+ordered[1][0]))
+  assert.ok(card.textContent.includes('Gabarito · D · '+ordered[3][0]))
+  card.click()
+  assert.ok(main.querySelector('.reviewAnswers button:nth-child(2)').classList.contains('no'))
+  assert.ok(main.querySelector('.reviewAnswers button:nth-child(4)').classList.contains('yes'))
 })

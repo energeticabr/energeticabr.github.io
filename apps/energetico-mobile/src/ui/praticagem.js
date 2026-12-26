@@ -1,7 +1,7 @@
 import { chooseQuestion, eligibleQuestions, examCounts, exposureLog, learner } from './treino-praticagem.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { expandedBank, displayOptions, collectionMenu, renderPaper, resultsNote } from './cadernos-praticagem.js'
-import { createHistory, showHistory } from '../chat/praticagem-history.js'
+import { createHistory, showHistory, reviewData, attemptSummary, attemptDate } from '../chat/praticagem-history.js'
 
 const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
 const rules = "RIPEAM-72 · Regra "
@@ -198,6 +198,21 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   summary{font-weight:700;cursor:pointer}
   details small{white-space:pre-line;overflow-wrap:anywhere}
   progress{width:100%;accent-color:#076978;height:10px}
+  .attempt{display:block;box-sizing:border-box;padding:15px 16px;margin:0 0 13px;overflow-wrap:anywhere;border-radius:17px}
+  .attempt.yes{box-shadow:inset 4px 0 #167655,0 2px 0 #acdfca}
+  .attempt.no{box-shadow:inset 4px 0 #b64235,0 2px 0 #f3bdb6}
+  .attempt .stamp{display:block;font-size:13px;font-variant-numeric:tabular-nums}
+  .attempt strong{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:6px 0 10px;line-height:1.32;font-size:17px}
+  .marked{display:block;overflow-wrap:anywhere;font-size:14px;font-weight:600;line-height:1.4;margin-top:5px}
+  .marked.good{color:#08523b}.marked.wrong{color:#882414}
+  .attempt .marked{color:inherit}
+  .syncAction{width:auto;font-size:14px;padding:10px 13px;margin-bottom:0}
+  .reviewSummary{background:white;padding:12px 14px;border-radius:13px;margin:12px 0}
+  .reviewSummary p{margin:0 0 7px;font-size:14px}
+  .reviewAnswers button{overflow-wrap:anywhere;-webkit-text-fill-color:currentColor}
+  .reviewAnswers small{font-weight:500}
+  .reviewAnswers .yes small:first-child,.reviewAnswers .no small:first-child{font-weight:750}
+  main > h2,.attempts h2{font-size:19px;margin:20px 0 12px}
   [data-sync]{margin:8px 0 14px}
   aside{margin:12px 0 18px}
   aside > details{border-left:5px solid #076978;padding:15px}
@@ -304,13 +319,19 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   const counts=examCounts(exams)
   const log=exposureLog(storage,user)
   let model
+  const questionIndex=new Map(bank.map(q=>[String(q.id),q]))
+  const reviewList={
+    limit:15,
+    lookup:row=>reviewData(row,questionIndex.get(String(row.Questao))),
+    open:row=>navigate(()=>reviewAttempt(row))
+  }
   const history=createHistory(user,remote,storage,()=>{
     model=null
     for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'
     if(view==='home') home()
     else if(view==='history'){
       const saved=locationState()
-      showHistory(main,history,home)
+      showHistory(main,history,home,reviewList)
       restore(saved)
     }
     else {
@@ -364,13 +385,17 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     main.querySelector("button").onclick=()=>start(bank)
     if(missed.length) main.querySelectorAll("button")[1].onclick=()=>start(missed,false,true)
     main.querySelector('[data-sync]').textContent=history.status()
-    main.querySelector('[data-history]').onclick=()=>navigate(()=>{
+    main.querySelector('[data-history]').onclick=()=>{
+      reviewList.limit=15
+      navigate(openHistory)
+    }
+    function openHistory(){
       view='history'
       shortcut.onclick=home
       shortcut.textContent='Temas'
-      showHistory(main,history,home)
+      showHistory(main,history,home,reviewList)
       dialog.scrollTop=0
-    })
+    }
     collectionMenu(main,exams,original,score,start,training)
     const colors=["#076978","#3755a5","#914379","#a54525","#265879","#227350"]
     const grid=main.querySelector("section")
@@ -384,6 +409,87 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     }
     dialog.scrollTop=0
     restore(saved)
+  }
+  function reviewAttempt(row){
+    view='attempt'
+    leaveQuestion()
+    dialog.scrollTop=0
+    shortcut.textContent='Histórico'
+    shortcut.onclick=goBack
+    const question=questionIndex.get(String(row.Questao))
+    const info=reviewList.lookup(row)
+    if(info){
+      const mark=renderQuestion(question,info.choices,'Meu histórico',null,{...info,row})
+      mark(info.selected)
+      if(ask && info.letters){
+        tutor=installQuestionBox(main,question,info.choices,ask)
+        tutor.answered(info.selected)
+      }
+    }else{
+      // Um item antigo pode ter sido removido ou ter recebido outro gabarito.
+      main.innerHTML='<small>Meu histórico</small><h1></h1><p>Alternativas originais indisponíveis. Respostas registradas na tentativa:</p>'
+      main.querySelector('h1').textContent=row.Enunciado
+      attemptSummary(main,row)
+    }
+    main.insertAdjacentHTML('beforeend','<button class="go">Voltar ao histórico</button>')
+    main.lastElementChild.onclick=goBack
+  }
+
+  function renderQuestion(q,choices,progress,answer,review){
+    main.innerHTML=`<small>${q.topic}　·　${progress}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong><h1>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
+    const status=main.querySelector("div")
+    if(review){
+      status.className='reviewSummary'
+      const title=document.createElement('p')
+      title.textContent=(review.row.Acertou==='Sim'?'✓ Você acertou':'✗ Resposta incorreta')+' · '+attemptDate(review.row)
+      status.append(title)
+      attemptSummary(status,review.row,review)
+    }
+    if(q.scan) renderPaper(main,q)
+    const group=document.createElement("div")
+    if(review) group.className="reviewAnswers"
+    else if(q.scan) group.className="letters"
+    main.append(group)
+    choices.forEach((option,i)=>{
+      const button=document.createElement("button")
+      const label="ABCDE"[i]
+      button.textContent=review && (q.scan || !review.letters) ? option[0]
+        : q.scan ? label : label+"　"+option[0]
+      if(q.scan && !review) button.setAttribute("aria-label",option[0])
+      group.append(button)
+      if(answer) button.onclick=()=>{
+        if(button.disabled) return
+        answer(option,i)
+        status.scrollIntoView({block:"start"})
+      }
+    })
+    return function mark(i){
+      const button=group.children[i]
+      const option=choices[i]
+      tutor?.answered(i)
+      const hit=option===q.options[0]
+      if(!review) status.innerHTML=`<p>${hit?"✓ Você acertou!":"Resposta incorreta"} · Gabarito ${"ABCDE"[choices.indexOf(q.options[0])]}</p>`
+      group.querySelectorAll("button").forEach((item,k)=>{
+        item.disabled=true
+        const right=choices[k]===q.options[0]
+        item.className=right?"yes":item===button?"no":""
+        item.textContent=(right?"✓ ":item===button?"✗ ":"")+item.textContent
+        if(review && (right || item===button)){
+          const tag=document.createElement('small')
+          tag.textContent=right ? (item===button?'Você marcou · Resposta correta':'Resposta correta') : 'Você marcou'
+          item.append(tag)
+        }
+        if(!q.scan){
+          const reason=document.createElement("small")
+          reason.textContent=choices[k][1]
+          item.append(reason)
+        }
+      })
+      if(q.scan) resultsNote(main,q,option)
+      const reference=document.createElement("small")
+      reference.textContent="Referência · "+q.source
+      main.append(reference)
+    }
   }
   function start(pool,ordered=false,review=false){
     // Os números do índice são consultas explícitas. O caderno inteiro segue
@@ -432,57 +538,24 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         return
       }
       const progress=ordered && !direct ? page.cursor+' / '+pool.length : 'Questão '+(index+1)
-      main.innerHTML=`<small>${q.topic}　·　${progress}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong><h1>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
-      const status=main.querySelector("div")
-      if(q.scan) renderPaper(main,q)
-      const group=document.createElement("div")
-      if(q.scan) group.className="letters"
-      main.append(group)
-      choices.forEach((option,i)=>{
-        const button=document.createElement("button")
-        const label="ABCDE"[i]
-        button.textContent=q.scan ? label : label+"　"+option[0]
-        if(q.scan) button.setAttribute("aria-label",option[0])
-        group.append(button)
-        button.onclick=()=>{
-          if(button.disabled || page.selected!==undefined) return
-          page.selected=i
-          const hit=option===q.options[0]
-          correct+=Number(hit)
-          page.correct=correct
-          score[q.id]=hit
-          void history.record(q,option)
-          feedback(button,option,i)
-          status.scrollIntoView({block:"start"})
-        }
-      })
-      function feedback(button,option,i){
-        tutor?.answered(i)
+      const mark=renderQuestion(q,choices,progress,(option,i)=>{
+        if(page.selected!==undefined) return
+        page.selected=i
         const hit=option===q.options[0]
-        status.innerHTML=`<p>${hit?"✓ Você acertou!":"Resposta incorreta"} · Gabarito ${"ABCDE"[choices.indexOf(q.options[0])]}</p>`
-        group.querySelectorAll("button").forEach((item,k)=>{
-          item.disabled=true
-          const right=choices[k]===q.options[0]
-          item.className=right?"yes":item===button?"no":""
-          item.textContent=(right?"✓ ":item===button?"✗ ":"")+item.textContent
-          if(!q.scan){
-            const reason=document.createElement("small")
-            reason.textContent=choices[k][1]
-            item.append(reason)
-          }
-        })
-        if(q.scan) resultsNote(main,q,option)
-        const reference=document.createElement("small")
-        reference.textContent="Referência · "+q.source
-        main.append(reference)
+        correct+=Number(hit)
+        page.correct=correct
+        score[q.id]=hit
+        void history.record(q,option,choices)
+        feedback(i)
+      })
+      function feedback(i){
+        mark(i)
         main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${page.correct} de ${index+1}</p><button class="go">${ordered && (direct || page.cursor===pool.length)?"Resultado":"Próxima questão →"}</button>`)
         main.querySelector('[data-sync]').textContent=history.status()
         main.lastElementChild.onclick=()=>navigate(()=>show(index+1))
       }
       if(ask) tutor=installQuestionBox(main,q,choices,ask,page.turns)
-      if(page.selected!==undefined){
-        feedback(group.children[page.selected],choices[page.selected],page.selected)
-      }
+      if(page.selected!==undefined) feedback(page.selected)
     }
     navigate(()=>show(0))
   }

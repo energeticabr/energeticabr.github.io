@@ -134,8 +134,8 @@ export function createHistory(user, remote, storage, notify) {
       if (unavailable) return 'Consulta indisponível · Histórico local'
       return 'Sincronizado com o SharePoint'
     },
-    record(question, choice) {
-      const row = attempt(user,question,choice)
+    record(question, choice, choices) {
+      const row = attempt(user,question,choice,new Date(),attemptKey(question,choices))
       cache(row)
       notify()
       return flush()
@@ -143,12 +143,66 @@ export function createHistory(user, remote, storage, notify) {
   }
 }
 
-export function showHistory(main, history, home) {
+// A ordem é uma permutação curta anexada ao identificador técnico da tentativa.
+// Assim o cache e a lista do SharePoint usam a mesma chave, sem alterar os textos.
+function attemptKey(question, choices) {
+  const id=crypto.randomUUID()
+  if (!choices || question.scan) return id
+  return id+'~'+choices.map(option=>question.options.indexOf(option)).join('')
+}
+
+export function reviewData(row,question) {
+  if (!question || question.options[0][0]!==row.Gabarito) return null
+  const options=question.options
+  const order=row.Title?.match(/~([0-4]{4,5})$/)?.[1]
+  const known=order?.length===options.length && [...order].sort().join('')===options.map((_,i)=>i).join('')
+  const choices=question.scan ? [...options].sort((a,b)=>a[2].localeCompare(b[2]))
+    : known ? [...order].map(i=>options[Number(i)]) : options
+  const selected=choices.findIndex(opt=>opt[0]===row.Resposta)
+  if(selected<0 || (choices[selected]===options[0])!==(row.Acertou==='Sim')) return null
+  return {choices,selected,letters:Boolean(question.scan || known),scan:Boolean(question.scan)}
+}
+
+function line(parent, tag, text, name){
+  const el=parent.ownerDocument.createElement(tag)
+  el.textContent=text
+  if(name) el.className=name
+  parent.append(el)
+  return el
+}
+
+export function attemptSummary(parent,row,info){
+  const correct=row.Acertou==='Sim'
+  const format=value=>{
+    if(!info?.letters || info.scan) return value
+    const index=info.choices.findIndex(option=>option[0]===value)
+    return 'ABCDE'[index]+' · '+value
+  }
+  line(parent,'span','Sua resposta · '+format(row.Resposta),correct?'marked good':'marked wrong')
+  line(parent,'span','Gabarito · '+format(row.Gabarito),'marked good')
+}
+
+export function attemptDate(row){
+  return row.Dia.split('-').reverse().join('/')+' · '+timeFormat.format(new Date(row.Instante))
+}
+
+function historyCard(parent,row,review){
+  const card=line(parent,'button','',row.Acertou==='Sim'?'attempt yes':'attempt no')
+  const stamp=attemptDate(row)
+  line(card,'span',(row.Acertou==='Sim'?'✓ Acerto':'✗ Erro')+'　·　'+stamp+'　›','stamp')
+  line(card,'small',row.Tema)
+  line(card,'strong',row.Enunciado)
+  attemptSummary(card,row,review.lookup?.(row))
+  card.onclick=()=>review.open(row)
+}
+
+export function showHistory(main, history, home, review={limit:15}) {
   const rows = history.rows()
   const days = dailyResults(rows)
   const total = days.reduce((sum,day)=>sum+day.hits,0)
   main.innerHTML = '<h1>Meu histórico</h1><small data-sync></small><button>Sincronizar agora</button>'
   main.querySelector('small').textContent = history.status()
+  main.querySelector('button').className='syncAction'
   main.querySelector('button').onclick = async event=>{
     event.target.disabled = true
     await history.sync()
@@ -157,7 +211,22 @@ export function showHistory(main, history, home) {
   const summary = document.createElement('p')
   summary.textContent = rows.length ? `${total} acertos · ${rows.length-total} erros · ${(total*100/rows.length).toFixed(1).replace('.',',')}%` : 'Responda uma questão para iniciar seu histórico.'
   main.append(summary)
-  if(days.length){
+  if(rows.length){
+    const cards=line(main,'div','','attempts')
+    line(cards,'h2','Últimas respostas')
+    const more=line(main,'button','Mostrar mais questões')
+    let shown=0
+    function loadPage(){
+      const end=Math.min(review.limit,rows.length)
+      while(shown<end) historyCard(cards,rows[rows.length-1-shown++],review)
+      more.hidden=shown===rows.length
+    }
+    more.onclick=()=>{
+      review.limit+=15
+      loadPage()
+    }
+    loadPage()
+    line(main,'h2','Evolução por dia')
     const recent = document.createElement('p')
     const latest = days[0]
     recent.textContent = 'Último treino diário · '+latest.hits+' de '+latest.items.length+' ('+latest.rate.toFixed(1).replace('.',',')+'%)'
@@ -181,13 +250,7 @@ export function showHistory(main, history, home) {
     group.ontoggle=()=>{
       if (!group.open || group.children.length>1) return
       for (const item of [...items].reverse()) {
-        const detail = document.createElement('details')
-        const title = document.createElement('summary')
-        title.textContent = (item.Acertou==='Sim'?'✓ Acerto':'✗ Erro')+' · '+timeFormat.format(new Date(item.Instante))+' · '+item.Tema
-        const content = document.createElement('small')
-        content.textContent = item.Enunciado+'\n\nSua resposta · '+item.Resposta+'\nGabarito · '+item.Gabarito
-        detail.append(title,content)
-        group.append(detail)
+        historyCard(group,item,review)
       }
     }
     list.append(group)
