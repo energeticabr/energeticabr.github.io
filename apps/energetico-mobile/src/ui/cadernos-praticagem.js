@@ -94,18 +94,11 @@ function picture(parent,q) {
   const frame=element(parent,'div','','sheet')
   const page=element(frame,'img','')
   page.alt=q.prompt+' · '+q.stem
-  page.onerror=()=>{frame.hidden=true;reading.open=true}
+  page.onerror=()=>{
+    frame.hidden=true
+    element(parent,'small','A imagem não carregou. Consulte a transcrição ou o caderno original.')
+  }
   page.src=q.scan
-  const reading=element(parent,'details','')
-  element(reading,'summary','Ler em texto')
-  element(reading,'p',q.stem)
-  if(!q.annulled){
-    for (const [answer] of displayOptions(q)) element(reading,'p',answer)
-    element(reading,'small','Transcrição de apoio. Para conferir símbolos, tabelas e fórmulas, use a reprodução da prova.')
-  }
-  if(q.collection==='cpa19' && ['2.5','2.6','2.7','2.8'].includes(q.number)){
-    element(reading,'small','Use as informações do radar acima. Os dois instantes estão separados por seis minutos, ou 0,1 h.')
-  }
   frame.tabIndex=0
   frame.setAttribute('role','button')
   frame.setAttribute('aria-label','Ampliar ou reduzir a questão')
@@ -136,8 +129,15 @@ export function renderPaper(main,q){
   header.className='examTitle'
   const area=document.createElement('article')
   header.after(area)
-  element(area,'small','Toque na prova para ampliar ou reduzir. Deslize para ler.')
-  picture(area,q)
+  const radar=q.collection==='cpa19' && ['2.5','2.6','2.7','2.8'].includes(q.number)
+  const controls=element(area,'div','','paperTools')
+  const original=element(controls,'details','','originalPaper')
+  original.open=radar || /\b(figuras?|imagens?|imagem|ilustração|anexo|mapa|tabelas?|esquema|diagrama|croqui|gráfico|desenho|colunas|figures?|diagram|shown)\b/i.test(q.stem)
+  element(original,'summary','Ver prova original')
+  element(original,'small','Toque na imagem para ampliar ou reduzir. Arraste para ver os detalhes.')
+  picture(original,q)
+  if(radar) element(area,'small','Os dois instantes do radar estão separados por seis minutos (0,1 h).')
+  element(area,'p',q.stem,'printedStem')
 }
 
 export function resultsNote(main,q,chosen){
@@ -184,6 +184,7 @@ export function archiveNote(parent,q){
       ? 'Tema atribuído a partir da transcrição não oficial. O registro da DPC traz apenas o aviso de anulação.'
       : 'O registro da DPC não contém o enunciado. Não é possível confirmar o tema.')
   picture(area,q)
+  element(area,'p',q.stem,'printedStem')
   link(area,'Registro da DPC ↗',q.pdf)
   if(q.collection==='dpc2008') link(area,'Transcrição de apoio ↗','https://forum.opraticantedepratico.com/viewtopic.php?t=521')
 }

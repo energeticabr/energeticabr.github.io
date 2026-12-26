@@ -277,19 +277,30 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   aside{margin:12px 0 18px}
   aside > details{border-left:5px solid #076978;padding:15px}
   aside details[open] > summary,aside details>small{margin-bottom:14px}
-  .letters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-  .letters button{padding:11px 0;text-align:center;margin-bottom:3px;font-variant-numeric:tabular-nums}
-  .letters button{min-height:46px;font-size:18px}
-  .archive{margin:12px 0}
+  .paperTools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
+  .paperTools button{padding:6px;min-height:44px;min-width:46px;width:auto;text-align:center;margin:0;font-size:18px;color:#0b3757;border-radius:12px}
+  .paperTools button:disabled{background:#e0e8ef;color:#587084}
+  .originalPaper{padding:0;margin:0;flex:1;min-width:min(135px,100%)}
+  .originalPaper[open]{flex-basis:100%;order:1}
+  .originalPaper summary{padding:10px 12px;font-size:16px;line-height:1.5}
+  .originalPaper small{padding:0 12px 8px;margin:0}
+  .printedStem,.letters button,.note p,.note .reason,.note .reason b{font-size:var(--examSize,19px);line-height:1.53;overflow-wrap:anywhere;white-space:pre-line}
+  .printedStem{font-weight:550;user-select:text;-webkit-user-select:text;margin:12px 0 18px}
+  .letters button{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:9px;padding:14px 12px;margin-bottom:12px;font-weight:500}
+  .letters button b{font-weight:800;color:#075c6d}
+  .letters button:disabled b{color:inherit}
+  .letters button small{grid-column:1/-1;margin:0}
+  .note .reason b{font-weight:700}
   .sheet{overflow:auto;margin:12px 0;border-radius:10px;cursor:zoom-in;background:white;max-height:54dvh;overscroll-behavior:contain}
   .sheet img{display:block;width:100%;height:auto}
   .sheet.wide{cursor:zoom-out}
-  .sheet.wide img{width:max(185%,790px);max-width:none}
+  .sheet.wide img{width:max(240%,1000px);max-width:none}
   .sheet:focus-visible{outline:3px solid #3155a5}
   article details p{font-size:16px;font-weight:500;white-space:pre-line;overflow-wrap:anywhere}
   .examTitle{font-size:20px;margin-bottom:6px}
   .note{background:white;border-radius:12px;padding:14px;margin:10px 0}
-  .note p{font-size:15px;overflow-wrap:anywhere;margin:7px 0;white-space:pre-line}
+  .note p{margin:7px 0}
+  .note .reason{margin:14px 0;padding:12px}
   nav{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;padding:10px 0}
   a{color:#095b78;font-weight:700}
   aside h2{font-size:18px;margin:18px 0 0}
@@ -391,6 +402,12 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   const score={}
   let storage
   try {storage=localStorage} catch {}
+  const sizeKey='nb.praticagem.leitura.prova'
+  let examSize=19
+  try{
+    const saved=Number(storage?.getItem(sizeKey))
+    if(saved>=17 && saved<=27) examSize=saved
+  }catch{}
   const counts=new Map()
   // O banco já inclui as cotas históricas e a reserva para o programa revisto.
   for(const q of bank) counts.set(q.topic,(counts.get(q.topic)??0)+1)
@@ -675,17 +692,42 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       status.append(title)
       attemptSummary(status,review.row,review)
     }
-    if(q.scan) renderPaper(main,q)
+    if(q.scan){
+      renderPaper(main,q)
+      const tools=main.querySelector('.paperTools')
+      const smaller=document.createElement('button')
+      const larger=document.createElement('button')
+      function setSize(size){
+        examSize=size
+        main.style.setProperty('--examSize',size+'px')
+        smaller.disabled=size<=17
+        larger.disabled=size>=27
+      }
+      for(const [button,step,title] of [[smaller,-2,'Diminuir'],[larger,2,'Aumentar']]){
+        button.textContent=step>0?'A+':'A−'
+        button.setAttribute('aria-label',title+' letra da prova')
+        button.onclick=()=>{
+          setSize(Math.min(27,Math.max(17,examSize+step)))
+          try{storage?.setItem(sizeKey,String(examSize))}catch{}
+        }
+        tools.append(button)
+      }
+      setSize(examSize)
+    }
     const group=document.createElement("div")
     if(review) group.className="reviewAnswers"
-    else if(q.scan) group.className="letters"
+    if(q.scan) group.classList.add('letters')
     main.append(group)
     choices.forEach((option,i)=>{
       const button=document.createElement("button")
       const label="ABCDE"[i]
-      button.textContent=review && (q.scan || !review.letters) ? option[0]
-        : q.scan ? label : label+"　"+option[0]
-      if(q.scan && !review) button.setAttribute("aria-label",option[0])
+      if(q.scan){
+        const letter=document.createElement('b')
+        letter.textContent=option[2]+' · '
+        const text=document.createElement('span')
+        text.textContent=option[0].slice(letter.textContent.length)
+        button.append(letter,text)
+      }else button.textContent=review && !review.letters ? option[0] : label+"　"+option[0]
       group.append(button)
       if(answer) button.onclick=()=>{
         if(button.disabled) return
@@ -704,7 +746,11 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         item.disabled=true
         const right=choices[k]===q.options[0]
         item.className=right?"yes":item===button?"no":""
-        item.textContent=(right?"✓ ":item===button?"✗ ":"")+item.textContent
+        if(right || item===button){
+          const mark=right?"✓ ":"✗ "
+          if(q.scan) item.firstElementChild.prepend(mark)
+          else item.prepend(mark)
+        }
         if(review && (right || item===button)){
           const tag=document.createElement('small')
           tag.textContent=right ? (item===button?'Você marcou · Resposta correta':'Resposta correta') : 'Você marcou'
