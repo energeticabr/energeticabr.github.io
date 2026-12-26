@@ -893,7 +893,7 @@ export function createChatClient({
   }
 
   async function askPractice({item, order, selected, question, turns}, {signal} = {}) {
-    if (portalApp !== NB_PORTAL_APP) throw new Error("Praticagem disponível apenas no NBPAR.");
+    if (portalApp !== NB_PORTAL_APP) throw new Error("Praticagem disponível apenas no PRÁTICOS.");
     const token = await cancellableToken(tokenProvider, signal);
     return request(chatUrl.href, {
       method: "POST",

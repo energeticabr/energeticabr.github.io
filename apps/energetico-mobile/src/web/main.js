@@ -18,6 +18,7 @@ import { createInstallView } from "./install-view.js";
 import { bridgeMicrosoftAuthResponse } from "./redirect-bridge.js";
 import { createShortcutClient } from "./shortcut-client.js";
 import "../styles.css";
+import "../ui/nb-participacoes.css";
 import "../ui/supplier-payroll.css";
 import "../ui/meal-voucher.css";
 import '../ui/payroll-breakdown.css';
@@ -54,7 +55,7 @@ import "../ui/contractor-employment-view.css";
 import "./attachment-preview.css";
 
 const root = globalThis.document?.querySelector("#app");
-const toolsRoot = globalThis.document?.querySelector("#app-tools");
+const toolsRoot = APP_CONFIG.portalApp ? null : globalThis.document?.querySelector("#app-tools");
 
 async function start() {
   if (!root) return;
@@ -79,27 +80,31 @@ async function start() {
   const ports = createBrowserPorts();
   const preview = createAttachmentPreview({ exportMedia: ports.exportMedia });
   const client = createChatClient({
+    portalApp: APP_CONFIG.portalApp,
     apiBaseUrl: APP_CONFIG.apiBaseUrl,
     tokenProvider: scopes => auth.getToken(scopes),
   });
   const view = createChatView(root, {
+    portalApp: APP_CONFIG.portalApp,
     onOpenSettings: installView ? () => installView.open() : undefined,
     ensureMicrophonePermission: ports.requestMicrophonePermission,
     transcribeAudio: file => client.transcribeAudio(file),
   });
   view.on("sign-out", () => installView?.setReady(false));
   const controller = createAppController({
-    enableDdaReminders: true,
-    enableDdaMenuAlert: true,
-    enableSicoobMenuAlert: true,
-    enableTrancidReminders: true,
+    portalApp: APP_CONFIG.portalApp,
+    enableCompanyData: !APP_CONFIG.portalApp,
+    enableDdaReminders: !APP_CONFIG.portalApp,
+    enableDdaMenuAlert: !APP_CONFIG.portalApp,
+    enableSicoobMenuAlert: !APP_CONFIG.portalApp,
+    enableTrancidReminders: !APP_CONFIG.portalApp,
     auth,
     recovery: createRecoveryStorage(),
     store: createConversationStore({ historyMode: "current-step" }),
     view,
     native: { ...ports, previewMedia: preview.open, previewMediaCollection: preview.openCollection, closePreview: preview.close },
     client,
-    pendingConstructionDiaryDataFactory: createPendingConstructionDiaryData,
+    pendingConstructionDiaryDataFactory: APP_CONFIG.portalApp ? undefined : createPendingConstructionDiaryData,
   });
   // Bind before the first network await: iOS may hide/kill the page while resuming.
   let stopAttachmentSync = () => {};
@@ -132,11 +137,12 @@ async function bootstrap() {
 }
 
 bootstrap().catch(() => {
-  if (root) root.innerHTML = '<section class="auth-screen"><p class="error-banner" role="alert">O Energético não conseguiu iniciar. Atualize a página e tente novamente.</p></section>';
+  if (root) root.innerHTML = '<section class="auth-screen"><p class="error-banner" role="alert">O ' + APP_CONFIG.appName + ' não conseguiu iniciar. Atualize a página e tente novamente.</p></section>';
 });
 
 if (globalThis.navigator?.serviceWorker) {
   globalThis.addEventListener?.("load", () => {
-    globalThis.navigator.serviceWorker.register("/energetico/service-worker.js?v=5", { scope: "/energetico/" });
+    const scope = import.meta.env?.BASE_URL || "/energetico/";
+    globalThis.navigator.serviceWorker.register(scope + "service-worker.js?v=5", { scope });
   });
 }

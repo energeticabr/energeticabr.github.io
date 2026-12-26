@@ -1,7 +1,7 @@
 const errors = {
-  401: "Entre novamente no NBPAR e tente enviar a pergunta.",
+  401: "Entre novamente no PRÁTICOS e tente enviar a pergunta.",
   403: "Esta conta não tem acesso às dúvidas de praticagem.",
-  404: "Esta questão ainda não está no servidor. Atualize o NBPAR.",
+  404: "Esta questão ainda não está no servidor. Atualize o PRÁTICOS.",
   429: "Muitas perguntas seguidas. Aguarde um minuto antes de tentar novamente."
 }
 

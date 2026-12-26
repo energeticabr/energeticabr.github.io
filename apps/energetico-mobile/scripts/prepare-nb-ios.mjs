@@ -1,7 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { PRACTICE_ONLY, NB_APP_NAME, NB_BUNDLE_ID, NB_PORTAL_APP } from "../src/nb-participacoes.js";
+import { portalIcon } from "./portal-icon.mjs";
+import { NB_APP_NAME, NB_BUNDLE_ID, NB_PORTAL_APP } from "../src/nb-participacoes.js";
 
 const root = new URL("../", import.meta.url);
 const originalBundle = "br.com.energetica.energetico";
@@ -46,9 +47,7 @@ await change(share + "ShareViewController.swift", text => text.replaceAll(origin
 await change(share + "SharedInboxStore.swift", text => text.replaceAll(originalBundle, NB_BUNDLE_ID));
 
 const assetCatalog = new URL(main + "Assets.xcassets/", root);
-const icon = PRACTICE_ONLY
-  ? await readFile(new URL("src/ui/nb-praticagem.svg", root))
-  : Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect width="1024" height="1024" fill="#0c5568"/><text x="512" y="580" text-anchor="middle" font-family="Arial" font-size="226" font-weight="bold" fill="white">NBPAR</text></svg>');
+const icon = await portalIcon();
 const iconSet = new URL("AppIcon.appiconset/", assetCatalog);
 const { images } = JSON.parse(await readFile(new URL("Contents.json", iconSet), "utf8"));
 await Promise.all([...new Map(images.map(image => [

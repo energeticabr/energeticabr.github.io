@@ -1,0 +1,66 @@
+name: PRÁTICOS e NBPAR Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/praticos-split]
+    paths: [".github/workflows/nb-android.yml", "apps/energetico-mobile/scripts/prepare-nb-android.mjs"]
+permissions:
+  contents: read
+concurrency:
+  group: nb-android
+  cancel-in-progress: false
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [praticos, nbpar]
+    env:
+      NB_VARIANT: ${{ matrix.variant }}
+      VITE_NB_VARIANT: ${{ matrix.variant }}
+    defaults:
+      run:
+        working-directory: apps/energetico-mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          pnpm install --frozen-lockfile
+          node scripts/prepare-nb-android.mjs
+          pnpm build --mode nb-participacoes
+          pnpm android:assets
+          pnpm cap:sync:android
+      - name: Assinar APK
+        working-directory: apps/energetico-mobile/android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ENERGETICO_ANDROID_KEYSTORE_BASE64 }}
+          ENERGETICO_VERSION_CODE: ${{ github.run_number }}
+          ENERGETICO_UPLOAD_STORE_FILE: ${{ runner.temp }}/portal.jks
+          ENERGETICO_UPLOAD_STORE_PASSWORD: ${{ secrets.ENERGETICO_ANDROID_STORE_PASSWORD }}
+          ENERGETICO_UPLOAD_KEY_ALIAS: ${{ secrets.ENERGETICO_ANDROID_KEY_ALIAS }}
+          ENERGETICO_UPLOAD_KEY_PASSWORD: ${{ secrets.ENERGETICO_ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$ENERGETICO_UPLOAD_STORE_FILE"
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "package: name='br.com.energetica.$([ "$NB_VARIANT" = praticos ] && echo nbparticipacoes || echo nbpar)'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.variant }}-android
+          path: apps/energetico-mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

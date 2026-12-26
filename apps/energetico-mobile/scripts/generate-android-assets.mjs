@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { portalIcon } from "./portal-icon.mjs";
 
 const appRoot = new URL("../", import.meta.url);
 const source = new URL("../../../assets/mascote-energetica-transparente.png", import.meta.url);
@@ -14,7 +15,7 @@ const densities = [
   ["xxxhdpi", 4],
 ];
 
-const sourcePath = fileURLToPath(source);
+const sourcePath = process.env.NB_VARIANT ? await portalIcon() : fileURLToPath(source);
 const foreground = await sharp(sourcePath)
   .trim()
   .resize(760, 760, {

@@ -72,10 +72,8 @@ export function createBrowserAuth({ client, config, storage }) {
   async function signIn() {
     if (account) return account;
     try {
-      const result = await client.loginRedirect({
-        scopes: [...config.scopes],
-        redirectUri: config.webRedirectUri,
-      });
+      const request = { scopes: [...config.scopes], redirectUri: config.webRedirectUri };
+      const result = config.portalApp ? await client.loginPopup(request) : await client.loginRedirect(request);
       msalAccount = result?.account || null;
       account = normalizedAccount(msalAccount);
       return account;
@@ -98,6 +96,14 @@ export function createBrowserAuth({ client, config, storage }) {
   async function authorize(scopes = ["User.Read"], { resumeAction } = {}) {
     if (!account || !msalAccount) throw new BrowserAuthError("AUTH_REQUIRED", "Entre novamente com a Microsoft.");
     const requestedScopes = [...scopes];
+    if (config.portalApp) {
+      try {
+        await client.acquireTokenPopup({ account: msalAccount, scopes: requestedScopes, redirectUri: config.webRedirectUri });
+        return;
+      } catch (error) {
+        throw normalizeError(error);
+      }
+    }
     if (RESUMABLE_ACTIONS.has(resumeAction)) {
       try {
         const targetStorage = browserStorage(storage);
@@ -130,6 +136,10 @@ export function createBrowserAuth({ client, config, storage }) {
     msalAccount = null;
     pendingAction = null;
     removePendingAction(storage);
+    if (config.portalApp) {
+      await client.logoutPopup({ account: signedInAccount, postLogoutRedirectUri: config.webRedirectUri });
+      return;
+    }
     await client.logoutRedirect({
       account: signedInAccount,
       postLogoutRedirectUri: config.webRedirectUri,
