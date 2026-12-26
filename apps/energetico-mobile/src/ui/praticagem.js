@@ -477,7 +477,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         result.hits++
       }
     }
-    main.innerHTML='<h1>Meu desempenho</h1><small>Cada resposta do histórico conta como uma tentativa, inclusive nas revisões.</small>'
+    main.innerHTML='<h1>Meu desempenho</h1>'
     function chart(title,correct,total,overall=false){
       const card=document.createElement('article')
       card.className=overall?'resultCard overall':'resultCard'
@@ -528,14 +528,12 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         </button>
       </div>
       <button class="go">⤨　Modo aleatório</button>
-      <small style="margin:0 0 14px">Mais treino nos temas frequentes das provas e nos seus pontos fracos. A questão só volta após 5 outras e pelo menos 10 minutos. Para consultar antes, use a lista do tema. Após um acerto, a primeira revisão é em 1 dia.</small>
       ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
       <button data-history>Meu histórico　↗</button>
       <button data-reading>Bibliografia　↗</button>
       <small data-sync></small>
       <section></section>
-      <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>
-      <small>Última resposta por questão. O histórico conta cada tentativa datada. As provas seguem os critérios da época. O treino inclui também cálculos, associações e estudos de caso. Para estudo. Consulte as publicações atualizadas para a navegação real.</small>`
+      <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>`
     main.querySelector('[data-performance]').onclick=()=>navigate(performanceView)
     const random=main.querySelector('.go')
     random.onclick=()=>start(bank)
@@ -661,8 +659,6 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       popup.onclose=()=>popup.remove()
       if(!list.length){
         body.insertAdjacentHTML('beforeend','<p>Nenhuma questão deste tema nas provas consultadas.</p>')
-      }else{
-        body.insertAdjacentHTML('beforeend','<p>Escolha onde começar. O treino segue em ordem e volta ao início até completar a lista.</p>')
       }
       list.forEach((item,index)=>{
         const choice=document.createElement('button')
@@ -816,13 +812,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
           }
           main.querySelector('.go').before(resume)
         }
-        if(index>answered){
-          main.querySelector('h1').insertAdjacentHTML('afterend',
-            '<p>As questões puladas ficam para depois e não entram na pontuação.</p>')
-        }
         if(!ordered || !index){
-          main.querySelector('h1').insertAdjacentHTML('afterend',
-            '<p>As questões deste treino estão em pausa.</p><small>Após um erro, responda a pelo menos 5 outras questões e aguarde 10 minutos. Após acertos, os intervalos são de 1, 3, 7, 14 e 30 dias.</small>')
           const topics=new Set(pool.map(q=>q.topic))
           const related=bank.filter(q=>topics.has(q.topic))
           if(review && chooseQuestion(related,model,log.seen,counts)){

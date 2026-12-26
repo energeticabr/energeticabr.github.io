@@ -237,12 +237,11 @@ export function studyNotes(main,groups,unknown,occurrences){
   }
   const scope=element(list,'details','')
   element(scope,'summary','Programa e distribuição')
-  element(scope,'small','Questões válidas de prático (2006, 2008, 2011 e 2012) → total disponível no tema, incluindo as outras seleções e os exercícios autorais.')
+  element(scope,'small','PSCPP (2006–2012) → Total no tema')
   for(const [topic,group] of groups){
     const row=element(scope,'div',topic,'quota')
     element(row,'b',(occurrences.get(topic)?.length??0)+' → '+group.items.length.toLocaleString('pt-BR'))
   }
-  element(scope,'small','As contagens refletem o banco atual. O edital definirá os pesos da prova.')
   const nav=element(scope,'nav','','program')
   link(nav,'Programa da DPC ↗',programURL)
   link(nav,'Bibliografia ↗',bibliographyURL)

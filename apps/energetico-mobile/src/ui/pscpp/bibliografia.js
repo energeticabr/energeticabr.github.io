@@ -109,10 +109,8 @@ export function readingView(main,storage,user){
     <div class="readingTotals" aria-live="polite">
       <span><b></b>Pendentes</span><span><b></b>Feitos</span><span><b></b>Total</span>
     </div>
-    <small>Preencha a data de fim para concluir a leitura. As datas ficam salvas neste aparelho.</small>
     <p role="alert" hidden>Não foi possível salvar as datas neste aparelho.</p>
-    <div class="program"><a target="_blank" rel="noopener">Anexo 2-B da Marinha ↗</a></div>
-    <small>Bibliografia sugerida · Confira no edital as edições e versões exigidas.</small>`
+    <div class="program"><a target="_blank" rel="noopener">Anexo 2-B da Marinha ↗</a></div>`
   main.querySelector('a').href=bibliographyURL
   const totals=main.querySelectorAll('.readingTotals b')
   const alert=main.querySelector('[role=alert]')

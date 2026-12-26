@@ -255,10 +255,8 @@ export function showHistory(main, history, home, review={limit:15}) {
     }
     list.append(group)
   }
-  const note = document.createElement('small')
-  note.textContent = 'Cada tentativa conta. A variação em pontos percentuais compara com o dia de treino anterior. Horário de Brasília.'
   const close = document.createElement('button')
   close.textContent = 'Voltar aos temas'
   close.onclick = home
-  main.append(note,close)
+  main.append(close)
 }
