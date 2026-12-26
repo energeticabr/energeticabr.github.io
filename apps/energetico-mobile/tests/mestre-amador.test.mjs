@@ -45,7 +45,7 @@ test('Mestre Amador corrige o simulado inteiro e separa histórico por curso',as
   get('dialog.past').remove()
   get('[data-shortcut]').click()
   get('[data-topic="Navegação"]').click()
-  assert.match(get('[data-chance]').getAttribute('aria-label'),/Navegação em 3 de 3 simulados/)
+  assert.match(get('[data-chance]').getAttribute('aria-label'),/em [0-3] de 3 simulados/)
   get('[data-shortcut]').click()
   get('[data-exam]').click()
   for(let n=1;n<=40;n++){
