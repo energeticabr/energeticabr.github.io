@@ -40,6 +40,22 @@
   width: min(100%, 360px);
 }
 
+.nautical-menu .chat-bubble {
+  width: min(100%, 520px);
+  max-width: 100%;
+}
+
+.nautical-menu .chat-choice-list {
+  gap: 14px;
+}
+
+.nautical-menu .chat-choice-list .chat-choice-button {
+  min-height: clamp(64px, 9svh, 84px);
+  padding: 14px 8px;
+  font-size: clamp(1rem, 4.6vw, 1.25rem);
+  line-height: 1.25;
+}
+
 .nb-area-menu .chat-bubble p {
   margin-bottom: 10px;
 }

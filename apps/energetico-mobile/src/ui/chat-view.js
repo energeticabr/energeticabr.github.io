@@ -3087,7 +3087,7 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
     ${state.error && !needsRecovery ? `<div class="error-banner" role="alert"><span>${escapeHtml(state.error)}</span><button type="button" data-action="retry-session"${state.resuming || state.activeText ? " disabled" : ""}>Retomar conversa</button></div>` : ""}
     <div class="chat-transcript${nbHomeMenu ? " chat-transcript--nb-home" : ""}" role="log" aria-live="polite" aria-relevant="additions text">
       ${state.recoveryWarning ? `<p class="error-banner" role="alert">${escapeHtml(state.recoveryWarning)}</p>` : ""}
-      ${nautical ? `<article class="chat-message chat-message--assistant nb-area-menu nb-area-menu--home">
+      ${nautical ? `<article class="chat-message chat-message--assistant nb-area-menu nb-area-menu--home nautical-menu">
         <div class="chat-bubble"><div class="chat-choice-list chat-choice-list--single">
           <button type="button" class="chat-choice-button" data-action="open-praticagem" aria-haspopup="dialog">⚓ Praticagem</button>
           <button type="button" class="chat-choice-button" data-action="open-mestre" aria-haspopup="dialog">⛵ MESTRE AMADOR</button>
