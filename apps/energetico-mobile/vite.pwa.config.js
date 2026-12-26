@@ -17,14 +17,16 @@ const outputDir = resolve(projectDir, variant ? "dist-" + variant : "dist-pwa");
 function copyPwaStatics() {
   return {
     name: "copy-pwa-statics",
-    transformIndexHtml(html) {
-      return variant ? html.replaceAll("ENERGÉTICO", NB_APP_NAME).replaceAll("Energético", NB_APP_NAME)
-        .replace(/href="[^"]+\.webmanifest"/, 'href="' + base + 'manifest.webmanifest"')
-        .replace(/href="[^"]+mascote-192[^"]*\.png"/, 'href="' + base + 'icons/mascote-192.png"') : html;
-    },
+
     async closeBundle() {
       await mkdir(resolve(outputDir, "icons"), { recursive: true });
       if (variant) {
+        const htmlPath = resolve(outputDir, "index.html");
+        const html = await readFile(htmlPath, "utf8");
+        const branded = html.replaceAll("ENERGÉTICO", NB_APP_NAME).replaceAll("Energético", NB_APP_NAME)
+          .replace(/href="[^"]+\.webmanifest"/, 'href="' + base + 'manifest.webmanifest"')
+          .replace(/href="[^"]+mascote-192[^"]*\.png"/, 'href="' + base + 'icons/mascote-192.png"');
+        await writeFile(htmlPath, branded);
         const manifest = JSON.parse(await readFile(resolve(pwaDir, "manifest.webmanifest"), "utf8"));
         Object.assign(manifest, { name: NB_APP_NAME, short_name: NB_APP_NAME, description: NB_APP_NAME,
           id: base, scope: base, start_url: base });
