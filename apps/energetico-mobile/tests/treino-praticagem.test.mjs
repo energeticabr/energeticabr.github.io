@@ -35,6 +35,26 @@ test('acertos espaçados e reinício após erro',()=>{
   assert.equal(pick(rows,time+10*minute),sample[0])
 })
 
+test('pular adia por usuário e dá prioridade após o intervalo sem lançar tentativa',()=>{
+  const store=new Map()
+  const cache={setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)}
+  const session=exposureLog(cache,'aluno')
+  session.defer(sample[0],now)
+  const model=learner(sample,[])
+  function next(time){
+    const log=exposureLog(cache,'aluno')
+    return chooseQuestion(sample,model,log.seen,new Map(),time,()=>0.8,log.pending)
+  }
+  assert.notEqual(next(now+day),sample[0])
+  for(const q of sample.slice(1,6)) session.mark(q,now+minute)
+  assert.notEqual(next(now+minute),sample[0])
+  assert.equal(next(now+11*minute),sample[0])
+  assert.equal(model.items.size,0)
+  assert.equal(exposureLog(cache,'outro').pending.size,0)
+  exposureLog(cache,'aluno').resolve(sample[0])
+  assert.equal(exposureLog(cache,'aluno').pending.size,0)
+})
+
 test('sair sem responder e reabrir preserva o intervalo por usuário',()=>{
   const store=new Map()
   const cache={setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)}

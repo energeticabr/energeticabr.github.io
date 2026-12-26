@@ -30,6 +30,11 @@ test("atalho exclusivo do NBPAR, correção e revisão",t=>{
   openQuiz()
   const root=document.body.lastChild.shadowRoot
   root.querySelector("button[data-original-bank]").click()
+  const first=root.querySelector('h1').textContent
+  root.querySelector('[data-skip]').click()
+  assert.notEqual(root.querySelector('h1').textContent,first)
+  root.querySelector('[data-back]').click()
+  assert.equal(root.querySelector('h1').textContent,first)
   const buttons=root.querySelectorAll("main button")
   assert.equal(root.querySelector('.origin').textContent,'CODEX')
   const q=questions().find(item=>item.prompt===root.querySelector("h1").textContent)
@@ -37,6 +42,9 @@ test("atalho exclusivo do NBPAR, correção e revisão",t=>{
   assert.ok(right)
   ;[...buttons].find(btn=>btn!==right).click()
   assert.ok(right.classList.contains("yes"))
+  assert.equal(root.querySelector('[data-skip]'),null)
+  assert.match(root.querySelector('main').textContent,/Treino · 0 de 1/)
+  assert.equal(root.querySelectorAll("button:disabled").length,4)
   assert.equal(root.querySelectorAll("button:disabled small").length,4)
   assert.equal(root.querySelectorAll("button:disabled .reason.correct").length,1)
   assert.equal(root.querySelectorAll("button:disabled .reason.incorrect").length,3)

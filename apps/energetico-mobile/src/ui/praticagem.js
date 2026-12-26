@@ -200,6 +200,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   h1{font-size:25px;margin:8px 0 16px;line-height:1.25;white-space:pre-line}
   .themeTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 16px}
   .themeTitle h1{margin:0}
+  [data-skip]{text-align:center;background:#e0edf6;color:#124568;margin-top:6px}
   [data-performance]{width:48px;flex:none;height:46px;padding:0;margin:0;display:grid;place-items:center;background:#082947;color:white;box-shadow:0 3px 0 #bfd2df}
   .resultCard{background:white;border-radius:17px;padding:16px;margin-bottom:14px;box-shadow:0 2px 0 #d8e3ec}
   .resultCard h2{font-size:18px;margin:0 0 9px}
@@ -608,11 +609,11 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       main.append(reference)
     }
   }
-  function start(pool,ordered=false,review=false){
+  function start(pool,ordered=false,review=false,directQuestion=null){
     // Os números do índice são consultas explícitas. O caderno inteiro segue
     // em ordem, pulando as questões que ainda estão no período de espera.
-    const direct=ordered && pool.length===1
     let correct=0
+    let answered=0
     let cursor=0
     // Guardar os dados de cada tela, sem manter imagens nem formulários no DOM.
     const pages=[]
@@ -625,20 +626,28 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       let page=pages[index]
       if(!page){
         let q
-        if(direct) q=pool[index]
+        if(directQuestion && !index){
+          q=directQuestion
+          cursor=pool.indexOf(q)+1
+        }
+        else if(directQuestion && pages[0].selected!==undefined) q=null
         else if(ordered){
           q=eligibleQuestions(pool.slice(cursor),model,log.seen).available[0]
           if(q) cursor=pool.indexOf(q,cursor)+1
-        } else q=chooseQuestion(pool,model,log.seen,counts)
+        } else q=chooseQuestion(pool,model,log.seen,counts,Date.now(),Math.random,log.pending)
         if(q) log.mark(q)
         page={q,choices:q ? displayOptions(q,shuffle) : [],cursor,correct,turns:[]}
         pages.push(page)
       }
       const {q,choices}=page
       if(!q){
-        const title=index ? `${correct} acertos em ${index}` : 'Revisão em espera'
+        const title=answered ? `${correct} acertos em ${answered}` : 'Revisão em espera'
         main.innerHTML=`<h1>${title}</h1><button class="go">Voltar aos temas</button>`
         main.querySelector("button").onclick=home
+        if(index>answered){
+          main.querySelector('h1').insertAdjacentHTML('afterend',
+            '<p>As questões puladas ficam para depois e não entram na pontuação.</p>')
+        }
         if(!ordered || !index){
           main.querySelector('h1').insertAdjacentHTML('afterend',
             '<p>As questões deste treino estão em pausa.</p><small>Após um erro, responda a pelo menos 5 outras questões e aguarde 10 minutos. Após acertos, os intervalos são de 1, 3, 7, 14 e 30 dias.</small>')
@@ -653,10 +662,22 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         }
         return
       }
-      const progress=ordered && !direct ? page.cursor+' / '+pool.length : 'Questão '+(index+1)
+      const progress=ordered ? page.cursor+' / '+pool.length : 'Questão '+(index+1)
+      const skip=document.createElement('button')
+      skip.dataset.skip=''
+      skip.textContent='Pular questão →'
+      skip.onclick=()=>{
+        if(page.selected!==undefined) return
+        log.defer(q)
+        navigate(()=>show(index+1))
+      }
       const mark=renderQuestion(q,choices,progress,(option,i)=>{
         if(page.selected!==undefined) return
         page.selected=i
+        skip.remove()
+        log.resolve(q)
+        answered++
+        page.answered=answered
         const hit=option===q.options[0]
         correct+=Number(hit)
         page.correct=correct
@@ -666,10 +687,11 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       })
       function feedback(i){
         mark(i)
-        main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${page.correct} de ${index+1}</p><button class="go">${ordered && (direct || page.cursor===pool.length)?"Resultado":"Próxima questão →"}</button>`)
+        main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${page.correct} de ${page.answered}</p><button class="go">${ordered && ((directQuestion && !index) || page.cursor===pool.length)?"Resultado":"Próxima questão →"}</button>`)
         main.querySelector('[data-sync]').textContent=history.status()
         main.lastElementChild.onclick=()=>navigate(()=>show(index+1))
       }
+      if(page.selected===undefined) main.append(skip)
       if(ask) tutor=installQuestionBox(main,q,choices,ask,page.turns)
       if(page.selected!==undefined) feedback(page.selected)
     }

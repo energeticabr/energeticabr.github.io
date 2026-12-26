@@ -54,7 +54,26 @@ export function exposureLog(storage,user) {
     }
     try { storage?.setItem(key,JSON.stringify([...seen])) } catch {}
   }
-  return {seen,mark}
+  const pendingKey=key+'.puladas'
+  const pending=new Set()
+  try {
+    for(const id of JSON.parse(storage?.getItem(pendingKey) || '[]')){
+      if(typeof id==='string') pending.add(id)
+    }
+  } catch { /* Manter o adiamento em memória. */ }
+  function defer(q,time=Date.now()){
+    mark(q,time)
+    pending.delete(String(q.id))
+    pending.add(String(q.id))
+    savePending()
+  }
+  function resolve(q){
+    if(pending.delete(String(q.id))) savePending()
+  }
+  function savePending(){
+    try { storage?.setItem(pendingKey,JSON.stringify([...pending])) } catch {}
+  }
+  return {seen,mark,pending,defer,resolve}
 }
 
 export function examCounts(exams) {
@@ -89,9 +108,13 @@ export function eligibleQuestions(pool,model,seen,now=Date.now()) {
   return {available,recent,latest}
 }
 
-export function chooseQuestion(pool, model, seen, counts, now=Date.now(), random=Math.random) {
+export function chooseQuestion(pool, model, seen, counts, now=Date.now(), random=Math.random, pending) {
   const {available,recent,latest}=eligibleQuestions(pool,model,seen,now)
   if (!available.length) return null
+  if(pending?.size){
+    const ready=new Map(available.map(q=>[String(q.id),q]))
+    for(const id of pending) if(ready.has(id)) return ready.get(id)
+  }
 
   // Intercalar temas e deixar espaço para revisões mesmo com inéditas disponíveis.
   const previous = recent

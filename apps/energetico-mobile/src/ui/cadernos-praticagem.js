@@ -174,7 +174,7 @@ export function collectionMenu(main,exams,original,score,start,training,drills){
     element(select,'summary','Ir direto à questão')
     const numbers=element(select,'div','','numbers')
     for(const q of rows){
-      const node=action(numbers,q.number,()=>start([q],true))
+      const node=action(numbers,q.number,()=>start(active,true,false,q))
       node.title=q.prompt
       if(q.annulled){
         node.className='void'
