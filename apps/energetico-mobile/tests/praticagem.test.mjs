@@ -2,7 +2,7 @@ import {expandedBank,topicLikelihood} from '../src/ui/cadernos-praticagem.js'
 import test from "node:test"
 import assert from "node:assert/strict"
 import {JSDOM} from "jsdom"
-import {questions, openQuiz, choosePracticeProfile} from "../src/ui/praticagem.js"
+import {questions, resolutionSpeed, openQuiz, choosePracticeProfile} from "../src/ui/praticagem.js"
 import {renderChatMarkup} from "../src/ui/chat-view.js"
 
 test("banco de praticagem sem enunciados ou alternativas duplicados",()=>{
@@ -79,6 +79,14 @@ test("NBPAR sem atalho náutico, correção e revisão do treino no PRÁTICOS",t
     assert.ok(main.querySelector('small').textContent.includes(filtered.length.toLocaleString('pt-BR')))
   }
   const chooseLevel=value=>main.querySelector('[data-level="'+value+'"]').click()
+  main.querySelector('.filters').open=true
+  for(const speed of ['Rápida','Média','Demorada','']){
+    main.querySelector('[data-speed="'+speed+'"]').click()
+    assert.ok(main.querySelector('.filters').open)
+    const count=items.filter(q=>!speed || resolutionSpeed(q)===speed).length
+    assert.ok(count>0 && (!speed || count<items.length))
+    assert.ok(main.querySelector('small').textContent.includes(count.toLocaleString('pt-BR')))
+  }
   chooseRelevance('Baixa')
   chooseLevel('Média')
   main.querySelector('.go').click()

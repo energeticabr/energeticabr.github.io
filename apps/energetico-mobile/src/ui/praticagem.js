@@ -14,6 +14,17 @@ const rules = "RIPEAM-72 · Regra "
 const stability = "Fonseca · Arte Naval · Estabilidade e flutuabilidade"
 const fmt = n => +n.toFixed(2) + ""
 const bearing = n => ((n % 360) + 360) % 360
+export function resolutionSpeed(q){
+  const stem=q.stem || q.prompt
+  const length=q.options.reduce((size,[answer])=>size+answer.length,stem.length)
+  const complexity=difficultyLabel(q)
+  const calculation=/calcule|determine|arredond|estime|quantos?|qual (?:a distância|o valor)/i.test(stem) ||
+    (stem.match(/\d+(?:[.,]\d+)?/g) || []).length>=2
+  if(length>650 || complexity==='Alta' || complexity==='Muito alta') return 'Demorada'
+  if(length<=300 && !calculation) return 'Rápida'
+  return 'Média'
+}
+
 export function questions() {
   const bank = []
   function add(topic, prompt, source, options, difficulty='Média') {
@@ -279,7 +290,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .breakdown b+b{color:#a62c29}
   .overall .breakdown b{color:#82edbe}
   .overall .breakdown b+b{color:#ffaaa7}
-  .levels{display:flex;gap:5px;margin-bottom:12px;flex-wrap:wrap}
+  .filters summary{padding:4px;color:#0b6474;font-size:18px}
+  .filters fieldset{min-width:0;margin:14px 0 0;padding:10px;background:#f3f7fb;border:1px solid #d5e2ed;border-radius:12px}
+  .filters legend{font-weight:800;padding:0 5px}
+  .filters small{display:block;margin-bottom:8px}
+  .levels{display:flex;gap:6px;flex-wrap:wrap}
   .levels button{flex:1 1 auto;width:auto;min-height:44px;padding:6px 8px;font-size:15px;margin:0;border-radius:12px}
   .levels button[aria-pressed=true]{background:#0b6474;color:white;box-shadow:0 3px 0 #074752}
   section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -602,8 +617,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   let period='all'
   let level=''
   let relevance=''
+  let speed=''
+  const speeds=new Map(bank.map(q=>[q,resolutionSpeed(q)]))
   function matchesFilters(q){
-    return (!level || q.difficulty===level) &&
+    return (!speed || speeds.get(q)===speed) &&
+      (!level || q.difficulty===level) &&
       (!relevance || likelihood(q.topic).label===relevance)
   }
   function home(){
@@ -615,6 +633,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     navigation(false)
     shortcut.onclick=()=>dialog.close()
     shortcut.textContent="Fechar"
+    const activeCount=[level,relevance,speed].filter(Boolean).length
     const pool=bank.filter(matchesFilters)
     const solved=pool.filter(q=>q.id in score)
     const missed=solved.filter(q=>!score[q.id])
@@ -630,10 +649,22 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         </button>
       </div>
       <div class="studyStats" aria-live="polite"></div>
-      <small>Dificuldade das questões autorais</small>
-      <div class="levels" role="group" aria-label="Dificuldade das questões autorais"></div>
-      ${master ? '<button data-exam>Simulado comentado · 40 questões</button>' : `<small>Relevância · frequência do tema nas provas da DPC</small>
-      <div class="levels" role="group" aria-label="Relevância"></div>`}
+      <details class="filters">
+        <summary>Filtros${activeCount ? ' ('+activeCount+')' : ''}</summary>
+        <fieldset><legend>Dificuldade</legend>
+          <small>Nível das questões autorais</small>
+          <div class="levels" data-difficulties></div>
+        </fieldset>
+        ${master ? '' : `<fieldset><legend>Relevância</legend>
+          <small>Frequência do tema nas provas da DPC</small>
+          <div class="levels" data-relevances></div>
+        </fieldset>`}
+        <fieldset><legend>Velocidade de resolução</legend>
+          <small>Estimativa pela extensão do texto e pela complexidade da questão</small>
+          <div class="levels" data-speeds></div>
+        </fieldset>
+      </details>
+      ${master ? '<button data-exam>Simulado comentado · 40 questões</button>' : ''}
       <button class="go">⤨　Modo aleatório</button>
       ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
       <button data-history>Meu histórico　↗</button>
@@ -663,7 +694,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     random.onclick=()=>start(pool)
     random.disabled=!pool.length
     if(!pool.length) random.textContent='Nenhuma questão com esses filtros'
-    const [difficultyPicker,relevancePicker]=main.querySelectorAll('.levels')
+    const difficultyPicker=main.querySelector('[data-difficulties]')
+    const relevancePicker=main.querySelector('[data-relevances]')
+    addFilter(main.querySelector('[data-speeds]'),'speed',['Rápida','Média','Demorada'],speed,value=>{speed=value})
     addFilter(difficultyPicker,'level',levels,level,value=>{level=value})
     if(master){
       const exam=main.querySelector('[data-exam]')
