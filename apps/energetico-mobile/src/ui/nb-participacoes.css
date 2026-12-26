@@ -79,3 +79,11 @@
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
+
+.nautical-home .chat-composer,
+.nautical-home .chat-file-tray,
+.nautical-home .chat-flow-status {
+  display: none;
+}
+
+.nautical-home .nb-brand-mark { font-size: .48rem; }

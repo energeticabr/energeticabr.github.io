@@ -1,10 +1,12 @@
 import { chooseQuestion, eligibleQuestions, exposureLog, learner } from './treino-praticagem.js'
 import { topicLikelihood } from './cadernos-praticagem.js'
-import { levels, difficultyLabel } from './pscpp/niveis.js'
+import { levels } from './pscpp/niveis.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { readingView } from './pscpp/bibliografia.js'
 import { expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, setPaperZoom, resultsNote, officialByTopic } from './cadernos-praticagem.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate } from '../chat/praticagem-history.js'
+
+import { masterBank, masterReading, masterChart, masterPaper } from './mestre-amador.js'
 
 const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
 const rules = "RIPEAM-72 · Regra "
@@ -169,9 +171,9 @@ function shuffle(items){
   return copy
 }
 
-export function choosePracticeProfile(select) {
+export function choosePracticeProfile(select, master=false) {
   const dialog = document.createElement('dialog')
-  dialog.setAttribute('aria-label', 'Perfil de Praticagem')
+  dialog.setAttribute('aria-label', master ? 'Perfil de Mestre Amador' : 'Perfil de Praticagem')
   dialog.style.cssText = 'width:min(86vw,380px);box-sizing:border-box;border:none;border-radius:22px;padding:20px;color:#084e60;background:white;font:16px system-ui;text-align:center'
   dialog.innerHTML = '<strong>Quem vai estudar?</strong>'
   const profiles = [
@@ -202,8 +204,9 @@ export function choosePracticeProfile(select) {
   return dialog
 }
 
-export function openQuiz({user='local', profileName='', remote=null, ask=null}={}){
-  const {items:bank,exams}=expandedBank(questions())
+export function openQuiz({user='local', profileName='', remote=null, ask=null, master=false}={}){
+  if(master) user='mestre:'+user
+  const {items:bank,exams}=master ? {items:masterBank(questions()),exams:[]} : expandedBank(questions())
   const {groups,unknown}=subjectIndex(bank,exams)
   const occurrences=officialByTopic(exams)
   const likelihood=topicLikelihood(exams)
@@ -213,7 +216,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
   root.innerHTML=`<style>
   dialog{background:#f3f7fb;color:#102e49;font:16px/1.42 system-ui;border:none;padding:0;width:100%;max-width:650px;height:100dvh;max-height:100%;overscroll-behavior:contain}
   dialog::backdrop{background:#071e35bb}
-  dialog[aria-label="Praticagem"]{margin:0 auto;inset:0;overflow:auto}
+  dialog[aria-label="Praticagem"],dialog[aria-label="Mestre Amador"]{margin:0 auto;inset:0;overflow:auto}
   header{position:sticky;top:0;z-index:2;display:flex;gap:6px;align-items:center;justify-content:space-between;background:#082947;color:white;padding:calc(env(safe-area-inset-top) + 14px) 18px 14px}
   main{padding:18px 16px calc(30px + env(safe-area-inset-bottom))}
   button{font:inherit;font-weight:650;cursor:pointer;border:0;border-radius:15px;padding:14px;text-align:left;background:white;color:inherit;box-shadow:0 3px 0 #d8e3ec;width:100%;margin-bottom:10px}
@@ -239,9 +242,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
   .questionHeading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:start}
   .questionHeading small{margin:0;overflow-wrap:anywhere}
   .questionHeading .origin{margin-top:5px}
-  .questionRatings{display:grid;gap:5px}
   .chance{display:grid;justify-items:center;align-content:center;gap:1px;min-height:46px;width:auto;padding:5px 11px;margin:0;border-radius:14px;box-shadow:none;font-size:12px;font-weight:600;line-height:1.2;background:#ffd9d9;color:#8b1a20}
-  .difficulty{background:#dceef8;color:#123956}
   .chance b{font-size:16px;font-weight:800}
   .chance[data-chance="Baixa"]{background:#c6f2dc;color:#06553a}
   .chance[data-chance="Média"]{background:#ffdf77;color:#573900}
@@ -388,7 +389,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
   .past h2{font-size:20px;margin:0 0 5px}
   .past article button{font-weight:500;font-size:15px}
   .past strong{display:block;color:#076978;margin-bottom:5px}
-  </style><dialog aria-label="Praticagem"><header><button data-back><span aria-hidden="true">‹</span> Voltar</button><b><span aria-hidden="true">⚓</span>Rumo Prático</b><button data-shortcut>Fechar</button></header><main></main></dialog>`
+  </style><dialog aria-label="${master ? "Mestre Amador" : "Praticagem"}"><header><button data-back><span aria-hidden="true">‹</span> Voltar</button><b><span aria-hidden="true">⚓</span>${master ? "Mestre Amador" : "Rumo Prático"}</b><button data-shortcut>Fechar</button></header><main></main></dialog>`
   const dialog=root.querySelector("dialog")
   const main=root.querySelector("main")
   const back=root.querySelector("[data-back]")
@@ -399,7 +400,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
   function locationState(){
     const sheet=main.querySelector('.sheet.wide')
     return {
-      question:view==='quiz' && Boolean(main.querySelector('.frequency')),
+      question:view==='quiz' && Boolean(main.querySelector('.quizNav')),
       top:dialog.scrollTop,
       expanded:[...main.querySelectorAll('details')].map(node=>node.open),
       draft:main.querySelector('.ask textarea')?.value,
@@ -463,7 +464,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
     const title = root.querySelector('header b')
     title.style.flexDirection = 'column'
     title.style.gap = '3px'
-    title.textContent = 'Rumo Prático'
+    title.textContent = master ? 'Mestre Amador' : 'Rumo Prático'
     const profile = document.createElement('small')
     profile.style.cssText = 'font-size:11px;color:#bce3f2'
     profile.textContent = profileName
@@ -529,7 +530,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
   }
   // A versão antiga guardava só o último resultado sem autor ou horário.
   // Preserve a revisão local sem criar tentativas retroativas.
-  if(user==='local' || user==='bernardonotini@energeticabr.com'){
+  if(!master && (user==='local' || user==='bernardonotini@energeticabr.com')){
     try{Object.assign(score,JSON.parse(localStorage.getItem("nb.praticagem.v1"))||{})}catch{}
   }
   for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'
@@ -598,7 +599,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
     const pool=bank.filter(matchesFilters)
     const solved=pool.filter(q=>q.id in score)
     const missed=solved.filter(q=>!score[q.id])
-    main.innerHTML=`<small>PSCPP　·　${pool.length.toLocaleString("pt-BR")} questões de treino</small>
+    main.innerHTML=`<small>${master ? "Mestre Amador" : "PSCPP"}　·　${pool.length.toLocaleString("pt-BR")} questões de treino</small>
       <div class="themeTitle"><h1>Escolha um tema</h1>
         <button data-performance aria-label="Meu desempenho" title="Meu desempenho">
           <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -608,8 +609,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
       </div>
       <small>Dificuldade das questões autorais</small>
       <div class="levels" role="group" aria-label="Dificuldade das questões autorais"></div>
-      <small>Relevância · frequência do tema nas provas da DPC</small>
-      <div class="levels" role="group" aria-label="Relevância"></div>
+      ${master ? '<button data-exam>Simulado comentado · 40 questões</button>' : `<small>Relevância · frequência do tema nas provas da DPC</small>
+      <div class="levels" role="group" aria-label="Relevância"></div>`}
       <button class="go">⤨　Modo aleatório</button>
       ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
       <button data-history>Meu histórico　↗</button>
@@ -624,7 +625,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
     if(!pool.length) random.textContent='Nenhuma questão com esses filtros'
     const [difficultyPicker,relevancePicker]=main.querySelectorAll('.levels')
     addFilter(difficultyPicker,'level',levels,level,value=>{level=value})
-    addFilter(relevancePicker,'relevance',['Muito alta','Alta','Média','Baixa'],relevance,value=>{relevance=value})
+    if(master) main.querySelector('[data-exam]').onclick=()=>start(masterPaper(bank,shuffle),true,false,null,true)
+    else addFilter(relevancePicker,'relevance',['Muito alta','Alta','Média','Baixa'],relevance,value=>{relevance=value})
     function addFilter(picker,key,choices,selected,select){
       for(const value of ['',...choices]){
         const button=document.createElement('button')
@@ -644,7 +646,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
     main.querySelector('[data-reading]').onclick=()=>navigate(()=>{
       view='reading'
       navigation(false,true)
-      readingView(main,storage,user)
+      if(master) masterReading(main,storage,user)
+      else readingView(main,storage,user)
       dialog.scrollTop=0
     })
     main.querySelector('[data-history]').onclick=()=>{
@@ -657,7 +660,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
       showHistory(main,history,home,reviewList)
       dialog.scrollTop=0
     }
-    studyNotes(main,groups,unknown,occurrences)
+    if(!master) studyNotes(main,groups,unknown,occurrences)
     const colors=["#076978","#3755a5","#914379","#a54525","#265879","#227350"]
     const grid=main.querySelector("section")
     for(const [topic,group] of groups){
@@ -727,7 +730,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
     if(info){
       const mark=renderQuestion(question,info.choices,'Meu histórico',null,{...info,row})
       mark(info.selected)
-      if(ask && info.letters){
+      if(ask && !String(question.id).startsWith('ma.') && info.letters){
         tutor=installQuestionBox(main,question,info.choices,ask)
         tutor.answered(info.selected)
       }
@@ -780,17 +783,18 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
     main.append(row)
   }
   function renderQuestion(q,choices,progress,answer,review){
-    const context=[q.topic,progress].filter(Boolean).join(' · ')
-    const stats=likelihood(q.topic)
+    const context=[q.topic,q.difficulty,progress].filter(Boolean).join(' · ')
+    const stats=master ? {label:""} : likelihood(q.topic)
     main.innerHTML=`<div class="questionHeading">
       <div><small>${context}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong></div>
-      <div class="questionRatings">
-        <button type="button" class="chance" data-chance="${stats.label}" aria-haspopup="dialog">Chance do tema<b>${stats.label}</b></button>
-        <div class="chance difficulty">Dificuldade<b>${difficultyLabel(q)}</b>${q.scan?"<span>Estimada</span>":""}</div>
-      </div>
+      <button type="button" class="chance" data-chance="${stats.label}" aria-haspopup="dialog">Chance do tema<b>${stats.label}</b></button>
     </div><h1 class=questionPrompt>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
     const badge=main.querySelector('.chance')
-    badge.setAttribute('aria-label',`Chance do tema: ${stats.label}. ${q.topic} em ${stats.count} de ${stats.total} provas. Ver questões oficiais.`)
+    if(master){
+      badge.remove()
+      masterChart(main,q)
+    }
+    else badge.setAttribute('aria-label',`Chance do tema: ${stats.label}. ${q.topic} em ${stats.count} de ${stats.total} provas. Ver questões oficiais.`)
     const status=main.querySelector('[aria-live="polite"]')
     if(review){
       status.className='reviewSummary'
@@ -842,7 +846,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
         status.scrollIntoView({block:"start"})
       }
     })
-    frequencyButton(q.topic,badge,stats)
+    if(!master) frequencyButton(q.topic,badge,stats)
     return function mark(i){
       const button=group.children[i]
       const option=choices[i]
@@ -934,7 +938,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
         const title=answered ? `${correct} acertos em ${answered}` : 'Revisão em espera'
         main.innerHTML=`<h1>${title}</h1><button class="go">Voltar aos temas</button>`
         main.querySelector("button").onclick=home
-        if(official){
+        if(master && official){
+          main.querySelector("h1").textContent=correct+" de 40 · Nota "+(correct/4).toLocaleString("pt-BR")+" · "+(40-answered)+" em branco"
+        }else if(official){
           const resume=document.createElement('button')
           resume.textContent='Voltar à questão de origem'
           resume.onclick=()=>{
@@ -985,9 +991,10 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
         main.lastElementChild.onclick=()=>navigate(()=>show(index+1))
       }
       const bar=questionControls(previous,skip)
-      main.querySelector('.frequency').before(bar)
+      if(master) main.append(bar)
+      else main.querySelector('.frequency').before(bar)
       if(page.selected!==undefined) skip.remove()
-      if(ask) tutor=installQuestionBox(main,q,choices,ask,page.turns)
+      if(ask && !String(q.id).startsWith('ma.')) tutor=installQuestionBox(main,q,choices,ask,page.turns)
       if(page.selected!==undefined) feedback(page.selected)
     }
     navigate(()=>show(0))

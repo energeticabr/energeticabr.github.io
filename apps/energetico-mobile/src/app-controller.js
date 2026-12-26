@@ -1,4 +1,4 @@
-import { NB_PORTAL_APP } from "./nb-participacoes.js";
+import { PRACTICE_ONLY, NB_PORTAL_APP } from "./nb-participacoes.js";
 import { createSefazSyncSession } from './ui/sefaz-sync-session.js';
 import { resumeConversation } from './chat/resume-conversation.js';
 import { createProvisionSettlementParentSession } from './ui/provision-settlement-parent-session.js';
@@ -1192,7 +1192,7 @@ export function createAppController({
   let commercialMilestonesSession = null;
   let commercialDocumentsReport = null;
   let practiceDialog = null;
-  async function openPractice() {
+  async function openPractice(master = false) {
     if (portalApp !== NB_PORTAL_APP || !account || stopped || sessionStatus !== 'authenticated'
       || flowBusy() || store.getState().activeFlow || practiceDialog?.open) return;
     const owner = account;
@@ -1208,7 +1208,7 @@ export function createAppController({
         return await auth.getToken(scopes);
       } catch (error) {
         if (!current() || error?.code !== 'AUTH_REQUIRED' || !auth.authorize) throw error;
-        await auth.authorize(scopes, {resumeAction:'open-praticagem'});
+        await auth.authorize(scopes, {resumeAction:master ? 'open-mestre' : 'open-praticagem'});
         if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
         return auth.getToken(scopes);
       }
@@ -1220,8 +1220,8 @@ export function createAppController({
       return answer;
     };
     practiceDialog = choosePracticeProfile((user, profileName) => {
-      if (current()) practiceDialog = openQuiz({user, profileName, remote, ask});
-    });
+      if (current()) practiceDialog = openQuiz({user, profileName, remote, ask, master});
+    }, master);
   }
   let rentalsReportSession = null;
   let commercialDocumentsOpening = null;
@@ -12307,8 +12307,12 @@ export function createAppController({
     bind('open-commercial-milestones', openCommercialMilestones);
     bind('open-commercial-documents', openCommercialDocuments);
     if (portalApp === NB_PORTAL_APP) {
-      bind(RENTALS_REPORT_ACTION, openRentalsReport);
-      bind('open-praticagem', openPractice);
+      if (PRACTICE_ONLY) {
+        bind('open-praticagem', () => openPractice());
+        bind('open-mestre', () => openPractice(true));
+      } else {
+        bind(RENTALS_REPORT_ACTION, openRentalsReport);
+      }
     }
     bind('opensacpathologies', openSacPathologies);
     bind('open-sac-pathologies', openSacPathologies);
@@ -12567,7 +12571,8 @@ export function createAppController({
     else if (pendingAction === COMMERCIAL_RECEIPTS_ID) await openCommercialReceipts();
     else if (pendingAction === COMMERCIAL_MILESTONES_ID) await openCommercialMilestones();
     else if (pendingAction === COMMERCIAL_DOCUMENTS_ID) await openCommercialDocuments();
-    else if (pendingAction === 'open-praticagem') await openPractice();
+    else if (PRACTICE_ONLY && pendingAction === 'open-mestre') await openPractice(true);
+    else if (PRACTICE_ONLY && pendingAction === 'open-praticagem') await openPractice();
     else if (pendingAction === RENTALS_REPORT_ACTION) await openRentalsReport();
     else if (pendingAction === SAC_PATHOLOGIES_ID) await openSacPathologies();
     else if (pendingAction === DEPRECIATION_REPORT_ID) await openDepreciationReport();

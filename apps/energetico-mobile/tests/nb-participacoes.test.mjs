@@ -85,8 +85,7 @@ test("NB centers its stacked home buttons when opening and returning to the menu
     const { buttons, left, right, top, bottom } = JSON.parse(dom.window.document.documentElement.dataset.layout);
     dom.window.close();
     const description = `${width}x${height} (${mode})`;
-    assert.deepEqual(buttons.map(button => button.id), ["group_nb_participacoes", "group_personal_expenses", "open-rentals-report", "open-praticagem"]);
-    assert.ok(buttons[2].bottom < buttons[3].top, description);
+    assert.deepEqual(buttons.map(button => button.id), ["group_nb_participacoes", "group_personal_expenses", "open-rentals-report"]);
     assert.ok(buttons[0].bottom < buttons[1].top, description);
     assert.ok(buttons[1].bottom < buttons[2].top, description);
     for (const button of buttons) {

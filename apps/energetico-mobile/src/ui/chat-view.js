@@ -1,4 +1,4 @@
-import { NB_APP_NAME, NB_AREA_IDS, NB_PORTAL_APP } from "../nb-participacoes.js";
+import { PRACTICE_ONLY, NB_APP_NAME, NB_AREA_IDS, NB_PORTAL_APP } from "../nb-participacoes.js";
 import { matchesSearchTerms, normalizeSearchText } from '../../../../portal/core/search-text.js';
 import { pendingProvisionAttachmentTray } from './pending-provision-attachment-tray.js';
 import { payrollAssignmentTableMarkup } from './payroll-assignment-table.js';
@@ -938,7 +938,7 @@ function renderNbAreaMenu(message, busy, centered) {
     <div class="chat-bubble">
       ${hasInitialAreaMenuHeading(message) ? "" : `<p>${formatChatText(question)}</p>`}
       <div class="chat-choice-list chat-choice-list--single">${(message.options || []).map(option => pollButton(option, busy)).join("")}
-        ${centered ? `<button class="nb-rentals-button" type="button" data-action="open-rentals-report" aria-label="Abrir relatório de aluguéis" aria-haspopup="dialog"${busy ? " disabled" : ""}><img src="${RENTALS_MASCOT_URL}" alt=""><span>Aluguéis</span></button><button type="button" class="chat-choice-button" data-action="open-praticagem" aria-haspopup="dialog"${busy ? " disabled" : ""}>⚓ Praticagem</button>` : ""}
+        ${centered ? `<button class="nb-rentals-button" type="button" data-action="open-rentals-report" aria-label="Abrir relatório de aluguéis" aria-haspopup="dialog"${busy ? " disabled" : ""}><img src="${RENTALS_MASCOT_URL}" alt=""><span>Aluguéis</span></button>` : ""}
       </div>
     </div>
   </article>`;
@@ -2971,7 +2971,7 @@ function renderSignedOut(status, error, showSettings, allowDemo, nb) {
       ${isLoading ? loadingIndicatorMarkup("Entrando com a Microsoft…", { compact: true, showAnchor: nb }) : nb
         ? `<span class="nb-brand-mark nb-brand-mark--large" aria-hidden="true">${NB_APP_NAME}</span>`
         : `<img class="auth-mascot" src="${MASCOT_URL}" alt="Mascote Energético">`}
-      ${nb ? `<h1>${NB_APP_NAME}</h1><p>Gastos pessoais, aluguéis e imóveis</p>`
+      ${nb ? `<h1>${NB_APP_NAME}</h1><p>${PRACTICE_ONLY ? "Praticagem e Mestre Amador" : "Gastos pessoais, aluguéis e imóveis"}</p>`
         : '<p class="eyebrow">ENERGÉTICA</p><h1>Energético</h1><p>Seu assistente administrativo em uma conversa segura.</p>'}
       ${error ? `<p class="error-banner" role="alert">${escapeHtml(error)}</p>` : ""}
       <button class="primary-button" type="button" data-action="sign-in"${isLoading ? " disabled" : ""}>${isLoading ? "Entrando com a Microsoft…" : "Entrar com a Microsoft"}</button>
@@ -3069,7 +3069,8 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
   const headerReportDisabled = busy || rhidRefresh?.busy || signOutConfirm || Boolean(state.rhidMascot);
   const headerReportAttributes = `type="button" data-action="open-rhid-attendance-today" aria-label="Abrir relatório de presenças RHID de hoje" title="Relatório de presenças RHID de hoje"${headerReportDisabled ? " disabled" : ""}`;
 
-  return `<section class="chat-shell">
+  const nautical = nb && PRACTICE_ONLY;
+  return `<section class="chat-shell${nautical ? " nautical-home" : ""}">
     <header class="chat-header">
       ${nb ? `<span class="nb-brand-mark" aria-hidden="true">${NB_APP_NAME}</span>
       <span><strong>${NB_APP_NAME}</strong><small>${escapeHtml(firstName)}</small></span>`
@@ -3084,7 +3085,12 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
     ${state.error && !needsRecovery ? `<div class="error-banner" role="alert"><span>${escapeHtml(state.error)}</span><button type="button" data-action="retry-session"${state.resuming || state.activeText ? " disabled" : ""}>Retomar conversa</button></div>` : ""}
     <div class="chat-transcript${nbHomeMenu ? " chat-transcript--nb-home" : ""}" role="log" aria-live="polite" aria-relevant="additions text">
       ${state.recoveryWarning ? `<p class="error-banner" role="alert">${escapeHtml(state.recoveryWarning)}</p>` : ""}
-      ${rhidAttendanceReport?.open
+      ${nautical ? `<article class="chat-message chat-message--assistant nb-area-menu nb-area-menu--home">
+        <div class="chat-bubble"><div class="chat-choice-list chat-choice-list--single">
+          <button type="button" class="chat-choice-button" data-action="open-praticagem" aria-haspopup="dialog">⚓ Praticagem</button>
+          <button type="button" class="chat-choice-button" data-action="open-mestre" aria-haspopup="dialog">⛵ MESTRE AMADOR</button>
+        </div></div>
+      </article>` : rhidAttendanceReport?.open
         ? rhidAttendanceReport.busy
           ? rhidAttendanceReportLoadingMarkup(rhidAttendanceReport.date, rhidAttendanceReport.progress)
           : rhidAttendanceReportMarkup(rhidAttendanceReport)
@@ -3525,7 +3531,7 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
           const permissionDenied = /permiss[aã]o|permission|not.allowed|denied|microfone.*bloqueado/i.test(String(error || ""));
           const message = isIOS && permissionDenied
             ? portalApp === NB_PORTAL_APP
-              ? "O iOS não autorizou o NBPAR a usar o microfone. Abra Ajustes > Apps > NBPAR > Microfone e permita o acesso."
+              ? `O iOS não autorizou o ${NB_APP_NAME} a usar o microfone. Abra Ajustes > Apps > ${NB_APP_NAME} > Microfone e permita o acesso.`
               : "O iOS não autorizou o Energético a usar o microfone. No iPhone ou iPad, abra Ajustes > Apps > Energético > Microfone e permita o acesso; depois toque novamente no microfone."
             : error;
           setVoiceInputButtonState({ error: message });

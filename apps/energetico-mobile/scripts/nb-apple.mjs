@@ -6,13 +6,13 @@ import {
   createTesterPayload, findExistingTester, findAppStoreUser, findPendingInvitation,
   loadGroupTesters, parseAllowedEmails, planTesterChanges,
 } from "./manage-testflight-testers.mjs";
-import { NB_APP_NAME, NB_BUNDLE_ID } from "../src/nb-participacoes.js";
+import { PRACTICE_ONLY, NB_APP_NAME, NB_BUNDLE_ID } from "../src/nb-participacoes.js";
 
 const client = createAppleClient();
 const groupName = "NB Validação";
 const signingProfiles = [
-  { bundle: NB_BUNDLE_ID, name: "NB AppStore", file: "nb-app.mobileprovision" },
-  { bundle: `${NB_BUNDLE_ID}.share`, name: "NB Share AppStore", file: "nb-share.mobileprovision" },
+  { bundle: NB_BUNDLE_ID, name: PRACTICE_ONLY ? "NB AppStore" : "NBPAR AppStore", file: "nb-app.mobileprovision" },
+  { bundle: `${NB_BUNDLE_ID}.share`, name: PRACTICE_ONLY ? "NB Share AppStore" : "NBPAR Share AppStore", file: "nb-share.mobileprovision" },
 ];
 const app = async () => {
   const { data } = await client.request("GET", `/v1/apps?filter[bundleId]=${NB_BUNDLE_ID}`);
