@@ -1,6 +1,6 @@
 import { chooseQuestion, eligibleQuestions, exposureLog, learner } from './treino-praticagem.js'
 import { topicLikelihood } from './cadernos-praticagem.js'
-import { levels } from './pscpp/niveis.js'
+import { levels, difficultyLabel } from './pscpp/niveis.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { readingView } from './pscpp/bibliografia.js'
 import { expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, setPaperZoom, resultsNote, officialByTopic } from './cadernos-praticagem.js'
@@ -239,7 +239,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
   .questionHeading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:start}
   .questionHeading small{margin:0;overflow-wrap:anywhere}
   .questionHeading .origin{margin-top:5px}
+  .questionRatings{display:grid;gap:5px}
   .chance{display:grid;justify-items:center;align-content:center;gap:1px;min-height:46px;width:auto;padding:5px 11px;margin:0;border-radius:14px;box-shadow:none;font-size:12px;font-weight:600;line-height:1.2;background:#ffd9d9;color:#8b1a20}
+  .difficulty{background:#dceef8;color:#123956}
   .chance b{font-size:16px;font-weight:800}
   .chance[data-chance="Baixa"]{background:#c6f2dc;color:#06553a}
   .chance[data-chance="Média"]{background:#ffdf77;color:#573900}
@@ -778,11 +780,14 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
     main.append(row)
   }
   function renderQuestion(q,choices,progress,answer,review){
-    const context=[q.topic,q.difficulty,progress].filter(Boolean).join(' · ')
+    const context=[q.topic,progress].filter(Boolean).join(' · ')
     const stats=likelihood(q.topic)
     main.innerHTML=`<div class="questionHeading">
       <div><small>${context}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong></div>
-      <button type="button" class="chance" data-chance="${stats.label}" aria-haspopup="dialog">Chance do tema<b>${stats.label}</b></button>
+      <div class="questionRatings">
+        <button type="button" class="chance" data-chance="${stats.label}" aria-haspopup="dialog">Chance do tema<b>${stats.label}</b></button>
+        <div class="chance difficulty">Dificuldade<b>${difficultyLabel(q)}</b>${q.scan?"<span>Estimada</span>":""}</div>
+      </div>
     </div><h1 class=questionPrompt>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
     const badge=main.querySelector('.chance')
     badge.setAttribute('aria-label',`Chance do tema: ${stats.label}. ${q.topic} em ${stats.count} de ${stats.total} provas. Ver questões oficiais.`)

@@ -83,14 +83,14 @@ test("atalho exclusivo do NBPAR, correção e revisão",t=>{
   chooseLevel('Média')
   main.querySelector('.go').click()
   assert.equal(main.querySelector('.chance b').textContent,'Baixa')
-  assert.ok(main.querySelector('small').textContent.includes('Média'))
+  assert.equal(main.querySelector('.chance + .difficulty b').textContent,'Média')
   root.querySelector('[data-home]').click()
   chooseRelevance('')
   for(const level of ['Fácil','Média','Difícil']){
     chooseLevel(level)
     assert.equal(main.querySelector('[aria-pressed=true]').dataset.level,level)
     main.querySelector('[data-topic="Radar"]').click()
-    assert.ok(main.querySelector('small').textContent.includes(level))
+    assert.equal(main.querySelector('.difficulty b').textContent,{'Fácil':'Baixa','Média':'Média','Difícil':'Alta'}[level])
     root.querySelector('[data-home]').click()
     assert.equal(main.querySelector('[aria-pressed=true]').dataset.level,level)
   }

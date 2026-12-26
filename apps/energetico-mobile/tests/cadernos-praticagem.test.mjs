@@ -159,6 +159,7 @@ test('índice por tema, anuladas, gabarito original e série oficial do tema',t=
   openItem('dpc2006-1')
   assert.equal(main.querySelector('.questionHeading + h1').textContent,'Questão 1')
   assert.equal(main.querySelector('.chance b').textContent,'Muito alta')
+  assert.match(main.querySelector('.chance + .difficulty').textContent,/^Dificuldade(Baixa|Média|Alta|Muito alta)Estimada$/)
   assert.equal(main.querySelector('.origin').textContent,'(Praticante de Prático-2006)')
   assert.ok(main.querySelector('.sheet img').src.endsWith('dpc2006/1.webp'))
   const labels=()=>[...main.querySelectorAll('.letters button')].map(b=>b.textContent)

@@ -28,3 +28,15 @@ export function difficulty(q){
   const code=q.id.replace('pscpp-estudo-','')
   return recall.has(code)?'Fácil':compound.has(code)?'Difícil':'Média'
 }
+export function difficultyLabel(q){
+  if(q.difficulty) return {Fácil:'Baixa',Difícil:'Alta'}[q.difficulty] ?? q.difficulty
+
+  // Estimativa para provas digitalizadas sem nível cadastrado.
+  const stem=q.stem ?? ''
+  const statements=stem.match(/\b(?:I|II|III|IV|V|VI)\s*[-–.)]/g)?.length ?? 0
+  const numbers=stem.replace(/\b(?:19|20)\d{2}\b/g,'').match(/\d+(?:[.,]\d+)?/g)?.length ?? 0
+  if(statements>=5 || numbers>=7 || (statements>=3 && numbers>=3)) return 'Muito alta'
+  if(statements>=3 || numbers>=3 || /associe|correlacione/i.test(stem)) return 'Alta'
+  if(!statements && !numbers && stem.length<150) return 'Baixa'
+  return 'Média'
+}
