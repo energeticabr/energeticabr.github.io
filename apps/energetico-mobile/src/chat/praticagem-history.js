@@ -2,6 +2,7 @@ import { SHAREPOINT_SITES } from '../../../../portal/config.js'
 import { createGraphClient } from '../../../../portal/data/graph-client.js'
 
 const listId = '79c39c4b-6bb6-4fa4-a16e-04bbd8b595ae'
+const courseListId = '72a8c100-0c11-432d-931d-fb49c5c6c456'
 const timeZone = 'America/Sao_Paulo'
 const dateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone })
 const timeFormat = new Intl.DateTimeFormat('pt-BR', { timeZone, timeStyle:'medium' })
@@ -36,28 +37,26 @@ export function dailyResults(records) {
 export function sharePointHistory(tokenProvider) {
   const graph = createGraphClient(tokenProvider)
   const site = SHAREPOINT_SITES.personal
-  let path
-  async function items() {
-    if (!path) {
+  let siteId
+  async function items(id = listId) {
+    if (!siteId) {
       const result = await graph.request(`/sites/${site.host}:${site.path}?$select=id`,{scopes:['Sites.ReadWrite.All']})
       if (!result.id) throw Error('Site pessoal indisponível')
-      path = `/sites/${result.id}/lists/${listId}/items`
+      siteId = result.id
     }
-    return path
-  }
-  async function courseUrl() {
-    const sitePath = (await items()).split('/lists/')[0]
-    const file = await graph.request(`${sitePath}/drive/root:/Mestre%20Amador/Treino.json?$select=id,@microsoft.graph.downloadUrl`,{scopes:['Sites.ReadWrite.All']})
-    const url = file['@microsoft.graph.downloadUrl']
-    if (!url) throw Error('Material indisponível')
-    return url
+    return `/sites/${siteId}/lists/${id}/items`
   }
   return {
     course: {
       async papers() {
-        const result = await fetch(await courseUrl(), {cache:'no-store'})
-        if (!result.ok) throw Error('Cadernos indisponíveis')
-        return result.json()
+        const path = await items(courseListId)
+        const page = await graph.request(path+'?$expand=fields&$top=10',{scopes:['Sites.ReadWrite.All']})
+        const books = new Map(page.value.map(({fields}) => [fields.Title,fields.QuestaoMA]))
+        return [1,2,3].map(number => {
+          const rows = books.get('Simulado-'+number)
+          if (!rows) throw Error('Simulado incompleto')
+          return JSON.parse(rows)
+        })
       }
     },
     async read(user) {

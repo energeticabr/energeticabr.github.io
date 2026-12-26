@@ -707,8 +707,10 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           const launch=document.createElement('button')
           launch.dataset.course='ma.curso.'+number+'.1'
           launch.textContent='Simulado eNauti '+number+' · 40 questões'
+          const label=launch.textContent
           launch.onclick=async ()=>{
             if(launch.disabled) return
+            launch.textContent='Carregando simulado '+number+'…'
             launches.forEach(button=>button.disabled=true)
             try{
               if(!personalPapers.size){
@@ -720,8 +722,12 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
                 }
               }
               start(personalPapers.get(launch.dataset.course),true,false,null,true)
-            }catch{
-              launch.textContent='Simulado '+number+' · Tentar novamente'
+              launch.textContent=label
+            }catch(error){
+              const reason=error.status===403 ? 'Sem acesso ao material' :
+                error.status===401 ? 'Sessão expirada' :
+                navigator.onLine===false ? 'Sem internet' : 'Falha ao carregar'
+              launch.textContent='Simulado '+number+' · '+reason+' · Tentar novamente'
             }finally{
               launches.forEach(button=>button.disabled=false)
             }

@@ -181,3 +181,21 @@ test('períodos de estudo seguem o calendário de São Paulo',()=>{
   assert.equal(periodStats(rows,'all',now).count,4)
   assert.equal(periodStats([],'day',now).percent,0)
 })
+
+test('os simulados usam a sessão do histórico, sem download externo, em ordem numérica',async t=>{
+  const rows=[3,1,2].map(n=>({fields:{Title:'Simulado-'+n,QuestaoMA:JSON.stringify([n])}}))
+  const calls=[]
+  t.mock.method(globalThis,'fetch',async url=>{
+    calls.push(url)
+    if(url.includes('?$select=id')) return Response.json({id:'personal'})
+    if(url.includes('/79c39c4b-')) return Response.json({value:[]})
+    assert.equal(url,'https://graph.microsoft.com/v1.0/sites/personal/lists/72a8c100-0c11-432d-931d-fb49c5c6c456/items?$expand=fields&$top=10')
+    return Response.json({value:rows})
+  })
+  const remote=sharePointHistory(async ()=>'session')
+  await remote.read(user)
+  assert.deepEqual(await remote.course.papers(),[[1],[2],[3]])
+  assert.equal(calls.length,3)
+  rows.pop()
+  await assert.rejects(remote.course.papers(),/incompleto/)
+})
