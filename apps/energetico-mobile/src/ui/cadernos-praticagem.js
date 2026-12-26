@@ -1,4 +1,5 @@
 import { createPinchZoom } from '../web/pinch-zoom.js'
+import comments from './pscpp/comentarios.json' with { type:'json' }
 import { focusedCases } from './pscpp/avancadas.js'
 import { difficulty } from './pscpp/niveis.js'
 import { completeBank } from './pscpp/banco.js'
@@ -31,7 +32,7 @@ const exams = {
 
 function indexExam(code, rows) {
   const [name, edition, pdf, key, origin] = exams[code]
-  return rows.map(([number, letter, page, topic, stem, texts, comment])=>{
+  return rows.map(([number, letter, page, topic, stem, texts, hint])=>{
     const id = code+'-'+number
     const caption = name+' · Questão '+number
     const source = name+' · '+edition+' · Questão '+number+' · p. '+page
@@ -40,11 +41,13 @@ function indexExam(code, rows) {
       collection:code, pdf:pdf+'#page='+page, key}
     if (letter==='-') return {...common, annulled:true, options:[]}
     const answer = 'ABCDE'.indexOf(letter)
+    const reasons=comments[id]
+    const comment=reasons?.[answer] ?? hint
     // Gabarito na primeira posição para compatibilidade com a correção e o SharePoint.
     // A letra permanece vinculada à posição original da alternativa no fac-símile.
     const options = Array.from('ABCDE',(label,i)=>{
       const title = label+' · '+texts[i]
-      return [title, i===answer ? comment : "Compare a alternativa "+label+" com a "+letter+". "+comment, label]
+      return [title, reasons?.[i] ?? hint, label]
     })
     return {...common, options:[options[answer], ...options.filter((_,i)=>i!==answer)], comment}
   })
@@ -210,13 +213,22 @@ export function resultsNote(main,q,chosen){
   const note=element(main,'article','','note')
   const answer=q.options[0]
   element(note,'b',q.collection==='dpc2011' && q.number==='55' ? 'Resolução · RIPEAM' : 'Correção da prova')
-  if(answer!==chosen) element(note,'p','Sua resposta · '+chosen[0])
-  element(note,'p','Resposta correta · '+answer[0])
-  for (const [title,why,label] of displayOptions(q)){
+  // A ordem das teclas e dos registros permanece a do caderno.
+  const printed=displayOptions(q)
+  const selected=printed.find(option=>option[2]===chosen[2])
+  const order=[...new Set([answer,selected,...printed])]
+  for (const [title,why,label] of order){
     const right=label===answer[2]
     const box=element(note,'div','','reason '+(right?'correct':'incorrect'))
-    element(box,'b',(right?'✓ Correta · ':'✗ Incorreta · ')+title)
+    const role=right?'✓ Correta':chosen[2]===label?'✗ Sua resposta':'✗ Incorreta'
+    element(box,'b',role+' · '+title)
     element(box,'span',why)
+  }
+  if(q.id==='transp-39'){
+    const ref=element(note,'a','Segurança no reboque · Comprimento do cabo, p. 25 ↗')
+    ref.href='https://www.peelports.com/media/r4unsl1o/mti01-towage-guidelines-v1.pdf#page=25'
+    ref.rel='noopener noreferrer'
+    ref.target='_blank'
   }
   if(q.number==='55' && q.collection==='dpc2011') element(note,'small','A alternativa E não aparece destacada na cópia da DPC. Este item foi corrigido pela regra 28 do RIPEAM.')
   if(q.collection==='cpa19' && q.number==='2.6') element(note,'small','O caderno repete a opção de 010° e 4 nós nas posições B e E.')

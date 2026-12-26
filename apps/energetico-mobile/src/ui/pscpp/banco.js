@@ -64,7 +64,9 @@ export function authoring(chapters=[hydrodynamics,navigation,rules,economy,legal
         const [prompt,unit,values,reason,errors]=build(a,b,c,i)
         if(values.some(n=>!Number.isFinite(n))) throw Error(key+' inválida')
         const answers=values.map(n=>format(n)+unit)
-        const options=answers.map((text,k)=>[text,k ? errors[k-1]+' '+reason : reason])
+        const [principle,formula]=reason.split('\n')
+        const solution=principle+'\n'+(formula ? formula+' → ' : 'Resultado: ')+answers[0]+'.'
+        const options=answers.map((text,k)=>[text,k ? errors[k-1]+' '+principle : solution])
         yield [i,prompt,options]
       }
     }
@@ -100,8 +102,14 @@ export function authoring(chapters=[hydrodynamics,navigation,rules,economy,legal
         const explanation=rows.map(([,label,why],i)=>['I','II','III'][i]+' · '+label+': '+why+'.')
         const choices=[[0,1,2],[0,2,1],[2,1,0],[1,0,2]].map((order,alternative)=>{
           const text=order.map(i=>rows[i][1]).join(' / ')
-          const wrong=order.flatMap((j,k)=>j===k?[]:[explanation[k]])
-          return [text,alternative ? 'A troca afeta estes casos:\n'+wrong.join('\n') : explanation.join('\n')]
+          const wrong=order.flatMap((j,k)=>{
+            if(j===k) return []
+            const position=['I','II','III'][k]
+            const [,expected,why]=rows[k]
+            const [,selected,other]=rows[j]
+            return [position+' · A opção indica '+selected+', mas o caso pede '+expected+': '+why+'. Para identificar '+selected+', observe outro indício: '+other+'.']
+          })
+          return [text,alternative ? wrong.join('\n') : explanation.join('\n')]
         })
         yield [indexes.join('-'),prompt,choices]
       }

@@ -17,52 +17,55 @@ export function questions() {
     bank.push({topic, prompt, source, options, id:bank.length,difficulty})
   }
   function calculate(difficulty,topic, prompt, source, unit, values, reasons) {
-    add(topic, prompt, source, values.map((n,i)=>[fmt(n).replace(".",",")+unit,reasons[i]]),difficulty)
+    const answers=values.map(n=>fmt(n).replace(".",",")+unit)
+    const [rule,step]=reasons[0].split('\n')
+    const result=rule+'\n'+step+' → '+answers[0]+'.'
+    add(topic,prompt,source,answers.map((text,i)=>[text,i ? reasons[i] : result]),difficulty)
   }
   for(let i=0;i<100;i++){
     const a = i%10+5, b = Math.floor(i/10)+1
     const t = b*9+6, d = a*b
     const ref = nav+"Navegação estimada"
     calculate("Fácil","Navegação",`Em ${t} minutos a ${a} nós sobre o fundo, que distância se percorre em linha reta? Arredonde a duas casas se necessário.`,ref," MN",
-      [a*t/60,a*t/30,a*t/120,a*t], [`Um nó corresponde a uma milha náutica por hora. Multiplique ${a} por ${t}/60.`,"Dividir por 30 dobra o tempo em horas.","Dividir por 120 reduz o tempo à metade.","Faltou converter minutos em horas."])
+      [a*t/60,a*t/30,a*t/120,a*t], [`Um nó corresponde a uma milha náutica por hora. Multiplique ${a} por ${t}/60.\n${fmt(a).replace(".",",")} × ${fmt(t).replace(".",",")} ÷ 60`,"Dividir por 30 dobra o tempo em horas.","Dividir por 120 reduz o tempo à metade.","Faltou converter minutos em horas."])
     calculate("Média","Navegação",`Restam ${d} MN até o ponto de embarque. A ${a} nós constantes sobre o fundo, quantos minutos faltam?`,ref," min",
-      [60*b,30*b,b,60*(b+1)],[`${d} ÷ ${a} = ${b} h. Cada hora tem 60 min.`,"Cada hora contém dois períodos de 30 min.","Esse valor está em horas.","Isso acrescentaria uma hora ao percurso."])
+      [60*b,30*b,b,60*(b+1)],[`${d} ÷ ${a} = ${b} h. Cada hora tem 60 min.\n${fmt(d).replace(".",",")} ÷ ${fmt(a).replace(".",",")} × 60`,"Cada hora contém dois períodos de 30 min.","Esse valor está em horas.","Isso acrescentaria uma hora ao percurso."])
     const h=11*i%360, r=15+5*b
     calculate("Fácil","Passadiço",`Proa verdadeira ${h}°. Um farol está ${r}° a boreste da proa. Qual a marcação verdadeira?`,nav+"Rumos e marcações","°",
-      [h+r,h-r,h+r+180,h+r+90].map(bearing),[`A partir da proa, some ${r}° no sentido horário e reduza ao intervalo de 0° a 359°.`,"Subtrair coloca o farol a bombordo.","É a recíproca da marcação procurada.","A origem é a proa, não o través de boreste."])
+      [h+r,h-r,h+r+180,h+r+90].map(bearing),[`A partir da proa, some ${r}° no sentido horário e reduza ao intervalo de 0° a 359°.\n${fmt(h).replace(".",",")}° + ${fmt(r).replace(".",",")}°`,"Subtrair coloca o farol a bombordo.","É a recíproca da marcação procurada.","A origem é a proa, não o través de boreste."])
     calculate("Média","Passadiço",`A agulha magnética indica ${h}°. Desvio de ${b}° W e declinação de ${a}° E. Qual é a proa verdadeira?`,nav+"Agulhas e correções","°",
-      [h-b+a,h+b+a,h-b-a,h-b].map(bearing),[`De agulha para verdadeira, oeste é negativo e leste positivo. Calcule ${h} − ${b} + ${a} e normalize.`,"O desvio oeste foi somado.","A declinação leste foi subtraída.","Só o desvio foi aplicado. Falta a declinação."])
+      [h-b+a,h+b+a,h-b-a,h-b].map(bearing),[`De agulha para verdadeira, oeste é negativo e leste positivo. Calcule ${h} − ${b} + ${a} e normalize.\n${fmt(h).replace(".",",")}° − ${fmt(b).replace(".",",")}° + ${fmt(a).replace(".",",")}°`,"O desvio oeste foi somado.","A declinação leste foi subtraída.","Só o desvio foi aplicado. Falta a declinação."])
     const c=b/2
     calculate("Média","Correntes",`O navio mantém rumo norte verdadeiro a ${a} nós na água durante ${t} min. Corrente uniforme de ${fmt(c)} nós para leste, sem vento. Qual o afastamento lateral da linha norte-sul inicial em MN? Arredonde a duas casas se necessário.`,ref," MN",
-      [c*t/60,c*t/120,c*t/30,c*t],[`Só a corrente tem componente leste. Multiplique ${fmt(c)} por ${t}/60.`,"Esse deslocamento corresponde à metade do intervalo.","O intervalo em horas foi duplicado.","Faltou converter os minutos em horas."])
+      [c*t/60,c*t/120,c*t/30,c*t],[`Só a corrente tem componente leste. Multiplique ${fmt(c)} por ${t}/60.\n${fmt(c).replace(".",",")} × ${fmt(t).replace(".",",")} ÷ 60`,"Esse deslocamento corresponde à metade do intervalo.","O intervalo em horas foi duplicado.","Faltou converter os minutos em horas."])
     for(const s of [1,-1]){
       calculate("Fácil","Correntes",`Na água, o navio faz ${a} nós. A corrente de ${fmt(c)} nós atua exatamente ${s>0?"a favor":"contra o movimento"}. Qual a velocidade sobre o fundo?`,ref," nós",
-        [a+s*c,a-s*c,a,a+s*2*c],[`Some as componentes na mesma direção e subtraia as opostas. Aqui, ${a} ${s>0?"+":"−"} ${fmt(c)}.`,"O sentido da corrente foi invertido.","Esse é o valor relativo à água.","A contribuição da corrente foi contada duas vezes."])
+        [a+s*c,a-s*c,a,a+s*2*c],[`Some as componentes na mesma direção e subtraia as opostas. Aqui, ${a} ${s>0?"+":"−"} ${fmt(c)}.\n${fmt(a).replace(".",",")} ${s>0?"+":"−"} ${fmt(c).replace(".",",")}`,"O sentido da corrente foi invertido.","Esse é o valor relativo à água.","A contribuição da corrente foi contada duas vezes."])
     }
     const depth=a+3, draft=a-1, tide=b/5, squat=(a-4)/10
     calculate("Média","Águas rasas",`Sondagem de carta ${depth} m, maré +${fmt(tide)} m sobre o NR, calado estático ${draft} m e aumento por squat de ${fmt(squat)} m. Despreze outros efeitos. Qual a folga sob a quilha?`,nav+"Cartas náuticas e marés · PIANC Report 121, profundidade de canais"," m",
-      [4+tide-squat,4+tide,4+tide+squat,depth+tide],[`Profundidade disponível menos calado dinâmico = ${depth} + ${fmt(tide)} − ${draft} − ${fmt(squat)}.`,"Esse seria o resultado estático.","O afundamento reduz a folga.","É a profundidade total, ainda sem descontar o navio."])
+      [4+tide-squat,4+tide,4+tide+squat,depth+tide],[`Profundidade disponível menos calado dinâmico = ${depth} + ${fmt(tide)} − ${draft} − ${fmt(squat)}.\n${fmt(depth).replace(".",",")} + ${fmt(tide).replace(".",",")} − ${fmt(draft).replace(".",",")} − ${fmt(squat).replace(".",",")}`,"Esse seria o resultado estático.","O afundamento reduz a folga.","É a profundidade total, ainda sem descontar o navio."])
     calculate("Média","Águas rasas",`Calado ${a} m, folga mínima exigida ${fmt(tide)} m e squat previsto ${fmt(squat)} m. Sem outras margens, que profundidade total mínima se exige?`,"PIANC Report 121 · Harbour Approach Channels – Design Guidelines · Vertical dimensions"," m",
-      [a+tide+squat,a+tide,a+tide-squat,a+tide+2*squat],[`A profundidade deve cobrir o calado, o afundamento e a folga. Some ${a}, ${fmt(squat)} e ${fmt(tide)}.`,"Falta a parcela dinâmica.","O squat aumenta a profundidade exigida.","O squat já foi incluído uma vez."])
+      [a+tide+squat,a+tide,a+tide-squat,a+tide+2*squat],[`A profundidade deve cobrir o calado, o afundamento e a folga. Some ${a}, ${fmt(squat)} e ${fmt(tide)}.\n${fmt(a).replace(".",",")} + ${fmt(tide).replace(".",",")} + ${fmt(squat).replace(".",",")}`,"Falta a parcela dinâmica.","O squat aumenta a profundidade exigida.","O squat já foi incluído uma vez."])
     calculate("Fácil","Estabilidade",`KM = ${a+2} m e KG = ${a+2-c} m. Sem superfícies livres, qual a altura metacêntrica inicial?`,stability," m",
-      [c,2*(a+2)-c,-c,a+2],[`G e M estão referidos à quilha. GM = KM − KG = ${a+2} − ${a+2-c}.`,"Somar as cotas não mede a distância entre elas.","A ordem foi invertida. M está acima de G.","Isso mede de K até M."])
+      [c,2*(a+2)-c,-c,a+2],[`G e M estão referidos à quilha. GM = KM − KG = ${a+2} − ${a+2-c}.\n${fmt(a+2).replace(".",",")} − ${fmt(a+2-c).replace(".",",")}`,"Somar as cotas não mede a distância entre elas.","A ordem foi invertida. M está acima de G.","Isso mede de K até M."])
     calculate("Fácil","Estabilidade",`Embarque simétrico de ${a*b*2} t com TPC constante de ${a} t/cm, sem alteração de trim. Quanto aumenta o calado médio?`,stability," cm",
-      [2*b,b,20*b,2*b/100],[`Cada centímetro exige ${a} t. Divida ${a*b*2} por ${a}.`,"O TPC já considera a flutuação inteira. Não divida o peso entre bordos.","O resultado da divisão já está em centímetros. Multiplicar por dez dá milímetros.","Esse número representa a variação em metros."])
+      [2*b,b,20*b,2*b/100],[`Cada centímetro exige ${a} t. Divida ${a*b*2} por ${a}.\n${fmt(a*b*2).replace(".",",")} ÷ ${fmt(a).replace(".",",")}`,"O TPC já considera a flutuação inteira. Não divida o peso entre bordos.","O resultado da divisão já está em centímetros. Multiplicar por dez dá milímetros.","Esse número representa a variação em metros."])
     const range=a+b/10, closing=2*b+2
     calculate("Média","Radar",`Eco a ${fmt(range)} MN, marcação constante e aproximação radial uniforme de ${closing} nós. Em quantos minutos a distância projetada zera? Arredonde a duas casas quando necessário.`,nav+"Plotagem radar · movimento relativo"," min",
-      [range*60/closing,range*30/closing,range/closing,range*120/closing],[`Divida ${fmt(range)} MN por ${closing} nós e multiplique por 60 para obter minutos.`,"Usou meia hora por unidade de tempo.","O quociente direto está em horas.","O tempo de aproximação foi duplicado."])
+      [range*60/closing,range*30/closing,range/closing,range*120/closing],[`Divida ${fmt(range)} MN por ${closing} nós e multiplique por 60 para obter minutos.\n${fmt(range).replace(".",",")} × 60 ÷ ${fmt(closing).replace(".",",")}`,"Usou meia hora por unidade de tempo.","O quociente direto está em horas.","O tempo de aproximação foi duplicado."])
     calculate("Média","Radar",`Em ${b+2} min, um eco passa de ${a+2} MN para ${fmt(a+2-(b+2)*a/60)} MN. Qual a taxa média de redução da distância em nós? Use o inteiro mais próximo.`,nav+"Radar · distâncias sucessivas"," nós",
-      [a,2*a,a+3,a-2],[`Subtraia a distância final da inicial e multiplique por 60/${b+2}. A precisão das leituras pede arredondamento.`,"O dobro da taxa exigiria o dobro da redução observada.","Essa taxa prevê uma redução maior que a medida.","Essa taxa prevê uma redução menor que a observada."])
+      [a,2*a,a+3,a-2],[`Subtraia a distância final da inicial e multiplique por 60/${b+2}. A precisão das leituras pede arredondamento.\nAproximadamente (${fmt(a+2).replace(".",",")} − ${fmt(a+2-(b+2)*a/60).replace(".",",")}) × 60 ÷ ${fmt(b+2).replace(".",",")}`,"O dobro da taxa exigiria o dobro da redução observada.","Essa taxa prevê uma redução maior que a medida.","Essa taxa prevê uma redução menor que a observada."])
     const force=10*a, arm=b+2
     calculate("Fácil","Rebocadores",`Um rebocador aplica ${force} kN perpendicularmente ao eixo longitudinal, ${arm} m a vante do pivô no eixo. Qual o módulo do momento de guinada?`,"Hensen · Tug Use in Port · Tug assistance • momento de força"," kN·m",
-      [force*arm,force*arm/2,force*arm*2,force/arm],[`O braço perpendicular já vale ${arm} m. Multiplique-o pela força de ${force} kN.`,"Não há motivo para reduzir o braço à metade.","Foi aplicado o equivalente a duas forças iguais.","Dividir pelo braço produz kN/m."])
+      [force*arm,force*arm/2,force*arm*2,force/arm],[`O braço perpendicular já vale ${arm} m. Multiplique-o pela força de ${force} kN.\n${fmt(force).replace(".",",")} × ${fmt(arm).replace(".",",")}`,"Não há motivo para reduzir o braço à metade.","Foi aplicado o equivalente a duas forças iguais.","Dividir pelo braço produz kN/m."])
     calculate("Média","Rebocadores",`Para equilibrar um momento de ${force*arm} kN·m com uma única força transversal de sentido adequado, a ${arm} m do pivô, qual a força necessária?`,"Hensen · Tug Use in Port · Equilíbrio de momentos"," kN",
-      [force,force*2,force/2,force*arm],[`F = momento ÷ braço = ${force*arm} ÷ ${arm}.`,"Produziria o dobro do momento.","Compensaria só metade do momento.","A magnitude do momento ainda precisa ser dividida pelo braço."])
+      [force,force*2,force/2,force*arm],[`F = momento ÷ braço = ${force*arm} ÷ ${arm}.\n${fmt(force*arm).replace(".",",")} ÷ ${fmt(arm).replace(".",",")}`,"Produziria o dobro do momento.","Compensaria só metade do momento.","A magnitude do momento ainda precisa ser dividida pelo braço."])
     const speed=a+3, length=100+10*b
     calculate("Fácil","Manobra",`Em uma prova de giro, o diâmetro tático mediu ${speed*length/4} m. Se L = ${length} m, quantos comprimentos L representa essa medida?`,"IMO MSC.137(76) · §§ 4 e 5 · Turning ability"," L",
-      [speed/4,speed/8,speed/2,speed],[`Divida o diâmetro tático medido por L, ou seja, ${speed*length/4} ÷ ${length}.`,"Foi usado o raio no lugar do diâmetro.","O valor fornecido já é o diâmetro.","Usar um quarto do comprimento quadruplica a razão."])
+      [speed/4,speed/8,speed/2,speed],[`Divida o diâmetro tático medido por L, ou seja, ${speed*length/4} ÷ ${length}.\n${fmt(speed*length/4).replace(".",",")} ÷ ${fmt(length).replace(".",",")}`,"Foi usado o raio no lugar do diâmetro.","O valor fornecido já é o diâmetro.","Usar um quarto do comprimento quadruplica a razão."])
     calculate("Média","Manobra",`Navio de ${length} m com velocidade inicial de ${speed} nós. Na parada em linha reta, admita desaceleração uniforme até zero em ${b+3} min. Qual o percurso em MN, arredondado a duas casas?`,"Miguens · Navegação, a Ciência e a Arte · Cinemática • modelo idealizado"," MN",
-      [1,2,0.5,4].map(k=>k*speed*(b+3)/120),[`Use velocidade média de ${speed/2} nós durante ${b+3}/60 h.`,"Essa distância exige velocidade inicial constante.","A média é metade da velocidade inicial. A redução foi aplicada duas vezes.","A média usada excede até a velocidade inicial."])
+      [1,2,0.5,4].map(k=>k*speed*(b+3)/120),[`Use velocidade média de ${speed/2} nós durante ${b+3}/60 h.\n(${fmt(speed).replace(".",",")} ÷ 2) × ${fmt(b+3).replace(".",",")} ÷ 60`,"Essa distância exige velocidade inicial constante.","A média é metade da velocidade inicial. A redução foi aplicada duas vezes.","A média usada excede até a velocidade inicial."])
   }
   concepts(add)
   return bank
@@ -78,10 +81,10 @@ function concepts(add){
         const other = cases[next===i ? 1 : next]
         const [,wrong,detail]=other
         add(topic,`Identifique os dois casos, na ordem indicada.\nI · ${first}\nII · ${second}`,source,[
-          [key+" / "+answer,why+". "+reason+"."],
-          [answer+" / "+key,"A ordem está invertida. "+why+". "+reason+"."],
-          [wrong+" / "+answer,"O primeiro caso não corresponde. "+detail+". "+why+"."],
-          [key+" / "+wrong,"O segundo caso não corresponde. "+detail+". "+reason+"."]
+          [key+" / "+answer,"I · "+key+": "+why+".\nII · "+answer+": "+reason+"."],
+          [answer+" / "+key,"A ordem está invertida. "+answer+" explica II porque "+reason+". Já em I, "+why+"."],
+          [wrong+" / "+answer,"I · "+wrong+" se aplica a outro caso: "+detail+". Aqui cabe "+key+": "+why+".\nII · "+answer+" está correto: "+reason+"."],
+          [key+" / "+wrong,"I · "+key+" está correto: "+why+".\nII · "+wrong+" se aplica a outro caso: "+detail+". Aqui cabe "+answer+": "+reason+"."]
         ])
       }
     }
@@ -799,7 +802,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
           const reason=document.createElement("small")
           reason.className=right?'reason correct':'reason incorrect'
           const title=document.createElement('b')
-          title.textContent=right?'✓ Alternativa correta':'✗ Alternativa incorreta'
+          title.textContent=(right?'✓ Correta · ':'✗ Incorreta · ')+'ABCD'[k]
           reason.append(title,document.createTextNode(choices[k][1]))
           item.append(reason)
         }

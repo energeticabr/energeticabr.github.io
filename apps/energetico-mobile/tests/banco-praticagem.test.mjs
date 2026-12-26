@@ -15,6 +15,7 @@ test('banco alinhado ao recorte: total líquido, identificadores, alternativas e
     assert.ok(q.source && q.topic && q.prompt && !q.annulled,q.id)
     assert.match(String(q.id),/^[a-z0-9.-]{1,60}$/)
     assert.equal(q.options.length,q.scan?5:4,q.id)
+    assert.equal(new Set(q.options.map(o=>o[1])).size,q.options.length,q.id)
     const answers=q.options.map(o=>o[0].trim())
     assert.equal(new Set(answers).size,answers.length,q.id)
     for(const [option,explanation] of q.options){

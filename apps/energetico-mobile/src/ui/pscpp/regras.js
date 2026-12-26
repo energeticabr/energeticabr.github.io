@@ -1,3 +1,5 @@
+import { format as f } from './banco.js'
+
 export function rules(calc,cases){
   const r='RIPEAM',c='Comunicações',b='Balizamento'
   const rules='IV.5 · RIPEAM-72 · '
@@ -62,7 +64,7 @@ Em visibilidade restrita, a lancha em serviço de praticagem quer acrescentar o 
     ['Encerra o setor no través.','135° é a abertura total da luz de alcançado.','É apenas o complemento a partir do través.']])
   calc(r,'alcance-regra',rules+'regras 13 e 21',130,(a,b,c)=>[
     `A proa verdadeira do observado é ${a*18}°. A partir dele o seu navio é visto na marcação verdadeira ${(18*a+b*3+115)%360}°. Quantos graus para além do limite de 22,5° a ré do través está sua direção, no setor de alcançamento?`,'°',
-    [2.5+3*b,25+3*b,115+3*b,67.5-2.5-3*b],'Normalize a diferença entre marcação e proa e subtraia 112,5°. A determinação geométrica não dispensa verificar se há ultrapassagem efetiva.',
+    [2.5+3*b,25+3*b,115+3*b,67.5-2.5-3*b],`Normalize a diferença entre marcação e proa e subtraia 112,5°. A determinação geométrica não dispensa verificar se há ultrapassagem efetiva.\n2,5 + ${f(3*b)}`,
     ['Contou desde o través.','Contou desde a proa.','Mediu até a popa e não desde o limite do setor.']])
   cases(b,'balizas','IV.9 · NORMAM-601/DHN · IALA R1001 Região B','Um navegante segue o sentido convencional do balizamento na Região B. Classifique na ordem os sinais descritos; para as cardinais, indique a designação que dá o lado de águas seguras.',`
 Dois cones pretos apontam para cima e a parte superior da boia é preta sobre amarelo|cardinal norte|as duas pontas apontam para o norte

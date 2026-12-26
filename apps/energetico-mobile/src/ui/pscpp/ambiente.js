@@ -1,3 +1,5 @@
+import { format as f } from './banco.js'
+
 export function bridge(calc,cases){
   const env='VII.6 · Decreto 2.508/1998 · MARPOL 73/78, com emendas · '
   const p='Fatores humanos',e='Meio ambiente'
@@ -57,15 +59,15 @@ Inspeção do requisito de plano de emergência de bordo contra poluição por �
   const sea='V.1–4 e 27 · DHN, Tábuas das Marés e Cartas de Correntes · hipótese indicada'
   calc(met,'pressao',atm,89,(a,b,c)=>[
     `Um barógrafo é lido com correção aditiva constante de +${c} hPa. Entre as leituras brutas de ${1008+a} hPa e ${1008+a-b} hPa transcorreram 3 h. Qual a tendência média assinada por hora? Três casas.`,' hPa/h',
-    [-b/3,b/3,-b,(c-b)/3],'Uma correção constante cancela na diferença. Subtraia o primeiro valor do último e divida pelas três horas.',
+    [-b/3,b/3,-b,(c-b)/3],`Uma correção constante cancela na diferença. Subtraia o primeiro valor do último e divida pelas três horas.\n−${f(b)} ÷ 3`,
     ['A pressão caiu.','É a mudança de três horas.','A correção não atua só na última leitura.']])
   calc(met,'gradiente',atm,83,(a,b,c)=>[
     `Em uma carta, a distância perpendicular de ${a*24} km separa as isóbaras de ${1000+c} e ${1000+c+2*b} hPa. Qual o módulo do gradiente médio por 100 km, a três decimais?`,' hPa/100 km',
-    [200*b/(a*24),2*b,2*b/(a*24),200*b/(a*12)],'O desnível de pressão dividido pela distância normal dá a taxa por quilômetro. Multiplique por 100.',
+    [200*b/(a*24),2*b,2*b/(a*24),200*b/(a*12)],`O desnível de pressão dividido pela distância normal dá a taxa por quilômetro. Multiplique por 100.\n${f(2*b)} × 100 ÷ ${f(a*24)}`,
     ['A variação observada não está normalizada.','O valor foi calculado por quilômetro.','Reduziu a distância pela metade.']])
   calc(met,'onda', 'V.4 e 23 · ondas regulares · teoria linear',85,(a,b,c)=>[
     `O período cronometrado de ${a} intervalos entre cristas é de ${a*b} s. A separação entre cristas consecutivas é de ${10*c} m. Em relação à água, qual é a velocidade de fase estimada, em m/s, com três decimais?`,' m/s',
-    [10*c/b,10*c/(a*b),10*c*b,5*c/b], 'Divida o tempo total pelo número de intervalos. A celeridade de fase é o comprimento de onda dividido pelo período.',
+    [10*c/b,10*c/(a*b),10*c*b,5*c/b],`Divida o tempo total pelo número de intervalos. A celeridade de fase é o comprimento de onda dividido pelo período.\n${f(10*c)} ÷ (${f(a*b)} ÷ ${f(a)})`,
     ['Usou a duração de muitos ciclos como período.','Multiplicou em vez de dividir pelo período.','Não se pede velocidade de grupo.']])
   cases(met,'tempo',atm,'Relacione os indícios de uma carta ou observação às respectivas feições atmosféricas.',`
 Linhas unem locais com mesma pressão reduzida ao nível médio do mar|isóbaras|o campo representado é o de pressão
@@ -107,19 +109,19 @@ Diferença entre pressão em dois pontos por unidade de distância horizontal|gr
   const tides=(key,fn)=>calc(tide,key,sea,100,fn)
   tides('mare-profundidade',(a,b,c)=>[
     `Para transpor uma soleira, o nível da água deve assegurar ${a+8} m de profundidade total. A sondagem reduzida é ${+(a+7-b/10).toFixed(1)} m. Em relação ao mesmo nível de redução, qual a altura de maré mínima necessária?`,' m',
-    [1+b/10,a+7-b/10,1-b/10,2+b/10],'Profundidade disponível = sondagem reduzida + altura da maré. Subtraia a sondagem do requisito total.',
+    [1+b/10,a+7-b/10,1-b/10,2+b/10],`Profundidade disponível = sondagem reduzida + altura da maré. Subtraia a sondagem do requisito total.\n${f(a+8)} − ${f(a+7-b/10)}`,
     ['É a sondagem reduzida.','A deficiência aumenta com a redução da profundidade.','Somou um metro além da diferença.']])
   tides('mare-nivel',(a,b,c)=>[
     `Uma sonda mede ${a+8} m da superfície ao fundo quando a altura de maré é ${b*10} cm acima do nível de redução. Para a próxima passagem prevê-se ${c*10} cm acima do mesmo nível. Qual a profundidade nessa passagem, sem assoreamento?`,' m',
-    [a+8-b/10+c/10,a+8+c/10,a+8-b/10,a+8+(b+c)/10],'Retire a maré do instante da medição e aplique a maré prevista. Ambas têm o mesmo zero.',
+    [a+8-b/10+c/10,a+8+c/10,a+8-b/10,a+8+(b+c)/10],`Retire a maré do instante da medição e aplique a maré prevista. Ambas têm o mesmo zero.\n${f(a+8)} − ${f(b*10)} ÷ 100 + ${f(c*10)} ÷ 100`,
     ['Somou a previsão à observação sem reduzir.','É a profundidade reduzida.','A maré da medição entra com sinal negativo.']])
   tides('mare-inversa',(a,b,c)=>[
     `A curva local é suposta linear entre 08:00 e 10:00. Nesse intervalo sobe de ${a*5} cm para ${a*5+12*b} cm. Quantos minutos após 08:00 o nível atinge ${a*5+b*c} cm?`,' min',
-    [10*c,120-10*c,c*b,5*c],'A fração do intervalo transcorrido é a subida desejada dividida pela elevação total. Multiplique por 120 minutos.',
+    [10*c,120-10*c,c*b,5*c],`A fração do intervalo transcorrido é a subida desejada dividida pela elevação total. Multiplique por 120 minutos.\n${f(60*c)} ÷ 6`,
     ['É uma medida tomada do outro extremo.','Essa é a elevação em centímetros.','Foi usada apenas uma hora.']])
   tides('mare-estacao',(a,b,c)=>[
     `Na estação de referência a preamar é ${12+(a%8+1)}:${String(2*b).padStart(2,'0')}. Uma estação secundária requer antecipar ${3*c} min. Quantos minutos após 12:00 ocorre a preamar secundária?`,' min',
-    [60*((a%8+1))+2*b-3*c,60*((a%8+1))+2*b+3*c,60*((a%8+1))+2*b,60*((a%8+1))+2*b-c],'Converta as horas desde meio-dia em minutos. Uma antecipação é uma correção negativa.',
+    [60*((a%8+1))+2*b-3*c,60*((a%8+1))+2*b+3*c,60*((a%8+1))+2*b,60*((a%8+1))+2*b-c],`Converta as horas desde meio-dia em minutos. Uma antecipação é uma correção negativa.\n${f(60*(a%8+1)+2*b)} − ${f(3*c)}`,
     ['Atrasou a ocorrência.','É a hora da estação principal.','Foi usada somente uma terça parte da defasagem.']])
   cases(tide,'tipo-mare',sea,'Identifique a grandeza ou situação maregráfica de cada boletim.',`
 Maior nível observado num ciclo local de maré|preamar|é o extremo superior de nível
