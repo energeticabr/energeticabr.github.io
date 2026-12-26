@@ -1,7 +1,7 @@
 import { chooseQuestion, eligibleQuestions, exposureLog, learner } from './treino-praticagem.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { readingView } from './pscpp/bibliografia.js'
-import { expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, resultsNote, officialByTopic } from './cadernos-praticagem.js'
+import { expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, setPaperZoom, resultsNote, officialByTopic } from './cadernos-praticagem.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate } from '../chat/praticagem-history.js'
 
 const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
@@ -291,10 +291,9 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   .letters button:disabled b{color:inherit}
   .letters button small{grid-column:1/-1;margin:0}
   .note .reason b{font-weight:700}
-  .sheet{overflow:auto;margin:12px 0;border-radius:10px;cursor:zoom-in;background:white;max-height:54dvh;overscroll-behavior:contain}
-  .sheet img{display:block;width:100%;height:auto}
-  .sheet.wide{cursor:zoom-out}
-  .sheet.wide img{width:max(240%,1000px);max-width:none}
+  .sheet{overflow:auto;margin:8px 0;border-radius:10px;cursor:zoom-in;background:white;max-height:54dvh;touch-action:pan-x pan-y;direction:ltr;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+  .sheet img{display:block;width:100%;height:auto;max-width:none;pointer-events:none}
+  .sheet.wide{cursor:zoom-out;overscroll-behavior:contain}
   .sheet:focus-visible{outline:3px solid #3155a5}
   article details p{font-size:16px;font-weight:500;white-space:pre-line;overflow-wrap:anywhere}
   .examTitle{font-size:20px;margin-bottom:6px}
@@ -343,7 +342,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       top:dialog.scrollTop,
       expanded:[...main.querySelectorAll('details')].map(node=>node.open),
       draft:main.querySelector('.ask textarea')?.value,
-      zoom:sheet ? [sheet.scrollLeft,sheet.scrollTop] : null
+      zoom:sheet ? [sheet.scrollLeft,sheet.scrollTop,Number(sheet.dataset.zoom)] : null
     }
   }
   function restore(state){
@@ -356,7 +355,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     }
     const sheet=main.querySelector('.sheet')
     if(sheet && state.zoom){
-      sheet.click()
+      setPaperZoom(sheet,state.zoom[2])
       const position=()=>{
         sheet.scrollLeft=state.zoom[0]
         sheet.scrollTop=state.zoom[1]

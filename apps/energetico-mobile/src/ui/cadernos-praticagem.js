@@ -1,3 +1,4 @@
+import { createPinchZoom } from '../web/pinch-zoom.js'
 import { completeBank } from './pscpp/banco.js'
 import { programURL,bibliographyURL } from './pscpp/recorte.js'
 import recent from './recortes-marinha.json' with { type:'json' }
@@ -90,9 +91,39 @@ function element(parent, tag, value, className){
 }
 
 
+// Cada folha é também o limite dos eventos do gesto. Ao trocar de questão,
+// nenhum ouvinte do zoom fica preso ao document da aplicação.
+const viewers=new WeakMap()
+
+function resizeSheet(frame,scale,focus){
+  const rect=frame.getBoundingClientRect()
+  const x=focus ? focus.clientX-rect.left : rect.width/2
+  const y=focus ? focus.clientY-rect.top : rect.height/2
+  const ratio=scale/Number(frame.dataset.zoom||1)
+  const left=(frame.scrollLeft+x)*ratio-x
+  const top=(frame.scrollTop+y)*ratio-y
+  frame.dataset.zoom=String(scale)
+  frame.classList.toggle('wide',scale>1)
+  frame.setAttribute('aria-pressed',String(scale>1))
+  frame.querySelector('img').style.width=(scale*100)+'%'
+  frame.scrollLeft=scale>1 ? left : 0
+  frame.scrollTop=scale>1 ? top : 0
+}
+
+export function setPaperZoom(frame,scale,focus){
+  viewers.get(frame)?.destroy()
+  const viewer=createPinchZoom({
+    element:frame,documentRef:frame,initialZoom:scale,
+    onZoom:(value,{midpoint})=>resizeSheet(frame,value,midpoint)
+  })
+  viewers.set(frame,viewer)
+  resizeSheet(frame,viewer.getZoom(),focus)
+}
+
 function picture(parent,q) {
   const frame=element(parent,'div','','sheet')
   const page=element(frame,'img','')
+  page.draggable=false
   page.alt=q.prompt+' · '+q.stem
   page.onerror=()=>{
     frame.hidden=true
@@ -102,11 +133,19 @@ function picture(parent,q) {
   frame.tabIndex=0
   frame.setAttribute('role','button')
   frame.setAttribute('aria-label','Ampliar ou reduzir a questão')
-  frame.setAttribute('aria-pressed','false')
-  frame.onclick=()=>{
-    const wide=frame.classList.toggle('wide')
-    frame.setAttribute('aria-pressed',String(wide))
-    if (!wide) frame.scrollLeft=0
+  let pinched=false
+  frame.addEventListener('touchstart',event=>{
+    pinched=event.touches.length>1
+  },{passive:true})
+  frame.addEventListener('touchmove',event=>{
+    if(event.touches.length>1) pinched=true
+  },{passive:true})
+  setPaperZoom(frame,1)
+  frame.onclick=event=>{
+    // O WebKit pode sintetizar um clique quando os dois dedos saem.
+    if(pinched && event.detail) return
+    const scale=viewers.get(frame).getZoom()>1 ? 1 : 3
+    setPaperZoom(frame,scale,event.detail ? event : null)
   }
   frame.onkeydown=event=>{
     if(event.key==='Enter' || event.key===' '){ event.preventDefault(); frame.click() }
@@ -134,7 +173,7 @@ export function renderPaper(main,q){
   const original=element(controls,'details','','originalPaper')
   original.open=radar || /\b(figuras?|imagens?|imagem|ilustração|anexo|mapa|tabelas?|esquema|diagrama|croqui|gráfico|desenho|colunas|figures?|diagram|shown)\b/i.test(q.stem)
   element(original,'summary','Ver prova original')
-  element(original,'small','Toque na imagem para ampliar ou reduzir. Arraste para ver os detalhes.')
+  element(original,'small','Afaste ou aproxime dois dedos para ajustar o zoom. Arraste para ler ou toque para ampliar e ajustar à tela.')
   picture(original,q)
   if(radar) element(area,'small','Os dois instantes do radar estão separados por seis minutos (0,1 h).')
   element(area,'p',q.stem,'printedStem')

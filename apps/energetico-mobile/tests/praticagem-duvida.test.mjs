@@ -125,7 +125,24 @@ test('Voltar mantém a correção, a posição, a ordem da prova e as dúvidas s
   const feedback=main.querySelector('[aria-live]').textContent
   const options=main.querySelector('.letters').textContent
   main.querySelector('textarea').value='Continuar esta dúvida'
-  main.querySelector('.sheet').click()
+  const sheet=main.querySelector('.sheet')
+  sheet.closest('details').open=true
+  const pinch=(type,distance)=>{
+    const event=new document.defaultView.Event(type,{bubbles:true,cancelable:true})
+    const touches=distance ? [0,1].map(identifier=>({identifier,clientX:20+identifier*distance,clientY:60})) : []
+    Object.defineProperty(event,'touches',{value:touches})
+    sheet.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  assert.equal(pinch('touchstart',70),true)
+  assert.equal(pinch('touchmove',180),true)
+  pinch('touchend',0)
+  const scale=Number(sheet.dataset.zoom)
+  assert.ok(scale>1 && scale<3)
+  assert.equal(sheet.querySelector('img').style.width,scale*100+'%')
+  sheet.dispatchEvent(new document.defaultView.MouseEvent('click',{detail:1}))
+  assert.equal(Number(sheet.dataset.zoom),scale)
+  sheet.scrollTop=42
   main.querySelector('.sheet').scrollLeft=35
   dialog.scrollTop=310
   forward()
@@ -140,7 +157,15 @@ test('Voltar mantém a correção, a posição, a ordem da prova e as dúvidas s
   assert.equal(main.querySelector('.letters').textContent,options)
   assert.equal(main.querySelectorAll('.letters button:disabled').length,5)
   assert.equal(main.querySelector('textarea').value,'Continuar esta dúvida')
-  assert.equal(main.querySelector('.sheet.wide').scrollLeft,35)
+  const restored=main.querySelector('.sheet.wide')
+  assert.equal(Number(restored.dataset.zoom),scale)
+  assert.ok(restored.closest('details').open)
+  assert.equal(restored.scrollTop,42)
+  assert.equal(restored.scrollLeft,35)
+  restored.click()
+  assert.equal(restored.dataset.zoom,'1')
+  assert.equal(restored.scrollLeft,0)
+  assert.equal(restored.scrollTop,0)
   assert.equal(dialog.scrollTop,310)
   send('Continue')
   await nextTask()
