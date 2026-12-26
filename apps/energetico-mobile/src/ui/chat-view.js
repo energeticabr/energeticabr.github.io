@@ -2994,6 +2994,9 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
     return renderSignedOut(state.sessionStatus, state.error, showSettings, allowDemo, nb);
   }
 
+  const nautical = nb && PRACTICE_ONLY;
+  // Os cursos não dependem da etapa financeira deixada em aberto no NBPAR.
+  if (nautical) state = { ...state, activeFlow: null, messages: [], attachments: [], pendingFiles: [] };
   const rawMessages = Array.isArray(state.messages) ? state.messages : [];
   const sourceMessages = nb ? rawMessages.map(message => isInitialAreaSelectionMenu(message)
     ? { ...message, nbAreaMenu: true, options: Array.isArray(message.options)
@@ -3069,7 +3072,6 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
   const headerReportDisabled = busy || rhidRefresh?.busy || signOutConfirm || Boolean(state.rhidMascot);
   const headerReportAttributes = `type="button" data-action="open-rhid-attendance-today" aria-label="Abrir relatório de presenças RHID de hoje" title="Relatório de presenças RHID de hoje"${headerReportDisabled ? " disabled" : ""}`;
 
-  const nautical = nb && PRACTICE_ONLY;
   return `<section class="chat-shell${nautical ? " nautical-home" : ""}">
     <header class="chat-header">
       ${nb ? `<span class="nb-brand-mark" aria-hidden="true">${NB_APP_NAME}</span>

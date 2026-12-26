@@ -7,6 +7,7 @@ test("PRÁTICOS exibe apenas os dois acessos náuticos", async () => {
   const { renderChatMarkup } = await import("../src/ui/chat-view.js");
   const markup = renderChatMarkup({
     sessionStatus: "authenticated", account: { name: "Teste" },
+    activeFlow: { id: "personal_expenses", title: "GASTOS PESSOAIS" },
     messages: [{ role: "assistant", type: "poll", question: "QUAL ÁREA VOCÊ DESEJA ACESSAR?",
       options: [{ id: "group_nb_participacoes", label: "NB PARTICIPAÇÕES" }] }],
   }, { portalApp: "nb-participacoes" });
@@ -15,5 +16,5 @@ test("PRÁTICOS exibe apenas os dois acessos náuticos", async () => {
   const menu = document.querySelector(".chat-transcript");
   assert.deepEqual([...menu.querySelectorAll("button")].map(button => button.dataset.action),
     ["open-praticagem", "open-mestre"]);
-  assert.doesNotMatch(menu.textContent, /NB PARTICIPAÇÕES|GASTOS PESSOAIS|Aluguéis/);
+  assert.doesNotMatch(document.body.textContent, /NB PARTICIPAÇÕES|GASTOS PESSOAIS|Aluguéis/);
 });

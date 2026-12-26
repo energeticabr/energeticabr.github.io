@@ -1193,8 +1193,8 @@ export function createAppController({
   let commercialDocumentsReport = null;
   let practiceDialog = null;
   async function openPractice(master = false) {
-    if (portalApp !== NB_PORTAL_APP || !account || stopped || sessionStatus !== 'authenticated'
-      || flowBusy() || store.getState().activeFlow || practiceDialog?.open) return;
+    if (!PRACTICE_ONLY || portalApp !== NB_PORTAL_APP || !account || stopped
+      || sessionStatus !== 'authenticated' || practiceDialog?.open) return;
     const owner = account;
     const revision = sessionRevision;
     const current = () => !stopped && account === owner && sessionRevision === revision;
