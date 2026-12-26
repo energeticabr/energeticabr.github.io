@@ -251,10 +251,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .quota b{white-space:nowrap}
   .program{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0}
   .program a{display:block;overflow-wrap:anywhere;padding:10px;background:#e7f1fc;text-decoration:none;font-size:14px;border-radius:10px}
-  .questionHeading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:start}
+  .questionHeading{display:flex;flex-wrap:wrap;gap:9px;align-items:start}
+  .questionHeading>div:first-child{flex:1 1 190px;min-width:0;overflow-wrap:anywhere}
   .questionHeading small{margin:0;overflow-wrap:anywhere}
   .questionHeading .origin{margin-top:5px}
-  .questionRatings{display:grid;gap:5px}
+  .questionRatings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1 1 240px;min-width:0;gap:5px}
   .chance{display:grid;justify-items:center;align-content:center;gap:1px;min-height:46px;width:auto;padding:5px 11px;margin:0;border-radius:14px;box-shadow:none;font-size:12px;font-weight:600;line-height:1.2;background:#ffd9d9;color:#8b1a20}
   .difficulty{background:#dceef8;color:#123956}
   .chance b{font-size:16px;font-weight:800}
