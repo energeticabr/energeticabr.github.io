@@ -11,7 +11,7 @@ test('cadernos, gabaritos, fontes, numeração e tentativas',()=>{
   const {items,exams,original}=expandedBank(legacy)
   assert.equal(legacy.length,2010)
   assert.equal(original.length,66)
-  assert.equal(items.length,17000)
+  assert.equal(items.length,17134)
   assert.deepEqual(exams.slice(0,7).map(exam=>exam.rows[0].origin),[
     '(Praticante de Prático-2006)','(Praticante de Prático-2008)',
     '(Praticante de Prático-2011)','(Praticante de Prático-2012)',
@@ -64,8 +64,8 @@ test('todos os itens de concurso estão no tema, sem duplicar ou pontuar anulaç
   const {items,exams}=expandedBank(questions())
   const {groups,unknown}=subjectIndex(items,exams)
   const all=[...groups.values()].flatMap(group=>group.items)
-  assert.equal(all.length,17000)
-  assert.equal(new Set(all.map(q=>String(q.id))).size,17000)
+  assert.equal(all.length,17134)
+  assert.equal(new Set(all.map(q=>String(q.id))).size,17134)
   assert.equal(all.filter(q=>q.scan).length,506)
   const archived=[...groups.values()].flatMap(group=>group.archive)
   const records=[...all.filter(q=>q.scan),...archived,...unknown]

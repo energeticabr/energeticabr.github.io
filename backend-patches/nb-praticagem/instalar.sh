@@ -44,7 +44,7 @@ test ! -e nb_praticagem
 mv -T ".nb-material.$$" nb_praticagem
 mv ".nb-chat.$$.tmp" nb_praticagem_chat.py
 restorecon -R nb_praticagem_chat.py nb_praticagem ".nb-bridge.$$.tmp"
-sudo -u "$svc" .venv/bin/python -B -c "from nb_praticagem_chat import bank; assert len(bank()) == 17000"
+sudo -u "$svc" .venv/bin/python -B -c "from nb_praticagem_chat import bank; assert len(bank()) == 17134"
 sha256sum -c "$stage/original.sha"
 trap revert ERR
 mv ".nb-bridge.$$.tmp" channel_bridge.py

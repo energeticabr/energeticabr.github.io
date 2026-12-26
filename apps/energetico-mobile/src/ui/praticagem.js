@@ -1,4 +1,5 @@
 import { chooseQuestion, eligibleQuestions, exposureLog, learner } from './treino-praticagem.js'
+import { levels } from './pscpp/niveis.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { readingView } from './pscpp/bibliografia.js'
 import { expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, setPaperZoom, resultsNote, officialByTopic } from './cadernos-praticagem.js'
@@ -11,55 +12,55 @@ const fmt = n => +n.toFixed(2) + ""
 const bearing = n => ((n % 360) + 360) % 360
 export function questions() {
   const bank = []
-  function add(topic, prompt, source, options) {
-    bank.push({topic, prompt, source, options, id:bank.length})
+  function add(topic, prompt, source, options, difficulty='Média') {
+    bank.push({topic, prompt, source, options, id:bank.length,difficulty})
   }
-  function calculate(topic, prompt, source, unit, values, reasons) {
-    add(topic, prompt, source, values.map((n,i)=>[fmt(n).replace(".",",")+unit,reasons[i]]))
+  function calculate(difficulty,topic, prompt, source, unit, values, reasons) {
+    add(topic, prompt, source, values.map((n,i)=>[fmt(n).replace(".",",")+unit,reasons[i]]),difficulty)
   }
   for(let i=0;i<100;i++){
     const a = i%10+5, b = Math.floor(i/10)+1
     const t = b*9+6, d = a*b
     const ref = nav+"Navegação estimada"
-    calculate("Navegação",`Em ${t} minutos a ${a} nós sobre o fundo, que distância se percorre em linha reta? Arredonde a duas casas se necessário.`,ref," MN",
+    calculate("Fácil","Navegação",`Em ${t} minutos a ${a} nós sobre o fundo, que distância se percorre em linha reta? Arredonde a duas casas se necessário.`,ref," MN",
       [a*t/60,a*t/30,a*t/120,a*t], [`Um nó corresponde a uma milha náutica por hora. Multiplique ${a} por ${t}/60.`,"Dividir por 30 dobra o tempo em horas.","Dividir por 120 reduz o tempo à metade.","Faltou converter minutos em horas."])
-    calculate("Navegação",`Restam ${d} MN até o ponto de embarque. A ${a} nós constantes sobre o fundo, quantos minutos faltam?`,ref," min",
+    calculate("Média","Navegação",`Restam ${d} MN até o ponto de embarque. A ${a} nós constantes sobre o fundo, quantos minutos faltam?`,ref," min",
       [60*b,30*b,b,60*(b+1)],[`${d} ÷ ${a} = ${b} h. Cada hora tem 60 min.`,"Cada hora contém dois períodos de 30 min.","Esse valor está em horas.","Isso acrescentaria uma hora ao percurso."])
     const h=11*i%360, r=15+5*b
-    calculate("Passadiço",`Proa verdadeira ${h}°. Um farol está ${r}° a boreste da proa. Qual a marcação verdadeira?`,nav+"Rumos e marcações","°",
+    calculate("Fácil","Passadiço",`Proa verdadeira ${h}°. Um farol está ${r}° a boreste da proa. Qual a marcação verdadeira?`,nav+"Rumos e marcações","°",
       [h+r,h-r,h+r+180,h+r+90].map(bearing),[`A partir da proa, some ${r}° no sentido horário e reduza ao intervalo de 0° a 359°.`,"Subtrair coloca o farol a bombordo.","É a recíproca da marcação procurada.","A origem é a proa, não o través de boreste."])
-    calculate("Passadiço",`A agulha magnética indica ${h}°. Desvio de ${b}° W e declinação de ${a}° E. Qual é a proa verdadeira?`,nav+"Agulhas e correções","°",
+    calculate("Média","Passadiço",`A agulha magnética indica ${h}°. Desvio de ${b}° W e declinação de ${a}° E. Qual é a proa verdadeira?`,nav+"Agulhas e correções","°",
       [h-b+a,h+b+a,h-b-a,h-b].map(bearing),[`De agulha para verdadeira, oeste é negativo e leste positivo. Calcule ${h} − ${b} + ${a} e normalize.`,"O desvio oeste foi somado.","A declinação leste foi subtraída.","Só o desvio foi aplicado. Falta a declinação."])
     const c=b/2
-    calculate("Correntes",`O navio mantém rumo norte verdadeiro a ${a} nós na água durante ${t} min. Corrente uniforme de ${fmt(c)} nós para leste, sem vento. Qual o afastamento lateral da linha norte-sul inicial em MN? Arredonde a duas casas se necessário.`,ref," MN",
+    calculate("Média","Correntes",`O navio mantém rumo norte verdadeiro a ${a} nós na água durante ${t} min. Corrente uniforme de ${fmt(c)} nós para leste, sem vento. Qual o afastamento lateral da linha norte-sul inicial em MN? Arredonde a duas casas se necessário.`,ref," MN",
       [c*t/60,c*t/120,c*t/30,c*t],[`Só a corrente tem componente leste. Multiplique ${fmt(c)} por ${t}/60.`,"Esse deslocamento corresponde à metade do intervalo.","O intervalo em horas foi duplicado.","Faltou converter os minutos em horas."])
     for(const s of [1,-1]){
-      calculate("Correntes",`Na água, o navio faz ${a} nós. A corrente de ${fmt(c)} nós atua exatamente ${s>0?"a favor":"contra o movimento"}. Qual a velocidade sobre o fundo?`,ref," nós",
+      calculate("Fácil","Correntes",`Na água, o navio faz ${a} nós. A corrente de ${fmt(c)} nós atua exatamente ${s>0?"a favor":"contra o movimento"}. Qual a velocidade sobre o fundo?`,ref," nós",
         [a+s*c,a-s*c,a,a+s*2*c],[`Some as componentes na mesma direção e subtraia as opostas. Aqui, ${a} ${s>0?"+":"−"} ${fmt(c)}.`,"O sentido da corrente foi invertido.","Esse é o valor relativo à água.","A contribuição da corrente foi contada duas vezes."])
     }
     const depth=a+3, draft=a-1, tide=b/5, squat=(a-4)/10
-    calculate("Águas rasas",`Sondagem de carta ${depth} m, maré +${fmt(tide)} m sobre o NR, calado estático ${draft} m e aumento por squat de ${fmt(squat)} m. Despreze outros efeitos. Qual a folga sob a quilha?`,nav+"Cartas náuticas e marés · PIANC Report 121, profundidade de canais"," m",
+    calculate("Média","Águas rasas",`Sondagem de carta ${depth} m, maré +${fmt(tide)} m sobre o NR, calado estático ${draft} m e aumento por squat de ${fmt(squat)} m. Despreze outros efeitos. Qual a folga sob a quilha?`,nav+"Cartas náuticas e marés · PIANC Report 121, profundidade de canais"," m",
       [4+tide-squat,4+tide,4+tide+squat,depth+tide],[`Profundidade disponível menos calado dinâmico = ${depth} + ${fmt(tide)} − ${draft} − ${fmt(squat)}.`,"Esse seria o resultado estático.","O afundamento reduz a folga.","É a profundidade total, ainda sem descontar o navio."])
-    calculate("Águas rasas",`Calado ${a} m, folga mínima exigida ${fmt(tide)} m e squat previsto ${fmt(squat)} m. Sem outras margens, que profundidade total mínima se exige?`,"PIANC Report 121 · Harbour Approach Channels – Design Guidelines · Vertical dimensions"," m",
+    calculate("Média","Águas rasas",`Calado ${a} m, folga mínima exigida ${fmt(tide)} m e squat previsto ${fmt(squat)} m. Sem outras margens, que profundidade total mínima se exige?`,"PIANC Report 121 · Harbour Approach Channels – Design Guidelines · Vertical dimensions"," m",
       [a+tide+squat,a+tide,a+tide-squat,a+tide+2*squat],[`A profundidade deve cobrir o calado, o afundamento e a folga. Some ${a}, ${fmt(squat)} e ${fmt(tide)}.`,"Falta a parcela dinâmica.","O squat aumenta a profundidade exigida.","O squat já foi incluído uma vez."])
-    calculate("Estabilidade",`KM = ${a+2} m e KG = ${a+2-c} m. Sem superfícies livres, qual a altura metacêntrica inicial?`,stability," m",
+    calculate("Fácil","Estabilidade",`KM = ${a+2} m e KG = ${a+2-c} m. Sem superfícies livres, qual a altura metacêntrica inicial?`,stability," m",
       [c,2*(a+2)-c,-c,a+2],[`G e M estão referidos à quilha. GM = KM − KG = ${a+2} − ${a+2-c}.`,"Somar as cotas não mede a distância entre elas.","A ordem foi invertida. M está acima de G.","Isso mede de K até M."])
-    calculate("Estabilidade",`Embarque simétrico de ${a*b*2} t com TPC constante de ${a} t/cm, sem alteração de trim. Quanto aumenta o calado médio?`,stability," cm",
+    calculate("Fácil","Estabilidade",`Embarque simétrico de ${a*b*2} t com TPC constante de ${a} t/cm, sem alteração de trim. Quanto aumenta o calado médio?`,stability," cm",
       [2*b,b,20*b,2*b/100],[`Cada centímetro exige ${a} t. Divida ${a*b*2} por ${a}.`,"O TPC já considera a flutuação inteira. Não divida o peso entre bordos.","O resultado da divisão já está em centímetros. Multiplicar por dez dá milímetros.","Esse número representa a variação em metros."])
     const range=a+b/10, closing=2*b+2
-    calculate("Radar",`Eco a ${fmt(range)} MN, marcação constante e aproximação radial uniforme de ${closing} nós. Em quantos minutos a distância projetada zera? Arredonde a duas casas quando necessário.`,nav+"Plotagem radar · movimento relativo"," min",
+    calculate("Média","Radar",`Eco a ${fmt(range)} MN, marcação constante e aproximação radial uniforme de ${closing} nós. Em quantos minutos a distância projetada zera? Arredonde a duas casas quando necessário.`,nav+"Plotagem radar · movimento relativo"," min",
       [range*60/closing,range*30/closing,range/closing,range*120/closing],[`Divida ${fmt(range)} MN por ${closing} nós e multiplique por 60 para obter minutos.`,"Usou meia hora por unidade de tempo.","O quociente direto está em horas.","O tempo de aproximação foi duplicado."])
-    calculate("Radar",`Em ${b+2} min, um eco passa de ${a+2} MN para ${fmt(a+2-(b+2)*a/60)} MN. Qual a taxa média de redução da distância em nós? Use o inteiro mais próximo.`,nav+"Radar · distâncias sucessivas"," nós",
+    calculate("Média","Radar",`Em ${b+2} min, um eco passa de ${a+2} MN para ${fmt(a+2-(b+2)*a/60)} MN. Qual a taxa média de redução da distância em nós? Use o inteiro mais próximo.`,nav+"Radar · distâncias sucessivas"," nós",
       [a,2*a,a+3,a-2],[`Subtraia a distância final da inicial e multiplique por 60/${b+2}. A precisão das leituras pede arredondamento.`,"O dobro da taxa exigiria o dobro da redução observada.","Essa taxa prevê uma redução maior que a medida.","Essa taxa prevê uma redução menor que a observada."])
     const force=10*a, arm=b+2
-    calculate("Rebocadores",`Um rebocador aplica ${force} kN perpendicularmente ao eixo longitudinal, ${arm} m a vante do pivô no eixo. Qual o módulo do momento de guinada?`,"Hensen · Tug Use in Port · Tug assistance • momento de força"," kN·m",
+    calculate("Fácil","Rebocadores",`Um rebocador aplica ${force} kN perpendicularmente ao eixo longitudinal, ${arm} m a vante do pivô no eixo. Qual o módulo do momento de guinada?`,"Hensen · Tug Use in Port · Tug assistance • momento de força"," kN·m",
       [force*arm,force*arm/2,force*arm*2,force/arm],[`O braço perpendicular já vale ${arm} m. Multiplique-o pela força de ${force} kN.`,"Não há motivo para reduzir o braço à metade.","Foi aplicado o equivalente a duas forças iguais.","Dividir pelo braço produz kN/m."])
-    calculate("Rebocadores",`Para equilibrar um momento de ${force*arm} kN·m com uma única força transversal de sentido adequado, a ${arm} m do pivô, qual a força necessária?`,"Hensen · Tug Use in Port · Equilíbrio de momentos"," kN",
+    calculate("Média","Rebocadores",`Para equilibrar um momento de ${force*arm} kN·m com uma única força transversal de sentido adequado, a ${arm} m do pivô, qual a força necessária?`,"Hensen · Tug Use in Port · Equilíbrio de momentos"," kN",
       [force,force*2,force/2,force*arm],[`F = momento ÷ braço = ${force*arm} ÷ ${arm}.`,"Produziria o dobro do momento.","Compensaria só metade do momento.","A magnitude do momento ainda precisa ser dividida pelo braço."])
     const speed=a+3, length=100+10*b
-    calculate("Manobra",`Em uma prova de giro, o diâmetro tático mediu ${speed*length/4} m. Se L = ${length} m, quantos comprimentos L representa essa medida?`,"IMO MSC.137(76) · §§ 4 e 5 · Turning ability"," L",
+    calculate("Fácil","Manobra",`Em uma prova de giro, o diâmetro tático mediu ${speed*length/4} m. Se L = ${length} m, quantos comprimentos L representa essa medida?`,"IMO MSC.137(76) · §§ 4 e 5 · Turning ability"," L",
       [speed/4,speed/8,speed/2,speed],[`Divida o diâmetro tático medido por L, ou seja, ${speed*length/4} ÷ ${length}.`,"Foi usado o raio no lugar do diâmetro.","O valor fornecido já é o diâmetro.","Usar um quarto do comprimento quadruplica a razão."])
-    calculate("Manobra",`Navio de ${length} m com velocidade inicial de ${speed} nós. Na parada em linha reta, admita desaceleração uniforme até zero em ${b+3} min. Qual o percurso em MN, arredondado a duas casas?`,"Miguens · Navegação, a Ciência e a Arte · Cinemática • modelo idealizado"," MN",
+    calculate("Média","Manobra",`Navio de ${length} m com velocidade inicial de ${speed} nós. Na parada em linha reta, admita desaceleração uniforme até zero em ${b+3} min. Qual o percurso em MN, arredondado a duas casas?`,"Miguens · Navegação, a Ciência e a Arte · Cinemática • modelo idealizado"," MN",
       [1,2,0.5,4].map(k=>k*speed*(b+3)/120),[`Use velocidade média de ${speed/2} nós durante ${b+3}/60 h.`,"Essa distância exige velocidade inicial constante.","A média é metade da velocidade inicial. A redução foi aplicada duas vezes.","A média usada excede até a velocidade inicial."])
   }
   concepts(add)
@@ -221,6 +222,9 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   .breakdown b+b{color:#a62c29}
   .overall .breakdown b{color:#82edbe}
   .overall .breakdown b+b{color:#ffaaa7}
+  .levels{display:flex;gap:5px;margin-bottom:12px;flex-wrap:wrap}
+  .levels button{flex:1 1 auto;width:auto;min-height:44px;padding:6px 8px;font-size:15px;margin:0;border-radius:12px}
+  .levels button[aria-pressed=true]{background:#0b6474;color:white;box-shadow:0 3px 0 #074752}
   section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .topicCard{display:grid;grid-template-rows:1fr auto;min-width:0;background:var(--tile);border-radius:15px;overflow:hidden}
   .topicCard button{min-width:0;overflow-wrap:anywhere;margin:0;background:transparent;color:white;min-height:84px;display:grid;align-content:space-between;box-shadow:none}
@@ -515,6 +519,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     main.append(status)
     dialog.scrollTop=0
   }
+  let level=''
   function home(){
     const saved=view==='home' && current ? locationState() : null
     leaveQuestion()
@@ -525,8 +530,9 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     shortcut.onclick=()=>dialog.close()
     shortcut.textContent="Fechar"
     const solved=bank.filter(q=>q.id in score)
-    const missed=solved.filter(q=>!score[q.id])
-    main.innerHTML=`<small>PSCPP　·　${bank.length.toLocaleString("pt-BR")} questões de treino</small>
+    const missed=solved.filter(q=>!score[q.id] && (!level || q.difficulty===level))
+    const pool=level ? bank.filter(q=>q.difficulty===level) : bank
+    main.innerHTML=`<small>PSCPP　·　${pool.length.toLocaleString("pt-BR")} questões de treino</small>
       <div class="themeTitle"><h1>Escolha um tema</h1>
         <button data-performance aria-label="Meu desempenho" title="Meu desempenho">
           <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -534,6 +540,8 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
           </svg>
         </button>
       </div>
+      <small>Dificuldade das questões autorais</small>
+      <div class="levels" role="group" aria-label="Dificuldade das questões autorais"></div>
       <button class="go">⤨　Modo aleatório</button>
       ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
       <button data-history>Meu histórico　↗</button>
@@ -543,7 +551,20 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>`
     main.querySelector('[data-performance]').onclick=()=>navigate(performanceView)
     const random=main.querySelector('.go')
-    random.onclick=()=>start(bank)
+    random.onclick=()=>start(pool)
+    const picker=main.querySelector('.levels')
+    for(const value of ['',...levels]){
+      const button=document.createElement('button')
+      button.textContent=value || 'Todas'
+      button.dataset.level=value
+      button.setAttribute('aria-pressed',String(level===value))
+      button.onclick=()=>{
+        level=value
+        home()
+        main.querySelector('[data-level="'+value+'"]').focus({preventScroll:true})
+      }
+      picker.append(button)
+    }
     if(missed.length) main.querySelector('[data-missed]').onclick=()=>start(missed,false,true)
     main.querySelector('[data-sync]').textContent=history.status()
     main.querySelector('[data-reading]').onclick=()=>navigate(()=>{
@@ -565,7 +586,10 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     studyNotes(main,groups,unknown,occurrences)
     const colors=["#076978","#3755a5","#914379","#a54525","#265879","#227350"]
     const grid=main.querySelector("section")
-    for(const [topic,{items,archive}] of groups){
+    for(const [topic,group] of groups){
+      const items=level?group.items.filter(q=>q.difficulty===level):group.items
+      if(!items.length) continue
+      const archive=level?[]:group.archive
       const card=document.createElement('div')
       card.className='topicCard'
       card.style.setProperty('--tile',colors[grid.children.length%colors.length])
@@ -606,7 +630,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         const label=document.createElement('small')
         const result=q.id in score ? (score[q.id]?'✓ Acerto':'✗ Erro') : ''
         if(result) row.className=score[q.id]?'yes':'no'
-        label.textContent=[q.scan?q.prompt:'CODEX · '+(shown+1),result].filter(Boolean).join(' · ')
+        label.textContent=[q.scan?q.prompt:'CODEX · '+(shown+1),q.difficulty,result].filter(Boolean).join(' · ')
         const stem=(q.stem || q.prompt).trim().replace(/\s+/g,' ')
         row.append(label,stem.length>115 ? stem.slice(0,115)+'…' : stem)
         row.onclick=()=>start(items,true,false,q)
@@ -681,7 +705,8 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     main.append(row)
   }
   function renderQuestion(q,choices,progress,answer,review){
-    main.innerHTML=`<small>${q.topic}　·　${progress}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong><h1>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
+    const context=[q.topic,q.difficulty,progress].filter(Boolean).join(' · ')
+    main.innerHTML=`<small>${context}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong><h1>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
     const status=main.querySelector("div")
     if(review){
       status.className='reviewSummary'

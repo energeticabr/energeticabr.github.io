@@ -57,6 +57,17 @@ test("atalho exclusivo do NBPAR, correção e revisão",t=>{
   setDate(1,'')
   assert.deepEqual(counts(),[84,1,85])
   root.querySelector('[data-home]').click()
+  const main=root.querySelector('main')
+  const chooseLevel=value=>main.querySelector('[data-level="'+value+'"]').click()
+  for(const level of ['Fácil','Média','Difícil']){
+    chooseLevel(level)
+    assert.equal(main.querySelector('[aria-pressed=true]').dataset.level,level)
+    main.querySelector('[data-topic="Radar"]').click()
+    assert.ok(main.querySelector('small').textContent.includes(level))
+    root.querySelector('[data-home]').click()
+    assert.equal(main.querySelector('[aria-pressed=true]').dataset.level,level)
+  }
+  chooseLevel('')
   root.querySelector('[data-topic="Inglês marítimo"]').click()
   const first=root.querySelector('h1').textContent
   root.querySelector('[data-skip]').click()
@@ -67,7 +78,7 @@ test("atalho exclusivo do NBPAR, correção e revisão",t=>{
   assert.equal(root.querySelector('h1').textContent,first)
   const buttons=root.querySelectorAll("main button")
   assert.equal(root.querySelector('.origin').textContent,'CODEX')
-  const q=questions().find(item=>item.prompt===root.querySelector("h1").textContent)
+  const q=expandedBank(questions()).items.find(item=>item.prompt===root.querySelector("h1").textContent)
   const right=[...buttons].find(btn=>btn.textContent.slice(2)===q.options[0][0])
   assert.ok(right)
   ;[...buttons].find(btn=>btn!==right).click()

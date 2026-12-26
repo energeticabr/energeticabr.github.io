@@ -8,7 +8,7 @@ import {axis,reserve} from '../src/ui/pscpp/recorte.js'
 const {items,exams,drills}=expandedBank(questions())
 
 test('banco alinhado ao recorte: total líquido, identificadores, alternativas e justificativas',()=>{
-  assert.equal(items.length,17000)
+  assert.equal(items.length,17134)
   assert.equal(new Set(items.map(q=>String(q.id))).size,items.length)
   assert.equal(new Set(items.map(q=>q.stem || q.prompt)).size,items.length)
   for(const q of items){
@@ -22,7 +22,7 @@ test('banco alinhado ao recorte: total líquido, identificadores, alternativas e
       assert.doesNotMatch(option+explanation+q.prompt,/NaN|undefined|Infinity|\$\{|\uFFFD/,q.id)
     }
   }
-  assert.equal(drills.length,14418)
+  assert.equal(drills.length,14538)
   assert.ok(drills.every(q=>q.source.includes('2-A') && !q.scan && !q.origin && q.family))
 })
 
@@ -36,7 +36,7 @@ test('distribuição integral por maiores restos e reserva para o programa de 20
   assert.equal(extra.length,100)
   const baseline=new Set(drills.slice(0,13531))
   for(const q of items){
-    if(extra.includes(q)||q.supplement||(q.family&&!baseline.has(q))) continue
+    if(extra.includes(q)||q.supplement||String(q.id).startsWith('ps27.caso-')||(q.family&&!baseline.has(q))) continue
     const seed=q.seedTopic ?? q.topic
     const area=axis[seed] ?? seed
     tally.set(area,(tally.get(area)??0)+1)
@@ -52,7 +52,7 @@ test('distribuição integral por maiores restos e reserva para o programa de 20
 
 test('expansão usa incidência reclassificada e contabiliza provas dentro da cota',()=>{
   const {targets}=distribution(exams,760,{},false)
-  const lote=[...items.filter(q=>q.supplement),...drills.slice(13531)]
+  const lote=[...items.filter(q=>q.supplement),...drills.slice(13531,14418)]
   assert.equal(lote.length,900)
   for(const q of lote){
     const area=axis[q.topic]??q.topic
@@ -63,8 +63,8 @@ test('expansão usa incidência reclassificada e contabiliza provas dentro da co
   targets.delete('Economia marítima')
   targets.delete('Direito processual marítimo')
   for(const [area,left] of targets) assert.equal(left,0,area)
-  assert.equal(items.filter(q=>q.topic==='Economia marítima').length,840)
-  assert.equal(items.filter(q=>q.topic==='Direito processual marítimo').length,941)
+  assert.equal(items.filter(q=>q.topic==='Economia marítima').length,860)
+  assert.equal(items.filter(q=>q.topic==='Direito processual marítimo').length,942)
 })
 
 test('recortes de Capitão-Amador e do Tribunal Marítimo preservam número, gabarito e ordem original',()=>{
@@ -83,6 +83,32 @@ test('recortes de Capitão-Amador e do Tribunal Marítimo preservam número, gab
     }
   }
   assert.ok(!items.some(q=>['cpa19-3.19','transp-45','mb15-42','dpc2008-44'].includes(q.id)))
+})
+
+test('cada tema tem treino autoral nos três níveis e as provas preservam sua origem',()=>{
+  const authored=items.filter(q=>!q.scan)
+  assert.equal(authored.length,16628)
+  for(const topic of new Set(items.map(q=>q.topic))){
+    const levels=new Set(authored.filter(q=>q.topic===topic).map(q=>q.difficulty))
+    assert.deepEqual(levels,new Set(['Fácil','Média','Difícil']),topic)
+  }
+  assert.ok(items.filter(q=>q.scan).every(q=>!q.difficulty))
+  const scenarios=drills.slice(14418)
+  assert.equal(scenarios.length,120)
+  for(const q of scenarios){
+    assert.equal(q.difficulty,'Difícil')
+    const [x,y,z,w,k]=q.prompt.match(/\d+(?:\.\d+)?/g).map(Number)
+    const answer=parseFloat(q.options[0][0].replace(',','.'))
+    const expected={
+      'eta-dois-trechos':60*y/(x+2)+w+60*k/(x-2),
+      'limite-janela':(x-y-z-50+k)/Number(q.prompt.match(/desce (\d+)/)?.[1])-5,
+      'binario-vento':(x+y)/(z+w),
+      'radar-cpa':z*w/(x-w),
+      'afretamento-equilibrio':(x*(y+z)+k)/(w*0.95),
+      'parada-corrente':(z*(x+y)+w*(x/2+y))/60,
+    }
+    assert.ok(Math.abs(answer-expected[q.family])<0.00051,q.id)
+  }
 })
 
 test('cenários e associações conferidos por identidades independentes',()=>{

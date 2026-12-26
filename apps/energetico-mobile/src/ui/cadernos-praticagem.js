@@ -1,4 +1,6 @@
 import { createPinchZoom } from '../web/pinch-zoom.js'
+import { focusedCases } from './pscpp/avancadas.js'
+import { difficulty } from './pscpp/niveis.js'
 import { completeBank } from './pscpp/banco.js'
 import { programURL,bibliographyURL } from './pscpp/recorte.js'
 import supplement from './complemento-marinha.json' with { type:'json' }
@@ -77,7 +79,8 @@ export function expandedBank(legacy){
   // O lote complementar não desloca itens nem altera os IDs das tentativas.
   const base=items.filter(q=>!/^ca2[2-5][ab]$/.test(q.collection))
   const drills=completeBank(base,exams)
-  items.push(...drills)
+  items.push(...drills,...focusedCases())
+  for(const q of items) if(!q.scan && !q.difficulty) q.difficulty=difficulty(q)
   return {exams,original,items,drills}
 }
 

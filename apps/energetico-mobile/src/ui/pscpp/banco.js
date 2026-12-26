@@ -7,6 +7,7 @@ import { legal } from './direito.js'
 import { commercial } from './comercio.js'
 import { bridge } from './ambiente.js'
 
+import { advancedScenarios } from './avancadas.js'
 export const totalSize=16000
 export function distribution(exams,size=totalSize,quotas=reserve,legacy=true){
   const history=new Map()
@@ -121,7 +122,8 @@ export function completeBank(items,exams){
   const dedicated=authoring([commercial])
   const cases=[...dedicated.values()].flat(2)
   if(cases.length!==140) throw Error('Cobertura incompleta em economia ou direito')
-  return [...base,...extra,...cases]
+  const advanced=[...authoring([advancedScenarios]).values()].flat(2)
+  return [...base,...extra,...cases,...advanced]
 }
 
 function fill(items,targets,family,legacy){
