@@ -1,3 +1,4 @@
+import { expandedBank, displayOptions, collectionMenu, renderPaper, resultsNote } from './cadernos-praticagem.js'
 import { createHistory, showHistory } from '../chat/praticagem-history.js'
 
 const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
@@ -161,7 +162,8 @@ function shuffle(items){
 }
 
 export function openQuiz({user='local', remote=null}={}){
-  const bank=questions()
+  const training=questions()
+  const {items:bank,exams,original}=expandedBank(training)
   const host=document.createElement("div")
   document.body.append(host)
   const root=host.attachShadow({mode:"open"})
@@ -186,6 +188,34 @@ export function openQuiz({user='local', remote=null}={}){
   details small{white-space:pre-line;overflow-wrap:anywhere}
   progress{width:100%;accent-color:#076978;height:10px}
   [data-sync]{margin:8px 0 14px}
+  aside{margin:12px 0 18px}
+  aside > details{border-left:5px solid #076978;padding:15px}
+  aside > details+details{border-color:#3755a5}
+  aside details[open] > summary,aside details>small{margin-bottom:14px}
+  aside summary small{font-size:13px;color:#50657a}
+  aside details details{margin-bottom:16px}
+  aside button small{color:#52667a;font-weight:500}
+  .numbers,.letters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  .numbers button,.letters button{padding:11px 0;text-align:center;margin-bottom:3px;font-variant-numeric:tabular-nums}
+  .numbers button{font-size:14px}
+  .letters button{min-height:46px;font-size:18px}
+  aside .numbers button.yes{background:#d4f8ed;color:#12533d}
+  aside .numbers button.no{background:#ffe3dd;color:#812435}
+  .numbers .void{background:#dfe5eb;text-decoration:line-through}
+  .archive{margin:12px 0}
+  .sheet{overflow:auto;margin:12px 0;border-radius:10px;cursor:zoom-in;background:white;max-height:54dvh;overscroll-behavior:contain}
+  .sheet img{display:block;width:100%;height:auto}
+  .sheet.wide{cursor:zoom-out}
+  .sheet.wide img{width:max(185%,790px);max-width:none}
+  .sheet:focus-visible{outline:3px solid #3155a5}
+  article details p{font-size:16px;font-weight:500;white-space:pre-line;overflow-wrap:anywhere}
+  .examTitle{font-size:20px;margin-bottom:6px}
+  .note{background:white;border-radius:12px;padding:14px;margin:10px 0}
+  .note p{font-size:15px;overflow-wrap:anywhere;margin:7px 0;white-space:pre-line}
+  nav{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;padding:10px 0}
+  a{color:#095b78;font-weight:700}
+  .studies{margin-top:1px;background:#d9edf2}
+  aside h2{font-size:18px;margin:18px 0 0}
   </style><dialog aria-label="Praticagem"><header><b>⚓　Rumo Prático</b><button>Fechar</button></header><main></main></dialog>`
   const dialog=root.querySelector("dialog")
   const main=root.querySelector("main")
@@ -234,7 +264,7 @@ export function openQuiz({user='local', remote=null}={}){
       <small data-sync></small>
       <section></section>
       <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>
-      <small>Última resposta por questão. O histórico conta cada tentativa datada. Exercícios autorais, com variações numéricas e associações. Para estudo. Consulte as publicações atualizadas para a navegação real.</small>`
+      <small>Última resposta por questão. O histórico conta cada tentativa datada. As provas seguem os critérios da época. O treino inclui também cálculos, associações e estudos de caso. Para estudo. Consulte as publicações atualizadas para a navegação real.</small>`
     main.querySelector("button").onclick=()=>start(bank)
     if(missed.length) main.querySelectorAll("button")[1].onclick=()=>start(missed)
     main.querySelector('[data-sync]').textContent=history.status()
@@ -245,6 +275,7 @@ export function openQuiz({user='local', remote=null}={}){
       showHistory(main,history,home)
       dialog.scrollTop=0
     }
+    collectionMenu(main,exams,original,score,start,training)
     const colors=["#076978","#3755a5","#914379","#a54525","#265879","#227350"]
     const grid=main.querySelector("section")
     for(const topic of new Set(bank.map(q=>q.topic))){
@@ -257,9 +288,9 @@ export function openQuiz({user='local', remote=null}={}){
     }
     dialog.scrollTop=0
   }
-  function start(pool){
+  function start(pool,ordered=false){
     view="quiz"
-    const deck=shuffle(pool).sort((x,y)=>Number(x.id in score)-Number(y.id in score))
+    const deck=ordered ? pool : shuffle(pool).sort((x,y)=>Number(x.id in score)-Number(y.id in score))
     back.textContent="Temas"
     back.onclick=home
     let correct=0
@@ -273,25 +304,40 @@ export function openQuiz({user='local', remote=null}={}){
       const q=deck[index]
       main.innerHTML=`<small>${q.topic}　·　${index+1} / ${deck.length}</small><h1>${q.prompt}</h1><div aria-live="polite"></div>`
       const status=main.querySelector("div")
-      const choices=shuffle(q.options)
+      if(q.scan) renderPaper(main,q)
+      const choices=displayOptions(q,shuffle)
+      const group=document.createElement("div")
+      if(q.scan) group.className="letters"
+      main.append(group)
       choices.forEach((option,i)=>{
         const button=document.createElement("button")
-        button.textContent="ABCD"[i]+"　"+option[0]
-        main.append(button)
+        const label="ABCDE"[i]
+        button.textContent=q.scan ? label : label+"　"+option[0]
+        if(q.scan) button.setAttribute("aria-label",option[0])
+        group.append(button)
         button.onclick=()=>{
           if(button.disabled) return
           const hit=option===q.options[0]
           correct+=Number(hit)
           score[q.id]=hit
           void history.record(q,option)
-          status.innerHTML=`<p>${hit?"✓ Você acertou!":"Resposta incorreta"} · Gabarito ${"ABCD"[choices.indexOf(q.options[0])]}</p>`
-          main.querySelectorAll("button").forEach((item,k)=>{
+          status.innerHTML=`<p>${hit?"✓ Você acertou!":"Resposta incorreta"} · Gabarito ${"ABCDE"[choices.indexOf(q.options[0])]}</p>`
+          group.querySelectorAll("button").forEach((item,k)=>{
             item.disabled=true
             const right=choices[k]===q.options[0]
             item.className=right?"yes":item===button?"no":""
-            item.innerHTML=(right?"✓ ":item===button?"✗ ":"")+item.textContent+"<small>"+choices[k][1]+"</small>"
+            item.textContent=(right?"✓ ":item===button?"✗ ":"")+item.textContent
+            if(!q.scan){
+              const reason=document.createElement("small")
+              reason.textContent=choices[k][1]
+              item.append(reason)
+            }
           })
-          main.insertAdjacentHTML("beforeend",`<small data-sync></small><small>Referência · ${q.source}</small><p>Treino · ${correct} de ${index+1}</p><button class="go">${index+1===deck.length?"Resultado":"Próxima questão →"}</button>`)
+          if(q.scan) resultsNote(main,q,option)
+          const reference=document.createElement("small")
+          reference.textContent="Referência · "+q.source
+          main.append(reference)
+          main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${correct} de ${index+1}</p><button class="go">${index+1===deck.length?"Resultado":"Próxima questão →"}</button>`)
           main.querySelector('[data-sync]').textContent=history.status()
           main.lastElementChild.onclick=()=>show(index+1)
           status.scrollIntoView({block:"start"})

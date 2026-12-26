@@ -28,7 +28,7 @@ test("atalho exclusivo do NBPAR, correção e revisão",t=>{
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
   openQuiz()
   const root=document.body.lastChild.shadowRoot
-  root.querySelector("main button").click()
+  root.querySelector("button[data-original-bank]").click()
   const buttons=root.querySelectorAll("main button")
   const q=questions().find(item=>item.prompt===root.querySelector("h1").textContent)
   const right=[...buttons].find(btn=>btn.textContent.slice(2)===q.options[0][0])

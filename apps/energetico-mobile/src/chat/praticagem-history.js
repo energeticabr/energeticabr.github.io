@@ -10,7 +10,7 @@ export function attempt(user, question, choice, instant = new Date(), id = crypt
   return {
     Title:id, Usuario:user, Questao:String(question.id), Tema:question.topic,
     Instante:instant.toISOString(), Dia:dateFormat.format(instant),
-    Enunciado:question.prompt, Resposta:choice[0], Gabarito:question.options[0][0],
+    Enunciado:question.stem ? question.prompt+' · '+question.stem : question.prompt, Resposta:choice[0], Gabarito:question.options[0][0],
     Acertou:choice === question.options[0] ? 'Sim' : 'Nao'
   }
 }
