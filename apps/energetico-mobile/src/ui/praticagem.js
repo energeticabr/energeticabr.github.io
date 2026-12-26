@@ -4,7 +4,7 @@ import { levels, difficultyLabel } from './pscpp/niveis.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { readingView } from './pscpp/bibliografia.js'
 import { expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, setPaperZoom, resultsNote, officialByTopic } from './cadernos-praticagem.js'
-import { createHistory, showHistory, reviewData, attemptSummary, attemptDate } from '../chat/praticagem-history.js'
+import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, periodStats } from '../chat/praticagem-history.js'
 
 import { masterBank, masterReading, masterChart, masterPaper } from './mestre-amador.js'
 
@@ -252,7 +252,12 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   h1{font-size:25px;margin:8px 0 16px;line-height:1.25;white-space:pre-line}
   .questionPrompt{font-size:17px;font-weight:500;line-height:1.4}
   .themeTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 16px}
-  .themeTitle h1{margin:0}
+  .themeTitle select{font:inherit;font-weight:700;color:#082947;background:white;padding:10px;border:1px solid #bfd2df;border-radius:12px;min-width:0}
+  .studyStats{display:grid;grid-template-columns:1.65fr 1fr 1fr;gap:5px;margin:10px 0 16px;text-align:center}
+  .studyStats div{background:white;border-radius:12px;padding:10px 2px;box-shadow:0 3px 0 #d8e3ea;font-size:clamp(10px,3vw,13px);font-weight:800}
+  .studyStats strong{display:block;font-size:clamp(16px,4.6vw,22px);margin:4px 0;color:#082947}
+  .studyStats span{color:#087064}
+  .studyStats b{color:#ab361f}
   .quizNav{display:flex;align-items:stretch;gap:8px;margin:12px 0;padding:0;flex-wrap:wrap}
   .quizNav button{display:flex;align-items:center;justify-content:center;gap:7px;margin:0;min-height:46px;padding:10px 8px;background:#e0edf6;color:#124568;box-shadow:0 2px 0 #c5d9e7;font-size:16px;line-height:1.25;flex:1 auto;width:auto}
   .quizNav [data-menu]{flex:0 0 48px;background:#082947;color:white}
@@ -583,6 +588,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     main.append(status)
     dialog.scrollTop=0
   }
+  let period='all'
   let level=''
   let relevance=''
   function matchesFilters(q){
@@ -602,13 +608,17 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     const solved=pool.filter(q=>q.id in score)
     const missed=solved.filter(q=>!score[q.id])
     main.innerHTML=`<small>${master ? "Mestre Amador" : "PSCPP"}　·　${pool.length.toLocaleString("pt-BR")} questões de treino</small>
-      <div class="themeTitle"><h1>Escolha um tema</h1>
+      <div class="themeTitle"><select aria-label="Período">
+          <option value="day">Dia</option><option value="week">Semana</option>
+          <option value="month">Mês</option><option value="all">Todo o período</option>
+        </select>
         <button data-performance aria-label="Meu desempenho" title="Meu desempenho">
           <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="4" r="2.2"/><path d="M12 6.2V22M7 9h10M2 14q1 7 10 8 9-1 10-8M2 14l4 2M22 14l-4 2"/>
           </svg>
         </button>
       </div>
+      <div class="studyStats" aria-live="polite"></div>
       <small>Dificuldade das questões autorais</small>
       <div class="levels" role="group" aria-label="Dificuldade das questões autorais"></div>
       ${master ? '<button data-exam>Simulado comentado · 40 questões</button>' : `<small>Relevância · frequência do tema nas provas da DPC</small>
@@ -620,6 +630,23 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       <small data-sync></small>
       <section></section>
       <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>`
+    const picker=main.querySelector('.themeTitle select')
+    picker.value=period
+    function updateStats(){
+      period=picker.value
+      const rows=history.rows().filter(row=>{
+        const question=questionIndex.get(String(row.Questao))
+        return question && matchesFilters(question)
+      })
+      const {count,hits,errors,percent}=periodStats(rows,period)
+      const format=n=>n.toLocaleString('pt-BR')
+      main.querySelector('.studyStats').innerHTML=`
+        <div>EFETUADAS<strong>${format(count)}</strong><span>${format(hits)} acertos</span> / <b>${format(errors)} erros</b></div>
+        <div>TOTAL<strong>${format(pool.length)}</strong></div>
+        <div>% ACERTOS<strong>${percent}%</strong></div>`
+    }
+    picker.onchange=updateStats
+    updateStats()
     main.querySelector('[data-performance]').onclick=()=>navigate(performanceView)
     const random=main.querySelector('.go')
     random.onclick=()=>start(pool)

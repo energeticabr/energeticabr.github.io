@@ -2,7 +2,7 @@ import {openQuiz,questions} from '../src/ui/praticagem.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
-import {attempt, dailyResults, createHistory, sharePointHistory, showHistory, reviewData} from '../src/chat/praticagem-history.js'
+import {periodStats, attempt, dailyResults, createHistory, sharePointHistory, showHistory, reviewData} from '../src/chat/praticagem-history.js'
 
 const user='aluno@example.org'
 const q={topic:'Radar',id:0,prompt:'Qual a distância?',options:[['1 MN'],['2 MN']]}
@@ -170,4 +170,14 @@ test('ordem sorteada persiste entre aparelhos e dados antigos continuam consult�
   card.click()
   assert.ok(main.querySelector('.reviewAnswers button:nth-child(2)').classList.contains('no'))
   assert.ok(main.querySelector('.reviewAnswers button:nth-child(4)').classList.contains('yes'))
+})
+
+test('períodos de estudo seguem o calendário de São Paulo',()=>{
+  const now=new Date('2026-12-27T01:00:00Z')
+  const rows=['2026-12-26','2026-12-21','2026-12-20','2026-11-30'].map((Dia,i)=>({Dia,Acertou:i?'Nao':'Sim'}))
+  assert.deepEqual(periodStats(rows,'day',now),{count:1,hits:1,errors:0,percent:100})
+  assert.equal(periodStats(rows,'week',now).count,2)
+  assert.equal(periodStats(rows,'month',now).percent,33)
+  assert.equal(periodStats(rows,'all',now).count,4)
+  assert.equal(periodStats([],'day',now).percent,0)
 })

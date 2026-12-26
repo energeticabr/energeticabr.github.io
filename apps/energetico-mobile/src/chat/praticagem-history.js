@@ -182,6 +182,21 @@ export function attemptSummary(parent,row,info){
   line(parent,'span','Gabarito · '+format(row.Gabarito),'marked good')
 }
 
+export function periodStats(rows,period,now=new Date()){
+  const today=dateFormat.format(now)
+  const start=new Date(today+'T00:00:00Z')
+  if(period==='week') start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7)
+  if(period==='month') start.setUTCDate(1)
+  const first=start.toISOString().slice(0,10)
+  let hits=0, count=0
+  for(const row of rows){
+    if(period!=='all' && (row.Dia<first || row.Dia>today)) continue
+    count++
+    if(row.Acertou==='Sim') hits++
+  }
+  return {count,hits,errors:count-hits,percent:count?Math.round(100*hits/count):0}
+}
+
 export function attemptDate(row){
   return row.Dia.split('-').reverse().join('/')+' · '+timeFormat.format(new Date(row.Instante))
 }
