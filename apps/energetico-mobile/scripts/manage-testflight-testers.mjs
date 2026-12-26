@@ -93,7 +93,7 @@ async function list(client, path) {
   return result;
 }
 
-async function findExistingTester(client, email) {
+export async function findExistingTester(client, email) {
   const query = encodeURIComponent(email);
   const filtered = await list(client, `/v1/betaTesters?filter%5Bemail%5D=${query}&limit=200`);
   const match = filtered.find(tester => normalizeEmail(attr(tester).email) === email);

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { createAppleClient } from "./app-store-submission.mjs";
 import { attachLatestTestFlightBuild } from "./attach-testflight-build.mjs";
 import {
-  findAppStoreUser, findPendingInvitation,
+  createTesterPayload, findExistingTester, findAppStoreUser, findPendingInvitation,
   loadGroupTesters, parseAllowedEmails, planTesterChanges,
 } from "./manage-testflight-testers.mjs";
 import { NB_APP_NAME, NB_BUNDLE_ID } from "../src/nb-participacoes.js";
@@ -19,34 +19,57 @@ const app = async () => {
   return data?.find(item => item.attributes?.bundleId === NB_BUNDLE_ID);
 };
 
-function allowedTester() {
-  const [email, ...extras] = parseAllowedEmails(process.env.NBPAR_TESTER_EMAIL ?? "");
-  if (extras.length) throw new Error("Configure um único testador para o NBPAR.");
-  return email;
+function allowedTesters() {
+  const primary = parseAllowedEmails(process.env.NBPAR_TESTER_EMAIL ?? "");
+  const secondary = parseAllowedEmails(process.env.NBPAR_SECOND_TESTER_EMAIL ?? "");
+  if (primary.length !== 1 || secondary.length !== 1) throw new Error("Configure um e-mail por testador.");
+  return parseAllowedEmails([...primary, ...secondary]);
 }
 
-async function confirmExclusiveTester(groupId, email) {
-  const { missing, remove } = planTesterChanges(await loadGroupTesters(client, groupId), [email]);
-  if (missing.length || remove.length) {
-    throw new Error("O grupo NB Validação precisa conter somente o testador configurado.");
+async function confirmTesters(groupId, emails) {
+  const testers = await loadGroupTesters(client, groupId);
+  const { missing, remove } = planTesterChanges(testers, emails);
+  if (remove.length || missing.includes(emails[0])) {
+    throw new Error("Confira os membros do grupo NB Validação.");
   }
+  return missing[0];
 }
 
-async function prepareTesterAccess(appId, groupId) {
-  const email = allowedTester();
-  const { data: localizations } = await client.request("GET", `/v1/apps/${appId}/betaAppLocalizations?limit=200`);
-  if (!localizations?.length || localizations.some(item => item.attributes?.feedbackEmail?.toLowerCase() !== email)) {
-    throw new Error("O contato de feedback do NBPAR precisa ser o destinatário configurado.");
+async function prepareTesterAccess(appId, groupId, sendInvitation = false) {
+  const emails = allowedTesters();
+  const email = await confirmTesters(groupId, emails);
+  if (!email) return "TESTER_CONFIRMED";
+  const user = await findAppStoreUser(client, email);
+  if (user) {
+    const existing = await findExistingTester(client, email);
+    if (await confirmTesters(groupId, emails)) {
+      if (existing) {
+        await client.request("POST", `/v1/betaGroups/${groupId}/relationships/betaTesters`, {
+          data: [{ type: "betaTesters", id: existing.id }],
+        });
+      } else {
+        await client.request("POST", "/v1/betaTesters", createTesterPayload(email, groupId));
+      }
+    }
+    if (await confirmTesters(groupId, emails)) throw new Error("Inclusão pendente na Apple.");
+    return "BOTH_TESTERS_CONFIRMED";
   }
-  console.log("Contato exclusivo de feedback confirmado.");
-  const { missing, remove } = planTesterChanges(await loadGroupTesters(client, groupId), [email]);
-  if (remove.length) {
-    throw new Error("Remova os testadores não autorizados do NBPAR no App Store Connect.");
+  if (!sendInvitation) return "AWAITING_ACCEPTANCE";
+  let pending = await findPendingInvitation(client, email);
+  if (!pending) {
+    await client.request("POST", "/v1/userInvitations", {
+      data: {
+        type: "userInvitations",
+        attributes: {
+          email, firstName: "Amael", lastName: "Notini", roles: ["MARKETING"],
+          allAppsVisible: false, provisioningAllowed: false,
+        },
+        relationships: { visibleApps: { data: [{ type: "apps", id: appId }] } },
+      },
+    });
+    pending = await findPendingInvitation(client, email);
+    if (!pending) throw new Error("Convite ainda não confirmado na Apple.");
   }
-  if (!missing.length) return "TESTER_CONFIRMED";
-  if (await findAppStoreUser(client, email)) return "USER_READY_TO_ADD";
-  const pending = await findPendingInvitation(client, email);
-  if (!pending) return "INVITATION_NOT_SENT";
   const { data: apps } = await client.request("GET", `/v1/userInvitations/${pending.id}/visibleApps?limit=200`);
   if (pending.attributes?.allAppsVisible !== false || apps?.length !== 1 || apps[0].id !== appId) {
     throw new Error("O convite existente não está limitado ao NBPAR.");
@@ -166,24 +189,24 @@ if (!record) {
 } else {
   console.log(`Cadastro do app confirmado para ${NB_BUNDLE_ID}.`);
   if (mode === "tester-check") {
-    await confirmExclusiveTester(await ensureGroup(record.id), allowedTester());
+    console.log(await prepareTesterAccess(record.id, await ensureGroup(record.id)));
   }
   if (mode === "tester-access") {
     const groupId = await ensureGroup(record.id);
-    console.log(await prepareTesterAccess(record.id, groupId));
+    console.log(await prepareTesterAccess(record.id, groupId, true));
   }
   if (mode === "group") await ensureGroup(record.id);
   if (mode === "profiles" || mode === "setup-signing") await prepareSigning({ allowCreate: mode === "setup-signing" });
   if (mode === "wait-profiles") await waitForSigningProfiles();
   if (mode === "attach") {
     const groupId = await ensureGroup(record.id);
-    const email = allowedTester();
-    await confirmExclusiveTester(groupId, email);
+    const emails = allowedTesters();
+    await confirmTesters(groupId, emails);
     console.log(JSON.stringify(await attachLatestTestFlightBuild(client, {
       appId: record.id, groupName, requireInternal: true,
     })));
-    await confirmExclusiveTester(groupId, email);
-    console.log("Testador exclusivo do NBPAR confirmado no App Store Connect.");
+    await confirmTesters(groupId, emails);
+    console.log("Grupo do NBPAR validado no App Store Connect.");
   }
 }
 if (process.env.GITHUB_STEP_SUMMARY && mode !== "attach") {

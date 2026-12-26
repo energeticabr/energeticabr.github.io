@@ -29,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nb-ios-${{ github.event.pull_request.number || (inputs.operation == 'setup-signing' && 'setup-signing') || (inputs.operation == 'group' && 'group') || 'testflight' }}
+  group: nb-ios-${{ github.event.pull_request.number || (inputs.operation == 'setup-signing' && 'setup-signing') || ((inputs.operation == 'group' || inputs.operation == 'tester-access') && 'group') || 'testflight' }}
   cancel-in-progress: false
 
 defaults:
@@ -48,6 +48,7 @@ jobs:
       APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
       APPLE_API_PRIVATE_KEY_B64: ${{ secrets.APPLE_API_PRIVATE_KEY_B64 }}
       NBPAR_TESTER_EMAIL: ${{ secrets.NBPAR_TESTER_EMAIL }}
+      NBPAR_SECOND_TESTER_EMAIL: ${{ secrets.NBPAR_SECOND_TESTER_EMAIL }}
       APP_STORE_BUILD: ${{ inputs.operation == 'publish' && github.run_number || '' }}
     steps:
       - uses: actions/checkout@v4
@@ -124,6 +125,7 @@ jobs:
       APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
       APPLE_API_PRIVATE_KEY_B64: ${{ secrets.APPLE_API_PRIVATE_KEY_B64 }}
       NBPAR_TESTER_EMAIL: ${{ secrets.NBPAR_TESTER_EMAIL }}
+      NBPAR_SECOND_TESTER_EMAIL: ${{ secrets.NBPAR_SECOND_TESTER_EMAIL }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APPLE_DISTRIBUTION_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_DISTRIBUTION_CERTIFICATE_P12_BASE64 }}
       APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD }}
