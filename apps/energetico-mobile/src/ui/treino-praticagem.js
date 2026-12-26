@@ -143,8 +143,28 @@ function vary(candidates,previous){
   return choices
 }
 
-export function chooseQuestion(pool, model, seen, counts, now=Date.now(), random=Math.random, pending) {
-  const {available,recent,latest}=eligibleQuestions(pool,model,seen,now)
+// Distância e tempo são variantes do mesmo exercício no banco de Mestre Amador.
+function exercise(q){
+  return q.topic==='Navegação' ? q.topic : method(q)
+}
+
+function rotateExercises(available,history){
+  let choices=available
+  for(const key of [q=>q.topic,exercise]){
+    for(const previous of history){
+      const alternatives=choices.filter(q=>key(q)!==key(previous))
+      if(alternatives.length) choices=alternatives
+    }
+  }
+  return choices
+}
+
+export function chooseQuestion(pool, model, seen, counts, now=Date.now(), random=Math.random, pending, master=false) {
+  const eligible=eligibleQuestions(pool,model,seen,now)
+  const {recent,latest}=eligible
+  const available=master
+    ? rotateExercises(eligible.available,recent.map(id=>model.byId.get(id)).filter(Boolean))
+    : eligible.available
   if (!available.length) return null
   const last=model.byId.get(recent[0])
   if(pending?.size){

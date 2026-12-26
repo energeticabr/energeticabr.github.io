@@ -782,7 +782,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     const colors=["#076978","#3755a5","#914379","#a54525","#265879","#227350"]
     const grid=main.querySelector("section")
     for(const [topic,group] of groups){
-      const items=group.items.filter(matchesFilters)
+      const items=master && topic==='Navegação'
+        ? pool.filter(q=>['Navegação','Navegação estimada','Carta náutica','Rumos e marcações'].includes(q.topic))
+        : group.items.filter(matchesFilters)
       if(!items.length) continue
       const archive=level?[]:group.archive
       const card=document.createElement('div')
@@ -1058,7 +1060,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         else if(ordered){
           q=eligibleQuestions(pool.slice(cursor),model,log.seen).available[0]
           if(q) cursor=pool.indexOf(q,cursor)+1
-        } else q=chooseQuestion(pool,model,log.seen,counts,Date.now(),Math.random,log.pending)
+        } else q=chooseQuestion(pool,model,log.seen,counts,Date.now(),Math.random,log.pending,master)
         if(q) log.mark(q)
         page={q,choices:q?.course ? courseChoices(q) : q ? displayOptions(q,shuffle) : [],cursor,correct,turns:[]}
         pages.push(page)

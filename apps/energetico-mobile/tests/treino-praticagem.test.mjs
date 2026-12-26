@@ -147,3 +147,20 @@ test('consulta manual no mesmo dia não acumula intervalos',()=>{
   const rows=[row(0,now,true),row(0,now+minute,true)]
   assert.equal(learner(sample,rows).items.get('0').due,now+minute+day)
 })
+
+test('Mestre Amador intercala cálculos, carta, rumos e estima mesmo com questões puladas',()=>{
+  const pool=Array.from({length:40},(_,id)=>({
+    id:String(id),topic:['Navegação','Carta náutica','Rumos e marcações','Navegação estimada'][id%4],
+    prompt:id%8<4?'Tempo em '+id:'Distância em '+id
+  }))
+  const model=learner(pool,[])
+  const seen=new Map()
+  const pending=new Set(pool.map(q=>q.id))
+  const topics=[]
+  for(let i=0;i<24;i++){
+    const q=chooseQuestion(pool,model,seen,new Map(),now+i,()=>0,pending,true)
+    assert.ok(!topics.slice(-3).includes(q.topic))
+    topics.push(q.topic)
+    seen.set(q.id,now+i)
+  }
+})

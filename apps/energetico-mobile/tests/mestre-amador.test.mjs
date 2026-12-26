@@ -35,6 +35,7 @@ test('Mestre Amador corrige o simulado inteiro e separa histórico por curso',as
   assert.equal(root.querySelectorAll('.readingGroup article').length,21)
   assert.equal(root.querySelectorAll('a[href*="/content/"]').length,0)
   get('[data-shortcut]').click()
+  assert.match(get('[data-topic="Navegação"]').textContent,/de 3[0-9]{2}/)
   get('[data-topic="Carta náutica"]').click()
   assert.ok(get('figure svg'))
   get('[data-shortcut]').click()
