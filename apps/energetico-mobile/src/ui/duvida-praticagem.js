@@ -5,7 +5,7 @@ const errors = {
   429: "Muitas perguntas seguidas. Aguarde um minuto antes de tentar novamente."
 }
 
-export function installQuestionBox(main, question, choices, ask) {
+export function installQuestionBox(main, question, choices, ask, turns=[]) {
   const dialog = main.closest('dialog')
   const panel = document.createElement('details')
   panel.className = 'ask'
@@ -24,7 +24,6 @@ export function installQuestionBox(main, question, choices, ask) {
   const form = panel.querySelector('form')
   const status = panel.querySelector('small')
   const order = choices.map(option => question.options.indexOf(option))
-  const turns = []
   let pending = null
   let selected = null
   let popup = null
@@ -47,8 +46,8 @@ export function installQuestionBox(main, question, choices, ask) {
     popup.className = 'reply'
     const close = document.createElement('button')
     close.type = 'button'
-    close.setAttribute('aria-label','Fechar resposta')
-    close.textContent = '×'
+    close.setAttribute('aria-label','Voltar à questão')
+    close.textContent = '←'
     close.onclick = () => close.parentElement.close()
     const body = document.createElement('div')
     body.className = 'reply-text'
@@ -126,7 +125,6 @@ export function installQuestionBox(main, question, choices, ask) {
       disposed = true
       cancel()
       popup?.close()
-      turns.length = 0
     }
   }
 }

@@ -172,10 +172,18 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   root.innerHTML=`<style>
   dialog{background:#f3f7fb;color:#102e49;font:16px/1.42 system-ui;border:none;padding:0;width:100%;max-width:650px;height:100dvh;max-height:100%;overscroll-behavior:contain}
   dialog::backdrop{background:#071e35bb}
-  header{display:flex;align-items:center;justify-content:space-between;background:#082947;color:white;padding:calc(env(safe-area-inset-top) + 14px) 18px 14px}
+  header{position:sticky;top:0;z-index:2;display:flex;gap:6px;align-items:center;justify-content:space-between;background:#082947;color:white;padding:calc(env(safe-area-inset-top) + 14px) 18px 14px}
   main{padding:18px 16px calc(30px + env(safe-area-inset-bottom))}
   button{font:inherit;font-weight:650;cursor:pointer;border:0;border-radius:15px;padding:14px;text-align:left;background:white;color:inherit;box-shadow:0 3px 0 #d8e3ec;width:100%;margin-bottom:10px}
-  header button{width:auto;padding:7px 12px;background:#204661;box-shadow:none;margin:0}
+  header button{width:auto;min-height:44px;padding:7px 11px;background:#204661;box-shadow:none;margin:0;white-space:nowrap}
+  header b{display:flex;align-items:center;gap:7px;text-align:center;line-height:1.15}
+  header b span{font-size:20px;color:#97b4c8}
+  [aria-live]{scroll-margin-top:calc(env(safe-area-inset-top) + 82px)}
+  @media(max-width:380px){
+    header{padding-inline:10px;font-size:15px}
+    header b span{display:none}
+    header button{padding-inline:9px}
+  }
   .origin{display:block;margin-top:12px;color:#076978;font-size:15px;line-height:1.35}
   h1{font-size:25px;margin:8px 0 16px;line-height:1.25;white-space:pre-line}
   section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -235,10 +243,60 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   .reply::backdrop{background:#04162c8a}
   .reply button{position:absolute;top:5px;right:4px;margin:0;width:44px;height:44px;display:grid;place-content:center;background:transparent;color:#325975;font-size:26px;box-shadow:none}
   .reply-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;line-height:1.56;font-weight:450;overflow:auto;max-height:78dvh;box-sizing:border-box;padding:31px 40px 27px 21px;overscroll-behavior:contain}
-  </style><dialog aria-label="Praticagem"><header><b>⚓　Rumo Prático</b><button>Fechar</button></header><main></main></dialog>`
+  </style><dialog aria-label="Praticagem"><header><button data-back><span aria-hidden="true">‹</span> Voltar</button><b><span aria-hidden="true">⚓</span>Rumo Prático</b><button data-shortcut>Fechar</button></header><main></main></dialog>`
   const dialog=root.querySelector("dialog")
   const main=root.querySelector("main")
-  const back=root.querySelector("button")
+  const back=root.querySelector("[data-back]")
+  const shortcut=root.querySelector("[data-shortcut]")
+  const trail=[]
+  let current
+
+  function locationState(){
+    const sheet=main.querySelector('.sheet.wide')
+    return {
+      top:dialog.scrollTop,
+      expanded:[...main.querySelectorAll('details')].map(node=>node.open),
+      draft:main.querySelector('.ask textarea')?.value,
+      zoom:sheet ? [sheet.scrollLeft,sheet.scrollTop] : null
+    }
+  }
+  function restore(state){
+    if(!state) return
+    main.querySelectorAll('details').forEach((node,i)=>{node.open=Boolean(state.expanded[i])})
+    const field=main.querySelector('.ask textarea')
+    if(field && state.draft){
+      field.value=state.draft
+      field.dispatchEvent(new document.defaultView.Event('input'))
+    }
+    const sheet=main.querySelector('.sheet')
+    if(sheet && state.zoom){
+      sheet.click()
+      const position=()=>{
+        sheet.scrollLeft=state.zoom[0]
+        sheet.scrollTop=state.zoom[1]
+      }
+      position()
+      sheet.querySelector('img').addEventListener('load',position,{once:true})
+    }
+    dialog.scrollTop=state.top
+  }
+  function navigate(render){
+    trail.push({render:current,state:locationState()})
+    current=render
+    current()
+  }
+  function goBack(){
+    const previous=trail.pop()
+    if(!previous) return dialog.close()
+    current=previous.render
+    current()
+    restore(previous.state)
+  }
+  back.onclick=goBack
+  dialog.oncancel=event=>{
+    event.preventDefault()
+    goBack()
+  }
   let view='home'
   const score={}
   let storage
@@ -250,7 +308,11 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     model=null
     for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'
     if(view==='home') home()
-    else if(view==='history') showHistory(main,history,home)
+    else if(view==='history'){
+      const saved=locationState()
+      showHistory(main,history,home)
+      restore(saved)
+    }
     else {
       const label=main.querySelector('[data-sync]')
       if(label) label.textContent=history.status()
@@ -280,10 +342,13 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   }
   for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'
   function home(){
+    const saved=view==='home' && current ? locationState() : null
     leaveQuestion()
+    trail.length=0
+    current=home
     view='home'
-    back.onclick=()=>dialog.close()
-    back.textContent="Fechar"
+    shortcut.onclick=()=>dialog.close()
+    shortcut.textContent="Fechar"
     const solved=bank.filter(q=>q.id in score)
     const missed=solved.filter(q=>!score[q.id])
     main.innerHTML=`<small>PSCPP　·　${bank.length.toLocaleString("pt-BR")} questões de treino</small>
@@ -299,13 +364,13 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     main.querySelector("button").onclick=()=>start(bank)
     if(missed.length) main.querySelectorAll("button")[1].onclick=()=>start(missed,false,true)
     main.querySelector('[data-sync]').textContent=history.status()
-    main.querySelector('[data-history]').onclick=()=>{
+    main.querySelector('[data-history]').onclick=()=>navigate(()=>{
       view='history'
-      back.onclick=home
-      back.textContent='Temas'
+      shortcut.onclick=home
+      shortcut.textContent='Temas'
       showHistory(main,history,home)
       dialog.scrollTop=0
-    }
+    })
     collectionMenu(main,exams,original,score,start,training)
     const colors=["#076978","#3755a5","#914379","#a54525","#265879","#227350"]
     const grid=main.querySelector("section")
@@ -318,26 +383,36 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       grid.append(tile)
     }
     dialog.scrollTop=0
+    restore(saved)
   }
   function start(pool,ordered=false,review=false){
-    view="quiz"
-    back.textContent="Temas"
-    back.onclick=home
     // Os números do índice são consultas explícitas. O caderno inteiro segue
     // em ordem, pulando as questões que ainda estão no período de espera.
     const direct=ordered && pool.length===1
     let correct=0
     let cursor=0
+    // Guardar os dados de cada tela, sem manter imagens nem formulários no DOM.
+    const pages=[]
     function show(index){
+      view="quiz"
+      shortcut.textContent="Temas"
+      shortcut.onclick=home
       leaveQuestion()
       dialog.scrollTop=0
       if(!model) model=learner(bank,history.rows())
-      let q
-      if(direct) q=pool[index]
-      else if(ordered){
-        q=eligibleQuestions(pool.slice(cursor),model,log.seen).available[0]
-        if(q) cursor=pool.indexOf(q,cursor)+1
-      } else q=chooseQuestion(pool,model,log.seen,counts)
+      let page=pages[index]
+      if(!page){
+        let q
+        if(direct) q=pool[index]
+        else if(ordered){
+          q=eligibleQuestions(pool.slice(cursor),model,log.seen).available[0]
+          if(q) cursor=pool.indexOf(q,cursor)+1
+        } else q=chooseQuestion(pool,model,log.seen,counts)
+        if(q) log.mark(q)
+        page={q,choices:q ? displayOptions(q,shuffle) : [],cursor,correct,turns:[]}
+        pages.push(page)
+      }
+      const {q,choices}=page
       if(!q){
         const title=index ? `${correct} acertos em ${index}` : 'Revisão em espera'
         main.innerHTML=`<h1>${title}</h1><button class="go">Voltar aos temas</button>`
@@ -356,12 +431,10 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         }
         return
       }
-      log.mark(q)
-      const progress=ordered && !direct ? cursor+' / '+pool.length : 'Questão '+(index+1)
+      const progress=ordered && !direct ? page.cursor+' / '+pool.length : 'Questão '+(index+1)
       main.innerHTML=`<small>${q.topic}　·　${progress}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong><h1>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
       const status=main.querySelector("div")
       if(q.scan) renderPaper(main,q)
-      const choices=displayOptions(q,shuffle)
       const group=document.createElement("div")
       if(q.scan) group.className="letters"
       main.append(group)
@@ -372,37 +445,46 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         if(q.scan) button.setAttribute("aria-label",option[0])
         group.append(button)
         button.onclick=()=>{
-          if(button.disabled) return
-          tutor?.answered(i)
+          if(button.disabled || page.selected!==undefined) return
+          page.selected=i
           const hit=option===q.options[0]
           correct+=Number(hit)
+          page.correct=correct
           score[q.id]=hit
           void history.record(q,option)
-          status.innerHTML=`<p>${hit?"✓ Você acertou!":"Resposta incorreta"} · Gabarito ${"ABCDE"[choices.indexOf(q.options[0])]}</p>`
-          group.querySelectorAll("button").forEach((item,k)=>{
-            item.disabled=true
-            const right=choices[k]===q.options[0]
-            item.className=right?"yes":item===button?"no":""
-            item.textContent=(right?"✓ ":item===button?"✗ ":"")+item.textContent
-            if(!q.scan){
-              const reason=document.createElement("small")
-              reason.textContent=choices[k][1]
-              item.append(reason)
-            }
-          })
-          if(q.scan) resultsNote(main,q,option)
-          const reference=document.createElement("small")
-          reference.textContent="Referência · "+q.source
-          main.append(reference)
-          main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${correct} de ${index+1}</p><button class="go">${ordered && (direct || cursor===pool.length)?"Resultado":"Próxima questão →"}</button>`)
-          main.querySelector('[data-sync]').textContent=history.status()
-          main.lastElementChild.onclick=()=>show(index+1)
+          feedback(button,option,i)
           status.scrollIntoView({block:"start"})
         }
       })
-      if(ask) tutor=installQuestionBox(main,q,choices,ask)
+      function feedback(button,option,i){
+        tutor?.answered(i)
+        const hit=option===q.options[0]
+        status.innerHTML=`<p>${hit?"✓ Você acertou!":"Resposta incorreta"} · Gabarito ${"ABCDE"[choices.indexOf(q.options[0])]}</p>`
+        group.querySelectorAll("button").forEach((item,k)=>{
+          item.disabled=true
+          const right=choices[k]===q.options[0]
+          item.className=right?"yes":item===button?"no":""
+          item.textContent=(right?"✓ ":item===button?"✗ ":"")+item.textContent
+          if(!q.scan){
+            const reason=document.createElement("small")
+            reason.textContent=choices[k][1]
+            item.append(reason)
+          }
+        })
+        if(q.scan) resultsNote(main,q,option)
+        const reference=document.createElement("small")
+        reference.textContent="Referência · "+q.source
+        main.append(reference)
+        main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${page.correct} de ${index+1}</p><button class="go">${ordered && (direct || page.cursor===pool.length)?"Resultado":"Próxima questão →"}</button>`)
+        main.querySelector('[data-sync]').textContent=history.status()
+        main.lastElementChild.onclick=()=>navigate(()=>show(index+1))
+      }
+      if(ask) tutor=installQuestionBox(main,q,choices,ask,page.turns)
+      if(page.selected!==undefined){
+        feedback(group.children[page.selected],choices[page.selected],page.selected)
+      }
     }
-    show(0)
+    navigate(()=>show(0))
   }
   home()
   dialog.showModal()

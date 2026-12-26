@@ -69,7 +69,7 @@ test('PSCPP em ordem, questão anulada em consulta e correção da alternativa E
   openQuiz()
   const root=document.body.lastElementChild.shadowRoot
   const main=root.querySelector('main')
-  const home=()=>root.querySelector('header button').click()
+  const home=()=>root.querySelector('header [data-shortcut]').click()
   const idx=()=>main.querySelectorAll('aside .numbers')
   assert.equal(idx().length,7)
   assert.equal(idx()[0].children.length,70)

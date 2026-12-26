@@ -39,7 +39,7 @@ test("atalho exclusivo do NBPAR, correção e revisão",t=>{
   assert.ok(right.classList.contains("yes"))
   assert.equal(root.querySelectorAll("button:disabled small").length,4)
   assert.ok(root.querySelector("main").textContent.includes(q.source))
-  root.querySelector("header button").click()
+  root.querySelector("header [data-shortcut]").click()
   root.querySelectorAll("main button")[1].click()
   assert.match(root.querySelector("h1").textContent,/Revisão em espera/)
   root.querySelector("main button").click()
