@@ -1,15 +1,5 @@
 // Somente o aluno carrega o caderno. Não envie os textos ao tutor ou ao histórico remoto.
 const letters='ABCDE'
-export async function unlockCourse(packet,password){
-  const raw=Uint8Array.from(atob(packet),c=>c.charCodeAt(0))
-  if(raw.length<45 || raw.length>3000000) throw Error('Arquivo inválido')
-  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey'])
-  const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:raw.slice(0,16),iterations:600000},
-    material,{name:'AES-GCM',length:256},false,['decrypt'])
-  const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(16,28)},key,raw.slice(28))
-  return parsePapers(JSON.parse(new TextDecoder().decode(bytes)))
-}
-
 export function parsePapers(papers){
   if(!Array.isArray(papers)||papers.length!==3) throw Error('Esperados três simulados')
   return papers.map((rows,index)=>{
@@ -37,36 +27,45 @@ export function parsePapers(papers){
   })
 }
 
-export function courseMenu(target,embedded,study){
-  const host=target.getRootNode().host
-  const form=document.createElement('form')
-  form.innerHTML=`<details><summary style="cursor:pointer;padding:12px 0;font-weight:700">eNauti · 3 simulados · 120 questões</summary>
-    <p>O material fica aberto até fechar este treino. Tenha a carta náutica do curso à mão para as primeiras questões.</p>
-    ${embedded?'':'<label>Arquivo dos simulados (.json)<input type="file" accept=".json,application/json" style="display:block;width:100%;margin:10px 0" required></label>'}
-    <label>Senha do material<input type="password" autocomplete="off" required style="box-sizing:border-box;display:block;width:100%;padding:12px;font:inherit;margin:8px 0;border-radius:10px;border:1px solid #a2becd"></label>
-    <button class="go" type="submit">Abrir simulados</button><small role="status"></small></details>`
-  form.onsubmit=async event=>{
-    event.preventDefault()
-    const submit=form.querySelector('button')
-    const status=form.querySelector('small')
-    const input=form.querySelector('[type=password]')
-    const file=form.querySelector('[type=file]')?.files[0]
-    if(submit.disabled) return
-    submit.disabled=true
-    status.textContent='Conferindo os cadernos…'
+export function courseMenu(target,source,study){
+  const menu=document.createElement('details')
+  menu.innerHTML=`<summary style="cursor:pointer;padding:12px 0;font-weight:700">eNauti · 3 simulados · 120 questões</summary>
+    <p>Tenha a carta náutica do curso à mão para as primeiras questões.</p>
+    <div></div><button type="button">Responder no app</button><small role="status"></small>`
+  target.after(menu)
+  const status=menu.querySelector('small')
+  const train=menu.querySelector('button')
+  const links=[1,2,3].map(number=>{
+    const link=document.createElement('a')
+    link.textContent='Simulado '+number+' · PDF'
+    link.target='_blank'
+    link.rel='noopener noreferrer'
+    link.style.cssText='display:block;padding:14px;margin:8px 0;border-radius:12px;background:#114965;color:white;text-align:center;font-weight:700'
+    menu.querySelector('div').append(link)
+    return link
+  })
+  let loaded=0
+  menu.ontoggle=async ()=>{
+    if(!menu.open || Date.now()-loaded<3000000) return
+    status.textContent='Carregando PDFs…'
+    const results=await Promise.allSettled(links.map(async (link,i)=>{
+      link.href=await source.pdf(i+1)
+    }))
+    const failed=results.some(r=>r.status==='rejected')
+    status.textContent=failed?'Feche e abra esta seção para tentar carregar os PDFs novamente.':''
+    if(!failed) loaded=Date.now()
+  }
+  train.onclick=async ()=>{
+    train.disabled=true
     try{
-      if(file?.size>4000000) throw Error('Tamanho inválido')
-      const packet=embedded || JSON.parse(await file.text()).mestre1
-      const papers=await unlockCourse(packet,input.value)
-      if(host?.isConnected || form.isConnected) study(papers)
+      const papers=parsePapers(await source.papers())
+      if(target.isConnected) study(papers)
     }catch{
-      status.textContent='Confira o arquivo do curso e a senha de acesso.'
+      status.textContent='Não foi possível carregar as questões. Tente novamente.'
     }finally{
-      input.value=''
-      submit.disabled=false
+      train.disabled=false
     }
   }
-  target.after(form)
 }
 
 export function courseChoices(q){

@@ -45,7 +45,22 @@ export function sharePointHistory(tokenProvider) {
     }
     return path
   }
+  async function courseUrl(name) {
+    const sitePath = (await items()).split('/lists/')[0]
+    const file = await graph.request(`${sitePath}/drive/root:/Mestre%20Amador/${name}?$select=id,@microsoft.graph.downloadUrl`,{scopes:['Sites.ReadWrite.All']})
+    const url = file['@microsoft.graph.downloadUrl']
+    if (!url) throw Error('Material indisponível')
+    return url
+  }
   return {
+    course: {
+      pdf: number => courseUrl('Simulado-'+number+'.pdf'),
+      async papers() {
+        const result = await fetch(await courseUrl('Treino.json'), {cache:'no-store'})
+        if (!result.ok) throw Error('Cadernos indisponíveis')
+        return result.json()
+      }
+    },
     async read(user) {
       const filter = encodeURIComponent("fields/Usuario eq '" + user.replaceAll("'","''") + "'")
       let url = await items() + '?$expand=fields($select=Title,Usuario,Questao,Tema,Instante,Dia,Acertou,Resposta,Gabarito,Enunciado)&$top=500&$filter=' + filter
