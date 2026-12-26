@@ -169,7 +169,40 @@ function shuffle(items){
   return copy
 }
 
-export function openQuiz({user='local', remote=null, ask=null}={}){
+export function choosePracticeProfile(select) {
+  const dialog = document.createElement('dialog')
+  dialog.setAttribute('aria-label', 'Perfil de Praticagem')
+  dialog.style.cssText = 'width:min(86vw,380px);box-sizing:border-box;border:none;border-radius:22px;padding:20px;color:#084e60;background:white;font:16px system-ui;text-align:center'
+  dialog.innerHTML = '<strong>Quem vai estudar?</strong>'
+  const profiles = [
+    ['AMAEL NOTINI', 'amael-notini'],
+    ['BERNARDO NOTINI', 'bernardonotini@energeticabr.com']
+  ]
+  for (const [name, id] of profiles) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = name
+    button.style.cssText = 'display:block;width:100%;margin-top:14px;padding:16px;border:none;border-radius:15px;background:#075568;color:white;font:inherit;font-weight:750;cursor:pointer'
+    button.onclick = () => {
+      if (!dialog.open) return
+      dialog.close()
+      select(id, name)
+    }
+    dialog.append(button)
+  }
+  const cancel = document.createElement('button')
+  cancel.type = 'button'
+  cancel.textContent = 'Voltar'
+  cancel.style.cssText = 'margin-top:12px;padding:12px;border:none;background:white;color:inherit;font:inherit;cursor:pointer'
+  cancel.onclick = () => dialog.close()
+  dialog.append(cancel)
+  dialog.onclose = () => dialog.remove()
+  document.body.append(dialog)
+  dialog.showModal()
+  return dialog
+}
+
+export function openQuiz({user='local', profileName='', remote=null, ask=null}={}){
   const {items:bank,exams}=expandedBank(questions())
   const {groups,unknown}=subjectIndex(bank,exams)
   const occurrences=officialByTopic(exams)
@@ -422,6 +455,16 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   dialog.oncancel=event=>{
     event.preventDefault()
     goBack()
+  }
+  if (profileName) {
+    const title = root.querySelector('header b')
+    title.style.flexDirection = 'column'
+    title.style.gap = '3px'
+    title.textContent = 'Rumo Prático'
+    const profile = document.createElement('small')
+    profile.style.cssText = 'font-size:11px;color:#bce3f2'
+    profile.textContent = profileName
+    title.append(profile)
   }
   let view='home'
   const score={}

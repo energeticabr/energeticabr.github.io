@@ -1198,11 +1198,10 @@ export function createAppController({
     const owner = account;
     const revision = sessionRevision;
     const current = () => !stopped && account === owner && sessionRevision === revision;
-    const [{openQuiz}, {sharePointHistory}] = await Promise.all([
+    const [{openQuiz, choosePracticeProfile}, {sharePointHistory}] = await Promise.all([
       import('./ui/praticagem.js'), import('./chat/praticagem-history.js')
     ]);
     if (!current() || practiceDialog?.open) return;
-    const user = owner.username.trim().toLowerCase();
     const remote = sharePointHistory(async scopes => {
       if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
       try {
@@ -1220,7 +1219,9 @@ export function createAppController({
       if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
       return answer;
     };
-    practiceDialog = openQuiz({user, remote, ask});
+    practiceDialog = choosePracticeProfile((user, profileName) => {
+      if (current()) practiceDialog = openQuiz({user, profileName, remote, ask});
+    });
   }
   let rentalsReportSession = null;
   let commercialDocumentsOpening = null;

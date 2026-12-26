@@ -2,7 +2,7 @@ import {expandedBank} from '../src/ui/cadernos-praticagem.js'
 import test from "node:test"
 import assert from "node:assert/strict"
 import {JSDOM} from "jsdom"
-import {questions, openQuiz} from "../src/ui/praticagem.js"
+import {questions, openQuiz, choosePracticeProfile} from "../src/ui/praticagem.js"
 import {renderChatMarkup} from "../src/ui/chat-view.js"
 
 test("banco de praticagem sem enunciados ou alternativas duplicados",()=>{
@@ -127,4 +127,24 @@ test("atalho exclusivo do NBPAR, correção e revisão",t=>{
   const correct=next.scan ? group['ABCDE'.indexOf(next.letter)] : [...group].find(btn=>btn.textContent.slice(2)===next.options[0][0])
   correct.click()
   assert.match(root.querySelector("[aria-live] p").textContent,/acertou/)
+})
+
+test("Praticagem pede o perfil a cada entrada e mantém o identificador histórico de Bernardo", t => {
+  const {window} = new JSDOM("<body></body>")
+  globalThis.document = window.document
+  t.after(() => { window.close(); delete globalThis.document })
+  window.HTMLDialogElement.prototype.showModal = function(){ this.open = true }
+  window.HTMLDialogElement.prototype.close = function(){ this.open = false }
+  const selected = []
+  for (const index of [0,1,2]) {
+    const dialog = choosePracticeProfile((id,name) => selected.push([id,name]))
+    const buttons = dialog.querySelectorAll('button')
+    assert.deepEqual([...buttons].map(b => b.textContent), ['AMAEL NOTINI','BERNARDO NOTINI','Voltar'])
+    buttons[index].click()
+    assert.equal(dialog.open,false)
+  }
+  assert.deepEqual(selected, [
+    ['amael-notini','AMAEL NOTINI'],
+    ['bernardonotini@energeticabr.com','BERNARDO NOTINI']
+  ])
 })
