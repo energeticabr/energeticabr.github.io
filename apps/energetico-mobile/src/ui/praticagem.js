@@ -1,3 +1,4 @@
+import { installQuestionBox } from './duvida-praticagem.js'
 import { expandedBank, displayOptions, collectionMenu, renderPaper, resultsNote } from './cadernos-praticagem.js'
 import { createHistory, showHistory } from '../chat/praticagem-history.js'
 
@@ -161,7 +162,7 @@ function shuffle(items){
   return copy
 }
 
-export function openQuiz({user='local', remote=null}={}){
+export function openQuiz({user='local', remote=null, ask=null}={}){
   const training=questions()
   const {items:bank,exams,original}=expandedBank(training)
   const host=document.createElement("div")
@@ -216,6 +217,22 @@ export function openQuiz({user='local', remote=null}={}){
   a{color:#095b78;font-weight:700}
   .studies{margin-top:1px;background:#d9edf2}
   aside h2{font-size:18px;margin:18px 0 0}
+  .ask{margin:14px 0;background:#e4eff6;color:#103c59;padding:0;box-shadow:none}
+  .ask summary{padding:14px;list-style:none;display:flex;align-items:center;gap:8px}
+  .ask summary::-webkit-details-marker{display:none}
+  .ask summary::before{content:"?";background:#076978;color:#fff;width:24px;text-align:center;border-radius:50%}
+  .ask summary::after{content:"+";margin-left:auto;font-size:21px}
+  .ask[open] summary::after{content:"−"}
+  .ask form{padding:0 13px 14px}
+  .ask textarea{box-sizing:border-box;display:block;width:100%;resize:vertical;font:400 16px/1.45 system-ui;color:#102e49;background:#fff;border:1px solid #87aabb;border-radius:10px;padding:12px;scroll-margin:15px}
+  .ask footer{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:11px}
+  .ask footer small{margin:0;font-size:13px}
+  .ask footer button{font-size:16px;width:auto;margin:0;padding:11px 17px;flex:none}
+  .ask footer button:disabled{background:#ccdce4;color:#495f73;box-shadow:none}
+  dialog.reply{position:fixed;inset:0;margin:auto;box-sizing:border-box;height:fit-content;max-height:78dvh;width:min(91%,550px);padding:0;border-radius:21px;background:#fff;color:#092947;box-shadow:0 18px 60px #00162b40;overflow:hidden}
+  .reply::backdrop{background:#04162c8a}
+  .reply button{position:absolute;top:5px;right:4px;margin:0;width:44px;height:44px;display:grid;place-content:center;background:transparent;color:#325975;font-size:26px;box-shadow:none}
+  .reply-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;line-height:1.56;font-weight:450;overflow:auto;max-height:78dvh;box-sizing:border-box;padding:31px 40px 27px 21px;overscroll-behavior:contain}
   </style><dialog aria-label="Praticagem"><header><b>⚓　Rumo Prático</b><button>Fechar</button></header><main></main></dialog>`
   const dialog=root.querySelector("dialog")
   const main=root.querySelector("main")
@@ -239,7 +256,13 @@ export function openQuiz({user='local', remote=null}={}){
   }
   document.addEventListener('visibilitychange',resume)
   document.defaultView.addEventListener('online',refresh)
+  let tutor
+  function leaveQuestion(){
+    tutor?.dispose()
+    tutor=null
+  }
   dialog.onclose=()=>{
+    leaveQuestion()
     document.defaultView.removeEventListener('online',refresh)
     document.removeEventListener('visibilitychange',resume)
     host.remove()
@@ -251,6 +274,7 @@ export function openQuiz({user='local', remote=null}={}){
   }
   for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'
   function home(){
+    leaveQuestion()
     view='home'
     back.onclick=()=>dialog.close()
     back.textContent="Fechar"
@@ -295,6 +319,7 @@ export function openQuiz({user='local', remote=null}={}){
     back.onclick=home
     let correct=0
     function show(index){
+      leaveQuestion()
       dialog.scrollTop=0
       if(index===deck.length){
         main.innerHTML=`<h1>${correct} acertos em ${index}</h1><button class="go">Voltar aos temas</button>`
@@ -317,6 +342,7 @@ export function openQuiz({user='local', remote=null}={}){
         group.append(button)
         button.onclick=()=>{
           if(button.disabled) return
+          tutor?.answered(i)
           const hit=option===q.options[0]
           correct+=Number(hit)
           score[q.id]=hit
@@ -343,6 +369,7 @@ export function openQuiz({user='local', remote=null}={}){
           status.scrollIntoView({block:"start"})
         }
       })
+      if(ask) tutor=installQuestionBox(main,q,choices,ask)
     }
     show(0)
   }

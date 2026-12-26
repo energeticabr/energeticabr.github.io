@@ -1214,7 +1214,13 @@ export function createAppController({
         return auth.getToken(scopes);
       }
     });
-    practiceDialog = openQuiz({user, remote});
+    const ask = async (payload, options) => {
+      if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
+      const answer = await client.askPractice(payload, options);
+      if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
+      return answer;
+    };
+    practiceDialog = openQuiz({user, remote, ask});
   }
   let rentalsReportSession = null;
   let commercialDocumentsOpening = null;

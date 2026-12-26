@@ -1,0 +1,107 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import {JSDOM} from "jsdom"
+import {openQuiz} from "../src/ui/praticagem.js"
+import {createChatClient} from "../src/chat/chat-client.js"
+import {NB_PORTAL_APP} from "../src/nb-participacoes.js"
+
+const nextTask = () => new Promise(resolve=>setImmediate(resolve))
+function setup(t,ask){
+  const {window}=new JSDOM("<body></body>",{url:"https://localhost"})
+  globalThis.document=window.document
+  globalThis.localStorage=window.localStorage
+  t.after(()=>{window.close();delete globalThis.document;delete globalThis.localStorage})
+  window.HTMLElement.prototype.scrollIntoView=()=>{}
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+  window.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
+  const dialog=openQuiz({ask})
+  const root=dialog.getRootNode()
+  const main=root.querySelector('main')
+  main.querySelector('aside details button:nth-of-type(2)').click()
+  const send=value=>{
+    main.querySelector('.ask').open=true
+    const field=main.querySelector('textarea')
+    field.value=value
+    field.dispatchEvent(new window.Event('input'))
+    main.querySelector('form button').click()
+  }
+  return {root,dialog,main,send}
+}
+
+test('dúvida antes e depois de responder, continuidade e pop-up só com resposta em texto',async t=>{
+  const calls=[]
+  const {root,main,send}=setup(t, async data=>{
+    calls.push(data)
+    return "  Aqui vai a explicação.\n<b>Sem HTML</b>  "
+  })
+  send('  ')
+  assert.equal(calls.length,0)
+  send('Pode dar uma pista?')
+  await nextTask()
+  assert.deepEqual(calls[0],{item:'dpc2006-1',order:[1,0,2,3,4],selected:null,question:'Pode dar uma pista?',turns:[]})
+  const popup=root.querySelector('dialog.reply')
+  assert.ok(popup.open)
+  assert.equal(popup.querySelector('.reply-text').textContent,'Aqui vai a explicação.\n<b>Sem HTML</b>')
+  assert.equal(popup.querySelector('b,textarea,h1,p,form'),null)
+  assert.equal(localStorage.length,0)
+  popup.querySelector('button').click()
+  main.querySelector('.letters button:nth-child(2)').click()
+  send('Onde encontro isso?')
+  await nextTask()
+  assert.equal(calls[1].selected,1)
+  assert.equal(calls[1].turns.length,1)
+  assert.equal(localStorage.length,1)
+  root.querySelector('dialog.reply').close()
+  main.lastElementChild.click()
+  send('Qual o tema?')
+  await nextTask()
+  assert.equal(calls[2].item,'dpc2006-2')
+  assert.deepEqual(calls[2].turns,[])
+  assert.equal(calls[2].selected,null)
+})
+
+test('ignora a resposta tardia ao trocar de questão e preserva dúvida em caso de erro',async t=>{
+  let finish,signal
+  const {root,main,send}=setup(t, (body,opts)=>{
+    if (signal) throw Object.assign(Error('detalhe interno'),{status:429})
+    signal=opts.signal
+    return new Promise(resolve=>{finish=resolve})
+  })
+  send('Explique A')
+  assert.equal(main.querySelector('textarea').readOnly,true)
+  main.querySelector('.letters button').click()
+  main.lastElementChild.click()
+  assert.equal(signal.aborted,true)
+  finish('resposta anterior')
+  await nextTask()
+  assert.equal(root.querySelector('.reply'),null)
+  send('Alternativa E?')
+  await nextTask()
+  assert.equal(main.querySelector('textarea').value,'Alternativa E?')
+  assert.match(main.querySelector('.ask small').textContent,/Aguarde/)
+  assert.equal(main.querySelector('form button').disabled,false)
+  assert.equal(root.querySelector('.reply'),null)
+})
+
+test('usa o canal do NBPAR autenticado sem repetir automaticamente uma consulta paga',async()=>{
+  const calls=[]
+  const config={
+    apiBaseUrl:'https://163-176-171-217.sslip.io',
+    tokenProvider:async ()=>'token-de-teste',
+    fetchImpl:async(url,options)=>{calls.push({url,...options});return Response.json({answer:'Resposta'})}
+  }
+  const body={item:'0',order:[3,2,0,1],selected:1,question:'E se fosse B?',turns:[]}
+  const client=createChatClient({...config, portalApp:NB_PORTAL_APP})
+  assert.equal(await client.askPractice({...body,secret:'omitido'}),'Resposta')
+  assert.equal(calls[0].headers.Authorization,'Bearer token-de-teste')
+  assert.equal(calls[0].headers['X-Portal-App'],NB_PORTAL_APP)
+  assert.ok(calls[0].url.endsWith('/api/portal-chat'))
+  assert.equal(calls[0].redirect,'error')
+  assert.deepEqual(JSON.parse(calls[0].body),{action:'nb_praticagem_duvida',...body})
+  await assert.rejects(createChatClient(config).askPractice(body))
+  const overloaded=createChatClient({...config,portalApp:NB_PORTAL_APP,fetchImpl:async()=>{
+    calls.push(1);return Response.json({error:'interno'},{status:429})
+  }})
+  await assert.rejects(overloaded.askPractice(body),{status:429})
+  assert.equal(calls.length,2)
+})
