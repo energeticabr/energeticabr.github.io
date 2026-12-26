@@ -579,6 +579,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
     dialog.scrollTop=0
   }
   let level=''
+  let relevance=''
+  function matchesFilters(q){
+    return (!level || q.difficulty===level) &&
+      (!relevance || likelihood(q.topic).label===relevance)
+  }
   function home(){
     const saved=view==='home' && current ? locationState() : null
     leaveQuestion()
@@ -588,9 +593,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
     navigation(false)
     shortcut.onclick=()=>dialog.close()
     shortcut.textContent="Fechar"
-    const solved=bank.filter(q=>q.id in score)
-    const missed=solved.filter(q=>!score[q.id] && (!level || q.difficulty===level))
-    const pool=level ? bank.filter(q=>q.difficulty===level) : bank
+    const pool=bank.filter(matchesFilters)
+    const solved=pool.filter(q=>q.id in score)
+    const missed=solved.filter(q=>!score[q.id])
     main.innerHTML=`<small>PSCPP　·　${pool.length.toLocaleString("pt-BR")} questões de treino</small>
       <div class="themeTitle"><h1>Escolha um tema</h1>
         <button data-performance aria-label="Meu desempenho" title="Meu desempenho">
@@ -601,6 +606,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
       </div>
       <small>Dificuldade das questões autorais</small>
       <div class="levels" role="group" aria-label="Dificuldade das questões autorais"></div>
+      <small>Relevância · frequência do tema nas provas da DPC</small>
+      <div class="levels" role="group" aria-label="Relevância"></div>
       <button class="go">⤨　Modo aleatório</button>
       ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
       <button data-history>Meu histórico　↗</button>
@@ -611,18 +618,24 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
     main.querySelector('[data-performance]').onclick=()=>navigate(performanceView)
     const random=main.querySelector('.go')
     random.onclick=()=>start(pool)
-    const picker=main.querySelector('.levels')
-    for(const value of ['',...levels]){
-      const button=document.createElement('button')
-      button.textContent=value || 'Todas'
-      button.dataset.level=value
-      button.setAttribute('aria-pressed',String(level===value))
-      button.onclick=()=>{
-        level=value
-        home()
-        main.querySelector('[data-level="'+value+'"]').focus({preventScroll:true})
+    random.disabled=!pool.length
+    if(!pool.length) random.textContent='Nenhuma questão com esses filtros'
+    const [difficultyPicker,relevancePicker]=main.querySelectorAll('.levels')
+    addFilter(difficultyPicker,'level',levels,level,value=>{level=value})
+    addFilter(relevancePicker,'relevance',['Muito alta','Alta','Média','Baixa'],relevance,value=>{relevance=value})
+    function addFilter(picker,key,choices,selected,select){
+      for(const value of ['',...choices]){
+        const button=document.createElement('button')
+        button.textContent=value || 'Todas'
+        button.dataset[key]=value
+        button.setAttribute('aria-pressed',String(selected===value))
+        button.onclick=()=>{
+          select(value)
+          home()
+          main.querySelector('[data-'+key+'="'+value+'"]').focus({preventScroll:true})
+        }
+        picker.append(button)
       }
-      picker.append(button)
     }
     if(missed.length) main.querySelector('[data-missed]').onclick=()=>start(missed,false,true)
     main.querySelector('[data-sync]').textContent=history.status()
@@ -646,7 +659,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
     const colors=["#076978","#3755a5","#914379","#a54525","#265879","#227350"]
     const grid=main.querySelector("section")
     for(const [topic,group] of groups){
-      const items=level?group.items.filter(q=>q.difficulty===level):group.items
+      const items=group.items.filter(matchesFilters)
       if(!items.length) continue
       const archive=level?[]:group.archive
       const card=document.createElement('div')
@@ -927,7 +940,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
         }
         if(!ordered || !index){
           const topics=new Set(pool.map(q=>q.topic))
-          const related=bank.filter(q=>topics.has(q.topic))
+          const related=bank.filter(q=>topics.has(q.topic) && matchesFilters)
           if(review && chooseQuestion(related,model,log.seen,counts)){
             const reinforce=document.createElement('button')
             reinforce.textContent='Treinar outras questões dos mesmos temas'

@@ -1,4 +1,4 @@
-import {expandedBank} from '../src/ui/cadernos-praticagem.js'
+import {expandedBank,topicLikelihood} from '../src/ui/cadernos-praticagem.js'
 import test from "node:test"
 import assert from "node:assert/strict"
 import {JSDOM} from "jsdom"
@@ -69,7 +69,23 @@ test("atalho exclusivo do NBPAR, correção e revisão",t=>{
   assert.deepEqual(counts(),[84,1,85])
   root.querySelector('[data-home]').click()
   const main=root.querySelector('main')
+  const {items,exams}=expandedBank(questions())
+  const chance=topicLikelihood(exams)
+  const chooseRelevance=value=>main.querySelector('[data-relevance="'+value+'"]').click()
+  for(const label of ['Muito alta','Alta','Média','Baixa','']){
+    chooseRelevance(label)
+    const filtered=items.filter(q=>!label || chance(q.topic).label===label)
+    assert.deepEqual([...main.querySelectorAll('[data-topic]')].map(b=>b.dataset.topic),[...new Set(filtered.map(q=>q.topic))])
+    assert.ok(main.querySelector('small').textContent.includes(filtered.length.toLocaleString('pt-BR')))
+  }
   const chooseLevel=value=>main.querySelector('[data-level="'+value+'"]').click()
+  chooseRelevance('Baixa')
+  chooseLevel('Média')
+  main.querySelector('.go').click()
+  assert.equal(main.querySelector('.chance b').textContent,'Baixa')
+  assert.ok(main.querySelector('small').textContent.includes('Média'))
+  root.querySelector('[data-home]').click()
+  chooseRelevance('')
   for(const level of ['Fácil','Média','Difícil']){
     chooseLevel(level)
     assert.equal(main.querySelector('[aria-pressed=true]').dataset.level,level)
