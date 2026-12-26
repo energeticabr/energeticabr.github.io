@@ -46,17 +46,7 @@ await change(share + "ShareViewController.swift", text => text.replaceAll(origin
 await change(share + "SharedInboxStore.swift", text => text.replaceAll(originalBundle, NB_BUNDLE_ID));
 
 const assetCatalog = new URL(main + "Assets.xcassets/", root);
-const icon = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" fill="#0c5568"/>
-  <rect x="135" y="135" width="754" height="754" rx="158" fill="none" stroke="#81b2bf" stroke-width="12"/>
-  <g fill="none" stroke="#fff" stroke-width="29" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M190 593V431l102 162V431"/>
-    <path d="M326 593V431h51c54 0 54 81 0 81h-51m51 0c65 0 65 81 0 81h-51"/>
-    <path d="M462 593V431h51c61 0 61 88 0 88h-51"/>
-    <path d="m589 593 55-162 55 162m-91-56h72"/>
-    <path d="M734 593V431h51c61 0 61 88 0 88h-51m49 0 52 74"/>
-  </g>
-</svg>`);
+const icon = await readFile(new URL("src/ui/nb-praticagem.svg", root));
 const iconSet = new URL("AppIcon.appiconset/", assetCatalog);
 const { images } = JSON.parse(await readFile(new URL("Contents.json", iconSet), "utf8"));
 await Promise.all([...new Map(images.map(image => [
@@ -64,7 +54,9 @@ await Promise.all([...new Map(images.map(image => [
 ]))].map(([file, size]) => sharp(icon).resize(size).removeAlpha().png().toFile(fileURLToPath(new URL(file, iconSet)))));
 const splashSet = new URL("Splash.imageset/", assetCatalog);
 const splash = JSON.parse(await readFile(new URL("Contents.json", splashSet), "utf8"));
-const mark = await sharp(icon).resize(320).png().toBuffer();
+// O iOS aplica sua própria máscara ao AppIcon. Só o selo da abertura recebe cantos arredondados.
+const mask = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320"><rect width="320" height="320" rx="72" fill="white"/></svg>');
+const mark = await sharp(icon).resize(320).composite([{ input: mask, blend: "dest-in" }]).png().toBuffer();
 await Promise.all([...new Set(splash.images.map(item => item.filename).filter(Boolean))].map(async file => {
   const path = fileURLToPath(new URL(file, splashSet));
   const { width, height } = await sharp(path).metadata();
