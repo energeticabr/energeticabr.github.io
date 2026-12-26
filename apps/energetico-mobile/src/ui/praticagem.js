@@ -424,10 +424,15 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .ask footer small{margin:0;font-size:13px}
   .ask footer button{font-size:16px;width:auto;margin:0;padding:11px 17px;flex:none}
   .ask footer button:disabled{background:#ccdce4;color:#495f73;box-shadow:none}
-  dialog.reply{position:fixed;inset:0;margin:auto;box-sizing:border-box;height:fit-content;max-height:78dvh;width:min(91%,550px);padding:0;border-radius:21px;background:#fff;color:#092947;box-shadow:0 18px 60px #00162b40;overflow:hidden}
+  dialog.reply{position:fixed;inset:0;margin:auto;box-sizing:border-box;height:fit-content;max-height:78dvh;width:min(91%,550px);padding:0;border-radius:21px;background:#fff;color:#092947;box-shadow:0 18px 60px #00162b40;overflow:auto;overscroll-behavior:contain}
   .reply::backdrop{background:#04162c8a}
-  .reply button{position:absolute;top:5px;right:4px;margin:0;width:44px;height:44px;display:grid;place-content:center;background:transparent;color:#325975;font-size:26px;box-shadow:none}
-  .reply-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;line-height:1.56;font-weight:450;overflow:auto;max-height:78dvh;box-sizing:border-box;padding:31px 40px 27px 21px;overscroll-behavior:contain}
+  .reply > button{position:sticky;top:0;margin:0 0 0 auto;border-radius:12px;width:44px;height:44px;display:grid;place-content:center;background:#fff;color:#325975;font-size:26px;box-shadow:none}
+  .reply-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;line-height:1.56;font-weight:450;box-sizing:border-box;padding:8px 21px 20px}
+  .reply .ask{margin:0;padding-top:14px}
+  .reply-loading{text-align:center;padding:0 16px 40px;font-weight:600}
+  .reply-loading span{display:block;font-size:42px;margin-bottom:12px;animation:anchor-rock 1s ease-in-out infinite alternate}
+  @keyframes anchor-rock{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}
+  @media(prefers-reduced-motion:reduce){.reply-loading span{animation:none}}
   .frequency{display:flex;justify-content:flex-end;margin:4px 0 12px}
   .frequency button{display:flex;gap:10px;align-items:center;width:auto;max-width:100%;margin:0;padding:7px 9px 7px 14px;border-radius:28px;background:#dcebf5;color:#123c5b;font-size:14px;box-shadow:0 2px 0 #c4d8e8}
   .frequency b{display:grid;place-items:center;min-width:32px;height:32px;border-radius:20px;background:#082947;color:white;font-size:17px}

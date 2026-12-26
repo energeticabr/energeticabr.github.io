@@ -33,7 +33,7 @@ function setup(t,ask,options={}){
   return {root,dialog,main,send}
 }
 
-test('dúvida antes e depois de responder, continuidade e pop-up só com resposta em texto',async t=>{
+test('dúvida antes e depois de responder, continuidade e pop-up com resposta em texto',async t=>{
   const calls=[]
   const {root,main,send}=setup(t, async data=>{
     calls.push(data)
@@ -47,7 +47,7 @@ test('dúvida antes e depois de responder, continuidade e pop-up só com respost
   const popup=root.querySelector('dialog.reply')
   assert.ok(popup.open)
   assert.equal(popup.querySelector('.reply-text').textContent,'Aqui vai a explicação.\n<b>Sem HTML</b>')
-  assert.equal(popup.querySelector('b,textarea,h1,p,form'),null)
+  assert.equal(popup.querySelector('b,h1,p'),null)
   assert.equal(Object.keys(localStorage).filter(key=>key.startsWith("nb.praticagem.v2.")).length,0)
   popup.querySelector('button').click()
   main.querySelector('.letters button:nth-child(2)').click()
@@ -73,7 +73,7 @@ test('ignora a resposta tardia ao trocar de questão e preserva dúvida em caso 
     return new Promise(resolve=>{finish=resolve})
   })
   send('Explique A')
-  assert.equal(main.querySelector('textarea').readOnly,true)
+  assert.equal(root.querySelector('dialog.reply textarea').readOnly,true)
   main.querySelector('.letters button').click()
   main.lastElementChild.click()
   assert.equal(signal.aborted,true)
@@ -228,7 +228,20 @@ test('Mestre Amador permite perguntar antes da resposta e depois da correção, 
   const right=choices.findIndex(option=>option.textContent.slice(1).trim()==='45°')
   assert.notEqual(right,-1)
   send('Qual operação devo usar?')
+  const reply=root.querySelector('dialog.reply')
+  assert.ok(reply.open)
+  assert.match(reply.querySelector('.reply-loading').textContent,/⚓/)
   await nextTask()
+  assert.equal(reply.querySelector('.reply-loading').hidden,true)
+  const follow=reply.querySelector('textarea')
+  follow.value='E se fosse a boreste?'
+  follow.dispatchEvent(new follow.ownerDocument.defaultView.Event('input'))
+  reply.querySelector('form button').click()
+  assert.equal(reply.querySelector('.reply-loading').hidden,false)
+  await nextTask()
+  const continuation=calls.pop()
+  assert.equal(continuation.question,'E se fosse a boreste?')
+  assert.equal(continuation.turns[0].answer,'Subtraia a marcação por bombordo.')
   assert.equal(calls[0].item,'ma.bearing4')
   assert.equal(calls[0].selected,null)
   assert.equal(calls[0].order[right],0)

@@ -26,9 +26,10 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     note.textContent = 'O ChatGPT não vê o PDF. Inclua na pergunta os dados necessários para resolver a questão.'
     field.before(note)
   }
+  const originalPlaceholder = field.placeholder
   const submit = panel.querySelector('button')
   const form = panel.querySelector('form')
-  const status = panel.querySelector('small')
+  const status = form.querySelector('small')
   const order = choices.map(option => question.options.indexOf(option))
   let pending = null
   let selected = null
@@ -46,7 +47,17 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     submit.textContent = pending ? 'Cancelar' : 'Enviar'
   }
 
-  function present(answer) {
+  function showReply(answer = '') {
+    if (!popup?.open) openPopup()
+    const body = popup.querySelector('.reply-text')
+    body.hidden = !answer
+    if (answer) body.textContent = answer
+    popup.querySelector('.reply-loading').hidden = Boolean(answer)
+    popup.querySelector('.ask').hidden = !answer
+    popup.scrollTop = 0
+  }
+
+  function openPopup() {
     popup = document.createElement('dialog')
     popup.setAttribute('aria-label','Resposta')
     popup.className = 'reply'
@@ -57,8 +68,14 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     close.onclick = () => close.parentElement.close()
     const body = document.createElement('div')
     body.className = 'reply-text'
-    body.textContent = answer
-    popup.append(close,body)
+    const loading = document.createElement('div')
+    loading.className = 'reply-loading'
+    loading.setAttribute('role','status')
+    loading.innerHTML = '<span aria-hidden="true">⚓</span>Preparando a resposta…'
+    const follow = document.createElement('div')
+    follow.className = 'ask'
+    follow.append(form)
+    popup.append(close,loading,body,follow)
     dialog.after(popup)
     const current = popup
     current.onclick = event => {
@@ -67,11 +84,21 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
       if (event.clientX < box.left || event.clientX > box.right ||
           event.clientY < box.top || event.clientY > box.bottom) current.close()
     }
-    current.onclose = () => {
-      current.remove()
-      if (current === popup) popup = null
-    }
+    current.onclose = () => restore(current)
     current.showModal()
+  }
+
+  function restore(current) {
+    current.remove()
+    if (current !== popup) return
+    popup = null
+    panel.append(form)
+    field.placeholder = originalPlaceholder
+    if (pending) {
+      cancel()
+      update()
+      status.textContent = 'Envio interrompido.'
+    }
   }
 
   field.oninput = update
@@ -84,7 +111,7 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
   }
   form.onsubmit = async event => {
     event.preventDefault()
-    if (disposed || !dialog.open || popup?.open) return
+    if (disposed || !dialog.open) return
     if (pending) {
       cancel()
       update()
@@ -98,6 +125,7 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     update()
     field.blur()
     status.textContent = 'Analisando a questão…'
+    showReply()
     const timer = setTimeout(() => controller.abort(), 55000)
     try {
       const answer = await ask({
@@ -106,14 +134,22 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
       }, { signal: controller.signal })
       if (pending !== controller || !dialog.open || !panel.isConnected) return
       if (!answer?.trim()) throw new Error('Resposta vazia')
-      present(answer.trim())
+      if (!popup?.open) return
+      showReply(answer.trim())
       turns.push({ question:questionText, answer:answer.slice(0,2400) })
       if (turns.length>2) turns.shift()
       field.value = ''
-      field.placeholder = 'Faça outra pergunta sobre esta questão'
+      field.placeholder = 'Pergunte sobre a resposta acima'
       status.textContent = 'Resposta por IA · OpenAI'
     } catch (error) {
       if (pending !== controller || !dialog.open) return
+      if (!popup?.open) return
+      const previous = popup.querySelector('.reply-text').textContent
+      if (previous) showReply(previous)
+      else {
+        popup.close()
+        if (popup) restore(popup)
+      }
       status.textContent = errors[error.status] || (controller.signal.aborted
         ? 'A resposta demorou demais. Tente novamente.'
         : 'Não foi possível obter a resposta. Confira a conexão e tente novamente.')
