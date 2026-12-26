@@ -245,6 +245,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
   .chance[data-chance="Média"]{background:#ffdf77;color:#573900}
   .origin{display:block;margin-top:12px;color:#076978;font-size:15px;line-height:1.35}
   h1{font-size:25px;margin:8px 0 16px;line-height:1.25;white-space:pre-line}
+  .questionPrompt{font-size:17px;font-weight:500;line-height:1.4}
   .themeTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 16px}
   .themeTitle h1{margin:0}
   .quizNav{display:flex;align-items:stretch;gap:8px;margin:12px 0;padding:0;flex-wrap:wrap}
@@ -717,7 +718,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
       }
     }else{
       // Um item antigo pode ter sido removido ou ter recebido outro gabarito.
-      main.innerHTML='<small>Meu histórico</small><h1></h1><p>Alternativas originais indisponíveis. Respostas registradas na tentativa:</p>'
+      main.innerHTML='<small>Meu histórico</small><h1 class=questionPrompt></h1><p>Alternativas originais indisponíveis. Respostas registradas na tentativa:</p>'
       main.querySelector('h1').textContent=row.Enunciado
       attemptSummary(main,row)
     }
@@ -769,7 +770,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null}={
     main.innerHTML=`<div class="questionHeading">
       <div><small>${context}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong></div>
       <button type="button" class="chance" data-chance="${stats.label}" aria-haspopup="dialog">Chance do tema<b>${stats.label}</b></button>
-    </div><h1>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
+    </div><h1 class=questionPrompt>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
     const badge=main.querySelector('.chance')
     badge.setAttribute('aria-label',`Chance do tema: ${stats.label}. ${q.topic} em ${stats.count} de ${stats.total} provas. Ver questões oficiais.`)
     const status=main.querySelector('[aria-live="polite"]')
