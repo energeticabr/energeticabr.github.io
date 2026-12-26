@@ -13,7 +13,7 @@ const basics = 'Barros · Navegar é Fácil'
 export function masterBank(shared){
   const bank = shared.filter(q=>['Navegação','Correntes','Radar','RIPEAM','Balizamento'].includes(q.topic))
   function add(id,topic,difficulty,prompt,source,answers,solution){
-    const options=answers.map((text,index)=>[text,index ? 'Revise o cálculo ou a identificação. '+solution : solution])
+    const options=answers.map(text=>[text,solution])
     bank.push({id:'ma.'+id,topic,difficulty,prompt,source,options,origin:'Mestre Amador · Autoral'})
   }
   for(let n=1;n<=12;n++){
@@ -39,6 +39,20 @@ export function masterBank(shared){
       [12+n,12-n,32+n,52+n].map(v=>v+' dm'),'Some a maré à sondagem e desconte o calado. 32 + '+n+' − 20 = '+(12+n)+' dm.')
     add('gm'+n,'Estabilidade','Difícil','KM de '+(90+n)+' cm e KG de 80 cm. A superfície livre reduz GM em 5 cm. Qual a altura metacêntrica corrigida?',basics,
       [5+n,10+n,15+n,90+n].map(v=>v+' cm'),'GM corrigida = KM − KG − correção de superfície livre = '+(5+n)+' cm.')
+    const start=38+n
+    const speed=4+n
+    const advance=speed*2
+    const beyond23=m=>'24°'+String(m-60).padStart(2,'0')+'′ S'
+    const position=m=>m<60 ? '23°'+String(m).padStart(2,'0')+'′ S' : beyond23(m)
+    add('parallel'+n,'Navegação estimada','Média','Sem vento nem corrente, a embarcação parte de '+position(start)+' com rumo verdadeiro 000° e velocidade de '+speed+' nós. Qual a latitude após duas horas?',navigation,
+      [start-advance,start-speed,start+advance,start-advance+1].map(position),'O movimento para norte reduz a latitude sul em '+advance+' minutos. Converta graus em minutos antes de subtrair.')
+    const observed=75+5*n
+    add('relative'+n,'Rumos e marcações','Média','Na proa verdadeira '+observed+'°, uma ilha tem marcação relativa circular de 280°. Qual é a marcação verdadeira?',navigation,
+      [observed+280,observed,observed+180,observed+80].map(v=>((v+360)%360)+'°'),'Some a marcação relativa no sentido horário à proa e reduza o resultado ao intervalo de 0° a 359°. '+observed+' + 280 − 360 = '+(observed-80)+'°.')
+    add('scale'+n,'Navegação estimada','Fácil','Numa carta de escala 1:50.000, a pernada mede '+n+' cm. Qual a distância em metros no terreno?',chart,
+      [n*500,n*50,n*5000,n*100].map(v=>v+' m'),'Cada centímetro equivale a 50.000 cm, ou 500 m. Multiplique '+n+' por 500.')
+    add('drift'+n,'Correntes','Difícil','Em três horas a estima sem corrente termina '+(n*3)+' MN a oeste da posição observada, na mesma latitude. Admita corrente constante como única causa. Qual o rumo e a velocidade da corrente?',navigation,
+      ['090° · '+n+' nós','270° · '+n+' nós','090° · '+(n*3)+' nós','270° · '+(n*3)+' nós'],'Trace o vetor da estima para a posição observada. Ele aponta para leste, e a razão entre '+(n*3)+' MN e 3 h é '+n+' nós.')
   }
   const sections=[
     ['Publicações náuticas',chart,[
@@ -119,7 +133,12 @@ export function masterReading(main,storage,user){
   readingView(main,storage,user,masterBooks,`<p>Programa e bibliografia sugerida · NORMAM-211/DPC, Anexo 5-A, item 2.</p>
     <p><a href="https://www.marinha.mil.br/cpba/sites/www.marinha.mil.br.cpba/files/2025-04/Instru%C3%A7%C3%B5es%20Geraris%20para%20o%20Exame%20Escrito%20para%20Mestre%20Amador.pdf#page=2">Programa e bibliografia do exame (PDF)</a></p>
     <p><a href="https://www.marinha.mil.br/dpc/normam-211">Marinha · Norma e anexos</a></p>
-    <p><a href="https://hotmart.com/pt-br/club/enauti/products/1349691">eNauti · Questionários e simulados 1, 2 e 3 (requer acesso ao curso)</a></p>
+    <p><a href="https://hotmart.com/pt-BR/club/enauti/products/1349691">eNauti · Curso e questionários</a> Os três simulados abaixo exigem acesso ao curso.</p>
+    <a href="https://hotmart.com/pt-BR/club/enauti/products/1349691/quiz/M7qZkKajOx">2.Q1 · Calunga e problemas de navegação</a>
+    <a href="https://hotmart.com/pt-BR/club/enauti/products/1349691/quiz/ROx6BYZJeD">2.Q2 · Fundamentos</a>
+    <a href="https://hotmart.com/pt-BR/club/enauti/products/1349691/content/0Ov0VPl8ej">Simulado 1</a>
+    <a href="https://hotmart.com/pt-BR/club/enauti/products/1349691/content/PeAzy3Y37W">Simulado 2</a>
+    <a href="https://hotmart.com/pt-BR/club/enauti/products/1349691/content/1465mlk3Od">Simulado 3</a>
 `)
   main.querySelector('h1').textContent='Bibliografia de Mestre Amador'
   for(const link of main.querySelectorAll('a')){
@@ -134,7 +153,7 @@ export function masterPaper(bank,shuffle){
     if(!groups.has(q.topic)) groups.set(q.topic,[])
     groups.get(q.topic).push(q)
   }
-  const charts=groups.get('Carta náutica')
+  const charts=groups.get('Carta náutica') ?? []
   groups.delete('Carta náutica')
   const plot=['lat','eta','plot','fix'].map(key=>shuffle(charts.filter(q=>q.id.startsWith('ma.'+key)))[0])
   const topics=shuffle([...groups.values()].map(shuffle))
