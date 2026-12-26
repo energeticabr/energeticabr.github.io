@@ -1,7 +1,7 @@
 import { chooseQuestion, eligibleQuestions, exposureLog, learner } from './treino-praticagem.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { readingView } from './pscpp/bibliografia.js'
-import { expandedBank, displayOptions, collectionMenu, renderPaper, resultsNote, officialByTopic } from './cadernos-praticagem.js'
+import { expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, resultsNote, officialByTopic } from './cadernos-praticagem.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate } from '../chat/praticagem-history.js'
 
 const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
@@ -165,8 +165,8 @@ function shuffle(items){
 }
 
 export function openQuiz({user='local', remote=null, ask=null}={}){
-  const training=questions()
-  const {items:bank,exams,original,drills}=expandedBank(training)
+  const {items:bank,exams}=expandedBank(questions())
+  const {groups,unknown}=subjectIndex(bank,exams)
   const occurrences=officialByTopic(exams)
   const host=document.createElement("div")
   document.body.append(host)
@@ -197,7 +197,6 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   .quota b{white-space:nowrap}
   .program{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0}
   .program a{display:block;overflow-wrap:anywhere;padding:10px;background:#e7f1fc;text-decoration:none;font-size:14px;border-radius:10px}
-  .studies.updates{background:#daf1e7;color:#084c38}
   .origin{display:block;margin-top:12px;color:#076978;font-size:15px;line-height:1.35}
   h1{font-size:25px;margin:8px 0 16px;line-height:1.25;white-space:pre-line}
   .themeTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 16px}
@@ -218,7 +217,15 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   .overall .breakdown b{color:#82edbe}
   .overall .breakdown b+b{color:#ffaaa7}
   section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  section button{min-width:0;overflow-wrap:anywhere;margin:0;background:var(--tile);color:white;min-height:94px;display:grid;align-content:space-between;box-shadow:inset 0 -4px #0002}
+  .topicCard{display:grid;grid-template-rows:1fr auto;min-width:0;background:var(--tile);border-radius:15px;overflow:hidden}
+  .topicCard button{min-width:0;overflow-wrap:anywhere;margin:0;background:transparent;color:white;min-height:84px;display:grid;align-content:space-between;box-shadow:none}
+  .topicCard .browse{min-height:44px;display:block;border-radius:0;padding:8px 14px;font-size:14px;background:#0002;border-top:1px solid #ffffff40}
+  .topicCard button:focus-visible{outline:3px solid #ffbe50;outline-offset:-4px}
+  .topicIndex button small{color:#4c6479;font-size:13px}
+  .topicIndex button{overflow-wrap:anywhere}
+  .topicIndex .yes small{color:#135642}
+  .topicIndex .no small{color:#872239}
+  .archive summary{font-size:16px}
   small{display:block;font-size:14px;font-weight:500;margin-top:6px;line-height:1.4}
   .go{color:#092642;background:#ffbe50;text-align:center;box-shadow:0 3px #d79627}
   .yes{background:#cef6e6;color:#084934}.no{background:#ffe0dc;color:#802e27}
@@ -269,18 +276,10 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   .readingGroup [hidden]{display:none}
   aside{margin:12px 0 18px}
   aside > details{border-left:5px solid #076978;padding:15px}
-  aside > details+details{border-color:#3755a5}
   aside details[open] > summary,aside details>small{margin-bottom:14px}
-  aside summary small{font-size:13px;color:#50657a}
-  aside details details{margin-bottom:16px}
-  aside button small{color:#52667a;font-weight:500}
-  .numbers,.letters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-  .numbers button,.letters button{padding:11px 0;text-align:center;margin-bottom:3px;font-variant-numeric:tabular-nums}
-  .numbers button{font-size:14px}
+  .letters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  .letters button{padding:11px 0;text-align:center;margin-bottom:3px;font-variant-numeric:tabular-nums}
   .letters button{min-height:46px;font-size:18px}
-  aside .numbers button.yes{background:#d4f8ed;color:#12533d}
-  aside .numbers button.no{background:#ffe3dd;color:#812435}
-  .numbers .void{background:#dfe5eb;text-decoration:line-through}
   .archive{margin:12px 0}
   .sheet{overflow:auto;margin:12px 0;border-radius:10px;cursor:zoom-in;background:white;max-height:54dvh;overscroll-behavior:contain}
   .sheet img{display:block;width:100%;height:auto}
@@ -293,7 +292,6 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   .note p{font-size:15px;overflow-wrap:anywhere;margin:7px 0;white-space:pre-line}
   nav{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;padding:10px 0}
   a{color:#095b78;font-weight:700}
-  .studies{margin-top:1px;background:#d9edf2}
   aside h2{font-size:18px;margin:18px 0 0}
   .ask{margin:14px 0;background:#e4eff6;color:#103c59;padding:0;box-shadow:none}
   .ask summary{padding:14px;list-style:none;display:flex;align-items:center;gap:8px}
@@ -402,6 +400,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   const reviewList={
     limit:15,
     lookup:row=>reviewData(row,questionIndex.get(String(row.Questao))),
+    subject:row=>questionIndex.get(String(row.Questao))?.topic ?? row.Tema,
     open:row=>navigate(()=>reviewAttempt(row))
   }
   const history=createHistory(user,remote,storage,()=>{
@@ -453,7 +452,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     const subjects=new Map([...counts.keys()].map(topic=>[topic,{hits:0,total:0}]))
     let hits=0
     for(const row of rows){
-      const topic=row.Tema || questionIndex.get(String(row.Questao))?.topic || 'Sem matéria'
+      const topic=questionIndex.get(String(row.Questao))?.topic || row.Tema || 'Sem matéria'
       if(!subjects.has(topic)) subjects.set(topic,{hits:0,total:0})
       const result=subjects.get(topic)
       result.total++
@@ -513,7 +512,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         </button>
       </div>
       <button class="go">⤨　Modo aleatório</button>
-      <small style="margin:0 0 14px">Mais treino nos temas frequentes das provas e nos seus pontos fracos. A questão só volta após 5 outras e pelo menos 10 minutos. Para consultar antes, abra pelo número da prova. Após um acerto, a primeira revisão é em 1 dia.</small>
+      <small style="margin:0 0 14px">Mais treino nos temas frequentes das provas e nos seus pontos fracos. A questão só volta após 5 outras e pelo menos 10 minutos. Para consultar antes, use a lista do tema. Após um acerto, a primeira revisão é em 1 dia.</small>
       ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
       <button data-history>Meu histórico　↗</button>
       <button data-reading>Bibliografia　↗</button>
@@ -544,20 +543,62 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       showHistory(main,history,home,reviewList)
       dialog.scrollTop=0
     }
-    collectionMenu(main,exams,original,score,start,training,drills)
+    studyNotes(main,groups,unknown,occurrences)
     const colors=["#076978","#3755a5","#914379","#a54525","#265879","#227350"]
     const grid=main.querySelector("section")
-    const featured=['Economia marítima','Direito processual marítimo','Planejamento portuário','Fatores humanos','Meio ambiente','Amazônia Azul']
-    for(const topic of new Set([...featured,...bank.map(q=>q.topic)])){
-      const subset=bank.filter(q=>q.topic===topic)
-      const tile=document.createElement("button")
-      tile.style.setProperty("--tile",colors[grid.children.length%colors.length])
-      tile.innerHTML=`${topic==="Direito processual marítimo"?"Direito marítimo · Processo":topic}<small>${subset.filter(q=>q.id in score).length} de ${subset.length}</small>`
-      tile.onclick=()=>start(subset)
-      grid.append(tile)
+    for(const [topic,{items,archive}] of groups){
+      const card=document.createElement('div')
+      card.className='topicCard'
+      card.style.setProperty('--tile',colors[grid.children.length%colors.length])
+      const tile=document.createElement('button')
+      tile.dataset.topic=topic
+      tile.innerHTML=`${topic==="Direito processual marítimo"?"Direito marítimo · Processo":topic}<small>${items.filter(q=>q.id in score).length} de ${items.length}</small>`
+      tile.onclick=()=>start(items)
+      const browse=document.createElement('button')
+      browse.className='browse'
+      browse.textContent='Ver lista　›'
+      browse.setAttribute('aria-label','Lista de questões de '+topic)
+      browse.onclick=()=>navigate(()=>browseTopic(topic,items,archive))
+      card.append(tile,browse)
+      grid.append(card)
     }
     dialog.scrollTop=0
     restore(saved)
+  }
+  function browseTopic(topic,items,archive){
+    view='topic'
+    leaveQuestion()
+    navigation(false,true)
+    dialog.scrollTop=0
+    main.innerHTML='<h1></h1><button class="go">Treinar este tema →</button><div class="topicIndex"></div>'
+    main.querySelector('h1').textContent=topic
+    main.querySelector('.go').onclick=()=>start(items)
+    const list=main.querySelector('.topicIndex')
+    for(const q of archive) archiveNote(list,q)
+    const sorted=[...items.filter(q=>q.scan),...items.filter(q=>!q.scan)]
+    const size=40
+    const more=document.createElement('button')
+    list.after(more)
+    let shown=0
+    function append(){
+      for(const q of sorted.slice(shown,shown+size)){
+        const row=document.createElement('button')
+        row.dataset.item=q.id
+        const label=document.createElement('small')
+        const result=q.id in score ? (score[q.id]?'✓ Acerto':'✗ Erro') : ''
+        if(result) row.className=score[q.id]?'yes':'no'
+        label.textContent=[q.scan?q.prompt:'CODEX · '+(shown+1),result].filter(Boolean).join(' · ')
+        const stem=(q.stem || q.prompt).trim().replace(/\s+/g,' ')
+        row.append(label,stem.length>115 ? stem.slice(0,115)+'…' : stem)
+        row.onclick=()=>start(items,true,false,q)
+        list.append(row)
+        shown++
+      }
+      if(shown===sorted.length) more.remove()
+      else more.textContent='Mostrar mais · '+shown+' de '+sorted.length
+    }
+    more.onclick=append
+    append()
   }
   function reviewAttempt(row){
     view='attempt'
@@ -686,8 +727,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   }
   function start(pool,ordered=false,review=false,directQuestion=null,official=false){
     const entryDepth=trail.length
-    // Os números do índice são consultas explícitas. O caderno inteiro segue
-    // em ordem, pulando as questões que ainda estão no período de espera.
+    // Uma consulta direta pode abrir questões em pausa. Ao pular, continue no mesmo tema.
     let correct=0
     let answered=0
     let cursor=0
@@ -706,7 +746,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         if(official) q=pool[cursor++]
         else if(directQuestion && !index){
           q=directQuestion
-          cursor=pool.indexOf(q)+1
+          cursor=0
         }
         else if(directQuestion && pages[0].selected!==undefined) q=null
         else if(ordered){

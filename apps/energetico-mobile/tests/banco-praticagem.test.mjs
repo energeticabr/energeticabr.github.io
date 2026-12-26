@@ -36,7 +36,8 @@ test('distribuição integral por maiores restos e reserva para o programa de 20
   assert.equal(extra.length,100)
   for(const q of items){
     if(extra.includes(q)) continue
-    const area=axis[q.topic] ?? q.topic
+    const seed=q.seedTopic ?? q.topic
+    const area=axis[seed] ?? seed
     tally.set(area,(tally.get(area)??0)+1)
   }
   assert.deepEqual(tally,targets)

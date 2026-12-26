@@ -57,7 +57,7 @@ test("atalho exclusivo do NBPAR, correção e revisão",t=>{
   setDate(1,'')
   assert.deepEqual(counts(),[84,1,85])
   root.querySelector('[data-home]').click()
-  root.querySelector("button[data-original-bank]").click()
+  root.querySelector('[data-topic="Inglês marítimo"]').click()
   const first=root.querySelector('h1').textContent
   root.querySelector('[data-skip]').click()
   assert.notEqual(root.querySelector('h1').textContent,first)

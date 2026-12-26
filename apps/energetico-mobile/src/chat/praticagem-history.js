@@ -190,7 +190,7 @@ function historyCard(parent,row,review){
   const card=line(parent,'button','',row.Acertou==='Sim'?'attempt yes':'attempt no')
   const stamp=attemptDate(row)
   line(card,'span',(row.Acertou==='Sim'?'✓ Acerto':'✗ Erro')+'　·　'+stamp+'　›','stamp')
-  line(card,'small',row.Tema)
+  line(card,'small',review.subject?.(row) ?? row.Tema)
   line(card,'strong',row.Enunciado)
   attemptSummary(card,row,review.lookup?.(row))
   card.onclick=()=>review.open(row)

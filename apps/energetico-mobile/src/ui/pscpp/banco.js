@@ -12,7 +12,8 @@ export function distribution(exams){
   for(const exam of exams){
     if(!exam.code.startsWith('dpc')) continue
     for(const q of exam.active) {
-      const area=axis[q.topic] ?? q.topic
+      const topic=q.seedTopic ?? q.topic
+      const area=axis[topic] ?? topic
       history.set(area,(history.get(area)??0)+1)
     }
   }
@@ -114,7 +115,8 @@ export function completeBank(items,exams){
   const family=authoring()
   const added=[]
   for(const q of items){
-    const key=axis[q.topic] ?? q.topic
+    const topic=q.seedTopic ?? q.topic
+    const key=axis[topic] ?? topic
     if(!targets.has(key)) throw Error('Fora do recorte: '+key)
     targets.set(key,targets.get(key)-1)
   }

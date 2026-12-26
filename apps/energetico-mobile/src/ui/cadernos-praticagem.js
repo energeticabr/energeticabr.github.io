@@ -1,5 +1,5 @@
-import { completeBank, distribution } from './pscpp/banco.js'
-import { programURL,bibliographyURL,reserve } from './pscpp/recorte.js'
+import { completeBank } from './pscpp/banco.js'
+import { programURL,bibliographyURL } from './pscpp/recorte.js'
 import recent from './recortes-marinha.json' with { type:'json' }
 import { classify,inProgram } from './pscpp/recorte.js'
 import material from './provas-praticagem.json' with { type:'json' }
@@ -67,7 +67,7 @@ export function officialByTopic(exams){
 
 export function expandedBank(legacy){
   const exams=examLibrary()
-  const original=caseStudies()
+  const original=caseStudies().map(classify)
   const items=[...legacy,...exams.flatMap(exam=>exam.active),...original]
   // O lote complementar não desloca itens nem altera os IDs das tentativas.
   const base=items.filter(q=>!/^ca2[2-5][ab]$/.test(q.collection))
@@ -89,12 +89,6 @@ function element(parent, tag, value, className){
   return el
 }
 
-function action(parent, title, fn){
-  const item=element(parent,'button',title)
-  item.type='button'
-  item.onclick=fn
-  return item
-}
 
 function picture(parent,q) {
   const frame=element(parent,'div','','sheet')
@@ -165,89 +159,51 @@ export function resultsNote(main,q,chosen){
   sources(note,{...q,code:q.collection})
 }
 
-export function collectionMenu(main,exams,original,score,start,training,drills){
-  const section=main.querySelector('section')
-  const list=document.createElement('aside')
-  section.before(list)
-  function pack(title, count, opened=false){
-    const group=element(list,'details','')
-    const summary=element(group,'summary',title)
-    element(summary,'small',count)
-    group.open=opened
-    return group
+export function subjectIndex(items,exams){
+  const groups=new Map()
+  for(const q of items){
+    if(!q.topic || q.topic==='Arquivo') throw Error('Sem tema: '+q.id)
+    if(!groups.has(q.topic)) groups.set(q.topic,{items:[],archive:[]})
+    groups.get(q.topic).items.push(q)
   }
-  function addBook(parent,exam){
-    const {name,edition,active,archive,rows}=exam
-    const btn=action(parent,name,()=>start(active,true))
-    element(btn,'small',edition)
-    const done=active.filter(q=>q.id in score).length
-    element(btn,'small',done+' de '+active.length+' respondidas'+(archive.length?' · '+archive.length+' anuladas':''))
-    const select=element(parent,'details','')
-    element(select,'summary','Ir direto à questão')
-    const numbers=element(select,'div','','numbers')
-    for(const q of rows){
-      const node=action(numbers,q.number,()=>start(active,true,false,q))
-      node.title=q.prompt
-      if(q.annulled){
-        node.className='void'
-        node.onclick=()=>{
-          const area=element(select,'article','','archive')
-          numbers.after(area)
-          for(const prev of select.querySelectorAll('article')) if(prev!==area) prev.remove()
-          element(area,'b',q.origin)
-          element(area,'p','Questão '+q.number+' · Anulada')
-          element(area,'small',q.collection==='dpc2012'?'A banca indicou um erro na afirmativa IV. Consulte o item sem registrar resposta.':q.stem)
-          picture(area,q)
-          link(area,'Ver registro da DPC ↗',q.pdf)
-          if(q.collection==='dpc2008') link(area,'Transcrição de 2008 no fórum de praticagem · fonte não oficial ↗','https://forum.opraticantedepratico.com/viewtopic.php?t=521')
-          area.scrollIntoView({block:'nearest'})
-        }
-      } else if (q.id in score) {
-        node.className=score[q.id]?'yes':'no'
-        node.textContent+=(score[q.id]?' ✓':' ×')
-      }
-      node.setAttribute('aria-label',q.prompt+(q.annulled?' · Anulada':q.id in score?score[q.id]?' · Acerto':' · Erro':''))
-    }
-    sources(select,exam)
+  const unknown=[]
+  for(const q of exams.flatMap(exam=>exam.archive)){
+    const group=groups.get(q.topic)
+    if(group) group.archive.push(q)
+    else unknown.push(q)
   }
-  const official=exams.filter(e=>e.code.startsWith('dpc'))
-  const extra=exams.filter(e=>!e.code.startsWith('dpc'))
-  const size=arr=>arr.reduce((sum,e)=>sum+e.active.length,0)
-  const voidCount=official.reduce((count,exam)=>count+exam.archive.length,0)
-  const previous=pack('Provas de Praticante de Prático',size(official)+' válidas · '+voidCount+' anuladas para consulta')
-  element(previous,'small','Ordem e letras originais. As anuladas ficam em cinza no índice e não afetam o histórico. Use o gabarito da época ao estudar normas antigas.')
-  action(previous,'Sortear só questões do PSCPP',()=>start(official.flatMap(exam=>exam.active)))
-  for(const exam of official) addBook(previous,exam)
-  const more=pack('Marinha e outros concursos',size(extra)+' questões selecionadas')
-  element(more,'small','Seleção por assunto · os números correspondem aos cadernos originais. Confira a norma vigente ao rever questões antigas.')
-  action(more,'Sortear outras provas',()=>start(extra.flatMap(exam=>exam.active)))
-  const captains=extra.filter(e=>e.code.startsWith('ca2'))
-  action(more,'Capitão-Amador · 2022 a 2025',()=>start(captains.flatMap(e=>e.active)))
-  element(more,'small','100 questões com gabarito · duas provas por ano, nas edições de 2022 a 2025.')
-  for(const exam of [...extra].reverse()) addBook(more,exam)
-  const {historical,dedicated,slots,targets,history}=distribution(exams)
-  const scope=pack('Programa e distribuição','Anexos 2-A e 2-B · DPC · abril de 2026')
-  element(scope,'small',slots.toLocaleString('pt-BR')+' vagas de treino proporcionais às '+historical+' questões válidas dos quatro cadernos PSCPP no recorte. Estabilidade soma-se a Arte naval, Correntes a Navegação e Inglês marítimo a Comunicações.')
-  element(scope,'small',dedicated.toLocaleString('pt-BR')+' vagas adicionais para assuntos destacados na revisão, inclusive direito processual. É uma escolha de estudo. O edital definirá o conteúdo e os pesos da prova.')
-  element(scope,'small','Cada linha mostra a incidência no recorte e a quantidade no treino. Itens de direito processual foram reclassificados por assunto.')
-  for(const [topic,n] of [...targets].sort((a,b)=>b[1]-a[1])){
+  return {groups,unknown}
+}
+
+export function archiveNote(parent,q){
+  const area=element(parent,'details','','archive')
+  element(area,'summary',q.prompt+' · Anulada')
+  element(area,'small',q.collection==='dpc2012'
+    ? 'Atracação · Erro na afirmativa IV. A questão não conta pontos.'
+    : q.collection==='dpc2008'
+      ? 'Tema atribuído a partir da transcrição não oficial. O registro da DPC traz apenas o aviso de anulação.'
+      : 'O registro da DPC não contém o enunciado. Não é possível confirmar o tema.')
+  picture(area,q)
+  link(area,'Registro da DPC ↗',q.pdf)
+  if(q.collection==='dpc2008') link(area,'Transcrição de apoio ↗','https://forum.opraticantedepratico.com/viewtopic.php?t=521')
+}
+
+export function studyNotes(main,groups,unknown,occurrences){
+  const list=element(main,'aside','')
+  if(unknown.length){
+    const archive=element(list,'details','')
+    element(archive,'summary',unknown.length+' anuladas sem enunciado')
+    for(const q of unknown) archiveNote(archive,q)
+  }
+  const scope=element(list,'details','')
+  element(scope,'summary','Programa e distribuição')
+  element(scope,'small','Questões válidas de prático (2006, 2008, 2011 e 2012) → total disponível no tema, incluindo as outras seleções e os exercícios autorais.')
+  for(const [topic,group] of groups){
     const row=element(scope,'div',topic,'quota')
-    element(row,'b',(history.get(topic)??0)+' → '+n.toLocaleString('pt-BR'))
+    element(row,'b',(occurrences.get(topic)?.length??0)+' → '+group.items.length.toLocaleString('pt-BR'))
   }
-  element(scope,'small','Reserva de estudo · '+Object.entries(reserve).map(([topic,n])=>topic+' +'+n).join(' · '))
-  element(scope,'small','As questões CODEX incluem variações de cenários numéricos e associações de casos. A prova original mostra o cargo e o ano.')
-  element(scope,'small','As 100 questões adicionais da Marinha entram além das 16 mil dessa distribuição.')
-  const officialLinks=element(scope,'nav','','program')
-  link(officialLinks,'Programa da DPC ↗',programURL)
-  link(officialLinks,'Bibliografia ↗',bibliographyURL)
-  const menu=action(list,'Exercícios do programa revisado',()=>start(drills))
-  menu.className='studies updates'
-  element(menu,'small',drills.length.toLocaleString('pt-BR')+' exercícios CODEX · cenários e cálculos')
-  const study=action(list,'Questões autorais da bibliografia',()=>start(original))
-  study.className='studies'
-  element(study,'small',original.length+' autorais · Bibliografia da NORMAM-311/DPC, anexo 2-B')
-  const legacy=action(list,'Exercícios e associações',()=>start(training))
-  legacy.setAttribute('data-original-bank','')
-  element(legacy,'small',training.length.toLocaleString('pt-BR')+' questões do banco inicial')
-  element(list,'h2','Treinar por tema')
+  element(scope,'small','As contagens refletem o banco atual. O edital definirá os pesos da prova.')
+  const nav=element(scope,'nav','','program')
+  link(nav,'Programa da DPC ↗',programURL)
+  link(nav,'Bibliografia ↗',bibliographyURL)
 }

@@ -129,7 +129,8 @@ test('lista das últimas tentativas, detalhes de acerto e erro, paginação e vo
 
 test('abertura de prova preserva as letras, imagem e explicação de uma resposta errada',t=>{
   const {main,root,back,history}=openStudent(t)
-  main.querySelector('aside details button:nth-of-type(2)').click()
+  main.querySelector('[data-topic="Arte naval"]').nextElementSibling.click()
+  main.querySelector('[data-item="dpc2006-1"]').click()
   const paper=main.querySelector('img').src
   main.querySelector('.letters button').click()
   root.querySelector('[data-shortcut]').click()

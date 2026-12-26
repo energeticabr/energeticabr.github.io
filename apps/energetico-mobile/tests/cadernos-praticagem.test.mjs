@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
 import {openQuiz, questions} from '../src/ui/praticagem.js'
-import { expandedBank,displayOptions,officialByTopic,examLibrary } from '../src/ui/cadernos-praticagem.js'
+import { expandedBank,displayOptions,officialByTopic,examLibrary,subjectIndex } from '../src/ui/cadernos-praticagem.js'
 import {readFileSync} from 'node:fs'
 import {attempt} from '../src/chat/praticagem-history.js'
 
@@ -60,7 +60,34 @@ test('cadernos, gabaritos, fontes, numeração e tentativas',()=>{
   }
 })
 
-test('PSCPP em ordem, questão anulada em consulta e correção da alternativa E',t=>{
+test('todos os itens de concurso estão no tema, sem duplicar ou pontuar anulações',()=>{
+  const {items,exams}=expandedBank(questions())
+  const {groups,unknown}=subjectIndex(items,exams)
+  const all=[...groups.values()].flatMap(group=>group.items)
+  assert.equal(all.length,16100)
+  assert.equal(new Set(all.map(q=>String(q.id))).size,16100)
+  assert.equal(all.filter(q=>q.scan).length,493)
+  const archived=[...groups.values()].flatMap(group=>group.archive)
+  const records=[...all.filter(q=>q.scan),...archived,...unknown]
+  assert.equal(records.length,503)
+  assert.equal(new Set(records.map(q=>q.id)).size,503)
+  assert.equal(archived.length,6)
+  assert.ok(unknown.every(q=>q.annulled && q.collection==='dpc2011'))
+  for(const exam of exams){
+    for(const q of exam.active) assert.ok(groups.get(q.topic).items.includes(q),q.id)
+    for(const q of exam.archive) assert.ok(!all.includes(q))
+  }
+  const currents=groups.get('Correntes').items
+  for(const id of ['dpc2012-25','mb15-50','cpa19-3.5','ca23a-19']){
+    assert.ok(currents.some(q=>q.id===id),id)
+  }
+  assert.ok(groups.get('Navegação').items.some(q=>q.id==='ca24a-19'))
+  assert.ok(groups.get('Marés').items.some(q=>q.id==='mb15-28'))
+  assert.ok(groups.get('Radar').items.some(q=>q.id==='dpc2012-27'))
+  assert.ok(groups.get('Hidrodinâmica').items.some(q=>q.id==='dpc2012-41'))
+})
+
+test('índice por tema, anuladas, gabarito original e série oficial do tema',t=>{
   const {window}=new JSDOM('<body></body>',{url:'https://localhost'})
   globalThis.document=window.document
   globalThis.localStorage=window.localStorage
@@ -71,18 +98,27 @@ test('PSCPP em ordem, questão anulada em consulta e correção da alternativa E
   const root=document.body.lastElementChild.shadowRoot
   const main=root.querySelector('main')
   const home=()=>root.querySelector('header [data-shortcut]').click()
-  const idx=()=>main.querySelectorAll('aside .numbers')
+  const openItem=id=>{
+    const q=examLibrary().flatMap(e=>e.rows).find(q=>q.id===id)
+    const topic=[...main.querySelectorAll('[data-topic]')].find(el=>el.dataset.topic===q.topic)
+    topic.nextElementSibling.click()
+    main.querySelector('[data-item="'+id+'"]').click()
+  }
   const byTopic=officialByTopic(examLibrary())
   const official=[...byTopic.values()].flat()
   assert.equal(official.length,253)
   assert.equal(new Set(official.map(q=>q.id)).size,253)
   assert.ok(official.every(q=>q.collection.startsWith('dpc') && !q.annulled))
-  assert.equal(idx().length,16)
-  assert.equal(idx()[0].children.length,70)
-  idx()[1].children[13].click()
+  assert.equal(main.querySelector('aside button'),null)
+  assert.doesNotMatch(main.textContent,/Provas de Praticante de Prático|Marinha e outros concursos|Exercícios e associações/)
+  assert.equal(main.querySelectorAll('aside .archive').length,4)
+  const maneuver=main.querySelector('[data-topic="Manobra"]')
+  maneuver.nextElementSibling.click()
+  assert.equal(main.querySelectorAll('.archive').length,3)
   assert.match(main.querySelector('.archive').textContent,/Anulada/)
   assert.equal(Object.keys(localStorage).filter(key=>key.startsWith("nb.praticagem.v2.")).length,0)
-  main.querySelector('aside details button:nth-of-type(2)').click()
+  home()
+  openItem('dpc2006-1')
   assert.equal(main.querySelector('.origin + h1').textContent,'Questão 1')
   assert.equal(main.querySelector('.origin').textContent,'(Praticante de Prático-2006)')
   assert.ok(main.querySelector('.sheet img').src.endsWith('dpc2006/1.webp'))
@@ -93,36 +129,35 @@ test('PSCPP em ordem, questão anulada em consulta e correção da alternativa E
   assert.equal(main.querySelectorAll('.note .reason.incorrect').length,4)
   assert.equal(main.querySelectorAll('.note .reason.correct').length,1)
   main.lastElementChild.click()
-  assert.equal(main.querySelector('.origin + h1').textContent,'Questão 2')
-  assert.equal(main.querySelector('.origin').textContent,'(Praticante de Prático-2006)')
+  assert.match(main.querySelector('h1').textContent,/acertos em 1/)
   home()
-  main.querySelector("aside details button:nth-of-type(2)").click()
-  assert.equal(main.querySelector('.origin + h1').textContent,'Questão 3')
-  home()
-  idx()[2].children[54].click()
+  openItem('dpc2011-55')
   main.querySelector('.letters button:nth-child(5)').click()
   assert.match(main.querySelector('[aria-live] p').textContent,/acertou/)
   assert.match(main.querySelector('.note').textContent,/regra 28/)
   home()
-  assert.equal(idx()[2].children[54].className,'yes')
+  const answered=id=>main.querySelector('[data-item="'+id+'"]')
+  main.querySelector('[data-topic="RIPEAM"]').nextElementSibling.click()
+  assert.equal(answered('dpc2011-55').className,'yes')
   assert.equal(Object.keys(localStorage).filter(key=>key.startsWith("nb.praticagem.v2.")).length,2)
-  idx()[0].children[0].click()
-  assert.equal(main.querySelector('.frequency b').textContent,'25')
+  home()
+  openItem('dpc2006-1')
+  const series=byTopic.get('Arte naval')
+  assert.equal(main.querySelector('.frequency b').textContent,String(series.length))
   root.querySelector('.frequency button').click()
   const popup=root.querySelector('.past')
   popup.close=()=>popup.remove()
   const links=popup.querySelectorAll('article button')
-  assert.equal(links.length,25)
+  assert.equal(links.length,series.length)
   assert.ok(links[0].textContent.includes('Associe os termos'))
   assert.equal(popup.querySelectorAll('img').length,0)
-  links[24].click()
-  const series=byTopic.get('Arte naval')
+  links[series.length-1].click()
   for(const item of [series.at(-1),...series.slice(0,-1)]){
     assert.equal(main.querySelector('.sheet img').getAttribute('src'),item.scan)
     main.querySelector('.letters button').click()
     main.lastElementChild.click()
   }
-  assert.match(main.querySelector('h1').textContent,/em 25$/)
+  assert.ok(main.querySelector('h1').textContent.endsWith('em '+series.length))
   main.querySelector('button').click()
   assert.ok(main.querySelector('.sheet img').src.endsWith('dpc2006/1.webp'))
 })

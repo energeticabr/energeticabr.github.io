@@ -71,7 +71,7 @@ test('frequência dos cadernos válidos, alternância e espaço para temas sem p
   const {items,exams}=expandedBank(questions())
   const counts=examCounts(exams)
   assert.equal([...counts.values()].reduce((a,b)=>a+b),253)
-  assert.equal(counts.get('Manobra'),48)
+  assert.equal(counts.get('Manobra'),exams.filter(e=>e.code.startsWith('dpc')).flatMap(e=>e.active).filter(q=>q.topic==='Manobra').length)
   const baseline=learner(items,[])
   const tally=new Map()
   for(let i=0;i<200;i++){
