@@ -284,6 +284,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .levels button[aria-pressed=true]{background:#0b6474;color:white;box-shadow:0 3px 0 #074752}
   section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .topicCard{display:grid;grid-template-rows:1fr auto;min-width:0;background:var(--tile);border-radius:15px;overflow:hidden}
+  .topicCard .topicHeading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 6px;text-align:left}
+  .topicCard .accuracy{margin-left:auto;white-space:nowrap;background:#0004;border:1px solid #ffffff66;border-radius:20px;padding:2px 6px;font-size:12px;line-height:1.3}
   .topicCard button{min-width:0;overflow-wrap:anywhere;margin:0;background:transparent;color:white;min-height:84px;display:grid;align-content:space-between;box-shadow:none}
   .topicCard .browse{min-height:44px;display:block;border-radius:0;padding:8px 14px;font-size:14px;background:#0002;border-top:1px solid #ffffff40}
   .topicCard button:focus-visible{outline:3px solid #ffbe50;outline-offset:-4px}
@@ -737,7 +739,13 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       card.style.setProperty('--tile',colors[grid.children.length%colors.length])
       const tile=document.createElement('button')
       tile.dataset.topic=topic
-      tile.innerHTML=`${topic==="Direito processual marítimo"?"Direito marítimo · Processo":topic}<small>${items.filter(q=>q.id in score).length} de ${items.length}</small>`
+      const answered=items.filter(q=>q.id in score)
+      const hits=answered.filter(q=>score[q.id]).length
+      const accuracy=answered.length ? Math.round(100*hits/answered.length)+'%' : '—'
+      const label=topic==="Direito processual marítimo"?"Direito marítimo · Processo":topic
+      tile.innerHTML=`<span class="topicHeading">${label}<span class="accuracy" aria-hidden="true">${accuracy}</span></span><small>${answered.length} de ${items.length}</small>`
+      const result=answered.length ? accuracy+' de acertos' : 'sem respostas'
+      tile.setAttribute('aria-label',`${label}, ${result}, ${answered.length} de ${items.length} respondidas`)
       tile.onclick=()=>start(items)
       const browse=document.createElement('button')
       browse.className='browse'
