@@ -198,6 +198,22 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   .studies.updates{background:#daf1e7;color:#084c38}
   .origin{display:block;margin-top:12px;color:#076978;font-size:15px;line-height:1.35}
   h1{font-size:25px;margin:8px 0 16px;line-height:1.25;white-space:pre-line}
+  .themeTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 16px}
+  .themeTitle h1{margin:0}
+  [data-performance]{width:48px;flex:none;height:46px;padding:0;margin:0;display:grid;place-items:center;background:#082947;color:white;box-shadow:0 3px 0 #bfd2df}
+  .resultCard{background:white;border-radius:17px;padding:16px;margin-bottom:14px;box-shadow:0 2px 0 #d8e3ec}
+  .resultCard h2{font-size:18px;margin:0 0 9px}
+  .resultCard.overall{background:#082947;color:white}
+  .resultCard.overall h2{font-size:21px}
+  .splitBar{display:flex;overflow:hidden;height:18px;border-radius:12px;background:#dde6ec}
+  .overall .splitBar{height:26px;margin-top:14px}
+  .splitBar i{background:#159563}
+  .splitBar i+i{background:#dc4946}
+  .breakdown{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:9px;font-size:14px;font-variant-numeric:tabular-nums}
+  .breakdown b{color:#116243}
+  .breakdown b+b{color:#a62c29}
+  .overall .breakdown b{color:#82edbe}
+  .overall .breakdown b+b{color:#ffaaa7}
   section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   section button{min-width:0;overflow-wrap:anywhere;margin:0;background:var(--tile);color:white;min-height:94px;display:grid;align-content:space-between;box-shadow:inset 0 -4px #0002}
   small{display:block;font-size:14px;font-weight:500;margin-top:6px;line-height:1.4}
@@ -363,6 +379,11 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     model=null
     for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'
     if(view==='home') home()
+    else if(view==='performance'){
+      const saved=locationState()
+      performanceView()
+      restore(saved)
+    }
     else if(view==='history'){
       const saved=locationState()
       showHistory(main,history,home,reviewList)
@@ -396,6 +417,53 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     try{Object.assign(score,JSON.parse(localStorage.getItem("nb.praticagem.v1"))||{})}catch{}
   }
   for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'
+  function performanceView(){
+    view='performance'
+    navigation(false,true)
+    const rows=history.rows()
+    const subjects=new Map([...counts.keys()].map(topic=>[topic,{hits:0,total:0}]))
+    let hits=0
+    for(const row of rows){
+      const topic=row.Tema || questionIndex.get(String(row.Questao))?.topic || 'Sem matéria'
+      if(!subjects.has(topic)) subjects.set(topic,{hits:0,total:0})
+      const result=subjects.get(topic)
+      result.total++
+      if(row.Acertou==='Sim'){
+        hits++
+        result.hits++
+      }
+    }
+    main.innerHTML='<h1>Meu desempenho</h1><small>Cada resposta do histórico conta como uma tentativa, inclusive nas revisões.</small>'
+    function chart(title,correct,total,overall=false){
+      const card=document.createElement('article')
+      card.className=overall?'resultCard overall':'resultCard'
+      const heading=document.createElement('h2')
+      heading.textContent=title
+      card.append(heading)
+      main.append(card)
+      if(!total){
+        card.append('Nenhuma resposta ainda')
+        return
+      }
+      const pct=Math.round(correct*1000/total)
+      const format=n=>(n/10).toLocaleString('pt-BR')+'%'
+      const number=n=>n.toLocaleString('pt-BR')
+      if(overall) card.append(number(total)+(total===1?' tentativa':' tentativas'))
+      card.insertAdjacentHTML('beforeend',`
+        <div class="splitBar" aria-hidden="true"><i style="width:${correct/total*100}%"></i><i style="flex:1"></i></div>
+        <div class="breakdown">
+          <b>✓ ${number(correct)} ${correct===1?'acerto':'acertos'} · ${format(pct)}</b>
+          <b>✕ ${number(total-correct)} ${total-correct===1?'erro':'erros'} · ${format(1000-pct)}</b>
+        </div>`)
+    }
+    chart('Geral',hits,rows.length,true)
+    main.insertAdjacentHTML('beforeend','<h2>Por matéria</h2>')
+    for(const [topic,result] of subjects) chart(topic,result.hits,result.total)
+    const status=document.createElement('small')
+    status.textContent=history.status()
+    main.append(status)
+    dialog.scrollTop=0
+  }
   function home(){
     const saved=view==='home' && current ? locationState() : null
     leaveQuestion()
@@ -408,17 +476,25 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     const solved=bank.filter(q=>q.id in score)
     const missed=solved.filter(q=>!score[q.id])
     main.innerHTML=`<small>PSCPP　·　${bank.length.toLocaleString("pt-BR")} questões de treino</small>
-      <h1>Escolha um tema</h1>
+      <div class="themeTitle"><h1>Escolha um tema</h1>
+        <button data-performance aria-label="Meu desempenho" title="Meu desempenho">
+          <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="4" r="2.2"/><path d="M12 6.2V22M7 9h10M2 14q1 7 10 8 9-1 10-8M2 14l4 2M22 14l-4 2"/>
+          </svg>
+        </button>
+      </div>
       <button class="go">⤨　Modo aleatório</button>
       <small style="margin:0 0 14px">Mais treino nos temas frequentes das provas e nos seus pontos fracos. A questão só volta após 5 outras e pelo menos 10 minutos. Para consultar antes, abra pelo número da prova. Após um acerto, a primeira revisão é em 1 dia.</small>
-      ${missed.length?`<button>Revisar erros (${missed.length})</button>`:""}
+      ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
       <button data-history>Meu histórico　↗</button>
       <small data-sync></small>
       <section></section>
       <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>
       <small>Última resposta por questão. O histórico conta cada tentativa datada. As provas seguem os critérios da época. O treino inclui também cálculos, associações e estudos de caso. Para estudo. Consulte as publicações atualizadas para a navegação real.</small>`
-    main.querySelector("button").onclick=()=>start(bank)
-    if(missed.length) main.querySelectorAll("button")[1].onclick=()=>start(missed,false,true)
+    main.querySelector('[data-performance]').onclick=()=>navigate(performanceView)
+    const random=main.querySelector('.go')
+    random.onclick=()=>start(bank)
+    if(missed.length) main.querySelector('[data-missed]').onclick=()=>start(missed,false,true)
     main.querySelector('[data-sync]').textContent=history.status()
     main.querySelector('[data-history]').onclick=()=>{
       reviewList.limit=15
