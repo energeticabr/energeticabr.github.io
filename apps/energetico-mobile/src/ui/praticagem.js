@@ -1,3 +1,4 @@
+import { chooseQuestion, eligibleQuestions, examCounts, exposureLog, learner } from './treino-praticagem.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { expandedBank, displayOptions, collectionMenu, renderPaper, resultsNote } from './cadernos-praticagem.js'
 import { createHistory, showHistory } from '../chat/praticagem-history.js'
@@ -242,7 +243,11 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   const score={}
   let storage
   try {storage=localStorage} catch {}
+  const counts=examCounts(exams)
+  const log=exposureLog(storage,user)
+  let model
   const history=createHistory(user,remote,storage,()=>{
+    model=null
     for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'
     if(view==='home') home()
     else if(view==='history') showHistory(main,history,home)
@@ -284,6 +289,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     main.innerHTML=`<small>PSCPP　·　${bank.length.toLocaleString("pt-BR")} questões de treino</small>
       <h1>Escolha um tema</h1>
       <button class="go">⤨　Modo aleatório</button>
+      <small style="margin:0 0 14px">Mais treino nos temas frequentes das provas e nos seus pontos fracos. A questão só volta após 5 outras e pelo menos 10 minutos. Para consultar antes, abra pelo número da prova. Após um acerto, a primeira revisão é em 1 dia.</small>
       ${missed.length?`<button>Revisar erros (${missed.length})</button>`:""}
       <button data-history>Meu histórico　↗</button>
       <small data-sync></small>
@@ -291,7 +297,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>
       <small>Última resposta por questão. O histórico conta cada tentativa datada. As provas seguem os critérios da época. O treino inclui também cálculos, associações e estudos de caso. Para estudo. Consulte as publicações atualizadas para a navegação real.</small>`
     main.querySelector("button").onclick=()=>start(bank)
-    if(missed.length) main.querySelectorAll("button")[1].onclick=()=>start(missed)
+    if(missed.length) main.querySelectorAll("button")[1].onclick=()=>start(missed,false,true)
     main.querySelector('[data-sync]').textContent=history.status()
     main.querySelector('[data-history]').onclick=()=>{
       view='history'
@@ -313,22 +319,46 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     }
     dialog.scrollTop=0
   }
-  function start(pool,ordered=false){
+  function start(pool,ordered=false,review=false){
     view="quiz"
-    const deck=ordered ? pool : shuffle(pool).sort((x,y)=>Number(x.id in score)-Number(y.id in score))
     back.textContent="Temas"
     back.onclick=home
+    // Os números do índice são consultas explícitas. O caderno inteiro segue
+    // em ordem, pulando as questões que ainda estão no período de espera.
+    const direct=ordered && pool.length===1
     let correct=0
+    let cursor=0
     function show(index){
       leaveQuestion()
       dialog.scrollTop=0
-      if(index===deck.length){
-        main.innerHTML=`<h1>${correct} acertos em ${index}</h1><button class="go">Voltar aos temas</button>`
+      if(!model) model=learner(bank,history.rows())
+      let q
+      if(direct) q=pool[index]
+      else if(ordered){
+        q=eligibleQuestions(pool.slice(cursor),model,log.seen).available[0]
+        if(q) cursor=pool.indexOf(q,cursor)+1
+      } else q=chooseQuestion(pool,model,log.seen,counts)
+      if(!q){
+        const title=index ? `${correct} acertos em ${index}` : 'Revisão em espera'
+        main.innerHTML=`<h1>${title}</h1><button class="go">Voltar aos temas</button>`
         main.querySelector("button").onclick=home
+        if(!ordered || !index){
+          main.querySelector('h1').insertAdjacentHTML('afterend',
+            '<p>As questões deste treino estão em pausa.</p><small>Após um erro, responda a pelo menos 5 outras questões e aguarde 10 minutos. Após acertos, os intervalos são de 1, 3, 7, 14 e 30 dias.</small>')
+          const topics=new Set(pool.map(q=>q.topic))
+          const related=bank.filter(q=>topics.has(q.topic))
+          if(review && chooseQuestion(related,model,log.seen,counts)){
+            const reinforce=document.createElement('button')
+            reinforce.textContent='Treinar outras questões dos mesmos temas'
+            reinforce.onclick=()=>start(related)
+            main.querySelector('.go').before(reinforce)
+          }
+        }
         return
       }
-      const q=deck[index]
-      main.innerHTML=`<small>${q.topic}　·　${index+1} / ${deck.length}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong><h1>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
+      log.mark(q)
+      const progress=ordered && !direct ? cursor+' / '+pool.length : 'Questão '+(index+1)
+      main.innerHTML=`<small>${q.topic}　·　${progress}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong><h1>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
       const status=main.querySelector("div")
       if(q.scan) renderPaper(main,q)
       const choices=displayOptions(q,shuffle)
@@ -364,7 +394,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
           const reference=document.createElement("small")
           reference.textContent="Referência · "+q.source
           main.append(reference)
-          main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${correct} de ${index+1}</p><button class="go">${index+1===deck.length?"Resultado":"Próxima questão →"}</button>`)
+          main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${correct} de ${index+1}</p><button class="go">${ordered && (direct || cursor===pool.length)?"Resultado":"Próxima questão →"}</button>`)
           main.querySelector('[data-sync]').textContent=history.status()
           main.lastElementChild.onclick=()=>show(index+1)
           status.scrollIntoView({block:"start"})

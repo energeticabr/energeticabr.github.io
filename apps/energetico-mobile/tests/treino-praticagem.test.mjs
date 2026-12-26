@@ -1,0 +1,91 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { chooseQuestion, examCounts, exposureLog, learner } from '../src/ui/treino-praticagem.js'
+import { expandedBank } from '../src/ui/cadernos-praticagem.js'
+import { questions } from '../src/ui/praticagem.js'
+
+const now = Date.UTC(2026,10,12)
+const minute = 60000
+const day = 1440*minute
+const sample = Array.from({length:10},(_,id)=>({id,topic:id%2?'A':'B'}))
+const row = (id,time,hit)=>({Questao:String(id),Instante:new Date(time).toISOString(),Acertou:hit?'Sim':'Nao'})
+const other = sample.slice(1,6).map(q=>row(q.id,now+1,true))
+const pick = (rows,at,seen=new Map())=>chooseQuestion([sample[0]],learner(sample,rows),seen,new Map(),at)
+
+test('bloqueio por tempo e por cinco itens distintos, inclusive no histórico recuperado',()=>{
+  const wrong=row(0,now,false)
+  assert.equal(pick([wrong,...other],now+10*minute-1),null)
+  assert.equal(pick([wrong,...other.slice(0,4),other[0]],now+day),null)
+  assert.equal(pick([wrong,...other],now+10*minute),sample[0])
+})
+
+test('acertos espaçados e reinício após erro',()=>{
+  let time=now
+  const rows=[]
+  for(const days of [1,3,7,14,30,30]){
+    rows.push(row(0,time,true))
+    rows.push(...other.map(r=>({...r,Instante:new Date(time+1).toISOString()})))
+    const due=time+days*day
+    assert.equal(pick(rows,due-1),null)
+    assert.equal(pick(rows,due),sample[0])
+    time=due
+  }
+  rows.push(row(0,time,false))
+  rows.push(...other.map(r=>({...r,Instante:new Date(time+1).toISOString()})))
+  assert.equal(pick(rows,time+10*minute),sample[0])
+})
+
+test('sair sem responder e reabrir preserva o intervalo por usuário',()=>{
+  const store=new Map()
+  const cache={setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)}
+  const session=exposureLog(cache,'aluno')
+  session.mark(sample[0],now)
+  assert.equal(pick([],now+day,exposureLog(cache,'aluno').seen),null)
+  assert.equal(pick([],now,exposureLog(cache,'outra').seen),sample[0])
+  for(const q of sample.slice(1,6)) session.mark(q,now+minute)
+  assert.equal(pick([],now+minute,exposureLog(cache,'aluno').seen),null)
+  assert.equal(pick([],now+11*minute,exposureLog(cache,'aluno').seen),sample[0])
+})
+
+test('frequência dos cadernos válidos, alternância e espaço para temas sem prova',()=>{
+  const {items,exams}=expandedBank(questions())
+  const counts=examCounts(exams)
+  assert.equal([...counts.values()].reduce((a,b)=>a+b),254)
+  assert.equal(counts.get('Manobra'),48)
+  const baseline=learner(items,[])
+  const tally=new Map()
+  for(let i=0;i<200;i++){
+    const q=chooseQuestion(items,baseline,new Map(),counts,now,()=>i/200)
+    tally.set(q.topic,(tally.get(q.topic)??0)+1)
+  }
+  assert.equal(tally.size,new Set(items.map(q=>q.topic)).size)
+  assert.ok(tally.get('Manobra')>tally.get('Correntes')*3)
+  const log=exposureLog(null,'aluno')
+  let last
+  for(let i=0;i<60;i++){
+    const q=chooseQuestion(items,baseline,log.seen,counts,now+i,()=>0)
+    assert.notEqual(q.topic,last)
+    assert.ok(!log.seen.has(String(q.id)))
+    log.mark(q,now+i)
+    last=q.topic
+  }
+})
+
+test('mudança de desempenho muda o próximo sorteio e preserva questões inéditas',()=>{
+  const pool=sample.slice(0,2)
+  const draw=hits=>{
+    const rows=sample.slice(2).map(q=>row(q.id,now,q.topic===hits))
+    return chooseQuestion(pool,learner(sample,rows),new Map(),new Map(),now+day,()=>0.5)
+  }
+  assert.equal(draw('A').topic,'B')
+  assert.equal(draw('B').topic,'A')
+  const review=learner(sample,[row(0,now,false),...other])
+  const mix=[sample[0],sample[6]]
+  assert.equal(chooseQuestion(mix,review,new Map(),new Map(),now+day,()=>0),sample[0])
+  assert.equal(chooseQuestion(mix,review,new Map(),new Map(),now+day,()=>0.9),sample[6])
+})
+
+test('consulta manual no mesmo dia não acumula intervalos',()=>{
+  const rows=[row(0,now,true),row(0,now+minute,true)]
+  assert.equal(learner(sample,rows).items.get('0').due,now+minute+day)
+})

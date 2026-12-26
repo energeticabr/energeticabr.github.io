@@ -1,3 +1,4 @@
+import {expandedBank} from '../src/ui/cadernos-praticagem.js'
 import test from "node:test"
 import assert from "node:assert/strict"
 import {JSDOM} from "jsdom"
@@ -40,7 +41,13 @@ test("atalho exclusivo do NBPAR, correção e revisão",t=>{
   assert.ok(root.querySelector("main").textContent.includes(q.source))
   root.querySelector("header button").click()
   root.querySelectorAll("main button")[1].click()
-  assert.equal(root.querySelector("h1").textContent,q.prompt)
-  ;[...root.querySelectorAll("main button")].find(btn=>btn.textContent.slice(2)===q.options[0][0]).click()
-  assert.match(root.querySelector("p").textContent,/acertou/)
+  assert.match(root.querySelector("h1").textContent,/Revisão em espera/)
+  root.querySelector("main button").click()
+  assert.notEqual(root.querySelector("h1").textContent,q.prompt)
+  const next=expandedBank(questions()).items.find(item=>item.prompt===root.querySelector("h1").textContent || (item.scan && root.querySelector('img')?.getAttribute('src')===item.scan))
+  assert.equal(next.topic,q.topic)
+  const group=root.querySelectorAll('main div button')
+  const correct=next.scan ? group['ABCDE'.indexOf(next.letter)] : [...group].find(btn=>btn.textContent.slice(2)===next.options[0][0])
+  correct.click()
+  assert.match(root.querySelector("[aria-live] p").textContent,/acertou/)
 })
