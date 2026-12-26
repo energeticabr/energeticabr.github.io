@@ -16,10 +16,10 @@ test("banco de praticagem sem enunciados ou alternativas duplicados",()=>{
   }
 })
 
-test("atalho exclusivo do NBPAR, correção e revisão",t=>{
+test("NBPAR sem atalho náutico, correção e revisão do treino no PRÁTICOS",t=>{
   const menu={type:"poll",role:"assistant",question:"QUAL ÁREA VOCÊ DESEJA ACESSAR?",options:[{id:"group_nb_participacoes",label:"NB PARTICIPAÇÕES"}]}
   const state={sessionStatus:"authenticated",account:{name:"Teste"},messages:[menu]}
-  assert.match(renderChatMarkup(state,{portalApp:"nb-participacoes"}),/open-praticagem/)
+  assert.doesNotMatch(renderChatMarkup(state,{portalApp:"nb-participacoes"}),/open-praticagem|open-mestre/)
   assert.doesNotMatch(renderChatMarkup(state),/open-praticagem/)
   const {window}=new JSDOM("<body></body>",{url:"https://localhost"})
   globalThis.document=window.document
