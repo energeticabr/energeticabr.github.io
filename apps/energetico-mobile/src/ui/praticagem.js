@@ -1,5 +1,6 @@
 import { chooseQuestion, eligibleQuestions, exposureLog, learner } from './treino-praticagem.js'
 import { installQuestionBox } from './duvida-praticagem.js'
+import { readingView } from './pscpp/bibliografia.js'
 import { expandedBank, displayOptions, collectionMenu, renderPaper, resultsNote, officialByTopic } from './cadernos-praticagem.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate } from '../chat/praticagem-history.js'
 
@@ -249,6 +250,23 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   .reviewAnswers .yes small:first-child,.reviewAnswers .no small:first-child{font-weight:750}
   main > h2,.attempts h2{font-size:19px;margin:20px 0 12px}
   [data-sync]{margin:8px 0 14px}
+  .readingTotals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:16px}
+  .readingTotals span{padding:12px 1px;text-align:center;background:#ffedca;color:#71420a;border-radius:16px;font-size:clamp(12px,3.4vw,15px);font-weight:700}
+  .readingTotals span:nth-child(2){background:#ccf3e3;color:#09573f}
+  .readingTotals span:last-child{background:#082947;color:white}
+  .readingTotals b{display:block;font-size:28px}
+  .readingGroup{background:white;border-radius:16px;margin:12px 0;box-shadow:0 3px 0 #d8e3ec}
+  .readingGroup summary{cursor:pointer;padding:16px;font-weight:750;background:#dfedf7;border-radius:16px}
+  .readingGroup summary span{display:block;font-size:14px;margin-top:4px;color:#365c78}
+  .readingGroup article{padding:16px 13px;border-bottom:1px solid #dfe9ef;overflow-wrap:anywhere}
+  .readingGroup article:last-child{border:none;border-radius:0 0 16px 16px}
+  .readingDone{background:#edfaf4;box-shadow:inset 4px 0 #197451}
+  .readingDone strong:before{content:'✓ ';color:#126747}
+  .readingDates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px;margin-top:12px}
+  .readingDates label{font-size:14px;font-weight:650;min-width:0}
+  .readingDates input{box-sizing:border-box;display:block;background:white;color:#102e49;border:1px solid #aac2d3;width:100%;min-width:0;min-height:46px;padding:6px;border-radius:10px;font:16px system-ui;margin-top:4px}
+  .readingGroup [role=alert],.readingTotals ~ [role=alert]{color:#9a3026;margin:8px 0}
+  .readingGroup [hidden]{display:none}
   aside{margin:12px 0 18px}
   aside > details{border-left:5px solid #076978;padding:15px}
   aside > details+details{border-color:#3755a5}
@@ -498,6 +516,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       <small style="margin:0 0 14px">Mais treino nos temas frequentes das provas e nos seus pontos fracos. A questão só volta após 5 outras e pelo menos 10 minutos. Para consultar antes, abra pelo número da prova. Após um acerto, a primeira revisão é em 1 dia.</small>
       ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
       <button data-history>Meu histórico　↗</button>
+      <button data-reading>Bibliografia　↗</button>
       <small data-sync></small>
       <section></section>
       <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>
@@ -507,6 +526,12 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     random.onclick=()=>start(bank)
     if(missed.length) main.querySelector('[data-missed]').onclick=()=>start(missed,false,true)
     main.querySelector('[data-sync]').textContent=history.status()
+    main.querySelector('[data-reading]').onclick=()=>navigate(()=>{
+      view='reading'
+      navigation(false,true)
+      readingView(main,storage,user)
+      dialog.scrollTop=0
+    })
     main.querySelector('[data-history]').onclick=()=>{
       reviewList.limit=15
       navigate(openHistory)

@@ -29,6 +29,34 @@ test("atalho exclusivo do NBPAR, correção e revisão",t=>{
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
   openQuiz()
   const root=document.body.lastChild.shadowRoot
+  const reading=root.querySelector('[data-history] + [data-reading]')
+  reading.click()
+  const counts=()=>[...root.querySelectorAll('.readingTotals b')].map(b=>Number(b.textContent))
+  assert.deepEqual(counts(),[85,0,85])
+  assert.deepEqual([...root.querySelectorAll('.readingGroup')].map(g=>g.querySelectorAll('article').length),[11,13,17,25,6,3,10])
+  const inputs=()=>[...root.querySelectorAll('.readingDates input')]
+  assert.equal(inputs().length,170)
+  assert.ok(inputs().every(el=>el.value===''))
+  const setDate=(index,value)=>{
+    const el=inputs()[index]
+    el.value=value
+    el.dispatchEvent(new window.Event('change',{bubbles:true}))
+  }
+  setDate(0,'2026-11-03')
+  assert.deepEqual(counts(),[85,0,85])
+  setDate(1,'2026-11-02')
+  assert.equal(inputs()[1].value,'')
+  setDate(1,'2026-11-04')
+  setDate(169,'2026-11-05')
+  assert.deepEqual(counts(),[83,2,85])
+  root.querySelector('[data-back]').click()
+  root.querySelector('[data-reading]').click()
+  assert.deepEqual(counts(),[83,2,85])
+  assert.equal(inputs()[0].value,'2026-11-03')
+  assert.equal(inputs()[1].value,'2026-11-04')
+  setDate(1,'')
+  assert.deepEqual(counts(),[84,1,85])
+  root.querySelector('[data-home]').click()
   root.querySelector("button[data-original-bank]").click()
   const first=root.querySelector('h1').textContent
   root.querySelector('[data-skip]').click()
