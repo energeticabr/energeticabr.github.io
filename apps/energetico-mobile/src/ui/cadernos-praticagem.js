@@ -1,6 +1,7 @@
 import { createPinchZoom } from '../web/pinch-zoom.js'
 import { completeBank } from './pscpp/banco.js'
 import { programURL,bibliographyURL } from './pscpp/recorte.js'
+import supplement from './complemento-marinha.json' with { type:'json' }
 import recent from './recortes-marinha.json' with { type:'json' }
 import { classify,inProgram } from './pscpp/recorte.js'
 import material from './provas-praticagem.json' with { type:'json' }
@@ -49,8 +50,11 @@ function indexExam(code, rows) {
 
 export function examLibrary(){
   return Object.entries(exams).map(([code,[name,edition,pdf,key]])=>{
-    const rows = indexExam(code,material[code] ?? recent[code]).filter(inProgram).map(classify)
-    return {code,name,edition,pdf,key,rows,active:rows.filter(q=>!q.annulled),archive:rows.filter(q=>q.annulled)}
+    const rows = indexExam(code,material[code] ?? recent[code])
+    for(const q of indexExam(code,supplement[code] ?? [])) rows.push({...q,supplement:true})
+    rows.sort((a,b)=>Number(a.number)-Number(b.number))
+    const included=rows.filter(inProgram).map(classify)
+    return {code,name,edition,pdf,key,rows:included,active:included.filter(q=>!q.annulled),archive:included.filter(q=>q.annulled)}
   })
 }
 

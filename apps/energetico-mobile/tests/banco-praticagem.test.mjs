@@ -8,7 +8,7 @@ import {axis,reserve} from '../src/ui/pscpp/recorte.js'
 const {items,exams,drills}=expandedBank(questions())
 
 test('banco alinhado ao recorte: total líquido, identificadores, alternativas e justificativas',()=>{
-  assert.equal(items.length,16100)
+  assert.equal(items.length,17000)
   assert.equal(new Set(items.map(q=>String(q.id))).size,items.length)
   assert.equal(new Set(items.map(q=>q.stem || q.prompt)).size,items.length)
   for(const q of items){
@@ -22,7 +22,7 @@ test('banco alinhado ao recorte: total líquido, identificadores, alternativas e
       assert.doesNotMatch(option+explanation+q.prompt,/NaN|undefined|Infinity|\$\{|\uFFFD/,q.id)
     }
   }
-  assert.equal(drills.length,13531)
+  assert.equal(drills.length,14418)
   assert.ok(drills.every(q=>q.source.includes('2-A') && !q.scan && !q.origin && q.family))
 })
 
@@ -34,8 +34,9 @@ test('distribuição integral por maiores restos e reserva para o programa de 20
   const tally=new Map()
   const extra=items.filter(q=>/^ca2[2-5][ab]$/.test(q.collection))
   assert.equal(extra.length,100)
+  const baseline=new Set(drills.slice(0,13531))
   for(const q of items){
-    if(extra.includes(q)) continue
+    if(extra.includes(q)||q.supplement||(q.family&&!baseline.has(q))) continue
     const seed=q.seedTopic ?? q.topic
     const area=axis[seed] ?? seed
     tally.set(area,(tally.get(area)??0)+1)
@@ -49,10 +50,27 @@ test('distribuição integral por maiores restos e reserva para o programa de 20
   }
 })
 
+test('expansão usa incidência reclassificada e contabiliza provas dentro da cota',()=>{
+  const {targets}=distribution(exams,760,{},false)
+  const lote=[...items.filter(q=>q.supplement),...drills.slice(13531)]
+  assert.equal(lote.length,900)
+  for(const q of lote){
+    const area=axis[q.topic]??q.topic
+    targets.set(area,(targets.get(area)??0)-1)
+  }
+  assert.equal(targets.get('Economia marítima'),-80)
+  assert.equal(targets.get('Direito processual marítimo'),-60)
+  targets.delete('Economia marítima')
+  targets.delete('Direito processual marítimo')
+  for(const [area,left] of targets) assert.equal(left,0,area)
+  assert.equal(items.filter(q=>q.topic==='Economia marítima').length,840)
+  assert.equal(items.filter(q=>q.topic==='Direito processual marítimo').length,941)
+})
+
 test('recortes de Capitão-Amador e do Tribunal Marítimo preservam número, gabarito e ordem original',()=>{
   const exam=code=>exams.find(b=>b.code===code)
   for(const [code,answers] of [
-    ['cpa23','ACACBEAEEBCCC'],['cpa24','DBCADEAAAAABC'],['tm10','EADDBAED'],
+    ['cpa23','ACACBEAAEEEBDECCCB'],['cpa24','DBCBAEBDEECADAAEAAEBC'],['tm10','EADDBAED'],
     ['ca22a','EDBCADACACAEABBECD'],['ca22b','AADBEDEEBBADABA'],
     ['ca23a','CEDBEBBADEDACBEA'],['ca24a','BABCCDCBECAACBEDDD'],
     ['ca25a','BAABBBEDDCCBBCCE'],['ca25b','DEEBBECDECBEAABED']

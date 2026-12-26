@@ -4,22 +4,23 @@ import { navigation } from './navegacao.js'
 import { rules } from './regras.js'
 import { economy } from './economia.js'
 import { legal } from './direito.js'
+import { commercial } from './comercio.js'
 import { bridge } from './ambiente.js'
 
 export const totalSize=16000
-export function distribution(exams){
+export function distribution(exams,size=totalSize,quotas=reserve,legacy=true){
   const history=new Map()
   for(const exam of exams){
     if(!exam.code.startsWith('dpc')) continue
     for(const q of exam.active) {
-      const topic=q.seedTopic ?? q.topic
+      const topic=legacy ? q.seedTopic ?? q.topic : q.topic
       const area=axis[topic] ?? topic
       history.set(area,(history.get(area)??0)+1)
     }
   }
   const historical=[...history.values()].reduce((a,b)=>a+b,0)
-  const dedicated=Object.values(reserve).reduce((a,b)=>a+b,0)
-  const slots=totalSize-dedicated
+  const dedicated=Object.values(quotas).reduce((a,b)=>a+b,0)
+  const slots=size-dedicated
   const targets=new Map()
   const remainders=[]
   let remaining=slots
@@ -33,12 +34,12 @@ export function distribution(exams){
   for(const [topic] of remainders.sort((a,b)=>b[1]-a[1]).slice(0,remaining)){
     targets.set(topic,targets.get(topic)+1)
   }
-  for(const [topic,n] of Object.entries(reserve)) targets.set(topic,(targets.get(topic)??0)+n)
+  for(const [topic,n] of Object.entries(quotas)) targets.set(topic,(targets.get(topic)??0)+n)
   return {targets,history,historical,dedicated,slots}
 }
 
 export const format=n=>Number(n.toFixed(3)).toString().replace('.',',')
-export function authoring(){
+export function authoring(chapters=[hydrodynamics,navigation,rules,economy,legal,bridge]){
   const groups=new Map()
   function series(topic,key,source,limit,gen){
     const rows=[]
@@ -106,16 +107,27 @@ export function authoring(){
     }
     series(topic,key,source,limit,problems())
   }
-  for(const chapter of [hydrodynamics,navigation,rules,economy,legal,bridge]) chapter(calculation,cases)
+  for(const chapter of chapters) chapter(calculation,cases)
   return groups
 }
 
 export function completeBank(items,exams){
-  const {targets}=distribution(exams)
   const family=authoring()
+  const base=fill(items.filter(q=>!q.supplement),distribution(exams).targets,family,true)
+  const used=new Set(base.map(q=>q.id))
+  for(const [area,groups] of family) family.set(area,groups.map(rows=>rows.filter(q=>!used.has(q.id))))
+  const {targets}=distribution(exams,760,{},false)
+  const extra=fill(items.filter(q=>q.supplement),targets,family,false)
+  const dedicated=authoring([commercial])
+  const cases=[...dedicated.values()].flat(2)
+  if(cases.length!==140) throw Error('Cobertura incompleta em economia ou direito')
+  return [...base,...extra,...cases]
+}
+
+function fill(items,targets,family,legacy){
   const added=[]
   for(const q of items){
-    const topic=q.seedTopic ?? q.topic
+    const topic=legacy ? q.seedTopic ?? q.topic : q.topic
     const key=axis[topic] ?? topic
     if(!targets.has(key)) throw Error('Fora do recorte: '+key)
     targets.set(key,targets.get(key)-1)

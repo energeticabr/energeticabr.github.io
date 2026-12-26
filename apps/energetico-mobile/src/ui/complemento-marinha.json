@@ -1,0 +1,201 @@
+{
+  "cpa23": [
+    [
+      12,
+      "A",
+      5,
+      "Passadiço",
+      "Sobre o Automatic Identification System (AIS), analise as afirmações abaixo e assinale a alternativa correta. I - As estações VTS, estações de controle naval de tráfego e gerências de frotas de navios estão aptas a acompanhar diversas embarcações que possuam sistemas AIS, devido à internet. II - Uma vantagem do uso do AIS como auxílio à navegação (AIS – AtoN) é que o sinal náutico físico não precisa existir, sendo representado virtualmente. III - O AIS é independente dos sinais do GNSS para a sincronia de suas transmissões e geração de muitos dados dinâmicos. IV - O alcance do AIS é usualmente menor do que o alcance radar, quando as antenas estão instaladas na mesma altura em relação ao mar.",
+      [
+        "Somente as afirmações I e II são verdadeiras.",
+        "Somente as afirmações I, II e IV são verdadeiras.",
+        "Somente as afirmações II e III são verdadeiras.",
+        "Somente as afirmações III e IV são verdadeiras.",
+        "Somente a afirmação III é verdadeira."
+      ],
+      "I e II estão corretas. Estações em rede podem compartilhar dados do AIS. Uma marca virtual dispensa estrutura física. O AIS usa o GNSS para sincronismo e dados dinâmicos e a transmissão VHF pode alcançar além do horizonte radar."
+    ],
+    [
+      22,
+      "E",
+      9,
+      "Balizamento",
+      "De acordo com a publicação de auxílio à navegação Lista de Faróis, analise as afirmativas abaixo e assinale a alternativa correta. I - O alcance geográfico de um sinal indicado nos documentos náuticos é calculado para um observador cujos olhos se encontram elevados 7 metros acima do nível do mar. II - Alcance luminoso é a maior distância de que uma luz pode ser vista em função de sua intensidade luminosa, do coeficiente de transparência atmosférica (T) ou da visibilidade meteorológica local. III - Alcance nominal é o alcance de uma luz de intensidade conhecida em uma atmosfera homogênea de visibilidade meteorológica igual a 10 milhas náuticas, correspondente a um coeficiente de transparência atmosférica (T) igual a 0,74. IV - Alcance nominal é a maior distância de que um sinal náutico qualquer pode ser visto, levando-se em conta sua altitude local, a altura dos olhos do observador, em relação ao nível do mar, a curvatura da Terra e a refração atmosférica.",
+      [
+        "Apenas as afirmativas I e IV estão corretas.",
+        "Apenas as afirmativas I, III e IV estão corretas.",
+        "Apenas as afirmativas II e IV estão corretas.",
+        "Apenas as afirmativas I, II e III estão corretas.",
+        "Apenas as afirmativas II e III estão corretas."
+      ],
+      "II e III são as válidas. O alcance nominal considera visibilidade de 10 milhas náuticas. O alcance geográfico depende das alturas do foco e do olho do observador."
+    ],
+    [
+      31,
+      "D",
+      13,
+      "Estabilidade",
+      "Assinale a alternativa correta. Em relação à figura abaixo, qual é o calado médio para um deslocamento de 1440 t, e quanto deveríamos embarcar de peso para passar de um calado médio de 7 pés para 9 pés, respectivamente?",
+      [
+        "12 pés – 235 t",
+        "10 pés – 185 t",
+        "11 pés – 175 t",
+        "12 pés – 125 t",
+        "13 pés – 75 t"
+      ],
+      "Na curva, a horizontal de 1.440 t corresponde a 12 pés. Para a segunda leitura, subtraia o deslocamento a 7 pés daquele a 9 pés. A diferença é 125 t."
+    ],
+    [
+      33,
+      "E",
+      14,
+      "Estabilidade",
+      "A curva de estabilidade estática (CEE) de uma embarcação é a principal fonte de informações para um capitão-amador ter elementos para navegação em mar aberto e de como seu barco responderá aos intensos balanços transversais, quando estiver enfrentando severas condições de mar. Conforme a figura abaixo, que apresenta as curvas de estabilidade estática de duas embarcações oceânicas (Alfa e Beta), analise as afirmativas a seguir e assinale a opção correta. I - Alfa tem uma maior razão de estabilidade. II - Em condições de equilíbrio estável, Beta tem maior estabilidade. III - Beta emborcaria em um ângulo de inclinação inferior ao de Alfa. IV - O balanço de Beta é mais lento, com mar de través.",
+      [
+        "Apenas as afirmativas I e II são verdadeiras.",
+        "Apenas as afirmativas II e III são verdadeiras.",
+        "Apenas as afirmativas I, III e IV são verdadeiras.",
+        "Apenas as afirmativas II e IV são verdadeiras.",
+        "Apenas as afirmativas I e IV são verdadeiras."
+      ],
+      "São válidas I e IV. Compare os braços de endireitamento na mesma inclinação e os ângulos onde as curvas voltam a cortar o eixo. O máximo isolado não caracteriza toda a faixa de estabilidade."
+    ],
+    [
+      40,
+      "B",
+      17,
+      "Meteorologia",
+      "Assinale a opção INCORRETA, de acordo com a carta sinótica abaixo.",
+      [
+        "O vento na área 1 e em torno do centro de alta é NE e a circulação anti-horária.",
+        "A área 2 representa um cavado.",
+        "Na área 4, o vento na superfície tem direção SE devido aos alísios ao sul da ZCIT.",
+        "A área 5 apresenta precipitação leve e persistente.",
+        "A área 3 apresenta ventos fortes."
+      ],
+      "Pede-se a incorreta. Na área 2 as isóbaras fecham em torno de um centro de alta pressão de 1.032 hPa. Um cavado é uma região alongada de pressão relativamente baixa."
+    ]
+  ],
+  "cpa24": [
+    [
+      11,
+      "B",
+      5,
+      "Meteorologia",
+      "Ao analisar a carta sinótica abaixo, conclui-se corretamente que:",
+      [
+        "a Zona de Convergência Inter Tropical (ZCIT) só ocorre no oceano Atlântico entre os meses de maio e setembro.",
+        "os ventos em torno dos centros de baixa pressão no hemisfério sul giram no sentido horário.",
+        "a frente fria atingirá Natal- RN dentro de 48 horas, provocando ventos fortes e chuva com trovoadas.",
+        "o centro de alta pressão localizado na Argentina indica nebulosidade e ventos fortes.",
+        "próximo às coordenadas 20°S e 30°W está representado um vento oeste (W) de 10 nós de intensidade."
+      ],
+      "No hemisfério sul, a circulação em torno de uma baixa é horária. A direção do vento é a de onde ele vem. Compare a posição do observador com o centro e o espaçamento das isóbaras."
+    ],
+    [
+      13,
+      "E",
+      6,
+      "Meteorologia",
+      "Na fase de planejamento de uma viagem, o Capitão-Amador analisou uma imagem satélite em Infra Vermelho (IR) e identificou nuvens Cumulonimbus (Cb) em sua derrota, o que o levou a adiar seu suspender. A imagem do Cb vista pelo navegante era:",
+      [
+        "muito escura e estreita.",
+        "escura e ampla.",
+        "cinza escura.",
+        "cinza clara.",
+        "muito branca."
+      ],
+      "No infravermelho convencional, os topos mais frios aparecem em tons mais claros. Nuvens de grande desenvolvimento vertical têm topos muito frios, representados em branco intenso."
+    ],
+    [
+      14,
+      "B",
+      6,
+      "Meteorologia",
+      "A Circulação Geral dos Ventos tem grande influência sobre a navegação transoceânica, principalmente em veleiros. Sobre esse assunto, assinale a alternativa INCORRETA.",
+      [
+        "Os ventos Alíseos no Hemisfério Sul sopram de sudeste (SE).",
+        "A Zona de Convergência Intertropical (ZCIT) apresenta, predominantemente, pressões entre 1015 e 1025 hPa, e tempo sem nebulosidade.",
+        "Existem Altas Pressões Subtropicais em torno da latitude 30°S.",
+        "No Hemisfério Sul, os “Ventos Predominantes de Oeste” ocorrem com muita intensidade entre as latitudes 40° e 50° S (latitudes tormentosas).",
+        "Nos chamados Doldrums predominam calmarias, ar abafado e céu nublado."
+      ],
+      "A questão pede a incorreta. Na zona de convergência intertropical os alísios convergem, o ar úmido sobe e favorece a formação de nuvens convectivas e precipitação."
+    ],
+    [
+      18,
+      "E",
+      8,
+      "Balizamento",
+      "A Europa adota o sistema de sinalização náutica IALA A. O navegante ao adentrar um canal de acesso portuário na Europa, sinalizado por boias, irá se deparar com a seguinte sinalização náutica a seu boreste (BE):",
+      [
+        "boia cônica encarnada.",
+        "boia cilíndrica verde.",
+        "boia cônica branca.",
+        "boia esférica verde.",
+        "boia cônica verde."
+      ],
+      "Na região A da IALA, no sentido convencional, o sinal lateral de boreste é verde e tem forma cônica ou marca de tope em cone com vértice para cima."
+    ],
+    [
+      25,
+      "C",
+      12,
+      "Radar",
+      "O veleiro “Langdon” navega no rumo 090°, velocidade 10 nós e opera um radar com apresentação estabilizada, North Up, na escala de 24 milhas, com 4 milhas entre os anéis de distância. A situação ilustrada na Figura abaixo mostra a posição de três alvos plotados numa Rosa de Manobra nos minutos 16 e 22, na escala de distância de 2:1 e na escala de Velocidade de 1:1. OBS.: VMR = velocidade do movimento relativo. O que podemos afirmar dos alvos A, B e C em relação ao veleiro “Langdon Park”:",
+      [
+        "“A” está se afastando, “B” está parado e “C” está se aproximando com movimento de marcações para a esquerda.",
+        "“A” está em rumo de colisão, “B” está no R=090º e V=20 nós e “C” está no R=000º com V=10 nós.",
+        "“A” vai colidir em 36 minutos, “B” está no R=090º e V=10 nós e “C” vai cruzar a proa a 9,0 milhas.",
+        "“A” tem uma VMR de 12 nós, “B” está no R=270º e V=10 nós e “C” vai cruzar a proa a 4,5 milhas.",
+        "“A” vai colidir em 72 minutos, “B” está parado e “C” está se afastando com velocidade maior do que “Langdon”."
+      ],
+      "Prolongue as retas relativas de 16 a 22 minutos. A passa pela origem em mais seis intervalos de seis minutos. Somando a velocidade própria à relativa, B segue a 090° com 10 nós. C cruza a proa a 9 milhas."
+    ],
+    [
+      27,
+      "D",
+      14,
+      "Navegação",
+      "Sob visibilidade restrita ou quando o único equipamento de navegação disponível é o ecobatímetro, a navegação batimétrica se torna importante por ser a arte de estabelecer uma posição em mar aberto, utilizando a topografia submarina, a partir da reflexão de ecos do ecobatímetro, refletidos pelo fundo do mar. Correlacione a coluna da esquerda com a da direita e marque a alternativa correta. (01) Técnica de correr uma Isóbata. ( ) Uma vantagem da navegação batimétrica. (02) Técnica do eco lateral. ( ) Utiliza dados aleatórios recolhidos por navios que trafegam na área, com intervalos entre isobatimétricas de 100 a 200m. (03) Técnica das linhas de sondagem. ( ) Usa-se uma aplicação de papel ou plástico transparente sobre a carta e se traça a derrota estimada baseada no tempo, rumo e velocidade. (04) Sistema de ecobatímetro doppler. ( ) Não é adequada se a embarcação navega em um rumo grosseiramente paralelo às isobatimétricas. (05) Carta batimétrica eletrônica controlada. ( ) Por usar acidentes do relevo do fundo do oceano. (06) Carta batimétrica não controlada. ( ) Apresenta um número maior de isobatimétricas e uma definição mais efetiva dos contornos submarinos. (07) Não sofre com as influências do tempo ou de interferências eletrônicas. ( ) Navega mantendo a profundidade constante no ecobatímetro, corrigindo o rumo sempre que a profundidade se torna discrepante de um limite. (08) Boa precisão por utilizar reflexão das ondas acústicas no fundo. ( ) Depende da precisão das isobatimétricas da carta, porém independe de sua escala. (09) Carta Raster. OBS: cada número pode não ser adotado ou ser adotado mais de uma vez.",
+      [
+        "08 - 05 - 02 - 02 - 07 - 06 - 01 - 03",
+        "07 - 06 - 02 - 03 - 08 - 05 - 02 - 01",
+        "08 - 05 - 03 - 02 - 08 - 06 - 02 - 02",
+        "07 - 06 - 03 - 03 - 07 - 05 - 01 - 03",
+        "04 - 09 - 01 - 01 - 07 - 09 - 04 - 01"
+      ],
+      "A sequência é 07, 06, 03, 03, 07, 05, 01, 03. Compare o perfil de sondagens com as isóbatas da carta, reduzindo as profundidades ao mesmo nível de referência."
+    ],
+    [
+      30,
+      "E",
+      15,
+      "Radar",
+      "Durante uma falha do ARPA e do AIS do Veleiro London , o Capitão-Amador Daniel Carlos, avaliou a situação de um navio mercante que se aproximava pela bochecha de boreste. Após plotar duas marcações e distâncias do alvo, numa Rosa de Manobra , verificou na plotagem relativa que a direção do movimento relativo (DMR) do navio mercante era 177º verdadeiros e que tinha navegado 2, 7 milhas em 9 minutos, aproximando-se do seu veleiro. Com base nessas informações, o Capitão-Amador Daniel Carlos pode concluir que:",
+      [
+        "o navio mercante ia cruzar pela popa do seu veleiro.",
+        "não havia risco de colisão com o navio mercante.",
+        "o CPA ocorreria quando o navio mercante cruzasse o través de boreste do veleiro.",
+        "a velocidade do navio mercante era de 27 nós.",
+        "a velocidade relativa do navio mercante era de 18 nós."
+      ],
+      "Em nove minutos, ou 0,15 hora, a distância relativa varia 2,7 milhas. A velocidade relativa correspondente é 2,7 ÷ 0,15 = 18 nós."
+    ],
+    [
+      38,
+      "E",
+      18,
+      "Arte naval",
+      "Observando-se as características de uma embarcação que apresente as condições: calado à vante 2,2 m; calado à ré 2,4 m; calado a meio navio 2,15 m e sendo seu comprimento total 21,0 m e boca 3,8m, pode-se afirmar que a mesma encontra-se:",
+      [
+        "sob excesso de peso à ré.",
+        "sob efeito de tosamento.",
+        "embicada, sob efeito de alquebramento.",
+        "com excesso de peso a meia nau.",
+        "sob efeito de alquebramento."
+      ],
+      "O calado a meio-navio é 2,15 m e a média dos extremos é 2,30 m. O centro está mais elevado que a linha que une os extremos, configuração de alquebramento."
+    ]
+  ]
+}

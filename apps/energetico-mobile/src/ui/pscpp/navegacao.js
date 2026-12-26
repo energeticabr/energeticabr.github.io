@@ -2,7 +2,7 @@ export function navigation(calc,cases){
   const n='Navegação',p='Passadiço'
   const ref='III.1–5, 19 e 22–24 · Miguens, Navegação: a Ciência e a Arte · '
   const errors=['Considere o ponto de partida da medição.','Confira a unidade e a orientação do segmento.','Essa combinação não fecha a geometria do problema.']
-  calc(n,'escala',ref+'escala da carta',84,(a,b,c)=>[
+  calc(n,'escala',ref+'escala da carta',96,(a,b,c)=>[
     `Na carta original de escala 1:${a*10000}, a derrota mede ${b*14} mm. Uma cópia foi ampliada em ${c*5}%. Qual a distância real em quilômetros?`,' km',
     [.14*a*b,.14*a*b*(1+c/20),1.4*a*b,.014*a*b],'Trabalhe com a medida original. Multiplique em mm pelo denominador e divida por um milhão.',
     ['A ampliação da cópia não afeta o trecho real.','O fator de conversão é dez vezes menor.','Foi eliminado um zero além do necessário.']])

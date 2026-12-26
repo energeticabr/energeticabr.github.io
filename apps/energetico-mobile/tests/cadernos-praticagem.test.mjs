@@ -11,7 +11,7 @@ test('cadernos, gabaritos, fontes, numeração e tentativas',()=>{
   const {items,exams,original}=expandedBank(legacy)
   assert.equal(legacy.length,2010)
   assert.equal(original.length,66)
-  assert.equal(items.length,16100)
+  assert.equal(items.length,17000)
   assert.deepEqual(exams.slice(0,7).map(exam=>exam.rows[0].origin),[
     '(Praticante de Prático-2006)','(Praticante de Prático-2008)',
     '(Praticante de Prático-2011)','(Praticante de Prático-2012)',
@@ -21,7 +21,7 @@ test('cadernos, gabaritos, fontes, numeração e tentativas',()=>{
   assert.equal(new Set(items.map(q=>String(q.id))).size,items.length)
   assert.deepEqual(legacy.map(q=>q.id),Array.from({length:2010},(_,i)=>i))
   assert.deepEqual(exams.map(e=>[e.rows.length,e.active.length]),[
-    [70,70],[72,67],[71,67],[50,49],[46,46],[28,28],[32,32],[13,13],[13,13],[8,8],
+    [70,70],[72,67],[71,67],[50,49],[46,46],[28,28],[32,32],[18,18],[21,21],[8,8],
     [18,18],[15,15],[16,16],[18,18],[16,16],[17,17]
   ])
   const archived = exams.flatMap(e=>e.archive)
@@ -64,13 +64,13 @@ test('todos os itens de concurso estão no tema, sem duplicar ou pontuar anulaç
   const {items,exams}=expandedBank(questions())
   const {groups,unknown}=subjectIndex(items,exams)
   const all=[...groups.values()].flatMap(group=>group.items)
-  assert.equal(all.length,16100)
-  assert.equal(new Set(all.map(q=>String(q.id))).size,16100)
-  assert.equal(all.filter(q=>q.scan).length,493)
+  assert.equal(all.length,17000)
+  assert.equal(new Set(all.map(q=>String(q.id))).size,17000)
+  assert.equal(all.filter(q=>q.scan).length,506)
   const archived=[...groups.values()].flatMap(group=>group.archive)
   const records=[...all.filter(q=>q.scan),...archived,...unknown]
-  assert.equal(records.length,503)
-  assert.equal(new Set(records.map(q=>q.id)).size,503)
+  assert.equal(records.length,516)
+  assert.equal(new Set(records.map(q=>q.id)).size,516)
   assert.equal(archived.length,6)
   assert.ok(unknown.every(q=>q.annulled && q.collection==='dpc2011'))
   for(const exam of exams){
