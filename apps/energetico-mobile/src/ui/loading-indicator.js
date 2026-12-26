@@ -28,9 +28,11 @@ function spinnerMarkup(progress, progressLabel) {
   return `<span class="app-loading__progress-row">${spinner}<span class="app-loading__percentage" role="progressbar" aria-label="${escapeHtml(progressLabel)}" aria-valuemin="0" aria-valuemax="100" ${valueAttribute}>${percent === null ? '—' : percent}%</span></span>`;
 }
 
-export function loadingIndicatorMarkup(label, { compact = false, progress = 0, progressLabel = DEFAULT_PROGRESS_LABEL, showMascot = true } = {}) {
+export function loadingIndicatorMarkup(label, { compact = false, progress = 0, progressLabel = DEFAULT_PROGRESS_LABEL, showAnchor = false } = {}) {
   const variant = loadingVariant(label);
-  const mascot = showMascot ? `<img class="app-loading__mascot" src="${MASCOT_URLS[variant]}" alt="" aria-hidden="true" draggable="false">` : "";
+  const mascot = showAnchor
+    ? '<span class="app-loading__mascot app-loading__anchor" aria-hidden="true">&#9875;</span>'
+    : `<img class="app-loading__mascot" src="${MASCOT_URLS[variant]}" alt="" aria-hidden="true" draggable="false">`;
   return `<span class="app-loading${compact ? " app-loading--compact" : ""}" data-loading-variant="${variant}" role="status" aria-live="polite">${mascot}${spinnerMarkup(progress, progressLabel)}<span class="app-loading__text">${escapeHtml(label)}</span></span>`;
 }
 

@@ -117,10 +117,14 @@ test("NB uses its own assistant identity on welcome, prompts, text and documents
     { role: "assistant", type: "document", id: "arquivo", fileName: "recibo.pdf" },
   ];
   const welcome = renderChatMarkup({ ...state, messages: [] }, { portalApp });
-  const conversation = renderChatMarkup({ ...state, messages, resuming: true }, { portalApp });
+  const conversation = renderChatMarkup({ ...state, messages, resuming: true,
+    operationProgress: { label: "Reconectando", percent: 44 },
+  }, { portalApp });
+  assert.match(conversation, /app-loading__anchor" aria-hidden="true">&#9875;<\/span><span class="app-loading__progress-row".*?>44%<\/span>/);
+  assert.doesNotMatch(welcome, /app-loading__anchor/);
   for (const markup of [welcome, conversation]) {
     assert.match(markup, /chat-avatar--assistant[^>]*>NBPAR</);
-    assert.doesNotMatch(markup, /Energético|mascote-192|app-loading__mascot/);
+    assert.doesNotMatch(markup, /Energético|mascote-192|mascot-loading-/);
   }
   assert.match(renderChatMarkup({ ...state, messages }), /Mascote Energético/);
 });
