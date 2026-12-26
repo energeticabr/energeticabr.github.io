@@ -2971,7 +2971,7 @@ function renderSignedOut(status, error, showSettings, allowDemo, nb) {
       ${isLoading ? loadingIndicatorMarkup("Entrando com a Microsoft…", { compact: true, showAnchor: nb }) : nb
         ? `<span class="nb-brand-mark nb-brand-mark--large" aria-hidden="true">${NB_APP_NAME}</span>`
         : `<img class="auth-mascot" src="${MASCOT_URL}" alt="Mascote Energético">`}
-      ${nb ? `<h1>${NB_APP_NAME}</h1><p>${PRACTICE_ONLY ? "Praticagem e Mestre Amador" : "Gastos pessoais, aluguéis e imóveis"}</p>`
+      ${nb ? `<h1>${NB_APP_NAME}</h1><p>${PRACTICE_ONLY ? "Praticagem e Mestre Amador" : "NB Participações, gastos pessoais e aluguéis"}</p>`
         : '<p class="eyebrow">ENERGÉTICA</p><h1>Energético</h1><p>Seu assistente administrativo em uma conversa segura.</p>'}
       ${error ? `<p class="error-banner" role="alert">${escapeHtml(error)}</p>` : ""}
       <button class="primary-button" type="button" data-action="sign-in"${isLoading ? " disabled" : ""}>${isLoading ? "Entrando com a Microsoft…" : "Entrar com a Microsoft"}</button>

@@ -39,12 +39,12 @@ function copyPwaStatics() {
         for (const size of [192, 512]) {
           await sharp(icon).resize(size).png().toFile(resolve(outputDir, "icons", "mascote-" + size + ".png"));
         }
-        return;
+      } else {
+        await cp(resolve(pwaDir, "manifest.webmanifest"), resolve(outputDir, "manifest.webmanifest"));
+        await cp(resolve(pwaDir, "service-worker.js"), resolve(outputDir, "service-worker.js"));
+        await cp(resolve(pwaDir, "icons"), resolve(outputDir, "icons"), { recursive: true });
+        await cp(resolve(pwaDir, "downloads"), outputDir, { recursive: true });
       }
-      await cp(resolve(pwaDir, "manifest.webmanifest"), resolve(outputDir, "manifest.webmanifest"));
-      await cp(resolve(pwaDir, "service-worker.js"), resolve(outputDir, "service-worker.js"));
-      await cp(resolve(pwaDir, "icons"), resolve(outputDir, "icons"), { recursive: true });
-      await cp(resolve(pwaDir, "downloads"), outputDir, { recursive: true });
       // PDF.js reads these resources by name; keep them on the app's own origin.
       for (const directory of ["cmaps", "standard_fonts", "wasm", "iccs"]) {
         await cp(resolve(projectDir, "node_modules/pdfjs-dist", directory), resolve(outputDir, "pdfjs", directory), { recursive: true });
@@ -56,6 +56,7 @@ function copyPwaStatics() {
 export default defineConfig({
   root: pwaDir,
   base,
+  publicDir: variant === "praticos" ? resolve(projectDir, "public") : false,
   define: variant ? { "import.meta.env.VITE_NB_VARIANT": JSON.stringify(variant) } : {},
   build: { outDir: outputDir, emptyOutDir: true, sourcemap: !variant },
   plugins: [copyPwaStatics()],
