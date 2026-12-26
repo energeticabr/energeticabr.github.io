@@ -60,6 +60,26 @@ export function examLibrary(){
   })
 }
 
+// Cada edição válida do PSCPP conta uma vez por tema, independentemente
+// da quantidade de questões daquele tema no caderno.
+export function topicLikelihood(exams){
+  const hits=new Map()
+  let total=0
+  for(const exam of exams){
+    if(!/^dpc\d{4}$/.test(exam.code) || !exam.active.length) continue
+    total++
+    for(const topic of new Set(exam.active.map(q=>q.topic))){
+      hits.set(topic,(hits.get(topic)??0)+1)
+    }
+  }
+  return topic=>{
+    const count=hits.get(topic)??0
+    const ratio=total ? count/total : 0
+    const label=ratio===1?'Muito alta':ratio>=0.75?'Alta':ratio>=0.5?'Média':'Baixa'
+    return {label,count,total}
+  }
+}
+
 export function officialByTopic(exams){
   const byTopic=new Map()
   for(const exam of exams){

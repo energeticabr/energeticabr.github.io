@@ -1,4 +1,5 @@
 import { chooseQuestion, eligibleQuestions, exposureLog, learner } from './treino-praticagem.js'
+import { topicLikelihood } from './cadernos-praticagem.js'
 import { levels } from './pscpp/niveis.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { readingView } from './pscpp/bibliografia.js'
@@ -169,6 +170,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   const {items:bank,exams}=expandedBank(questions())
   const {groups,unknown}=subjectIndex(bank,exams)
   const occurrences=officialByTopic(exams)
+  const likelihood=topicLikelihood(exams)
   const host=document.createElement("div")
   document.body.append(host)
   const root=host.attachShadow({mode:"open"})
@@ -198,6 +200,13 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   .quota b{white-space:nowrap}
   .program{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0}
   .program a{display:block;overflow-wrap:anywhere;padding:10px;background:#e7f1fc;text-decoration:none;font-size:14px;border-radius:10px}
+  .questionHeading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:start}
+  .questionHeading small{margin:0;overflow-wrap:anywhere}
+  .questionHeading .origin{margin-top:5px}
+  .chance{display:grid;justify-items:center;align-content:center;gap:1px;min-height:46px;width:auto;padding:5px 11px;margin:0;border-radius:14px;box-shadow:none;font-size:12px;font-weight:600;line-height:1.2;background:#ffd9d9;color:#8b1a20}
+  .chance b{font-size:16px;font-weight:800}
+  .chance[data-chance="Baixa"]{background:#c6f2dc;color:#06553a}
+  .chance[data-chance="Média"]{background:#ffdf77;color:#573900}
   .origin{display:block;margin-top:12px;color:#076978;font-size:15px;line-height:1.35}
   h1{font-size:25px;margin:8px 0 16px;line-height:1.25;white-space:pre-line}
   .themeTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 16px}
@@ -667,14 +676,14 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     main.lastElementChild.onclick=goBack
   }
 
-  function frequencyButton(topic){
+  function frequencyButton(topic,badge,stats){
     const list=occurrences.get(topic) ?? []
     const row=document.createElement('footer')
     row.className='frequency'
     row.innerHTML=`<button type="button" aria-haspopup="dialog">Provas de prático <b>${list.length}</b></button>`
     const button=row.firstElementChild
     button.setAttribute('aria-label',topic+' · '+list.length+' questões oficiais de prático')
-    button.onclick=()=>{
+    badge.onclick=button.onclick=()=>{
       const popup=document.createElement('dialog')
       popup.className='past'
       popup.setAttribute('aria-label','Questões oficiais de prático')
@@ -682,6 +691,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         <article><h2></h2><small>PSCPP · 2006, 2008, 2011 e 2012 · Questões válidas do banco, sem anuladas.</small></article>`
       const body=popup.querySelector('article')
       body.querySelector('h2').textContent=topic
+      body.querySelector('small').prepend('Tema presente em '+stats.count+' de '+stats.total+' provas. ')
       popup.querySelector('button').onclick=()=>popup.close()
       popup.onclose=()=>popup.remove()
       if(!list.length){
@@ -706,8 +716,14 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   }
   function renderQuestion(q,choices,progress,answer,review){
     const context=[q.topic,q.difficulty,progress].filter(Boolean).join(' · ')
-    main.innerHTML=`<small>${context}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong><h1>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
-    const status=main.querySelector("div")
+    const stats=likelihood(q.topic)
+    main.innerHTML=`<div class="questionHeading">
+      <div><small>${context}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong></div>
+      <button type="button" class="chance" data-chance="${stats.label}" aria-haspopup="dialog">Chance do tema<b>${stats.label}</b></button>
+    </div><h1>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
+    const badge=main.querySelector('.chance')
+    badge.setAttribute('aria-label',`Chance do tema: ${stats.label}. ${q.topic} em ${stats.count} de ${stats.total} provas. Ver questões oficiais.`)
+    const status=main.querySelector('[aria-live="polite"]')
     if(review){
       status.className='reviewSummary'
       const title=document.createElement('p')
@@ -738,7 +754,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       setSize(examSize)
     }
     const group=document.createElement("div")
-    if(review) group.className="reviewAnswers"
+    group.className=review?'answers reviewAnswers':'answers'
     if(q.scan) group.classList.add('letters')
     main.append(group)
     choices.forEach((option,i)=>{
@@ -758,7 +774,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         status.scrollIntoView({block:"start"})
       }
     })
-    frequencyButton(q.topic)
+    frequencyButton(q.topic,badge,stats)
     return function mark(i){
       const button=group.children[i]
       const option=choices[i]

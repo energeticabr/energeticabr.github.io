@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
+import { topicLikelihood } from '../src/ui/cadernos-praticagem.js'
 import {openQuiz, questions} from '../src/ui/praticagem.js'
 import { expandedBank,displayOptions,officialByTopic,examLibrary,subjectIndex } from '../src/ui/cadernos-praticagem.js'
 import {readFileSync} from 'node:fs'
@@ -87,6 +88,20 @@ test('todos os itens de concurso estão no tema, sem duplicar ou pontuar anulaç
   assert.ok(groups.get('Hidrodinâmica').items.some(q=>q.id==='dpc2012-41'))
 })
 
+test('chance do tema conta edições distintas do PSCPP, sem anuladas nem outras bancas',()=>{
+  const exams=examLibrary()
+  const chance=topicLikelihood(exams)
+  const {items}=expandedBank(questions())
+  const levels=['Baixa','Baixa','Média','Alta','Muito alta']
+  for(const topic of new Set(items.map(q=>q.topic))){
+    const n=exams.filter(e=>e.code.startsWith('dpc')&&e.active.some(q=>q.topic===topic)).length
+    assert.deepEqual(chance(topic),{count:n,total:4,label:levels[n]},topic)
+  }
+  assert.equal(chance('Navegação').label,'Alta')
+  assert.equal(chance('Passadiço').label,'Média')
+  assert.equal(chance('Economia marítima').label,'Baixa')
+})
+
 test('índice por tema, anuladas, gabarito original e série oficial do tema',t=>{
   const {window}=new JSDOM('<body></body>',{url:'https://localhost'})
   globalThis.document=window.document
@@ -137,7 +152,8 @@ test('índice por tema, anuladas, gabarito original e série oficial do tema',t=
   assert.equal(Object.keys(localStorage).filter(key=>key.startsWith("nb.praticagem.v2.")).length,0)
   home()
   openItem('dpc2006-1')
-  assert.equal(main.querySelector('.origin + h1').textContent,'Questão 1')
+  assert.equal(main.querySelector('.questionHeading + h1').textContent,'Questão 1')
+  assert.equal(main.querySelector('.chance b').textContent,'Muito alta')
   assert.equal(main.querySelector('.origin').textContent,'(Praticante de Prático-2006)')
   assert.ok(main.querySelector('.sheet img').src.endsWith('dpc2006/1.webp'))
   const labels=()=>[...main.querySelectorAll('.letters button')].map(b=>b.textContent)
@@ -164,8 +180,9 @@ test('índice por tema, anuladas, gabarito original e série oficial do tema',t=
   openItem('dpc2006-1')
   const series=byTopic.get('Arte naval')
   assert.equal(main.querySelector('.frequency b').textContent,String(series.length))
-  root.querySelector('.frequency button').click()
+  main.querySelector('.chance').click()
   const popup=root.querySelector('.past')
+  assert.match(popup.querySelector('small').textContent,/4 de 4 provas/)
   popup.close=()=>popup.remove()
   const links=popup.querySelectorAll('article button')
   assert.equal(links.length,series.length)
