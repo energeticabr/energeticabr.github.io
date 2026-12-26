@@ -55,6 +55,20 @@ jobs:
       - name: Build Energético Web App
         run: pnpm --dir apps/energetico-mobile run build:pwa
 
+      - name: Build PRÁTICOS and NBPAR
+        env:
+          PORTAL_REVISION: 602951f837b5848ccfafe91653e1af4a147f2944
+        run: |
+          mkdir portal-source
+          git archive "$PORTAL_REVISION" apps/energetico-mobile assets portal | tar -x -C portal-source
+          mobile=portal-source/apps/energetico-mobile
+          pnpm --dir "$mobile" install --frozen-lockfile
+          for variant in praticos nbpar; do
+            NB_VARIANT="$variant" VITE_NB_VARIANT="$variant" pnpm --dir "$mobile" run build:pwa --mode nb-participacoes
+            grep -F "href=\"/$variant/manifest.webmanifest\"" "$mobile/dist-$variant/index.html"
+            test -s "$mobile/dist-$variant/icons/mascote-192.png"
+          done
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
@@ -67,6 +81,8 @@ jobs:
           cp -- *.html CNAME robots.txt sitemap.xml .nojekyll _site/
           cp -- manifest.webmanifest portal-service-worker.js _site/
           cp -R apps/energetico-mobile/dist-pwa _site/energetico
+          cp -R portal-source/apps/energetico-mobile/dist-praticos _site/praticos
+          cp -R portal-source/apps/energetico-mobile/dist-nbpar _site/nbpar
 
       - name: Download previously deployed Energético assets
         id: previous-assets
