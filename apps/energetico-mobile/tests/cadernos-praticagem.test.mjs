@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
 import {openQuiz, questions} from '../src/ui/praticagem.js'
-import { expandedBank,displayOptions } from '../src/ui/cadernos-praticagem.js'
+import { expandedBank,displayOptions,officialByTopic,examLibrary } from '../src/ui/cadernos-praticagem.js'
 import {readFileSync} from 'node:fs'
 import {attempt} from '../src/chat/praticagem-history.js'
 
@@ -72,6 +72,11 @@ test('PSCPP em ordem, questão anulada em consulta e correção da alternativa E
   const main=root.querySelector('main')
   const home=()=>root.querySelector('header [data-shortcut]').click()
   const idx=()=>main.querySelectorAll('aside .numbers')
+  const byTopic=officialByTopic(examLibrary())
+  const official=[...byTopic.values()].flat()
+  assert.equal(official.length,253)
+  assert.equal(new Set(official.map(q=>q.id)).size,253)
+  assert.ok(official.every(q=>q.collection.startsWith('dpc') && !q.annulled))
   assert.equal(idx().length,16)
   assert.equal(idx()[0].children.length,70)
   idx()[1].children[13].click()
@@ -101,4 +106,23 @@ test('PSCPP em ordem, questão anulada em consulta e correção da alternativa E
   home()
   assert.equal(idx()[2].children[54].className,'yes')
   assert.equal(Object.keys(localStorage).filter(key=>key.startsWith("nb.praticagem.v2.")).length,2)
+  idx()[0].children[0].click()
+  assert.equal(main.querySelector('.frequency b').textContent,'25')
+  root.querySelector('.frequency button').click()
+  const popup=root.querySelector('.past')
+  popup.close=()=>popup.remove()
+  const links=popup.querySelectorAll('article button')
+  assert.equal(links.length,25)
+  assert.ok(links[0].textContent.includes('Associe os termos'))
+  assert.equal(popup.querySelectorAll('img').length,0)
+  links[24].click()
+  const series=byTopic.get('Arte naval')
+  for(const item of [series.at(-1),...series.slice(0,-1)]){
+    assert.equal(main.querySelector('.sheet img').getAttribute('src'),item.scan)
+    main.querySelector('.letters button').click()
+    main.lastElementChild.click()
+  }
+  assert.match(main.querySelector('h1').textContent,/em 25$/)
+  main.querySelector('button').click()
+  assert.ok(main.querySelector('.sheet img').src.endsWith('dpc2006/1.webp'))
 })

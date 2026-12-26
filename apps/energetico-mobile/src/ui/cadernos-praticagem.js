@@ -53,6 +53,18 @@ export function examLibrary(){
   })
 }
 
+export function officialByTopic(exams){
+  const byTopic=new Map()
+  for(const exam of exams){
+    if(!/^dpc\d{4}$/.test(exam.code)) continue
+    for(const q of exam.active){
+      if(!byTopic.has(q.topic)) byTopic.set(q.topic,[])
+      byTopic.get(q.topic).push(q)
+    }
+  }
+  return byTopic
+}
+
 export function expandedBank(legacy){
   const exams=examLibrary()
   const original=caseStudies()

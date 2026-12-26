@@ -1,6 +1,6 @@
 import { chooseQuestion, eligibleQuestions, exposureLog, learner } from './treino-praticagem.js'
 import { installQuestionBox } from './duvida-praticagem.js'
-import { expandedBank, displayOptions, collectionMenu, renderPaper, resultsNote } from './cadernos-praticagem.js'
+import { expandedBank, displayOptions, collectionMenu, renderPaper, resultsNote, officialByTopic } from './cadernos-praticagem.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate } from '../chat/praticagem-history.js'
 
 const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
@@ -166,6 +166,7 @@ function shuffle(items){
 export function openQuiz({user='local', remote=null, ask=null}={}){
   const training=questions()
   const {items:bank,exams,original,drills}=expandedBank(training)
+  const occurrences=officialByTopic(exams)
   const host=document.createElement("div")
   document.body.append(host)
   const root=host.attachShadow({mode:"open"})
@@ -292,6 +293,15 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   .reply::backdrop{background:#04162c8a}
   .reply button{position:absolute;top:5px;right:4px;margin:0;width:44px;height:44px;display:grid;place-content:center;background:transparent;color:#325975;font-size:26px;box-shadow:none}
   .reply-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;line-height:1.56;font-weight:450;overflow:auto;max-height:78dvh;box-sizing:border-box;padding:31px 40px 27px 21px;overscroll-behavior:contain}
+  .frequency{display:flex;justify-content:flex-end;margin:4px 0 12px}
+  .frequency button{display:flex;gap:10px;align-items:center;width:auto;max-width:100%;margin:0;padding:7px 9px 7px 14px;border-radius:28px;background:#dcebf5;color:#123c5b;font-size:14px;box-shadow:0 2px 0 #c4d8e8}
+  .frequency b{display:grid;place-items:center;min-width:32px;height:32px;border-radius:20px;background:#082947;color:white;font-size:17px}
+  dialog.past{box-sizing:border-box;position:fixed;inset:0;margin:auto;height:fit-content;max-height:80dvh;width:min(92%,540px);border-radius:22px;overflow:auto}
+  .past header{padding:13px 16px;font-size:18px}
+  .past article{padding:16px}
+  .past h2{font-size:20px;margin:0 0 5px}
+  .past article button{font-weight:500;font-size:15px}
+  .past strong{display:block;color:#076978;margin-bottom:5px}
   </style><dialog aria-label="Praticagem"><header><button data-back><span aria-hidden="true">‹</span> Voltar</button><b><span aria-hidden="true">⚓</span>Rumo Prático</b><button data-shortcut>Fechar</button></header><main></main></dialog>`
   const dialog=root.querySelector("dialog")
   const main=root.querySelector("main")
@@ -550,6 +560,45 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     main.lastElementChild.onclick=goBack
   }
 
+  function frequencyButton(topic){
+    const list=occurrences.get(topic) ?? []
+    const row=document.createElement('footer')
+    row.className='frequency'
+    row.innerHTML=`<button type="button" aria-haspopup="dialog">Provas de prático <b>${list.length}</b></button>`
+    const button=row.firstElementChild
+    button.setAttribute('aria-label',topic+' · '+list.length+' questões oficiais de prático')
+    button.onclick=()=>{
+      const popup=document.createElement('dialog')
+      popup.className='past'
+      popup.setAttribute('aria-label','Questões oficiais de prático')
+      popup.innerHTML=`<header>Provas de prático<button>Fechar</button></header>
+        <article><h2></h2><small>PSCPP · 2006, 2008, 2011 e 2012 · Questões válidas do banco, sem anuladas.</small></article>`
+      const body=popup.querySelector('article')
+      body.querySelector('h2').textContent=topic
+      popup.querySelector('button').onclick=()=>popup.close()
+      popup.onclose=()=>popup.remove()
+      if(!list.length){
+        body.insertAdjacentHTML('beforeend','<p>Nenhuma questão deste tema nas provas consultadas.</p>')
+      }else{
+        body.insertAdjacentHTML('beforeend','<p>Escolha onde começar. O treino segue em ordem e volta ao início até completar a lista.</p>')
+      }
+      list.forEach((item,index)=>{
+        const choice=document.createElement('button')
+        const label=document.createElement('strong')
+        label.textContent=item.prompt
+        const stem=item.stem.trim().replace(/\s+/g,' ')
+        choice.append(label,stem.length>105 ? stem.slice(0,105).replace(/\s+\S*$/,'')+'…' : stem)
+        choice.onclick=()=>{
+          popup.close()
+          start([...list.slice(index),...list.slice(0,index)],true,false,null,true)
+        }
+        body.append(choice)
+      })
+      root.append(popup)
+      popup.showModal()
+    }
+    main.append(row)
+  }
   function renderQuestion(q,choices,progress,answer,review){
     main.innerHTML=`<small>${q.topic}　·　${progress}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong><h1>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
     const status=main.querySelector("div")
@@ -578,6 +627,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         status.scrollIntoView({block:"start"})
       }
     })
+    frequencyButton(q.topic)
     return function mark(i){
       const button=group.children[i]
       const option=choices[i]
@@ -609,7 +659,8 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       main.append(reference)
     }
   }
-  function start(pool,ordered=false,review=false,directQuestion=null){
+  function start(pool,ordered=false,review=false,directQuestion=null,official=false){
+    const entryDepth=trail.length
     // Os números do índice são consultas explícitas. O caderno inteiro segue
     // em ordem, pulando as questões que ainda estão no período de espera.
     let correct=0
@@ -626,7 +677,9 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       let page=pages[index]
       if(!page){
         let q
-        if(directQuestion && !index){
+        // A lista escolhida manualmente inclui até a questão que acaba de ser vista.
+        if(official) q=pool[cursor++]
+        else if(directQuestion && !index){
           q=directQuestion
           cursor=pool.indexOf(q)+1
         }
@@ -644,6 +697,15 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         const title=answered ? `${correct} acertos em ${answered}` : 'Revisão em espera'
         main.innerHTML=`<h1>${title}</h1><button class="go">Voltar aos temas</button>`
         main.querySelector("button").onclick=home
+        if(official){
+          const resume=document.createElement('button')
+          resume.textContent='Voltar à questão de origem'
+          resume.onclick=()=>{
+            trail.length=entryDepth+1
+            goBack()
+          }
+          main.querySelector('.go').before(resume)
+        }
         if(index>answered){
           main.querySelector('h1').insertAdjacentHTML('afterend',
             '<p>As questões puladas ficam para depois e não entram na pontuação.</p>')
@@ -691,7 +753,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         main.querySelector('[data-sync]').textContent=history.status()
         main.lastElementChild.onclick=()=>navigate(()=>show(index+1))
       }
-      if(page.selected===undefined) main.append(skip)
+      if(page.selected===undefined) main.querySelector('.frequency').before(skip)
       if(ask) tutor=installQuestionBox(main,q,choices,ask,page.turns)
       if(page.selected!==undefined) feedback(page.selected)
     }
