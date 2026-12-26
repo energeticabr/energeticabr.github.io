@@ -30,6 +30,7 @@ test("atalho exclusivo do NBPAR, correção e revisão",t=>{
   const root=document.body.lastChild.shadowRoot
   root.querySelector("button[data-original-bank]").click()
   const buttons=root.querySelectorAll("main button")
+  assert.equal(root.querySelector('.origin').textContent,'CODEX')
   const q=questions().find(item=>item.prompt===root.querySelector("h1").textContent)
   const right=[...buttons].find(btn=>btn.textContent.slice(2)===q.options[0][0])
   assert.ok(right)

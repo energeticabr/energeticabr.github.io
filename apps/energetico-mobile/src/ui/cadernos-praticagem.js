@@ -3,23 +3,23 @@ import { caseStudies } from './autorais-pscpp.js'
 
 const dpc = 'https://www.marinha.mil.br/dpc/processo-seletivo'
 const exams = {
-  dpc2006: ['PSCPP 2006', 'DPC · Prova escrita', "https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/processo-selecao/prova_escrita_2006.pdf", dpc],
-  dpc2008: ['PSCPP 2008', 'DPC · Prova escrita', "https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/processo-selecao/prova_escrita_2008.pdf", dpc],
-  dpc2011: ['PSCPP 2011', 'DPC · Prova amarela', "https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/processo-selecao/prova_escrita_2011.pdf", dpc],
-  dpc2012: ['PSCPP 2012', 'DPC · Prova rosa', "https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/processo-selecao/PROVAROSA2012-GABARITODEFINITIVO-22FEV2013.pdf", dpc],
-  mb15: ['Marinha · QC-CA 2015', 'Ciências Náuticas · Náutica · Amarela', "https://arquivos.qconcursos.com/prova/arquivo_prova/45188/marinha-2015-quadro-complementar-segundo-tenente-eletronica-e-sistemas-de-armas-ciencias-nauticas-prova.pdf","https://arquivos.qconcursos.com/prova/arquivo_gabarito/45191/marinha-2015-quadro-complementar-segundo-tenente-sistema-de-armas-engenharia-gabarito.pdf"],
-  cpa19: ['Marinha · Capitão-Amador II/2019', 'DPC · Navegação, segurança e meteorologia', "https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-02/1-PROVA_E_GABARITO-CPA-II-2019.pdf"],
-  transp: ['Transpetro 2023', 'Cesgranrio · Segundo Oficial de Náutica · Prova 9 · Conhecimentos específicos', "https://arquivos.qconcursos.com/prova/arquivo_prova/101244/cesgranrio-2023-transpetro-segundo-oficial-de-nautica-20n-prova.pdf", "https://arquivos.qconcursos.com/prova/arquivo_gabarito/101244/cesgranrio-2023-transpetro-segundo-oficial-de-nautica-20n-gabarito.pdf"]
+  dpc2006: ['PSCPP 2006', 'DPC · Prova escrita', "https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/processo-selecao/prova_escrita_2006.pdf", dpc, '(Praticante de Prático-2006)'],
+  dpc2008: ['PSCPP 2008', 'DPC · Prova escrita', "https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/processo-selecao/prova_escrita_2008.pdf", dpc, '(Praticante de Prático-2008)'],
+  dpc2011: ['PSCPP 2011', 'DPC · Prova amarela', "https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/processo-selecao/prova_escrita_2011.pdf", dpc, '(Praticante de Prático-2011)'],
+  dpc2012: ['PSCPP 2012', 'DPC · Prova rosa', "https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/processo-selecao/PROVAROSA2012-GABARITODEFINITIVO-22FEV2013.pdf", dpc, '(Praticante de Prático-2012)'],
+  mb15: ['Marinha · QC-CA 2015', 'Ciências Náuticas · Náutica · Amarela', "https://arquivos.qconcursos.com/prova/arquivo_prova/45188/marinha-2015-quadro-complementar-segundo-tenente-eletronica-e-sistemas-de-armas-ciencias-nauticas-prova.pdf","https://arquivos.qconcursos.com/prova/arquivo_gabarito/45191/marinha-2015-quadro-complementar-segundo-tenente-sistema-de-armas-engenharia-gabarito.pdf", '(Segundo-Tenente QC-CA-2015)'],
+  cpa19: ['Marinha · Capitão-Amador II/2019', 'DPC · Navegação, segurança e meteorologia', "https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-02/1-PROVA_E_GABARITO-CPA-II-2019.pdf", null, '(Capitão-Amador-2019)'],
+  transp: ['Transpetro 2023', 'Cesgranrio · Segundo Oficial de Náutica · Prova 9 · Conhecimentos específicos', "https://arquivos.qconcursos.com/prova/arquivo_prova/101244/cesgranrio-2023-transpetro-segundo-oficial-de-nautica-20n-prova.pdf", "https://arquivos.qconcursos.com/prova/arquivo_gabarito/101244/cesgranrio-2023-transpetro-segundo-oficial-de-nautica-20n-gabarito.pdf", '(Segundo Oficial de Náutica-2023)']
 }
 
 function indexExam(code, rows) {
-  const [name, edition, pdf, key] = exams[code]
+  const [name, edition, pdf, key, origin] = exams[code]
   return rows.map(([number, letter, page, topic, stem, texts, comment])=>{
     const id = code+'-'+number
     const caption = name+' · Questão '+number
     const source = name+' · '+edition+' · Questão '+number+' · p. '+page
     const scan = './praticagem/'+id.replace('-', '/')+'.webp'
-    const common = {id, number, prompt:caption, topic, source, scan, stem, letter,
+    const common = {id, number, origin, prompt:caption, topic, source, scan, stem, letter,
       collection:code, pdf:pdf+'#page='+page, key}
     if (letter==='-') return {...common, annulled:true, options:[]}
     const answer = 'ABCDE'.indexOf(letter)
@@ -160,7 +160,8 @@ export function collectionMenu(main,exams,original,score,start,training){
           const area=element(select,'article','','archive')
           numbers.after(area)
           for(const prev of select.querySelectorAll('article')) if(prev!==area) prev.remove()
-          element(area,'p',q.prompt+' · Anulada')
+          element(area,'b',q.origin)
+          element(area,'p','Questão '+q.number+' · Anulada')
           element(area,'small',q.collection==='dpc2012'?'A banca indicou um erro na afirmativa IV. Consulte o item sem registrar resposta.':q.stem)
           picture(area,q)
           link(area,'Ver registro da DPC ↗',q.pdf)

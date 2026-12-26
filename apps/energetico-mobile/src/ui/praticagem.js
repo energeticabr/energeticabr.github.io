@@ -175,6 +175,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   main{padding:18px 16px calc(30px + env(safe-area-inset-bottom))}
   button{font:inherit;font-weight:650;cursor:pointer;border:0;border-radius:15px;padding:14px;text-align:left;background:white;color:inherit;box-shadow:0 3px 0 #d8e3ec;width:100%;margin-bottom:10px}
   header button{width:auto;padding:7px 12px;background:#204661;box-shadow:none;margin:0}
+  .origin{display:block;margin-top:12px;color:#076978;font-size:15px;line-height:1.35}
   h1{font-size:25px;margin:8px 0 16px;line-height:1.25;white-space:pre-line}
   section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   section button{margin:0;background:var(--tile);color:white;min-height:94px;display:grid;align-content:space-between;box-shadow:inset 0 -4px #0002}
@@ -327,7 +328,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         return
       }
       const q=deck[index]
-      main.innerHTML=`<small>${q.topic}　·　${index+1} / ${deck.length}</small><h1>${q.prompt}</h1><div aria-live="polite"></div>`
+      main.innerHTML=`<small>${q.topic}　·　${index+1} / ${deck.length}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong><h1>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
       const status=main.querySelector("div")
       if(q.scan) renderPaper(main,q)
       const choices=displayOptions(q,shuffle)

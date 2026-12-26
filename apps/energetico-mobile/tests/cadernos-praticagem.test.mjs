@@ -12,6 +12,12 @@ test('cadernos, gabaritos, fontes, numeração e tentativas',()=>{
   assert.equal(legacy.length,2010)
   assert.equal(original.length,66)
   assert.equal(items.length,2462)
+  assert.deepEqual(exams.map(exam=>exam.rows[0].origin),[
+    '(Praticante de Prático-2006)','(Praticante de Prático-2008)',
+    '(Praticante de Prático-2011)','(Praticante de Prático-2012)',
+    '(Segundo-Tenente QC-CA-2015)','(Capitão-Amador-2019)','(Segundo Oficial de Náutica-2023)'
+  ])
+  for(const exam of exams) assert.ok(exam.rows.every(q=>q.origin===exam.rows[0].origin))
   assert.equal(new Set(items.map(q=>String(q.id))).size,items.length)
   assert.deepEqual(legacy.map(q=>q.id),Array.from({length:2010},(_,i)=>i))
   assert.deepEqual(exams.map(e=>[e.rows.length,e.active.length]),[
@@ -71,14 +77,16 @@ test('PSCPP em ordem, questão anulada em consulta e correção da alternativa E
   assert.match(main.querySelector('.archive').textContent,/Anulada/)
   assert.equal(localStorage.length,0)
   main.querySelector('aside details button:nth-of-type(2)').click()
-  assert.match(root.querySelector('h1').textContent,/2006 · Questão 1$/)
+  assert.equal(main.querySelector('.origin + h1').textContent,'Questão 1')
+  assert.equal(main.querySelector('.origin').textContent,'(Praticante de Prático-2006)')
   assert.ok(main.querySelector('.sheet img').src.endsWith('dpc2006/1.webp'))
   assert.deepEqual([...main.querySelectorAll('.letters button')].map(b=>b.textContent),[...'ABCDE'])
   main.querySelector('.letters button:nth-child(2)').click()
   assert.match(main.querySelector('[aria-live] p').textContent,/acertou/)
   assert.equal(main.querySelectorAll('.letters button:disabled').length,5)
   main.lastElementChild.click()
-  assert.match(root.querySelector('h1').textContent,/2006 · Questão 2$/)
+  assert.equal(main.querySelector('.origin + h1').textContent,'Questão 2')
+  assert.equal(main.querySelector('.origin').textContent,'(Praticante de Prático-2006)')
   home()
   idx()[2].children[54].click()
   main.querySelector('.letters button:nth-child(5)').click()
