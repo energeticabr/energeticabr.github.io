@@ -11,8 +11,8 @@ test('cadernos, gabaritos, fontes, numeração e tentativas',()=>{
   const {items,exams,original}=expandedBank(legacy)
   assert.equal(legacy.length,2010)
   assert.equal(original.length,66)
-  assert.equal(items.length,2462)
-  assert.deepEqual(exams.map(exam=>exam.rows[0].origin),[
+  assert.equal(items.length,16100)
+  assert.deepEqual(exams.slice(0,7).map(exam=>exam.rows[0].origin),[
     '(Praticante de Prático-2006)','(Praticante de Prático-2008)',
     '(Praticante de Prático-2011)','(Praticante de Prático-2012)',
     '(Segundo-Tenente QC-CA-2015)','(Capitão-Amador-2019)','(Segundo Oficial de Náutica-2023)'
@@ -21,7 +21,8 @@ test('cadernos, gabaritos, fontes, numeração e tentativas',()=>{
   assert.equal(new Set(items.map(q=>String(q.id))).size,items.length)
   assert.deepEqual(legacy.map(q=>q.id),Array.from({length:2010},(_,i)=>i))
   assert.deepEqual(exams.map(e=>[e.rows.length,e.active.length]),[
-    [70,70],[73,68],[71,67],[50,49],[50,50],[32,32],[50,50]
+    [70,70],[72,67],[71,67],[50,49],[46,46],[28,28],[32,32],[13,13],[13,13],[8,8],
+    [18,18],[15,15],[16,16],[18,18],[16,16],[17,17]
   ])
   const archived = exams.flatMap(e=>e.archive)
   assert.deepEqual(archived.map(q=>q.id),[
@@ -71,7 +72,7 @@ test('PSCPP em ordem, questão anulada em consulta e correção da alternativa E
   const main=root.querySelector('main')
   const home=()=>root.querySelector('header [data-shortcut]').click()
   const idx=()=>main.querySelectorAll('aside .numbers')
-  assert.equal(idx().length,7)
+  assert.equal(idx().length,16)
   assert.equal(idx()[0].children.length,70)
   idx()[1].children[13].click()
   assert.match(main.querySelector('.archive').textContent,/Anulada/)
@@ -84,6 +85,8 @@ test('PSCPP em ordem, questão anulada em consulta e correção da alternativa E
   main.querySelector('.letters button:nth-child(2)').click()
   assert.match(main.querySelector('[aria-live] p').textContent,/acertou/)
   assert.equal(main.querySelectorAll('.letters button:disabled').length,5)
+  assert.equal(main.querySelectorAll('.note .reason.incorrect').length,4)
+  assert.equal(main.querySelectorAll('.note .reason.correct').length,1)
   main.lastElementChild.click()
   assert.equal(main.querySelector('.origin + h1').textContent,'Questão 2')
   assert.equal(main.querySelector('.origin').textContent,'(Praticante de Prático-2006)')

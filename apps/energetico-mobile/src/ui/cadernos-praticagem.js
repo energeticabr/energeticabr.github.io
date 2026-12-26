@@ -1,3 +1,7 @@
+import { completeBank, distribution } from './pscpp/banco.js'
+import { programURL,bibliographyURL,reserve } from './pscpp/recorte.js'
+import recent from './recortes-marinha.json' with { type:'json' }
+import { classify,inProgram } from './pscpp/recorte.js'
 import material from './provas-praticagem.json' with { type:'json' }
 import { caseStudies } from './autorais-pscpp.js'
 
@@ -9,7 +13,16 @@ const exams = {
   dpc2012: ['PSCPP 2012', 'DPC · Prova rosa', "https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/processo-selecao/PROVAROSA2012-GABARITODEFINITIVO-22FEV2013.pdf", dpc, '(Praticante de Prático-2012)'],
   mb15: ['Marinha · QC-CA 2015', 'Ciências Náuticas · Náutica · Amarela', "https://arquivos.qconcursos.com/prova/arquivo_prova/45188/marinha-2015-quadro-complementar-segundo-tenente-eletronica-e-sistemas-de-armas-ciencias-nauticas-prova.pdf","https://arquivos.qconcursos.com/prova/arquivo_gabarito/45191/marinha-2015-quadro-complementar-segundo-tenente-sistema-de-armas-engenharia-gabarito.pdf", '(Segundo-Tenente QC-CA-2015)'],
   cpa19: ['Marinha · Capitão-Amador II/2019', 'DPC · Navegação, segurança e meteorologia', "https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-02/1-PROVA_E_GABARITO-CPA-II-2019.pdf", null, '(Capitão-Amador-2019)'],
-  transp: ['Transpetro 2023', 'Cesgranrio · Segundo Oficial de Náutica · Prova 9 · Conhecimentos específicos', "https://arquivos.qconcursos.com/prova/arquivo_prova/101244/cesgranrio-2023-transpetro-segundo-oficial-de-nautica-20n-prova.pdf", "https://arquivos.qconcursos.com/prova/arquivo_gabarito/101244/cesgranrio-2023-transpetro-segundo-oficial-de-nautica-20n-gabarito.pdf", '(Segundo Oficial de Náutica-2023)']
+  transp: ['Transpetro 2023', 'Cesgranrio · Segundo Oficial de Náutica · Prova 9 · Conhecimentos específicos', "https://arquivos.qconcursos.com/prova/arquivo_prova/101244/cesgranrio-2023-transpetro-segundo-oficial-de-nautica-20n-prova.pdf", "https://arquivos.qconcursos.com/prova/arquivo_gabarito/101244/cesgranrio-2023-transpetro-segundo-oficial-de-nautica-20n-gabarito.pdf", '(Segundo Oficial de Náutica-2023)'],
+  cpa23:['Marinha · Capitão-Amador II/2023','DPC · CIAGA · Recorte do programa','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-02/CPA2_PROVA_2023.pdf','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-02/CPA2_GABARITO_2023.pdf','(Capitão-Amador-2023)'],
+  cpa24:['Marinha · Capitão-Amador II/2024','DPC · CIAGA · Recorte do programa','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-02/CPA2_PROVA_2024.pdf','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-02/CPA2_GABARITO2024.pdf','(Capitão-Amador-2024)'],
+  tm10:['Tribunal Marítimo 2010','Marinha · ESPP · Direito Marítimo · Gabarito após recursos','https://www.marinha.mil.br/tm/sites/www.marinha.mil.br.tm/files/2025-05/Prova-Gabaritos-Direito-Maritimo-2010.pdf',null,'(Direito Marítimo – Tribunal Marítimo-2010)'],
+  ca22a:['Marinha · Capitão-Amador I/2022','DPC · prova I · itens do programa','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-01/PROVA-CPA-1-2022_0.pdf','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-02/Gabarito_final-CPA-1-2022.pdf','(Capitão-Amador-2022)'],
+  ca22b:['Marinha · Capitão-Amador II/2022','DPC · prova II · itens do programa','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-02/PROVA_PS-CPA-II-2022.pdf','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-02/PS-CPA-II-2022-Gabarito_Final.pdf','(Capitão-Amador-2022)'],
+  ca23a:['Marinha · Capitão-Amador I/2023','DPC · prova I · itens do programa','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-01/PROVA_PS-CPA-I-2023.pdf','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-02/CPA1_GABARITO_2023.pdf','(Capitão-Amador-2023)'],
+  ca24a:['Marinha · Capitão-Amador I/2024','DPC · prova I · itens do programa','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-02/CPA1_PROVA_2024.pdf','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-02/CPA1_GABARITO_2024.pdf','(Capitão-Amador-2024)'],
+  ca25a:['Marinha · Capitão-Amador I/2025','DPC · prova I · itens do programa','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-04/Prova-CPA-I-2025-REV-5.pdf','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-06/Gabarito_Final_CPA-I-2025_0.pdf','(Capitão-Amador-2025)'],
+  ca25b:['Marinha · Capitão-Amador II/2025','DPC · prova II · itens do programa','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-08/Exame-CPA-II-2025.pdf','https://www.marinha.mil.br/dpc/sites/www.marinha.mil.br.dpc/files/2025-09/PS-CPA-II-2025-GABARITO-FINAL.pdf','(Capitão-Amador-2025)']
 }
 
 function indexExam(code, rows) {
@@ -35,7 +48,7 @@ function indexExam(code, rows) {
 
 export function examLibrary(){
   return Object.entries(exams).map(([code,[name,edition,pdf,key]])=>{
-    const rows = indexExam(code,material[code])
+    const rows = indexExam(code,material[code] ?? recent[code]).filter(inProgram).map(classify)
     return {code,name,edition,pdf,key,rows,active:rows.filter(q=>!q.annulled),archive:rows.filter(q=>q.annulled)}
   })
 }
@@ -44,7 +57,11 @@ export function expandedBank(legacy){
   const exams=examLibrary()
   const original=caseStudies()
   const items=[...legacy,...exams.flatMap(exam=>exam.active),...original]
-  return {exams,original,items}
+  // O lote complementar não desloca itens nem altera os IDs das tentativas.
+  const base=items.filter(q=>!/^ca2[2-5][ab]$/.test(q.collection))
+  const drills=completeBank(base,exams)
+  items.push(...drills)
+  return {exams,original,items,drills}
 }
 
 export function displayOptions(q,randomize){
@@ -123,7 +140,12 @@ export function resultsNote(main,q,chosen){
   element(note,'b',q.collection==='dpc2011' && q.number==='55' ? 'Resolução · RIPEAM' : 'Correção da prova')
   if(answer!==chosen) element(note,'p','Sua resposta · '+chosen[0])
   element(note,'p','Resposta correta · '+answer[0])
-  element(note,'p',q.comment)
+  for (const [title,why,label] of displayOptions(q)){
+    const right=label===answer[2]
+    const box=element(note,'div','','reason '+(right?'correct':'incorrect'))
+    element(box,'b',(right?'✓ Correta · ':'✗ Incorreta · ')+title)
+    element(box,'span',why)
+  }
   if(q.number==='55' && q.collection==='dpc2011') element(note,'small','A alternativa E não aparece destacada na cópia da DPC. Este item foi corrigido pela regra 28 do RIPEAM.')
   if(q.collection==='cpa19' && q.number==='2.6') element(note,'small','O caderno repete a opção de 010° e 4 nós nas posições B e E.')
   const text = q.collection==='cpa19' && q.number==='2.7' ? 'O impresso repete a letra D. As teclas identificam as posições de A a E.' : ''
@@ -131,7 +153,7 @@ export function resultsNote(main,q,chosen){
   sources(note,{...q,code:q.collection})
 }
 
-export function collectionMenu(main,exams,original,score,start,training){
+export function collectionMenu(main,exams,original,score,start,training,drills){
   const section=main.querySelector('section')
   const list=document.createElement('aside')
   section.before(list)
@@ -184,10 +206,31 @@ export function collectionMenu(main,exams,original,score,start,training){
   element(previous,'small','Ordem e letras originais. As anuladas ficam em cinza no índice e não afetam o histórico. Use o gabarito da época ao estudar normas antigas.')
   action(previous,'Sortear só questões do PSCPP',()=>start(official.flatMap(exam=>exam.active)))
   for(const exam of official) addBook(previous,exam)
-  const more=pack('Marinha e outros concursos',size(extra)+' questões de náutica')
-  element(more,'small','As identificações seguem os cadernos. O recorte da Transpetro abrange as questões 21 a 70. O de Capitão-Amador inclui as partes 2 e 3.')
-  action(more,'Misturar provas de náutica',()=>start(extra.flatMap(exam=>exam.active)))
-  for(const exam of extra) addBook(more,exam)
+  const more=pack('Marinha e outros concursos',size(extra)+' questões selecionadas')
+  element(more,'small','Seleção por assunto · os números correspondem aos cadernos originais. Confira a norma vigente ao rever questões antigas.')
+  action(more,'Sortear outras provas',()=>start(extra.flatMap(exam=>exam.active)))
+  const captains=extra.filter(e=>e.code.startsWith('ca2'))
+  action(more,'Capitão-Amador · 2022 a 2025',()=>start(captains.flatMap(e=>e.active)))
+  element(more,'small','100 questões com gabarito · duas provas por ano, nas edições de 2022 a 2025.')
+  for(const exam of [...extra].reverse()) addBook(more,exam)
+  const {historical,dedicated,slots,targets,history}=distribution(exams)
+  const scope=pack('Programa e distribuição','Anexos 2-A e 2-B · DPC · abril de 2026')
+  element(scope,'small',slots.toLocaleString('pt-BR')+' vagas de treino proporcionais às '+historical+' questões válidas dos quatro cadernos PSCPP no recorte. Estabilidade soma-se a Arte naval, Correntes a Navegação e Inglês marítimo a Comunicações.')
+  element(scope,'small',dedicated.toLocaleString('pt-BR')+' vagas adicionais para assuntos destacados na revisão, inclusive direito processual. É uma escolha de estudo. O edital definirá o conteúdo e os pesos da prova.')
+  element(scope,'small','Cada linha mostra a incidência no recorte e a quantidade no treino. Itens de direito processual foram reclassificados por assunto.')
+  for(const [topic,n] of [...targets].sort((a,b)=>b[1]-a[1])){
+    const row=element(scope,'div',topic,'quota')
+    element(row,'b',(history.get(topic)??0)+' → '+n.toLocaleString('pt-BR'))
+  }
+  element(scope,'small','Reserva de estudo · '+Object.entries(reserve).map(([topic,n])=>topic+' +'+n).join(' · '))
+  element(scope,'small','As questões CODEX incluem variações de cenários numéricos e associações de casos. A prova original mostra o cargo e o ano.')
+  element(scope,'small','As 100 questões adicionais da Marinha entram além das 16 mil dessa distribuição.')
+  const officialLinks=element(scope,'nav','','program')
+  link(officialLinks,'Programa da DPC ↗',programURL)
+  link(officialLinks,'Bibliografia ↗',bibliographyURL)
+  const menu=action(list,'Exercícios do programa revisado',()=>start(drills))
+  menu.className='studies updates'
+  element(menu,'small',drills.length.toLocaleString('pt-BR')+' exercícios CODEX · cenários e cálculos')
   const study=action(list,'Questões autorais da bibliografia',()=>start(original))
   study.className='studies'
   element(study,'small',original.length+' autorais · Bibliografia da NORMAM-311/DPC, anexo 2-B')

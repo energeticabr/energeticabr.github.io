@@ -1,4 +1,4 @@
-import { chooseQuestion, eligibleQuestions, examCounts, exposureLog, learner } from './treino-praticagem.js'
+import { chooseQuestion, eligibleQuestions, exposureLog, learner } from './treino-praticagem.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { expandedBank, displayOptions, collectionMenu, renderPaper, resultsNote } from './cadernos-praticagem.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate } from '../chat/praticagem-history.js'
@@ -165,16 +165,23 @@ function shuffle(items){
 
 export function openQuiz({user='local', remote=null, ask=null}={}){
   const training=questions()
-  const {items:bank,exams,original}=expandedBank(training)
+  const {items:bank,exams,original,drills}=expandedBank(training)
   const host=document.createElement("div")
   document.body.append(host)
   const root=host.attachShadow({mode:"open"})
   root.innerHTML=`<style>
   dialog{background:#f3f7fb;color:#102e49;font:16px/1.42 system-ui;border:none;padding:0;width:100%;max-width:650px;height:100dvh;max-height:100%;overscroll-behavior:contain}
   dialog::backdrop{background:#071e35bb}
+  dialog[aria-label="Praticagem"]{margin:0 auto;inset:0;overflow:auto}
   header{position:sticky;top:0;z-index:2;display:flex;gap:6px;align-items:center;justify-content:space-between;background:#082947;color:white;padding:calc(env(safe-area-inset-top) + 14px) 18px 14px}
   main{padding:18px 16px calc(30px + env(safe-area-inset-bottom))}
   button{font:inherit;font-weight:650;cursor:pointer;border:0;border-radius:15px;padding:14px;text-align:left;background:white;color:inherit;box-shadow:0 3px 0 #d8e3ec;width:100%;margin-bottom:10px}
+  @supports (-webkit-touch-callout:none){
+    @media (orientation:portrait){
+      header{padding-top:calc(max(44px,env(safe-area-inset-top,0px)) + 8px)}
+    }
+  }
+  header [data-home]{display:grid;place-items:center;min-width:46px}
   header button{width:auto;min-height:44px;padding:7px 11px;background:#204661;box-shadow:none;margin:0;white-space:nowrap}
   header b{display:flex;align-items:center;gap:7px;text-align:center;line-height:1.15}
   header b span{font-size:20px;color:#97b4c8}
@@ -184,14 +191,24 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     header b span{display:none}
     header button{padding-inline:9px}
   }
+  .quota{display:flex;gap:12px;justify-content:space-between;border-bottom:1px solid #e1e9ed;padding:8px 0;font-size:14px}
+  .quota b{white-space:nowrap}
+  .program{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0}
+  .program a{display:block;overflow-wrap:anywhere;padding:10px;background:#e7f1fc;text-decoration:none;font-size:14px;border-radius:10px}
+  .studies.updates{background:#daf1e7;color:#084c38}
   .origin{display:block;margin-top:12px;color:#076978;font-size:15px;line-height:1.35}
   h1{font-size:25px;margin:8px 0 16px;line-height:1.25;white-space:pre-line}
   section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  section button{margin:0;background:var(--tile);color:white;min-height:94px;display:grid;align-content:space-between;box-shadow:inset 0 -4px #0002}
+  section button{min-width:0;overflow-wrap:anywhere;margin:0;background:var(--tile);color:white;min-height:94px;display:grid;align-content:space-between;box-shadow:inset 0 -4px #0002}
   small{display:block;font-size:14px;font-weight:500;margin-top:6px;line-height:1.4}
   .go{color:#092642;background:#ffbe50;text-align:center;box-shadow:0 3px #d79627}
   .yes{background:#cef6e6;color:#084934}.no{background:#ffe0dc;color:#802e27}
-  p{font-weight:700}button:disabled{cursor:default;opacity:1}
+  p{font-weight:700}button:disabled{cursor:default;opacity:1;-webkit-text-fill-color:currentColor}
+  .reason{display:block;padding:11px 13px;margin:10px 0 0;border-radius:12px;font-size:15px;line-height:1.44;font-weight:500;overflow-wrap:anywhere;white-space:pre-line}
+  .reason b{display:block;margin-bottom:4px;font-size:13px;letter-spacing:.01em}
+  .reason.incorrect{background:#ffe0df;color:#8a2027;border-left:4px solid #bd3741}
+  .reason.correct{background:#c9f2df;color:#064d37;border-left:4px solid #0e815a}
+  .note .reason{margin-bottom:9px}
   @media(max-width:340px){section{grid-template-columns:1fr}}
   details{background:white;padding:12px;border-radius:14px;margin:10px 0}
   details details{background:#f3f7fb;margin:6px 0}
@@ -307,6 +324,21 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     current()
     restore(previous.state)
   }
+  function navigation(previous,menu=false){
+    back.lastChild.textContent=previous ? ' Anterior' : ' Voltar'
+    back.setAttribute('aria-label',previous?'Voltar à questão anterior':'Voltar')
+    if(menu){
+      shortcut.setAttribute('data-home','')
+      shortcut.setAttribute('aria-label','Menu principal · Temas e histórico')
+      shortcut.title='Temas e histórico'
+      shortcut.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9"/></svg>'
+      shortcut.onclick=home
+    }else{
+      shortcut.removeAttribute('data-home')
+      shortcut.removeAttribute('aria-label')
+      shortcut.removeAttribute('title')
+    }
+  }
   back.onclick=goBack
   dialog.oncancel=event=>{
     event.preventDefault()
@@ -316,7 +348,9 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   const score={}
   let storage
   try {storage=localStorage} catch {}
-  const counts=examCounts(exams)
+  const counts=new Map()
+  // O banco já inclui as cotas históricas e a reserva para o programa revisto.
+  for(const q of bank) counts.set(q.topic,(counts.get(q.topic)??0)+1)
   const log=exposureLog(storage,user)
   let model
   const questionIndex=new Map(bank.map(q=>[String(q.id),q]))
@@ -368,6 +402,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     trail.length=0
     current=home
     view='home'
+    navigation(false)
     shortcut.onclick=()=>dialog.close()
     shortcut.textContent="Fechar"
     const solved=bank.filter(q=>q.id in score)
@@ -391,19 +426,21 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     }
     function openHistory(){
       view='history'
+      navigation(false)
       shortcut.onclick=home
       shortcut.textContent='Temas'
       showHistory(main,history,home,reviewList)
       dialog.scrollTop=0
     }
-    collectionMenu(main,exams,original,score,start,training)
+    collectionMenu(main,exams,original,score,start,training,drills)
     const colors=["#076978","#3755a5","#914379","#a54525","#265879","#227350"]
     const grid=main.querySelector("section")
-    for(const topic of new Set(bank.map(q=>q.topic))){
+    const featured=['Economia marítima','Direito processual marítimo','Planejamento portuário','Fatores humanos','Meio ambiente','Amazônia Azul']
+    for(const topic of new Set([...featured,...bank.map(q=>q.topic)])){
       const subset=bank.filter(q=>q.topic===topic)
       const tile=document.createElement("button")
       tile.style.setProperty("--tile",colors[grid.children.length%colors.length])
-      tile.innerHTML=`${topic}<small>${subset.filter(q=>q.id in score).length} de ${subset.length}</small>`
+      tile.innerHTML=`${topic==="Direito processual marítimo"?"Direito marítimo · Processo":topic}<small>${subset.filter(q=>q.id in score).length} de ${subset.length}</small>`
       tile.onclick=()=>start(subset)
       grid.append(tile)
     }
@@ -412,6 +449,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   }
   function reviewAttempt(row){
     view='attempt'
+    navigation(false)
     leaveQuestion()
     dialog.scrollTop=0
     shortcut.textContent='Histórico'
@@ -481,7 +519,10 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         }
         if(!q.scan){
           const reason=document.createElement("small")
-          reason.textContent=choices[k][1]
+          reason.className=right?'reason correct':'reason incorrect'
+          const title=document.createElement('b')
+          title.textContent=right?'✓ Alternativa correta':'✗ Alternativa incorreta'
+          reason.append(title,document.createTextNode(choices[k][1]))
           item.append(reason)
         }
       })
@@ -501,8 +542,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     const pages=[]
     function show(index){
       view="quiz"
-      shortcut.textContent="Temas"
-      shortcut.onclick=home
+      navigation(index>0,true)
       leaveQuestion()
       dialog.scrollTop=0
       if(!model) model=learner(bank,history.rows())

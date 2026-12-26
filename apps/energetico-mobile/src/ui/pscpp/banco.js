@@ -1,0 +1,136 @@
+import { reserve,axis,curriculum } from './recorte.js'
+import { hydrodynamics } from './manobra.js'
+import { navigation } from './navegacao.js'
+import { rules } from './regras.js'
+import { economy } from './economia.js'
+import { legal } from './direito.js'
+import { bridge } from './ambiente.js'
+
+export const totalSize=16000
+export function distribution(exams){
+  const history=new Map()
+  for(const exam of exams){
+    if(!exam.code.startsWith('dpc')) continue
+    for(const q of exam.active) {
+      const area=axis[q.topic] ?? q.topic
+      history.set(area,(history.get(area)??0)+1)
+    }
+  }
+  const historical=[...history.values()].reduce((a,b)=>a+b,0)
+  const dedicated=Object.values(reserve).reduce((a,b)=>a+b,0)
+  const slots=totalSize-dedicated
+  const targets=new Map()
+  const remainders=[]
+  let remaining=slots
+  for(const [topic,hits] of history){
+    const product=slots*hits
+    const base=Math.floor(product/historical)
+    remainders.push([topic,product%historical])
+    targets.set(topic,base)
+    remaining-=base
+  }
+  for(const [topic] of remainders.sort((a,b)=>b[1]-a[1]).slice(0,remaining)){
+    targets.set(topic,targets.get(topic)+1)
+  }
+  for(const [topic,n] of Object.entries(reserve)) targets.set(topic,(targets.get(topic)??0)+n)
+  return {targets,history,historical,dedicated,slots}
+}
+
+export const format=n=>Number(n.toFixed(3)).toString().replace('.',',')
+export function authoring(){
+  const groups=new Map()
+  function series(topic,key,source,limit,gen){
+    const rows=[]
+    if(!groups.has(topic)) groups.set(topic,[])
+    groups.get(topic).push(rows)
+    const stems=new Set()
+    for(const [index,prompt,options] of gen){
+      if(stems.has(prompt) || new Set(options.map(o=>o[0])).size!==4) continue
+      stems.add(prompt)
+      rows.push({topic,source:curriculum+' · '+source,prompt,options,id:'ps27.'+key+'.'+index,family:key})
+      if(rows.length>=limit) break
+    }
+    if(!rows.length) throw Error(key+' sem casos válidos')
+  }
+
+  // Os distratores vêm de contas concorrentes. Eliminar coincidências após arredondar.
+  function calculation(topic,key,source,limit,build){
+    function* problems(){
+      for(let i=0;i<400;i++){
+        const a=i%13+3,b=Math.floor(i/13)%13+2,c=(i*7+Math.floor(i/13)*3)%11+2
+        const [prompt,unit,values,reason,errors]=build(a,b,c,i)
+        if(values.some(n=>!Number.isFinite(n))) throw Error(key+' inválida')
+        const answers=values.map(n=>format(n)+unit)
+        const options=answers.map((text,k)=>[text,k ? errors[k-1]+' '+reason : reason])
+        yield [i,prompt,options]
+      }
+    }
+    series(topic,key,source,limit,problems())
+  }
+
+  // Três decisões independentes por item. Cada conjunto aparece uma única vez,
+  // e cada erro aponta exatamente para os casos trocados.
+  function cases(topic,key,source,task,lines,limit=Infinity){
+    const facts=lines.trim().split('\n').map(line=>line.trim().split('|'))
+    const labels=new Set()
+    for(const row of facts){
+      if(row.length!==3 || labels.has(row[1])) throw Error(key+' · '+row[1])
+      labels.add(row[1])
+    }
+    function* problems(){
+      const triples=[]
+      for(let a=0;a<facts.length;a++)
+        for(let b=a+1;b<facts.length;b++)
+          for(let c=b+1;c<facts.length;c++) triples.push([a,b,c])
+      // Embaralhamento determinístico para distribuir os casos sem mudar IDs.
+      let seed=1597
+      for(let i=triples.length-1;i>0;i--){
+        seed=seed*16807%2147483647
+        const j=seed%(i+1)
+        ;[triples[i],triples[j]]=[triples[j],triples[i]]
+      }
+      for(const indexes of triples){
+        const rows=indexes.map(i=>facts[i])
+        const offset=(indexes[0]*3+indexes[1]+indexes[2]*7)%3
+        if(offset) rows.push(...rows.splice(0,offset))
+        const prompt=task+'\n'+rows.map(([stem],i)=>['I','II','III'][i]+' · '+stem).join('\n')
+        const explanation=rows.map(([,label,why],i)=>['I','II','III'][i]+' · '+label+': '+why+'.')
+        const choices=[[0,1,2],[0,2,1],[2,1,0],[1,0,2]].map((order,alternative)=>{
+          const text=order.map(i=>rows[i][1]).join(' / ')
+          const wrong=order.flatMap((j,k)=>j===k?[]:[explanation[k]])
+          return [text,alternative ? 'A troca afeta estes casos:\n'+wrong.join('\n') : explanation.join('\n')]
+        })
+        yield [indexes.join('-'),prompt,choices]
+      }
+    }
+    series(topic,key,source,limit,problems())
+  }
+  for(const chapter of [hydrodynamics,navigation,rules,economy,legal,bridge]) chapter(calculation,cases)
+  return groups
+}
+
+export function completeBank(items,exams){
+  const {targets}=distribution(exams)
+  const family=authoring()
+  const added=[]
+  for(const q of items){
+    const key=axis[q.topic] ?? q.topic
+    if(!targets.has(key)) throw Error('Fora do recorte: '+key)
+    targets.set(key,targets.get(key)-1)
+  }
+  for(const [topic,amount] of targets){
+    const groups=family.get(topic)??[]
+    let left=amount
+    if(left<0) throw Error('Excesso: '+topic)
+    for(let round=0;left && groups.some(rows=>rows.length>round);round++){
+      for(const rows of groups){
+        if(rows[round]) {
+          added.push(rows[round])
+          if(--left===0) break
+        }
+      }
+    }
+    if(left) throw Error('Faltam '+left+' em '+topic)
+  }
+  return added
+}

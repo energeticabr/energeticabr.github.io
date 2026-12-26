@@ -108,8 +108,8 @@ export function chooseQuestion(pool, model, seen, counts, now=Date.now(), random
   const topics = [...groups.keys()]
   const total = [...counts.values()].reduce((a,b)=>a+b,0) || 1
   const topic = draw(topics,name=>{
-    // A parcela uniforme dá oportunidade a temas ausentes dos quatro cadernos.
-    const prior = 0.35/Math.max(1,model.topicCount) + 0.65*(counts.get(name) ?? 0)/total
+    // A frequência do banco já incorpora a reserva para o programa novo.
+    const prior = counts.get(name)/total || 0.35/Math.max(1,model.topicCount)
     const risk = 1-recall(model.topics.get(name),now)
     return prior*(0.25+3*risk*risk)
   },random)
@@ -124,9 +124,9 @@ export function chooseQuestion(pool, model, seen, counts, now=Date.now(), random
   }
   // Evitar que centenas de variações numéricas abafem as questões de prova.
   const families = new Map()
-  const varied = fresh.filter(q=>q.scan || !previous.some(p=>p.topic===q.topic && p.source===q.source))
+  const varied = fresh.filter(q=>q.scan || !previous.some(p=>p.topic===q.topic && (p.family ?? p.source)===(q.family ?? q.source)))
   for (const q of varied.length ? varied : fresh) {
-    const family = q.collection ?? q.source
+    const family = q.family ?? q.collection ?? q.source
     if (!families.has(family)) families.set(family,[])
     families.get(family).push(q)
   }

@@ -1,0 +1,2030 @@
+{
+ "cpa23": [
+  [
+   "3",
+   "A",
+   2,
+   "Meteorologia",
+   "Assinale a alternativa correta. Na aproximação de uma frente fria no Hemisfério Sul (HS), inicialmente há",
+   [
+    "vento noroeste (NW) .",
+    "vento nordeste (NE).",
+    "vento sudeste (SW).",
+    "vento sudoeste (SE) .",
+    "vento sul (S)."
+   ],
+   "Na costa sul e sudeste, no cenário típico da prova, o vento pré-frontal vem de noroeste. Diferencie essa fase do giro após a passagem da frente."
+  ],
+  [
+   "7",
+   "C",
+   3,
+   "Passadiço",
+   "As telas dos aparelhos GPS apresentam abreviaturas de suas funções, normalmente “trigramas”, que permitem ao navegante obter as informações desejadas. Assinale a opção que se refere à “velocidade de avanço da embarcação”.",
+   [
+    "ETE ou TTG.",
+    "SOG.",
+    "SOA, VMG ou VTD.",
+    "VBR.",
+    "STW."
+   ],
+   "A banca agrupou na letra C as siglas associadas à velocidade de avanço. Diferencie progresso ao longo da rota de velocidade na água (STW)."
+  ],
+  [
+   "8",
+   "A",
+   4,
+   "Radar",
+   "Assinale a opção que preenche as lacunas da seguinte frase. Um radar, operando com o modo de apresentação em “head-up”, é referenciado pelo (a) ______________, as marcações dos contatos são marcações _______________ e a imagem é ___________________.",
+   [
+    "proa da embarcação – relativas – não estabilizada",
+    "norte verdadeiro – verdadeiras – não estabilizada",
+    "rumo verdadeiro – virtuais - estabilizada",
+    "rumo da embarcação – verdadeiras - estabilizada",
+    "navegante – verdadeiras – estabilizada"
+   ],
+   "Em apresentação proa acima sem estabilização, o topo acompanha a proa e a referência angular é relativa, não o norte verdadeiro."
+  ],
+  [
+   "9",
+   "C",
+   4,
+   "Radar",
+   "Sobre o assunto “controles operacionais do radar”, analise as afirmações abaixo e assinale a alternativa correta. I - O anticlutter sea (STC) é um controle que atua com eficácia até a distância de 12 milhas náuticas. II - Os anéis de distância (range rings) permitem uma rápida avaliação das distâncias dos alvos e pontos de terra pelo navegante. III - O anticlutter rain (FTC) é um controle que atua sobre toda a imagem radar. IV - O ganho (gain), se ajustado em excesso, causa a saturação da imagem e pode ocultar a existência de contatos de menor porte.",
+   [
+    "Somente as afirmações I, II e III são verdadeiras.",
+    "Somente as afirmações I, III e IV são verdadeiras.",
+    "Somente as afirmações II, III e IV são verdadeiras.",
+    "Somente as afirmações III e IV são verdadeiras.",
+    "Somente as afirmações I, II e IV são verdadeiras."
+   ],
+   "Os anéis ajudam a estimar distâncias. FTC reduz ecos de precipitação e ganho excessivo satura a tela. Não se deve fixar alcance universal para o STC."
+  ],
+  [
+   "10",
+   "B",
+   4,
+   "Radar",
+   "Ao acessar o canal do porto de Itajaí, em uma noite chuvosa de verão, com a temperatura do ar em torno de 30°C e visibilidade restrita, um experiente capitão-amador verificou na tela do radar a existência de “ecos laterais”. Para solucionar esse problema temporário, o capitão",
+   [
+    "aumentou o brilho.",
+    "diminuiu o ganho.",
+    "sintonizou o radar manualmente.",
+    "diminuiu o anticlutter sea (STC).",
+    "diminuiu o anticlutter rain (FTC)."
+   ],
+   "O excesso de ganho pode tornar perceptíveis ecos dos lóbulos laterais. A redução criteriosa atua no receptor, sem modificar a geometria do canal."
+  ],
+  [
+   "11",
+   "E",
+   4,
+   "Navegação",
+   "Ao utilizar o ecobatímetro em áreas distantes da costa, em que as linhas isobatimétricas registradas na carta náutica são paralelas ao rumo da embarcação, o experiente capitão-amador poderá utilizar a técnica de navegação chamada",
+   [
+    "linha de sondagem.",
+    "transporte de isóbatas.",
+    "eco lateral.",
+    "paralelas indexadas.",
+    "correr uma isóbata."
+   ],
+   "Acompanhar um contorno de profundidade com o ecobatímetro caracteriza correr uma isóbata. A sondagem isolada não fixa a posição por si só."
+  ],
+  [
+   "21",
+   "A",
+   9,
+   "Passadiço",
+   "Assinale a afirmativa INCORRETA.",
+   [
+    "Na carta raster, a maioria das informações pode ser ocultada ou exibida em função do interesse do navegador.",
+    "O padrão S-57, regulado pela OHI (Organização Hidrográfica Internacional), é utilizado por todos os serviços hidrográficos oficiais do mundo, para a elaboração de suas cartas vetoriais.",
+    "As posições da ENC (Eletronic Navigational Chart) referem-se ao datum do Sistema Geodésico Mundial, 1984.",
+    "A CNE (Carta Náutica Eletrônica), quando usadas num ECDIS (Eletronic Chart Display Information System), passa a ter valor legal e a substituir as cartas náuticas de papel, desde que homologada por entidades certificadoras.",
+    "A RNC (Raster Navigational Chart) é a cópia de cartas oficiais impressas em papel, em conformidade com as especificações da OHI (Organização Hidrográfica Internacional)."
+   ],
+   "A banca pediu a incorreta. A carta raster é uma imagem e não tem o controle seletivo de objetos da carta vetorial."
+  ],
+  [
+   "23",
+   "E",
+   9,
+   "Meteorologia",
+   "É uma nuvem de desenvolvimento vertical (possui formação de baixo para cima na atmosfera). É de fácil identificação, por ter características inconfundíveis, como raios e trovões, forma de cogumelo, e ser bastante escura. Pode ter a base baixa e o seu topo chegar a 13.000 metros. Ela provoca forte turbulência e variações bruscas de pressão. Trata-se da nuvem",
+   [
+    "Cirrocumulus (CC).",
+    "Cirrus (CI).",
+    "Altocumulus (AC).",
+    "Altostratos (AS).",
+    "Cumulonimbus (CB)."
+   ],
+   "O grande desenvolvimento vertical associado a tempestade, descargas e rajadas aponta para cumulonimbus."
+  ],
+  [
+   "27",
+   "E",
+   12,
+   "Comunicações",
+   "De acordo com os procedimentos radiotelefônicos, uma estação que tem uma mensagem urgente concernente à segurança de uma embarcação, aeronave ou outro meio de transporte qualquer ou de pessoa, deve iniciar a transmissão por",
+   [
+    "“MÊIDEI”, “MÊIDEI”, “MÊIDEI”.",
+    "“SÉCURITÉ”, “SÉCURITÉ”, “SÉCURITÉ”.",
+    "“INTERCO”, “INTERCO”, “INTERCO”.",
+    "“SOS”, “SOS”, “SOS”.",
+    "“PAN”, “PAN”, “PAN”."
+   ],
+   "A situação descrita é de urgência. PAN PAN é o sinal de urgência; MAYDAY é socorro e SÉCURITÉ é segurança."
+  ],
+  [
+   "28",
+   "B",
+   12,
+   "Radar",
+   "O Capitão-Amador Gueredo, durante um cruzeiro no oceano Atlântico Sul, navegava no rumo verdadeiro 090º, quando verificou, na tela do radar da banda X, na proa da embarcação, a cerca de 5 milhas náuticas, uma linha com 12 pontos (“blip code”). À medida que foi se aproximando, os 12 pontos se expandiram em arcos concêntricos e, posteriormente, transformaram-se em círculos. O experiente capitão-amador percebeu que se tratava de uma embarcação ou balsa salva-vidas em perigo, que estava enviando um sinal de resposta de um(a)",
+   [
+    "EPIRB.",
+    "SART.",
+    "COSPAS-SARSAT.",
+    "LEOSAR.",
+    "LEOLUT."
+   ],
+   "O transponder de busca e salvamento responde à interrogação do radar em banda X. A sequência de ecos ajuda a localizar a unidade."
+  ],
+  [
+   "34",
+   "C",
+   14,
+   "Estabilidade",
+   "É correto afirmar a respeito do efeito de superfície livre que",
+   [
+    "devemos manter os tanques sempre pela metade.",
+    "ele é maior quando os tanques estão totalmente cheios.",
+    "ele diminui a altura metacêntrica.",
+    "as anteparas longitudinais aumentam esse efeito.",
+    "esse efeito melhora a estabilidade."
+   ],
+   "A superfície livre de líquido reduz o GM efetivo. A correção equivale a uma elevação virtual do centro de gravidade."
+  ],
+  [
+   "38",
+   "C",
+   16,
+   "Meteorologia",
+   "Assinale a alternativa correta. Quando uma massa de ar frio avança sob uma massa de ar quente, fazendo-a recuar, isso culmina na formação de frentes",
+   [
+    "secas.",
+    "isotérmicas.",
+    "frias.",
+    "quentes.",
+    "chuvosas."
+   ],
+   "Quando o ar frio avança e força o ar quente a subir, a fronteira em avanço é uma frente fria."
+  ],
+  [
+   "39",
+   "C",
+   16,
+   "Meteorologia",
+   "Assinale a alternativa correta. Os ciclones extratropicais estão relacionados a sistemas frontais, que devem ser do conhecimento do capitão-amador, pois são acontecimentos com significativos riscos à navegação, comuns na costa sul-sudeste do Brasil. Pode-se, então, afirmar que",
+   [
+    "na chegada de uma frente fria, a pressão atmosférica sobe até a chegada dessa frente.",
+    "após a passagem de uma frente fria, a pressão atmosférica desce rapidamente.",
+    "em uma frente fria há normalmente uma subida rápida de ar quente, tornando-o instável e formando nuvens cumuliformes.",
+    "os ciclones extratropicais estão associados a frentes as quais se movimentando em direção aos polos.",
+    "antes da passagem de uma frente fria, a temperatura desce rapidamente."
+   ],
+   "Considere a tendência de pressão antes e depois da passagem frontal. No caso da prova, a elevação de pressão acompanha a entrada do ar frio."
+  ]
+ ],
+ "cpa24": [
+  [
+   "7",
+   "D",
+   3,
+   "Navegação",
+   "Atualmente são utilizados três tipos de cartas náuticas: as convencionais impressas, as digitais Raster e as digitais Vetoriais. Assinale a alternativa correta sobre esse assunto.",
+   [
+    "A carta Raster oferece mais opções de informações e possibilidades do que a carta Vetorial.",
+    "A carta Raster difere da carta convencional em papel, não sendo possível compará-las em termos visuais.",
+    "A carta Vetorial é mais rápida para ser produzida do que a Raster por ter menor complexidade e ter arquivos digitais menores.",
+    "A carta convencional em papel contém “notas” instruindo sobre a plotagem de correções para o DATUM WGS-84, quando o DATUM da carta for o “Córrego Alegre”.",
+    "Nas cartas convencionais em papel é possível navegar em tempo real utilizando as posições obtidas pelo GPS (GNSS)."
+   ],
+   "As notas da carta impressa integram a informação necessária para interpretar seu uso e suas restrições. Não se deve transportar automaticamente as propriedades de uma ENC para uma imagem raster."
+  ],
+  [
+   "8",
+   "B",
+   4,
+   "Estabilidade",
+   "Podemos descrever a estabilidade de uma embarcação, pela sua resposta a pequenos ângulos de balanço. Quando o movimento de balanço de seu barco estiver muito lento, durante uma travessia, você poderá afirmar que:",
+   [
+    "sua embarcação está com boa estabilidade.",
+    "sua embarcação está com pouca estabilidade.",
+    "a embarcação está com equilíbrio indiferente.",
+    "sua embarcação está adernada.",
+    "sua embarcação está derrabada."
+   ],
+   "No modelo do exame, para inércia comparável, um período transversal mais longo indica menor rigidez de restituição e menor GM."
+  ],
+  [
+   "9",
+   "C",
+   4,
+   "Meteorologia",
+   "Assinale uma característica presente antes da passagem de uma Frente Fria no litoral da região Sudeste do Brasil:",
+   [
+    "a pressão atmosférica aumenta.",
+    "a temperatura do ar diminui.",
+    "os ventos predominam do quadrante norte.",
+    "os ventos predominam do quadrante leste.",
+    "as ondas do mar diminuem de altura."
+   ],
+   "O quadrante norte é característico da circulação pré-frontal no cenário do Sudeste indicado na prova. A rotação do vento após a frente pertence a outra fase."
+  ],
+  [
+   "12",
+   "A",
+   6,
+   "Meteorologia",
+   "Sobre os fenômenos nas proximidades do continente chamados “brisa marítima” e “brisa terrestre”, tão conhecidos pelos navegantes, assinale a opção correta.",
+   [
+    "Na parte da tarde, o navegante observa a brisa marítima.",
+    "A Temperatura da Superfície do Mar (TSM) se altera durante o decorrer do dia, criando ambas as brisas.",
+    "Com a temperatura do solo mais fria, devido ao resfriamento noturno do continente, é gerada a brisa marítima.",
+    "Nas regiões onde a Temperatura da Superfície do Mar (TSM) não se altera, não há brisas marítima e terrestre.",
+    "Com a temperatura do solo mais fria, devido ao resfriamento noturno do continente, há uma diminuição na pressão atmosférica e é gerado o terral."
+   ],
+   "Durante o dia a terra tende a aquecer mais rápido. A circulação local junto à superfície vai do mar para o continente na brisa marítima."
+  ],
+  [
+   "16",
+   "D",
+   7,
+   "Marés",
+   "As Cartas de Correntes de Maré são publicações da Diretoria de Hidrografia da Marinha (DHN). Assinale a alternativa correta sobre essas publicações:",
+   [
+    "todos os portos do Brasil possuem Cartas de Correntes de Maré.",
+    "ventos anormais não alteram as informações das correntes indicadas nas cartas. No entanto, elas podem ser corrigidas.",
+    "a leitura da intensidade das correntes se faz diretamente em cada carta, sem correção devido à amplitude de maré.",
+    "as cartas são referenciadas de hora em hora em relação à preamar, num total de treze cartas.",
+    "a direção da corrente pode ser corrigida por um ábaco no início da publicação."
+   ],
+   "A referência temporal das cartas de correntes é a preamar da estação indicada, com seis horas antes, o instante de referência e seis horas depois."
+  ],
+  [
+   "23",
+   "E",
+   11,
+   "Comunicações",
+   "De acordo com os procedimentos radiotelefônicos, a estação que transmite uma mensagem muito urgente concernente à segurança de uma embarcação ou de uma pessoa, deve iniciar a transmissão por:",
+   [
+    "SÉCURITÉ, SÉCURITÉ, SÉCURITÉ.",
+    "AVEGANTE, AVEGANTE, AVEGANTE.",
+    "MÊIDEI, MÊIDEI, MÊIDEI.",
+    "INTERCO, INTERCO, INTERCO.",
+    "PAN, PAN, PAN."
+   ],
+   "A mensagem urgente sobre a segurança de pessoa ou embarcação emprega o sinal de urgência PAN PAN, repetido três vezes."
+  ],
+  [
+   "26",
+   "A",
+   13,
+   "Radar",
+   "Analise as afirmativas abaixo, quanto a fatores que afetam a interpretação da imagem radar e assinale a alternativa correta: I – Poder de discriminação em distância é a diferença mínima em distância entre dois alvos, situados na mesma marcação, para que possam ser discernidos pelo radar. II – Poder de discriminação em marcação é a diferença mínima em marcação para que dois alvos situados, a mesma distância, apareçam como ecos distintos na tela do radar. III – Dois alvos na mesma marcação, separados por distância inferior a metade da largura de feixe do radar, podem gerar uma falsa interpretação da imagem e aparecem como sendo um único alvo na tela radar. IV – A largura do pulso e a frequência da emissão afetam o poder de discriminação em marcação de um radar. V – A redução do controle do ganho (Gain) do radar pode melhorar a discriminação em distância do radar.",
+   [
+    "Apenas as afirmativas I, II e V estão corretas.",
+    "Apenas as afirmativas II, III e V estão corretas.",
+    "Apenas as afirmativas III, IV e V estão corretas.",
+    "Apenas as afirmativas I, III e IV estão corretas.",
+    "Apenas as afirmativas I, II e IV estão corretas."
+   ],
+   "Separação radial e angular medem discriminações distintas. O pulso afeta a resolução em distância; ganho excessivo pode mascarar separações."
+  ],
+  [
+   "28",
+   "A",
+   15,
+   "Radar",
+   "A detecção radar de uma pequena embarcação, sem nenhum auxílio à navegação radar, pode ser inferior a 2 milhas podendo o eco ficar perdido no “retorno do mar”. A fim de melhorar a capacidade de resposta radar, a IMO recomenda que todas as embarcações com menos de 100 toneladas de arqueação bruta, sejam equipadas com um:",
+   [
+    "Refletor radar.",
+    "RACON.",
+    "BEACON.",
+    "RAMARK.",
+    "RTE."
+   ],
+   "O refletor aumenta a energia devolvida ao radar interrogador. Não é um transponder ativo nem uma radiobaliza de emergência."
+  ],
+  [
+   "29",
+   "A",
+   15,
+   "Navegação",
+   "Um navegante, para plotar uma posição GPS (que tem como referência o sistema geodésico WGS-84) em uma Carta Náutica construída com base em outro “datum” (exemplo Córrego Alegre), pode precisar aplicar correções à Latitude e à Longitude, que normalmente vêm indicadas nas próprias cartas. O próprio receptor GPS tem a capacidade de executar a mudança de “datum” e apresentar a posição com referência a outros elipsoide e datum local através da tecla:",
+   [
+    "DATUM SHIFT.",
+    "EFEMÉRIDES.",
+    "P-CODE.",
+    "DATUM WGS.",
+    "CONTROL DATUM."
+   ],
+   "A função indicada faz a mudança de datum. A posição e a carta precisam estar referidas ao mesmo sistema geodésico."
+  ],
+  [
+   "31",
+   "A",
+   16,
+   "Passadiço",
+   "Sobre a Navegação Eletrônica de uma forma geral (AIS, GNSS, ARPA), assinale a alternativa correta:",
+   [
+    "o AIS fornece instantaneamente o rumo e a velocidade dos alvos a partir da consulta aos dados dinâmicos desses alvos.",
+    "o radar ARPA usualmente tem um alcance maior do que o AIS, mantidas as condições de operação semelhantes dos equipamentos.",
+    "assim como o ARPA, o AIS sofre com as condições meteorológicas adversas e tem seu desempenho degradado.",
+    "o AIS não é dependente de um GNSS para sincronia de suas transmissões.",
+    "a capacidade de detecção do radar ARPA independe das características dos alvos."
+   ],
+   "O AIS recebe dados dinâmicos comunicados pelo alvo, sem esperar a formação de uma solução por sucessivas varreduras ARPA. Confirme a atualidade e a qualidade dos dados."
+  ],
+  [
+   "37",
+   "A",
+   18,
+   "Arte naval",
+   "Considerando-se uma embarcação que se encontre em águas parelhas e navegando em águas cuja densidade seja de 1,018 t/m3, podemos afirmar que a diferença entre seus deslocamentos completamente carregado e completamente leve é denominada:",
+   [
+    "deadweight ou expoente de carga.",
+    "volume de carga mínima.",
+    "volume da carena ou peso máximo.",
+    "expoente de carga ou deslocamento mínimo.",
+    "porte bruto ou deslocamento a plena carga."
+   ],
+   "O porte bruto é a diferença entre o deslocamento na condição de carga de referência e o deslocamento leve. Inclui outros pesos além da carga comercial."
+  ],
+  [
+   "39",
+   "B",
+   19,
+   "Estabilidade",
+   "Considerando-se conceitos e definições, adotados quando nos referimos ao assunto estabilidade em embarcações, analise as alternativas abaixo e assinale a INCORRETA:",
+   [
+    "durante uma determinada viagem, uma embarcação sofre variações em sua estabilidade, em função do consumo de água, provisões e combustível. Este consumo, provoca mudança da cota do metacentro e alteração do centro de gravidade, resultando em uma nova altura metacêntrica.",
+    "a diferença entre o calado à vante e o calado à ré de uma embarcação é chamada de “compasso”. Quando o calado à vante é maior que o calado à ré, o compasso é positivo, e a embarcação está “embicada”. Quando o calado à ré é maior que o calado à vante, o compasso é negativo, e a embarcação é considerada “derrabada”.",
+    "quando uma carga é içada através de um pau-de-carga, a distância conhecida como KG aumenta no instante em que a carga é içada. Se o ponto de içamento é movimentado horizontalmente, o centro de gravidade do barco também se movimenta horizontalmente.",
+    "“reserva de flutuação”, é a soma de todos os espaços fechados e estanques acima da linha d’água e pode ser indicada em volume ou peso. É usualmente expressa em “percentagem de deslocamento”.",
+    "o valor do posicionamento do metacentro em relação à quilha (KM) pode ser obtido através da Curva de Metacentros Transversais, que é uma das “curvas hidrostáticas”, em função do calado médio da embarcação."
+   ],
+   "Pede-se a incorreta. Para o compasso calculado por calado de ré menos calado de vante, o sinal apresentado em B está invertido."
+  ],
+  [
+   "40",
+   "C",
+   19,
+   "Estabilidade",
+   "Analise as alternativas a seguir, e assinale aquela INCORRETA de acordo com os fundamentos teóricos da Estabilidade em Embarcações.",
+   [
+    "“Deslocamento” significa o peso total da embarcação.",
+    "O termo “adriçada”, quando aplicado, significa que a embarcação está sem trim, sem banda e em equilíbrio.",
+    "Embarcação “aprumada” significa embarcação sem trim.",
+    "O termo “Obras vivas” representa a parte do casco abaixo da linha de flutuação.",
+    "A estabilidade é função da forma da embarcação, do deslocamento e da distribuição da carga a bordo."
+   ],
+   "Pede-se a incorreta. Aprumada significa sem banda transversal. O trim diz respeito à diferença longitudinal dos calados."
+  ]
+ ],
+ "tm10": [
+  [
+   "2",
+   "E",
+   2,
+   "Direito processual marítimo",
+   "Durante a instrução de um processo de acidente da navegação, o Juiz Relator verificou que havia necessidade da realização de diligência necessária à elucidação do evento em apreciação. De acordo com a lei 2.180/54 o Juiz Relator;",
+   [
+    "não poderá requerer a diligência, porque nenhum juiz prestará a tutela jurisdicional senão quando a parte ou o interessado a requerer, nos casos e formas legais,",
+    "não poderá requerer a diligência, porque o Tribunal Marítimo é um Tribunal administrativo,",
+    "O Juiz deverá devolver o processo à Procuradoria, a fim de que esta requeira a diligência, na qualidade de fiscal da lei.",
+    "o Juiz deverá devolver o prazo de provas à Procuradoria e aos representados para que uma das partes, se entender necessário, requeira a diligência,",
+    "O Juiz poderá determinar a realização da diligência, de ofício."
+   ],
+   "Lei 2.180/1954, art. 66, b. O relator pode determinar diligências de ofício para esclarecer o processo, independentemente do pedido de uma parte."
+  ],
+  [
+   "6",
+   "A",
+   3,
+   "Direito processual marítimo",
+   "Um navio mercante estrangeiro encontrava-se atracado no cais de Santos, SP, em faina de carregamento de sacas de açúcar. Durante a faina, quando a lingada, totalmente carregada, começava a ser erguida, mas estando, ainda, sobre o cais, veio a abrir deixando que todas as sacas caíssem no caís, sendo que quatro dessas sacas caíram por sobre um estivador, José Manoel da Silva, que não fazia parte do terno de estiva responsável pela amarração da lingada acidentada. O estivador, em razões das sérias lesões que sofreu, veto a falecer no hospital, deixando viúva, filhos e um imóvel. A Procuradoria representou em face de os estivadores que compunham o terno, entendendo terem sido eles ímperítos na realização da amarração da lingada, uma vez que dos autos do inquérito consta que o material utilizado no aparelho de carga era o indicado para aquele tipo de faina. Recebida a Representação pelo Tribunal Marítimo, os representados foram citados e apresentaram suas defesas, por advogados iegalmente constituídos, dentro do prazo legal. Durante a instrução do processo, o Espólio de José Manoel da Silva entrou com Representação Privada em face de o órgão Gestor de Mão de Obras( OGMO), por entender ter responsabilidade pelo evento. Tem o Espólio da vítima legitimidade para entrar com a representação privada, considerando, inclusive, a fase processual em que o processo se encontra?",
+   [
+    "sim, o Espólio tem legitimidade para entrar com a Representação Privada, devido possuir interesse econômico e moral no julgamento do processo e estar o processo ainda na fase de instrução,",
+    "não, pois o Espólio da vítima somente poderá intervir como Assistente da Procuradoria, recebendo o processo na fase em que se encontra,",
+    "não, o Espólio da vítima não tem legítimo interesse para entrar com a Representação Privada, uma vez que não possui interesse econômico no julgamento do processo, devendo perquirir seus direitos na esfera civil e penal,",
+    "não. Espólio da vítima não poderá entrar com a Representação Privada, porque os Representados já apresentaram suas defesas e não terão como se defender dos possíveis argumentos contidos na defesa do OGMO, que venham os responsabilizar pelo evento,",
+    "não, porque a vítima não fazia parle do terno de estiva responsável pela lingada e, também, não se encontrava escalado para serviço a bordo do navio, devendo o Espólio perquirir seus direitos junto à Justiça do Trabalho."
+   ],
+   "Na situação da prova, o interesse do espólio e a fase do processo permitem a representação privada. Distinga a atuação do interessado da iniciativa da Procuradoria. Lei 2.180/1954, art. 41."
+  ],
+  [
+   "7",
+   "D",
+   3,
+   "Direito processual marítimo",
+   "Caberá Agravo para o Tribunal Marítimo, de acordo a com a Lei 2.180/54: o I) no prazo de cinco dias, referente a despachos dos o Juizes que não admitirem a intervenção de terceiros na causa como litisconsorte ou assistente: que concederem ou denegarem inquirição e outros meios e de prova; que concederem grandes ou pequenas dilações para dentro ou fora do país; que deferirem, , denegarem ou renovarem o benefício da gratuidade, no prazo de cinco dias, referente a despachos dos , Juizes que não admitirem a intervenção de terceiros na causa como litisconsorte ou assistente; que concederem ou denegarem inquirição e outros meios de prova: que concederem grandes ou pequenas dilações para dentro ou fora do país; que deferirem, denegarem ou renovarem o benefício da gratuidade: e sobre erro de contas ou custas. III) no prazo de cinco dias, referente aos despachos e decisões do Presidente que admitirem ou não recurso ou apenas o fazendo em parte; que julgarem ou não reformados autos perdidos em que não havia ainda decisão final; sobre erro de contas ou custas; que concederem ou denegarem registro. IV)no prazo de cinco dias, referente aos despachos dos Juizes que não admitirem a intervenção de terceiros na causa como litisconsorte ou assistente; que julgarem ou não reformados autos perdidos em que não havia decisão final; sobre erro de contas ou custas: que concederem ou denegarem inquirição e outros meios de prova. V) no prazo de cinco dias, sobre despacho do Presidente que concederem ou denegarem registro; que deferir, denegar ou renovar os benefícios de gratuidade; que admitirem ou não recurso ou apenas o fizer em parte. Estão corretas as seguintes afirmações;",
+   [
+    "I e III.",
+    "I e V.",
+    "II e III.",
+    "II eV.",
+    "III e IV."
+   ],
+   "O gabarito após recursos combina II e V. Separe os atos do juiz dos atos do presidente antes de aplicar o cabimento do agravo. Lei 2.180/1954, arts. 111 e 112."
+  ],
+  [
+   "8",
+   "D",
+   3,
+   "Direito processual marítimo",
+   "O Tribunal Marítimo pode ordenar o cancelamento da matrícula profissional de pessoal da marinha mercante e da carteira de armador ou a interdição para o exercício de determinada função quando provado:",
+   [
+    "que o acidente ou fato da navegação foi causado com dolo; que a embarcação brasileira praticou contrabando em águas brasileiras, ocasionando o confisco da embarcação ou de sua carga; que a falta de assistência causou invalidez permanente ou perda de vida.",
+    "que a falta de assistência causou a perda de vida; que o acidente da navegação ocorreu achando-se o responsável em estado de embriaguez ou sob efeito de outra substância entorpecente: que o acidente da navegação foi causado com dolo.",
+    "que o acidente ou fato da navegação foi causado por dolo eventual; quando embarcação estrangeira pratica contrabando em águas brasileiras, ocasionando o confisco da embarcação ou da sua carga: quando a falta de assistência causou perda de vida: que o acidente da navegação ocorreu estando o responsável sob efeito de entorpecente. 3",
+    "que a falta de assistência causou perda de vida; que o acidente ou fato da navegação foi causado por dolo; que, tratando-se de embarcação brasileira, foi praticado contrabando em águas estrangeiras, ocasionando o confisco da embarcação ou da sua carga; que o acidente ou fato ocorreu achando-se o responsável em estado de embriaguez ou sob efeito de qualquer outra substância entorpecente,",
+    "que a falta de assistência causou invalidez ou perda de vida; quando a embarcação, de qualquer nacionalidade, é aprisionada em águas jurisdicionais brasileira praticando contrabando, ocasionando o confisco da embarcação; que o acidente ou fato da navegação foi causado por dolo."
+   ],
+   "As hipóteses qualificadas incluem dolo, omissão de assistência com perda de vida, embriaguez e a hipótese específica de contrabando com confisco. Consulte a Lei 2.180/1954, capítulo das penalidades."
+  ],
+  [
+   "28",
+   "B",
+   7,
+   "Economia marítima",
+   "Nos contratos de afretamento por tempo, o s comandante e a guarnição são Indicados pelo armador e a gestão comercial da embarcação fica a cargo do afretador. Nesse tipo de contrato, fica por conta do armador: ,",
+   [
+    "soldos da tripulação, provisões, gêneros secos e frigorificados, óleo combustível para a embarcação, despesas com inspeções e vistorias,",
+    "soldos da tripulação, provisões, gêneros secos e frigorificados, manutenção e reparo da embarcação, despesas com inspeções e vistorias,",
+    "soldos da tripulação, provisões, gêneros secos e frigorificados. manutenção e reparo da embarcação, despesas com inspeções e vistorias e limpeza de porões,",
+    "taxas portuárias, provisões, gêneros secos e frigorificados, manutenção e reparo da embarcação, despesas com inspeções e vistorias,",
+    "soldos da tripulação, rebocadores e práticos, manutenção e reparo da embarcação, despesas com inspeções e vistorias."
+   ],
+   "No afretamento por tempo, o armador mantém gestão náutica, tripulação e manutenção. Os custos de emprego comercial, como o combustível da viagem, são ordinariamente do afretador."
+  ],
+  [
+   "30",
+   "A",
+   8,
+   "Economia marítima",
+   "Com relação aos fretes, alguns fatores são determinantes tais como a natureza dacarga, o grau de perículosídade, os custos operacionais do navio transportador, dentre outros. Há formas diversas de pagamento do frete. O frete global a ser recebido pelo navio por uma determinada quantidade de carga chama-se:",
+   [
+    "Lumpsum freight.",
+    "Dead freight.",
+    "Collect freight.",
+    "Freight forward.",
+    "Prepaid freight."
+   ],
+   "O frete fixado por soma global é o lump sum. Frete morto decorre de espaço contratado e não utilizado nas condições pactuadas."
+  ],
+  [
+   "32",
+   "E",
+   8,
+   "Manobra",
+   "As curvas de giro são realizadas duranteas provas de mar que se seguem à construção ou modernização dos navios. Delas são extraídosos dados táticos, que, nos navios mercantes, são denominados características de manobra. O estudo da curva de giro e dos efeitos do leme e as experiências práticas demonstram que: I. Quando se dá o leme a um bordo, com o navio em marcha a vante, além da guinada da proa para este bordo, a velocidade diminui, o navio abate para fora da curva, assume um ângulo de deriva e, algumas vezes, toma uma banda. II. Carregando o leme a um bordo nao se consegue evitar um obstáculo que esteja pela proa a menos de duas ou três vezes o comprimento do navio, pois o navio só começa a ganhar caminho para o bordo da guinada depois de avançar na direção do rumo inicial cerca de duas vezes o seu comprimento. Ili. O avanço diminui com o aumento do ângulo do leme e aumenta com a velocidade do navio. IV. O diâmetro tático e o afastamento diminuemcom o aumento do ângulo do leme e são praticamente independentes da velocidade. 8 o Está(ão) correta(s): u",
+   [
+    "Apenas a afirmativa I. o",
+    "Apenas a afirmativa II. s",
+    "Apenas as afirmativas II e III. o",
+    "Apenas as afirmativas I, III e IV. e",
+    "As afirmativas I, II, III e IV."
+   ],
+   "A banca acolheu as quatro proposições da prova de giro. A interpretação das características táticas depende das condições de ensaio e da resposta ao leme."
+  ],
+  [
+   "33",
+   "D",
+   8,
+   "Radar",
+   "A interpretação da informação apresentada na tela do radar não é sempre fácil. A obtenção de leituras corretas muitas vezes requer boa experiência por parte do operador, principalmente sob condições meteorológicas desfavoráveis. Isso porque vários fatores tendem a produzir erros na interpretação e da Imagem radar. Entre esses, está uma limitação intrínseca do equipamento, que é a capacidade do e radar discernir dois alvos situados na mesma s marcação, a pequena distância um do outro, de s forma que apareçam como imagens distintas no “display\"’. Essa limitação é chamada de",
+   [
+    "Poder de discriminação em marcação,",
+    "Largura do feixe,",
+    "Distância mínima de detecção,",
+    "Poder de discriminação em distância,",
+    "Detecção por lóbulos laterais ou secundários."
+   ],
+   "Dois alvos na mesma marcação se separam pela resolução em distância. A largura angular do feixe é decisiva para contatos separados em marcação."
+  ]
+ ],
+ "ca22a": [
+  [
+   "7",
+   "E",
+   3,
+   "Passadiço",
+   "Um Electronic Chart Display and Information System - ECDIS tem subsistemas ligados a ele. Qual subsistema, dentre as alternativas abaixo, possibilita ao navegante a navegação em tempo real na carta eletrônica?",
+   [
+    "AIS.",
+    "Odômetro.",
+    "Anemômetro.",
+    "ARPA.",
+    "GNSS."
+   ],
+   "O GNSS fornece a posição geográfica atualizada usada pelo ECDIS. A carta é a base de representação, não o sensor da posição."
+  ],
+  [
+   "8",
+   "D",
+   3,
+   "Radar",
+   "Ao realizar uma “aterragem”, o experiente navegante vai ajustar o RADAR ARPA na melhor configuração, para navegar corretamente e evitar abalroamentos. Assinale a alternativa que, em um sistema RADAR de um navio entrando em um porto (águas restritas), apresenta o melhor resultado de imagem para esse ambiente.",
+   [
+    "Uso da banda S em long pulse.",
+    "Uso da banda S em short pulse.",
+    "Uso da banda X em long pulse.",
+    "Uso da banda X em short pulse.",
+    "Uso da banda S ou X em power pulse."
+   ],
+   "Em canal, a separação de ecos próximos é decisiva. A banda X favorece o detalhe angular e o pulso curto melhora a resolução em distância."
+  ],
+  [
+   "9",
+   "B",
+   3,
+   "Radar",
+   "Ao deixar de receber as informações provenientes da agulha giroscópica, o sistema radar irá operar com o display (PPI)",
+   [
+    "orientado em course-up, centralizado e estabilizado.",
+    "orientado em head-up, centralizado e sem estabilização.",
+    "orientado em north-up, descentralizado e sem estabilização.",
+    "orientado em course-up, descentralizado e estabilizado.",
+    "em stand-by, centralizado e estabilizado."
+   ],
+   "Sem proa da giro perde-se a referência estabilizada. O arranjo de contingência citado pela banca é relativo, centrado e com a proa para cima."
+  ],
+  [
+   "10",
+   "C",
+   4,
+   "Radar",
+   "Qual controle atenuador de reverberação de um RADAR deve ser usado para atenuar os efeitos da chuva?",
+   [
+    "Ganho.",
+    "Brilho.",
+    "Anti-clutter RAIN.",
+    "Anti-clutter SEA.",
+    "Electronic Bearing Line (EBL)."
+   ],
+   "O controle RAIN atua no retorno difuso da precipitação. SEA é direcionado ao retorno de mar próximo; reduzir demais os controles pode esconder alvos."
+  ],
+  [
+   "12",
+   "A",
+   4,
+   "Navegação",
+   "As cartas náuticas vetoriais apresentam diversas características distintas das cartas náuticas raster. Indique, dentre as alternativas abaixo, qual característica é EXCLUSIVA das cartas vetoriais.",
+   [
+    "É um banco de dados com muitas informações disponíveis.",
+    "É uma “imagem” idêntica à carta náutica em papel.",
+    "Permite a navegação em tempo real.",
+    "Apresenta as profundidades em todas as áreas navegáveis.",
+    "É possível ser apresentada em display de um sistema ECDIS."
+   ],
+   "A carta vetorial organiza objetos com atributos consultáveis. A carta raster preserva pixels da imagem e não dispõe das mesmas camadas interrogáveis."
+  ],
+  [
+   "14",
+   "D",
+   5,
+   "Passadiço",
+   "No display de um GNSS, qual o trigrama que significa “tempo estimado para atingir um ponto de guinada”?",
+   [
+    "ETA.",
+    "XTE.",
+    "LOG.",
+    "TTG.",
+    "ETD."
+   ],
+   "TTG é o tempo que falta até o destino indicado. ETA é o horário previsto de chegada e SOG é velocidade sobre o fundo."
+  ],
+  [
+   "15",
+   "A",
+   5,
+   "Radar",
+   "Quando um RADAR está interfaceado com uma agulha giroscópica sua tela exibe uma imagem estabilizada. Portanto, quando o navio guina, os ecos:",
+   [
+    "permanecem apresentados na PPI com praticamente a mesma marcação verdadeira.",
+    "permanecem apresentados na PPI com as marcações verdadeiras variando de acordo com a guinada.",
+    "se deslocam dando “saltos”, até a guinada parar.",
+    "ficam “borrados” por algum tempo, até que a guinada cesse.",
+    "desaparecem durante a guinada e reaparecem ao término da guinada."
+   ],
+   "Com referência azimutal estabilizada pela giro, a guinada altera a indicação da linha de proa. O azimute verdadeiro de um alvo fixo não gira instantaneamente com a proa."
+  ],
+  [
+   "25",
+   "C",
+   9,
+   "Meteorologia",
+   "Um Capitão-Amador pode afirmar, em relação a um ciclone tropical, que são corretas as seguintes características abaixo: I - Ocorre em área de alta pressão. II - Temperatura da Superfície do Mar (TSM) maior que 27º. III - Corrente de ar quente descendente. IV - Presença da força de Coriolis. V - Presença de ar seco e quente.",
+   [
+    "I, II e V.",
+    "II e V.",
+    "II e IV.",
+    "I, III e IV.",
+    "III e V."
+   ],
+   "Água aquecida fornece calor ao sistema e a rotação terrestre organiza a circulação. Alta central e ar seco não descrevem a formação tropical pedida."
+  ],
+  [
+   "29",
+   "A",
+   11,
+   "Marés",
+   "Em relação às causas das oscilações de marés, assinale a opção com as afirmativas CORRETAS: I – pela atração da Lua II - pela atração do Sol III - pela força centrípeta IV - pela força de Coriolis V - pela força centrífuga",
+   [
+    "I, II e V.",
+    "I, III e V.",
+    "II e IV.",
+    "I, III e IV.",
+    "III, IV e V."
+   ],
+   "A questão adota o modelo de equilíbrio do conjunto Terra, Lua e Sol, com a parcela centrífuga no referencial girante. Ventos e Coriolis afetam a resposta local, não são os dois astros geradores."
+  ],
+  [
+   "31",
+   "C",
+   11,
+   "Passadiço",
+   "Uma embarcação navegava em fevereiro desse ano no rumo magnético 230º e avistou um farol na marcação magnética 330º. As informações da declinação magnética retirada da rosa dos ventos da carta náutica é de 16º 30´E (2002) (8´W). Qual é a marcação verdadeira do farol?",
+   [
+    "244º.",
+    "249º.",
+    "344º.",
+    "346º.",
+    "349º."
+   ],
+   "Atualize a declinação de 2002 até o ano da prova. A variação para oeste reduz o valor leste. Aplique a correção à marcação magnética de 330°, e não ao rumo do barco."
+  ],
+  [
+   "32",
+   "A",
+   11,
+   "Navegação",
+   "Geralmente as cartas náuticas são construídas na projeção de Mercator. Como é representado numa carta náutica de Mercator uma ortodromia?",
+   [
+    "Uma curva.",
+    "Um arco de círculo menor.",
+    "Uma elipse.",
+    "Um arco de meridiano.",
+    "Uma reta."
+   ],
+   "Em Mercator, uma derrota de círculo máximo em geral aparece curva. A loxodromia é reta; o equador e os meridianos são casos especiais."
+  ],
+  [
+   "34",
+   "E",
+   12,
+   "Navegação",
+   "“Escala é definida como a relação entre um valor gráfico, na carta náutica, e o valor real correspondente, na superfície da Terra”. Em relação à escala, um dos elementos representados na carta náutica, pode-se AFIRMAR que",
+   [
+    "em uma Carta de Mercator a escala de longitudes não é constante.",
+    "cartas de “pequena escala” são utilizadas para a aproximação de portos, em águas costeiras.",
+    "a escala de longitudes varia em função das latitudes crescidas.",
+    "quanto menor o denominador da escala, menor a escala",
+    "a escala natural só é perfeitamente válida ao longo do paralelo médio."
+   ],
+   "A escala de Mercator varia com a latitude. Considere a latitude de referência indicada no título da carta, e não uma escala constante em toda a folha."
+  ],
+  [
+   "35",
+   "A",
+   12,
+   "Navegação",
+   "Cartas de maior escala:",
+   [
+    "apresentam maior grau de detalhamento da área a ser navegada.",
+    "apresentam maior grau de detalhe do relevo submarino e da área a ser navegada.",
+    "impedem erros gráficos de plotagem.",
+    "são utilizadas para a navegação em alto-mar.",
+    "são construídas na projeção gnomônica."
+   ],
+   "O denominador menor representa menos terreno por centímetro de carta. Isso permite mostrar mais detalhes de um acesso portuário."
+  ],
+  [
+   "36",
+   "B",
+   12,
+   "Comunicações",
+   "O que é o “EPIRB”?",
+   [
+    "Auxílio à navegação.",
+    "Baliza radioindicadora de posição em emergência.",
+    "Símbolo representado pela Carta n° 12000.",
+    "Boia Lanby.",
+    "Satélite geoestacionário."
+   ],
+   "EPIRB é uma radiobaliza de emergência que transmite alerta e identificação. Não confunda com o localizador SART nem com um receptor meteorológico."
+  ],
+  [
+   "37",
+   "B",
+   13,
+   "Comunicações",
+   "Equipamento do GMDSS para localização, projetado para operar com radares.",
+   [
+    "ARPA.",
+    "SART.",
+    "EPIRB.",
+    "NAVTEX.",
+    "GPS."
+   ],
+   "A pergunta trata de localização durante o resgate. O SART radar responde à interrogação na banda X em vez de originar um alerta via satélite."
+  ],
+  [
+   "38",
+   "E",
+   13,
+   "Estabilidade",
+   "Um Capitão-Amador verificou que seria negativa à altura metacêntrica transversal (GM) após determinado embarque de material. Podemos afirmar para essa embarcação nessa condição que",
+   [
+    "a embarcação ficará embicada.",
+    "a embarcação ficará derrabada.",
+    "a embarcação ficará com banda para bombordo.",
+    "a embarcação ficará com banda para boreste.",
+    "a embarcação poderá emborcar."
+   ],
+   "GM inicial negativo indica equilíbrio instável na posição direita. Há possibilidade de banda permanente ou emborcamento; não há garantia de retorno à vertical."
+  ],
+  [
+   "39",
+   "C",
+   13,
+   "Estabilidade",
+   "O Iate \"Recife\" apresentava um calado médio de 8,50 m e na tabela de dados hidrostáticos encontrou-se TPC = 2 t/cm. Durante uma operação de abastecimento o iate recebeu 6 toneladas entre carga e combustível. Qual é o novo calado médio encontrado?",
+   [
+    "8,50 m.",
+    "8,52 m.",
+    "8,53 m.",
+    "8,56 m.",
+    "8,62 m."
+   ],
+   "A imersão média é o peso dividido pelo TPC: 6 t ÷ 2 t/cm = 3 cm. Some 0,03 m ao calado inicial de 8,50 m."
+  ],
+  [
+   "40",
+   "D",
+   13,
+   "Estabilidade",
+   "Quando uma embarcação sofre inclinação por motivos externos e tem um tanque parcialmente cheio, seu conteúdo se movimenta e o peso do líquido nele contido se desloca como se fosse um peso inserido lateralmente, concorrendo para acentuar a inclinação da embarcação. O efeito da superfície livre em um tanque pode fazer com que mesmo uma embarcação com GM positivo fique com seu equilíbrio comprometido. Para reduzir esse efeito, são instalados(as) em tanques:",
+   [
+    "vigas.",
+    "longarinas.",
+    "cavernas.",
+    "anteparas longitudinais.",
+    "anteparas transversais."
+   ],
+   "A subdivisão longitudinal reduz a largura livre do líquido em cada compartimento. No modelo retangular, o momento de inércia transversal varia com o cubo dessa largura."
+  ]
+ ],
+ "ca22b": [
+  [
+   "12",
+   "A",
+   6,
+   "Navegação",
+   "Dentre os métodos de obter uma posição da embarcação apresentados abaixo, qual o que obtém uma posição mais precisa?",
+   [
+    "Distâncias-radar e marcações visuais.",
+    "Cruzamentos de distâncias-radar.",
+    "Distâncias e marcações-radar.",
+    "Cruzamento de marcações-radar.",
+    "Marcações-radar e marcações visuais."
+   ],
+   "No caso proposto, as distâncias medidas pelo radar e as marcações visuais independentes se complementam. A posição melhora com boa geometria de cruzamento."
+  ],
+  [
+   "14",
+   "A",
+   6,
+   "Radar",
+   "Em um equipamento radar dotado de ARPA, a função Alvo Perdido (Lost Target) tem uma grande importância. Sobre esse assunto, analise as afirmações abaixo e assinale a alternativa correta: I- Quando dois alvos passam muito próximos um do outro, o sistema determina que um deles seja “perdido”. Com isso os alarmes visual e sonoro são acionados. II- Os alarmes sonoro e visual serão acionados em relação a qualquer alvo perdido que esteja sendo acompanhado, mesmo que ele não esteja sendo exibido na escala selecionada pelo operador. III- Quando um alvo em acompanhamento desvanece da tela do radar, não sendo mais possível a sua detecção, o sistema o determina como “perdido”. Com isso os alarmes visual e sonoro são acionados. IV- O uso da aquisição automática é recomendável em áreas com intenso tráfego de embarcações.",
+   [
+    "Somente as afirmações I, II e III são verdadeiras.",
+    "Somente as afirmações I e IV são verdadeiras.",
+    "Somente as afirmações II e III são verdadeiras",
+    "Somente as afirmações I, III e IV são verdadeiras",
+    "Somente as afirmações II e IV são verdadeiras."
+   ],
+   "O alarme informa perda de acompanhamento, não desaparecimento físico do contato. O exame aceita I, II e III. Tráfego denso requer confirmar a identidade de cada pista."
+  ],
+  [
+   "15",
+   "D",
+   6,
+   "Radar",
+   "Um navegante estava realizando uma navegação costeira durante o período noturno, e operando um radar que utiliza a banda “X”. Em determinado momento, o radar apresentou um “alvo” na tela (PPI). Ao verificar visualmente aquele novo contato, o navegante constatou serem duas embarcações próximas. Quais controles operacionais o navegante poderia ter ajustado para que o radar passasse a apresentar efetivamente os dois alvos na tela?",
+   [
+    "Largura do feixe, ganho, anticlutter sea e anticlutter rain.",
+    "Frequência de Repetição de Impulsos, brilho e ganho.",
+    "Brilho, ganho e linha de fé.",
+    "Ganho, anticlutter sea, anticlutter rain e largura de pulso.",
+    "Largura do feixe e Largura de pulso."
+   ],
+   "Primeiro considere sensibilidade, retorno das ondas e chuva. O pulso afeta a capacidade de discriminar em distância. O ajuste deve permitir perceber os dois alvos."
+  ],
+  [
+   "16",
+   "B",
+   7,
+   "Radar",
+   "Dentre as alternativas abaixo, assinale a que apresenta a melhor configuração de ajustes para o radar de uma embarcação que está realizando navegação em águas restritas no período noturno.",
+   [
+    "North-up, movimento verdadeiro, banda “X”, pulso longo.",
+    "North-up, movimento relativo, banda “X”, pulso curto.",
+    "Head-up, movimento relativo, banda “S”, pulso curto.",
+    "Head-up, movimento verdadeiro, banda “S”, pulso longo.",
+    "Course-up, movimento relativo, banda “X”, pulso longo."
+   ],
+   "A banca escolhe a apresentação norte acima em movimento relativo, banda X e pulso curto para obter detalhe a curta distância nas circunstâncias dadas."
+  ],
+  [
+   "17",
+   "E",
+   7,
+   "Comunicações",
+   "Quanto às “Emergency Position Indicating Radio Beacon” (EPIRB), assinale a alternativa correta.",
+   [
+    "Pertencem ao sistema GPS e são capazes de informar com precisão a posição de distress aos satélites do sistema.",
+    "São o principal recurso do GMDSS para a localização por aeronaves e navios de busca e salvamento.",
+    "São rastreáveis por radares da banda “S” na faixa de 5 Mhz.",
+    "São transmissores de emergência e permitem a comunicação por voz, via sistema INMARSAT.",
+    "Operam na frequência de 406 Mhz e se comunicam com os satélites do sistema COSPAS-SARSAT."
+   ],
+   "A frequência de alerta do sistema satelital de balizas é 406 MHz. Não confunda esse alerta com a frequência auxiliar de homing."
+  ],
+  [
+   "19",
+   "D",
+   7,
+   "Comunicações",
+   "Ao iniciar uma chamada em radiotelefonia utilizando GRUPOS DE LETRAS do Código Internacional de Sinais (CIS), qual a palavra padrão deve ser pronunciada?",
+   [
+    "CIS",
+    "CODE",
+    "DE",
+    "INTERCO",
+    "GROUP"
+   ],
+   "INTERCO anuncia que serão usados grupos do Código Internacional de Sinais. Não é o indicador de uma posição nem o prefixo de socorro."
+  ],
+  [
+   "21",
+   "E",
+   8,
+   "Comunicações",
+   "Um Capitão Amador brasileiro, ao navegar nas proximidades das Ilhas Virgens Britânicas em seu Yatch, poderá utilizar um equipamento dedicado ao recebimento de boletins meteorológicos, via telegrafia, com impressão direta em banda estreita, no padrão MSI (Maritime Safety Information) e que usa a frequência de 518 kHz. Qual o nome do serviço em que esse equipamento opera?",
+   [
+    "MMSI.",
+    "LUT.",
+    "SafetyNET.",
+    "WMO.",
+    "NAVTEX."
+   ],
+   "NAVTEX distribui mensagens de segurança marítima por impressão ou recepção automática. A estação é identificada e as mensagens são classificadas por assunto."
+  ],
+  [
+   "24",
+   "E",
+   10,
+   "Navegação",
+   "Sobre as cartas náuticas convencionais impressas em papel e publicadas pela DHN, assinale a opção correta.",
+   [
+    "As cartas náuticas com escala 1:150.000, possuem menos detalhes do que as cartas náuticas com escala 1:500.000.",
+    "Como norma de navegação, deve-se navegar na carta de menor escala.",
+    "Em uma carta de projeção de Mercator, a escala de longitudes é variável.",
+    "A “escala natural” da carta náutica só é verdadeira ao longo do meridiano de referência.",
+    "O navegante deve evitar confiar cegamente na carta náutica e ser capaz de avaliar a confiança que ela pode inspirar."
+   ],
+   "A confiabilidade depende da qualidade, data e densidade do levantamento. A mera presença de uma profundidade impressa não elimina incertezas entre sondagens."
+  ],
+  [
+   "25",
+   "B",
+   10,
+   "Marés",
+   "Sobre as publicações das Cartas de Corrente de Maré, publicadas pela DHN, assinale a alternativa correta.",
+   [
+    "Todos os portos brasileiros possuem essa publicação, que detalha a direção e corrente das marés durante todas as épocas do ano.",
+    "Cada Carta de Corrente de Maré é composta de 13 cartas, sendo 1 na preamar, 6 de hora em hora antes da preamar e 6 de hora em hora depois da preamar.",
+    "Só há Cartas de Corrente de Maré publicadas para locais onde as marés têm característica “semidiurna”, devido à previsibilidade dos movimentos das águas.",
+    "Nos períodos de marés de quadratura considera-se a metade do valor registrado nas cartas e as direções são mantidas.",
+    "As Cartas de Corrente de Maré consideram a influência dos ventos costeiros nas direções e intensidades representadas."
+   ],
+   "Na coleção descrita pela DHN, treze quadros representam os instantes horários de seis horas antes a seis depois da referência, inclusive o instante central."
+  ],
+  [
+   "26",
+   "B",
+   10,
+   "Navegação",
+   "Quanto ao assunto uso de cartas náuticas em grandes travessias, assinale a alternativa correta: I- Nas cartas náuticas gnomônicas, as loxodromias, ou linhas de rumo, são representadas como linhas curvas. II- Ao se transportar uma derrota ortodrômica para cartas da projeção de Mercator, as seções de derrotas loxodrômicas devem ter no máximo 600 milhas náuticas. III- Navegar em ortodromias é navegar sobre arcos de círculos máximos. IV- Nas cartas de projeção de Mercator, as linhas de rumo são ortodromias.",
+   [
+    "Somente as afirmações I e II são verdadeiras.",
+    "Somente as afirmações I, II e III são verdadeiras.",
+    "Somente as afirmações II e III são verdadeiras.",
+    "Somente as afirmações III e IV são verdadeiras.",
+    "Somente as afirmações I, II e IV são verdadeiras."
+   ],
+   "Na carta de Mercator uma reta de rumo constante é uma loxodromia. O item IV a confunde com a rota de círculo máximo. A combinação correta conserva I, II e III."
+  ],
+  [
+   "27",
+   "A",
+   11,
+   "Estabilidade",
+   "Assinale a resposta, preenchendo corretamente as lacunas. Ao analisar se o iate \"Marina\" apresentava algum tipo de deflexão causada por esforços longitudinais, o Capitão-Amador Lucas, de posse dos dados abaixo, calculou que o deslocamento do seu iate era de _______________ t e constatou que estava ________________ e _______________. LOA (Comprimento Total) = 25 m Boca Moldada = 4 m Volume de Carena = 200 m3 Densidade da água salgada = 1,025 t/m3 Hav (calado a vante) = 2,3 m; Har (calado a ré) = 2,5 m; e Hmn (calado a meio navio) = 2,39 m.",
+   [
+    "205, derrabada e contra-alquebrada.",
+    "230, embicada e alquebrada.",
+    "239, derrabada e contra-alquebrada.",
+    "240, embicada e contra-alquebrada",
+    "250, em águas parelhas e alquebrada."
+   ],
+   "O deslocamento é 200 × 1,025 = 205 t. O calado maior a ré indica trim pela popa. O calado a meio, 2,39 m, é menor que a média dos extremos, 2,40 m, indicando contra-alquebramento."
+  ],
+  [
+   "28",
+   "D",
+   11,
+   "Estabilidade",
+   "Marque a alternativa correta. Quando os tanques de combustível ou água não estão completamente cheios podemos dizer que estamos com superfície livre, tendo como consequência o aumento virtual do KG. Nesse caso, podemos afirmar que é de fundamental importância o estudo da estabilidade transversal e que o efeito da superfície livre:",
+   [
+    "não depende das dimensões do tanque.",
+    "depende da posição do tanque a bordo.",
+    "aumenta a estabilidade da embarcação.",
+    "diminui quando o tanque é dividido por anteparas longitudinais.",
+    "aumenta quando o tanque é dividido por anteparas longitudinais."
+   ],
+   "Dividir a largura do tanque por antepara longitudinal reduz o efeito de superfície livre transversal. A correção representa uma perda de GM."
+  ],
+  [
+   "29",
+   "A",
+   11,
+   "Estabilidade",
+   "Marque a alternativa correta em relação à CEE (Curva de Estabilidade Estática) abaixo:",
+   [
+    "representa embarcação com GM negativo.",
+    "representa embarcação com GM positivo.",
+    "representa embarcação com GM igual a zero.",
+    "a seta indica o ângulo de banda por descentralização de pesos.",
+    "a seta indica o ângulo de banda por GM igual a zero."
+   ],
+   "Na origem, o declive da curva de braços de endireitamento indica o sinal do GM para ângulos pequenos. A inclinação inicial negativa identifica instabilidade na posição direita."
+  ],
+  [
+   "30",
+   "B",
+   12,
+   "Meteorologia",
+   "O nevoeiro que se forma pelo ar úmido e quente movendo-se por uma superfície mais fria, dispersando com ventos frescos acima de 16 nós é chamado de:",
+   [
+    "matinal.",
+    "advecção.",
+    "orográfico.",
+    "radiação.",
+    "Noturno."
+   ],
+   "No nevoeiro de advecção, uma massa de ar úmido se desloca sobre superfície mais fria e resfria até a saturação. A advecção é o transporte horizontal."
+  ],
+  [
+   "31",
+   "A",
+   12,
+   "Meteorologia",
+   "Ao observar nuvens muito carregadas e acinzentadas, com aparência de grandes torres, pode um capitão amador afirmar que são",
+   [
+    "cumulonimbus, típicas de ciclones e associadas a fortes chuvas.",
+    "altostratus, que causam forte turbulência e apresentam perigo.",
+    "cirrocumulus, associadas a mau tempo e ciclones.",
+    "cirrostratus, que indicam uma frente quente.",
+    "nimbostratus, nuvens muito altas e típicas de mau tempo."
+   ],
+   "Nuvens com grande desenvolvimento vertical, torres e possibilidade de trovoada apontam para cumulonimbus. A forma da nuvem é a pista decisiva."
+  ]
+ ],
+ "ca23a": [
+  [
+   "9",
+   "C",
+   4,
+   "Radar",
+   "Sobre a navegação radar, mais precisamente a “Navegação Paralela Indexada” (PI), assinale a alternativa correta.",
+   [
+    "A PI só é possível ser utilizada em radares que possuam ARPA.",
+    "Tem a função específica de evitar abalroamentos nas entradas e saídas dos portos.",
+    "Possibilita acompanhar em tempo real a posição do navio sobre uma derrota planejada.",
+    "Dispensa a necessidade da presença de referências de porções de terra na tela do radar (PPI).",
+    "O Automatic Identification System (AIS) permitiu um avanço na PI."
+   ],
+   "A paralela indexada acompanha a distância lateral da rota a uma referência fixa. O deslocamento do eco em relação à linha planejada denuncia afastamento da derrota."
+  ],
+  [
+   "10",
+   "E",
+   4,
+   "Radar",
+   "Analise as afirmativas abaixo: I - O Anti-clutter SEA é uma função de ganho auxiliar, que permite diminuir o ganho dos ecos mais próximos ao navio, sem alterar os mais distantes. II - O Anti-clutter RAIN tem efeito até o limite de 8 milhas náutica da posição do navio, não atuando a maiores distâncias. III - A EBL, Electronic Bearing Line, é uma linha radial que permite ao operador obter a marcação de um contato. IV - O operador de um equipamento radar dotado de ARPA poderá descentralizar a imagem para, com isso, ver uma área maior em uma determinada marcação, sem alterar a escala de distância. Assinale a alternativa correta.",
+   [
+    "Apenas a afirmativa I é verdadeira.",
+    "Apenas as afirmativas II e III são verdadeiras.",
+    "Apenas as afirmativas II e IV são verdadeiras.",
+    "Apenas as afirmativas I, II e IV são verdadeiras.",
+    "Apenas as afirmativas I, III e IV são verdadeiras."
+   ],
+   "Separe o efeito dos filtros para chuva e mar da medição pela linha eletrônica de marcação e da expansão de imagem. A banca aceitou I, III e IV."
+  ],
+  [
+   "11",
+   "D",
+   4,
+   "Radar",
+   "O ARPA permite que o operador faça o ajuste nas “Tracking Conditions” do Limite do Ponto de Maior Aproximação (CPA LIMIT, em inglês) e do Tempo Limite para o Ponto de Maior Aproximação (TCPA LIMIT, em inglês), visando aumentar o nível de segurança na navegação. Assinale a alternativa correta sobre o assunto “Tracking Conditions”.",
+   [
+    "Se o valor do CPA LIMIT for “zero”, o sistema não alarmará em nenhuma condição.",
+    "Se o CPA LIMIT for excessivo, o sistema alarmará em caso de “rumo de colisão”.",
+    "Se o CPA LIMIT for alcançado por um contato, o sistema irá informar Alvo Perdido (LOST TARGET).",
+    "O TCPA LIMIT deverá ser ajustado para que o operador avalie a situação de risco de abalroamento de um hipotético contato à luz do RIPEAM.",
+    "O TCPA LIMIT é utilizado como ajuste para as Zonas de Proteção (GUARD ZONES), que ficarão maiores ou menores, de acordo com a necessidade."
+   ],
+   "CPA é distância e TCPA é tempo. O limite temporal do alarme deve dar ao operador antecedência compatível com as condições descritas; não existe valor único para todo o tráfego."
+  ],
+  [
+   "12",
+   "B",
+   5,
+   "Radar",
+   "Com relação ao horizonte-radar em condições atmosféricas padrão e refração normal, qual será o alcance em Milhas Náuticas (MN) de um equipamento radar em que a antena se encontra a 9 metros de altura em relação ao nível do mar? Considerar o equipamento funcionando perfeitamente e com os parâmetros ajustados.",
+   [
+    "5,67 MN.",
+    "6,63 MN.",
+    "7,62 MN.",
+    "8,35 MN.",
+    "9,00 MN."
+   ],
+   "No modelo do caderno, o horizonte radar em milhas é cerca de 2,21 vezes a raiz da altura em metros. Para 9 m, a raiz é 3 e o alcance é 6,63 MN."
+  ],
+  [
+   "14",
+   "E",
+   5,
+   "Radar",
+   "Ao iniciar um planejamento de viagem de Recife para Fernando de Noronha, com previsão de chuva constante, o experiente Capitão-Amador estudou o ajuste ideal do radar ARPA na travessia e concluiu que o melhor ajuste para a banda, pulso, orientação da PPI e tipo de movimento durante o trânsito seria:",
+   [
+    "Banda X, long pulse, North-up e relative motion.",
+    "Banda X, short pulse, Course-up e true motion.",
+    "Banda S, long pulse, Head-up e true motion.",
+    "Banda S, short pulse, Course-up e true motion.",
+    "Banda S, long pulse, North-up e relative motion."
+   ],
+   "No cenário de busca a maior distância, a banda S é menos afetada por precipitação e o pulso longo favorece o alcance. A orientação norte acima e o movimento relativo completam a combinação da banca."
+  ],
+  [
+   "15",
+   "B",
+   5,
+   "Balizamento",
+   "Ao adentrar um determinado porto brasileiro no período diurno e com boa visibilidade, o experiente navegante observou pelo seu través de boreste uma boia de corpo preto com uma faixa horizontal amarela, tendo dois cones pretos um sobre o outro, base a base, no seu tope. Imediatamente, concluiu ser:",
+   [
+    "um sinal cardinal oeste.",
+    "um sinal cardinal leste.",
+    "uma marca de área de navegação restrita de uso no sistema IALA B.",
+    "uma boia cega de indicação de limite de canal navegável.",
+    "uma boia que faz parte de um balizamento especial da região."
+   ],
+   "Dois cones pretos unidos pelas bases indicam o quadrante leste. A passagem indicada fica a leste do sinal, diferentemente do cardinal oeste, com vértices juntos."
+  ],
+  [
+   "17",
+   "B",
+   7,
+   "Passadiço",
+   "Analise as afirmativas abaixo sobre o funcionamento dos ecobatímetros: I - As frequências mais altas são melhores para uso em águas rasas. II - As frequências mais baixas são mais úteis do que as altas para a localização de pequenos objetos (peixes) e são muito usados em navegação de esporte e recreio. III - Quanto maior é a frequência do sinal, menor é a largura do feixe. IV - Nos ecobatímetros que possuem tela, o fundo de lama macia apresenta um registro de traços finos e bem marcados. Assinale a alternativa correta.",
+   [
+    "Apenas a afirmativa I é verdadeira.",
+    "Apenas as afirmativas I e III são verdadeiras.",
+    "Apenas as afirmativas II e IV são verdadeiras.",
+    "Apenas as afirmativas I, II e IV são verdadeiras.",
+    "Apenas as afirmativas I, III e IV são verdadeiras."
+   ],
+   "Uma frequência mais alta favorece discriminação em águas rasas e o registro requer eco suficientemente definido. A correção oficial reuniu I e III."
+  ],
+  [
+   "19",
+   "A",
+   7,
+   "Navegação",
+   "O navegante, ao necessitar de informações de direções predominantes e velocidades de correntes marítimas na superfície do mar, na região da METAREA V, em um determinado mês do ano, irá consultar a publicação:",
+   [
+    "Atlas de Cartas Piloto Brasileiro (DHN-14.200).",
+    "Almanaque de Correntes Marítimas do Brasil (DHN-12.235).",
+    "Escala Internacional Beaufort.",
+    "Catálogo de Cartas Meteorológicas do Brasil (DHN-12.500).",
+    "Cartas de Correntes de Maré locais."
+   ],
+   "A climatologia por mês, com informações de ventos e correntes predominantes, é típica das cartas piloto. Uma previsão sinótica descreve outro horizonte de tempo."
+  ],
+  [
+   "20",
+   "D",
+   8,
+   "Marés",
+   "Sobre o assunto marés, analise as afirmativas abaixo: I - No Brasil, as marés semidiurnas são observadas de Vitória-ES para o norte. II - A altura da maré é a distância vertical entre o nível do mar, em um determinado instante, e o nível de redução. III - O método do “estabelecimento do porto” só deverá ser aplicado, em caso de necessidade, em portos que não constam da Tábua das marés e em locais de características de marés semidiurnas. IV - Fatores meteorológicos, principalmente ventos fortes, não causam alterações no nível do mar e não atrasam ou adiantam a ocorrência das preamares e baixamares. Assinale a alternativa correta.",
+   [
+    "Apenas as afirmativas I e III são verdadeiras.",
+    "Apenas as afirmativas II e III são verdadeiras.",
+    "Apenas as afirmativas II e IV são verdadeiras.",
+    "Apenas as afirmativas I, II e III são verdadeiras.",
+    "Apenas as afirmativas I, III e IV são verdadeiras."
+   ],
+   "A afirmativa final exclui indevidamente a ação dos ventos fortes no nível observado e no horário dos extremos. A DPC aceitou I, II e III."
+  ],
+  [
+   "21",
+   "E",
+   8,
+   "Navegação",
+   "Quanto ao assunto DATUM das Cartas Náuticas e GNSS, assinale a alternativa que NÃO é verdadeira.",
+   [
+    "O DATUM vertical das Cartas Náuticas da DHN é o Nível de Redução (NR).",
+    "O Córrego Alegre é um DATUM horizontal presente em parte das Cartas Náuticas da DHN.",
+    "É indicado que o DATUM vertical a ser utilizado em um equipamento GNSS de uso marítimo seja “zero”.",
+    "O DATUM horizontal inserido no GNSS deverá ser idêntico ao da Carta Náutica convencional que está sendo utilizada.",
+    "O WGS-84 é o DATUM específico do sistema GPS e pode ser usado com qualquer Carta Náutica."
+   ],
+   "O item pede a falsa. WGS-84 é uma referência geodésica, não um sistema de uso exclusivo de uma carta ou de qualquer receptor isolado. Compare sempre o datum da posição e o da carta."
+  ],
+  [
+   "22",
+   "D",
+   8,
+   "Passadiço",
+   "Sabendo-se que o rumo verdadeiro a ser seguido é 145°, a declinação magnética é 17° W e o desvio da agulha magnética é 1° W, qual o rumo da agulha magnética a ser adotado pelo navegante?",
+   [
+    "127°.",
+    "145°.",
+    "160°.",
+    "163°.",
+    "203°."
+   ],
+   "Use verdadeiro = agulha + declinação + desvio. Os dois erros são oeste: 145 − (−17) − (−1) = 163 graus de agulha."
+  ],
+  [
+   "24",
+   "A",
+   10,
+   "Navegação",
+   "As Cartas Náuticas da DHN são construídas, em sua maioria, a partir da Projeção de Mercator. Assinale a alternativa correta sobre o assunto Projeção de Mercator.",
+   [
+    "À medida que a latitude cresce, os arcos de paralelos vão sendo aumentados numa razão crescente, com os arcos de meridiano sofrendo aumentos na mesma proporção (para se manter a conformidade).",
+    "Os ângulos medidos na superfície da Terra apresentam distorções.",
+    "As deformações das áreas, em altas latitudes, são desprezíveis.",
+    "Para travessias transoceânicas, as cartas de Projeção de Mercator são as indicadas, pois a derrota mais curta entre dois pontos será uma linha reta traçada diretamente na Carta Náutica.",
+    "Os círculos máximos, exceto os Meridianos e o Equador, são na verdade representados por linhas retas."
+   ],
+   "Na projeção de Mercator a escala local cresce à medida que se afasta do equador. Por isso se mede distância na escala de latitudes próxima ao trecho."
+  ],
+  [
+   "27",
+   "C",
+   11,
+   "Comunicações",
+   "Ao navegar em determinada região costeira, o experiente Capitão-Amador ouviu uma chamada no canal 16 VHF, em que a palavra “securité” foi pronunciada. Entretanto, devido à interrupção da transmissão por fatores externos, o navegante não conseguiu entender o restante da mensagem. Logo, somente por ter ouvido a palavra “securité”, concluiu tratar-se de:",
+   [
+    "uma embarcação com dificuldades na navegação, devido a avarias.",
+    "um pedido de socorro de uma pessoa acidentada.",
+    "um alerta sobre a segurança da navegação naquela área.",
+    "um chamado entre embarcações, visando ajustar as manobras de acordo com o RIPEAM.",
+    "uma mensagem urgente concernente à segurança de uma embarcação."
+   ],
+   "SÉCURITÉ introduz aviso de segurança, inclusive informação náutica ou meteorológica. MAYDAY anuncia perigo grave e iminente e PAN PAN é urgência."
+  ],
+  [
+   "29",
+   "B",
+   12,
+   "Arte naval",
+   "O Veleiro \"Gabriela\" tem deslocamento máximo 8.000 t. Seu deslocamento leve é de 3.000 t e a soma dos pesos do combustível, aguada, provisões, sobressalentes, pertences, etc. é de 2.000 t. Até o momento, ele tem a bordo 500 t de passageiros e suas respectivas bagagens. O Porte Líquido Atual e o Porte Bruto Máximo são respectivamente:",
+   [
+    "500 t e 3.000 t.",
+    "500 t e 5.000 t.",
+    "2.000 t e 4.000 t.",
+    "3.000 t e 6.000 t.",
+    "2.000 t e 3.000 t."
+   ],
+   "O porte bruto máximo é 8.000 − 3.000 = 5.000 t. No cenário, o porte líquido atual indicado compreende 500 t de passageiros e bagagens."
+  ],
+  [
+   "31",
+   "E",
+   12,
+   "Estabilidade",
+   "Quando um tanque é dividido por anteparas longitudinais, irá influenciar a estabilidade da embarcação: Marque a alternativa correta.",
+   [
+    "elevando o G (centro de gravidade).",
+    "mantendo o G (centro de gravidade).",
+    "aumentando o efeito da superfície livre.",
+    "mantendo o efeito da superfície livre.",
+    "diminuindo o efeito da superfície livre."
+   ],
+   "A subdivisão longitudinal reduz a extensão transversal da superfície do líquido e o seu momento de inércia. O efeito é menor perda de estabilidade."
+  ],
+  [
+   "33",
+   "A",
+   13,
+   "Meteorologia",
+   "Uma carta sinótica indica observações de pressões e ventos à superfície, configuração horizontal das isóbaras e, por conseguinte, a representação horizontal dos cavados, cristas e o escoamento horizontal do vento. Considerando-se esta afirmação, assinale a alternativa correta.",
+   [
+    "Isóbaras com longos trechos retilíneos e perpendiculares à costa causam ressaca que afeta o litoral com fortes ondas.",
+    "Quanto maior o espaçamento entre isóbaras, maior a intensidade do vento.",
+    "A variação da intensidade do vento não tem relação com espaçamento entre as isóbaras e seus formatos.",
+    "Isóbaras retilíneas e paralelas não formam áreas geradoras de ondas.",
+    "Nas proximidades do Equador, o posicionamento das isóbaras não interfere no estado do mar."
+   ],
+   "Isóbaras retilíneas e persistentes ajudam a localizar uma pista de vento. O espaçamento informa o gradiente e a orientação permite avaliar o trajeto sobre o mar."
+  ]
+ ],
+ "ca24a": [
+  [
+   "4",
+   "B",
+   2,
+   "Estabilidade",
+   "Considerando-se as definições relacionadas aos princípios de estabilidade em embarcações, analise as proposições abaixo e assinale afirmação correta:",
+   [
+    "A parte do casco de uma embarcação, situada acima do plano de flutuação é denominada obras vivas.",
+    "Ao se descer o centro de gravidade (G) aumenta-se o braço de estabilidade (GZ). Porém, ao descer demasiadamente G, a flutuabilidade fica comprometida, diminuindo a segurança, embora aumente o GZ.",
+    "Porte líquido, significa o peso máximo de carga que uma embarcação pode transportar em qualquer condição de carregamento.",
+    "Reserva de flutuação é a soma de todos os espaços fechados e estanques abaixo da linha d’água, normalmente expressa em percentagem de deslocamento.",
+    "Quando o calado a ré é maior que o calado avante, pode-se afirmar que o compasso é negativo."
+   ],
+   "Ao descer G, mantida a posição de M, aumenta a diferença KM menos KG. Por isso a estabilidade transversal inicial se eleva nesse modelo."
+  ],
+  [
+   "6",
+   "A",
+   3,
+   "Arte naval",
+   "A distância vertical entre a linha de flutuação e o convés principal de uma embarcação denomina-se:",
+   [
+    "Borda livre.",
+    "Pontal Moldado.",
+    "Seção mestra.",
+    "Boca moldada.",
+    "Plano longitudinal."
+   ],
+   "A borda livre é uma medida vertical acima da flutuação até a referência de convés aplicável. O calado mede a parcela submersa."
+  ],
+  [
+   "10",
+   "B",
+   5,
+   "Navegação",
+   "Um experiente Capitão Amador estava a conduzir, durante o período noturno, sua embarcação em um trecho entre Cabo Frio e o Rio de Janeiro, no rumo 270°. Ele observou que as linhas de profundidade são praticamente paralelas à orla nesse trecho, e decidiu que deveria manter a sua derrota sobre a isobatimétrica de 50 metros, a fim de evitar maiores riscos. De acordo com o acima descrito, qual foi a técnica de navegação batimétrica utilizada?",
+   [
+    "Sondagem paralela.",
+    "Correr uma isóbata.",
+    "Transporte de isóbatas.",
+    "Profundidades semelhantes.",
+    "Posição pelo Cume."
+   ],
+   "A derrota acompanha um contorno com profundidade constante pelo ecobatímetro. É uma isóbata e não uma linha de igual marcação."
+  ],
+  [
+   "11",
+   "C",
+   6,
+   "Passadiço",
+   "Em um sistema GPS a bordo de uma embarcação, os “trigramas” SOG, RNG e MOB significam respectivamente:",
+   [
+    "Velocidade de avanço, Homem ao mar e Distância.",
+    "Waypoint, Marcação e Homem ao mar.",
+    "Velocidade no fundo, Distância e Homem ao mar.",
+    "Rumo no fundo, Alcance e Marcação de boia de sinalização.",
+    "Desvio da derrota, Distância e Marcação."
+   ],
+   "SOG indica velocidade em relação ao fundo, RNG é distância ao ponto e MOB identifica a função de homem ao mar. Não confunda COG, que é direção do deslocamento."
+  ],
+  [
+   "12",
+   "C",
+   6,
+   "Passadiço",
+   "Sobre o Automatic Identification System (AIS) e seu funcionamento, assinale a opção correta:",
+   [
+    "Os dados do AIS não são sincronizados por um sistema GNSS (Sistema Global de Navegação Satélite).",
+    "É esperado um valor típico de alcance do AIS no mar de 100 a 120 milhas náuticas.",
+    "O AIS utiliza frequências dedicadas de VHF e transmite continuamente suas informações.",
+    "O propósito do AIS é ser um sistema Anti-Colisão.",
+    "O AIS é incompatível com o DSC (Chamada Seletiva Digital)."
+   ],
+   "O AIS usa enlaces de dados na faixa de VHF para trocar identificação e informações de navegação. Depende dos dados transmitidos e não substitui a vigilância."
+  ],
+  [
+   "15",
+   "D",
+   7,
+   "Passadiço",
+   "A experiente Capitão Amador Michelle tem conhecimento de que ao dar máquinas a ré em seu iate, por muitas vezes, o ecobatímetro :",
+   [
+    "apresenta uma indicação maior que a real, devido ao fluxo de água que induz uma corrente elétrica parasita.",
+    "apresenta uma informação menor que a real devido à interferência do movimento lento da embarcação.",
+    "“congela” a indicação da profundidade devido ao efeito Coanda causado pela corrente de descarga do hélice.",
+    "perde a indicação momentaneamente devido às pequenas bolhas de ar que passam por baixo do transdutor.",
+    "varia a indicação por um longo período devido ao fenômeno de superrefração sonora causado pelo hélice."
+   ],
+   "A turbulência e as bolhas produzidas na inversão podem interromper o trajeto acústico entre transdutor e fundo. A indicação perdida não significa, por si só, aumento da profundidade."
+  ],
+  [
+   "16",
+   "C",
+   8,
+   "Radar",
+   "Que controle do radar deve ser acionado para que a escala de distância seja ajustada de acordo com a necessidade do navegante?",
+   [
+    "STC.",
+    "Rings.",
+    "Range.",
+    "EBL.",
+    "VRM."
+   ],
+   "O ajuste range escolhe a escala de distâncias da apresentação. Ganho atua na recepção e os controles de clutter tratam interferências."
+  ],
+  [
+   "19",
+   "B",
+   10,
+   "Navegação",
+   "Do ponto de vista da navegação, a Projeção de Mercator resolveu graficamente os principais problemas das cartas náuticas com tal sucesso que sua popularidade é inexcedível e seu emprego é incomparável. Analise as afirmativas abaixo quanto ao emprego da projeção de Mercator nas cartas náuticas e assinale a alternativa INCORRETA:",
+   [
+    "A loxodromia é representada por uma linha reta, que no cruzamento com os meridianos faz um ângulo constante e igual ao seu azimute.",
+    "Os ângulos medidos na carta náutica não são representados por ângulos idênticos na superfície da Terra, mas as direções podem ser medidas diretamente na carta.",
+    "A impossibilidade de representação dos polos e o valor exageradamente crescente das deformações lineares e superficiais nas altas latitudes é uma limitação acentuada.",
+    "É limitada pelo paralelo de 60º em razão das deformações que se apresentam excessivas nesta latitude.",
+    "Pode ser utilizada satisfatoriamente até a latitude de 80º desde que sejam tomadas precauções especiais quanto ao uso da escala das distâncias."
+   ],
+   "Atenção ao pedido da incorreta. Mercator é conforme: preserva ângulos locais. A deformação de escala e de área não implica destruição da conformidade."
+  ],
+  [
+   "20",
+   "E",
+   10,
+   "Navegação",
+   "Dos principais elementos representados em uma carta náutica qual dos elementos abaixo não é encontrado na parte marítima (aquática) de uma carta náutica:",
+   [
+    "rebojos.",
+    "estirâncio.",
+    "áreas de exercícios.",
+    "indicações de correntes.",
+    "escala."
+   ],
+   "A escala relaciona a medida na representação à dimensão no terreno. Verifique o denominador e a latitude de referência ao interpretar a carta."
+  ],
+  [
+   "22",
+   "C",
+   11,
+   "Estabilidade",
+   "Analise as alternativas a seguir e assinale aquela que não está de acordo com os fundamentos teóricos da estabilidade de embarcações.",
+   [
+    "No centro de carena, está localizado o ponto de aplicação da resultante das forças de empuxo. Sua posição sofre alteração quando alteramos o calado.",
+    "Quando uma embarcação aderna, seu cento de carena descreve uma curva cujo centro denomina-se metacentro (M) ou metacentro transversal (MT).",
+    "A altura metacêntrica, é a distância vertical compreendida entre o centro de gravidade e o centro de carena.",
+    "A resultante de todos os pesos em um corpo tem seu ponto de aplicação no centro de gravidade.",
+    "O centro de carena é alterado quando ocorre inclinação em uma embarcação."
+   ],
+   "A incorreta confunde centro de carena com metacentro. GM é a separação vertical entre o centro de gravidade G e o metacentro M."
+  ],
+  [
+   "24",
+   "A",
+   13,
+   "Comunicações",
+   "Qual é o nome do sistema de recebimento Telex que permite que comunicações em uma frequência fixa seja transmitida de uma estação costeira e recebida automaticamente pelas embarcações equipadas com o receptor, sem que nenhuma ação seja necessária a não ser ter o receptor ligado. As mensagens de socorro, urgência e segurança, além de não poderem deixar de ser recebidas, farão soar um alarme no receptor.",
+   [
+    "NAVTEX",
+    "INMARSAT-C",
+    "SAFETYNET",
+    "RADIOTELEX",
+    "IAC-FLEET"
+   ],
+   "O NAVTEX permite recepção automática de informações de segurança marítima. Certas categorias prioritárias não podem ser suprimidas na programação do receptor."
+  ],
+  [
+   "25",
+   "A",
+   13,
+   "Comunicações",
+   "Analise as afirmativas abaixo e assinale a alternativa correta: I – A EPIRB pode ser ativada manualmente ou automaticamente por um dispositivo hidrostático que a liberará ao ser atingida a profundidade de 4 metros. II – A EPIRB, além do dispositivo hidrostático para sua liberação, possui também um fiel usado para prender a baliza a balsa ou a pessoa na água, este fiel deve estar preso na embarcação, para liberar a EPIRB no caso de afundamento. III – A NAVAREA V e a Área SAR do Brasil são coincidentes e tem a mesma dimensão, entretanto, cabe a DHN a responsabilidade pela elaboração e disseminação dos Avisos aos Navegantes e ao SALVAMAR BRASIL (Comando de Operações Navais) a coordenação das operações de busca e salvamento como RCC. IV – O bigrama “NC” (November Charlie) do Código Internacional de Sinais é um exemplo de natureza do acidente que significa: Estou em perigo e solicito auxílio imediato.",
+   [
+    "Apenas as afirmativas I e IV estão corretas.",
+    "Apenas as afirmativas II e III estão corretas.",
+    "Apenas as afirmativas I, III e IV estão corretas.",
+    "Apenas as afirmativas II e IV estão corretas.",
+    "Apenas as afirmativas I, II e III estão corretas."
+   ],
+   "Associe a ativação de emergência da radiobaliza ao uso correto dos sinais de socorro. A chave oficial aceita I e IV; a indicação da situação não assegura por si só a posição de todas as unidades."
+  ],
+  [
+   "28",
+   "C",
+   15,
+   "Meteorologia",
+   "As ondas tropicais ao norte da ZCIT indicam",
+   [
+    "áreas de pressão atmosférica alta que se movem para Oeste através dos ventos convergentes de Leste (Alísios). Geralmente estão associadas a extensas áreas de bom tempo, quando o desvio do escoamento evolui para circulação fechada, as perturbações atmosféricas podem se intensificar e atingir o desenvolvimento de ciclones tropicais.",
+    "áreas de pressão atmosférica relativamente baixa que se movem para Leste através dos ventos divergentes de Leste (Alísios). Geralmente estão associadas a pequenas áreas de nebulosidade e chuvas, quando o desvio do escoamento evolui para circulação fechada, as perturbações atmosféricas podem se intensificar e atingir o desenvolvimento de furacões.",
+    "áreas de pressão atmosférica relativamente baixa que se movem para Oeste através dos ventos convergentes de Leste (Alísios). Geralmente estão associadas a extensas áreas de nebulosidade e chuvas, quando o desvio do escoamento evolui para circulação fechada, as perturbações atmosféricas podem se intensificar e atingir o desenvolvimento de ciclones tropicais.",
+    "áreas de pressão atmosférica relativamente alta que se movem para Oeste através dos ventos convergentes de Leste (Alísios). Geralmente estão associadas a extensas áreas de nebulosidade e chuvas, quando o desvio do escoamento evolui para circulação fechada, as perturbações atmosféricas podem se intensificar e atingir o desenvolvimento de grades nuvens.",
+    "áreas de pressão atmosférica relativamente baixa que se movem para Leste através dos ventos convergentes de Oeste (Alísios). Geralmente estão associadas a pequenas áreas de nebulosidade e chuvas, quando o desvio do escoamento evolui para circulação fechada, as perturbações atmosféricas podem se intensificar e atingir o desenvolvimento de ciclones tropicais."
+   ],
+   "Ondas tropicais correspondem a perturbações com pressão relativamente baixa no escoamento tropical. Não são cristas de alta pressão."
+  ],
+  [
+   "29",
+   "B",
+   16,
+   "Meteorologia",
+   "A combinação de ar muito quente e muito úmido é característica da formação de nuvens do tipo:",
+   [
+    "Cirrus.",
+    "Cumulunimbus.",
+    "Cirrustratus.",
+    "Stratus.",
+    "Nimbustratus."
+   ],
+   "Ar muito úmido e aquecido favorece convecção profunda e grande desenvolvimento vertical, típico de cumulonimbus."
+  ],
+  [
+   "30",
+   "E",
+   16,
+   "Meteorologia",
+   "Em uma região com ocorrência de mau tempo, as principais características observadas da circulação horizontal e do movimento vertical do ar são:",
+   [
+    "circulação horizontal divergente e movimento vertical circular.",
+    "circulação horizontal divergente e movimento vertical ascendente.",
+    "circulação horizontal divergente e movimento vertical descendente.",
+    "circulação horizontal convergente e movimento vertical descendente.",
+    "circulação horizontal convergente e movimento vertical ascendente."
+   ],
+   "Em baixos níveis, a convergência de ar favorece ascensão. Na região descrita essa ascensão contribui para a formação de nuvens."
+  ],
+  [
+   "31",
+   "D",
+   16,
+   "Meteorologia",
+   "O semicírculo perigoso de um furacão no HS (Hemisfério Sul) apresenta-se:",
+   [
+    "à direita da trajetória.",
+    "à frente da trajetória.",
+    "abaixo da trajetória.",
+    "à esquerda da trajetória.",
+    "acima da trajetória."
+   ],
+   "No hemisfério sul, a circulação ciclônica horária pode somar-se à translação à esquerda da trajetória. Por isso a identificação do setor difere da usada no hemisfério norte."
+  ],
+  [
+   "37",
+   "D",
+   18,
+   "Estabilidade",
+   "Considerando-se os efeitos de remoção, embarque e desembarque de pesos na estabilidade de uma embarcação, pode-se afirmar que quando movimentamos, embarcamos ou desembarcamos pesos ou cargas, estamos também movimentando o centro de gravidade (CG). De acordo com esta afirmação, podemos afirmar que o CG movimenta-se:",
+   [
+    "No sentido oposto dos pesos embarcados.",
+    "Na mesma direção e sentido ao peso removido.",
+    "Na direção e sentido oposto, respectivamente, ao peso acrescentado.",
+    "No mesmo sentido dos pesos embarcados.",
+    "Perpendicularmente ao movimento dos pesos de bordo."
+   ],
+   "O centro de gravidade desloca-se na direção do peso adicionado e em sentido oposto ao do peso retirado. O efeito depende do momento de cada massa."
+  ],
+  [
+   "39",
+   "D",
+   19,
+   "Estabilidade",
+   "Um navegador, a fim de manter sua embarcação na condição de equilíbrio estável, durante toda sua travessia do Rio de Janeiro para Montevidéu, mesmo em possíveis condições adversas de mar ou vento, deverá manter, entre outros aspectos relacionados à salvaguarda da vida humana no mar, proteção ambiental e segurança da navegação, a distância metacêntrica (GM) :",
+   [
+    "Menor ou igual a zero.",
+    "Menor do que zero.",
+    "Maior ou igual a zero.",
+    "Maior do que zero.",
+    "Maior do que 1."
+   ],
+   "Para estabilidade transversal inicial positiva no modelo comum, M deve estar acima de G. O GM positivo é uma condição inicial, não a verificação integral de estabilidade."
+  ]
+ ],
+ "ca25a": [
+  [
+   "6",
+   "B",
+   3,
+   "Radar",
+   "Correlacione a coluna da esquerda com a da direita, quanto às características de um sistema radar e os fatores que afetam a interpretação da imagem radar, e marque a alternativa correta. OBS: cada número pode não ser adotado ou ser adotado mais de uma vez. (01) Comprimento do pulso ( ) Contorno dos alvos e de terra mais definidos. (02) Largura do Feixe ( ) Ideal para navegação costeira e oceânica. (03) Radar Banda X ( ) Confere o poder de discriminação em distância. (04) Velocidade de rotação da antena ( ) Ideal para situações de chuvas fortes. (05) Radar Banda S ( ) Alcance menor (para uma mesma potência). ( ) Confere o poder de discriminação em marcação. ( ) Mais afetados por fenômenos atmosféricos.",
+   [
+    "05 - 03 - 04 - 01 - 01 - 02 - 01.",
+    "03 - 05 - 01 - 05 - 03 - 02 - 03.",
+    "05 - 05 - 01 - 03 - 03 - 04 - 03.",
+    "03 - 01 - 02 - 05 - 05 - 04 - 01.",
+    "04 - 03 - 02 - 01 - 05 - 01 - 04."
+   ],
+   "Correlacione primeiro as propriedades de propagação com comprimento de onda e frequência. A largura do feixe controla a discriminação em marcação. A sequência da banca é 03–05–01–05–03–02–03."
+  ],
+  [
+   "8",
+   "A",
+   5,
+   "Radar",
+   "Analise as afirmativas abaixo, quanto aos controles operacionais do radar e assinale a alternativa correta. I- A regulagem do controle de Ganho (Gain Control) determina o brilho geral da imagem na tela do radar. Se usado com um ganho excessivo, pode colocar a imagem fora de foco, além de borrar a tela do radar. II- O controle Anti Clutter SEA é uma função de ganho auxiliar, que permite diminuir o ganho dos ecos mais próximos sem alterar os ecos mais distantes. O alcance máximo em que se faz efetivo é de 4 a 5 MN, tornando-se praticamente ineficaz além de 8 MN. III- O Sensitivity Time Control é empregado na atenuação de perturbações indesejadas causadas pela reflexão em eventos meteorológicos, tais como chuva forte, neve ou granizo. IV- O Fast Time Constant (FTC) proporciona melhor definição da imagem radar, conferindo maior poder de discriminação em distância, podendo também ser empregado na eliminação de interferências causadas pela emissão de um RACON à curta distância.",
+   [
+    "Apenas as afirmativas II e IV estão corretas.",
+    "Apenas as afirmativas II, III e IV estão corretas.",
+    "Apenas as afirmativas I, III e IV estão corretas.",
+    "Apenas as afirmativas I e III estão corretas.",
+    "Apenas as afirmativas I e II estão corretas."
+   ],
+   "Na avaliação das proposições distinga ganho, supressão de retorno do mar e resposta do transponder radar. Os ajustes não são intercambiáveis. O gabarito considera válidas II e IV."
+  ],
+  [
+   "10",
+   "A",
+   7,
+   "Passadiço",
+   "Qual o nome do equipamento que fornece informações de identificação positiva dos alvos, permitindo-se contatar qualquer embarcação pelo seu nome e não usando expressões imprecisas e genéricas como, por exemplo: “Embarcação pela minha proa”?",
+   [
+    "AIS.",
+    "EPIRB.",
+    "ARPA.",
+    "SART.",
+    "RTE."
+   ],
+   "O AIS permite associar o alvo à identificação informada pela embarcação. O eco não cooperativo de radar não fornece, sozinho, o nome."
+  ],
+  [
+   "11",
+   "B",
+   7,
+   "Passadiço",
+   "Dentre as várias opções de tela de um GPS a mais usada é a Highway Page, que orienta o navegante, de maneira gráfica, a atingir um determinado Waypoint (WPT) da derrota planejada. Nessa tela é indicado, em milhas náuticas ou pés, o valor do caimento (distância linear) da embarcação em relação ao rumo planejado. Qual a sigla encontrada nessa tela que indica esse caimento?",
+   [
+    "BTW.",
+    "XTE.",
+    "SOG.",
+    "RNG.",
+    "COG."
+   ],
+   "XTE mede afastamento transversal da derrota planejada. Rumo no fundo e velocidade não são medidas desse erro lateral."
+  ],
+  [
+   "12",
+   "B",
+   7,
+   "Comunicações",
+   "Para facilitar a troca de comunicações embarcação/terra, terra/embarcação, num ambiente VTS, foram criadas 08 Mensagens-Tipo, cada uma com o seu correspondente Indicador de Mensagem, que inicia a Mensagem-Tipo, de forma a aumentar a probabilidade de a mensagem ser corretamente compreendida. Qual das opções abaixo NÃO é um Indicador de Mensagem?",
+   [
+    "INSTRUÇÃO.",
+    "PERIGO.",
+    "INTENÇÃO.",
+    "INFORMAÇÃO.",
+    "PERGUNTA."
+   ],
+   "A questão pede o que fica fora do conjunto de marcadores SMCP. DANGER não é o nome do marcador padronizado para advertências; a forma correspondente é WARNING."
+  ],
+  [
+   "14",
+   "B",
+   8,
+   "Comunicações",
+   "O Capitão Amador Daniel Carlos recebeu a seguinte mensagem: Mêidei, Mêidei, Mêidei; Veleiro Fabel King, Veleiro Fabel King, Veleiro Fabel King; INTERCO Lima Bissotwo Terrathree Kartefour Kartefour Sierra Golf Nadazero Kartefour Setteseven Bissotwo Oktoeight Whiskey; November Charlie. De acordo com os procedimentos radiotelefônicos, qual das informações abaixo está correta?",
+   [
+    "A embarcação Fabel King está na posição de Latitude 23° 47’S e Longitude 047° 28’E.",
+    "O veleiro está em perigo e solicitou auxílio imediato.",
+    "A mensagem recebida é de segurança.",
+    "Mêidei, Mêidei, Mêidei significa que a mensagem é urgente e diz respeito à segurança da embarcação.",
+    "O veleiro está com incêndio a bordo."
+   ],
+   "A palavra de socorro repetida identifica perigo grave com necessidade imediata de ajuda. INTERCO anuncia o emprego de grupos do Código Internacional de Sinais."
+  ],
+  [
+   "15",
+   "E",
+   8,
+   "Navegação",
+   "Analise as afirmativas abaixo sobre Comunicações, e assinale a alternativa correta. I – Uma bandeira toda amarela com um círculo preto no centro é uma bandeira alfabética que, usada isoladamente, significa que a embarcação está guinando para Bombordo. II – A palavra INTERCO deve ser transmitida sempre para indicar que grupos de letras do Código Internacional de Sinais (CIS) vão começar a ser usados. III – Os Avisos Provisórios, Introdutórios e Permanentes são divulgados por meio dos Avisos aos Navegantes, com o propósito principal de fornecer aos navegantes informações destinadas à atualização de cartas e publicações náuticas brasileiras. IV – Um Aviso Permanente Especial, divulgado por meio dos Avisos aos Navegantes, como APE 7/22, é identificado como Aviso Permanente Especial, número 07, do ano de 2022.",
+   [
+    "Apenas as afirmativas I e II estão corretas.",
+    "Apenas as afirmativas III e IV estão corretas.",
+    "Apenas as afirmativas I, II e III estão corretas.",
+    "Apenas as afirmativas II e IV estão corretas.",
+    "Apenas as afirmativas I, II e IV estão corretas."
+   ],
+   "Diferencie avisos temporários, preliminares e permanentes pela natureza da alteração representada. A banca aceitou I, II e IV no sistema de avisos usado no caderno."
+  ],
+  [
+   "18",
+   "D",
+   10,
+   "Comunicações",
+   "A área de responsabilidade do Brasil de disseminação dos MSI é a:",
+   [
+    "NAVAREA X.",
+    "AREA SAR do Brasil.",
+    "NAVAREA VI.",
+    "NAVAREA V.",
+    "METAREA VI."
+   ],
+   "O Brasil coordena a transmissão de avisos na NAVAREA V. Não confunda o número da área de avisos com a classificação das áreas do GMDSS."
+  ],
+  [
+   "21",
+   "D",
+   11,
+   "Meteorologia",
+   "A convergência dos ventos Alísios do Hemisfério Sul e do Hemisfério Norte desencadeia um cinturão de baixas pressões em superfície, consequentemente muitas nuvens do tipo Cb (cumulunimbus). Esse sistema é chamado de:",
+   [
+    "Frente Fria.",
+    "Frente Quente.",
+    "Zona de Convergência da América do Sul.",
+    "Zona de Convergência Intertropical.",
+    "Área das “Freak Waves”."
+   ],
+   "A confluência dos ventos alísios com ascensão e convecção organizada caracteriza a Zona de Convergência Intertropical."
+  ],
+  [
+   "22",
+   "C",
+   11,
+   "Meteorologia",
+   "Assinale a alternativa que representa um critério para localização de vento forte e de formação de uma “pista” em uma carta sinótica.",
+   [
+    "Centro de alta pressão distante do centro de baixa pressão.",
+    "Um cavado apontando para as altas latitudes.",
+    "Isóbaras próximas e retilíneas.",
+    "Isóbaras afastadas.",
+    "Isóbaras curvadas."
+   ],
+   "O pequeno afastamento entre isóbaras indica gradiente elevado. Um trecho aproximadamente retilíneo e extenso permite identificar pista para vento persistente."
+  ],
+  [
+   "24",
+   "C",
+   11,
+   "Meteorologia",
+   "Com relação às “Situações Características de Mau Tempo”, assinale a alternativa INCORRETA.",
+   [
+    "A ocorrência de frente fria está associada à presença de cavado, com seu eixo apontando na direção do Equador.",
+    "Os “Avisos de Mau Tempo” constam na parte I do Meteoromarinha.",
+    "A “linha de instabilidade”, representada na carta sinótica, significa uma ocorrência de chuva fraca e contínua, com baixa visibilidade.",
+    "Os centros de alta pressão estão associados ao bom tempo, exceto se ocorreram marulhos gerados em locais distantes.",
+    "A intensidade do vento em determinada região pode ser indicada pelo gradiente horizontal de pressão."
+   ],
+   "A linha de instabilidade está associada à convecção, podendo trazer rajadas e trovoadas. Para resolver o item observe que a banca pede a afirmação incorreta."
+  ],
+  [
+   "26",
+   "B",
+   12,
+   "Meteorologia",
+   "O tipo de imagem satélite que mais contribui para apoiar o navegante quanto à presença de diferentes tipos de nuvens é a do tipo:",
+   [
+    "espectro visível.",
+    "infravermelho.",
+    "ultravioleta-A.",
+    "ultravioleta-B.",
+    "ultravioleta-C."
+   ],
+   "A imagem no infravermelho permite inferir a temperatura do topo das nuvens e é utilizável também à noite. A imagem visível depende de iluminação."
+  ],
+  [
+   "27",
+   "B",
+   12,
+   "Navegação",
+   "Sobre o uso e aplicação das cartas náuticas construídas a partir da Projeção de Mercator, assinale a alternativa correta.",
+   [
+    "Os polos norte e sul são representados com distorções.",
+    "As loxodromias são representadas por linhas retas.",
+    "A escala das latitudes é constante.",
+    "As distâncias são lidas na escala de longitudes.",
+    "Os ângulos medidos na superfície da Terra são diferentes dos representados nas cartas."
+   ],
+   "Uma loxodromia corta os meridianos segundo ângulo constante. Na projeção de Mercator essa propriedade permite traçá-la como reta."
+  ],
+  [
+   "28",
+   "C",
+   12,
+   "Navegação",
+   "As cartas náuticas digitais estão substituindo continuamente as cartas náuticas convencionais impressas em papel, facilitando e dinamizando a navegação. Assinale a alternativa correta sobre as Cartas Náuticas Raster.",
+   [
+    "A produção (fabricação) e a distribuição das cartas Raster são lentas e caras.",
+    "Ao contrário da carta Vetorial, a Raster não permite a navegação em tempo real.",
+    "A carta náutica Raster oficial é uma cópia autêntica da carta náutica oficial impressa.",
+    "A carta náutica Raster fornece mais informações ao navegante do que a carta Vetorial.",
+    "Por ser somente uma imagem de carta náutica, a carta Raster não permite a visualização de outros sistemas sobrepostos, tais como radar e AIS."
+   ],
+   "A RNC oficial reproduz cartografia em formato de imagem. Não possui por si só a consulta seletiva de objetos da base vetorial ENC."
+  ],
+  [
+   "32",
+   "C",
+   13,
+   "Arte naval",
+   "O termo “comprimento entre perpendiculares” define em um veleiro de 32 pés:",
+   [
+    "a distância entre as perpendiculares de roda a roda, nos pontos de interseção da linha d’água projetada.",
+    "a distância compreendida entre o ponto inferior da bolina até a borda falsa.",
+    "a distância entre as perpendiculares nos pontos de interseção da linha d’água projetada com os contornos da proa e da popa.",
+    "a distância vertical, compreendida entre a quilha e o ponto mais alto do mastro da embarcação.",
+    "a maior largura da embarcação entre as superfícies externas do chapeamento do casco."
+   ],
+   "O comprimento entre perpendiculares usa as duas perpendiculares de referência do casco. Não o confunda com a distância entre extremos salientes do comprimento total."
+  ],
+  [
+   "34",
+   "E",
+   14,
+   "Arte naval",
+   "Quando sob efeito de contra-alquebramento, determinada pela distribuição de pesos a bordo de sua embarcação, teremos como resultado que:",
+   [
+    "a embarcação manterá banda permanente para um dos bordos, podendo emborcar.",
+    "as chapas do fundo devem ficar retorcidas e as do convés, tensionadas.",
+    "melhoram as condições de estabilidade transversal durante a navegação.",
+    "deve ser reduzido o peso embarcado na popa e na proa.",
+    "as chapas do fundo ficam tensionadas e as chapas do convés, comprimidas."
+   ],
+   "No contra-alquebramento a região de meio-navio se deprime em relação às extremidades. A parte inferior da viga-navio é tracionada e a superior comprimida."
+  ]
+ ],
+ "ca25b": [
+  [
+   "7",
+   "D",
+   4,
+   "Radar",
+   "O veleiro “Maré de Sorte” navega no rumo 090°, velocidade 9 nós e opera um radar com apresentação estabilizada, North Up, na escala de 12 milhas, com 2 milhas entre os anéis de distância. A situação ilustrada na Figura abaixo mostra a posição de cinco alvos plotados numa Rosa de Manobra nos minutos 17 e 20, na escala de distância de 1:1 (em milhas náuticas) e na escala de Velocidade de 1:1. Em relação ao veleiro “Maré de Sorte”, correlacione as sentenças abaixo com número dos alvos e marque a alternativa correta. OBS: cada número de alvo pode não ser adotado ou ser adotado mais de uma vez. ( ) Alvo está se afastando com marcações constantes. ( ) Alvo está se aproximando com movimento de marcações para a direita. ( ) Alvo está no mesmo rumo e velocidade do “Maré de Sorte”. ( ) Alvo está em rumo de colisão. ( ) Alvo está no R=090º e V=09 nós. ( ) Alvo vai colidir em 15 minutos. ( ) Alvo está se afastando com movimento de marcações para a direita.",
+   [
+    "2 - 4 - 2 - 4 - 3 - 1 - 2.",
+    "5 - 5 - 2 - 1 - 2 - 1 - 2.",
+    "1 - 4 - 3 - 1 - 5 - 4 - 1.",
+    "1 - 5 - 3 - 4 - 3 - 4 - 2.",
+    "2 - 3 - 5 - 3 - 2 - 3 - 1."
+   ],
+   "Examine as posições relativas nos intervalos marcados. Uma linha pelo centro, com distância decrescente, representa risco. Na sequência oficial o alvo 4 ocorre nas duas afirmações sobre colisão."
+  ],
+  [
+   "9",
+   "E",
+   5,
+   "Radar",
+   "Complete as 03 lacunas da sentença que se segue e marque a alternativa correta: O Poder de Discriminação em __________________ de um radar é definido como _______________________ entre dois alvos situados na mesma ______________________, para que apareçam como imagens distintas na tela radar.",
+   [
+    "distância - a maior distância - marcação.",
+    "marcação - a menor largura do feixe - distância.",
+    "distância - a maior distância - distância.",
+    "marcação - a menor distância - distância.",
+    "distância - a menor distância - marcação."
+   ],
+   "A separação radial mínima associa-se à discriminação em distância. Para contatos com alcance igual, a separação angular é avaliada pela discriminação em marcação."
+  ],
+  [
+   "10",
+   "E",
+   5,
+   "Radar",
+   "Complete as 03 lacunas da sentença que se segue e marque a alternativa correta. O efeito da ___________________, assumindo condições atmosféricas padrões, é encurvar para __________________ a trajetória das ondas-radar, acompanhando a curvatura da Terra e aumentando em __________________ o horizonte radar, em relação ao horizonte geográfico.",
+   [
+    "Difração – baixo – 10%.",
+    "refração – baixo – 20%.",
+    "sub-refração – cima – 20%.",
+    "super-refração – cima – 20%.",
+    "refração normal – baixo – 10%."
+   ],
+   "A refração normal alonga o horizonte radar em relação ao geométrico. A chave adota a aproximação indicada no material da época, não uma correção fixa para todas as condições de propagação."
+  ],
+  [
+   "11",
+   "B",
+   6,
+   "Radar",
+   "Quanto à orientação da PPI de um radar e os seus modos de operação, correlacione os modos de operação da coluna da esquerda com a da direita e marque a alternativa correta. OBS: cada número pode não ser adotado ou ser adotado mais de uma vez. (1) North Up ( ) Não recebe informação de uma agulha giroscópica, fluxgate ou GPS (por avaria ou por não estar interfaceado), a graduação 000º indicadora da proa (linha de fé) está sempre para cima e imóvel, qualquer que seja o rumo da embarcação. (2) Head Up ( ) Recebe informação da agulha giroscópica, da fluxgate ou do GPS; a apresentação pode ser orientada de modo que o Norte Verdadeiro seja representado para cima na PPI. (3) Course Up ( ) Nesse modo de operação, quando a embarcação altera o rumo, a imagem fica fixa na tela e é a linha de fé (marca de proa) que se movimenta. ( ) Recebe informação da agulha giroscópica, da fluxgate ou do GPS e a apresentação é orientada com o rumo base da embarcação para cima na PPI. ( ) Esse modo de apresentação é não estabilizado. ( ) Nesse modo de operação, quando a embarcação altera o rumo, o rumo base permanece para cima e a imagem radar é que se movimenta na tela do indicador, formando sombras prejudiciais à clareza da apresentação. ( ) Nesse modo de operação, as marcações só podem ser relativas ou polares.",
+   [
+    "1 - 3 - 3 - 1 - 1 - 2 - 1.",
+    "2 - 1 - 1 - 3 - 2 - 3 - 2.",
+    "3 - 2 - 1 - 3 - 3 - 1 - 3.",
+    "1 - 1 - 2 - 2 - 2 - 3 - 1.",
+    "2 - 3 - 2 - 1 - 3 - 1 - 2."
+   ],
+   "Orientação da imagem e tipo de movimento são escolhas distintas. Proa acima acompanha a guinada, enquanto norte acima exige referência estabilizada. A sequência começa em 2–1–1."
+  ],
+  [
+   "15",
+   "B",
+   7,
+   "Meteorologia",
+   "Sobre a circulação geral da atmosfera, que tanto influencia a realização de viagens oceânicas, assinale a alternativa correta sobre as afirmativas abaixo. I - A Célula de Hadley ocorre entre os paralelos de 30° e 60°, nos Hemisférios Norte e Sul. II - Devido ao efeito da força de Coriolis, os ventos alíseos no Hemisfério Norte são de direção Nordeste (NE). III - Nas faixas de 30° de latitude, Norte e Sul, há a predominância de baixas pressões atmosféricas. IV - Na região equatorial, em ambos os Hemisférios (N e S), os ventos tem suas trajetórias desviadas para Leste, por causa da força de Coriolis. V - Os centros de baixa pressão giram no sentido horário no Hemisfério Norte.",
+   [
+    "Somente as afirmativas I e IV estão corretas.",
+    "Somente a afirmativa II está correta.",
+    "Somente as afirmativas II, III e V estão corretas.",
+    "Somente as afirmativas III e IV estão corretas.",
+    "Somente as afirmativas III, IV e V estão corretas."
+   ],
+   "No hemisfério norte a baixa gira em sentido anti-horário; o desvio de Coriolis depende do hemisfério. A célula de Hadley ocupa a faixa tropical. Restou apenas II no gabarito."
+  ],
+  [
+   "16",
+   "E",
+   8,
+   "Marés",
+   "Sobre o assunto “marés”, assinale a alternativa correta.",
+   [
+    "A altura do nível médio das marés apresenta alteração de valor ao longo do ciclo lunar.",
+    "Nas marés de quadratura, as preamares são mais altas e as baixa-mares são mais baixas do que nas marés de sizígia.",
+    "A expressão “estabelecimento do porto” designa o local onde a Tábua de Maré é usada sem a necessidade de interpolações.",
+    "O Nível de Redução registrado nas cartas náuticas é o valor da profundidade na menor baixa-mar já registrada naquele porto.",
+    "As marés tipo semidiurnas são encontradas no Brasil desde o Amapá até o porto de Vitória, no Espírito Santo."
+   ],
+   "A maré semidiurna apresenta dois máximos e dois mínimos por dia lunar, geralmente com pouca desigualdade entre extremos de mesmo tipo. Confira a distribuição indicada para o litoral."
+  ],
+  [
+   "17",
+   "C",
+   8,
+   "Meteorologia",
+   "Um Capitão-Amador está planejando uma pescaria oceânica, suspendendo de uma baía costeira ao amanhecer. O regresso seria após dois dias, ao final da tarde. Para aproveitar os padrões de vento locais, ele deve considerar a ocorrência das brisas costeiras. Qual das seguintes afirmações descreve corretamente o padrão típico de brisa marítima e brisa terrestre nas proximidades do litoral?",
+   [
+    "A brisa marítima ocorre à noite, com o vento soprando da terra para o mar, enquanto a brisa terrestre ocorre durante o dia, soprando do mar para a terra.",
+    "Durante o dia, a brisa terrestre sopra do mar para a terra, devido ao aquecimento mais rápido da superfície oceânica em relação ao continente, gerando um sistema de alta pressão sobre o mar.",
+    "Pela manhã, a brisa terrestre sopra da terra para o mar, pois a terra esfria mais rapidamente que o mar, criando uma área de alta pressão sobre o continente que empurra o ar em direção à baixa pressão sobre a água.",
+    "Tanto a brisa marítima quanto a brisa terrestre são fenômenos aleatórios e imprevisíveis, não seguindo um padrão diário consistente e, portanto, não devem ser considerados para o planejamento da navegação.",
+    "A brisa marítima é um vento constante que sopra do mar para a terra, tanto de dia quanto de noite, enquanto a brisa terrestre é um vento intermitente que sopra da terra para o mar apenas durante a madrugada."
+   ],
+   "O resfriamento noturno do continente favorece o terral, de terra para o mar. Com o aquecimento diurno a circulação próxima à superfície tende a se inverter."
+  ],
+  [
+   "18",
+   "D",
+   8,
+   "Navegação",
+   "Ao traçar uma derrota oceânica, de um determinado ponto A localizado no hemisfério sul, para um ponto B localizado no hemisfério norte, um Capitão-Amador deverá considerar que:",
+   [
+    "a menor distância entre dois pontos na superfície da Terra (considerada esférica para os fins comuns da navegação) é o arco de círculo máximo que os une, ou seja, uma navegação loxodrômica que exigirá constantes mudanças de rumo na travessia.",
+    "em navegação oceânica ortodrômica, deve-se evitar mudanças no rumo, a fim de diminuir a distância navegada entre os pontos de partida e chegada.",
+    "ao cruzar o oceano em loxodromia, a distância entre os pontos A e B será menor, quando comparada à navegação em ortodromia, que exige constante mudança de rumo entre os pontos.",
+    "a ortodromia representa a menor distância entre os referidos pontos, e forma com os sucessivos meridianos, ângulos diferentes.",
+    "considerando-se grandes distâncias a percorrer é indiferente navegar em ortodromia ou loxodromia, sob o ponto de vista da distância a navegar aumentar ou diminuir."
+   ],
+   "A ortodromia segue um arco de círculo máximo na esfera. Se o objetivo é o menor caminho geométrico, não se impõe rumo constante."
+  ],
+  [
+   "21",
+   "E",
+   10,
+   "Meteorologia",
+   "Um experiente Capitão-Amador, navegando na costa do Rio Grande do Sul, em meados do mês de julho, após um período de tempo estável com ventos fracos e céu claro, observa uma súbita mudança nas condições meteorológicas. A pressão atmosférica começa a cair rapidamente, as nuvens aumentam e se tornam mais escuras, e o vento muda de direção de NE para W, e a intensidade torna-se mais forte. Posteriormente, a temperatura do ar diminui significativamente e chuvas intensas são registradas. Qual fenômeno meteorológico é o mais provável de estar causando essas mudanças e quais são suas principais consequências para a navegação?",
+   [
+    "A aproximação de um sistema de alta pressão, que estabilizará o tempo, diminuirá o vento e dissipará as nuvens, garantindo uma navegação tranquila.",
+    "A formação de uma névoa de advecção, que causará redução drástica da visibilidade, mas poucas alterações no vento e na temperatura.",
+    "O desenvolvimento de um ciclone tropical, que provocará ventos ciclônicos de alta intensidade, ondas gigantes e chuvas torrenciais, impactando a estabilidade do navio.",
+    "A ocorrência de uma ressurgência costeira, que levará à formação de nevoeiro e correntes oceânicas mais fortes, sem afetar significativamente as condições de vento.",
+    "A passagem de uma frente fria, resultando em aumento da agitação marítima, mudança brusca na direção e intensidade do vento, e risco de tempestades com raios."
+   ],
+   "A mudança de vento, o escurecimento e o agravamento do estado do mar são compatíveis com a aproximação e passagem de uma frente fria no cenário descrito."
+  ],
+  [
+   "25",
+   "C",
+   11,
+   "Legislação",
+   "Ao participar da REFENO, Regata Internacional Recife - Fernando de Noronha, o Capitão-Amador Morse, durante o período noturno, ouviu no seu rádio VHF, no canal de escuta permanente de bordo, a seguinte mensagem: “may day, may day, may day, this is Strong sail boat, Strong sail boat, Strong sail boat, sinking, sinking, sinking, about thirty miles south west from Fernando de Noronha islands”. Imediatamente Morse identificou um facho luz vermelha de forte intensidade, nas proximidades do local indicado, sendo o seu barco o único próximo a essa posição. Quanto à prestação de auxílio a quem estiver em perigo no mar, assinale a alternativa correta que contemple o caso.",
+   [
+    "Morse está em uma competição e não irá atender ao “Strong”, pois os prejuízos seriam grandes.",
+    "Qualquer um que vá a auxílio ao “Strong” poderá cobrar os eventuais custos do socorro.",
+    "Morse deverá atender imediatamente ao chamado, por ser uma obrigação legal.",
+    "O auxílio inicial será executado pelos navios de socorro da Marinha do Brasil, que apoiam a REFENO, mesmo estando esses navios mais distantes do sinistro.",
+    "Morse continuará sua derrota em virtude de ser uma mensagem de urgência."
+   ],
+   "Trata-se de pedido de socorro. O comandante que possa auxiliar sem perigo grave deve fazê-lo. Compare LESTA, art. 8º, e Lei 2.180/1954, art. 15, d, sobre a recusa injustificada."
+  ],
+  [
+   "26",
+   "B",
+   11,
+   "Navegação",
+   "O navegante precisa conhecer e interpretar todos os símbolos e abreviaturas presentes nas cartas náuticas que utilizará para realizar sua travessia com segurança. Assinale qual carta deve ser utilizada para a correta interpretação e entendimento de informações contidas nas cartas náuticas brasileiras.",
+   [
+    "Carta 10000.",
+    "Carta 12000.",
+    "Carta 15000.",
+    "Carta Sinótica.",
+    "Carta ENC-BR."
+   ],
+   "Na DHN, a Carta 12000 reúne símbolos, abreviaturas e termos das cartas náuticas. É uma chave de leitura, não o catálogo para aquisição de cartas."
+  ],
+  [
+   "28",
+   "E",
+   12,
+   "Navegação",
+   "De acordo com o livro Navegação: Ciência e Arte Volume 1, do autor Altineu Pires Miguens, analise as opções abaixo e assinale a alternativa INCORRETA, considerando os conceitos sobre escala cartográfica e projeção de Mercator.",
+   [
+    "O paralelo médio (Latitude Média) da área abrangida é o único paralelo representado sem deformações de escala. A escala natural só é perfeitamente válida ao longo deste paralelo na projeção de Mercator.",
+    "Na carta Mercator, a escala de longitudes é constante, enquanto a de latitudes aumenta com o afastamento do Equador.",
+    "Para maior segurança da navegação, especialmente em áreas próximas à costa, devem-se utilizar cartas de maior escala devido ao nível de detalhe representado.",
+    "A escala deve ser determinada pelo tipo de navegação pretendido, a natureza da área a ser coberta e a quantidade de informações a serem mostradas.",
+    "Quanto maior o denominador da escala de uma carta, maior será sua escala e mais detalhada sua representação no trecho da Terra."
+   ],
+   "Escala é uma razão. Com numerador unitário, aumentar o denominador diminui a escala e, para a mesma dimensão de papel, aumenta a área representada."
+  ],
+  [
+   "29",
+   "A",
+   12,
+   "Comunicações",
+   "Quanto ao uso do rádio VHF de bordo, assinale a alternativa INCORRETA, no que se refere ao uso preferencial dos canais disponíveis.",
+   [
+    "O canal 71 é dedicado ao uso do Digital Selective Call (DSC) em VHF.",
+    "Deve ser feita escuta permanente no canal 16.",
+    "Boletins meteorológicos e escuta permanente pelos Iates Clubes e Marinas são feitos no canal 68.",
+    "O canal 09 é a primeira opção em substituição ao canal 16 em chamadas de socorro, urgência e segurança.",
+    "O canal 13 é usado em Tráfego de segurança."
+   ],
+   "A alternativa pedida é a incorreta. A chamada seletiva digital marítima em VHF usa o canal 70, não o 71. O canal 16 é de voz para socorro, urgência e chamada."
+  ],
+  [
+   "31",
+   "A",
+   13,
+   "Meteorologia",
+   "Sobre o assunto ondas, assinale a alternativa correta sobre as afirmativas abaixo. I - A geração de ondas depende da intensidade e direção do vento, da “pista” e da persistência do vento. II - Os marulhos se propagam além dos limites da área geradora. III - A ressaca é resultado da ocorrência de fortes ventos oblíquos em relação ao litoral atingido. IV - As “ondas anormais” (freak-waves), ondas que podem chegar a mais de 20 metros de altura, ocorrem no Sudeste da costa Sul-Africana e são motivo de preocupação para os navegantes. V - O balanço mais suave ocorre quando a frequência do movimento da onda se aproxima da frequência natural de balanço da embarcação.",
+   [
+    "Somente as afirmativas I, II e IV estão corretas.",
+    "Somente as afirmativas I, III e V estão corretas",
+    "Somente as afirmativas II e V estão corretas.",
+    "Somente as afirmativas III e IV estão corretas.",
+    "Somente as afirmativas III, IV e V estão corretas."
+   ],
+   "O balanço pode ser amplificado perto da ressonância quando a frequência de encontro se aproxima da frequência natural. Não se espera então o movimento mais suave."
+  ],
+  [
+   "35",
+   "B",
+   14,
+   "Estabilidade",
+   "Tendo em vista forças atuantes e parâmetros relevantes para o entendimento de fatores que influenciam no equilíbrio das embarcações, analise as alternativas e assinale aquela em DESACORDO com os conceitos da estabilidade.",
+   [
+    "O centro de gravidade (G) é o ponto onde se aplicam todos os pesos de seu barco, atuando verticalmente de cima para baixo.",
+    "O centro de carena",
+    "mantém sua posição constante, independentemente do calado ou da forma do volume imerso.",
+    "O metacentro (M) é o ponto em torno do qual o centro de carena descreve uma curva quando a embarcação aderna.",
+    "O termo “Altura Metacêntrica” (GM), significa à distância vertical entre o centro de gravidade e o metacentro (M).(E)O valor do KM (distância entre quilha e metacentro) é obtido por meio da curva de metacentros transversais, em função do calado médio da embarcação."
+   ],
+   "O centro de carena é o centroide do volume deslocado. Quando a inclinação muda a geometria da porção submersa, B pode mudar de posição mesmo sem troca de pesos. Por isso a afirmação pedida está em desacordo."
+  ],
+  [
+   "37",
+   "E",
+   15,
+   "Estabilidade",
+   "Com base nos conceitos sobre Tonelada por Centímetro de Imersão (TPC), analise as opções apresentadas abaixo e assinale a alternativa correta.",
+   [
+    "A TPC permanece constante para qualquer área de flutuação, porque as obras vivas das embarcações são uniformes mesmo alterando-se o calado.",
+    "A TPC pode ser determinada com o deslocamento máximo da embarcação e a densidade da água.",
+    "Para o cálculo da TPC, ignora-se a influência da densidade da água e considera-se o calado máximo.",
+    "A TPC é empregada para medir a resistência hidrodinâmica da embarcação em função da sua velocidade e forma de proa.",
+    "A TPC pode ser consultada na tabela de deadweight e varia com o calado, pois a área de flutuação se altera conforme a forma das obras vivas."
+   ],
+   "A TPC depende da área de flutuação e da densidade. A tabela hidrostática permite procurá-la para o calado considerado; não é um valor universal do casco."
+  ],
+  [
+   "38",
+   "D",
+   15,
+   "Estabilidade",
+   "Com base na Curva de Deslocamento/Calado de uma embarcação, qual das opções abaixo NÃO está de acordo com a sua finalidade?",
+   [
+    "Obter o calado médio com base em um deslocamento conhecido.",
+    "Determinar o deslocamento de uma embarcação a partir de seu calado médio.",
+    "Calcular o peso da carga necessário para atingir um calado médio desejado.",
+    "Calcular o impacto do vento e das correntes marítimas sobre o deslocamento.",
+    "Verificar a variação do calado médio ao embarcar ou desembarcar determinado pesos."
+   ],
+   "A curva hidrostática liga calado ao deslocamento no modelo da embarcação. A ação de vento e corrente exige dados de forças externas, não disponíveis nessa curva."
+  ]
+ ]
+}

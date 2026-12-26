@@ -50,7 +50,7 @@ test('sair sem responder e reabrir preserva o intervalo por usuário',()=>{
 test('frequência dos cadernos válidos, alternância e espaço para temas sem prova',()=>{
   const {items,exams}=expandedBank(questions())
   const counts=examCounts(exams)
-  assert.equal([...counts.values()].reduce((a,b)=>a+b),254)
+  assert.equal([...counts.values()].reduce((a,b)=>a+b),253)
   assert.equal(counts.get('Manobra'),48)
   const baseline=learner(items,[])
   const tally=new Map()
