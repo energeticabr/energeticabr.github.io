@@ -104,24 +104,25 @@ export const sections=[
 
 import {bibliographyURL} from './recorte.js'
 
-export function readingView(main,storage,user){
+export function readingView(main,storage,user,program=sections,links=null){
   main.innerHTML=`<h1>Bibliografia</h1>
     <div class="readingTotals" aria-live="polite">
       <span><b></b>Pendentes</span><span><b></b>Feitos</span><span><b></b>Total</span>
     </div>
     <p role="alert" hidden>Não foi possível salvar as datas neste aparelho.</p>
     <div class="program"><a target="_blank" rel="noopener">Anexo 2-B da Marinha ↗</a></div>`
-  main.querySelector('a').href=bibliographyURL
+  if(links) main.querySelector('.program').innerHTML=links
+  else main.querySelector('a').href=bibliographyURL
   const totals=main.querySelectorAll('.readingTotals b')
   const alert=main.querySelector('[role=alert]')
-  const total=sections.reduce((n,[,,items])=>n+items.length,0)
+  const total=program.reduce((n,[,,items])=>n+items.length,0)
   function update(){
     const done=main.querySelectorAll('.readingDone').length
     totals[0].textContent=total-done
     totals[1].textContent=done
     totals[2].textContent=total
   }
-  for(const [code,name,titles] of sections){
+  for(const [code,name,titles] of program){
     const group=document.createElement('details')
     group.className='readingGroup'
     group.open=code==='I'
