@@ -9,7 +9,6 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
   const dialog = main.closest('dialog')
   const panel = document.createElement('details')
   panel.className = 'ask'
-  panel.open = master
   panel.innerHTML = `<summary>Perguntar ${master ? 'ao ChatGPT ' : ''}sobre esta questão</summary>
     <form>
       <textarea aria-label="Sua dúvida" placeholder="Ex.: Por que a alternativa B está errada?" rows="2" maxlength="1200" required></textarea>
@@ -127,7 +126,10 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     }
   }
   return {
-    answered(index) { selected = index },
+    answered(index) {
+      selected = index
+      panel.open = false
+    },
     dispose() {
       disposed = true
       cancel()

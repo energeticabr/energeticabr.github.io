@@ -211,11 +211,17 @@ test('Voltar do resultado recupera a consulta e depois o índice expandido',t=>{
 })
 
 test('Mestre Amador permite perguntar antes da resposta e depois da correção, com as letras da tela',async t=>{
+  function openQuestion() {
+    const panel=main.querySelector('.ask')
+    assert.equal(panel.open,false)
+    panel.querySelector('summary').click()
+    assert.equal(panel.open,true)
+  }
   const calls=[]
   const {main,root,send}=setup(t,async body=>{calls.push(body);return 'Subtraia a marcação por bombordo.'},{master:true})
   main.querySelector('[data-topic="Rumos e marcações"]').nextElementSibling.click()
   main.querySelector('[data-item="ma.bearing4"]').click()
-  assert.equal(main.querySelector('.ask').open,true)
+  openQuestion()
   assert.match(main.querySelector('summary').textContent,/ChatGPT/)
   assert.match(main.querySelector('h1').textContent,/80°.*35°/)
   const choices=[...main.querySelectorAll('.answers button')]
@@ -228,7 +234,7 @@ test('Mestre Amador permite perguntar antes da resposta e depois da correção, 
   assert.equal(calls[0].order[right],0)
   root.querySelector('dialog.reply button').click()
   choices[right].click()
-  assert.equal(main.querySelector('.ask').open,true)
+  openQuestion()
   assert.ok(main.querySelector('.ask').compareDocumentPosition(main.querySelector('[data-sync]')) & 4)
   send('Por que subtrair?')
   await nextTask()
@@ -238,6 +244,9 @@ test('Mestre Amador permite perguntar antes da resposta e depois da correção, 
   root.querySelector('[data-back]').click()
   main.querySelector('[data-item="ma.compass4"]').click()
   assert.equal(main.querySelector('textarea').value,'')
+  openQuestion()
+  main.querySelector('.ask summary').click()
+  openQuestion()
   send('Qual o tema?')
   await nextTask()
   assert.equal(calls[2].item,'ma.compass4')
@@ -246,7 +255,7 @@ test('Mestre Amador permite perguntar antes da resposta e depois da correção, 
   root.querySelector('[data-shortcut]').click()
   main.querySelector('[data-history]').click()
   main.querySelector('.attempts .attempt').click()
-  assert.equal(main.querySelector('.ask').open,true)
+  openQuestion()
   send('Pode conferir a correção?')
   await nextTask()
   assert.equal(calls[3].item,calls[0].item)
@@ -264,6 +273,8 @@ test('Simulado particular de Mestre Amador envia a pergunta sem copiar enunciado
   await nextTask()
   assert.match(main.querySelector('.ask').textContent,/PDF/)
   main.querySelector('.answers button').click()
+  assert.equal(main.querySelector('.ask').open,false)
+  main.querySelector('.ask summary').click()
   send('Como calcular uma distância?')
   await nextTask()
   assert.equal(calls[0].item,'ma.curso.1.1')
