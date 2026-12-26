@@ -139,38 +139,43 @@ export function readingView(main,storage,user){
         <div class="readingDates">
           <label>Início da leitura<input type="date" lang="pt-BR"></label>
           <label>Fim da leitura<input type="date" lang="pt-BR"></label>
-        </div><small role="alert" hidden>O fim precisa ser igual ou posterior ao início.</small>`
+        </div>
+        <button type="button" disabled>Submeter</button>
+        <small role="status"></small>
+        <small role="alert" hidden>O fim precisa ser igual ou posterior ao início.</small>`
       group.append(card)
       const [start,end]=card.querySelectorAll('input')
-      const error=card.querySelector('small')
+      const submit=card.querySelector('button')
+      const status=card.querySelector('[role=status]')
+      const error=card.querySelector('[role=alert]')
       try{
         const dates=JSON.parse(storage.getItem(key) || '{}')
         start.value=dates.start || ''
         end.value=dates.end || ''
       }catch{alert.hidden=false}
-      function refresh(){
-        card.classList.toggle('readingDone',Boolean(end.value))
-        start.max=end.value
-        end.min=start.value
-      }
-      refresh()
-      card.onchange=event=>{
-        const input=event.target
+      card.classList.toggle('readingDone',Boolean(end.value))
+      function editDates(){
         const invalid=start.value && end.value && start.value>end.value
         error.hidden=!invalid
-        if(invalid){
-          input.value=input.defaultValue
+        status.textContent=''
+        submit.disabled=invalid || (start.value===start.defaultValue && end.value===end.defaultValue)
+      }
+      card.oninput=card.onchange=editDates
+      submit.onclick=()=>{
+        try{
+          if(start.value || end.value) storage.setItem(key,JSON.stringify({start:start.value,end:end.value}))
+          else storage.removeItem(key)
+        }catch{
+          status.textContent='Falha ao salvar. Tente novamente.'
           return
         }
         start.defaultValue=start.value
         end.defaultValue=end.value
-        refresh()
+        card.classList.toggle('readingDone',Boolean(end.value))
         count()
         update()
-        try{
-          if(start.value || end.value) storage.setItem(key,JSON.stringify({start:start.value,end:end.value}))
-          else storage.removeItem(key)
-        }catch{alert.hidden=false}
+        submit.disabled=true
+        status.textContent='Alterações salvas.'
       }
       start.defaultValue=start.value
       end.defaultValue=end.value

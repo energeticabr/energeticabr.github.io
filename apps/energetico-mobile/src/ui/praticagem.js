@@ -291,6 +291,9 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   .readingDone{background:#edfaf4;box-shadow:inset 4px 0 #197451}
   .readingDone strong:before{content:'✓ ';color:#126747}
   .readingDates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px;margin-top:12px}
+  .readingGroup button{margin:10px 0 4px;background:#082947;color:white;text-align:center;box-shadow:none}
+  .readingGroup button:disabled{background:#dfedf7;color:#415d76;cursor:default}
+  .readingGroup [role=status]{color:#09573f}
   .readingDates label{font-size:14px;font-weight:650;min-width:0}
   .readingDates input{box-sizing:border-box;display:block;background:white;color:#102e49;border:1px solid #aac2d3;width:100%;min-width:0;min-height:46px;padding:6px;border-radius:10px;font:16px system-ui;margin-top:4px}
   .readingGroup [role=alert],.readingTotals ~ [role=alert]{color:#9a3026;margin:8px 0}
