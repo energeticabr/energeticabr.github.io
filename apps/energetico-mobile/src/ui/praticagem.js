@@ -1,3 +1,4 @@
+import { calculatorButton } from './calculadora.js'
 import { chooseQuestion, eligibleQuestions, exposureLog, learner } from './treino-praticagem.js'
 import { topicLikelihood, frequencyLabel } from './cadernos-praticagem.js'
 import { levels, difficultyLabel } from './pscpp/niveis.js'
@@ -295,6 +296,10 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .studyStats b{color:#ab361f}
   .quizNav{display:flex;align-items:stretch;gap:8px;margin:12px 0;padding:0;flex-wrap:wrap}
   .quizNav button{display:flex;align-items:center;justify-content:center;gap:7px;margin:0;min-height:46px;padding:10px 8px;background:#e0edf6;color:#124568;box-shadow:0 2px 0 #c5d9e7;font-size:16px;line-height:1.25;flex:1 auto;width:auto}
+  .quizNav [data-calc]{flex:0 0 44px;background:#096d79;color:white}
+  .quizNav [data-skip]{flex:1.3 1 0;min-width:0;padding:4px}
+  .quizNav [data-previous]{flex:1 1 0;min-width:0;padding:4px}
+  @media(max-width:399px){.quizNav{gap:5px}.quizNav button{font-size:14px;gap:3px}.quizNav [data-menu]{flex-basis:42px}}
   .quizNav [data-menu]{flex:0 0 48px;background:#082947;color:white}
   .quizNav [data-previous]{background:white}
   .quizNav [data-previous] span{font-size:25px;line-height:1}
@@ -1068,7 +1073,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     menu.setAttribute('aria-label','Menu principal · Temas e histórico')
     menu.title='Temas e histórico'
     menu.onclick=home
-    bar.append(prev,skip,menu)
+    bar.append(prev,skip,calculatorButton(),menu)
     return bar
   }
   function start(pool,ordered=false,review=false,directQuestion=null,official=false){
