@@ -45,18 +45,17 @@ export function sharePointHistory(tokenProvider) {
     }
     return path
   }
-  async function courseUrl(name) {
+  async function courseUrl() {
     const sitePath = (await items()).split('/lists/')[0]
-    const file = await graph.request(`${sitePath}/drive/root:/Mestre%20Amador/${name}?$select=id,@microsoft.graph.downloadUrl`,{scopes:['Sites.ReadWrite.All']})
+    const file = await graph.request(`${sitePath}/drive/root:/Mestre%20Amador/Treino.json?$select=id,@microsoft.graph.downloadUrl`,{scopes:['Sites.ReadWrite.All']})
     const url = file['@microsoft.graph.downloadUrl']
     if (!url) throw Error('Material indisponível')
     return url
   }
   return {
     course: {
-      pdf: number => courseUrl('Simulado-'+number+'.pdf'),
       async papers() {
-        const result = await fetch(await courseUrl('Treino.json'), {cache:'no-store'})
+        const result = await fetch(await courseUrl(), {cache:'no-store'})
         if (!result.ok) throw Error('Cadernos indisponíveis')
         return result.json()
       }

@@ -6,7 +6,7 @@ import { readingView } from './pscpp/bibliografia.js'
 import { expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, setPaperZoom, resultsNote, officialByTopic } from './cadernos-praticagem.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, periodStats } from '../chat/praticagem-history.js'
 
-import { courseMenu, courseChoices, courseAttempt } from './curso-mestre.js'
+import { parsePapers, courseChoices, courseAttempt } from './curso-mestre.js'
 import { masterBank, masterReading, masterChart, masterPaper } from './mestre-amador.js'
 
 const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
@@ -702,22 +702,33 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     if(master){
       const exam=main.querySelector('[data-exam]')
       exam.onclick=()=>start(masterPaper(bank,shuffle),true,false,null,true)
-      if(courseFile && !personalPapers.size){
-        courseMenu(exam,courseFile,papers=>{
-          for(const paper of papers){
-            personalPapers.set(paper[0].topic,paper)
-            for(const item of paper) questionIndex.set(item.id,item)
-          }
-          home()
-        })
-      }else if(personalPapers.size){
-        for(const [title,paper] of personalPapers){
+      if(courseFile){
+        const launches=[1,2,3].map(number=>{
           const launch=document.createElement('button')
-          launch.dataset.course=String(paper[0].id)
-          launch.textContent=title+' · 40 questões'
-          launch.onclick=()=>start(paper,true,false,null,true)
+          launch.dataset.course='ma.curso.'+number+'.1'
+          launch.textContent='Simulado eNauti '+number+' · 40 questões'
+          launch.onclick=async ()=>{
+            if(launch.disabled) return
+            launches.forEach(button=>button.disabled=true)
+            try{
+              if(!personalPapers.size){
+                const papers=parsePapers(await courseFile.papers())
+                if(!launch.isConnected) return
+                for(const paper of papers){
+                  personalPapers.set(paper[0].id,paper)
+                  for(const item of paper) questionIndex.set(item.id,item)
+                }
+              }
+              start(personalPapers.get(launch.dataset.course),true,false,null,true)
+            }catch{
+              launch.textContent='Simulado '+number+' · Tentar novamente'
+            }finally{
+              launches.forEach(button=>button.disabled=false)
+            }
+          }
           main.querySelector('.go').before(launch)
-        }
+          return launch
+        })
         const errors=[...personalPapers.values()].flat().filter(q=>score[q.id]===false)
         if(errors.length){
           const retry=document.createElement('button')

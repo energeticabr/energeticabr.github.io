@@ -133,12 +133,9 @@ export function masterReading(main,storage,user){
   readingView(main,storage,user,masterBooks,`<p>Programa e bibliografia sugerida · NORMAM-211/DPC, Anexo 5-A, item 2.</p>
     <p><a href="https://www.marinha.mil.br/cpba/sites/www.marinha.mil.br.cpba/files/2025-04/Instru%C3%A7%C3%B5es%20Geraris%20para%20o%20Exame%20Escrito%20para%20Mestre%20Amador.pdf#page=2">Programa e bibliografia do exame (PDF)</a></p>
     <p><a href="https://www.marinha.mil.br/dpc/normam-211">Marinha · Norma e anexos</a></p>
-    <p><a href="https://hotmart.com/pt-BR/club/enauti/products/1349691">eNauti · Curso e questionários</a> Os três simulados abaixo exigem acesso ao curso.</p>
+    <p><a href="https://hotmart.com/pt-BR/club/enauti/products/1349691">eNauti · Curso e questionários</a></p>
     <a href="https://hotmart.com/pt-BR/club/enauti/products/1349691/quiz/M7qZkKajOx">2.Q1 · Calunga e problemas de navegação</a>
     <a href="https://hotmart.com/pt-BR/club/enauti/products/1349691/quiz/ROx6BYZJeD">2.Q2 · Fundamentos</a>
-    <a href="https://hotmart.com/pt-BR/club/enauti/products/1349691/content/0Ov0VPl8ej">Simulado 1</a>
-    <a href="https://hotmart.com/pt-BR/club/enauti/products/1349691/content/PeAzy3Y37W">Simulado 2</a>
-    <a href="https://hotmart.com/pt-BR/club/enauti/products/1349691/content/1465mlk3Od">Simulado 3</a>
 `)
   main.querySelector('h1').textContent='Bibliografia de Mestre Amador'
   for(const link of main.querySelectorAll('a')){
