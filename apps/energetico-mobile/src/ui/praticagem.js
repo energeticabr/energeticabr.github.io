@@ -201,7 +201,12 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   h1{font-size:25px;margin:8px 0 16px;line-height:1.25;white-space:pre-line}
   .themeTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 16px}
   .themeTitle h1{margin:0}
-  [data-skip]{text-align:center;background:#e0edf6;color:#124568;margin-top:6px}
+  .quizNav{display:flex;align-items:stretch;gap:8px;margin:12px 0;padding:0;flex-wrap:wrap}
+  .quizNav button{display:flex;align-items:center;justify-content:center;gap:7px;margin:0;min-height:46px;padding:10px 8px;background:#e0edf6;color:#124568;box-shadow:0 2px 0 #c5d9e7;font-size:16px;line-height:1.25;flex:1 auto;width:auto}
+  .quizNav [data-menu]{flex:0 0 48px;background:#082947;color:white}
+  .quizNav [data-previous]{background:white}
+  .quizNav [data-previous] span{font-size:25px;line-height:1}
+  .quizNav button:focus-visible{outline:3px solid #117797;outline-offset:2px}
   [data-performance]{width:48px;flex:none;height:46px;padding:0;margin:0;display:grid;place-items:center;background:#082947;color:white;box-shadow:0 3px 0 #bfd2df}
   .resultCard{background:white;border-radius:17px;padding:16px;margin-bottom:14px;box-shadow:0 2px 0 #d8e3ec}
   .resultCard h2{font-size:18px;margin:0 0 9px}
@@ -339,6 +344,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   function locationState(){
     const sheet=main.querySelector('.sheet.wide')
     return {
+      question:view==='quiz' && Boolean(main.querySelector('.frequency')),
       top:dialog.scrollTop,
       expanded:[...main.querySelectorAll('details')].map(node=>node.open),
       draft:main.querySelector('.ask textarea')?.value,
@@ -377,6 +383,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     current()
     restore(previous.state)
   }
+  const homeIcon='<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9"/></svg>'
   function navigation(previous,menu=false){
     back.lastChild.textContent=previous ? ' Anterior' : ' Voltar'
     back.setAttribute('aria-label',previous?'Voltar à questão anterior':'Voltar')
@@ -384,7 +391,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       shortcut.setAttribute('data-home','')
       shortcut.setAttribute('aria-label','Menu principal · Temas e histórico')
       shortcut.title='Temas e histórico'
-      shortcut.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9"/></svg>'
+      shortcut.innerHTML=homeIcon
       shortcut.onclick=home
     }else{
       shortcut.removeAttribute('data-home')
@@ -551,9 +558,7 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     }
     function openHistory(){
       view='history'
-      navigation(false)
-      shortcut.onclick=home
-      shortcut.textContent='Temas'
+      navigation(false,true)
       showHistory(main,history,home,reviewList)
       dialog.scrollTop=0
     }
@@ -616,11 +621,9 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
   }
   function reviewAttempt(row){
     view='attempt'
-    navigation(false)
+    navigation(false,true)
     leaveQuestion()
     dialog.scrollTop=0
-    shortcut.textContent='Histórico'
-    shortcut.onclick=goBack
     const question=questionIndex.get(String(row.Questao))
     const info=reviewList.lookup(row)
     if(info){
@@ -766,6 +769,24 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
       main.append(reference)
     }
   }
+  function questionControls(previous,skip){
+    const bar=document.createElement('nav')
+    bar.className='quizNav'
+    bar.setAttribute('aria-label','Navegação do treino')
+    const prev=document.createElement('button')
+    prev.dataset.previous=''
+    prev.innerHTML='<span aria-hidden="true">‹</span>'+(previous?'Anterior':'Voltar')
+    prev.setAttribute('aria-label',previous?'Voltar à questão anterior':'Voltar')
+    prev.onclick=goBack
+    const menu=document.createElement('button')
+    menu.dataset.menu=''
+    menu.innerHTML=homeIcon
+    menu.setAttribute('aria-label','Menu principal · Temas e histórico')
+    menu.title='Temas e histórico'
+    menu.onclick=home
+    bar.append(prev,skip,menu)
+    return bar
+  }
   function start(pool,ordered=false,review=false,directQuestion=null,official=false){
     const entryDepth=trail.length
     // Uma consulta direta pode abrir questões em pausa. Ao pular, continue no mesmo tema.
@@ -776,7 +797,8 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
     const pages=[]
     function show(index){
       view="quiz"
-      navigation(index>0,true)
+      const previous=index>0 || Boolean(trail.at(-1)?.state.question)
+      navigation(previous,true)
       leaveQuestion()
       dialog.scrollTop=0
       if(!model) model=learner(bank,history.rows())
@@ -853,7 +875,9 @@ export function openQuiz({user='local', remote=null, ask=null}={}){
         main.querySelector('[data-sync]').textContent=history.status()
         main.lastElementChild.onclick=()=>navigate(()=>show(index+1))
       }
-      if(page.selected===undefined) main.querySelector('.frequency').before(skip)
+      const bar=questionControls(previous,skip)
+      main.querySelector('.frequency').before(bar)
+      if(page.selected!==undefined) skip.remove()
       if(ask) tutor=installQuestionBox(main,q,choices,ask,page.turns)
       if(page.selected!==undefined) feedback(page.selected)
     }
