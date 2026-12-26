@@ -6,6 +6,7 @@ import { readingView } from './pscpp/bibliografia.js'
 import { expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, setPaperZoom, resultsNote, officialByTopic } from './cadernos-praticagem.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, periodStats } from '../chat/praticagem-history.js'
 
+import { courseMenu, courseChoices, courseAttempt } from './curso-mestre.js'
 import { masterBank, masterReading, masterChart, masterPaper } from './mestre-amador.js'
 
 const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
@@ -204,7 +205,7 @@ export function choosePracticeProfile(select, master=false) {
   return dialog
 }
 
-export function openQuiz({user='local', profileName='', remote=null, ask=null, master=false}={}){
+export function openQuiz({user='local', profileName='', remote=null, ask=null, master=false, courseFile=null}={}){
   if(master) user='mestre:'+user
   const {items:bank,exams}=master ? {items:masterBank(questions()),exams:[]} : expandedBank(questions())
   const {groups,unknown}=subjectIndex(bank,exams)
@@ -492,10 +493,18 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   for(const q of bank) counts.set(q.topic,(counts.get(q.topic)??0)+1)
   const log=exposureLog(storage,user)
   let model
+  const personalPapers=new Map()
   const questionIndex=new Map(bank.map(q=>[String(q.id),q]))
   const reviewList={
     limit:15,
-    lookup:row=>reviewData(row,questionIndex.get(String(row.Questao))),
+    lookup:row=>{
+      const question=questionIndex.get(String(row.Questao))
+      if(!question?.course) return reviewData(row,question)
+      const choices=courseChoices(question)
+      const selected=choices.findIndex(choice=>choice[2]===row.Resposta)
+      if(selected<0 || row.Gabarito!==question.options[0][2]) return null
+      return {choices,selected,letters:true}
+    },
     subject:row=>questionIndex.get(String(row.Questao))?.topic ?? row.Tema,
     open:row=>navigate(()=>reviewAttempt(row))
   }
@@ -654,7 +663,34 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     if(!pool.length) random.textContent='Nenhuma questão com esses filtros'
     const [difficultyPicker,relevancePicker]=main.querySelectorAll('.levels')
     addFilter(difficultyPicker,'level',levels,level,value=>{level=value})
-    if(master) main.querySelector('[data-exam]').onclick=()=>start(masterPaper(bank,shuffle),true,false,null,true)
+    if(master){
+      const exam=main.querySelector('[data-exam]')
+      exam.onclick=()=>start(masterPaper(bank,shuffle),true,false,null,true)
+      if(!personalPapers.size){
+        courseMenu(exam,courseFile,papers=>{
+          for(const paper of papers){
+            personalPapers.set(paper[0].topic,paper)
+            for(const item of paper) questionIndex.set(item.id,item)
+          }
+          home()
+        })
+      }else{
+        for(const [title,paper] of personalPapers){
+          const launch=document.createElement('button')
+          launch.dataset.course=String(paper[0].id)
+          launch.textContent=title+' · 40 questões'
+          launch.onclick=()=>start(paper,true,false,null,true)
+          main.querySelector('.go').before(launch)
+        }
+        const errors=[...personalPapers.values()].flat().filter(q=>score[q.id]===false)
+        if(errors.length){
+          const retry=document.createElement('button')
+          retry.textContent='Revisar erros do curso ('+errors.length+')'
+          retry.onclick=()=>start(errors,false,true)
+          main.querySelector('.go').before(retry)
+        }
+      }
+    }
     else addFilter(relevancePicker,'relevance',['Muito alta','Alta','Média','Baixa'],relevance,value=>{relevance=value})
     function addFilter(picker,key,choices,selected,select){
       for(const value of ['',...choices]){
@@ -759,7 +795,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     if(info){
       const mark=renderQuestion(question,info.choices,'Meu histórico',null,{...info,row})
       mark(info.selected)
-      if(ask && !String(question.id).startsWith('ma.') && info.letters){
+      if(ask && !question.course && !String(question.id).startsWith('ma.') && info.letters){
         tutor=installQuestionBox(main,question,info.choices,ask)
         tutor.answered(info.selected)
       }
@@ -820,7 +856,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         <button type="button" class="chance" data-chance="${stats.label}" aria-haspopup="dialog">Chance do tema<b>${stats.label}</b></button>
         <div class="chance difficulty">Dificuldade<b>${difficultyLabel(q)}</b>${q.scan?"<span>Estimada</span>":""}</div>
       </div>
-    </div><h1 class=questionPrompt>${q.scan ? 'Questão '+q.number : q.prompt}</h1><div aria-live="polite"></div>`
+    </div><h1 class=questionPrompt>${q.scan ? 'Questão '+q.number : q.course ? '' : q.prompt}</h1><div aria-live="polite"></div>`
+    if(q.course) main.querySelector('.questionPrompt').textContent=q.prompt
     const badge=main.querySelector('.chance')
     if(master){
       badge.remove()
@@ -899,11 +936,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           tag.textContent=right ? (item===button?'Você marcou · Resposta correta':'Resposta correta') : 'Você marcou'
           item.append(tag)
         }
-        if(!q.scan){
+        if(!q.scan && (!q.course || right)){
           const reason=document.createElement("small")
           reason.className=right?'reason correct':'reason incorrect'
           const title=document.createElement('b')
-          title.textContent=(right?'✓ Correta · ':'✗ Incorreta · ')+'ABCD'[k]
+          title.textContent=(right?'✓ Correta · ':'✗ Incorreta · ')+'ABCDE'[k]
           reason.append(title,document.createTextNode(choices[k][1]))
           item.append(reason)
         }
@@ -934,6 +971,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   }
   function start(pool,ordered=false,review=false,directQuestion=null,official=false){
     const entryDepth=trail.length
+    const course=pool[0]?.course
+    let points=0
     // Uma consulta direta pode abrir questões em pausa. Ao pular, continue no mesmo tema.
     let correct=0
     let answered=0
@@ -962,7 +1001,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           if(q) cursor=pool.indexOf(q,cursor)+1
         } else q=chooseQuestion(pool,model,log.seen,counts,Date.now(),Math.random,log.pending)
         if(q) log.mark(q)
-        page={q,choices:q ? displayOptions(q,shuffle) : [],cursor,correct,turns:[]}
+        page={q,choices:q?.course ? courseChoices(q) : q ? displayOptions(q,shuffle) : [],cursor,correct,turns:[]}
         pages.push(page)
       }
       const {q,choices}=page
@@ -971,7 +1010,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         main.innerHTML=`<h1>${title}</h1><button class="go">Voltar aos temas</button>`
         main.querySelector("button").onclick=home
         if(master && official){
-          main.querySelector("h1").textContent=correct+" de 40 · Nota "+(correct/4).toLocaleString("pt-BR")+" · "+(40-answered)+" em branco"
+          main.querySelector("h1").textContent=correct+" de 40 · Nota "+(course ? points/100 : correct/4).toLocaleString("pt-BR")+" · "+(40-answered)+" em branco"
         }else if(official){
           const resume=document.createElement('button')
           resume.textContent='Voltar à questão de origem'
@@ -1011,9 +1050,14 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         page.answered=answered
         const hit=option===q.options[0]
         correct+=Number(hit)
+        if(course && hit) points+=(q.number<=4 ? 115 : 15)
         page.correct=correct
         score[q.id]=hit
-        void history.record(q,option,choices)
+        if(q.course){
+          const record=courseAttempt(q)
+          const order=choices.map(choice=>record.options[q.options.indexOf(choice)])
+          void history.record(record,order[i],order)
+        }else void history.record(q,option,choices)
         feedback(i)
       })
       function feedback(i){
@@ -1026,7 +1070,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       if(master) main.append(bar)
       else main.querySelector('.frequency').before(bar)
       if(page.selected!==undefined) skip.remove()
-      if(ask && !String(q.id).startsWith('ma.')) tutor=installQuestionBox(main,q,choices,ask,page.turns)
+      if(ask && !q.course && !String(q.id).startsWith('ma.')) tutor=installQuestionBox(main,q,choices,ask,page.turns)
       if(page.selected!==undefined) feedback(page.selected)
     }
     navigate(()=>show(0))
