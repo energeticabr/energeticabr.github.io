@@ -63,6 +63,11 @@ export function examLibrary(){
   })
 }
 
+export function frequencyLabel(count,total){
+  const ratio=total ? count/total : 0
+  return ratio===1?'Muito alta':ratio>=0.75?'Alta':ratio>=0.5?'Média':'Baixa'
+}
+
 // Cada edição válida do PSCPP conta uma vez por tema, independentemente
 // da quantidade de questões daquele tema no caderno.
 export function topicLikelihood(exams){
@@ -77,8 +82,7 @@ export function topicLikelihood(exams){
   }
   return topic=>{
     const count=hits.get(topic)??0
-    const ratio=total ? count/total : 0
-    const label=ratio===1?'Muito alta':ratio>=0.75?'Alta':ratio>=0.5?'Média':'Baixa'
+    const label=frequencyLabel(count,total)
     return {label,count,total}
   }
 }

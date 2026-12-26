@@ -1,5 +1,5 @@
 import { chooseQuestion, eligibleQuestions, exposureLog, learner } from './treino-praticagem.js'
-import { topicLikelihood } from './cadernos-praticagem.js'
+import { topicLikelihood, frequencyLabel } from './cadernos-praticagem.js'
 import { levels, difficultyLabel } from './pscpp/niveis.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { readingView } from './pscpp/bibliografia.js'
@@ -214,6 +214,28 @@ export function choosePracticeProfile(select, master=false) {
   document.body.append(dialog)
   dialog.showModal()
   return dialog
+}
+
+// Temas por número de questão nos três simulados eNauti de Mestre Amador.
+// Só o índice temático é público. Os cadernos continuam restritos ao aluno.
+const masterTopics=[
+  'Carta náutica','Navegação','Correntes','Radar','RIPEAM','Balizamento',
+  'Rumos e marcações','Marés','Estabilidade','Navegação estimada','Publicações náuticas',
+  'GPS e instrumentos','Comunicações, AIS e EPIRB','Meteorologia','Sobrevivência no mar','Governo e manobra'
+]
+const masterPapers=[
+  [0,0,0,0,5,5,5,0,13,13,10,0,10,11,6,3,4,4,14,4,12,6,1,10,12,14,14,11,12,12,10,7,1,1,8,8,8,11,11,7,5,6],
+  [0,0,0,0,6,8,8,6,1,10,10,3,12,11,3,3,13,13,13,2,5,5,5,11,4,4,4,12,12,12,14,1,14,9,10,0,6,7,6,10],
+  [0,0,0,0,5,5,13,13,10,4,14,0,0,0,6,6,9,6,1,6,1,11,11,3,3,3,3,10,10,10,1,4,4,4,12,11,8,8,8,6]
+].map(row=>row.map(index=>masterTopics[index]))
+
+function masterChance(q){
+  const [, ,paper,number]=String(q.id).split('.')
+  const topic=q.course ? masterPapers[Number(paper)-1]?.[Number(number)-1] : q.topic
+  const counts=masterPapers.map(items=>items.filter(item=>item===topic).length)
+  const count=counts.filter(Boolean).length
+  const total=counts.length
+  return {topic,counts,count,total,label:frequencyLabel(count,total)}
 }
 
 export function openQuiz({user='local', profileName='', remote=null, ask=null, master=false, courseFile=remote?.course}={}){
@@ -623,7 +645,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   function matchesFilters(q){
     return (!speed || speeds.get(q)===speed) &&
       (!level || q.difficulty===level) &&
-      (!relevance || likelihood(q.topic).label===relevance)
+      (!relevance || (master ? masterChance(q) : likelihood(q.topic)).label===relevance)
   }
   function home(){
     const saved=view==='home' && current ? locationState() : null
@@ -656,10 +678,10 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           <small>Nível das questões autorais</small>
           <div class="levels" data-difficulties></div>
         </fieldset>
-        ${master ? '' : `<fieldset><legend>Relevância</legend>
-          <small>Frequência do tema nas provas da DPC</small>
+        <fieldset><legend>Relevância</legend>
+          <small>Frequência do tema ${master ? "nos simulados eNauti" : "nas provas da DPC"}</small>
           <div class="levels" data-relevances></div>
-        </fieldset>`}
+        </fieldset>
         <fieldset><legend>Velocidade de resolução</legend>
           <small>Estimativa pela extensão do texto e pela complexidade da questão</small>
           <div class="levels" data-speeds></div>
@@ -744,7 +766,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         }
       }
     }
-    else addFilter(relevancePicker,'relevance',['Muito alta','Alta','Média','Baixa'],relevance,value=>{relevance=value})
+    addFilter(relevancePicker,'relevance',['Muito alta','Alta','Média','Baixa'],relevance,value=>{relevance=value})
     function addFilter(picker,key,choices,selected,select){
       for(const value of ['',...choices]){
         const button=document.createElement('button')
@@ -910,7 +932,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   }
   function renderQuestion(q,choices,progress,answer,review){
     const context=[q.topic,progress].filter(Boolean).join(' · ')
-    const stats=master ? {label:''} : likelihood(q.topic)
+    const stats=master ? masterChance(q) : likelihood(q.topic)
     main.innerHTML=`<div class="questionHeading">
       <div><small>${context}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong></div>
       <div class="questionRatings">
@@ -921,7 +943,21 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     if(q.course) main.querySelector('.questionPrompt').textContent=q.prompt
     const badge=main.querySelector('.chance')
     if(master){
-      badge.remove()
+      const summary=stats.topic+' em '+stats.count+' de '+stats.total+' simulados'
+      badge.setAttribute('aria-label','Chance do tema: '+stats.label+'. '+summary+'. Ver estimativa.')
+      badge.onclick=()=>{
+        const popup=document.createElement('dialog')
+        popup.className='past'
+        popup.setAttribute('aria-label','Chance do tema')
+        popup.innerHTML=`<header>Chance do tema<button type="button">Fechar</button></header>
+          <article><h2>${summary}</h2>
+          <p>${stats.counts.map((n,i)=>'Simulado '+(i+1)+': '+n+(n===1?' questão':' questões')).join('<br>')}</p>
+          <small>Estimativa baseada nos três simulados eNauti de Mestre Amador. A frequência indica quantas vezes o tema apareceu nos simulados. A prova oficial pode variar.</small></article>`
+        popup.querySelector('button').onclick=()=>popup.close()
+        popup.onclose=()=>popup.remove()
+        root.append(popup)
+        popup.showModal()
+      }
       masterChart(main,q)
     }
     else badge.setAttribute('aria-label',`Chance do tema: ${stats.label}. ${q.topic} em ${stats.count} de ${stats.total} provas. Ver questões oficiais.`)
