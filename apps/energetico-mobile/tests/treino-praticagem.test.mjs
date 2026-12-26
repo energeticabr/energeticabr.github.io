@@ -105,6 +105,44 @@ test('mudança de desempenho muda o próximo sorteio e preserva questões inédi
   assert.equal(chooseQuestion(mix,review,new Map(),new Map(),now+day,()=>0.9),sample[6])
 })
 
+test('o treino de correntes alterna deriva e velocidade mesmo com valores e sentidos diferentes',()=>{
+  const pool=questions().filter(q=>q.topic==='Correntes')
+  const model=learner(pool,[])
+  const log=exposureLog(null,'aluno')
+  const methods=new Set()
+  let last
+  for(let i=0;i<40;i++){
+    const q=chooseQuestion(pool,model,log.seen,new Map(),now+i,()=>0)
+    const lateral=q.prompt.includes('afastamento lateral')
+    assert.notEqual(lateral,last)
+    log.mark(q,now+i)
+    last=lateral
+    methods.add(lateral)
+  }
+  assert.equal(methods.size,2)
+})
+
+test('revisões e inéditas usam outro modelo quando possível e mantêm o treino se só sobrar um',()=>{
+  const pool=['distância','distância','tempo'].map((family,id)=>({id,topic:'Navegação',family}))
+  const seen=new Map([['0',now]])
+  const due=[row(1,now-day,false),row(2,now-day,false),...sample.slice(3,8).map(q=>row(q.id,now-minute,true))]
+  const bank=[...pool,...sample.slice(3)]
+  for(const rows of [due,due.slice(1),[due[0],...due.slice(2)],[]]){
+    const model=learner(bank,rows)
+    assert.equal(chooseQuestion(pool,model,seen,new Map(),now,()=>0),pool[2])
+    assert.equal(chooseQuestion(pool.slice(0,2),model,seen,new Map(),now,()=>0),pool[1])
+  }
+})
+
+test('em associações de um único modelo evita reutilizar até um dos casos anteriores',()=>{
+  const group=questions().filter(q=>q.topic==='Balizamento')
+  const model=learner(group,[])
+  const q=chooseQuestion(group,model,new Map([[String(group[0].id),now]]),new Map(),now,()=>0)
+  for(const part of group[0].prompt.split('\n').slice(1)){
+    assert.ok(!q.prompt.includes(part.split(' · ')[1]))
+  }
+})
+
 test('consulta manual no mesmo dia não acumula intervalos',()=>{
   const rows=[row(0,now,true),row(0,now+minute,true)]
   assert.equal(learner(sample,rows).items.get('0').due,now+minute+day)

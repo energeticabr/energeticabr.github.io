@@ -108,12 +108,54 @@ export function eligibleQuestions(pool,model,seen,now=Date.now()) {
   return {available,recent,latest}
 }
 
+// Famílias do banco novo identificam o modelo de solução. No banco antigo
+// a mesma referência pode ensinar tanto a achar a distância como o tempo.
+function method(q){
+  if(q.family) return q.family
+  const prompt=q.stem || q.prompt
+  if(!prompt) return q.source
+  if(prompt.includes('\nI · ')) return q.source
+  return prompt.toLowerCase()
+    .replace(/\d+(?:[.,]\d+)?/g,'#')
+    .replace(/a favor|contra o movimento/g,'sentido da corrente')
+    .replace(/\s+/g,' ').trim()
+}
+
+function casesOf(q){
+  return q.prompt?.split(/\n[IV]+ · /).slice(1) ?? []
+}
+
+function vary(candidates,previous){
+  if(!previous.length || candidates.length<2) return candidates
+  const last=previous[0]
+  const lastMethod=method(last)
+  const different=candidates.filter(q=>method(q)!==lastMethod)
+  const choices=different.length ? different : candidates
+  // Em séries de associações, trocar os próprios casos, não apenas a ordem.
+  if(casesOf(last).length){
+    const used=new Set(previous.flatMap(casesOf))
+    const newCases=choices.filter(q=>casesOf(q).every(text=>!used.has(text)))
+    if(newCases.length) return newCases
+    const justSeen=new Set(casesOf(last))
+    const distinct=choices.filter(q=>casesOf(q).every(text=>!justSeen.has(text)))
+    if(distinct.length) return distinct
+  }
+  return choices
+}
+
 export function chooseQuestion(pool, model, seen, counts, now=Date.now(), random=Math.random, pending) {
   const {available,recent,latest}=eligibleQuestions(pool,model,seen,now)
   if (!available.length) return null
+  const last=model.byId.get(recent[0])
   if(pending?.size){
     const ready=new Map(available.map(q=>[String(q.id),q]))
-    for(const id of pending) if(ready.has(id)) return ready.get(id)
+    for(const id of pending){
+      const q=ready.get(id)
+      if(!q) continue
+      // Adiar a prioridade por uma rodada só quando repetiria o método agora.
+      if(!last || last.topic!==q.topic || !method(q) || method(q)!==method(last)) return q
+      if(!available.some(other=>other.topic!==q.topic || method(other)!==method(last))) return q
+    }
   }
 
   // Intercalar temas e deixar espaço para revisões mesmo com inéditas disponíveis.
@@ -136,7 +178,8 @@ export function chooseQuestion(pool, model, seen, counts, now=Date.now(), random
     const risk = 1-recall(model.topics.get(name),now)
     return prior*(0.25+3*risk*risk)
   },random)
-  const candidates = groups.get(topic)
+  const history=recent.map(id=>model.byId.get(id)).filter(q=>q?.topic===topic)
+  const candidates = vary(groups.get(topic),history)
   const fresh = candidates.filter(q=>!model.items.has(String(q.id)))
   const due = candidates.filter(q=>model.items.has(String(q.id)))
   if (due.length && (!fresh.length || random()<0.35)) {
@@ -147,9 +190,10 @@ export function chooseQuestion(pool, model, seen, counts, now=Date.now(), random
   }
   // Evitar que centenas de variações numéricas abafem as questões de prova.
   const families = new Map()
-  const varied = fresh.filter(q=>q.scan || !previous.some(p=>p.topic===q.topic && (p.family ?? p.source)===(q.family ?? q.source)))
+  const used=new Set(history.map(method))
+  const varied = fresh.filter(q=>q.scan || !used.has(method(q)))
   for (const q of varied.length ? varied : fresh) {
-    const family = q.family ?? q.collection ?? q.source
+    const family = q.collection ?? method(q)
     if (!families.has(family)) families.set(family,[])
     families.get(family).push(q)
   }
