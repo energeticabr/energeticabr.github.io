@@ -6,7 +6,7 @@ import {createChatClient} from "../src/chat/chat-client.js"
 import {NB_PORTAL_APP} from "../src/nb-participacoes.js"
 
 const nextTask = () => new Promise(resolve=>setImmediate(resolve))
-function setup(t,ask){
+function setup(t,ask,options={}){
   const {window}=new JSDOM("<body></body>",{url:"https://localhost"})
   globalThis.document=window.document
   globalThis.localStorage=window.localStorage
@@ -14,15 +14,17 @@ function setup(t,ask){
   window.HTMLElement.prototype.scrollIntoView=()=>{}
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
   window.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
-  const dialog=openQuiz({ask})
+  const dialog=openQuiz({ask,...options})
   const root=dialog.getRootNode()
   const main=root.querySelector('main')
-  main.querySelector('[data-topic="Arte naval"]').nextElementSibling.click()
-  main.querySelector('[data-item="dpc2006-1"]').click()
-  main.querySelector('.frequency button').click()
-  root.querySelector('.past article button').click()
+  if(!options.master){
+    main.querySelector('[data-topic="Arte naval"]').nextElementSibling.click()
+    main.querySelector('[data-item="dpc2006-1"]').click()
+    main.querySelector('.frequency button').click()
+    root.querySelector('.past article button').click()
+  }
   const send=value=>{
-    main.querySelector('.ask').open=true
+    if (!options.master) main.querySelector('.ask').open=true
     const field=main.querySelector('textarea')
     field.value=value
     field.dispatchEvent(new window.Event('input'))
@@ -206,4 +208,66 @@ test('Voltar do resultado recupera a consulta e depois o índice expandido',t=>{
   back()
   assert.ok(main.querySelector('[data-item="dpc2006-1"]'))
   assert.equal(dialog.scrollTop,185)
+})
+
+test('Mestre Amador permite perguntar antes da resposta e depois da correção, com as letras da tela',async t=>{
+  const calls=[]
+  const {main,root,send}=setup(t,async body=>{calls.push(body);return 'Subtraia a marcação por bombordo.'},{master:true})
+  main.querySelector('[data-topic="Rumos e marcações"]').nextElementSibling.click()
+  main.querySelector('[data-item="ma.bearing4"]').click()
+  assert.equal(main.querySelector('.ask').open,true)
+  assert.match(main.querySelector('summary').textContent,/ChatGPT/)
+  assert.match(main.querySelector('h1').textContent,/80°.*35°/)
+  const choices=[...main.querySelectorAll('.answers button')]
+  const right=choices.findIndex(option=>option.textContent.slice(1).trim()==='45°')
+  assert.notEqual(right,-1)
+  send('Qual operação devo usar?')
+  await nextTask()
+  assert.equal(calls[0].item,'ma.bearing4')
+  assert.equal(calls[0].selected,null)
+  assert.equal(calls[0].order[right],0)
+  root.querySelector('dialog.reply button').click()
+  choices[right].click()
+  assert.equal(main.querySelector('.ask').open,true)
+  assert.ok(main.querySelector('.ask').compareDocumentPosition(main.querySelector('[data-sync]')) & 4)
+  send('Por que subtrair?')
+  await nextTask()
+  assert.equal(calls[1].selected,right)
+  assert.equal(calls[1].turns[0].answer,'Subtraia a marcação por bombordo.')
+  root.querySelector('dialog.reply button').click()
+  root.querySelector('[data-back]').click()
+  main.querySelector('[data-item="ma.compass4"]').click()
+  assert.equal(main.querySelector('textarea').value,'')
+  send('Qual o tema?')
+  await nextTask()
+  assert.equal(calls[2].item,'ma.compass4')
+  assert.deepEqual(calls[2].turns,[])
+  root.querySelector('dialog.reply button').click()
+  root.querySelector('[data-shortcut]').click()
+  main.querySelector('[data-history]').click()
+  main.querySelector('.attempts .attempt').click()
+  assert.equal(main.querySelector('.ask').open,true)
+  send('Pode conferir a correção?')
+  await nextTask()
+  assert.equal(calls[3].item,calls[0].item)
+  assert.deepEqual(calls[3].order,calls[0].order)
+  assert.equal(calls[3].selected,right)
+})
+
+test('Simulado particular de Mestre Amador envia a pergunta sem copiar enunciado ou alternativas',async t=>{
+  const calls=[]
+  const papers=Array.from({length:3},()=>Array.from({length:40},()=>[
+    'Enunciado pessoal',['sigiloso1','sigiloso2','sigiloso3','sigiloso4','sigiloso5'],'D'
+  ]))
+  const {main,send}=setup(t,async body=>{calls.push(body);return 'Pista'},{master:true,courseFile:{papers:async()=>papers}})
+  main.querySelector('[data-course]').click()
+  await nextTask()
+  assert.match(main.querySelector('.ask').textContent,/PDF/)
+  main.querySelector('.answers button').click()
+  send('Como calcular uma distância?')
+  await nextTask()
+  assert.equal(calls[0].item,'ma.curso.1.1')
+  assert.equal(calls[0].selected,0)
+  assert.equal(calls[0].order.indexOf(0),3)
+  assert.doesNotMatch(JSON.stringify(calls),/Enunciado pessoal|sigiloso/)
 })

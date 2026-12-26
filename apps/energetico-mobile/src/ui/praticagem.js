@@ -856,8 +856,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     if(info){
       const mark=renderQuestion(question,info.choices,'Meu histórico',null,{...info,row})
       mark(info.selected)
-      if(ask && !question.course && !String(question.id).startsWith('ma.') && info.letters){
-        tutor=installQuestionBox(main,question,info.choices,ask)
+      if(ask && info.letters){
+        tutor=installQuestionBox(main,question,info.choices,ask,[],master)
         tutor.answered(info.selected)
       }
     }else{
@@ -1131,7 +1131,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       if(master) main.append(bar)
       else main.querySelector('.frequency').before(bar)
       if(page.selected!==undefined) skip.remove()
-      if(ask && !q.course && !String(q.id).startsWith('ma.')) tutor=installQuestionBox(main,q,choices,ask,page.turns)
+      if(ask) tutor=installQuestionBox(main,q,choices,ask,page.turns,master)
       if(page.selected!==undefined) feedback(page.selected)
     }
     navigate(()=>show(0))

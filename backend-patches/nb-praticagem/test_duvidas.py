@@ -40,6 +40,25 @@ class TutorTests(unittest.TestCase):
             self.assertIn(self.process(body={**ASK,**diff})[0],[400,404])
         self.assertFalse(self.calls)
 
+    def test_mestre_amador(self):
+        self.entries["ma.bearing4"] = {**self.entries["0"], "course": "Mestre Amador",
+                                       "title": "Proa 80°, 35° a bombordo"}
+        self.assertEqual(self.process(body={**ASK, "item": "ma.bearing4", "selected": 2})[0], 200)
+        data = json.loads(self.calls[0]["input"][0]["content"][0]["text"])
+        self.assertEqual((data["curso"], data["marcada"], data["gabarito_de_estudo"]), ("Mestre Amador", "C", "B"))
+        self.assertIn("bombordo", data["enunciado"])
+
+    def test_private_paper_has_no_text_or_options(self):
+        body = {**ASK, "item": "ma.curso.1.40", "order": [1, 2, 0, 3, 4], "selected": 4}
+        self.assertEqual(self.process(body=body)[0], 200)
+        data = json.loads(self.calls[0]["input"][0]["content"][0]["text"])
+        self.assertEqual((data["simulado"], data["questao"], data["marcada"], data["gabarito_de_estudo"]), ("1", "40", "E", "C"))
+        self.assertNotIn("alternativas_na_tela", data)
+        for changes in [{"item":"ma.curso.4.1"}, {"item":"ma.curso.1.41"}, {"item":"ma.curso.1.0"},
+                        {"order":[0,1,2,3]}, {"prompt":"privado"}]:
+            self.assertIn(self.process(body={**body,**changes})[0], [400,404])
+        self.assertEqual(len(self.calls), 1)
+
     def test_fixed_scope_and_order(self):
         self.assertEqual(self.process(body={**ASK,"selected":3}),(200,{"answer":"Resposta"}))
         call=self.calls[0]

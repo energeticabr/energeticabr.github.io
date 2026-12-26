@@ -2,6 +2,7 @@
 import base64
 import json
 import logging
+import re
 import threading
 import time
 from collections import deque
@@ -16,7 +17,7 @@ MODEL = "gpt-5.4-mini"
 APP = "nb-participacoes"
 ACTION = "nb_praticagem_duvida"
 
-RULES = """Você é professor de praticagem marítima brasileira. Responda em português brasileiro.
+RULES = """Você é professor de Praticagem e Mestre Amador no Brasil. Responda em português brasileiro.
 Responda diretamente à última dúvida do aluno sobre a questão apresentada. A resposta será exibida sozinha.
 Use texto simples sem título, saudações, repetição da pergunta, Markdown, menus ou pedido de nova pergunta.
 Use de preferência até 180 palavras. Para cálculos mostre a fórmula, a substituição, as unidades e o resultado.
@@ -85,13 +86,17 @@ def validate(body):
         for field, size in [("question", 1200), ("answer", 2400)]:
             if not isinstance(turn[field], str) or not 0 < len(turn[field]) <= size:
                 raise ValueError()
-    entry = bank().get(item)
+    # O aluno carrega o simulado pessoal localmente. O servidor recebe apenas
+    # o identificador da questão, a ordem das letras e a conversa do aluno.
+    paper = re.fullmatch(r"ma\.curso\.([1-3])\.([1-9]|[1-3][0-9]|40)", item)
+    entry = {"paper": paper.groups()} if paper else bank().get(item)
     if entry is None:
         raise LookupError()
     order = body["order"]
     if not isinstance(order, list) or not all(type(x) is int for x in order):
         raise ValueError()
-    if sorted(order) != list(range(len(entry["options"]))) or order != entry.get("order", order):
+    count = 5 if paper else len(entry["options"])
+    if sorted(order) != list(range(count)) or order != entry.get("order", order):
         raise ValueError()
     index = body["selected"]
     if index is not None and (type(index) is not int or not 0 <= index < len(order)):
@@ -103,17 +108,29 @@ def make_input(entry, body):
     order = body["order"]
     marked = body["selected"]
     letters = "ABCDE"
-    context = {
-        "tema": entry["topic"], "referencia": entry["source"],
-        "questao": entry["title"], "enunciado": entry.get("stem") or entry["title"],
-        "alternativas_na_tela": {letters[i]: entry["options"][idx][0] for i, idx in enumerate(order)},
-        "gabarito_de_estudo": letters[order.index(0)],
-        "marcada": letters[marked] if marked is not None else None,
-        "comentario": entry.get("comment") or entry["options"][0][1],
-        "duvidas_anteriores_desta_questao": body["turns"],
-    }
-    if not entry.get("scan"):
-        context["justificativas"] = {letters[i]: entry["options"][idx][1] for i, idx in enumerate(order)}
+    if "paper" in entry:
+        number, item = entry["paper"]
+        context = {
+            "curso": "Mestre Amador", "simulado": number, "questao": item,
+            "contexto": "O caderno é privado. Use apenas os dados digitados pelo aluno e as letras informadas. Não invente enunciado nem alternativas.",
+            "gabarito_de_estudo": letters[order.index(0)],
+            "marcada": letters[marked] if marked is not None else None,
+            "duvidas_anteriores_desta_questao": body["turns"],
+        }
+    else:
+        context = {
+            "tema": entry["topic"], "referencia": entry["source"],
+            "questao": entry["title"], "enunciado": entry.get("stem") or entry["title"],
+            "alternativas_na_tela": {letters[i]: entry["options"][idx][0] for i, idx in enumerate(order)},
+            "gabarito_de_estudo": letters[order.index(0)],
+            "marcada": letters[marked] if marked is not None else None,
+            "comentario": entry.get("comment") or entry["options"][0][1],
+            "duvidas_anteriores_desta_questao": body["turns"],
+        }
+        if not entry.get("scan"):
+            context["justificativas"] = {letters[i]: entry["options"][idx][1] for i, idx in enumerate(order)}
+        if entry.get("course"):
+            context["curso"] = entry["course"]
     content = [{"type": "input_text", "text": json.dumps(context, ensure_ascii=False)}]
     if entry.get("scan"):
         scan = (ROOT / entry["scan"]).read_bytes()

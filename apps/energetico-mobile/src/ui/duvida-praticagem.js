@@ -1,15 +1,16 @@
 const errors = {
   401: "Entre novamente no PRÁTICOS e tente enviar a pergunta.",
-  403: "Esta conta não tem acesso às dúvidas de praticagem.",
+  403: "Esta conta não tem acesso às dúvidas desta questão.",
   404: "Esta questão ainda não está no servidor. Atualize o PRÁTICOS.",
   429: "Muitas perguntas seguidas. Aguarde um minuto antes de tentar novamente."
 }
 
-export function installQuestionBox(main, question, choices, ask, turns=[]) {
+export function installQuestionBox(main, question, choices, ask, turns=[], master=false) {
   const dialog = main.closest('dialog')
   const panel = document.createElement('details')
   panel.className = 'ask'
-  panel.innerHTML = `<summary>Perguntar sobre esta questão</summary>
+  panel.open = master
+  panel.innerHTML = `<summary>Perguntar ${master ? 'ao ChatGPT ' : ''}sobre esta questão</summary>
     <form>
       <textarea aria-label="Sua dúvida" placeholder="Ex.: Por que a alternativa B está errada?" rows="2" maxlength="1200" required></textarea>
       <footer>
@@ -20,6 +21,12 @@ export function installQuestionBox(main, question, choices, ask, turns=[]) {
   main.append(panel)
 
   const field = panel.querySelector('textarea')
+  if (question.course) {
+    field.placeholder = 'Ex.: Como calcular a distância a 12 nós em 30 minutos?'
+    const note = document.createElement('small')
+    note.textContent = 'O ChatGPT não vê o PDF. Inclua na pergunta os dados necessários para resolver a questão.'
+    field.before(note)
+  }
   const submit = panel.querySelector('button')
   const form = panel.querySelector('form')
   const status = panel.querySelector('small')
