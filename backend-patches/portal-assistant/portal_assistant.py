@@ -39,6 +39,10 @@ def consult(bridge, identity, body):
         # Use an isolated journal namespace, never a WhatsApp address.
         event = {"sender": f"portal:{owner}:{conversation}", "message_id": uuid.uuid4().hex,
                  "text": question.strip()}
+        from product_lookup import product_answer
+        result = product_answer(bridge, event, assistant)
+        if result is not None:
+            return 200, {"answer": result}
         plan = assistant.cached_answer(event, config, database_client=bridge.engine.sharepoint,
                                        database_lock=bridge.lock)
         if isinstance(plan, str):
