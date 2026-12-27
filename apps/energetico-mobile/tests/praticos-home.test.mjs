@@ -12,6 +12,7 @@ test("PRÁTICOS exibe apenas os dois acessos náuticos", async () => {
       options: [{ id: "group_nb_participacoes", label: "NB PARTICIPAÇÕES" }] }],
   }, { portalApp: "nb-participacoes" });
   const { document } = new JSDOM(markup).window;
+  assert.equal(document.querySelector("header .nb-brand-mark").textContent, "⚓");
   assert.equal(document.querySelector("header strong").textContent, "PRÁTICOS");
   const menu = document.querySelector(".chat-transcript");
   assert.deepEqual([...menu.querySelectorAll("button")].map(button => button.dataset.action),

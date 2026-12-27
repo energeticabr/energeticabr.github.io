@@ -3074,7 +3074,7 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
 
   return `<section class="chat-shell${nautical ? " nautical-home" : ""}">
     <header class="chat-header">
-      ${nb ? `<span class="nb-brand-mark" aria-hidden="true">${NB_APP_NAME}</span>
+      ${nb ? `<span class="nb-brand-mark" aria-hidden="true">${PRACTICE_ONLY ? "⚓" : NB_APP_NAME}</span>
       <span><strong>${NB_APP_NAME}</strong><small>${escapeHtml(firstName)}</small></span>`
         : `
       <button class="chat-header-avatar-shortcut" ${headerReportAttributes}>${assistantAvatar()}</button>
