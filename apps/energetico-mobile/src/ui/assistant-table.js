@@ -1,8 +1,15 @@
 function cells(line) {
   const row = line.trim();
-  if (!row.includes('|')) return [];
-  return row.replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/)
-    .map(cell => cell.trim().replace(/\\\|/g, '|').replace(/<br\s*\/?\s*>/gi, '\n'));
+  const values = [];
+  let start = 0;
+  for (const { 0: delimiter, index } of row.matchAll(/\\\||\|/g)) {
+    if (delimiter !== '|') continue;
+    if (index > 0) values.push(row.slice(start, index));
+    start = index + 1;
+  }
+  if (!start) return [];
+  if (start < row.length) values.push(row.slice(start));
+  return values.map(cell => cell.trim().replace(/\\\|/g, '|').replace(/<br\s*\/?\s*>/gi, '\n'));
 }
 
 export function tableSections(answer) {
