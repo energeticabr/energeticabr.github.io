@@ -1,4 +1,8 @@
+import { tableImages, tableSections } from './assistant-table.js';
+
 const photo = /\b(?:foto|imagem)\b/i;
+const textOnly = /\b(?:em texto|sem (?:imagem|imagens|foto|fotos|tabela)|para copiar)\b/i;
+const tableRequest = /\b(?:tabelas?|pdf)\b/i;
 
 export function previousPhoto(question) {
   return photo.test(question) && question.toLowerCase().split(/[\s,.!?]+/).every(word =>
@@ -25,7 +29,38 @@ export function directAnswer(question, answer) {
     .map(line => line.trim().replace(/^\||\|$/g, '').replace(/\s*\|\s*/g, ' · ')).join('\n');
 }
 
-function showImages(reply, answer) {
+function imagePreview(source, label, openImage) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'assistant-image-preview';
+  const image = document.createElement('img');
+  image.src = source;
+  image.alt = '';
+  image.loading = 'lazy';
+  button.append(image, 'Abrir ' + label);
+  button.onclick = () => openImage(source, label);
+  return button;
+}
+
+function showTables(reply, sections, openImage) {
+  const pages = document.createDocumentFragment();
+  let page = 0;
+  for (const section of sections) {
+    if (section.text) {
+      const prose = document.createElement('span');
+      prose.className = 'assistant-table-note';
+      prose.textContent = section.text.replace(/\*\*|__/g, '');
+      pages.append(prose);
+      continue;
+    }
+    for (const source of tableImages(section)) {
+      pages.append(imagePreview(source, 'tabela · página ' + ++page, openImage));
+    }
+  }
+  reply.replaceChildren(pages);
+}
+
+function showImages(reply, answer, openImage) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   const font = '500 38px sans-serif';
@@ -57,20 +92,14 @@ function showImages(reply, answer) {
     ctx.fillStyle = '#102f39';
     ctx.font = font;
     page.forEach((row, i) => ctx.fillText(row, 52, 170 + i * 58, 976));
-    const link = document.createElement('a');
-    const image = document.createElement('img');
-    image.alt = page.join('\n');
-    image.style.cssText = 'display:block;width:100%;margin-bottom:6px';
-    link.href = image.src = canvas.toDataURL('image/png');
-    link.download = 'Energetico-' + (start / 32 + 1) + '.png';
-    link.append(image, 'Salvar imagem');
-    pages.append(link);
+    pages.append(imagePreview(canvas.toDataURL('image/png'), 'imagem · página ' + (start / 32 + 1), openImage));
   }
   reply.replaceChildren(pages);
 }
 
 export function createAssistantDialog(ask) {
   let previous = '';
+  let previousQuestion = '';
   const conversation = crypto.randomUUID();
   const dialog = document.createElement('dialog');
   dialog.className = 'assistant-popup';
@@ -89,6 +118,33 @@ export function createAssistantDialog(ask) {
   const send = form.querySelector('button');
   const controller = new AbortController();
   dialog.querySelector('header button').onclick = () => dialog.close();
+
+  const viewer = document.createElement('dialog');
+  viewer.className = 'assistant-popup assistant-image-viewer';
+  viewer.setAttribute('aria-label', 'Visualizar imagem do Energético');
+  viewer.innerHTML = `
+    <header><strong></strong><button type="button" aria-label="Fechar imagem">×</button></header>
+    <div class="assistant-image-content"><img alt=""></div>
+    <footer><button type="button">Ampliar</button><a download="Energetico.png">Salvar PNG</a></footer>`;
+  document.body.append(viewer);
+  const viewerImage = viewer.querySelector('img');
+  const zoom = viewer.querySelector('footer button');
+  const save = viewer.querySelector('a');
+  viewer.querySelector('header button').onclick = () => viewer.close();
+  zoom.onclick = () => {
+    const enlarged = viewerImage.classList.toggle('is-enlarged');
+    zoom.textContent = enlarged ? 'Ajustar à tela' : 'Ampliar';
+    if (!enlarged) viewerImage.parentElement.scrollTo(0, 0);
+  };
+  function openImage(source, label) {
+    viewer.querySelector('strong').textContent = label;
+    viewerImage.alt = label;
+    viewerImage.classList.remove('is-enlarged');
+    zoom.textContent = 'Ampliar';
+    save.href = viewerImage.src = source;
+    viewer.showModal();
+    viewerImage.parentElement.scrollTo(0, 0);
+  }
 
   function message(content, role) {
     const bubble = document.createElement('p');
@@ -110,17 +166,29 @@ export function createAssistantDialog(ask) {
     try {
       const reuse = previous && previousPhoto(question);
       if (!reuse) {
-        const prompt = question + '\nResponda diretamente em texto simples, só com os campos pedidos, sem sugestões extras. ' +
+        const prompt = tableRequest.test(question) && !textOnly.test(question) ? question :
+          question + '\nResponda diretamente em texto simples, só com os campos pedidos, sem sugestões extras. ' +
           'Em listas, um item por linha.' + (/\bprodutos?\b/i.test(question)
             ? ' Para perguntas sobre quais produtos foram lançados, informe só os nomes distintos salvo pedido de outros campos.' : '');
-        const answer = await ask(prompt.length <= 4000 ? prompt : question, conversation, controller.signal);
-        previous = directAnswer(question, answer);
+        previous = await ask(prompt.length <= 4000 ? prompt : question, conversation, controller.signal);
+        previousQuestion = question;
       }
-      reply.textContent = previous;
-      if (reuse || (previous.includes('\n') && !/\bem texto\b/i.test(question))
-          || /\b(?:em|como)\s+(?:uma\s+)?(?:foto|imagem)\b/i.test(question)) {
+      const sections = textOnly.test(question) ? [] : tableSections(previous);
+      if (sections.some(section => section.headers)) {
         try {
-          showImages(reply, previous);
+          showTables(reply, sections, openImage);
+          return;
+        } catch {
+          reply.textContent = 'Não consegui gerar a imagem da tabela.\n' + previous;
+          return;
+        }
+      }
+      const answer = directAnswer(previousQuestion, previous);
+      reply.textContent = answer;
+      if (!textOnly.test(question) && (reuse || answer.includes('\n') ||
+          /\b(?:em|como)\s+(?:uma\s+)?(?:foto|imagem)\b/i.test(question))) {
+        try {
+          showImages(reply, answer, openImage);
         } catch {
           reply.append('\nNão consegui gerar a imagem.');
         }
@@ -150,6 +218,8 @@ export function createAssistantDialog(ask) {
     },
     dispose() {
       controller.abort();
+      viewer.close();
+      viewer.remove();
       dialog.close();
       dialog.remove();
     },

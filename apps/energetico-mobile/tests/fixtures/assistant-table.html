@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/src/styles.css">
+<script type="module">
+  import { createAssistantDialog } from '/src/ui/assistant-dialog.js';
+  import { tableSections } from '/src/ui/assistant-table.js';
+
+  const question = 'Monte uma tabela indicando todos os pagamentos que fiz para Alfa';
+  const rows = Array.from({ length: 37 }, (_, index) =>
+    '| ' + (index + 1) + ' | Empresa Alfa \\| Obras | R$ 500,00 |');
+  const answer = ['Encontrei 37 registros.', '| ID | Fornecedor | Valor |', '| --- | --- | --- |',
+    ...rows, 'Valores em reais.'].join('\n');
+  const result = {};
+  try {
+    const dialog = createAssistantDialog(async prompt => {
+      result.prompt = prompt;
+      return answer;
+    });
+    dialog.open();
+    const form = document.querySelector('.assistant-popup form');
+    form.querySelector('textarea').value = question;
+    form.requestSubmit();
+    await Promise.resolve();
+
+    const previews = [...document.querySelectorAll('.answer .assistant-image-preview')];
+    result.pages = previews.length;
+    result.records = tableSections(answer)[1].rows.length;
+    result.supplier = tableSections(answer)[1].rows[0][1];
+    result.notes = [...document.querySelectorAll('.assistant-table-note')].map(note => note.textContent);
+    previews.at(-1).click();
+    const viewer = document.querySelector('.assistant-image-viewer');
+    const image = viewer.querySelector('img');
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    result.columnBorder = [...context.getImageData(91, 75, 1, 1).data];
+    result.rowBackground = [...context.getImageData(80, 75, 1, 1).data];
+    result.open = viewer.open && image.src === previews.at(-1).querySelector('img').src;
+    result.download = viewer.querySelector('a').href === image.src;
+    viewer.querySelector('footer button').click();
+    result.zoom = image.clientWidth > image.parentElement.clientWidth;
+    viewer.querySelector('header button').click();
+    result.closed = !viewer.open && document.querySelector('dialog.assistant-popup').open;
+    dialog.dispose();
+  } catch (error) {
+    result.error = error.message;
+  }
+  document.documentElement.dataset.layout = JSON.stringify(result);
+</script>
+</html>
