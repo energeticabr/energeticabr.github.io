@@ -42,8 +42,7 @@ import { attendanceBulkEligible, attendanceClockExempt } from "../chat/attendanc
 import { createPowerBiDashboardView } from "./powerbi-dashboard-view.js";
 import { createCamerasView } from "./cameras-view.js";
 import { observeSignatureTrace } from "../web/signature-trace.js";
-import { createVoiceInputController } from "./voice-input.js";
-import { normalizeConstructionDiaryText } from "./construction-diary-text.js";
+import { createCalculator } from "./calculadora.js";
 import { numberDiaryActivityDraft, diaryActivitiesForSubmission } from "./construction-diary-items.js";
 import { appendRecentDiaryActivity, diaryActivityInDraft } from "../chat/construction-diary-activity-suggestions.js";
 import { provisionDateKey, provisionDueState, provisionNumericValue } from "../chat/pending-provision-dates.js";
@@ -72,24 +71,19 @@ const PROVISION_REPORT_MASCOT_URL = new URL("../../../../assets/report-mascots/p
 const ORDER_VALIDATION_MASCOT_URL = new URL("../../../../assets/report-mascots/order-validation.png", import.meta.url).href;
 const TAP_MOVE_TOLERANCE_PX = 8;
 const RELEASE_CLICK_COMMAND = Symbol("chat-release-click-command");
-const VOICE_INPUT_FLOW_PATTERN = /^construction_diary_(?:create|fill)$/;
+const DIARY_FLOW_PATTERN = /^construction_diary_(?:create|fill)$/;
 
-function isIOSDevice(navigatorRef) {
-  return /iPhone|iPad|iPod/i.test(navigatorRef?.userAgent || "")
-    || (navigatorRef?.platform === "MacIntel" && Number(navigatorRef?.maxTouchPoints) > 1);
-}
-
-function isVoiceInputFlow(flow) {
-  return VOICE_INPUT_FLOW_PATTERN.test(String(flow?.id || ""));
+function isDiaryFlow(flow) {
+  return DIARY_FLOW_PATTERN.test(String(flow?.id || ""));
 }
 
 function isDiaryActivitiesQuestion(message, flow) {
-  return isVoiceInputFlow(flow) && message?.type === "poll"
+  return isDiaryFlow(flow) && message?.type === "poll"
     && /atividades\s+executadas/i.test(String(message.question || message.prompt || ""));
 }
 
 function isDiaryNumberedTextPrompt(state) {
-  if (!isVoiceInputFlow(state?.activeFlow)) return false;
+  if (!isDiaryFlow(state?.activeFlow)) return false;
   const message = [...(state.messages || [])].reverse()
     .find(item => item?.role !== "user" && (item?.type === "poll" || item?.type === "text"));
   const question = String(message?.question || message?.prompt || message?.text || "");
@@ -105,13 +99,13 @@ function isDiaryNumberedTextPrompt(state) {
       return !/^nada\s+apontado$/i.test(label);
     }),
   } : message;
-  return !isStructuredVoicePrompt(textPrompt, state.messages || [], databaseFilterForView(state.messages || []), state.activeFlow);
+  return !isStructuredDiaryPrompt(textPrompt, state.messages || [], databaseFilterForView(state.messages || []), state.activeFlow);
 }
 
-function isStructuredVoicePrompt(message, visibleMessages, databaseFilter, activeFlow = null) {
+function isStructuredDiaryPrompt(message, visibleMessages, databaseFilter, activeFlow = null) {
   if (databaseFilter || isActiveDateQuestion(visibleMessages) || isActiveDocumentIdQuestion(visibleMessages)) return true;
   if (Array.isArray(message?.options) && message.options.length) {
-    const diaryFlow = isVoiceInputFlow(activeFlow);
+    const diaryFlow = isDiaryFlow(activeFlow);
     const flowActions = new Set(["abandon_construction_diary", "navigation_back", "navigation_main_menu"]);
     const hasAnswerChoices = message.options.some(option => {
       const replyId = String(option?.reply || option?.id || "").trim().toLocaleLowerCase("pt-BR");
@@ -121,13 +115,6 @@ function isStructuredVoicePrompt(message, visibleMessages, databaseFilter, activ
   }
   const question = String(message?.question || message?.prompt || "");
   return /(?:quantidade|quantos|quantas|n[úu]mero|cpf|cnpj|data|dia|hora|hor[áa]rio|valor|telefone|whatsapp|e-?mail)/i.test(question);
-}
-
-function shouldShowVoiceInput(state, latestAssistantMessage, visibleMessages, databaseFilter, generatedSignatureChoice) {
-  if (generatedSignatureChoice || !state?.activeFlow) return false;
-  if (isStructuredVoicePrompt(latestAssistantMessage, visibleMessages, databaseFilter, state.activeFlow)) return false;
-  return isVoiceInputFlow(state.activeFlow)
-    || Boolean(String(latestAssistantMessage?.question || latestAssistantMessage?.prompt || "").trim());
 }
 
 function localDateIso(value = new Date()) {
@@ -3346,7 +3333,6 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
   const signaturePrompt = isSignaturePrompt(state);
   const generatedSignatureChoice = isGeneratedDocumentSignatureChoice(state);
   const placement = signaturePlacement || state.signaturePlacement || null;
-  const voiceInputVisible = shouldShowVoiceInput(state, latestAssistantMessage, visibleMessages, databaseFilter, generatedSignatureChoice);
   const diaryActivitiesInput = isDiaryNumberedTextPrompt(state);
   const draftValue = diaryActivitiesInput ? numberDiaryActivityDraft(state.draft).value : state.draft || "";
   const headerReportDisabled = busy || rhidRefresh?.busy || signOutConfirm || Boolean(state.rhidMascot);
@@ -3384,20 +3370,8 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
       </div>`}
       <label class="sr-only" for="chatDraft">Mensagem</label>
       <textarea id="chatDraft" data-role="draft"${diaryActivitiesInput ? ' data-diary-activities-input="true"' : ""}${state.recoveryUncertain ? " disabled" : ""}${databaseFilter?.key ? ` data-database-filter-key="${escapeHtml(databaseFilter.key)}"` : ""}${dateInput ? ' data-date-input="true" inputmode="numeric" maxlength="10"' : documentIdInput ? ' data-document-id-input="true" inputmode="numeric" maxlength="18"' : ""} rows="3" autocomplete="off" placeholder="${databaseFilter ? (databaseFilter.message?.acceptsCustomText === true ? "Filtre ou digite sua descrição…" : "Digite para filtrar…") : dateInput ? "DD/MM/AAAA" : documentIdInput ? "Digite o CPF ou CNPJ" : "Digite uma mensagem"}">${escapeHtml(draftValue)}</textarea>
-      <section class="voice-recording-panel" data-role="voice-recording-panel" aria-label="Gravação de voz" hidden>
-        <div class="voice-recording-panel__heading"><span class="voice-recording-live-dot" aria-hidden="true"></span><strong data-role="voice-recording-status" aria-live="polite">Preparando microfone…</strong><time data-role="voice-recording-time">00:00</time></div>
-        <div class="voice-waveform" data-role="voice-waveform" role="img" aria-label="Nível de áudio recebido">${Array.from({ length: 20 }, () => '<i aria-hidden="true"></i>').join("")}</div>
-        <audio class="voice-recording-preview" data-role="voice-recording-preview" controls preload="metadata" aria-label="Pré-escuta da gravação" hidden></audio>
-        <div class="voice-recording-panel__actions">
-          <button type="button" data-action="voice-pause" aria-label="Pausar gravação">Ⅱ Pausar</button>
-          <button type="button" data-action="voice-resume" aria-label="Retomar gravação" hidden>▶ Retomar</button>
-          <button type="button" data-action="voice-discard" aria-label="Descartar gravação">🗑️ Descartar</button>
-          <button type="button" data-action="voice-finish" aria-label="Transcrever gravação">✓ Transcrever</button>
-        </div>
-      </section>
       <div class="composer-submit-actions">
-        <button class="voice-input-button" type="button" data-role="voice-input"${voiceInputVisible ? "" : " hidden"} aria-label="Segurar para transcrever áudio" title="Segure para falar; deslize para cima para travar" aria-pressed="false"><span aria-hidden="true">🎙️</span><span class="sr-only">Segurar para transcrever áudio</span></button>
-        <span class="voice-input-status" data-role="voice-input-status" aria-live="polite" hidden></span>
+        <button class="calculator-button" type="button" data-action="calculator" aria-label="Calculadora" aria-haspopup="dialog"><svg width="23" height="25" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="1" width="18" height="24" rx="4"/><path d="M7 6h10M7 11h2m2 0h2m2 0h2M7 15h2m2 0h2m2 0h2M7 19h2m2 0h2m2 0h2"/></svg></button>
         <button class="send-button" type="submit" data-action="send-text" aria-label="Enviar mensagem"${busy || pendingAttachment || !(diaryActivitiesInput ? diaryActivitiesForSubmission(state.draft) : String(state.draft || "").trim()) ? " disabled" : ""}>Enviar</button>
       </div>
     </form>
@@ -3445,7 +3419,7 @@ export function commandFromTarget(target) {
   };
 }
 
-export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, ensureMicrophonePermission, transcribeAudio, getSignatureLocation = captureSignatureLocation, demo = false } = {}) {
+export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, getSignatureLocation = captureSignatureLocation, demo = false } = {}) {
   let attendancePickers = [];
   function clearAttendancePickers() {
     for (const picker of attendancePickers) picker.destroy();
@@ -3566,21 +3540,10 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   const launchPayrollSelectedIds = new Set();
   let launchPayrollSelectionPollKey = "";
   let launchPayrollEligibleIds = new Set();
-  let composerControls = { shell: null, composer: null, draft: null, voiceInput: null, voiceStatus: null, voicePanel: null, voiceRecordingStatus: null, voiceRecordingTime: null, voiceWaveform: null, voicePreview: null };
+  let composerControls = { shell: null, composer: null, draft: null };
+  const openCalculator = createCalculator(root.ownerDocument);
   let composerBusy = false;
   let composing = false;
-  let voiceInput = null;
-  let voiceInputHeld = false;
-  let voiceInputTapMode = false;
-  let voiceInputLocked = false;
-  let voiceInputGestureOrigin = null;
-  let voiceInputNormalizeAfterStop = false;
-  let voiceInputPointerId = null;
-  let voiceInputSuppressClickUntil = 0;
-  let voiceInputIgnorePairedTouchUntil = 0;
-  let voiceInputIgnoredTouchContact = false;
-  let voicePreviewObjectUrl = "";
-  let voicePreviewPending = false;
   let signOutConfirmOpen = false;
   let pendingDocumentDelete = null;
   let attachmentSourceOpen = false;
@@ -3631,416 +3594,6 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   let signaturePlacementClosedKey = "";
   let fileDragDepth = 0;
   let fileDropZone = null;
-
-  function voiceInputEnabled(state = lastState) {
-    const messages = Array.isArray(state?.messages) ? state.messages : [];
-    const visibleMessages = messages;
-    const latestAssistantMessage = [...visibleMessages].reverse()
-      .find(message => message?.role !== "user" && (message?.type === "poll" || message?.type === "text"));
-    return state?.sessionStatus === "authenticated"
-      && shouldShowVoiceInput(state, latestAssistantMessage, visibleMessages, databaseFilterForView(visibleMessages), isGeneratedDocumentSignatureChoice(state));
-  }
-
-  function normalizeVoiceDraft() {
-    if (!voiceInputEnabled()) return;
-    const draft = composerControls.draft?.value || "";
-    const technicalText = normalizeConstructionDiaryText(draft);
-    if (technicalText && technicalText !== draft) {
-      composerControls.draft.value = technicalText;
-      resizeDraft(composerControls.draft);
-      syncComposerInset();
-      emit({ type: "draft-changed", value: technicalText });
-    }
-  }
-
-  function formatVoiceDuration(elapsedMs) {
-    const totalSeconds = Math.max(0, Math.floor(Number(elapsedMs || 0) / 1000));
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-    return hours ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}` : `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-  }
-
-  function clearVoicePreview() {
-    const audio = composerControls.voicePreview;
-    const wasVisible = Boolean(audio && !audio.hidden);
-    if (audio) {
-      if (voicePreviewObjectUrl || audio.getAttribute("src")) {
-        try { audio.pause?.(); } catch { /* noop */ }
-      }
-      audio.removeAttribute("src");
-      audio.hidden = true;
-    }
-    if (voicePreviewObjectUrl) {
-      const URLApi = root.ownerDocument?.defaultView?.URL || globalThis.URL;
-      try { URLApi?.revokeObjectURL?.(voicePreviewObjectUrl); } catch { /* best effort */ }
-      voicePreviewObjectUrl = "";
-    }
-    voicePreviewPending = false;
-    if (wasVisible) syncComposerInset();
-  }
-
-  function prepareVoicePreview(paused, audioCapture) {
-    const audio = composerControls.voicePreview;
-    if (!paused || !audioCapture) {
-      if (voicePreviewObjectUrl || voicePreviewPending) clearVoicePreview();
-      return;
-    }
-    if (!audio || voicePreviewObjectUrl || voicePreviewPending || typeof voiceInput?.getPreviewBlob !== "function") return;
-    voicePreviewPending = true;
-    voiceInput.getPreviewBlob().then(blob => {
-      voicePreviewPending = false;
-      if (!voiceInput?.isPaused() || !blob?.size) return;
-      const URLApi = root.ownerDocument?.defaultView?.URL || globalThis.URL;
-      if (typeof URLApi?.createObjectURL !== "function") return;
-      voicePreviewObjectUrl = URLApi.createObjectURL(blob);
-      audio.src = voicePreviewObjectUrl;
-      audio.hidden = false;
-      audio.load?.();
-      syncComposerInset();
-    }).catch(() => { voicePreviewPending = false; });
-  }
-
-  function setVoiceInputButtonState({
-    active = false,
-    pending = false,
-    error = "",
-    enabled = voiceInputEnabled(),
-    audioCapture = false,
-    recording = false,
-    paused = false,
-    elapsedMs = 0,
-    level = 0,
-    meterAvailable = false,
-  } = {}) {
-    const button = composerControls.voiceInput;
-    const status = composerControls.voiceStatus;
-    if (!button) return;
-    const panel = composerControls.voicePanel;
-    const panelWasHidden = Boolean(panel?.hidden);
-    button.hidden = !enabled;
-    button.disabled = composerBusy || !enabled;
-    button.classList.toggle("voice-input-button--active", Boolean(active || paused));
-    button.setAttribute("aria-pressed", String(Boolean(active)));
-    const buttonLabel = pending ? "Cancelar operação do microfone" : voiceInputLocked ? "Gravação travada; use os controles de áudio" : active ? (voiceInputTapMode ? "Toque novamente para parar a transcrição" : "Soltar para parar a transcrição") : paused ? "Gravação pausada; use os controles de áudio" : "Segurar para transcrever áudio";
-    button.setAttribute("aria-label", buttonLabel);
-    button.title = pending ? "Toque para cancelar ou use Descartar" : voiceInputLocked ? "Gravação travada — você pode soltar o botão" : active ? (voiceInputTapMode ? "Toque novamente para parar a transcrição" : "Solte para parar; deslize para cima para travar") : paused ? "Use os controles para retomar ou transcrever" : "Segure para falar; deslize para cima para travar";
-    const icon = button.querySelector("[aria-hidden=\"true\"]");
-    if (icon) icon.textContent = active || paused ? "🔴" : "🎙️";
-    const showPanel = Boolean(audioCapture && (recording || paused || pending));
-    if (panel) panel.hidden = !showPanel;
-    if (status) {
-      status.hidden = !error && (!active || audioCapture) && (!pending || audioCapture);
-      status.textContent = error || (pending ? "Preparando ou transcrevendo o áudio… toque no microfone para cancelar." : active ? (voiceInputLocked ? "Gravação travada — você pode soltar o botão." : voiceInputTapMode ? "Ouvindo… toque novamente para parar." : "Ouvindo… solte para parar ou deslize para cima para travar.") : "");
-    }
-    if (showPanel) {
-      const recordingStatus = composerControls.voiceRecordingStatus;
-      const time = composerControls.voiceRecordingTime;
-      const pauseButton = composerControls.composer?.querySelector('[data-action="voice-pause"]');
-      const resumeButton = composerControls.composer?.querySelector('[data-action="voice-resume"]');
-      const finishButton = composerControls.composer?.querySelector('[data-action="voice-finish"]');
-      const discardButton = composerControls.composer?.querySelector('[data-action="voice-discard"]');
-      if (recordingStatus) recordingStatus.textContent = pending && !recording && !paused
-        ? "Transcrevendo áudio…"
-        : paused ? "Pausada — pré-escute ou retome" : voiceInputLocked ? "Gravação travada — mãos livres" : "Fale; deslize ↑ para travar ou ← para cancelar";
-      if (time) time.textContent = formatVoiceDuration(elapsedMs);
-      if (pauseButton) pauseButton.hidden = !recording;
-      if (resumeButton) resumeButton.hidden = !paused;
-      if (finishButton) finishButton.hidden = !(recording || paused);
-      if (discardButton) discardButton.hidden = !(recording || paused || pending);
-      const waveform = composerControls.voiceWaveform;
-      if (waveform) {
-        waveform.setAttribute("aria-label", meterAvailable ? `Nível de áudio recebido: ${Math.round(Math.max(0, Math.min(1, level)) * 100)} por cento` : "Gravação de áudio em andamento");
-        const bars = [...waveform.children];
-        bars.forEach((bar, index) => {
-          const profile = 0.2 + ((index * 7) % 11) / 14;
-          const amplitude = meterAvailable ? Math.min(1, Math.max(0.06, Number(level) * profile * 2.2)) : 0.12;
-          bar.style.height = `${5 + amplitude * 28}px`;
-          bar.classList.toggle("voice-waveform__bar--live", Boolean(recording && meterAvailable && level > 0.05));
-        });
-      }
-    }
-    prepareVoicePreview(paused, audioCapture);
-    if (panel && panelWasHidden !== panel.hidden) syncComposerInset();
-  }
-
-  function setupVoiceInput(state) {
-    const enabled = voiceInputEnabled(state);
-    if (!enabled) {
-      voiceInput?.destroy();
-      voiceInput = null;
-      clearVoicePreview();
-      voiceInputHeld = false;
-      voiceInputTapMode = false;
-      voiceInputLocked = false;
-      voiceInputGestureOrigin = null;
-      voiceInputNormalizeAfterStop = false;
-      voiceInputPointerId = null;
-      setVoiceInputButtonState({ enabled: false });
-      return;
-    }
-    if (!voiceInput) {
-      const windowRef = root.ownerDocument?.defaultView || globalThis;
-      const navigatorRef = windowRef?.navigator;
-      voiceInput = createVoiceInputController({
-        getDraft: () => composerControls.draft?.value || "",
-        setDraft: value => {
-          const draft = composerControls.draft;
-          if (draft?.dataset?.diaryActivitiesInput === "true") value = numberDiaryActivityDraft(value).value;
-          if (!draft || draft.value === value) return;
-          draft.value = value;
-          resizeDraft(draft);
-          syncComposerInset();
-          emit({ type: "draft-changed", value });
-        },
-        getRecognition: () => windowRef?.SpeechRecognition || windowRef?.webkitSpeechRecognition || null,
-        getRecorder: () => windowRef?.MediaRecorder || null,
-        getAudioStream: () => windowRef?.navigator?.mediaDevices?.getUserMedia?.call(windowRef.navigator.mediaDevices, { audio: true }),
-        getAudioContext: () => windowRef?.AudioContext || windowRef?.webkitAudioContext || null,
-        transcribeAudio,
-        ensureAudioPermission: ensureMicrophonePermission,
-        preferRecorder: typeof transcribeAudio === "function"
-          && typeof navigatorRef?.mediaDevices?.getUserMedia === "function",
-        onStateChange: stateChange => setVoiceInputButtonState(stateChange),
-        onError: error => {
-          voiceInputHeld = false;
-          voiceInputTapMode = false;
-          voiceInputLocked = false;
-          voiceInputGestureOrigin = null;
-          voiceInputPointerId = null;
-          clearVoicePreview();
-          const isIOS = isIOSDevice(windowRef?.navigator);
-          const permissionDenied = /permiss[aã]o|permission|not.allowed|denied|microfone.*bloqueado/i.test(String(error || ""));
-          const message = isIOS && permissionDenied
-            ? "O iOS não autorizou o Energético a usar o microfone. No iPhone ou iPad, abra Ajustes > Apps > Energético > Microfone e permita o acesso; depois toque novamente no microfone."
-            : error;
-          setVoiceInputButtonState({ error: message });
-        },
-        onSessionEnd: () => {
-          voiceInputHeld = false;
-          voiceInputTapMode = false;
-          voiceInputLocked = false;
-          voiceInputGestureOrigin = null;
-          voiceInputPointerId = null;
-          if (voiceInput) setVoiceInputButtonState({ ...voiceInput.getState() });
-          if (!voiceInputNormalizeAfterStop) return;
-          voiceInputNormalizeAfterStop = false;
-          normalizeVoiceDraft();
-        },
-      });
-    }
-    setVoiceInputButtonState({ ...voiceInput.getState(), enabled });
-  }
-
-  function voiceInputButtonAt(event) {
-    return event?.target?.closest?.('[data-role="voice-input"]') || null;
-  }
-
-  function cancelPendingVoiceInput(event) {
-    if (!voiceInput?.isPending()) return false;
-    event?.preventDefault?.();
-    voiceInputHeld = false;
-    voiceInputTapMode = false;
-    voiceInputLocked = false;
-    voiceInputGestureOrigin = null;
-    voiceInputNormalizeAfterStop = false;
-    voiceInputPointerId = null;
-    voiceInputSuppressClickUntil = event?.type === "click" ? 0 : Date.now() + 750;
-    clearVoicePreview();
-    voiceInput.cancel();
-    return true;
-  }
-
-  function startVoiceInput(event) {
-    const button = voiceInputButtonAt(event);
-    if (!button || button.disabled || !voiceInputEnabled()) return false;
-    if (voiceInputHeld) return false;
-    if (voiceInputLocked) return false;
-    if (cancelPendingVoiceInput(event)) return true;
-    event.preventDefault?.();
-    voiceInputNormalizeAfterStop = false;
-    if (!voiceInput?.isActive()) voiceInputTapMode = false;
-    voiceInputHeld = true;
-    voiceInputPointerId = event.pointerId ?? null;
-    const point = voiceInputEventPoint(event);
-    voiceInputGestureOrigin = point;
-    voiceInputLocked = false;
-    try { button.setPointerCapture?.(event.pointerId); } catch { /* opcional no WebView */ }
-    voiceInput?.start();
-    return true;
-  }
-
-  function voiceInputEventPoint(event) {
-    const touch = /^touch/i.test(String(event?.type || ""))
-      ? event?.changedTouches?.[0] || event?.touches?.[0]
-      : null;
-    const source = touch || event;
-    const x = Number(source?.clientX);
-    const y = Number(source?.clientY);
-    return Number.isFinite(y) ? { x: Number.isFinite(x) ? x : 0, y } : null;
-  }
-
-  function finishVoiceInput(event) {
-    if (!voiceInput || (!voiceInput.isActive() && !voiceInput.isPaused() && !voiceInput.isPending())) return false;
-    event?.preventDefault?.();
-    voiceInputHeld = false;
-    voiceInputLocked = false;
-    voiceInputGestureOrigin = null;
-    voiceInputPointerId = null;
-    voiceInputTapMode = false;
-    voiceInputNormalizeAfterStop = true;
-    const stopped = voiceInput.stop();
-    if (stopped && typeof stopped.then === "function") {
-      stopped.then(() => {
-        if (!voiceInputNormalizeAfterStop) return;
-        voiceInputNormalizeAfterStop = false;
-        normalizeVoiceDraft();
-      }).catch(() => { voiceInputNormalizeAfterStop = false; });
-    } else if (!stopped && !voiceInput.isPending()) {
-      voiceInputNormalizeAfterStop = false;
-    }
-    return true;
-  }
-
-  function discardVoiceInput(event) {
-    if (!voiceInput) return false;
-    event?.preventDefault?.();
-    voiceInputHeld = false;
-    voiceInputLocked = false;
-    voiceInputGestureOrigin = null;
-    voiceInputNormalizeAfterStop = false;
-    voiceInputTapMode = false;
-    voiceInputPointerId = null;
-    clearVoicePreview();
-    const discarded = voiceInput.cancel();
-    setVoiceInputButtonState({ ...voiceInput.getState() });
-    return discarded;
-  }
-
-  function stopVoiceInput(event) {
-    if (!voiceInputHeld) return false;
-    if (voiceInputPointerId != null && event?.pointerId != null && voiceInputPointerId !== event.pointerId) return false;
-    event?.preventDefault?.();
-    voiceInputHeld = false;
-    voiceInputPointerId = null;
-    voiceInputGestureOrigin = null;
-    if (voiceInputLocked) {
-      setVoiceInputButtonState({ ...voiceInput.getState() });
-      return true;
-    }
-    // Permission prompts and getUserMedia can outlive a quick tap. Keep the
-    // session alive and switch to explicit tap-to-stop mode once capture starts.
-    if (!voiceInput?.isActive() && voiceInput?.isPending()) {
-      voiceInputTapMode = true;
-      setVoiceInputButtonState({ ...voiceInput.getState() });
-      return true;
-    }
-    return finishVoiceInput(event);
-  }
-
-  function voicePointerMove(event) {
-    if (!voiceInputHeld || voiceInputLocked || !voiceInputGestureOrigin) return;
-    if (voiceInputPointerId != null && event?.pointerId != null && voiceInputPointerId !== event.pointerId) return;
-    const point = voiceInputEventPoint(event);
-    if (!point) return;
-    const deltaX = point.x - voiceInputGestureOrigin.x;
-    const deltaY = point.y - voiceInputGestureOrigin.y;
-    if (deltaX <= -80 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) {
-      event.preventDefault?.();
-      cancelVoiceInputFromGesture();
-      return;
-    }
-    if (deltaY <= -64 && Math.abs(deltaY) > Math.abs(deltaX) * 1.15) {
-      event.preventDefault?.();
-      voiceInputLocked = true;
-      voiceInputTapMode = false;
-      setVoiceInputButtonState({ ...voiceInput.getState() });
-    }
-  }
-
-  function voiceTouchMove(event) {
-    if (!voiceInputHeld) return;
-    voicePointerMove(event);
-  }
-
-  function toggleVoiceInputPause(event) {
-    event?.preventDefault?.();
-    if (voiceInput?.isPaused()) {
-      voiceInput.resume();
-      return;
-    }
-    voiceInput?.pause();
-  }
-
-  function cancelVoiceInputFromGesture() {
-    if (!voiceInputHeld) return;
-    voiceInputHeld = false;
-    voiceInputLocked = false;
-    voiceInputGestureOrigin = null;
-    voiceInputNormalizeAfterStop = false;
-    voiceInputPointerId = null;
-    voiceInputSuppressClickUntil = Date.now() + 750;
-    clearVoicePreview();
-    voiceInput?.cancel();
-  }
-
-  function voicePointerDown(event) {
-    if (event?.type === "touchstart" && Date.now() <= voiceInputIgnorePairedTouchUntil) {
-      voiceInputIgnoredTouchContact = true;
-      return;
-    }
-    if (event?.type === "pointerdown" && voiceInputButtonAt(event)) {
-      // iOS may emit both pointer and touch events for one physical contact.
-      voiceInputIgnorePairedTouchUntil = Date.now() + 150;
-    }
-    if (voiceInputButtonAt(event)) voiceInputSuppressClickUntil = 0;
-    startVoiceInput(event);
-  }
-
-  function voicePointerUp(event) {
-    if (event?.type === "touchend" && voiceInputIgnoredTouchContact) {
-      voiceInputIgnoredTouchContact = false;
-      if (voiceInputHeld) stopVoiceInput(event);
-      return;
-    }
-    if (voiceInputHeld && voiceInputButtonAt(event)) {
-      voiceInputSuppressClickUntil = Date.now() + 750;
-    }
-    stopVoiceInput(event);
-  }
-
-  function voicePointerCancel(event) {
-    if (event?.type === "touchcancel" && voiceInputIgnoredTouchContact) {
-      voiceInputIgnoredTouchContact = false;
-      if (!voiceInputHeld) return;
-    }
-    if (!voiceInputHeld) return;
-    if (voiceInputPointerId != null && event?.pointerId != null && voiceInputPointerId !== event.pointerId) return;
-    event?.preventDefault?.();
-    voiceInputHeld = false;
-    voiceInputTapMode = false;
-    voiceInputLocked = false;
-    voiceInputGestureOrigin = null;
-    voiceInputNormalizeAfterStop = false;
-    voiceInputPointerId = null;
-    voiceInputSuppressClickUntil = Date.now() + 750;
-    voiceInput?.cancel();
-  }
-
-  function voiceKeyDown(event) {
-    const button = voiceInputButtonAt(event);
-    if (!button || button.disabled || (event.key !== " " && event.key !== "Enter") || event.repeat) return;
-    event.preventDefault?.();
-    voiceInputSuppressClickUntil = 0;
-    startVoiceInput(event);
-  }
-
-  function voiceKeyUp(event) {
-    const button = voiceInputButtonAt(event);
-    if (!button || (event.key !== " " && event.key !== "Enter")) return;
-    if (voiceInputHeld) voiceInputSuppressClickUntil = Date.now() + 750;
-    stopVoiceInput(event);
-  }
 
   function isFileDrag(event) {
     return Array.from(event?.dataTransfer?.types || [])
@@ -4823,7 +4376,6 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       ));
       if (button && button.disabled !== disabled) button.disabled = disabled;
     }
-    setupVoiceInput(state);
   }
 
   function updateShell(markup, state, {
@@ -4867,13 +4419,6 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
         shell: nextShell,
         composer: nextComposer,
         draft: root.querySelector('[data-role="draft"]'),
-        voiceInput: root.querySelector('[data-role="voice-input"]'),
-        voiceStatus: root.querySelector('[data-role="voice-input-status"]'),
-        voicePanel: root.querySelector('[data-role="voice-recording-panel"]'),
-        voiceRecordingStatus: root.querySelector('[data-role="voice-recording-status"]'),
-        voiceRecordingTime: root.querySelector('[data-role="voice-recording-time"]'),
-        voiceWaveform: root.querySelector('[data-role="voice-waveform"]'),
-        voicePreview: root.querySelector('[data-role="voice-recording-preview"]'),
       };
       for (const action of ["send-text", "capture-photo", "pick-files"]) {
         composerControls[action] = root.querySelector(`[data-action="${action}"]`);
@@ -5186,6 +4731,10 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   }
 
   function click(event) {
+    if (event.target?.closest?.('[data-action="calculator"]')) {
+      openCalculator();
+      return;
+    }
     const copyButton = event.target?.closest?.('[data-action^="attendance-copy-"]');
     if (copyButton) {
       event.preventDefault();
@@ -5206,38 +4755,6 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       return;
     }
 
-    const voiceAction = event.target?.closest?.('[data-action^="voice-"]')?.getAttribute?.("data-action");
-    if (voiceAction) {
-      if (voiceAction === "voice-pause" || voiceAction === "voice-resume") toggleVoiceInputPause(event);
-      else if (voiceAction === "voice-discard") discardVoiceInput(event);
-      else if (voiceAction === "voice-finish") finishVoiceInput(event);
-      return;
-    }
-    const voiceButton = event.target?.closest?.('[data-role="voice-input"]');
-    if (voiceButton) {
-      // Some iOS WebViews expose only click for a button inside the composer.
-      // Keep a tap fallback while ignoring the synthetic click that follows
-      // the real press/release path handled by pointer/touch events.
-      if (voiceInputSuppressClickUntil >= Date.now()) {
-        voiceInputSuppressClickUntil = 0;
-        event.preventDefault?.();
-        return;
-      }
-      event.preventDefault?.();
-      if (voiceInputLocked) {
-        finishVoiceInput(event);
-        return;
-      }
-      if (cancelPendingVoiceInput(event)) return;
-      if (!voiceInputHeld) {
-        startVoiceInput(event);
-        if (voiceInput?.isActive() || voiceInput?.isPending()) {
-          voiceInputTapMode = true;
-          setVoiceInputButtonState({ active: voiceInput.isActive(), pending: voiceInput.isPending() });
-        }
-      } else stopVoiceInput(event);
-      return;
-    }
     const pendingAttachmentClick = attachmentTrayClickSuppression;
     if (pendingAttachmentClick?.expiresAt < Date.now()) attachmentTrayClickSuppression = null;
     else if (pendingAttachmentClick && (Number(event?.detail) > 0 || event?.isTrusted === false)) {
@@ -7051,27 +6568,17 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
   root.addEventListener("pointermove", pointerMove, { passive: false });
   root.addEventListener("pointerup", pointerUp);
   root.addEventListener("pointercancel", pointerUp);
-  root.addEventListener("pointerdown", voicePointerDown, { passive: false });
-  root.addEventListener("pointermove", voicePointerMove, { passive: false });
-  root.addEventListener("pointerup", voicePointerUp);
-  root.addEventListener("pointercancel", voicePointerCancel);
   root.addEventListener("touchstart", touchStart, { passive: true });
   root.addEventListener("touchmove", touchMove, { passive: true });
   root.addEventListener("touchend", touchEnd);
   root.addEventListener("touchcancel", touchEnd);
-  root.addEventListener("touchstart", voicePointerDown, { passive: false });
-  root.addEventListener("touchmove", voiceTouchMove, { passive: false });
-  root.addEventListener("touchend", voicePointerUp);
-  root.addEventListener("touchcancel", voicePointerCancel);
   root.addEventListener("pointerdown", prepareSignaturePadForFirstContact, { capture: true, passive: false });
   root.addEventListener("touchstart", prepareSignaturePadForFirstContact, { capture: true, passive: false });
   root.addEventListener("submit", submit);
   root.addEventListener("compositionstart", compositionStart);
   root.addEventListener("compositionend", compositionEnd);
-  root.addEventListener("keydown", voiceKeyDown);
   root.addEventListener("keydown", observationKeyDown);
   root.addEventListener("keydown", attendanceDialogKeyDown);
-  root.addEventListener("keyup", voiceKeyUp);
 
   return Object.freeze({
     render,
@@ -7124,18 +6631,10 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       root.removeEventListener("pointermove", pointerMove);
       root.removeEventListener("pointerup", pointerUp);
       root.removeEventListener("pointercancel", pointerUp);
-      root.removeEventListener("pointerdown", voicePointerDown);
-      root.removeEventListener("pointermove", voicePointerMove);
-      root.removeEventListener("pointerup", voicePointerUp);
-      root.removeEventListener("pointercancel", voicePointerCancel);
       root.removeEventListener("touchstart", touchStart);
       root.removeEventListener("touchmove", touchMove);
       root.removeEventListener("touchend", touchEnd);
       root.removeEventListener("touchcancel", touchEnd);
-      root.removeEventListener("touchstart", voicePointerDown);
-      root.removeEventListener("touchmove", voiceTouchMove);
-      root.removeEventListener("touchend", voicePointerUp);
-      root.removeEventListener("touchcancel", voicePointerCancel);
       clearAttachmentTrayGestureListeners();
       attachmentTrayGesture = null;
       attachmentTrayClickSuppression = null;
@@ -7145,19 +6644,9 @@ export function createChatView(root, { onOpenSettings, onDemoAccess, onSignOut, 
       root.removeEventListener("submit", submit);
       root.removeEventListener("compositionstart", compositionStart);
       root.removeEventListener("compositionend", compositionEnd);
-      root.removeEventListener("keydown", voiceKeyDown);
       root.removeEventListener("keydown", observationKeyDown);
       root.removeEventListener("keydown", attendanceDialogKeyDown);
-      root.removeEventListener("keyup", voiceKeyUp);
-      voiceInput?.destroy();
-      voiceInput = null;
-      clearVoicePreview();
-      voiceInputHeld = false;
-      voiceInputLocked = false;
-      voiceInputGestureOrigin = null;
-      voiceInputPointerId = null;
-      voiceInputSuppressClickUntil = 0;
-      composerControls = { shell: null, composer: null, draft: null, voiceInput: null, voiceStatus: null, voicePanel: null, voiceRecordingStatus: null, voiceRecordingTime: null, voiceWaveform: null, voicePreview: null };
+      composerControls = { shell: null, composer: null, draft: null };
       fileDragDepth = 0;
       hideFileDropZone();
       composing = false;

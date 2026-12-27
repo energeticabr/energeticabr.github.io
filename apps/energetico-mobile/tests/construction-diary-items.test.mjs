@@ -228,20 +228,6 @@ test('outras perguntas e outros fluxos preservam o texto livre', t => {
   }
 });
 
-test('ditado complementa o item atual sem achatar a lista ou separar o índice da atividade', t => {
-  const ctx = setup(t, { draft: '1. Inspeção das formas\n2. ' });
-  class Recognition {
-    constructor() { Recognition.instance = this; }
-    start() { this.onstart?.(); }
-    stop() { this.onend?.(); }
-  }
-  ctx.dom.window.SpeechRecognition = Recognition;
-  const voice = ctx.root.querySelector('[data-role="voice-input"]');
-  voice.dispatchEvent(new ctx.dom.window.Event('pointerdown', { bubbles: true, cancelable: true }));
-  Recognition.instance.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'Eu fiz a concretagem de 1.5 m³.' }], { isFinal: true })] });
-  voice.dispatchEvent(new ctx.dom.window.Event('pointerup', { bubbles: true, cancelable: true }));
-  assert.equal(ctx.draft.value, '1. Inspeção das formas.\n2. Execução de concretagem de 1.5 m³.');
-});
 test('quebra de linha mantém ponto e vírgula único e índices vazios nas duas etapas', t => {
   for (const overrides of [{}, { messages: occurrencesMessages() }]) {
     const ctx = setup(t, overrides);
