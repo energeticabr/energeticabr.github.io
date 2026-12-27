@@ -1906,3 +1906,42 @@ details.rhid-signing-supplier { display:block; }
 .codex-repair-feedback:empty { display:none; }
 .codex-unexpected-error { margin:8px; }
 @media print { .codex-repair-control { display:none!important; } }
+
+.chat-assistant {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:44px;
+  height:44px;
+  color:#075448;
+  background:white;
+  border:1px solid currentColor;
+  border-radius:12px;
+  cursor:pointer;
+}
+.chat-assistant:active { background:#ccece3; }
+.chat-assistant svg { width:28px; height:28px; }
+.assistant-popup {
+  width:min(94vw,560px);
+  max-width:96vw;
+  height:min(76dvh,720px);
+  max-height:calc(100dvh - 32px);
+  margin:auto;
+  padding:0;
+  border:none;
+  border-radius:20px;
+  background:#eef6f6;
+  color:#102e38;
+}
+.assistant-popup[open] { display:flex; flex-direction:column; }
+.assistant-popup::backdrop { background:rgb(1 31 40 / 58%); }
+.assistant-popup header, .assistant-popup form { display:flex; align-items:center; gap:10px; padding:12px; }
+.assistant-popup header { justify-content:space-between; padding:6px 12px 6px 18px; background:#064e60; color:white; }
+.assistant-popup button { min-height:44px; min-width:44px; background:#075465; color:white; border:0; border-radius:12px; font:inherit; font-weight:700; cursor:pointer; }
+.assistant-popup header button { font-size:28px; background:transparent; }
+.assistant-popup [role=log] { flex:1; overflow:auto; overscroll-behavior:contain; padding:16px; }
+.assistant-popup p { white-space:pre-wrap; overflow-wrap:anywhere; width:fit-content; max-width:94%; background:white; padding:12px 16px; border-radius:16px 16px 16px 4px; margin:0 0 12px; line-height:1.45; user-select:text; }
+.assistant-popup .question { margin-left:auto; background:#075465; color:white; border-radius:16px 16px 4px; }
+.assistant-popup textarea { flex:1; min-width:0; resize:none; border:1px solid #abc4cb; border-radius:12px; padding:10px; font-size:16px; }
+.assistant-popup form button { padding:0 14px; }
+.assistant-popup button:disabled { opacity:.55; }

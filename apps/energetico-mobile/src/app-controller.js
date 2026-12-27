@@ -1,3 +1,4 @@
+import { createAssistantDialog } from './ui/assistant-dialog.js';
 import { confirmedFinancialTimestamp } from './chat/financial-update-time.js';
 import { createSefazSyncSession } from './ui/sefaz-sync-session.js';
 import { createRegistrationGalleryMenu, REGISTRATION_GALLERY_CHOICES } from './ui/registration-gallery-menu.js';
@@ -7195,6 +7196,7 @@ export function createAppController({
   }
 
   let hrBenefitPanel = null;
+  let assistantDialog = null;
   let codexPanel = null;
   let codexOpening = null;
   let hrBenefitOpening = null;
@@ -7501,6 +7503,8 @@ export function createAppController({
 
   function closeGalleryOverlays(preserveSacPathologies = false, preserveDepreciationReport = false, preserveDocumentControlReport = false, preserveTaskAssociationReport = false, preserveContractorControlReport = false, preserveGeneral = false) {
     disposeHrBenefitPanel();
+    assistantDialog?.dispose();
+    assistantDialog = null;
     disposeCodexPanel();
     disposePayrollSheetCreate();
     if (!preserveSacPathologies) disposeSacPathologiesReport();
@@ -12652,6 +12656,8 @@ export function createAppController({
     rhidSigningObservedMonth = '';
     cameraStatusNotifications.stop();
     disposeHrBenefitPanel();
+    assistantDialog?.dispose();
+    assistantDialog = null;
     disposeCodexPanel();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
@@ -12856,6 +12862,8 @@ export function createAppController({
     view.clearCameraPreviews?.(cameraPreviewAccountKey());
     cancelMascotOrientationTransition();
     disposeHrBenefitPanel();
+    assistantDialog?.dispose();
+    assistantDialog = null;
     disposeCodexPanel();
     resetDdaMenuAlert();
     resetSicoobMenuAlert();
@@ -14069,6 +14077,12 @@ export function createAppController({
       }
       return sendText(command.label, command.replyId);
     });
+    bind("ask-assistant", () => {
+      if (!account || stopped || sessionStatus !== 'authenticated') return false;
+      assistantDialog ??= createAssistantDialog(client.askAssistant);
+      assistantDialog.open();
+      return true;
+    });
     bind("show-summary", () => sendText("resumo", "flow_summary"));
     bind("finish-flow", async () => {
       if (flowBusy() || finishingFlow) return false;
@@ -14642,6 +14656,8 @@ export function createAppController({
     ddaAutoReminder.reset();
     disposeTrancidReport();
     disposeHrBenefitPanel();
+    assistantDialog?.dispose();
+    assistantDialog = null;
     disposeCodexPanel();
     clearOperationProgress();
     clearAttachmentUploadProgress();

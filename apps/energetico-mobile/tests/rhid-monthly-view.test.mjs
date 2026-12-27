@@ -88,7 +88,7 @@ test('monthly header entry is absent outside daily RHID reports',t=>{
  t.after(()=>{view.destroy();dom.window.close();});
  view.render({sessionStatus:'authenticated',account:{name:'Tester'},draft:'',pendingFiles:[],activeFlow:{id:'new_document',title:'EFETUAR LANÇAMENTO'},messages:[{id:'launch',role:'assistant',type:'poll',question:'Qual produto?',options:[]}]});
  assert.equal(root.querySelector('.chat-flow-status [data-action="open-rhid-monthly-report"]'),null);
- assert.ok(root.querySelector('.chat-flow-status [data-action="show-summary"]'));
+ assert.ok(root.querySelector('.chat-flow-status [data-action="ask-assistant"]'));
 });
 test('RHID calendar offers monthly generation without changing the selected daily date',()=>{
  const dom=new JSDOM('<main id="app"></main>'),root=dom.window.document.querySelector('main'),view=createChatView(root),commands=[];

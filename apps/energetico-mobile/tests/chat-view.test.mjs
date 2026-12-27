@@ -724,7 +724,7 @@ test("menu RH mostra galerias IDFOLHA e FOLHA PGTO sem depender de opções do b
   assert.ok(article.indexOf("GALERIA IDFOLHA") < article.indexOf("GALERIA FOLHA PGTO"));
 });
 
-test("atalho RHID substitui Ver resumo somente no menu de Recursos Humanos e usa a data de hoje", () => {
+test("atalho RHID acompanha o ChatGPT somente no menu de Recursos Humanos e usa a data de hoje", () => {
   const menu = {
     id: "hr-menu", role: "assistant", type: "poll",
     question: "👥 RECURSOS HUMANOS\nQUAL FLUXO VOCÊ DESEJA INICIAR?",
@@ -750,7 +750,7 @@ test("atalho RHID substitui Ver resumo somente no menu de Recursos Humanos e usa
   assert.match(refresh.getAttribute("aria-label"), /atualizar.*rhid.*sharepoint/i);
   refresh.click();
   assert.equal(refreshes, 1);
-  assert.ok(shortcut, "o atalho deve ocupar o lugar de Ver resumo no cabeçalho");
+  assert.ok(shortcut, "o atalho deve ocupar o lugar de Abrir ChatGPT no cabeçalho");
   assert.match(shortcut.textContent, /📊\s*RHID/);
   assert.equal(root.querySelector('.chat-flow-status [data-action="show-summary"]'), null);
   shortcut.click();
@@ -759,7 +759,7 @@ test("atalho RHID substitui Ver resumo somente no menu de Recursos Humanos e usa
 
   view.render(signedInState({ activeFlow: { title: "CONTRATO" }, messages: [{ ...menu, question: "📑 CONTRATO" }] }));
   assert.equal(root.querySelector('.chat-flow-status [data-action="rhid-attendance-report-today"]'), null);
-  assert.ok(root.querySelector('.chat-flow-status [data-action="show-summary"]'));
+  assert.ok(root.querySelector('.chat-flow-status [data-action="ask-assistant"]'));
   view.destroy();
   dom.window.close();
 });
@@ -2818,7 +2818,7 @@ test("anexo e resumo só abrem depois que o dedo é retirado", () => {
   const view = createChatView(root);
   const commands = [];
   view.on("open-file", command => commands.push(command));
-  view.on("show-summary", command => commands.push(command));
+  view.on("ask-assistant", command => commands.push(command));
   view.render(signedInState({
     activeFlow: { id: "expenses", title: "GASTOS PESSOAIS" },
     attachments: [{ id: "receipt", fileName: "recibo.pdf", mimeType: "application/pdf", size: 2300 }],
@@ -2845,12 +2845,12 @@ test("anexo e resumo só abrem depois que o dedo é retirado", () => {
   assert.deepEqual(commands, [{ type: "open-file", fileId: "receipt" }]);
 
   commands.length = 0;
-  const summary = root.querySelector('[data-action="show-summary"]');
+  const summary = root.querySelector('[data-action="ask-assistant"]');
   summary.dispatchEvent(pointer("pointerdown", { pointerId: 8 }));
   assert.equal(commands.length, 0, "encostar no resumo não pode abri-lo");
   summary.dispatchEvent(pointer("pointerup", { pointerId: 8 }));
   summary.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true }));
-  assert.deepEqual(commands, [{ type: "show-summary" }]);
+  assert.deepEqual(commands, [{ type: "ask-assistant" }]);
 
   view.destroy();
   dom.window.close();
@@ -3082,7 +3082,7 @@ test("confirmação de fornecedores mostra todas as linhas com dados e presença
     for (let index = 0; index < rendered.length; index += 1) {
       assert.ok(rendered[index].textContent.includes(`FORNECEDOR ${index + 1}`));
       assert.equal(rendered[index].querySelectorAll('.chat-presence-table-cell').length, 5);
-      assert.ok(!rendered[index].textContent.includes(String(3000 + index)), "ID da presença não ocupa espaço no resumo");
+      assert.ok(!rendered[index].textContent.includes(String(3000 + index)), "ID da presença não ocupa espaço no ChatGPT");
       assert.ok(rendered[index].textContent.includes("12/10/2026"));
       assert.ok(rendered[index].textContent.includes("FUNDAÇÃO EM TUBULÃO"));
       assert.equal(rendered[index].querySelector('.chat-presence-table-cell--present b').textContent, "PRESENTE");
@@ -7787,7 +7787,7 @@ test("move a navegação do formulário para a faixa superior do fluxo", () => {
   assert.match(markup, /data-reply-id="navigation_back"[^>]*>↩️</);
   assert.match(markup, /data-reply-id="navigation_main_menu"[^>]*>🏠</);
   assert.match(markup, /class="chat-flow-title"/);
-  assert.match(markup, /Ver resumo/);
+  assert.match(markup, /Abrir ChatGPT/);
   const formChoices = markup.match(/<div class="chat-choice-list">[\s\S]*?<\/div>/)?.[0] || "";
   assert.doesNotMatch(formChoices, /RETORNAR/);
   assert.match(markup, /data-reply-id="answer"/);
@@ -9292,7 +9292,7 @@ test("ícone de calendário abre o relatório exibido na data atual e consulta a
   }));
 
   const calendar = root.querySelector('.chat-flow-status [data-action="open-rhid-attendance-report"]');
-  assert.ok(calendar, "o botão Ver resumo deve virar um ícone de calendário no relatório RHID");
+  assert.ok(calendar, "o botão Abrir ChatGPT deve virar um ícone de calendário no relatório RHID");
   assert.match(calendar.textContent, /📅/);
   assert.equal(calendar.getAttribute("aria-label"), "Alterar data do relatório RHID");
   assert.equal(calendar.dataset.messageId, "rhid-calendar-25");
