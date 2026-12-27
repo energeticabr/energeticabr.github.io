@@ -2289,7 +2289,7 @@ function asksToFinishFlow(messages) {
     && /\bfinalizar\b/i.test(promptText);
 }
 
-function flowStatusMarkup(state, messages, busy, fallbackTitle = "", { homeOnly = false, rhidRefresh = null } = {}) {
+function flowStatusMarkup(state, messages, busy, fallbackTitle = "", { homeOnly = false, rhidRefresh = null, showAssistant = true } = {}) {
   // An active flow always has navigation, including text-only/confirmation
   // screens whose latest message is not a poll. The root menu has no
   // activeFlow, so it remains the only screen without this green bar.
@@ -2322,7 +2322,7 @@ function flowStatusMarkup(state, messages, busy, fallbackTitle = "", { homeOnly 
   return `<div class="chat-flow-status${monthlyEntry ? " chat-flow-status--rhid" : ""}">
     <div class="chat-flow-navigation" aria-label="Navegação do fluxo">${back}${home}</div>
     ${heading}
-    <div class="chat-flow-actions">${actions}${assistantButton}</div>
+    <div class="chat-flow-actions">${actions}${showAssistant ? assistantButton : ""}</div>
   </div>${(quickRhid || canChangeRhidReportDate) && rhidRefresh?.message ? `<div class="chat-rhid-refresh-status${rhidRefresh.error ? " chat-rhid-refresh-status--error" : ""}" role="status">${escapeHtml(rhidRefresh.message)}</div>` : ""}`;
 }
 
@@ -3320,6 +3320,7 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
   const showPendingReminders = !state.rhidMascot && !rhidAttendanceReport?.open && !rhidAttendanceReportPage;
   const completedCreation = state.completionNavigation?.homeOnly === true;
   const showFlowStatus = !state.rhidMascot && Boolean(state.activeFlow || inferredIntermediateFlow || completedCreation || rhidAttendanceReportPage);
+  const assistantInFlow = showFlowStatus && (completedCreation || (!rhidAttendanceReportPage && !isHumanResourcesMenu(latestAssistantMessage)));
   // A failed file that remains in the store blocks submission until retried
   // or explicitly removed. Keep both actions accessible in the tray.
   const pendingFiles = Array.isArray(state.pendingFiles) ? state.pendingFiles : [];
@@ -3345,12 +3346,12 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
     <header class="chat-header">
       <button class="chat-header-avatar-shortcut" ${headerReportAttributes}>${assistantAvatar()}</button>
       <span><button class="chat-header-name-shortcut" ${headerReportAttributes}><strong>Energético</strong></button><small>${demo ? `<span data-demo-banner role="status">Demonstração — dados fictícios</span>` : `${escapeHtml(firstName)}, conectado à VM`}</small></span>
+      ${assistantInFlow ? "" : assistantButton}
       ${showSettings ? settingsButton() : ""}
       <button class="chat-header-general-summary-shortcut" type="button" data-action="open-general-summary-report" aria-label="Abrir resumo geral" title="Resumo geral"${headerReportDisabled || state.activeFlow ? " disabled" : ""}><img src="${STAGE_PROGRESS_MASCOT_URL}" alt="Energético com placa da construtora"></button>
-      ${showFlowStatus ? "" : assistantButton}
       <button class="header-action" type="button" data-action="sign-out">Sair</button>
     </header>
-    ${showFlowStatus ? flowStatusMarkup(state, visibleMessages, busy, rhidAttendanceReportPage ? "📊 RELATÓRIO DE PRESENÇAS RHID" : latestPollTitle(visibleMessages), { homeOnly: completedCreation, rhidRefresh }) : ""}
+    ${showFlowStatus ? flowStatusMarkup(state, visibleMessages, busy, rhidAttendanceReportPage ? "📊 RELATÓRIO DE PRESENÇAS RHID" : latestPollTitle(visibleMessages), { homeOnly: completedCreation, rhidRefresh, showAssistant: assistantInFlow }) : ""}
     ${state.error && !needsRecovery ? `<div class="error-banner" role="alert"><span>${escapeHtml(state.error)}</span><button type="button" data-action="retry-session"${state.resuming || state.activeText ? " disabled" : ""}>Retomar conversa</button></div>` : ""}
     <div class="chat-transcript" role="log" aria-live="polite" aria-relevant="additions text">
       ${state.recoveryWarning ? `<p class="error-banner" role="alert">${escapeHtml(state.recoveryWarning)}</p>` : ""}
