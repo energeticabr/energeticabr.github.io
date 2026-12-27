@@ -12,6 +12,15 @@ gate = threading.Lock()
 
 
 def handle(bridge, identity, body):
+    status, result = consult(bridge, identity, body)
+    if status == 200:
+        if result.get("answer") == assistant.UNAVAILABLE:
+            return 503, {"error": "O assistente está indisponível. Tente novamente em instantes."}
+        result.update(status="processed", messages=[])
+    return status, result
+
+
+def consult(bridge, identity, body):
     try:
         owner = owner_id(identity)
     except PortalError:
