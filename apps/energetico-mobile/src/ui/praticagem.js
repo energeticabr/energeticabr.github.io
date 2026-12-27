@@ -699,7 +699,10 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           <div class="levels" data-speeds></div>
         </fieldset>
       </details>
-      ${master ? '<button data-exam>Simulado comentado · 40 questões</button>' : ''}
+      ${master ? `<details class="filters" data-exams>
+        <summary>Simulados</summary>
+        <button data-exam>Simulado comentado · 40 questões</button>
+      </details>` : ''}
       <button class="go">⤨　Modo aleatório</button>
       ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
       <button data-history>Meu histórico　↗</button>
@@ -740,6 +743,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       const exam=main.querySelector('[data-exam]')
       exam.onclick=()=>start(masterPaper(bank,shuffle),true,false,null,true)
       if(courseFile){
+        const exams=main.querySelector('[data-exams]')
         const launches=[1,2,3].map(number=>{
           const launch=document.createElement('button')
           launch.dataset.course='ma.curso.'+number+'.1'
@@ -769,7 +773,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
               launches.forEach(button=>button.disabled=false)
             }
           }
-          main.querySelector('.go').before(launch)
+          exams.append(launch)
           return launch
         })
         const errors=[...personalPapers.values()].flat().filter(q=>score[q.id]===false)
