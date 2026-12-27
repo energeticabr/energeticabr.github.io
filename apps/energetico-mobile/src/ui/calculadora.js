@@ -171,18 +171,22 @@ export function calculatorButton(){
         width:calc(100vw - 12px);height:calc(100dvh - 12px);max-width:none;max-height:none;
         padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
         overflow:auto;font:500 16px system-ui}
-      dialog.marineCalc[open]{display:flex;flex-direction:column}
+      dialog.marineCalc[open]{display:flex;flex-direction:column;container-type:size}
+      /* Dez linhas de teclas. Reserve espaço para cabeçalho, visor e intervalos. */
+      @supports (height:1cqh){
+        .marineCalc section{--key-height:clamp(34px, min(5.8cqh, calc(10cqh - 23px)), 68px)}
+      }
       .marineCalc::backdrop{background:#020b12f5}
       .marineCalc > *{flex:none;min-width:0}
       .marineCalc header,.marineCalc section{display:flex;align-items:center;justify-content:space-between;gap:6px;background:none;padding:0;position:static}
-      .marineCalc button{margin:0;padding:0;width:auto;min-width:0;min-height:0;height:clamp(34px,6.3dvh,8vw);border:0;border-radius:13px;background:#23435c;color:white;font:600 clamp(12px,3.5vw,16px) system-ui;box-shadow:none;touch-action:manipulation}
+      .marineCalc button{margin:0;padding:0;width:auto;min-width:0;min-height:0;height:var(--key-height,clamp(34px,5dvh,68px));border:0;border-radius:999px;background:#23435c;color:white;font:500 clamp(12px,3.5vw,16px) system-ui;box-shadow:none;touch-action:manipulation}
       .marineCalc header button{padding:0 10px;height:36px}
       .marineCalc output,.marineCalc small{display:block;text-align:right;overflow:auto;white-space:nowrap}
       .marineCalc output{font-size:clamp(34px,min(12.5vw,10dvh),96px);line-height:1.15;margin-bottom:8px}
       .marineCalc small{color:#b7d9eb;min-height:20px;margin-top:auto;padding-top:8px}
       .marineCalc section{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin-top:6px}
-      .marineCalc section:last-child{grid-template-columns:repeat(4,1fr)}
-      .marineCalc section:last-child button{font-size:21px;background:#365771}
+      .marineCalc section:last-child{grid-template-columns:repeat(4,minmax(0,1fr))}
+      .marineCalc section:last-child button{font-size:clamp(19px,5vw,26px);background:#365771}
       .marineCalc section:last-child button:nth-child(4n){background:#ffb552;color:#10263a}
       .marineCalc button[aria-pressed=true],.marineCalc button:active{background:#098383}
       .marineCalc pre{white-space:pre-wrap;max-height:110px;overflow:auto}
