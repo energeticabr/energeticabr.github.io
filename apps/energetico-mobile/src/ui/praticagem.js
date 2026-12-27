@@ -298,7 +298,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .quizNav button{display:flex;align-items:center;justify-content:center;gap:7px;margin:0;min-height:46px;padding:10px 8px;background:#e0edf6;color:#124568;box-shadow:0 2px 0 #c5d9e7;font-size:16px;line-height:1.25;flex:1 auto;width:auto}
   .quizNav [data-calc]{flex:0 0 44px;background:#096d79;color:white}
   .quizNav [data-skip]{flex:1.3 1 0;min-width:0;padding:4px}
-  .quizNav [data-previous]{flex:1 1 0;min-width:0;padding:4px}
+  .quizNav [data-previous],.quizNav [data-next]{flex:1 1 0;min-width:0;padding:4px}
+  .quizNav [data-next]{background:#096d79;color:white}
+  @media(max-width:350px){.quizNav [data-next],.quizNav [data-previous]{font-size:13px;padding:2px}}
   @media(max-width:399px){.quizNav{gap:5px}.quizNav button{font-size:14px;gap:3px}.quizNav [data-menu]{flex-basis:42px}}
   .quizNav [data-menu]{flex:0 0 48px;background:#082947;color:white}
   .quizNav [data-previous]{background:white}
@@ -1154,7 +1156,6 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       const mark=renderQuestion(q,choices,progress,(option,i)=>{
         if(page.selected!==undefined) return
         page.selected=i
-        skip.remove()
         log.resolve(q)
         answered++
         page.answered=answered
@@ -1172,14 +1173,19 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       })
       function feedback(i){
         mark(i)
-        main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${page.correct} de ${page.answered}</p><button class="go">${ordered && ((directQuestion && !index) || page.cursor===pool.length)?"Resultado":"Próxima questão →"}</button>`)
+        main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${page.correct} de ${page.answered}</p>`)
         main.querySelector('[data-sync]').textContent=history.status()
-        main.lastElementChild.onclick=()=>navigate(()=>show(index+1))
+        const result=ordered && ((directQuestion && !index) || page.cursor===pool.length)
+        const next=document.createElement('button')
+        next.dataset.next=''
+        next.textContent=result?'Resultado':'Próximo ›'
+        next.setAttribute('aria-label',result?'Resultado':'Próxima questão')
+        next.onclick=()=>navigate(()=>show(index+1))
+        skip.replaceWith(next)
       }
       const bar=questionControls(previous,skip)
       if(master) main.append(bar)
       else main.querySelector('.frequency').before(bar)
-      if(page.selected!==undefined) skip.remove()
       if(ask) tutor=installQuestionBox(main,q,choices,ask,page.turns,master)
       if(page.selected!==undefined) feedback(page.selected)
     }
