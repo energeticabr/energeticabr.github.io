@@ -18,13 +18,52 @@ function format(n){
 }
 
 export function calculator(){
-  let value='0', stack=[], fresh=true, done=false, degrees=true, second=false, memory=0
+  let tokens=[], entry='', result='', degrees=true, second=false, memory=0
   const history=[]
-  function reduce(priority){
-    while(stack.length && stack.at(-1)!=='(' && operators[stack.at(-1)][0]>=priority){
-      const op=stack.pop()
-      value=format(operators[op][1](stack.pop(),Number(value.replace(',','.'))))
+  const symbols={'xʸ':'^','ʸ√x':'√',EE:'E'}
+  const pending=()=>tokens.at(-1)==='(' || Object.hasOwn(operators,tokens.at(-1))
+  const display=items=>items.map(t=>t.label??symbols[t]??t).join('')
+  const expression=()=>display(tokens)+entry
+  const number=text=>({numeric:true,label:text, evaluate:()=>Number(text.replace(',','.'))})
+  function commit(){
+    if(entry) tokens.push(number(entry))
+    entry=''
+  }
+  function clear(){
+    tokens=[]
+    entry=result=''
+  }
+  function evaluate(items){
+    let index=0
+    function parse(minPriority){
+      const item=items[index++]
+      let value
+      if(item==='('){
+        value=parse(0)
+        if(items[index]===')') index++
+      }else value=item.evaluate()
+      while(Object.hasOwn(operators,items[index])){
+        const [priority,apply]=operators[items[index]]
+        if(priority<minPriority) break
+        index++
+        value=apply(value,parse(priority+1))
+      }
+      return value
     }
+    return parse(0)
+  }
+  function operand(){
+    commit()
+    if(!tokens.length || pending()) return number('0')
+    if(tokens.at(-1)!==')') return tokens.pop()
+    let depth=0, start=tokens.length
+    do{
+      start--
+      if(tokens[start]===')') depth++
+      if(tokens[start]==='(') depth--
+    }while(depth)
+    const group=tokens.splice(start)
+    return {label:display(group),evaluate:()=>evaluate(group)}
   }
   function press(key){
     const unit=degrees?Math.PI/180:1
@@ -39,67 +78,82 @@ export function calculator(){
       π:()=>Math.PI,e:()=>Math.E,Rand:Math.random,mr:()=>memory
     }
     try{
-      if(key==='AC'||value==='Erro'){
-        stack=[]
-        value='0'
-        fresh=true
-        done=false
-      }
-      const n=Number(value.replace(',','.'))
+      if(key==='AC'||result==='Erro') clear()
       if(key==='Deg'||key==='Rad') degrees=!degrees
       else if(key==='2nd') second=!second
       else if(key==='mc') memory=0
-      else if(key==='m+'||key==='m-') memory+=key==='m+'?n:-n
-      else if(/^\d$|^,$/.test(key)){
-        if(fresh||value==='0') value=''
-        if(key===',' && !value.includes(',')) value=(value||'0')+','
-        if(key!==',' && value.length<15) value+=key
-        fresh=done=false
+      else if(key==='m+'||key==='m-'){
+        if(pending() && !entry) return
+        const current=operand()
+        tokens.push(current)
+        memory+=(key==='m+'?1:-1)*current.evaluate()
+      }else if(/^\d$|^,$/.test(key)){
+        if(result) clear()
+        if(!entry && tokens.length && !pending()) tokens.push('×')
+        if(key===',' && !entry.includes(',')) entry=(entry||'0')+','
+        if(key!==',' && entry.length<15) entry=(entry==='0'?'':entry)+key
       }else if(key==='⌫'){
-        value=fresh?'0':value.slice(0,-1)
-        if(!Number.isFinite(Number(value.replace(',','.')))) value='0'
-        done=false
-      }else if(key==='('){
-        if(!fresh || done) stack.push(n,'×')
-        stack.push('(')
-        value='0'
-        fresh=true
-        done=false
-      }else if(Object.hasOwn(operators,key)){
-        if(fresh && stack.at(-1) in operators){
-          stack.pop()
-          value=format(stack.pop())
+        if(result) clear()
+        else if(entry) entry=entry.slice(0,-1)
+        else{
+          const last=tokens.pop()
+          if(last?.numeric) entry=last.label.slice(0,-1)
         }
-        reduce(operators[key][0])
-        stack.push(Number(value.replace(',','.')),key)
-        fresh=true
-        done=false
-      }else if(key==='='||key===')'){
-        const expression=[...stack,value].join(' ').replaceAll('.',',') + ')'.repeat(stack.filter(item=>item==='(').length)
-        if(key===')'&&!stack.includes('(')) return
-        do{
-          reduce(0)
-          stack.pop()
-        }while(key==='='&&stack.length)
-        if(key==='=') history.unshift(expression+' = '+value)
-        fresh=true
-        done=key==='='
-      }else if(key==='%'){
-        value=format(n/100*(['+','−'].includes(stack.at(-1))?stack.at(-2):1))
-        fresh=false
-      }else if(Object.hasOwn(functions,key)){
-        value=format(functions[key](n))
-        fresh=key!=='±'
-        done=false
+      }else if(key==='('){
+        commit()
+        if(tokens.length && !pending()) tokens.push('×')
+        tokens.push('(')
+        result=''
+      }else if(Object.hasOwn(operators,key)){
+        commit()
+        if(!tokens.length) tokens.push(number('0'))
+        if(tokens.at(-1)==='('){
+          if(key!=='−') return
+          tokens.push(number('0'))
+        }
+        if(pending()) tokens.pop()
+        tokens.push(key)
+        result=''
+      }else if(key===')'||key==='='){
+        commit()
+        if(pending() || result) return
+        const open=tokens.filter(t=>t==='(').length-tokens.filter(t=>t===')').length
+        if(key===')'){
+          if(open) tokens.push(')')
+          return
+        }
+        if(!tokens.length) tokens.push(number('0'))
+        result=expression()+')'.repeat(open)
+        const answer=format(evaluate(tokens))
+        history.unshift(result+' = '+answer)
+        tokens=[number(answer)]
+      }else if(['π','e','Rand','mr'].includes(key)){
+        if(result) clear()
+        commit()
+        if(tokens.length && !pending()) tokens.push('×')
+        const constant=number(format(functions[key]()))
+        if(key==='π'||key==='e') constant.label=key
+        tokens.push(constant)
+      }else if(key==='%'||Object.hasOwn(functions,key)){
+        const arg=operand()
+        const relative=key==='%' && ['+','−'].includes(tokens.at(-1))
+        const base=relative?tokens.slice(tokens.lastIndexOf('(')+1,-1):null
+        const apply=key==='%'?x=>x/100*(base?evaluate(base):1):functions[key]
+        const suffix={'x²':'²','x³':'³','x!':'!','%':'%'}[key]
+        const prefix={'±':'−','1/x':'1/','eˣ':'e^','10ˣ':'10^'}[key]??key
+        const label=suffix?arg.label+suffix:prefix+'('+arg.label+')'
+        tokens.push({label,evaluate:()=>apply(arg.evaluate())})
+        result=''
       }
     }catch{
-      stack=[]
-      value='Erro'
-      fresh=true
-      done=false
+      clear()
+      result='Erro'
     }
   }
-  return {press, read:()=>({value,second,degrees,expression:done?history[0]?.split(' = ')[0]:stack.join(' ').replaceAll('.',','),history})}
+  return {press,read:()=>({
+    value:result==='Erro'?'Erro':expression()||'0',
+    expression:result==='Erro'?'':result,second,degrees,history
+  })}
 }
 
 export function calculatorButton(){
@@ -147,7 +201,9 @@ export function calculatorButton(){
     function input(key){
       if(key) model.press(key)
       const state=model.read()
-      dialog.querySelector('output').textContent=state.value
+      const output=dialog.querySelector('output')
+      output.textContent=state.value
+      output.scrollLeft=output.scrollWidth
       dialog.querySelector('small').textContent=state.expression||''
       dialog.querySelector('strong').textContent=state.degrees?'Graus':'Radianos'
       science.lastChild.textContent=state.degrees?'Rad':'Deg'
