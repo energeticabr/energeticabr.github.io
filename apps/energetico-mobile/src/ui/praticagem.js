@@ -715,8 +715,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       })
       const {count,hits,errors,percent}=periodStats(rows,period)
       const format=n=>n.toLocaleString('pt-BR')
+      const progress=(pool.length ? 100*count/pool.length : 0).toLocaleString('pt-BR',{
+        minimumFractionDigits:1,maximumFractionDigits:1
+      })
       main.querySelector('.studyStats').innerHTML=`
-        <div>EFETUADAS<strong>${format(count)}</strong><span>${format(hits)} acertos</span> / <b>${format(errors)} erros</b></div>
+        <div>EFETUADAS<strong>${format(count)} (${progress}%)</strong><span>${format(hits)} acertos</span> / <b>${format(errors)} erros</b></div>
         <div>TOTAL<strong>${format(pool.length)}</strong></div>
         <div>% ACERTOS<strong>${percent}%</strong></div>`
     }
