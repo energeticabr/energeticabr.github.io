@@ -3089,7 +3089,7 @@ export function renderChatMarkup(state = {}, { showSettings = false, allowDemo =
       ${state.recoveryWarning ? `<p class="error-banner" role="alert">${escapeHtml(state.recoveryWarning)}</p>` : ""}
       ${nautical ? `<article class="chat-message chat-message--assistant nb-area-menu nb-area-menu--home nautical-menu">
         <div class="chat-bubble"><div class="chat-choice-list chat-choice-list--single">
-          <button type="button" class="chat-choice-button" data-action="open-praticagem" aria-haspopup="dialog">⚓ Praticagem</button>
+          <button type="button" class="chat-choice-button" data-action="open-praticagem" aria-haspopup="dialog">⚓ PRATICAGEM</button>
           <button type="button" class="chat-choice-button" data-action="open-mestre" aria-haspopup="dialog">⛵ MESTRE AMADOR</button>
         </div></div>
       </article>` : rhidAttendanceReport?.open
