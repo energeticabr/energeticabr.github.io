@@ -9634,7 +9634,7 @@ test('ao abrir identifica o fluxo ativo e permite resumo em imagem sem substitui
   h.client.sendText = async () => ({ status: 'processed', activeFlow, messages: [{type:'text', text:'Qual é a filial?'}] });
   await h.controller.start();
   assert.deepEqual(h.store.getState().activeFlow, activeFlow);
-  assert.match(renderChatMarkup(h.view.renders.at(-1)), /Ver resumo/);
+  assert.match(renderChatMarkup(h.view.renders.at(-1)), /Abrir ChatGPT/);
   h.store.setDraft('Rascunho em andamento');
   const messages = h.store.getState().messages;
   h.client.sendText = async payload => {

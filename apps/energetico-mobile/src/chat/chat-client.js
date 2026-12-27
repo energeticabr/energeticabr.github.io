@@ -841,6 +841,18 @@ export function createChatClient({
   function getSicoobRefreshStatus(requestId, options) { return ddaRequest('sicoob_refresh_status', requestId, options); }
   function getSicoobRefreshPending(options) { return ddaRequest('sicoob_refresh_status', null, options, { mode: 'pending' }); }
   function acknowledgeSicoobRefresh(requestId, options) { return ddaRequest('sicoob_refresh_status', requestId, options, { acknowledge: true }); }
+  async function askAssistant(question, conversation, signal) {
+    if (apiPrefix !== '/api') throw new Error('Consultas disponíveis no ambiente da empresa.');
+    const token = await cancellableToken(tokenProvider, signal);
+    const result = await request(chatUrl.href, {
+      method: 'POST', signal, redirect: 'error', cache: 'no-store', credentials: 'omit',
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'portal_assistant', question, conversation }),
+    }, response => parsePortalResponse(response, 'O assistente'), false);
+    if (!result.answer) throw new Error('Não recebi uma resposta. Tente novamente.');
+    return result.answer;
+  }
+
   async function codexRequest(operation, payload = {}, { signal } = {}) {
     if (apiPrefix !== '/api') throw new Error('O Codex está disponível no ambiente da empresa.');
     if (!['list', 'start', 'status', 'send', 'cancel', 'credit', 'attachment', 'folder_create', 'move', 'rename', 'report_error'].includes(operation)) {
@@ -1405,6 +1417,7 @@ export function createChatClient({
     listCameraTags: options => cameraTags({ action: "list-tags" }, options),
     createCameraTag: (name, options) => cameraTags({ action: "create-tag", name }, options),
     assignCameraTag: ({ tagId, cameraId, assigned }, options) => cameraTags({ action: "assign-tag", tagId, cameraId, assigned }, options),
+    askAssistant,
     codexRequest,
     payslipWhatsApp,
     payslipEmail,
