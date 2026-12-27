@@ -7,6 +7,7 @@ import uuid
 
 import whatsapp_mcp as assistant
 from codex_agents import PortalError, owner_id
+from whatsapp_tables import normalized_report_text, requested_formats
 
 gate = threading.Lock()
 
@@ -49,6 +50,9 @@ def consult(bridge, identity, body):
             return 200, {"answer": plan}
         kind = plan.get("kind")
         if kind == "database_lookup":
+            if (plan.get("operation") == "buscar" and requested_formats(question)
+                    and re.search(r"\b(?:todos|todas|lista completa|lista integral)\b", normalized_report_text(question))):
+                event["report_all_records"] = True
             messages = assistant.database_lookup_response(bridge, event, plan)
         elif kind == "provision_lookup":
             messages = assistant.provision_lookup_response(bridge, event, plan)

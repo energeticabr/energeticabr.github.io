@@ -1447,7 +1447,7 @@ def database_messages(client, plan, event, *, root=ROOT):
                                     'mime_type': 'text/csv'}, 0, directory, lambda _: None)
         return [{'type': 'text', 'text': f"Exportei {len(records)} registros da base {item['name']}."}, message]
     label = f"Encontrei {len(records)} registro(s) em {item['name']}." if exact else f"Registros semelhantes em {item['name']}:"
-    shown = records[:plan.get('limit', 10)]
+    shown = records if exact and event.get('report_all_records') else records[:plan.get('limit', 10)]
     lines = [label, *record_listing(shown, columns, plan.get('columns', []), event, database_name=item['name'])]
     if len(records) > len(shown):
         lines.append(f'Exibindo {len(shown)} de {len(records)} registros. É possível solicitar a exportação da base filtrada.')

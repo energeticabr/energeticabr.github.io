@@ -1945,3 +1945,22 @@ details.rhid-signing-supplier { display:block; }
 .assistant-popup textarea { flex:1; min-width:0; resize:none; border:1px solid #abc4cb; border-radius:12px; padding:10px; font-size:16px; }
 .assistant-popup form button { padding:0 14px; }
 .assistant-popup button:disabled { opacity:.55; }
+.assistant-popup .assistant-image-preview {
+  display:block;
+  width:100%;
+  padding:0 0 6px;
+  margin:4px 0;
+  overflow:hidden;
+  border:1px solid #abc4cb;
+  background:white;
+  color:#075465;
+}
+.assistant-image-preview img { display:block; width:100%; margin-bottom:6px; }
+.assistant-table-note { display:block; margin:4px 0 8px; }
+.assistant-image-viewer { width:min(96vw,1100px); height:min(90dvh,1000px); }
+.assistant-image-content { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
+.assistant-image-content img { display:block; width:100%; }
+.assistant-image-content img.is-enlarged { width:auto; min-width:100%; max-width:none; }
+.assistant-image-viewer footer { display:flex; align-items:center; gap:16px; padding:10px 12px; }
+.assistant-image-viewer footer button { padding:0 12px; }
+.assistant-image-viewer footer a { color:#075465; font-weight:700; }

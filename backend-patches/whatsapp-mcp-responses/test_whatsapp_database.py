@@ -137,6 +137,22 @@ class DatabaseTests(unittest.TestCase):
         self.assertNotIn('| ---', result[0]['text'])
         self.assertEqual(len(result[0]['_lookup_candidates']), 3)
 
+    def test_complete_table_preserves_all_matching_records_beyond_preview(self):
+        self.client.other = [{'Id': identifier, 'FORNECEDOR': 'EMPRESA ALFA', 'VALOR': '10,50'}
+                             for identifier in range(1, 38)]
+        self.client.other.append({'Id': 38, 'FORNECEDOR': 'OUTRO', 'VALOR': '123,45'})
+        plan = plan_from_fields([{'field': 'BASE', 'value': 'BASE EXEMPLO'},
+                                 {'field': 'FILTRO_EQ:FORNECEDOR', 'value': 'EMPRESA ALFA'},
+                                 {'field': 'LIMITE', 'value': 5}])
+        event = {**self.event, 'text': 'Monte uma tabela com todos os pagamentos para Alfa'}
+        messages = database_messages(self.client, plan, {**event, 'report_all_records': True})
+        text = '\n'.join(message['text'] for message in messages)
+        columns, records = next(value for kind, value in table_sections(text) if kind == 'table')
+        self.assertEqual([record[columns.index('ID')] for record in records], list(map(str, range(1, 38))))
+        self.assertNotIn('Exibindo', text)
+        preview = '\n'.join(message['text'] for message in database_messages(self.client, plan, event))
+        self.assertIn('Exibindo 5 de 37 registros', preview)
+
     def test_cross_database_candidates_keep_base_and_id_in_table(self):
         items = catalog(self.client)
         docs = next(item for item in items if item['name'] == 'DOCUMENTOS')
