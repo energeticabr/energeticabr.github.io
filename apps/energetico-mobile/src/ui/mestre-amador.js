@@ -110,6 +110,96 @@ export function masterBank(shared){
         difficulty:'Fácil',id:'ma.conceito.'+topic+'.'+i,origin:'Mestre Amador · Autoral'})
     }
   }
+  add('treino.1','GPS e instrumentos','Fácil','Uma estação de coordenadas conhecidas calcula correções para os receptores próximos. Que sistema usa esse recurso?',electronic,
+    ['DGPS','AIS','EPIRB','ARPA'],
+    'A estação diferencial compara as observações dos satélites com sua posição conhecida e transmite correções.')
+  add('treino.2','GPS e instrumentos','Fácil','Por que uma correção diferencial local pode perder eficácia longe da estação de referência?',electronic,
+    ['Os erros locais ficam menos correlacionados','A latitude passa a ser magnética','O receptor perde o relógio interno','O sinal dos satélites se torna acústico'],
+    'Com a distância, as condições de propagação até os dois receptores podem diferir mais.')
+  add('treino.3','GPS e instrumentos','Fácil','Que par de propriedades de um rotor ajuda a explicar o funcionamento da agulha giroscópica clássica?',electronic,
+    ['Rigidez no espaço e precessão','Refração e difração','Atração e repulsão magnéticas','Ressonância e flutuação'],
+    'O rotor tende a preservar a orientação do eixo e responde a um torque com precessão.')
+  add('treino.4','GPS e instrumentos','Média','O som do ecobatímetro volta após 0,08 s. Com velocidade de 1.500 m/s, qual a distância vertical do transdutor ao fundo plano?',electronic,
+    ['60 m','120 m','30 m','80 m'],
+    'O pulso percorre 120 m na ida e volta. A profundidade sob o transdutor é metade disso.')
+  add('treino.5','GPS e instrumentos','Fácil','Que dispositivo permite reduzir o desvio da agulha magnética causado por ferros do próprio barco?',electronic,
+    ['Ímãs e ferros compensadores','Cartão de desvios','Rosa dos ventos impressa','Repetidor de proa'],
+    'Os compensadores atuam sobre o campo a bordo. O cartão registra os desvios residuais.')
+  add('treino.6','Radar','Fácil','Dois barcos estão à mesma distância e em direções ligeiramente diferentes. Qual característica permite vê-los como ecos separados?',electronic,
+    ['Discriminação em marcação','Discriminação em distância','Alcance mínimo','Tempo de aquecimento'],
+    'A resolução angular depende especialmente da largura horizontal do feixe.')
+  add('treino.7','Radar','Fácil','Dois alvos na mesma marcação se confundem na tela. Que ajuste pode melhorar a separação em distância em um radar de pulsos convencional?',electronic,
+    ['Encurtar o pulso','Alongar o pulso','Aumentar o brilho','Girar a linha de proa'],
+    'Pulsos curtos reduzem a sobreposição temporal dos retornos próximos.')
+  add('treino.8','Radar','Fácil','O barco guina de 020° para 080° e o norte verdadeiro continua no alto da tela. Qual a orientação do radar?',electronic,
+    ['North Up','Head Up','Course Up pelo rumo 020°','Course Up pelo rumo 080°'],
+    'Em North Up a linha de proa gira conforme a proa muda e o norte permanece no alto.')
+  add('treino.9','Radar','Fácil','Qual controle atua especificamente nos ecos de precipitação que encobrem um alvo?',electronic,
+    ['A/C RAIN','A/C SEA','VRM','EBL'],
+    'O filtro de chuva atenua retornos de precipitação. Em excesso também pode ocultar ecos de interesse.')
+  add('treino.10','Rumos e marcações','Média','A proa verdadeira é 012° e a marcação verdadeira de uma torre é 348°. Qual a marcação relativa circular?',navigation,
+    ['336°','024°','360°','168°'],
+    'Subtraia a proa da marcação verdadeira. O resultado de 336° equivale a 24° por bombordo.')
+  add('treino.11','Rumos e marcações','Média','Um observador vê a lancha exatamente pelo través de bombordo. Qual a marcação relativa circular da lancha?',navigation,
+    ['270°','090°','180°','000°'],
+    'A contagem parte da proa e cresce no sentido horário. O través de bombordo corresponde a três quartos de volta.')
+  add('treino.12','Rumos e marcações','Média','Para identificar regiões com a mesma declinação magnética na mesma época, quais linhas você procuraria?',navigation,
+    ['Isogônicas','Isóbatas','Isóbaras','Isotérmicas'],
+    'Uma isogônica une locais de igual declinação. Quando a declinação é zero, a linha também se chama agônica.')
+  add('treino.13','Rumos e marcações','Média','A carta indica 4° W em 2020, com variação anual de 12′ para leste. Qual a declinação em 2025, supondo variação constante?',navigation,
+    ['3° W','5° W','3° E','4°12′ W'],
+    'Em cinco anos a mudança para leste soma 60′, reduzindo em um grau a declinação oeste.')
+  add('treino.14','Rumos e marcações','Média','O rumo verdadeiro é 002° e o rumo da agulha é 356°. Com declinação de 9° E, qual é o desvio da agulha?',navigation,
+    ['3° W','3° E','15° E','6° W'],
+    'A correção total de 356° para 002° é 6° E. Subtraindo os 9° E de declinação, sobram 3° W.')
+  add('treino.15','Navegação','Fácil','Que ângulo entre duas linhas de posição oferece a melhor geometria para um ponto por duas marcações com erros semelhantes?',navigation,
+    ['90°','15°','165°','180°'],
+    'Perto de um ângulo reto, pequenos erros deslocam menos a interseção do que em linhas quase paralelas.')
+  add('treino.16','Navegação','Fácil','Qual é o menor arco de longitude entre 171°40′ E e 176°50′ W?',navigation,
+    ['11°30′','348°30′','5°10′','12°10′'],
+    'Até o antimeridiano faltam 8°20′ de um lado e 3°10′ do outro. Some os dois arcos.')
+  add('treino.17','Navegação','Fácil','Um ponto está em 22°14′45″ S. Como registrar essa latitude em graus e minutos decimais?',navigation,
+    ['22°14,75′ S','22°14,45′ S','22°15,25′ S','22°14,075′ S'],
+    'Divida os 45 segundos por 60 para obter 0,75 minuto.')
+  add('treino.18','Navegação','Fácil','Uma lancha percorre 84 MN a 8 nós a partir das 19h50 de sexta-feira. Quando chega no mesmo fuso?',navigation,
+    ['Sábado às 06h20','Sábado às 05h50','Sábado às 06h40','Sexta às 22h20'],
+    'A viagem dura 10 horas e 30 minutos. Após a meia-noite ainda faltam 6 horas e 20 minutos.')
+  add('treino.19','Estabilidade','Fácil','Qual parte do volume do casco estanque constitui reserva de flutuação em determinada condição de carga?',basics,
+    ['Volume estanque acima da flutuação disponível para imersão','Volume já submerso','Volume de líquido nos tanques','Volume interno do lastro sólido'],
+    'Ao aumentar a imersão, o volume estanque adicional pode deslocar mais água e gerar empuxo.')
+  add('treino.20','Estabilidade','Fácil','Com o barco adernado, peso e empuxo formam um binário que tende a trazê-lo de volta à posição direita. Como se chama esse momento?',basics,
+    ['Momento de endireitamento','Momento de guinada','Momento de trim longitudinal','Momento de inércia da área'],
+    'Seu módulo é o peso da embarcação multiplicado pelo braço de endireitamento GZ.')
+  add('treino.21','Estabilidade','Fácil','Em que situação um tanque largo causa maior preocupação com o efeito de superfície livre?',basics,
+    ['Parcialmente cheio, sem divisórias','Totalmente vazio e seco','Completamente cheio, sem ar','Preenchido com lastro sólido fixo'],
+    'O líquido pode deslocar-se para o bordo baixo e reduzir a altura metacêntrica efetiva.')
+  add('treino.22','Meteorologia','Fácil','Ar quente e úmido desloca-se horizontalmente sobre água fria e esfria até a saturação. Que fenômeno pode surgir?',weather,
+    ['Nevoeiro de advecção','Nevoeiro de radiação terrestre','Brisa marítima','Frente quente obrigatória'],
+    'O deslocamento leva a massa de ar sobre uma superfície mais fria que resfria sua camada inferior.')
+  add('treino.23','Meteorologia','Fácil','Uma estação registra aumento de pressão ao se aproximar do centro de um sistema fechado de isóbaras. Que sistema é esse?',weather,
+    ['Anticiclone','Depressão','Cavado de baixa pressão','Ciclone tropical'],
+    'No anticiclone, a pressão central é maior que a das áreas vizinhas.')
+  add('treino.24','Meteorologia','Fácil','Qual é o sentido típico da circulação do vento em superfície ao redor de uma baixa pressão no Hemisfério Sul?',weather,
+    ['Horário e convergente','Horário e divergente','Anti-horário e convergente','Anti-horário e divergente'],
+    'A rotação terrestre favorece o giro horário nessa baixa e o atrito permite fluxo para dentro.')
+  add('treino.25','Meteorologia','Fácil','Como se chama o transporte horizontal de calor pelo vento de uma região para outra?',weather,
+    ['Advecção térmica','Radiação solar','Condensação','Condução no casco'],
+    'A advecção transporta propriedades com o movimento horizontal do ar.')
+  add('treino.26','Publicações náuticas','Fácil','Na característica luminosa Iso 8s, quanto dura cada intervalo claro e cada intervalo escuro do ciclo?',chart,
+    ['4 s de luz e 4 s de escuro','8 s de luz e 8 s de escuro','2 s de luz e 6 s de escuro','6 s de luz e 2 s de escuro'],
+    'Uma luz isofásica alterna luz e obscuridade de igual duração dentro do período indicado.')
+  add('treino.27','Publicações náuticas','Fácil','Que publicação da DHN deve ser acompanhada para aplicar as correções divulgadas para o Roteiro?',chart,
+    ['Avisos aos Navegantes','Tábuas das Marés','Lista de Sinais Cegos','Almanaque Náutico'],
+    'Os avisos incluem correções destinadas aos volumes do Roteiro.')
+  add('treino.28','Balizamento','Fácil','Um sinal cardinal norte está junto a uma laje. Por qual lado do sinal fica o quadrante indicado para passagem?',basics,
+    ['Norte','Sul','Leste','Oeste'],
+    'O nome do sinal cardinal identifica o quadrante de águas navegáveis em relação à marca.')
+  add('treino.29','Balizamento','Fácil','Que ritmo de luz branca identifica uma marca de perigo isolado entre as alternativas?',basics,
+    ['Grupo de dois lampejos','Grupo de três lampejos rápidos','Nove lampejos rápidos por grupo','Seis lampejos rápidos e um longo'],
+    'O grupo de dois lampejos brancos corresponde à marca de perigo isolado. Os demais ritmos indicam cardinais.')
+  add('treino.30','Governo e manobra','Fácil','Em águas abertas, duas embarcações de propulsão mecânica estão à vista uma da outra. Pela regra 34, o que comunica uma delas ao emitir um apito curto de manobra?',rules,
+    ['Estou guinando para boreste','Estou guinando para bombordo','Estou dando máquinas atrás','Tenho dúvida sobre sua manobra'],
+    'Um apito curto indica guinada para boreste, dois para bombordo e três indicam máquinas atrás.')
   return bank
 }
 

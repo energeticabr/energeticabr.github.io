@@ -52,7 +52,7 @@ test('Mestre Amador corrige o simulado inteiro e separa histórico por curso',as
     assert.ok(get('main').textContent.includes(n+' / 40'))
     get('.answers button').click()
     assert.equal(root.querySelectorAll('.reason').length,4)
-    get('.go').click()
+    get('[data-next]').click()
   }
   assert.match(get('h1').textContent,/de 40 .*0 em branco/)
   get('.go').click()
