@@ -2,18 +2,31 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
 import {questions,openQuiz} from '../src/ui/praticagem.js'
-import {masterBank,masterPaper} from '../src/ui/mestre-amador.js'
+import {archivedMasterBank,masterChart,masterBank,masterPaper} from '../src/ui/mestre-amador.js'
 
 test('Mestre Amador tem alternativas distintas e quatro exercícios de carta no simulado',()=>{
-  const bank=masterBank(questions())
+  const bank=masterBank()
+  assert.equal(bank.length,100)
+  assert.equal(new Set(bank.map(q=>q.topic)).size,16)
+  assert.equal(new Set(bank.map(q=>q.prompt.replace(/\d+/g,'#'))).size,bank.length)
+  assert.ok(bank.every(q=>q.id.startsWith('ma.') && q.source))
   assert.equal(new Set(bank.map(q=>String(q.id))).size,bank.length)
   for(const q of bank){
     assert.equal(new Set(q.options.map(([text])=>text)).size,4,q.prompt)
     assert.ok(q.options.every(([text,note])=>text && note))
   }
+  const retired=archivedMasterBank(questions())
+  assert.ok(retired.some(q=>q.id==='ma.bearing5'))
+  assert.ok(bank.every(q=>q.id!=='ma.bearing5'))
+  assert.equal(bank.filter(q=>q.id.startsWith('ma.bearing')).length,1)
   const paper=masterPaper(bank,items=>items.slice())
   assert.equal(new Set(paper).size,40)
   assert.equal(paper.filter(q=>q.topic==='Carta náutica').length,4)
+  const seen=new Map(paper.map(q=>[q.id,1]))
+  const next=masterPaper(bank,items=>items.slice(),seen)
+  assert.equal(next.filter(q=>seen.has(q.id)).length,0)
+  assert.equal(new Set(next.filter(q=>q.topic==='Carta náutica').map(q=>q.id.split('.')[1].split('-')[0])).size,4)
+
 })
 
 test('Mestre Amador corrige o simulado inteiro e separa histórico por curso',async t=>{
@@ -23,6 +36,13 @@ test('Mestre Amador corrige o simulado inteiro e separa histórico por curso',as
   t.after(()=>{window.close();delete globalThis.document;delete globalThis.localStorage})
   window.HTMLElement.prototype.scrollIntoView=()=>{}
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+  for(const q of masterBank().filter(q=>q.topic==='Carta náutica')){
+    const main=document.createElement('main')
+    main.innerHTML='<h1 class="questionPrompt"></h1>'
+    masterChart(main,q)
+    assert.ok(main.querySelector('figure svg'),q.id)
+    assert.doesNotMatch(main.innerHTML,/NaN|undefined/,q.id)
+  }
   const records=[]
   const remote={read:async()=>[],write:async row=>records.push(row)}
   openQuiz({master:true,user:'teste',profileName:'Teste',remote})
@@ -35,7 +55,7 @@ test('Mestre Amador corrige o simulado inteiro e separa histórico por curso',as
   assert.equal(root.querySelectorAll('.readingGroup article').length,21)
   assert.equal(root.querySelectorAll('a[href*="/content/"]').length,0)
   get('[data-shortcut]').click()
-  assert.match(get('[data-topic="Navegação"]').textContent,/de 3[0-9]{2}/)
+  assert.match(get('[data-topic="Navegação"]').textContent,/de 23$/)
   get('[data-topic="Carta náutica"]').click()
   assert.ok(get('figure svg'))
   assert.equal(get('.chance b').textContent,'Muito alta')

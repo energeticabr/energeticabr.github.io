@@ -2,7 +2,6 @@
 import {writeFile, readFile, mkdir, copyFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {questions} from '../../apps/energetico-mobile/src/ui/praticagem.js'
 import {expandedBank,displayOptions} from '../../apps/energetico-mobile/src/ui/cadernos-praticagem.js'
 import {masterBank} from '../../apps/energetico-mobile/src/ui/mestre-amador.js'
 
@@ -10,9 +9,8 @@ const target = resolve(process.argv[2])
 const mobile = fileURLToPath(new URL('../../apps/energetico-mobile/',import.meta.url))
 const catalog = {}
 await mkdir(target,{recursive:true})
-const shared = questions()
-const practice = expandedBank(shared).items
-const master = masterBank(shared).filter(q=>String(q.id).startsWith('ma.'))
+const practice = expandedBank().items
+const master = masterBank()
 for (const q of [...practice,...master]){
   const id = String(q.id)
   const valid = /^[a-z0-9.-]+$/.test(id) || /^ma\.conceito\.[\p{L} ,–-]+\.\d+$/u.test(id)

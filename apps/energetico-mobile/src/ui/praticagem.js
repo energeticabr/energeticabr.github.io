@@ -8,7 +8,7 @@ import { archivedBank, expandedBank, displayOptions, subjectIndex, archiveNote, 
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, periodStats } from '../chat/praticagem-history.js'
 
 import { parsePapers, courseChoices, courseAttempt } from './curso-mestre.js'
-import { masterBank, masterReading, masterChart, masterPaper } from './mestre-amador.js'
+import { archivedMasterBank, masterBank, masterReading, masterChart, masterPaper } from './mestre-amador.js'
 
 const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
 const rules = "RIPEAM-72 · Regra "
@@ -241,7 +241,7 @@ function masterChance(q){
 
 export function openQuiz({user='local', profileName='', remote=null, ask=null, master=false, courseFile=remote?.course}={}){
   if(master) user='mestre:'+user
-  const {items:bank,exams}=master ? {items:masterBank(questions()),exams:[]} : expandedBank()
+  const {items:bank,exams}=master ? {items:masterBank(),exams:[]} : expandedBank()
   const {groups,unknown}=subjectIndex(bank,exams)
   const occurrences=officialByTopic(exams)
   const likelihood=topicLikelihood(exams)
@@ -552,7 +552,13 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   function priorQuestion(row){
     const id=String(row.Questao)
     const current=questionIndex.get(id)
-    if(current || master || !/^(?:\d+$|ps27\.)/.test(id)) return current
+    if(current) return current
+    if(master){
+      if(!/^(?:\d+$|ma\.)/.test(id)) return
+      archive ??= new Map(archivedMasterBank(questions()).map(q=>[String(q.id),q]))
+      return archive.get(id)
+    }
+    if(!/^(?:\d+$|ps27\.)/.test(id)) return current
     if(!archive){
       archive=new Map(archivedBank(questions()).items.map(q=>[String(q.id),q]))
     }
@@ -752,7 +758,14 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     addFilter(difficultyPicker,'level',levels,level,value=>{level=value})
     if(master){
       const exam=main.querySelector('[data-exam]')
-      exam.onclick=()=>start(masterPaper(bank,shuffle),true,false,null,true)
+      exam.onclick=()=>{
+        const seen=new Map(log.seen)
+        for(const row of history.rows()){
+          const time=Date.parse(row.Instante)
+          if(Number.isFinite(time)) seen.set(row.Questao,Math.max(time,seen.get(row.Questao) ?? 0))
+        }
+        start(masterPaper(bank,shuffle,seen),true,false,null,true)
+      }
       if(courseFile){
         const exams=main.querySelector('[data-exams]')
         const launches=[1,2,3].map(number=>{
