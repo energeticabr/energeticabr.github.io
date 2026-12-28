@@ -78,6 +78,14 @@
 .hr-payslip-contact-edit:disabled { opacity: .5; cursor: default; }
 .hr-gallery-card--weekly-payslip .gallery-record-actions { align-self: center; }
 .hr-gallery-card--weekly-payslip .hr-payslip-document-actions { display: grid; justify-items: end; gap: 6px; max-width: 152px; }
+.hr-gallery-card--weekly-payslip .hr-payslip-document-actions:has(> .hr-payslip-waive:not([hidden])) {
+  grid-template-columns: 40px minmax(0, 1fr);
+  max-width: 196px;
+}
+.hr-payslip-document-actions .hr-payslip-waive:enabled { color: #aa2019; border-color: #b42318; padding: 0; }
+.hr-payslip-document-actions .hr-payslip-sign { grid-column: 1 / -1; }
+.gallery-record-card.hr-gallery-card.hr-gallery-card--payslip-waived { background: #ffeb91; border-color: #c69923; }
+.hr-gallery-card--payslip-waived .hr-payslip-upload-status { color: #624400; }
 .hr-gallery-card--payslip-awaiting-signature .hr-payslip-document-actions { max-width: clamp(100px, 33vw, 152px); }
 .hr-payslip-document-actions .hr-gallery-button { width: 100%; }
 .hr-payslip-rubric-summary {
@@ -105,11 +113,17 @@
   .hr-payslip-rubric-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 480px) {
+  .gallery-record-card.hr-gallery-card.hr-gallery-card--with-contacts:has(.hr-payslip-waive:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) minmax(132px, 43%);
+  }
   .gallery-record-card.hr-gallery-card.hr-gallery-card--with-contacts {
     grid-template-columns: minmax(0, 1fr) minmax(88px, 33%);
   }
   .gallery-record-card.hr-gallery-card.hr-gallery-card--with-contacts:has(> .hr-gallery-payslip-pdf:not([hidden])) {
     grid-template-columns: 44px minmax(0, 1fr) minmax(88px, 33%);
+  }
+  .gallery-record-card.hr-gallery-card.hr-gallery-card--with-contacts:has(> .hr-gallery-payslip-pdf:not([hidden])):has(.hr-payslip-waive:not([hidden])) {
+    grid-template-columns: 44px minmax(0, 1fr) minmax(132px, 43%);
   }
   .hr-gallery-card--with-contacts:has(> .hr-gallery-payslip-pdf:not([hidden])) > .hr-gallery-card-header {
     grid-column: 1 / 3;

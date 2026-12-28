@@ -1051,6 +1051,39 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
     return cpf;
   }
 
+  function waiverButton(row, save, onWaived) {
+    const question = 'Tem certeza que deseja tornar desnecessária a submissão desse holerite semanal?';
+    const trigger = button('X', 'waive-weekly-payslip', () => {
+      if (active || digitalEditor?.writing) return;
+      digitalEditor?.close();
+      const state = dialog(question, row, () => trigger.hidden ? trigger.nextElementSibling : trigger, true);
+      const { body, signal, message } = state;
+      const no = button('Não', 'cancel-weekly-waiver', () => close());
+      const yes = button('Sim', 'confirm-weekly-waiver', async () => {
+        if (signal.aborted || state.writing) return;
+        state.writing = no.disabled = yes.disabled = true;
+        message.textContent = 'Salvando dispensa…';
+        try {
+          await save(row, { signal });
+          if (signal.aborted) return;
+          onWaived();
+          close(true);
+        } catch (error) {
+          if (!signal.aborted) message.textContent = errorMessage(error, 'Não foi possível dispensar o envio.');
+        } finally {
+          state.writing = no.disabled = yes.disabled = false;
+        }
+      });
+      const choices = el('div', '', 'hr-payslip-dialog-options hr-payslip-dialog-options--spread');
+      choices.append(no, yes);
+      body.append(el('strong', row.FORNECEDOR || 'ID ' + row.id), choices);
+      no.focus();
+    }, 'hr-gallery-button hr-payslip-waive');
+    trigger.setAttribute('aria-label', 'Dispensar envio do holerite semanal de ' + (row.FORNECEDOR || row.id));
+    trigger.hidden = true;
+    return trigger;
+  }
+
   function digitalControls(row, actions, card, markSigned, onDraft) {
     let pdf = row.digitalPayslipPdf ?? null;
     let signed = false;
@@ -1109,11 +1142,12 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
       onDraft(Boolean(pdf), newDraft, lines);
     }
 
-    function setStatus(isSigned, isAwaitingSignature) {
+    function setStatus(isSigned, isAwaitingSignature, waived = false) {
+      trigger.disabled = waived;
       signed = isSigned;
       awaitingSignature = isAwaitingSignature;
       if (signed && digitalEditor?.form === form && !digitalEditor.writing) digitalEditor.close();
-      sign.hidden = !pdf || signed;
+      sign.hidden = waived || !pdf || signed;
       preview.hidden = !awaitingSignature;
     }
 
@@ -1392,6 +1426,7 @@ export function createWeeklyPayslipActions({ doc, host, weekly = false, accounti
   }
 
   return {
+    waiverButton,
     accountingMonthControl,
     renderContacts,
     close,

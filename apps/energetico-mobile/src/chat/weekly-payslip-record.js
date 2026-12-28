@@ -488,6 +488,26 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return signedFiles(target, await listFiles(target, signal));
   }
 
+  async function waiveWeeklyPayslip(row, { signal } = {}) {
+    const target = await read(row, signal);
+    if (!target.name.startsWith('Holerite-' + payrollGalleryDay(target.current.fields.SEMANA_INICIO) + '-'))
+      throw new Error('Selecione um holerite semanal.');
+    if (target.current.fields.DISPENSA_ENVIO_SEMANAL === true) return;
+    const eTag = version(target.current);
+    if (!eTag || eTag === '*') throw new Error('Não foi possível confirmar a versão deste holerite.');
+    if (signedFiles(target, await listFiles(target, signal)).length)
+      throw new Error('Este holerite já possui via assinada. Atualize a lista.');
+    check(signal);
+    let failure;
+    try {
+      await repository.updateItem(siteKey, target.list.id, target.id, { DISPENSA_ENVIO_SEMANAL: true }, { eTag, signal });
+    } catch (error) { failure = error; }
+    const saved = await read(row, signal, target.list);
+    if (saved.current.fields.DISPENSA_ENVIO_SEMANAL !== true)
+      throw failure || new Error('Não foi possível confirmar a dispensa no SharePoint.');
+    onSaved();
+  }
+
   async function savePayslipAccountingMonth(row, input, { signal } = {}) {
     const month = String(input ?? '').trim();
     if (month && !new RegExp(`^${PAYSLIP_ACCOUNTING_MONTH_PATTERN}$`).test(month))
@@ -903,7 +923,7 @@ export function createWeeklyPayslipRecord({ repository, siteKey, resolveList, as
     return values;
   }
 
-  return { downloadPayslip, listSignedPayslips, listPayslipPreviewFiles, deleteSignedPayslip, downloadSignedPayslip, downloadSignedPayslips, downloadPayslipAttachment, uploadSignedPayslips, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth, saveFromFinance,
+  return { waiveWeeklyPayslip, downloadPayslip, listSignedPayslips, listPayslipPreviewFiles, deleteSignedPayslip, downloadSignedPayslip, downloadSignedPayslips, downloadPayslipAttachment, uploadSignedPayslips, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth, saveFromFinance,
     loadDigitalPayslip, saveDigitalPayslip, downloadDigitalPayslip, saveSignedDigitalPayslip,
     loadPayslipContact, loadPayslipContacts, savePayslipContact };
 }

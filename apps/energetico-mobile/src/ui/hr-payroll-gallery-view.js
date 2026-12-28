@@ -64,7 +64,7 @@ function displayValue(field, value) {
 export function createHrPayrollGallery({ document: documentOption,
   root: mountRootOption, gallery, presentation, request, requestReport, invalidateRelatedReports, loadEditor, saveEditor, deleteItem, loadPaymentOptions, savePayment, onClose, onHome, onCreate, getReceiptAttachments, readReceiptAttachment, openPayslip, closePayslip, openDatePayslips,
   openDateSignedPayslips, pickSignedPayslip, listSignedPayslips, uploadSignedPayslips, openSignedPayslip, loadPayslipEditor, savePayslipEditor, savePayslipAccountingMonth,
-  loadDigitalPayslip, saveDigitalPayslip, openDigitalPayslip, deleteSignedPayslip, payslipWhatsAppStatus,
+  waiveWeeklyPayslip, loadDigitalPayslip, saveDigitalPayslip, openDigitalPayslip, deleteSignedPayslip, payslipWhatsAppStatus,
   loadPayslipContact, loadPayslipContacts, savePayslipContact,
   loadPayslipSuppliers, loadPayslipPayments, createPayslip, loadBlankPayslipSuppliers, openBlankPayslips } = {}) {
   const documentRef = documentOption || mountRootOption?.ownerDocument || globalThis.document;
@@ -457,21 +457,27 @@ export function createHrPayrollGallery({ document: documentOption,
           if (rubricSummary && lines?.length) paintWeeklyRubrics(rubricSummary, lines, weeklyPayslipTotal(lines));
           submission.repaint(row);
         });
+        const waive = weekly && digital && typeof waiveWeeklyPayslip === 'function'
+          ? payslipActions.waiverButton(row, (...args) => runMutation(() => waiveWeeklyPayslip(...args)),
+            () => submission.update(row, 'waived')) : null;
+        if (waive) actions.prepend(waive);
         if (signedPreview) card.append(signedPreview);
         if (digital) card.append(digital.preview);
         card.append(cardHeader, actions);
         if (rubricSummary) card.append(rubricSummary);
         if (digital) card.append(digital.form, digital.message);
         submission.observe(row, state => {
+          if (waive) waive.hidden = state !== 'missing';
+          card.classList.toggle('hr-gallery-card--payslip-waived', state === 'waived');
           const awaitingSignature = state === 'missing' && hasDraft && !signedDeleted;
           card.classList.toggle('hr-gallery-card--payslip-signed', state === 'signed');
           card.classList.toggle('hr-gallery-card--payslip-awaiting-signature', awaitingSignature);
           card.classList.toggle('hr-gallery-card--payslip-missing', state === 'missing' && !awaitingSignature);
-          badge.textContent = { signed: weekly ? 'Via assinada' : 'Enviado',
+          badge.textContent = { waived: 'Envio dispensado', signed: weekly ? 'Via assinada' : 'Enviado',
             missing: awaitingSignature ? 'Aguardando assinatura' : 'Pendente',
             checking: 'Verificando…', unknown: 'Não verificado' }[state];
           if (signedPreview) signedPreview.hidden = state !== 'signed';
-          digital?.setStatus(state === 'signed', awaitingSignature);
+          digital?.setStatus(state === 'signed', awaitingSignature, state === 'waived');
         });
         target.append(card);
         continue;
@@ -546,13 +552,14 @@ export function createHrPayrollGallery({ document: documentOption,
       toggle.setAttribute("aria-expanded", String(expanded));
       const count = element('span', 'hr-payslip-date-count');
       toggle.append(count);
-      const progress = new Map(rows.map(row => [row, { state: signedPayslips && row.pdfFileName ? 'checking' : 'unknown' }]));
+      const progress = new Map(rows.map(row => [row, { state: weekly && row.weeklyWaived ? 'waived'
+        : signedPayslips && row.pdfFileName ? 'checking' : 'unknown' }]));
       function showProgress() {
-        const counts = { signed: 0, missing: 0, checking: 0, unknown: 0 };
+        const counts = { signed: 0, waived: 0, missing: 0, checking: 0, unknown: 0 };
         for (const { state } of progress.values()) counts[state]++;
-        const percent = Math.round(100 * counts.signed / (rows.length || 1));
+        const percent = Math.round(100 * (counts.signed + counts.waived) / (rows.length || 1));
         count.textContent = counts.checking ? `Verificando ${rows.length}…`
-          : `${counts.signed}/${rows.length} (${percent}%) enviados · ${counts.missing} ${counts.missing === 1 ? 'pendente' : 'pendentes'}`
+          : `${counts.signed + counts.waived}/${rows.length} (${percent}%) ${counts.waived ? 'resolvidos' : 'enviados'} · ${counts.missing} ${counts.missing === 1 ? 'pendente' : 'pendentes'}`
             + (counts.unknown ? ` · ${counts.unknown} ${counts.unknown === 1 ? 'não verificado' : 'não verificados'}` : '');
       }
       const submission = {
@@ -568,7 +575,7 @@ export function createHrPayrollGallery({ document: documentOption,
         update(row, state) {
           if (!group.isConnected || !opened) return;
           const entry = progress.get(row);
-          if (entry.state === state) return;
+          if (entry.state === state || entry.state === 'waived') return;
           entry.state = state;
           entry.paint?.(state);
           showProgress();
