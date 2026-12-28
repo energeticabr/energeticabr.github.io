@@ -621,14 +621,16 @@ export function createHrPayrollGalleryData({
     } finally { cached.observers.delete(observe); }
     if (gallery === 'HOLERITE' && weeklyFriday) {
       const currentWeek = provisionDayOffset(weeklyFriday, -4);
-      const periodPrefix = `Holerite-${currentWeek}-`;
       const history = weeklyPayslipSalaryHistory(all);
-      const weeklyRows = all.filter(row => row.pdfFileName.startsWith(periodPrefix) || row.digitalPayslipPdf);
+      const weeklyRows = all.filter(row => {
+        const week = payrollGalleryDay(row.SEMANA_INICIO);
+        return week && week <= currentWeek && row.pdfFileName.startsWith(`Holerite-${week}-`);
+      });
       // Verify entire historical groups before applying the user's search and filters.
       const pastWeeks = new Map();
       for (const row of weeklyRows) {
         const week = payrollGalleryDay(row.SEMANA_INICIO);
-        if (!week || week >= currentWeek) continue;
+        if (week === currentWeek) continue;
         if (!pastWeeks.has(week)) pastWeeks.set(week, []);
         pastWeeks.get(week).push(row);
       }
