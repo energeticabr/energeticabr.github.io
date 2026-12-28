@@ -11,8 +11,12 @@ test('cadernos, gabaritos, fontes, numeração e tentativas',()=>{
   const legacy=questions()
   const {items,exams,original}=expandedBank(legacy)
   assert.equal(legacy.length,2010)
-  assert.equal(original.length,66)
-  assert.equal(items.length,17134)
+  assert.equal(original.length,79)
+  assert.ok(original.every(q=>items.includes(q)))
+  assert.ok(items.every(q=>q.scan || (typeof q.id==='string' && !q.family)))
+  assert.equal(new Set(items.map(q=>q.topic)).size,24)
+  assert.equal(new Set(items.map(q=>q.stem||q.prompt)).size,items.length)
+  assert.equal(items.length,599)
   assert.deepEqual(exams.slice(0,7).map(exam=>exam.rows[0].origin),[
     '(Praticante de Prático-2006)','(Praticante de Prático-2008)',
     '(Praticante de Prático-2011)','(Praticante de Prático-2012)',
@@ -70,8 +74,8 @@ test('todos os itens de concurso estão no tema, sem duplicar ou pontuar anulaç
   const {items,exams}=expandedBank(questions())
   const {groups,unknown}=subjectIndex(items,exams)
   const all=[...groups.values()].flatMap(group=>group.items)
-  assert.equal(all.length,17134)
-  assert.equal(new Set(all.map(q=>String(q.id))).size,17134)
+  assert.equal(all.length,599)
+  assert.equal(new Set(all.map(q=>String(q.id))).size,599)
   assert.equal(all.filter(q=>q.scan).length,506)
   const archived=[...groups.values()].flatMap(group=>group.archive)
   const records=[...all.filter(q=>q.scan),...archived,...unknown]
@@ -170,7 +174,7 @@ test('índice por tema, anuladas, gabarito original e série oficial do tema',t=
   assert.equal(main.querySelectorAll('.letters button:disabled').length,5)
   assert.equal(main.querySelectorAll('.note .reason.incorrect').length,4)
   assert.equal(main.querySelectorAll('.note .reason.correct').length,1)
-  main.lastElementChild.click()
+  main.querySelector('[data-next]').click()
   assert.match(main.querySelector('h1').textContent,/acertos em 1/)
   home()
   openItem('transp-39')
@@ -212,7 +216,7 @@ test('índice por tema, anuladas, gabarito original e série oficial do tema',t=
   for(const item of [series.at(-1),...series.slice(0,-1)]){
     assert.equal(main.querySelector('.sheet img').getAttribute('src'),item.scan)
     main.querySelector('.letters button').click()
-    main.lastElementChild.click()
+    main.querySelector('[data-next]').click()
   }
   assert.ok(main.querySelector('h1').textContent.endsWith('em '+series.length))
   main.querySelector('button').click()

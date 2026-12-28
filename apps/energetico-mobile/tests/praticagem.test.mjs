@@ -97,13 +97,13 @@ test("NBPAR sem atalho náutico, correção e revisão do treino no PRÁTICOS",t
   for(const level of ['Fácil','Média','Difícil']){
     chooseLevel(level)
     assert.equal(main.querySelector('[aria-pressed=true]').dataset.level,level)
-    main.querySelector('[data-topic="Radar"]').click()
+    main.querySelector('[data-topic="Navegação"]').click()
     assert.equal(main.querySelector('.difficulty b').textContent,{'Fácil':'Baixa','Média':'Média','Difícil':'Alta'}[level])
     root.querySelector('[data-home]').click()
     assert.equal(main.querySelector('[aria-pressed=true]').dataset.level,level)
   }
   chooseLevel('')
-  root.querySelector('[data-topic="Inglês marítimo"]').click()
+  root.querySelector('[data-topic="Planejamento portuário"]').click()
   const first=root.querySelector('h1').textContent
   root.querySelector('[data-skip]').click()
   assert.notEqual(root.querySelector('h1').textContent,first)
@@ -111,7 +111,7 @@ test("NBPAR sem atalho náutico, correção e revisão do treino no PRÁTICOS",t
   assert.match(prev.textContent,/Anterior/)
   prev.click()
   assert.equal(root.querySelector('h1').textContent,first)
-  assert.equal(main.querySelector('.chance b').textContent,'Baixa')
+  assert.equal(main.querySelector('.chance b').textContent,chance('Planejamento portuário').label)
   const buttons=root.querySelectorAll("main .answers button")
   assert.equal(root.querySelector('.origin').textContent,'CODEX')
   const q=expandedBank(questions()).items.find(item=>item.prompt===root.querySelector("h1").textContent)
@@ -128,7 +128,7 @@ test("NBPAR sem atalho náutico, correção e revisão do treino no PRÁTICOS",t
   assert.ok(right.querySelector('.reason.correct'))
   assert.ok(root.querySelector('button.no .reason.incorrect'))
   assert.ok(root.querySelector("main").textContent.includes(q.source))
-  root.querySelector('main .go').click()
+  root.querySelector('main [data-next]').click()
   root.querySelector('[data-previous]').click()
   assert.equal(root.querySelector('h1').textContent,first)
   assert.ok(root.querySelector('button.no'))

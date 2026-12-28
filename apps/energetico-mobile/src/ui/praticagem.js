@@ -241,7 +241,7 @@ function masterChance(q){
 
 export function openQuiz({user='local', profileName='', remote=null, ask=null, master=false, courseFile=remote?.course}={}){
   if(master) user='mestre:'+user
-  const {items:bank,exams}=master ? {items:masterBank(questions()),exams:[]} : expandedBank(questions())
+  const {items:bank,exams}=master ? {items:masterBank(questions()),exams:[]} : expandedBank()
   const {groups,unknown}=subjectIndex(bank,exams)
   const occurrences=officialByTopic(exams)
   const likelihood=topicLikelihood(exams)

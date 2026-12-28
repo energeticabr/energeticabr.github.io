@@ -2,7 +2,6 @@ import { createPinchZoom } from '../web/pinch-zoom.js'
 import comments from './pscpp/comentarios.json' with { type:'json' }
 import { focusedCases } from './pscpp/avancadas.js'
 import { difficulty } from './pscpp/niveis.js'
-import { completeBank } from './pscpp/banco.js'
 import { programURL,bibliographyURL } from './pscpp/recorte.js'
 import supplement from './complemento-marinha.json' with { type:'json' }
 import recent from './recortes-marinha.json' with { type:'json' }
@@ -99,16 +98,12 @@ export function officialByTopic(exams){
   return byTopic
 }
 
-export function expandedBank(legacy){
+export function expandedBank(){
   const exams=examLibrary()
   const original=caseStudies().map(classify)
-  const items=[...legacy,...exams.flatMap(exam=>exam.active),...original]
-  // O lote complementar não desloca itens nem altera os IDs das tentativas.
-  const base=items.filter(q=>!/^ca2[2-5][ab]$/.test(q.collection))
-  const drills=completeBank(base,exams)
-  items.push(...drills,...focusedCases())
+  const items=[...exams.flatMap(exam=>exam.active),...original,...focusedCases()]
   for(const q of items) if(!q.scan && !q.difficulty) q.difficulty=difficulty(q)
-  return {exams,original,items,drills}
+  return {exams,original,items}
 }
 
 export function displayOptions(q,randomize){

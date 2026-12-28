@@ -1,11 +1,29 @@
+import { completeBank } from '../src/ui/pscpp/banco.js'
+import { focusedCases } from '../src/ui/pscpp/avancadas.js'
+import { difficulty } from '../src/ui/pscpp/niveis.js'
+import { caseStudies } from '../src/ui/autorais-pscpp.js'
+import { classify } from '../src/ui/pscpp/recorte.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {questions} from '../src/ui/praticagem.js'
-import {expandedBank,displayOptions} from '../src/ui/cadernos-praticagem.js'
+import {examLibrary,displayOptions} from '../src/ui/cadernos-praticagem.js'
 import {distribution} from '../src/ui/pscpp/banco.js'
 import {axis,reserve} from '../src/ui/pscpp/recorte.js'
 
-const {items,exams,drills}=expandedBank(questions())
+// Validação do acervo anterior, fora do treino publicado.
+function fullBank(legacy){
+  const original=caseStudies().filter(q=>!q.id.includes('-cen-')).map(classify)
+  const exams=examLibrary()
+  const items=[...legacy,...exams.flatMap(exam=>exam.active),...original]
+  // O lote complementar não desloca itens nem altera os IDs das tentativas.
+  const base=items.filter(q=>!/^ca2[2-5][ab]$/.test(q.collection))
+  const drills=completeBank(base,exams)
+  items.push(...drills,...focusedCases())
+  for(const q of items) if(!q.scan && !q.difficulty) q.difficulty=difficulty(q)
+  return {exams,original,items,drills}
+}
+
+const {items,exams,drills}=fullBank(questions())
 
 test('banco alinhado ao recorte: total líquido, identificadores, alternativas e justificativas',()=>{
   assert.equal(items.length,17134)
