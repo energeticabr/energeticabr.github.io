@@ -520,7 +520,7 @@ export function createHrPayrollGalleryData({
     const selectedFields = config.fields.map(([, aliases]) => aliases[0]);
     if (gallery === 'HOLERITE') {
       selectedFields.push('CHAVE', 'IDFORNECEDOR', 'SITUACAO');
-      if (!accounting) selectedFields.push('HOLERITE_REVISAO', 'RUBRICAS');
+      if (!accounting) selectedFields.push('HOLERITE_REVISAO', 'RUBRICAS', 'DISPENSA_ENVIO_SEMANAL');
     }
     // STATUS is optional on IDFOLHA. Read it when available without selecting a possibly missing column.
     const expandedFields = gallery === 'FOLHAPGTO' || gallery === 'IDFOLHA' && includeSearchFields ? 'fields' : `fields($select=${selectedFields})`;
@@ -549,6 +549,7 @@ export function createHrPayrollGalleryData({
         const value = hrPayrollFieldValue(fields, aliases);
         if (value !== undefined) row[key] = value;
       }
+      if (gallery === 'HOLERITE' && fields.DISPENSA_ENVIO_SEMANAL === true) row.weeklyWaived = true;
       if (gallery === 'HOLERITE') Object.assign(row, weeklyPayslipDisplay(fields, row.pdfFileName));
       if (gallery === 'IDFOLHA' && includeSearchFields) {
         const status = hrPayrollFieldValue(fields, ['STATUS']);
@@ -635,7 +636,8 @@ export function createHrPayrollGalleryData({
         pastWeeks.get(week).push(row);
       }
       const completedWeeks = new Set();
-      for (const [week, rows] of pastWeeks) {
+      for (const [week, group] of pastWeeks) {
+        const rows = group.filter(row => !row.weeklyWaived);
         let completed = true;
         for (let start = 0; start < rows.length; start += 4) {
           progress.check();
@@ -801,7 +803,7 @@ export function createHrPayrollGalleryData({
     const { rows } = await loadFilteredPage('HOLERITE', {
       groupByDate: true, weeklyFriday: weeklyPayslipFriday(now()), refresh: true, signal,
     });
-    const checkable = rows.filter(row => row.pdfFileName);
+    const checkable = rows.filter(row => row.pdfFileName && !row.weeklyWaived);
     let pending = 0;
     for (let start = 0; start < checkable.length; start += 4) {
       signal?.throwIfAborted();

@@ -302,6 +302,8 @@ test('conta apenas os holerites semanais fechados sem via assinada', async () =>
   } });
   const current = '2026-12-28';
   const rows = [row('1', current), row('2', current), row('3', '2026-12-21'), row('4', current, 'ABERTO')];
+  rows[0].eTag = '"signed"';
+  rows[2].eTag = '"v1"';
   const signed = new Set(['1']);
   let readFails = false;
   const data = galleryData.createHrPayrollGalleryData({
@@ -309,6 +311,12 @@ test('conta apenas os holerites semanais fechados sem via assinada', async () =>
     repository: {
       async resolveList() { return { status: 'resolved', id: 'holerites' }; },
       async getItemsPage() { return { items: rows }; },
+      async updateItem(_site, _list, id, patch, options) {
+        assert.equal(id, '3');
+        assert.equal(options.eTag, '"v1"');
+        assert.deepEqual(patch, { DISPENSA_ENVIO_SEMANAL: true });
+        Object.assign(rows[2].fields, patch);
+      },
       async getItem(_site, _list, id) { return rows.find(row => row.id === id); },
       async listAttachments(_site, _list, id) {
         if (readFails) throw new Error('SharePoint indisponível');
@@ -323,8 +331,11 @@ test('conta apenas os holerites semanais fechados sem via assinada', async () =>
   assert.equal(await data.loadWeeklyPendingCount(), 2);
   signed.add('2');
   assert.equal(await data.loadWeeklyPendingCount(), 1);
-  signed.add('3');
+  await assert.rejects(data.waiveWeeklyPayslip(weekly.rows.find(row => row.id === '1')), /já possui via assinada/);
+  await data.waiveWeeklyPayslip(weekly.rows.find(row => row.id === '3'));
   assert.equal(await data.loadWeeklyPendingCount(), 0);
+  const refreshed = await data.loadFilteredPage('HOLERITE', { groupByDate: true, weeklyFriday: '2027-01-01' });
+  assert.deepEqual(refreshed.dateGroups.map(group => group.date), ['2027-01-01']);
   signed.delete('1');
   assert.equal(await data.loadWeeklyPendingCount(), 1);
   readFails = true;

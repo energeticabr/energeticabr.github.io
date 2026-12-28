@@ -8629,6 +8629,8 @@ export function createAppController({
                   return target.preview();
                 },
               } : {}),
+              waiveWeeklyPayslip: weekly && typeof data.waiveWeeklyPayslip === 'function'
+                ? (row, options) => data.waiveWeeklyPayslip(row, options) : undefined,
               savePayslipAccountingMonth: typeof data.savePayslipAccountingMonth === 'function'
                 ? (row, value, options) => data.savePayslipAccountingMonth(row, value, options) : undefined,
               openDatePayslips: typeof data.downloadPayslipsByDate === 'function' ? async (date, options) => {

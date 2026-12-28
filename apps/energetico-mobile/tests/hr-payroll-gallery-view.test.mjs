@@ -674,6 +674,40 @@ test('Assinar digitalmente formata o CPF e aponta por que um valor inválido blo
   assert.deepEqual(opened, ['modelo.pdf']);
 });
 
+test('dispensa semanal exige confirmação, fica amarela e sai das pendências', async t => {
+  const dom = new JSDOM('<main id="app"></main>');
+  const doc = dom.window.document;
+  const row = { id: '9', FORNECEDOR: 'Ada', pdfFileName: 'Holerite-9.pdf' };
+  let writes = 0;
+  const gallery = createHrPayrollGallery({ document: doc, gallery: 'HOLERITE', presentation: 'weekly',
+    request: async (kind, _page, _size, _cursor, { weeklyFriday }) => ({
+      ...response(kind, 1, [row]), dateGroups: [{ date: weeklyFriday, rows: [row] }],
+    }),
+    listSignedPayslips: async () => [],
+    loadDigitalPayslip: async () => ({}), saveDigitalPayslip: async () => {}, openDigitalPayslip: async () => {},
+    waiveWeeklyPayslip: async selected => { assert.equal(selected.id, row.id); writes++; },
+  });
+  t.after(() => { gallery.destroy(); dom.window.close(); });
+  await gallery.open();
+  await new Promise(resolve => setImmediate(resolve));
+  const action = name => doc.querySelector('[data-action="' + name + '"]');
+  const x = action('waive-weekly-payslip');
+  assert.equal(x.hidden, false);
+  assert.equal(x.nextElementSibling, action('payslip-document'));
+  x.click();
+  assert.equal(doc.querySelector('[data-payslip-dialog] h2').textContent,
+    'Tem certeza que deseja tornar desnecessária a submissão desse holerite semanal?');
+  action('cancel-weekly-waiver').click();
+  assert.equal(writes, 0);
+  x.click();
+  action('confirm-weekly-waiver').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(writes, 1);
+  assert.equal(x.hidden, true);
+  assert.equal(doc.querySelector('.hr-gallery-card--payslip-waived .hr-payslip-upload-status').textContent, 'Envio dispensado');
+  assert.match(doc.querySelector('.hr-payslip-date-count').textContent, /1\/1 .*0 pendentes/);
+});
+
 test('Documento exibe a tabela semanal com regras fixas, calcula os totais e reabre o PDF salvo para assinatura', async t => {
   const dom = new JSDOM('<main id="app"></main>');
   const doc = dom.window.document;
