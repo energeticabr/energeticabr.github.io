@@ -4,7 +4,7 @@ import { topicLikelihood, frequencyLabel } from './cadernos-praticagem.js'
 import { levels, difficultyLabel } from './pscpp/niveis.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { readingView } from './pscpp/bibliografia.js'
-import { expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, setPaperZoom, resultsNote, officialByTopic } from './cadernos-praticagem.js'
+import { archivedBank, expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, setPaperZoom, resultsNote, officialByTopic } from './cadernos-praticagem.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, periodStats } from '../chat/praticagem-history.js'
 
 import { parsePapers, courseChoices, courseAttempt } from './curso-mestre.js'
@@ -547,17 +547,28 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   let model
   const personalPapers=new Map()
   const questionIndex=new Map(bank.map(q=>[String(q.id),q]))
+  // Busque o acervo retirado somente para rever tentativas antigas.
+  let archive
+  function priorQuestion(row){
+    const id=String(row.Questao)
+    const current=questionIndex.get(id)
+    if(current || master || !/^(?:\d+$|ps27\.)/.test(id)) return current
+    if(!archive){
+      archive=new Map(archivedBank(questions()).items.map(q=>[String(q.id),q]))
+    }
+    return archive.get(id)
+  }
   const reviewList={
     limit:15,
     lookup:row=>{
-      const question=questionIndex.get(String(row.Questao))
+      const question=priorQuestion(row)
       if(!question?.course) return reviewData(row,question)
       const choices=courseChoices(question)
       const selected=choices.findIndex(choice=>choice[2]===row.Resposta)
       if(selected<0 || row.Gabarito!==question.options[0][2]) return null
       return {choices,selected,letters:true}
     },
-    subject:row=>questionIndex.get(String(row.Questao))?.topic ?? row.Tema,
+    subject:row=>priorQuestion(row)?.topic ?? row.Tema,
     open:row=>navigate(()=>reviewAttempt(row))
   }
   const history=createHistory(user,remote,storage,()=>{
@@ -892,7 +903,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     navigation(false,true)
     leaveQuestion()
     dialog.scrollTop=0
-    const question=questionIndex.get(String(row.Questao))
+    const question=priorQuestion(row)
     const info=reviewList.lookup(row)
     if(info){
       const mark=renderQuestion(question,info.choices,'Meu histórico',null,{...info,row})

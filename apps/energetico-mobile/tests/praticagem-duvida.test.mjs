@@ -57,7 +57,7 @@ test('dúvida antes e depois de responder, continuidade e pop-up com resposta em
   assert.equal(calls[1].turns.length,1)
   assert.equal(Object.keys(localStorage).filter(key=>key.startsWith("nb.praticagem.v2.")).length,1)
   root.querySelector('dialog.reply').close()
-  main.lastElementChild.click()
+  main.querySelector('[data-next]').click()
   send('Qual o tema?')
   await nextTask()
   assert.equal(calls[2].item,'dpc2006-21')
@@ -75,7 +75,7 @@ test('ignora a resposta tardia ao trocar de questão e preserva dúvida em caso 
   send('Explique A')
   assert.equal(root.querySelector('dialog.reply textarea').readOnly,true)
   main.querySelector('.letters button').click()
-  main.lastElementChild.click()
+  main.querySelector('[data-next]').click()
   assert.equal(signal.aborted,true)
   finish('resposta anterior')
   await nextTask()
@@ -115,7 +115,7 @@ test('Voltar mantém a correção, a posição, a ordem da prova e as dúvidas s
   const calls=[]
   const {root,dialog,main,send}=setup(t,async data=>{calls.push(data);return 'Pista'})
   const back=()=>root.querySelector('[data-back]').click()
-  const forward=()=>main.lastElementChild.click()
+  const forward=()=>main.querySelector('[data-next]').click()
   const answer=()=>main.querySelector('.letters button:nth-child(2)').click()
   const attempts=()=>Object.keys(localStorage).filter(k=>k.startsWith('nb.praticagem.v2.')).length
   answer()
@@ -201,7 +201,7 @@ test('Voltar do resultado recupera a consulta e depois o índice expandido',t=>{
   dialog.scrollTop=185
   main.querySelector('[data-item="dpc2006-1"]').click()
   main.querySelector('.letters button').click()
-  main.lastElementChild.click()
+  main.querySelector('[data-next]').click()
   assert.match(main.querySelector('h1').textContent,/acertos em 1/)
   back()
   assert.ok(main.querySelector('[aria-live] p'))
