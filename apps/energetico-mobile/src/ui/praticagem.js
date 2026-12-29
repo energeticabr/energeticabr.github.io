@@ -1,3 +1,4 @@
+import { showStudyPlan } from './planejamento.js'
 import { calculatorButton } from './calculadora.js'
 import { chooseQuestion, eligibleQuestions, exposureLog, learner } from './treino-praticagem.js'
 import { topicLikelihood, frequencyLabel } from './cadernos-praticagem.js'
@@ -745,7 +746,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         <button data-exam>Simulado comentado · 40 questões</button>
       </details>` : ''}
       <button class="go">⤨　Modo aleatório</button>
-      ${master?'':'<button data-lessons>Aulas</button>'}
+      ${master?'':'<button data-plan>Planejamento semanal</button><button data-lessons>Aulas</button>'}
       ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
       <button data-history>Meu histórico　↗</button>
       <button data-reading>Bibliografia　↗</button>
@@ -849,6 +850,12 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         picker.append(button)
       }
     }
+    if(!master) main.querySelector('[data-plan]').onclick=()=>navigate(()=>{
+      view='plan'
+      navigation(false,true)
+      showStudyPlan(main)
+      dialog.scrollTop=0
+    })
     if(!master) main.querySelector('[data-lessons]').onclick=()=>navigate(()=>{
       view='lessons'
       navigation(false,true)
