@@ -203,15 +203,26 @@ test('os simulados usam a sessão do histórico, sem download externo, em ordem 
 test('Aulas salva data e duração por aluno sem contar como tentativa',async t=>{
   const {main,back}=openStudent(t)
   main.querySelector('[data-lessons]').click()
-  const module=main.querySelector('input[type=date]').parentNode.parentNode
+  const module=main.querySelector('input[type=date]').closest('details')
   module.open=true
   module.ontoggle()
   const date=module.querySelector('input[type=date]')
   const minutes=module.querySelector('input[type=number]')
-  minutes.value='75'
-  minutes.onchange()
+  const submit=module.querySelector('button')
+  const stored=()=>createHistory('local',null,localStorage,idle).lessonValues()
+  assert.equal(submit.textContent,'Submeter')
+  assert.equal(submit.disabled,true)
   date.value='2026-01-12'
   date.onchange()
+  assert.equal(stored().size,0)
+  assert.equal(module.classList.contains('done'),false)
+  minutes.value='75'
+  minutes.onchange()
+  assert.equal(date.value,'2026-01-12')
+  assert.equal(stored().size,1)
+  submit.click()
+  assert.equal(submit.disabled,true)
+  assert.equal(module.classList.contains('done'),true)
   assert.match(main.querySelector('.lessonProgress').textContent,/1h 15min/)
   back()
   main.querySelector('[data-lessons]').click()
@@ -220,6 +231,16 @@ test('Aulas salva data e duração por aluno sem contar como tentativa',async t=
   assert.equal(history.rows().length,0)
   assert.equal(history.lessonValues().size,2)
   assert.equal(createHistory('outro',null,localStorage,idle).lessonValues().size,0)
-  await history.saveLesson([...history.lessonValues().keys()].find(k=>!k.includes(':')),'')
+  const edit=main.querySelector('input[type=date]')
+  const save=edit.closest('details').querySelector('button')
+  edit.value='2026-01-13'
+  edit.onchange()
+  assert.ok([...stored().values()].includes('2026-01-12'))
+  save.click()
+  assert.ok([...stored().values()].includes('2026-01-13'))
+  edit.value=''
+  edit.onchange()
+  assert.equal(stored().size,2)
+  save.click()
   assert.equal(createHistory('local',null,localStorage,idle).lessonValues().size,1)
 })

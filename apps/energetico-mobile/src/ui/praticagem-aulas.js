@@ -72,13 +72,20 @@ export function showLessons(main,history){
       info.textContent='Sem aulas cadastradas'
       return
     }
-    const date=field(details,'Data de conclusão','date')
+    const controls=element(details,'div')
+    controls.className='lessonDate'
+    const date=field(controls,'Data de conclusão','date')
     date.max=today()
-    date.onchange=()=>{
-      if(!date.checkValidity() || date.value>today()){
-        date.reportValidity()
-        return
-      }
+    const submit=element(controls,'button','Submeter')
+    submit.type='button'
+    let savedDate=''
+    function checkDraft(){
+      submit.disabled=date.value===savedDate || !date.validity.valid
+    }
+    date.oninput=date.onchange=checkDraft
+    submit.onclick=()=>{
+      date.max=today()
+      if(!date.reportValidity() || date.value===savedDate) return
       void history.saveLesson(mod.id,date.value)
     }
     const inputs=[]
@@ -108,7 +115,10 @@ export function showLessons(main,history){
       info.textContent=[state.date ? '✓ '+state.date.split('-').reverse().join('/') : '',mod.lessons.length===1?'1 aula':mod.lessons.length+' aulas',
         state.total?displayTime(state.total):'',state.missing?state.missing+' sem duração':''].filter(Boolean).join(' · ')
       details.classList.toggle('done',Boolean(state.date))
-      if(!date.matches(':focus')) date.value=state.date
+      // Uma sincronização ou edição de minutos não deve descartar a data em edição.
+      if(date.value===savedDate && !date.validity.badInput) date.value=state.date
+      savedDate=state.date
+      checkDraft()
       inputs.forEach((input,i)=>{
         if(!input.matches(':focus')) input.value=state.minutes[i]??''
       })

@@ -377,6 +377,10 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .lessons .done>summary small{color:#006d59;font-weight:700}
   .lessonProgress{background:#e0f3f3;font-size:15px}
   .lessonProgress progress{display:block;width:100%;accent-color:#00786f;margin:7px 0}
+  .lessonDate{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:8px 0 14px}
+  .lessonDate label{flex:1 1 155px;min-width:0;margin:0}
+  .lessonDate button{width:auto;min-height:44px;margin:0;padding:8px 12px;background:#082947;color:white;border-radius:9px;box-shadow:none}
+  .lessonDate button:disabled{opacity:1;background:#e1e9ed;color:#47627a;cursor:default}
   .lessonRow{display:grid;grid-template-columns:minmax(0,1fr) 78px;gap:8px;border-top:1px solid #e1e9ed;align-items:center;padding:10px 0}
   .lessons label{display:block;font-size:13px;font-weight:600;margin:5px 0}
   .lessons input{display:block;box-sizing:border-box;width:100%;max-width:210px;min-width:0;min-height:44px;border:1px solid #9cb8cc;border-radius:9px;background:white;color:#082947;padding:6px;font:16px system-ui}
