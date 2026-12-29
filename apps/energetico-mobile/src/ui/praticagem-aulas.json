@@ -136,7 +136,8 @@
           },
           {
             "title": "Dúvidas da seção 5 (1m 59m)",
-            "minutes": null
+            "minutes": null,
+            "estimatedMinutes": 119
           }
         ]
       },
@@ -1960,7 +1961,8 @@
           },
           {
             "title": "Regras 24 (final) a 25 (59h)",
-            "minutes": null
+            "minutes": null,
+            "estimatedMinutes": 59
           },
           {
             "title": "Regras 25 (final) a 27",
@@ -3426,7 +3428,8 @@
         "lessons": [
           {
             "title": "Capítulo 1  (48h)",
-            "minutes": null
+            "minutes": null,
+            "estimatedMinutes": 48
           }
         ]
       },
@@ -4727,7 +4730,8 @@
             "title": "Correção de NAVEGAÇÃO E ARTENAVAL - 04/04/2026",
             "minutes": null
           }
-        ]
+        ],
+        "publishedMinutes": 3342
       },
       {
         "id": "bz-7c2c7aaf7cab4bd8",
@@ -4780,7 +4784,8 @@
             "title": "Correção de METEOROLOGIA - 06/12/2025",
             "minutes": null
           }
-        ]
+        ],
+        "publishedMinutes": 2982
       },
       {
         "id": "bz-95e6ff42377623e2",
@@ -4833,7 +4838,8 @@
             "title": "Correção de NAVEGAÇÃO - 02/08/2025",
             "minutes": 112
           }
-        ]
+        ],
+        "publishedMinutes": 2490
       },
       {
         "id": "bz-41efe3eefb88fd37",
@@ -4886,7 +4892,8 @@
             "title": "Correção PNA Resist. e Prop. - 28/06/25",
             "minutes": null
           }
-        ]
+        ],
+        "publishedMinutes": 2563
       },
       {
         "id": "bz-81f8d213d94834fa",
@@ -4939,7 +4946,8 @@
             "title": "Correção de METEOROLOGIA - 05/04/2025",
             "minutes": null
           }
-        ]
+        ],
+        "publishedMinutes": 2520
       },
       {
         "id": "bz-8c81b300c3acdb61",
@@ -4988,7 +4996,8 @@
             "title": "Correção de LEGISLAÇÃO - 07/12/2024",
             "minutes": 166
           }
-        ]
+        ],
+        "publishedMinutes": 1980
       }
     ]
   },
@@ -5185,7 +5194,8 @@
           },
           {
             "title": "Dúvidas da seção 5 (1m 59m)",
-            "minutes": null
+            "minutes": null,
+            "estimatedMinutes": 119
           },
           {
             "title": "Item 5.6 e 5.7",
@@ -6391,7 +6401,8 @@
           },
           {
             "title": "Capítulo 2 - Parte 2 (1m 19m))",
-            "minutes": null
+            "minutes": null,
+            "estimatedMinutes": 79
           }
         ]
       },

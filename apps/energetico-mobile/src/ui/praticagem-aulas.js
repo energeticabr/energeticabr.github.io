@@ -15,14 +15,17 @@ export function lessonProgress(history){
   const values=history.lessonValues()
   const stats=new Map()
   for(const mod of modules){
-    const minutes=mod.lessons.map((lesson,i)=>values.get(mod.id+':'+i) ?? lesson.minutes)
+    const minutes=mod.lessons.map((lesson,i)=>values.get(mod.id+':'+i) ?? lesson.minutes ?? lesson.estimatedMinutes ?? null)
     const dates=mod.lessons.map((_,i)=>values.get(mod.id+':date:'+i) || '')
     const confirmed=dates.filter(Boolean)
     const last=confirmed.sort().at(-1)
     const date=confirmed.length===dates.length ? last : ''
-    const studied=minutes.reduce((sum,v,i)=>sum+(dates[i]?Number(v):0),0)
-    stats.set(mod,{date,dates,last,studied,count:confirmed.length,minutes,
-      total:minutes.reduce((sum,v)=>sum+Number(v),0),missing:minutes.filter(v=>v==null).length})
+    const individual=minutes.reduce((sum,v)=>sum+Number(v),0)
+    // A BZ publica a carga da rodada inteira, incluindo as correções sem minutagem.
+    const total=Math.max(individual,mod.publishedMinutes ?? 0)
+    const studied=date ? total : minutes.reduce((sum,v,i)=>sum+(dates[i]?Number(v):0),0)
+    stats.set(mod,{date,dates,last,studied,count:confirmed.length,minutes,total,
+      missing:minutes.filter(v=>v==null).length})
   }
   function summary(list){
     list=list.filter(m=>m.lessons.length)
@@ -44,9 +47,9 @@ export function lessonSummary(parent,progress){
   bar.max=total
   bar.value=count
   bar.setAttribute('aria-label','Módulos concluídos')
-  element(card,'div',displayTime(minutes)+' concluídos de '+displayTime(available)+' com duração informada')
+  element(card,'div',displayTime(minutes)+' concluídos de '+displayTime(available)+' (estimativa)')
   if(last) element(card,'small','Última conclusão em '+last.split('-').reverse().join('/'))
-  if(missing) element(card,'small',missing+' aulas sem duração confirmada')
+  if(missing) element(card,'small',missing+' aulas sem tempo individual. As seis rodadas já estão incluídas pelo total da BZ.')
 }
 
 export function showLessons(main,history){
@@ -108,7 +111,7 @@ export function showLessons(main,history){
       mod.lessons.forEach((lesson,i)=>{
         const row=element(details,'div')
         row.className='lessonRow'
-        element(row,'span',(i+1)+'. '+lesson.title)
+        element(row,'span',(i+1)+'. '+lesson.title+(lesson.estimatedMinutes?' · estimativa da grade':''))
         const input=field(row,'Minutos','number')
         input.min='1'
         input.max='10080'
@@ -129,7 +132,7 @@ export function showLessons(main,history){
     updates.push(({stats})=>{
       const state=stats.get(mod)
       info.textContent=[state.date ? '✓ '+state.date.split('-').reverse().join('/') : '',state.count+'/'+mod.lessons.length+(mod.lessons.length===1?' aula':' aulas'),
-        state.total?displayTime(state.total):'',state.missing?state.missing+' sem duração':''].filter(Boolean).join(' · ')
+        state.total?displayTime(state.total)+(mod.publishedMinutes===state.total?' (BZ)':''):'',state.missing?state.missing+' sem tempo individual':''].filter(Boolean).join(' · ')
       details.classList.toggle('done',Boolean(state.date))
       inputs.forEach(({input,updateDate},i)=>{
         updateDate(state.dates[i])
