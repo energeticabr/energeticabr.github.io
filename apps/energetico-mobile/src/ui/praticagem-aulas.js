@@ -16,15 +16,20 @@ export function lessonProgress(history){
   const stats=new Map()
   for(const mod of modules){
     const minutes=mod.lessons.map((lesson,i)=>values.get(mod.id+':'+i) ?? lesson.minutes)
-    const date=values.get(mod.id) || ''
-    stats.set(mod,{date,minutes,total:minutes.reduce((sum,v)=>sum+Number(v),0),missing:minutes.filter(v=>v==null).length})
+    const dates=mod.lessons.map((_,i)=>values.get(mod.id+':date:'+i) || '')
+    const confirmed=dates.filter(Boolean)
+    const last=confirmed.sort().at(-1)
+    const date=confirmed.length===dates.length ? last : ''
+    const studied=minutes.reduce((sum,v,i)=>sum+(dates[i]?Number(v):0),0)
+    stats.set(mod,{date,dates,last,studied,count:confirmed.length,minutes,
+      total:minutes.reduce((sum,v)=>sum+Number(v),0),missing:minutes.filter(v=>v==null).length})
   }
   function summary(list){
     list=list.filter(m=>m.lessons.length)
     const completed=list.filter(m=>stats.get(m).date)
     const sum=(items,key)=>items.reduce((n,m)=>n+stats.get(m)[key],0)
-    const last=completed.map(m=>stats.get(m).date).sort().pop()
-    return {count:completed.length,total:list.length,minutes:sum(completed,'total'),available:sum(list,'total'),
+    const last=list.map(m=>stats.get(m).last).filter(Boolean).sort().pop()
+    return {count:completed.length,total:list.length,minutes:sum(list,'studied'),available:sum(list,'total'),
       missing:sum(list,'missing'),last}
   }
   return {stats,summary,overall:summary(modules)}
@@ -66,15 +71,11 @@ export function showLessons(main,history){
     input.type=type
     return input
   }
-  function renderModule(parent,mod){
-    const {details,info}=branch(parent,mod.path.at(-1))
-    if(!mod.lessons.length){
-      info.textContent='Sem aulas cadastradas'
-      return
-    }
-    const controls=element(details,'div')
+  function completionField(row,title,key){
+    const controls=element(row,'div')
     controls.className='lessonDate'
     const date=field(controls,'Data de conclusão','date')
+    date.setAttribute('aria-label','Data de conclusão · '+title)
     date.max=today()
     const submit=element(controls,'button','Submeter')
     submit.type='button'
@@ -86,7 +87,21 @@ export function showLessons(main,history){
     submit.onclick=()=>{
       date.max=today()
       if(!date.reportValidity() || date.value===savedDate) return
-      void history.saveLesson(mod.id,date.value)
+      void history.saveLesson(key,date.value)
+    }
+    return confirmed=>{
+      // Sincronizar o histórico não deve sobrescrever uma edição pendente.
+      if(date.value===savedDate && !date.validity.badInput) date.value=confirmed
+      savedDate=confirmed
+      checkDraft()
+      row.classList.toggle('done',Boolean(confirmed))
+    }
+  }
+  function renderModule(parent,mod){
+    const {details,info}=branch(parent,mod.path.at(-1))
+    if(!mod.lessons.length){
+      info.textContent='Sem aulas cadastradas'
+      return
     }
     const inputs=[]
     function populate(){
@@ -104,7 +119,8 @@ export function showLessons(main,history){
           if(!input.reportValidity()) return
           void history.saveLesson(mod.id+':'+i,input.value || '')
         }
-        inputs.push(input)
+        const updateDate=completionField(row,lesson.title,mod.id+':date:'+i)
+        inputs.push({input,updateDate})
       })
     }
     details.ontoggle=()=>{
@@ -112,14 +128,11 @@ export function showLessons(main,history){
     }
     updates.push(({stats})=>{
       const state=stats.get(mod)
-      info.textContent=[state.date ? '✓ '+state.date.split('-').reverse().join('/') : '',mod.lessons.length===1?'1 aula':mod.lessons.length+' aulas',
+      info.textContent=[state.date ? '✓ '+state.date.split('-').reverse().join('/') : '',state.count+'/'+mod.lessons.length+(mod.lessons.length===1?' aula':' aulas'),
         state.total?displayTime(state.total):'',state.missing?state.missing+' sem duração':''].filter(Boolean).join(' · ')
       details.classList.toggle('done',Boolean(state.date))
-      // Uma sincronização ou edição de minutos não deve descartar a data em edição.
-      if(date.value===savedDate && !date.validity.badInput) date.value=state.date
-      savedDate=state.date
-      checkDraft()
-      inputs.forEach((input,i)=>{
+      inputs.forEach(({input,updateDate},i)=>{
+        updateDate(state.dates[i])
         if(!input.matches(':focus')) input.value=state.minutes[i]??''
       })
     })

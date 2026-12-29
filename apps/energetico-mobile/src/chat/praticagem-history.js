@@ -144,7 +144,7 @@ export function createHistory(user, remote, storage, notify) {
       const values = new Map()
       for (const row of [...entries.values()].filter(isLesson).sort(byTime)) {
         if (!row.Resposta || row.Resposta==='-') values.delete(row.Questao)
-        else values.set(row.Questao,row.Questao.includes(':') ? Number(row.Resposta) : row.Resposta)
+        else values.set(row.Questao,row.Questao.includes(':date:') || !row.Questao.includes(':') ? row.Resposta : Number(row.Resposta))
       }
       return values
     },
@@ -154,7 +154,7 @@ export function createHistory(user, remote, storage, notify) {
       cache({
         Title:'aula:'+crypto.randomUUID(),Usuario:user,Questao:key,Tema:'Aulas PSCPP',
         Instante:now.toISOString(),Dia:dateFormat.format(now),Resposta:value || '-',
-        Enunciado:key.includes(':') ? 'Duração em minutos' : 'Conclusão de módulo',Gabarito:'-',Acertou:'Nao'
+        Enunciado:key.includes(':date:') ? 'Conclusão de aula' : 'Duração em minutos',Gabarito:'-',Acertou:'Nao'
       })
       notify()
       return flush()
