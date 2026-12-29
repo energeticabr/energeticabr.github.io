@@ -5,6 +5,7 @@ import { levels, difficultyLabel } from './pscpp/niveis.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { readingView } from './pscpp/bibliografia.js'
 import { archivedBank, expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, setPaperZoom, resultsNote, officialByTopic } from './cadernos-praticagem.js'
+import { lessonProgress, lessonSummary, showLessons } from './praticagem-aulas.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, periodStats } from '../chat/praticagem-history.js'
 
 import { parsePapers, courseChoices, courseAttempt } from './curso-mestre.js'
@@ -369,6 +370,17 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .reviewAnswers small{font-weight:500}
   .reviewAnswers .yes small:first-child,.reviewAnswers .no small:first-child{font-weight:750}
   main > h2,.attempts h2{font-size:19px;margin:20px 0 12px}
+  .lessons details,.lessonProgress{border-radius:14px;background:white;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+  .lessons details details{border-left:3px solid #bdd5e4;padding:6px 0 6px 9px;border-radius:0}
+  .lessons summary{cursor:pointer;font-size:15px;font-weight:700;padding:8px 0}
+  .lessons summary small,.lessonProgress small{display:block;font-size:13px;font-weight:500;margin:5px 0}
+  .lessons .done>summary small{color:#006d59;font-weight:700}
+  .lessonProgress{background:#e0f3f3;font-size:15px}
+  .lessonProgress progress{display:block;width:100%;accent-color:#00786f;margin:7px 0}
+  .lessonRow{display:grid;grid-template-columns:minmax(0,1fr) 78px;gap:8px;border-top:1px solid #e1e9ed;align-items:center;padding:10px 0}
+  .lessons label{display:block;font-size:13px;font-weight:600;margin:5px 0}
+  .lessons input{display:block;box-sizing:border-box;width:100%;max-width:210px;min-width:0;min-height:44px;border:1px solid #9cb8cc;border-radius:9px;background:white;color:#082947;padding:6px;font:16px system-ui}
+  .lessons input:invalid{border-color:#b42318}
   [data-sync]{margin:8px 0 14px}
   .readingTotals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:16px}
   .readingTotals span{padding:12px 1px;text-align:center;background:#ffedca;color:#71420a;border-radius:16px;font-size:clamp(12px,3.4vw,15px);font-weight:700}
@@ -577,10 +589,12 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     subject:row=>priorQuestion(row)?.topic ?? row.Tema,
     open:row=>navigate(()=>reviewAttempt(row))
   }
+  let refreshLessons
   const history=createHistory(user,remote,storage,()=>{
     model=null
     for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'
     if(view==='home') home()
+    else if(view==='lessons') refreshLessons()
     else if(view==='performance'){
       const saved=locationState()
       performanceView()
@@ -659,6 +673,10 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         </div>`)
     }
     chart('Geral',hits,rows.length,true)
+    if(!master) {
+      main.insertAdjacentHTML('beforeend','<h2>Aulas</h2>')
+      lessonSummary(main,lessonProgress(history).overall)
+    }
     main.insertAdjacentHTML('beforeend','<h2>Por matéria</h2>')
     for(const [topic,result] of subjects) chart(topic,result.hits,result.total)
     const status=document.createElement('small')
@@ -721,6 +739,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         <button data-exam>Simulado comentado · 40 questões</button>
       </details>` : ''}
       <button class="go">⤨　Modo aleatório</button>
+      ${master?'':'<button data-lessons>Aulas</button>'}
       ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
       <button data-history>Meu histórico　↗</button>
       <button data-reading>Bibliografia　↗</button>
@@ -824,6 +843,12 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         picker.append(button)
       }
     }
+    if(!master) main.querySelector('[data-lessons]').onclick=()=>navigate(()=>{
+      view='lessons'
+      navigation(false,true)
+      refreshLessons=showLessons(main,history)
+      dialog.scrollTop=0
+    })
     if(missed.length) main.querySelector('[data-missed]').onclick=()=>start(missed,false,true)
     main.querySelector('[data-sync]').textContent=history.status()
     main.querySelector('[data-reading]').onclick=()=>navigate(()=>{

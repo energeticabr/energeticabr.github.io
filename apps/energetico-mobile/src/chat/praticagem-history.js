@@ -82,6 +82,9 @@ export function sharePointHistory(tokenProvider) {
 export function createHistory(user, remote, storage, notify) {
   const prefix = 'nb.praticagem.v2.' + encodeURIComponent(user) + '.'
   const entries = new Map()
+  const isLesson = row => row.Title.startsWith('aula:')
+  const byTime = (a,b)=>Date.parse(a.Instante)-Date.parse(b.Instante)
+  let lastChange = 0
   let saving = false
   let syncing = false
   let unavailable = false
@@ -136,7 +139,26 @@ export function createHistory(user, remote, storage, notify) {
   }
   return {
     sync,
-    rows:()=>[...entries.values()].sort((a,b)=>Date.parse(a.Instante)-Date.parse(b.Instante)),
+    rows:()=>[...entries.values()].filter(row=>!isLesson(row)).sort(byTime),
+    lessonValues(){
+      const values = new Map()
+      for (const row of [...entries.values()].filter(isLesson).sort(byTime)) {
+        if (!row.Resposta || row.Resposta==='-') values.delete(row.Questao)
+        else values.set(row.Questao,row.Questao.includes(':') ? Number(row.Resposta) : row.Resposta)
+      }
+      return values
+    },
+    saveLesson(key,value){
+      lastChange = Math.max(Date.now(),lastChange+1)
+      const now = new Date(lastChange)
+      cache({
+        Title:'aula:'+crypto.randomUUID(),Usuario:user,Questao:key,Tema:'Aulas PSCPP',
+        Instante:now.toISOString(),Dia:dateFormat.format(now),Resposta:value || '-',
+        Enunciado:key.includes(':') ? 'Duração em minutos' : 'Conclusão de módulo',Gabarito:'-',Acertou:'Nao'
+      })
+      notify()
+      return flush()
+    },
     status(){
       const count = pending().length
       if (localFailure && count) return 'Falha ao salvar neste aparelho. Mantenha o treino aberto e tente sincronizar.'

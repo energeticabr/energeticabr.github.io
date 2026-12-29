@@ -199,3 +199,27 @@ test('os simulados usam a sessão do histórico, sem download externo, em ordem 
   rows.pop()
   await assert.rejects(remote.course.papers(),/incompleto/)
 })
+
+test('Aulas salva data e duração por aluno sem contar como tentativa',async t=>{
+  const {main,back}=openStudent(t)
+  main.querySelector('[data-lessons]').click()
+  const module=main.querySelector('input[type=date]').parentNode.parentNode
+  module.open=true
+  module.ontoggle()
+  const date=module.querySelector('input[type=date]')
+  const minutes=module.querySelector('input[type=number]')
+  minutes.value='75'
+  minutes.onchange()
+  date.value='2026-01-12'
+  date.onchange()
+  assert.match(main.querySelector('.lessonProgress').textContent,/1h 15min/)
+  back()
+  main.querySelector('[data-lessons]').click()
+  assert.equal(main.querySelector('input[type=date]').value,'2026-01-12')
+  const history=createHistory('local',null,localStorage,idle)
+  assert.equal(history.rows().length,0)
+  assert.equal(history.lessonValues().size,2)
+  assert.equal(createHistory('outro',null,localStorage,idle).lessonValues().size,0)
+  await history.saveLesson([...history.lessonValues().keys()].find(k=>!k.includes(':')),'')
+  assert.equal(createHistory('local',null,localStorage,idle).lessonValues().size,1)
+})

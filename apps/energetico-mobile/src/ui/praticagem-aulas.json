@@ -1,0 +1,7134 @@
+[
+  {
+    "name": "PSCPP 2027 - CURSO COMPLETO",
+    "url": "https://ead.bzpraticagem.com.br/course/pscpp-2027---curso-completo",
+    "modules": [
+      {
+        "id": "bz-aecf37eeca74402b",
+        "path": [
+          "DIRECIONAMENTO DE ESTUDO",
+          "Orientações de estudo"
+        ],
+        "lessons": [
+          {
+            "title": "Conteúdo programático e bibliografia, comparação entre editais 2026/2012.",
+            "minutes": null
+          },
+          {
+            "title": "Cronograma Geral Atualizado",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "bz-d422b87edbce4a42",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Resistencia",
+          "Seção 1 - Introdução"
+        ],
+        "lessons": [
+          {
+            "title": "Conceitos de Física I",
+            "minutes": 96
+          },
+          {
+            "title": "Itens 1.1 a 1.4",
+            "minutes": 84
+          }
+        ]
+      },
+      {
+        "id": "bz-8de4067b436eab11",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Resistencia",
+          "Seção 3 - Resistência Friccional"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 3.1 a 3.3",
+            "minutes": 79
+          },
+          {
+            "title": "Itens 3.3 a 3.5",
+            "minutes": 47
+          },
+          {
+            "title": "Dúvidas da Seção 3",
+            "minutes": 51
+          },
+          {
+            "title": "Item 3.6",
+            "minutes": 50
+          }
+        ]
+      },
+      {
+        "id": "bz-b730280de2f7dff6",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Resistencia",
+          "Seção 4 - Resistência de Formação de Ondas"
+        ],
+        "lessons": [
+          {
+            "title": "Conceitos de Física II",
+            "minutes": 49
+          },
+          {
+            "title": "Itens 4.1 a 4.3",
+            "minutes": 41
+          },
+          {
+            "title": "Item 4.4",
+            "minutes": 47
+          },
+          {
+            "title": "Itens 4.5 a 4.8",
+            "minutes": 53
+          },
+          {
+            "title": "Dúvidas da seção 4",
+            "minutes": 23
+          }
+        ]
+      },
+      {
+        "id": "bz-21f2a79db7b94b58",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Resistencia",
+          "Seção 5 - Outros Componentes da Resistência"
+        ],
+        "lessons": [
+          {
+            "title": "Item 5.1",
+            "minutes": 64
+          },
+          {
+            "title": "Itens 5.2 e 5.3",
+            "minutes": 56
+          },
+          {
+            "title": "Item 5.4",
+            "minutes": 61
+          },
+          {
+            "title": "Itens 5.4 e 5.5",
+            "minutes": 40
+          },
+          {
+            "title": "Item 5.6",
+            "minutes": 54
+          },
+          {
+            "title": "Item 5.6 e 5.7",
+            "minutes": 41
+          },
+          {
+            "title": "Dúvidas da seção 5 (1m 59m)",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "bz-326f763e27bf57db",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Resistencia",
+          "Revisão e Exercícios de Fixação"
+        ],
+        "lessons": [
+          {
+            "title": "Revisão por figuras",
+            "minutes": 66
+          },
+          {
+            "title": "Exercícios de fixação",
+            "minutes": 131
+          }
+        ]
+      },
+      {
+        "id": "bz-08a7c5e6277f2c18",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Resistencia",
+          "Exercícios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "Seção 1",
+            "minutes": 128
+          },
+          {
+            "title": "Seçaõ 3",
+            "minutes": 227
+          },
+          {
+            "title": "Seção 4",
+            "minutes": 132
+          },
+          {
+            "title": "Seção 5",
+            "minutes": 255
+          }
+        ]
+      },
+      {
+        "id": "bz-84c98b25a34861f7",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Propulsão",
+          "Seção 1 - Impulsão dos Navios"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 1.1 a 1.2",
+            "minutes": 74
+          },
+          {
+            "title": "itens 1.2 a 1.4",
+            "minutes": 70
+          }
+        ]
+      },
+      {
+        "id": "bz-07c2a34fe862c1f6",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Propulsão",
+          "Seção 2 - Teoria da Ação do Propulsor"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 2.1 a 2.4",
+            "minutes": 71
+          },
+          {
+            "title": "Item 2.5",
+            "minutes": 64
+          },
+          {
+            "title": "Item 2.6",
+            "minutes": 51
+          },
+          {
+            "title": "Dúvidas seção 2",
+            "minutes": 15
+          }
+        ]
+      },
+      {
+        "id": "bz-984ef9942fbed20e",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Propulsão",
+          "Seção 4 - Interação entre o Casco e o Propulsor"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 4.1 e 4.2",
+            "minutes": 82
+          },
+          {
+            "title": "Itens 4.3 a 4.6",
+            "minutes": 25
+          },
+          {
+            "title": "Dúvidas seção 4",
+            "minutes": 48
+          }
+        ]
+      },
+      {
+        "id": "bz-60332bf5896387ad",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Propulsão",
+          "Seção 6 - Geometria do Propulsor de Hélice"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 6.1 e 6.2",
+            "minutes": 39
+          },
+          {
+            "title": "Itens 6.3 e 6.4",
+            "minutes": 47
+          },
+          {
+            "title": "Item 6.4",
+            "minutes": 44
+          },
+          {
+            "title": "Dúvidas seção 6",
+            "minutes": 18
+          }
+        ]
+      },
+      {
+        "id": "bz-f7a92471d5f5da96",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Propulsão",
+          "Seção 7 - Cavitação"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 7.1 e 7.2",
+            "minutes": 54
+          },
+          {
+            "title": "Itens 7.3 a 7.5",
+            "minutes": 35
+          },
+          {
+            "title": "Itens 7.6 e 7.7",
+            "minutes": 37
+          },
+          {
+            "title": "Dúvidas seção 7",
+            "minutes": 37
+          }
+        ]
+      },
+      {
+        "id": "bz-6250a110d429a909",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Propulsão",
+          "Seção 10 - Outros Dispositivos de Propulsão"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 10.1 ao 10.5",
+            "minutes": 49
+          },
+          {
+            "title": "Itens 10.6 ao 10.8",
+            "minutes": 45
+          },
+          {
+            "title": "Itens 10.8 ao 10.11",
+            "minutes": 48
+          },
+          {
+            "title": "Dúvidas seção 10",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "bz-af0dfc7c34283675",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Propulsão",
+          "Revisão e Exercícios de Fixação"
+        ],
+        "lessons": [
+          {
+            "title": "Revisão por figuras",
+            "minutes": 24
+          },
+          {
+            "title": "Exercícios de fixação",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "bz-f2f706ce13a9f840",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Propulsão",
+          "Exercícios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "Seção 1",
+            "minutes": 164
+          },
+          {
+            "title": "Seção 2",
+            "minutes": 144
+          },
+          {
+            "title": "Seção 4",
+            "minutes": 89
+          },
+          {
+            "title": "Seção 6",
+            "minutes": 78
+          },
+          {
+            "title": "Seção 7",
+            "minutes": 94
+          },
+          {
+            "title": "Seção 10",
+            "minutes": 123
+          }
+        ]
+      },
+      {
+        "id": "bz-76606e651232ed68",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Controlabilidade",
+          "Seção 1 - Introdução"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 1.1 e 1.2",
+            "minutes": 40
+          }
+        ]
+      },
+      {
+        "id": "bz-75ef04cfa4500604",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Controlabilidade",
+          "Seção 2 - A malha de Controle e as Equações Básicas de Movimento"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 2.1 e 2.2",
+            "minutes": 57
+          },
+          {
+            "title": "Itens 2.2 ao 2.4",
+            "minutes": 51
+          },
+          {
+            "title": "Dúvidas seção 2",
+            "minutes": 15
+          }
+        ]
+      },
+      {
+        "id": "bz-54af6866442c5565",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Controlabilidade",
+          "Seção 3 - Estabilidade de Movimento e Equações Lineares"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 3.1 a 3.3",
+            "minutes": 60
+          },
+          {
+            "title": "Itens 3.3 a 3.5",
+            "minutes": 45
+          },
+          {
+            "title": "Dúvidas seção 3",
+            "minutes": 51
+          }
+        ]
+      },
+      {
+        "id": "bz-4248acbf3db9abf6",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Controlabilidade",
+          "Seção 4 - Análise da Manutenção de Rumo e Estabilidade com Controle Fixos"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 4.1 e 4.2",
+            "minutes": 56
+          },
+          {
+            "title": "Itens 4.3 e 4.4",
+            "minutes": 48
+          },
+          {
+            "title": "Dúvidas seção 4",
+            "minutes": 23
+          }
+        ]
+      },
+      {
+        "id": "bz-60095ab733a5662f",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Controlabilidade",
+          "Seção 5 - Estabilidade e Controle"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 5.1 a 5.3",
+            "minutes": 66
+          },
+          {
+            "title": "Item 5.4",
+            "minutes": 48
+          },
+          {
+            "title": "Dúvidas seção 5",
+            "minutes": 17
+          }
+        ]
+      },
+      {
+        "id": "bz-17b7c444931a5d47",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Controlabilidade",
+          "Seção 6 - Análise da Capacidade de Giro"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 6.1 a 6.3",
+            "minutes": 65
+          },
+          {
+            "title": "Itens 6.4 a 6.6",
+            "minutes": 64
+          },
+          {
+            "title": "Dúvidas seção 6",
+            "minutes": 17
+          }
+        ]
+      },
+      {
+        "id": "bz-3113512df2ecad00",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Controlabilidade",
+          "Seção 10 - Acelerando, Parando e Indo a Ré"
+        ],
+        "lessons": [
+          {
+            "title": "Item 10.1",
+            "minutes": 54
+          },
+          {
+            "title": "Item 10.2",
+            "minutes": 46
+          },
+          {
+            "title": "Item 10.3",
+            "minutes": 41
+          },
+          {
+            "title": "Itens 10.4 a 10.7",
+            "minutes": 53
+          },
+          {
+            "title": "Itens 10.8 a 10.10",
+            "minutes": 50
+          },
+          {
+            "title": "Dúvida seção 10",
+            "minutes": 24
+          }
+        ]
+      },
+      {
+        "id": "bz-8d362b4e489b2bfa",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Controlabilidade",
+          "Seção 12 - Efeitos do Meio Ambiente"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 12.1 e 12.2",
+            "minutes": 51
+          },
+          {
+            "title": "Itens 12.3 a 12.5",
+            "minutes": 48
+          },
+          {
+            "title": "Item 12.5",
+            "minutes": 43
+          }
+        ]
+      },
+      {
+        "id": "bz-dd4fac029ab49ac5",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Controlabilidade",
+          "Seção 13 - Interações da Via Navegável"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 13.1 e 13.2",
+            "minutes": 49
+          },
+          {
+            "title": "Item 13.3",
+            "minutes": 60
+          },
+          {
+            "title": "Itens 13.4 e 13.5",
+            "minutes": 46
+          },
+          {
+            "title": "Dúvidas seção 13",
+            "minutes": 2
+          }
+        ]
+      },
+      {
+        "id": "bz-c226166ba306bc54",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Controlabilidade",
+          "Seção 14 - Hidrodinâmica das Superfícies de Controle"
+        ],
+        "lessons": [
+          {
+            "title": "Item 14.1",
+            "minutes": 66
+          },
+          {
+            "title": "Itens 14.2 e 14.3",
+            "minutes": 68
+          },
+          {
+            "title": "Item 14.4",
+            "minutes": 28
+          },
+          {
+            "title": "Itens 14.5 e 14.6",
+            "minutes": 47
+          },
+          {
+            "title": "Item 14.7",
+            "minutes": 48
+          }
+        ]
+      },
+      {
+        "id": "bz-a495ba33a0199b37",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Controlabilidade",
+          "Revisão e Exercícios de Fixação"
+        ],
+        "lessons": [
+          {
+            "title": "Revisão de figuras",
+            "minutes": 174
+          },
+          {
+            "title": "Exercícios de fixação",
+            "minutes": 113
+          }
+        ]
+      },
+      {
+        "id": "bz-b0f1ad8cc042f088",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Controlabilidade",
+          "Exercícios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "Seção 1",
+            "minutes": 29
+          },
+          {
+            "title": "Seção 2",
+            "minutes": 27
+          },
+          {
+            "title": "Seção 3",
+            "minutes": 78
+          },
+          {
+            "title": "Seção 4",
+            "minutes": 179
+          },
+          {
+            "title": "Seção 5",
+            "minutes": 101
+          },
+          {
+            "title": "Seção 6",
+            "minutes": 206
+          },
+          {
+            "title": "Seção 10",
+            "minutes": 154
+          },
+          {
+            "title": "Seção 12",
+            "minutes": 206
+          },
+          {
+            "title": "Seção 13",
+            "minutes": 98
+          },
+          {
+            "title": "Seção 14",
+            "minutes": 72
+          }
+        ]
+      },
+      {
+        "id": "bz-ea46846e9f661f55",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Revisão e Simulados",
+          "Revisão de Resistência"
+        ],
+        "lessons": [
+          {
+            "title": "Seções 1 e 3",
+            "minutes": 103
+          },
+          {
+            "title": "Seção 4",
+            "minutes": 95
+          },
+          {
+            "title": "Seção 5",
+            "minutes": 139
+          }
+        ]
+      },
+      {
+        "id": "bz-9c6229575a0b8cc4",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Revisão e Simulados",
+          "Revisão de Propulsão"
+        ],
+        "lessons": [
+          {
+            "title": "Seções 1 e 2",
+            "minutes": 120
+          },
+          {
+            "title": "Seções 4 e 6",
+            "minutes": 126
+          },
+          {
+            "title": "Seções 7 e 10",
+            "minutes": 72
+          }
+        ]
+      },
+      {
+        "id": "bz-4756cfdc2e88a8fb",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Revisão e Simulados",
+          "Revisão de Controlabilidade"
+        ],
+        "lessons": [
+          {
+            "title": "Seções 1 e 3",
+            "minutes": 34
+          },
+          {
+            "title": "Seções 4 e 5",
+            "minutes": 120
+          },
+          {
+            "title": "Seções 6 e 10",
+            "minutes": 63
+          },
+          {
+            "title": "Seção 12",
+            "minutes": 140
+          },
+          {
+            "title": "Seção 13",
+            "minutes": 141
+          },
+          {
+            "title": "Seção 14",
+            "minutes": 57
+          }
+        ]
+      },
+      {
+        "id": "bz-f4a3b9641b7d9fc8",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Revisão e Simulados",
+          "Exercícios de Fixação"
+        ],
+        "lessons": [
+          {
+            "title": "Resistência",
+            "minutes": 38
+          },
+          {
+            "title": "Propulsão",
+            "minutes": 77
+          },
+          {
+            "title": "Controlabilidade",
+            "minutes": 86
+          }
+        ]
+      },
+      {
+        "id": "bz-c57e7e0ab1dcbf24",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA DEFINITIVO",
+          "Revisão e Simulados",
+          "Simulados"
+        ],
+        "lessons": [
+          {
+            "title": "Simulado I",
+            "minutes": 39
+          },
+          {
+            "title": "Simulado II",
+            "minutes": 56
+          }
+        ]
+      },
+      {
+        "id": "bz-ef71284cdccd04fd",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "2. NAVAL SHIPHANDLING DEFINITIVO - CAP. 2",
+          "Naval Shiphandling",
+          "Introdução e curso completo"
+        ],
+        "lessons": [
+          {
+            "title": "NSH Definitivo - Apresentação",
+            "minutes": 7
+          },
+          {
+            "title": "NSH Definitivo - Introdução e Princípios Básicos",
+            "minutes": 94
+          },
+          {
+            "title": "NSH Definitivo - Hidrofólios e Propulsão",
+            "minutes": 73
+          },
+          {
+            "title": "NSH Definitivo - Força Lateral Um Propulsor",
+            "minutes": 69
+          },
+          {
+            "title": "NSH Definitivo - Força Lateral Dois Propulsores",
+            "minutes": 18
+          },
+          {
+            "title": "NSH Definitivo - Resistência Potência - Parte 1",
+            "minutes": 66
+          },
+          {
+            "title": "NSH Definitivo - Resistência Potência - Parte 2",
+            "minutes": 45
+          }
+        ]
+      },
+      {
+        "id": "bz-af54cb3d8c61f2c9",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "2. NAVAL SHIPHANDLING DEFINITIVO - CAP. 2",
+          "Exercícios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "NSH",
+            "minutes": 597
+          }
+        ]
+      },
+      {
+        "id": "bz-34ca89d0da1fd3c8",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Capítulo 1 – Nomenclatura do Navio"
+        ],
+        "lessons": [
+          {
+            "title": "Seção A - Itens 1.1 a 1.27",
+            "minutes": 25
+          },
+          {
+            "title": "Seção A - Itens 1.28 a 1.47",
+            "minutes": 20
+          },
+          {
+            "title": "Seção B - Itens 1.48 a 1.53",
+            "minutes": 20
+          },
+          {
+            "title": "Seção B - Itens 1.54 e 1.55",
+            "minutes": 21
+          },
+          {
+            "title": "Seção C - Divisão do Casco",
+            "minutes": 23
+          },
+          {
+            "title": "Seção D - Subdivisão do Casco",
+            "minutes": 17
+          }
+        ]
+      },
+      {
+        "id": "bz-158addb34f35d501",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Capítulo 2 – Geometria do Navio"
+        ],
+        "lessons": [
+          {
+            "title": "Seção A - Definições",
+            "minutes": 55
+          },
+          {
+            "title": "Seção B - Desenho de linhas e plano de formas",
+            "minutes": 7
+          },
+          {
+            "title": "Seção C - Dimensões Lineares",
+            "minutes": 34
+          },
+          {
+            "title": "Seção D - Deslocamento e tonelagem",
+            "minutes": 48
+          }
+        ]
+      },
+      {
+        "id": "bz-1cec62616ad1f286",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Capítulo 3 - Classificação dos Navios"
+        ],
+        "lessons": [
+          {
+            "title": "Seções A, B e C - Classificação geral dos navios de guerra e hidroceanográficos",
+            "minutes": 59
+          },
+          {
+            "title": "Seção D - Navios mercantes",
+            "minutes": 7
+          },
+          {
+            "title": "Seção E - Embercações e navios em geral",
+            "minutes": 37
+          },
+          {
+            "title": "Seção F - Aerobarcos e veículos sobre colchão de ar",
+            "minutes": 4
+          }
+        ]
+      },
+      {
+        "id": "bz-ec665c6365420e58",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Capítulo 8 – Trabalhos do Marinheiro"
+        ],
+        "lessons": [
+          {
+            "title": "Seção A - Voltas",
+            "minutes": 14
+          },
+          {
+            "title": "Seção B - Nós dados com o chicote",
+            "minutes": 5
+          },
+          {
+            "title": "Seção C - Nós dados para emendar dois cabos pelos chocotes",
+            "minutes": 4
+          },
+          {
+            "title": "Seção D - Trabalhos feitos com chicotes dos cabos",
+            "minutes": 4
+          },
+          {
+            "title": "Seção E - Trabalho para amarrar dos cabos ou dois objetos quaisquer",
+            "minutes": 8
+          },
+          {
+            "title": "Seção F - Trabalhos diversos",
+            "minutes": 47
+          },
+          {
+            "title": "Seção G - Estropos",
+            "minutes": 7
+          }
+        ]
+      },
+      {
+        "id": "bz-f37290d5927dc0f0",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Capítulo 9 – Poleame, Aparelhos de Laborar e Acessórios"
+        ],
+        "lessons": [
+          {
+            "title": "Seção A - Poleame",
+            "minutes": 46
+          },
+          {
+            "title": "Seção B -  Aparelho de laborar",
+            "minutes": 45
+          },
+          {
+            "title": "Seção C - Acessórios do aparelho do navio",
+            "minutes": 12
+          }
+        ]
+      },
+      {
+        "id": "bz-51e080e245d6241d",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Capítulo 10 – Aparelhos de Fundear e Suspender"
+        ],
+        "lessons": [
+          {
+            "title": "Seção A - Âncoras",
+            "minutes": 37
+          },
+          {
+            "title": "Seção B - Amarras e seus acessórios",
+            "minutes": 44
+          },
+          {
+            "title": "Seção C - Máquina de suspender",
+            "minutes": 15
+          }
+        ]
+      },
+      {
+        "id": "bz-b44730a66c9cbbd8",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Capítulo 12 – Manobra do Navio"
+        ],
+        "lessons": [
+          {
+            "title": "Seção A - Governo de navios de 1 hélice",
+            "minutes": 85
+          },
+          {
+            "title": "Seção B - Governo navios de 2 ou mais hélices",
+            "minutes": 39
+          },
+          {
+            "title": "Seção C - Atracar e desatracar",
+            "minutes": 33
+          },
+          {
+            "title": "Seção D - Fundear, suspender, amarrar e rocegar",
+            "minutes": 42
+          },
+          {
+            "title": "Seção E - Evoluções",
+            "minutes": 49
+          },
+          {
+            "title": "Seção F e G - Reboque",
+            "minutes": 25
+          }
+        ]
+      },
+      {
+        "id": "bz-fe444440f2811b7a",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Exercícios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "Capitulo 1",
+            "minutes": 312
+          },
+          {
+            "title": "Capítulo 2",
+            "minutes": 428
+          },
+          {
+            "title": "Capítulo 3",
+            "minutes": 58
+          },
+          {
+            "title": "Capítulo 8",
+            "minutes": 170
+          },
+          {
+            "title": "Capítulo 9",
+            "minutes": 270
+          },
+          {
+            "title": "Capítulo 10",
+            "minutes": 149
+          },
+          {
+            "title": "Capítulo 12",
+            "minutes": 175
+          }
+        ]
+      },
+      {
+        "id": "bz-b9fa6aa0a1708e22",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. SHIPHANDLING FOR THE MARINER 4. ed"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1 - Arrival",
+            "minutes": 70
+          },
+          {
+            "title": "Capítulo 2- Shiphandling in a channel",
+            "minutes": 64
+          },
+          {
+            "title": "Capítulo 3 - Use of tugs",
+            "minutes": 18
+          },
+          {
+            "title": "Capítulo 4 - Approaching the berth",
+            "minutes": 38
+          },
+          {
+            "title": "Capítulo 5 - Docking",
+            "minutes": 28
+          },
+          {
+            "title": "Capítulo 6 - Undocking",
+            "minutes": 44
+          },
+          {
+            "title": "Capítulo 7 - Departure",
+            "minutes": 9
+          },
+          {
+            "title": "Capítulo 8 - Anchoring and shiphandling with anchors",
+            "minutes": 78
+          },
+          {
+            "title": "Capítulo 9 - Special maneuvers",
+            "minutes": 35
+          },
+          {
+            "title": "Capítulo 10 - Training",
+            "minutes": 17
+          },
+          {
+            "title": "Capítulo 11 - Master / Pilot relationship and bridge resource management",
+            "minutes": 7
+          },
+          {
+            "title": "Capitulo 12 - Vessel operations",
+            "minutes": 17
+          }
+        ]
+      },
+      {
+        "id": "bz-63fd4a21aa759c14",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. SHIPHANDLING FOR THE MARINER 4. ed",
+          "Exercícios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1",
+            "minutes": 232
+          },
+          {
+            "title": "Capítulo 2",
+            "minutes": 227
+          },
+          {
+            "title": "Capítulo 3",
+            "minutes": 64
+          },
+          {
+            "title": "Capiítulo 4",
+            "minutes": 36
+          },
+          {
+            "title": "Capítulo 5",
+            "minutes": 40
+          },
+          {
+            "title": "Capítulo 6",
+            "minutes": 88
+          },
+          {
+            "title": "Capítulo 8",
+            "minutes": 80
+          },
+          {
+            "title": "Capítulo 9",
+            "minutes": 96
+          },
+          {
+            "title": "Capítulo 12",
+            "minutes": 5
+          }
+        ]
+      },
+      {
+        "id": "bz-0f78e507a06e9a52",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "3. IMO",
+          "Resolution A.1045(27)"
+        ],
+        "lessons": [
+          {
+            "title": "Resolulção Nº A. 1045 - Pilot transfer arrangements",
+            "minutes": 70
+          }
+        ]
+      },
+      {
+        "id": "bz-bdaee16a4745af92",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "3. IMO",
+          "Exercícios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "IMO A.1045",
+            "minutes": 68
+          }
+        ]
+      },
+      {
+        "id": "bz-f831d1d69d3dfd66",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 1 - Tug design factors"
+        ],
+        "lessons": [
+          {
+            "title": "TUP - Capítulo 1",
+            "minutes": 52
+          }
+        ]
+      },
+      {
+        "id": "bz-c5648ee7cfb16ff8",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 2 - Types of tugs"
+        ],
+        "lessons": [
+          {
+            "title": "TUP Capítulo 2 - Parte A - Itens 2.1",
+            "minutes": 59
+          },
+          {
+            "title": "TUP Capítulo 2 - Parte A - Item 2.2",
+            "minutes": 31
+          },
+          {
+            "title": "TUP Capítulo 2 - Parte B - Item 2.3",
+            "minutes": 54
+          },
+          {
+            "title": "TUP Capítulo 2 - Parte B - Item 2.3 (final",
+            "minutes": 63
+          },
+          {
+            "title": "TUP Capítulo 2 - Parte B - Item 2.4",
+            "minutes": 28
+          },
+          {
+            "title": "TUP Capítulo 2 - Parte B - Item 2.5",
+            "minutes": 84
+          },
+          {
+            "title": "TUP Capítulo 2 - Parte B - Item 2.6",
+            "minutes": 46
+          },
+          {
+            "title": "TUP Capítulo 2 - Parte B - Itens 2.7 a 2.10 e Parte E - Item 2.25",
+            "minutes": 78
+          },
+          {
+            "title": "TUP Capítulo 2 - Parte C - Itens 2.11 e 2.12",
+            "minutes": 62
+          },
+          {
+            "title": "TUP Capítulo 2 - Parte C - Itens 2.13 a 2.16",
+            "minutes": 44
+          },
+          {
+            "title": "TUP Capítulo 2 - Parte D - Itens 2.16 (final) e 2.17",
+            "minutes": 55
+          },
+          {
+            "title": "TUP Capítulo 2 - Parte D - Itens 2.18 a 2.20",
+            "minutes": 55
+          },
+          {
+            "title": "TUP - Capítulo 2 - Parte E - Itens 2.21 a 2.25",
+            "minutes": 72
+          }
+        ]
+      },
+      {
+        "id": "bz-b9f77d4f90ecaa98",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 3 - Assisting Methods"
+        ],
+        "lessons": [
+          {
+            "title": "TUP Capítulo 3 - Itens 3.1 e 3.2",
+            "minutes": 60
+          },
+          {
+            "title": "TUP Capítulo 3 - Itens 3.2 (final) a 3.4",
+            "minutes": 60
+          }
+        ]
+      },
+      {
+        "id": "bz-306e2d33a3b08337",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 4 - Tug capabilities and limitations"
+        ],
+        "lessons": [
+          {
+            "title": "TUP Capítulo 4 - Itens 4.1 a 4.2",
+            "minutes": 67
+          },
+          {
+            "title": "TUP Capítulo 4 - Item 4.2 (cont",
+            "minutes": 33
+          },
+          {
+            "title": "TUP Capítulo 4 - Item 4.2 (final",
+            "minutes": 54
+          },
+          {
+            "title": "TUP capítulo 4 - Item 4.3",
+            "minutes": 70
+          },
+          {
+            "title": "TUP capítulo 4 - Item: 4.3 (cont",
+            "minutes": 51
+          },
+          {
+            "title": "TUP capítulo 4 - Item: 4.3 (final",
+            "minutes": 31
+          },
+          {
+            "title": "TUP Capítulo 4 - Itens: 4.4 a 4.7",
+            "minutes": 45
+          }
+        ]
+      },
+      {
+        "id": "bz-f337c1079bdcdc8f",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 5 - Bollard pull required"
+        ],
+        "lessons": [
+          {
+            "title": "TUP Capítulo 5 - Item: 5.1",
+            "minutes": 67
+          },
+          {
+            "title": "TUP Capítulo 5 - itens: 5.2 e 5.3",
+            "minutes": 65
+          }
+        ]
+      },
+      {
+        "id": "bz-267c82970097193a",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 6 - Interaction and tug safety"
+        ],
+        "lessons": [
+          {
+            "title": "TUP Capítulo 6 - itens: 6.1 e 6.2",
+            "minutes": 72
+          },
+          {
+            "title": "TUP Capítulo 6 - item: 6.3",
+            "minutes": 58
+          },
+          {
+            "title": "TUP Capítulo 6 - item: 6.3 (final",
+            "minutes": 72
+          }
+        ]
+      },
+      {
+        "id": "bz-2fe4e28f48c3e33e",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 7 - Towing equipment"
+        ],
+        "lessons": [
+          {
+            "title": "TUP capítulo 7 - Itens: 7.1 até 7.3",
+            "minutes": null
+          },
+          {
+            "title": "TUP Capítulo 7 - itens: 7.3 (final) e 7.4",
+            "minutes": 41
+          },
+          {
+            "title": "TUP Capítulo 7 - Item: 7.5",
+            "minutes": 66
+          },
+          {
+            "title": "TUP Capítulo 7 - itens: 7.5 (final) e 7.6",
+            "minutes": 47
+          },
+          {
+            "title": "TUP Capítulo 7 - itens: 7.7 a 7.9",
+            "minutes": 21
+          }
+        ]
+      },
+      {
+        "id": "bz-e4612368e25e2646",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 9 - Escort tugs"
+        ],
+        "lessons": [
+          {
+            "title": "TUP Capítulo 9 - Itens: 9.1 a 9.6",
+            "minutes": 64
+          },
+          {
+            "title": "TUP Capítulo 9 - Itens: 9.6 (final) a 9.8",
+            "minutes": 43
+          }
+        ]
+      },
+      {
+        "id": "bz-dab84629c7bba3f5",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Exercícios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1",
+            "minutes": 68
+          },
+          {
+            "title": "Capítulo 2",
+            "minutes": 250
+          },
+          {
+            "title": "Capítulo 3",
+            "minutes": 85
+          },
+          {
+            "title": "Capítulo 4",
+            "minutes": 251
+          },
+          {
+            "title": "Capítulo 5",
+            "minutes": 227
+          },
+          {
+            "title": "Capítulo 6",
+            "minutes": 87
+          },
+          {
+            "title": "Capítulo 7",
+            "minutes": 65
+          },
+          {
+            "title": "Capítulo 9",
+            "minutes": 19
+          }
+        ]
+      },
+      {
+        "id": "bz-f14b3670590b2229",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "5. REBOCADORES PORTUÁRIOS"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1 - Classificação de Rebocadores",
+            "minutes": 33
+          },
+          {
+            "title": "Capítulo 2 - Métodos de Utilização",
+            "minutes": 29
+          },
+          {
+            "title": "Capítulo 3 - Potência, Tração Estática e Número de Rebocadores.",
+            "minutes": 24
+          },
+          {
+            "title": "Capítulo 4 - Segurança do Rebocador.",
+            "minutes": 4
+          },
+          {
+            "title": "Capítulo 5 - Navios com Recursos Especiais.",
+            "minutes": 11
+          },
+          {
+            "title": "Exercícios Avançados por Capítulo - Rebocadores Portuários",
+            "minutes": 453
+          }
+        ]
+      },
+      {
+        "id": "bz-3d2487fd415e983c",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "1. Bridge Team Management: a practical guide.",
+          "BTM - Bridge Team Management"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulos 1 a 8",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "bz-1621e9c41069327f",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "1. Bridge Team Management: a practical guide.",
+          "Exercícios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1 a 8",
+            "minutes": 345
+          }
+        ]
+      },
+      {
+        "id": "bz-578ddfde1c4e144a",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 2 - Projeções Cartográficas: A Carta Náutica"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2",
+            "minutes": 41
+          }
+        ]
+      },
+      {
+        "id": "bz-7ab31fc86238d866",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 3 - Agulhas Náuticas: Conversões de Rumos e Marcações"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3",
+            "minutes": 70
+          },
+          {
+            "title": "Exercícios de Calunga e Vento Verdadeiro",
+            "minutes": 34
+          }
+        ]
+      },
+      {
+        "id": "bz-34765a4fe0c46934",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 4 - A Posição no Mar: Navegação Costeira"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 4",
+            "minutes": 34
+          }
+        ]
+      },
+      {
+        "id": "bz-8666eeb1d974e018",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 7 - Emprego de Linhas de Posição de Segurança"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 7",
+            "minutes": 24
+          }
+        ]
+      },
+      {
+        "id": "bz-bd610f85e785945e",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 10 - Marés e Correntes de Maré; Correntes Oceânicas"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 10",
+            "minutes": 107
+          }
+        ]
+      },
+      {
+        "id": "bz-be4c7a2b1413c2c8",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 11 - Instrumentos Náuticos"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 11",
+            "minutes": 17
+          }
+        ]
+      },
+      {
+        "id": "bz-d2301f943f8285ca",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 12 - Publicações de Auxílio à Navegação"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 12",
+            "minutes": 26
+          }
+        ]
+      },
+      {
+        "id": "bz-b389aa6ede7484d5",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 14 - Navegação Radar"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 14 - Parte 1",
+            "minutes": 44
+          },
+          {
+            "title": "Capítulo 14 - Parte 2",
+            "minutes": 77
+          },
+          {
+            "title": "Exercícios de Movimento Relativo",
+            "minutes": 3
+          }
+        ]
+      },
+      {
+        "id": "bz-a682655c490e6ea5",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 38 - Outros Sistemas e Técnicas Modernas de Navegação"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-4ffc8416aab5dd33",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 40 - A Navegabilidade dos Rios"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 40 - A Navegabilidade em Rios",
+            "minutes": 95
+          }
+        ]
+      },
+      {
+        "id": "bz-76c30bbba25801be",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 42 - Navegação com Mau Tempo"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 42 - Nav. Meteorológica e Oceanográfica",
+            "minutes": 109
+          }
+        ]
+      },
+      {
+        "id": "bz-f71697f793441727",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Exercícios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2",
+            "minutes": 41
+          },
+          {
+            "title": "Capítulo 3",
+            "minutes": 146
+          },
+          {
+            "title": "Capítulo 4",
+            "minutes": 45
+          },
+          {
+            "title": "Capítulo 7",
+            "minutes": 66
+          },
+          {
+            "title": "Capítulo 11",
+            "minutes": 10
+          },
+          {
+            "title": "Capítulo 14",
+            "minutes": 327
+          },
+          {
+            "title": "Capítulo 38",
+            "minutes": 19
+          }
+        ]
+      },
+      {
+        "id": "bz-68b8d6643b999bfb",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "3. NORMAM",
+          "NORMAM- 202/DPC"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 202",
+            "minutes": 13
+          }
+        ]
+      },
+      {
+        "id": "bz-135dcb3d1bc8a4a0",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "3. NORMAM",
+          "NORMAM-601/DHN  (Ver Normam 601 e Cap. 13 na Bibliog. 2)"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-948773cb3eb1f726",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "3. NORMAM",
+          "NORMAM-602/DHN"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 602",
+            "minutes": 51
+          }
+        ]
+      },
+      {
+        "id": "bz-71f8eaa73eb39769",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "4. IMO",
+          "Resolution A.1106(29) - AIS"
+        ],
+        "lessons": [
+          {
+            "title": "Resolução Nº A.1106(29) - AIS",
+            "minutes": 20
+          }
+        ]
+      },
+      {
+        "id": "bz-7350fdb599dc4bbb",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "5. RIPEAM (COLREG)",
+          "Part A - General"
+        ],
+        "lessons": [
+          {
+            "title": "Regras 1 a 3",
+            "minutes": 61
+          },
+          {
+            "title": "Regra 3 (final",
+            "minutes": 44
+          }
+        ]
+      },
+      {
+        "id": "bz-3fa5dde4fe01d118",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "5. RIPEAM (COLREG)",
+          "Part B - Steering and sailing rules"
+        ],
+        "lessons": [
+          {
+            "title": "Regras 4 a 7",
+            "minutes": 15
+          },
+          {
+            "title": "Regras 7 (final) a 9",
+            "minutes": 45
+          },
+          {
+            "title": "Regra 10",
+            "minutes": 37
+          },
+          {
+            "title": "Regras 11 a 16",
+            "minutes": 40
+          },
+          {
+            "title": "Regras 17 a 19",
+            "minutes": 51
+          }
+        ]
+      },
+      {
+        "id": "bz-34013725423e26e8",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "5. RIPEAM (COLREG)",
+          "Part C - Lights and shapes"
+        ],
+        "lessons": [
+          {
+            "title": "Regras 20 a 24",
+            "minutes": 70
+          },
+          {
+            "title": "Regras 24 (final) a 25 (59h)",
+            "minutes": null
+          },
+          {
+            "title": "Regras 25 (final) a 27",
+            "minutes": 59
+          },
+          {
+            "title": "Regras 27 (final) a 31",
+            "minutes": 52
+          }
+        ]
+      },
+      {
+        "id": "bz-503714f639add742",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "5. RIPEAM (COLREG)",
+          "Partes D, E e Anexos"
+        ],
+        "lessons": [
+          {
+            "title": "Regras 32 a 35",
+            "minutes": 68
+          },
+          {
+            "title": "Regras 35 (final) a 37 e Anexos",
+            "minutes": 36
+          },
+          {
+            "title": "Regra 38 e Anexos I e III",
+            "minutes": 34
+          }
+        ]
+      },
+      {
+        "id": "bz-8dcc0b1e1421f25e",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "5. RIPEAM (COLREG)",
+          "Exercícios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "RIPEAM - Parte A",
+            "minutes": 168
+          },
+          {
+            "title": "RIPEAM - Parte B",
+            "minutes": 560
+          },
+          {
+            "title": "RIPEAM - Parte C",
+            "minutes": 413
+          },
+          {
+            "title": "RIPEAM - Parte D",
+            "minutes": 241
+          }
+        ]
+      },
+      {
+        "id": "bz-4d5816b5460b66e8",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "1. NORMAM",
+          "NORMAM-201/DPC"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 7",
+            "minutes": 41
+          }
+        ]
+      },
+      {
+        "id": "bz-4985f39f84393622",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "1. NORMAM",
+          "NORMAM-204/DPC"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 204 - Parte 1",
+            "minutes": 58
+          },
+          {
+            "title": "Normam 204 - Parte 2",
+            "minutes": 61
+          },
+          {
+            "title": "Normam 204 - Parte 3",
+            "minutes": 36
+          }
+        ]
+      },
+      {
+        "id": "bz-9e411899b789f4a9",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "1. NORMAM",
+          "NORMAM-302/DPC"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 302",
+            "minutes": 64
+          }
+        ]
+      },
+      {
+        "id": "bz-a1abddfe6ee12040",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "1. NORMAM",
+          "NORMAM-311/DPC - ATUALIZADA (5ª MODIFICAÇÃO)"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 311 - Parte 1 (5ª Mod.",
+            "minutes": 94
+          },
+          {
+            "title": "Normam 311 - Parte 2 (5ª Mod.",
+            "minutes": 90
+          },
+          {
+            "title": "Normam 311 - Parte 3 (5ª Mod.",
+            "minutes": 67
+          }
+        ]
+      },
+      {
+        "id": "bz-972f76dd50e511e2",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "1. NORMAM",
+          "NORMAM-112/DPC"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 112",
+            "minutes": 26
+          }
+        ]
+      },
+      {
+        "id": "bz-0ba4016ba2c5795e",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. LEGISLAÇÃO",
+          "lei nº 2.180 - Dispõe sobre o Tribunal Marítimo"
+        ],
+        "lessons": [
+          {
+            "title": "Lei 2.180 - Tribunal Marítimo",
+            "minutes": 81
+          }
+        ]
+      },
+      {
+        "id": "bz-db4a21f770919059",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. LEGISLAÇÃO",
+          "Lei nº 9.537 -  (LESTA)"
+        ],
+        "lessons": [
+          {
+            "title": "Lei 9.537 - LESTA",
+            "minutes": 77
+          }
+        ]
+      },
+      {
+        "id": "bz-20baa7d8ac317521",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. LEGISLAÇÃO",
+          "Lei nº 2.596 - (RLESTA)"
+        ],
+        "lessons": [
+          {
+            "title": "Lei 2.596 - RLESTA",
+            "minutes": 26
+          }
+        ]
+      },
+      {
+        "id": "bz-9e15cdd39d968624",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. LEGISLAÇÃO",
+          "Portaria nº 37/MB"
+        ],
+        "lessons": [
+          {
+            "title": "PORTARIA 37 - Nova portaria. Substítuiu a portaria 156",
+            "minutes": 48
+          }
+        ]
+      },
+      {
+        "id": "bz-0f2b2595430ac106",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "3. Publicações DHN",
+          "Avisos aos Navegantes"
+        ],
+        "lessons": [
+          {
+            "title": "Aviso aos Navegantes - Itens 1a 9",
+            "minutes": 36
+          }
+        ]
+      },
+      {
+        "id": "bz-c46193fc7464300d",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "3. Publicações DHN",
+          "Roteiro"
+        ],
+        "lessons": [
+          {
+            "title": "Roteiro",
+            "minutes": 36
+          }
+        ]
+      },
+      {
+        "id": "bz-05bb360c49f4939f",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "3. Publicações DHN",
+          "Lista de Auxílios-rádio"
+        ],
+        "lessons": [
+          {
+            "title": "Lista de Auxílios Rádio - Cap. 1 a 4",
+            "minutes": 42
+          },
+          {
+            "title": "Lista de Auxílios Rádio - Caps. 5 a 9",
+            "minutes": 48
+          }
+        ]
+      },
+      {
+        "id": "bz-cf23f931e1647a63",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "4. IMO"
+        ],
+        "lessons": [
+          {
+            "title": "Resolução - A.960",
+            "minutes": 16
+          }
+        ]
+      },
+      {
+        "id": "bz-5514105ec3f10bfd",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "5. Exercicios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "NORMAM 204",
+            "minutes": 142
+          },
+          {
+            "title": "NORMAM 302",
+            "minutes": 143
+          },
+          {
+            "title": "NORMAM 112",
+            "minutes": 114
+          },
+          {
+            "title": "Lei 2.180 - TM",
+            "minutes": 201
+          },
+          {
+            "title": "Lei 9.537 - LESTA",
+            "minutes": 401
+          },
+          {
+            "title": "Lei 2.596 - RLESTA",
+            "minutes": 55
+          },
+          {
+            "title": "IMO A.960",
+            "minutes": 71
+          },
+          {
+            "title": "Portaria 37",
+            "minutes": 113
+          }
+        ]
+      },
+      {
+        "id": "bz-20b2e4ca57cff03e",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "1. Meteorologia e Oceanografia - VALGAS"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1 - Variação dos principais elementos meteorológicos",
+            "minutes": 69
+          },
+          {
+            "title": "Capítulo 2 - Circulação do ar e ventos",
+            "minutes": 27
+          },
+          {
+            "title": "Capítulo 3 - Desenvolvimento de atividades convectivas",
+            "minutes": 16
+          },
+          {
+            "title": "Capítulo 4 - Sistemas tropicais",
+            "minutes": 30
+          },
+          {
+            "title": "Capítulo 5 - Sistemas sinóticos",
+            "minutes": 39
+          },
+          {
+            "title": "Capítulo 6 - Interpretação de informação meteorológicas",
+            "minutes": 36
+          },
+          {
+            "title": "Capítulo 8 - Ondas, vagas e marulhos",
+            "minutes": 42
+          },
+          {
+            "title": "Capítulo 9 - Marés",
+            "minutes": 71
+          },
+          {
+            "title": "Capítulo 10 - Correntes oceânicas e costeiras",
+            "minutes": 39
+          },
+          {
+            "title": "Capítulo 13 - Climatologia e cartas piloto",
+            "minutes": 19
+          },
+          {
+            "title": "Capítulo 14 - Navegação meteorológica e oceanográfica",
+            "minutes": 25
+          }
+        ]
+      },
+      {
+        "id": "bz-afb14221e91f7ec6",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "2. Exercícios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1",
+            "minutes": 373
+          },
+          {
+            "title": "Capítulo 2",
+            "minutes": 148
+          },
+          {
+            "title": "Capítulo 3",
+            "minutes": 42
+          },
+          {
+            "title": "Capítulo 4",
+            "minutes": 89
+          },
+          {
+            "title": "Capítulo 5",
+            "minutes": 264
+          },
+          {
+            "title": "Capítulo 6",
+            "minutes": 187
+          },
+          {
+            "title": "Capítulo 8",
+            "minutes": 79
+          },
+          {
+            "title": "Capítulo 9",
+            "minutes": 24
+          },
+          {
+            "title": "Capítulo 10",
+            "minutes": 109
+          },
+          {
+            "title": "Capítulo 13",
+            "minutes": 57
+          },
+          {
+            "title": "Capítulo 14",
+            "minutes": 13
+          },
+          {
+            "title": "Capítulo 10 - Miguens",
+            "minutes": 167
+          },
+          {
+            "title": "Capítulo 42 - Miguens",
+            "minutes": 74
+          }
+        ]
+      },
+      {
+        "id": "bz-a0a9680ab6fb235e",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "COMUNICAÇÕES",
+          "1. SMCP",
+          "1. Introdução"
+        ],
+        "lessons": [
+          {
+            "title": "Introdução",
+            "minutes": 8
+          }
+        ]
+      },
+      {
+        "id": "bz-f7efed0417b48e35",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "COMUNICAÇÕES",
+          "1. SMCP",
+          "2. General"
+        ],
+        "lessons": [
+          {
+            "title": "Geral",
+            "minutes": 49
+          },
+          {
+            "title": "Geral (final",
+            "minutes": 58
+          }
+        ]
+      },
+      {
+        "id": "bz-f73e995861ea928e",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "COMUNICAÇÕES",
+          "1. SMCP",
+          "3. Glossary"
+        ],
+        "lessons": [
+          {
+            "title": "Glossário - Parte 1",
+            "minutes": 55
+          },
+          {
+            "title": "Glossário - Parte 2",
+            "minutes": 45
+          },
+          {
+            "title": "Glossário - Parte 3",
+            "minutes": 63
+          },
+          {
+            "title": "Glossário - Parte 4",
+            "minutes": 62
+          },
+          {
+            "title": "Glossário - Parte 5",
+            "minutes": 30
+          },
+          {
+            "title": "Glossário - Parte 6",
+            "minutes": 58
+          },
+          {
+            "title": "Glossário - Parte 7",
+            "minutes": 51
+          },
+          {
+            "title": "Glossário - Parte 8",
+            "minutes": 27
+          },
+          {
+            "title": "Glossário - Parte 9",
+            "minutes": 37
+          }
+        ]
+      },
+      {
+        "id": "bz-51b5085aa26c2ea0",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "COMUNICAÇÕES",
+          "1. SMCP",
+          "4. Parte A"
+        ],
+        "lessons": [
+          {
+            "title": "Parte A - P. 1",
+            "minutes": 55
+          },
+          {
+            "title": "Parte A - P. 2",
+            "minutes": 59
+          },
+          {
+            "title": "Parte A - P. 3",
+            "minutes": 38
+          },
+          {
+            "title": "Parte A - P. 4",
+            "minutes": 59
+          },
+          {
+            "title": "Parte A - P. 5",
+            "minutes": 59
+          },
+          {
+            "title": "Parte A - P. 6",
+            "minutes": 52
+          },
+          {
+            "title": "Parte A - P. 7",
+            "minutes": 53
+          },
+          {
+            "title": "Parte A - P. 8",
+            "minutes": 58
+          },
+          {
+            "title": "Parte A - P. 9",
+            "minutes": 25
+          }
+        ]
+      },
+      {
+        "id": "bz-7703cc455b3bfa7e",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "COMUNICAÇÕES",
+          "1. SMCP",
+          "5. Parte B"
+        ],
+        "lessons": [
+          {
+            "title": "Parte B - P. 1",
+            "minutes": 34
+          },
+          {
+            "title": "Parte B - P. 2",
+            "minutes": 51
+          },
+          {
+            "title": "Parte B - P. 3",
+            "minutes": 58
+          },
+          {
+            "title": "Parte B - P. 4",
+            "minutes": 13
+          }
+        ]
+      },
+      {
+        "id": "bz-e88dd4d04ae7c859",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "COMUNICAÇÕES",
+          "2. EROG"
+        ],
+        "lessons": [
+          {
+            "title": "EROG - Unidade 1 - Introdução",
+            "minutes": 7
+          },
+          {
+            "title": "EROG - Unidade 1 - Itens 1.1 a 1.3",
+            "minutes": 56
+          },
+          {
+            "title": "EROG - Unidade 1 - Itens 1.4, 1.7 e 1.8",
+            "minutes": 47
+          },
+          {
+            "title": "EROG - Unidade 3 - Itens 3.1 e 3.2",
+            "minutes": 57
+          },
+          {
+            "title": "EROG - Unidade 3 - Itens 3.3 a 3.5",
+            "minutes": 56
+          },
+          {
+            "title": "EROG - Unidade 3 - 3.6, 3.8 e 3.10",
+            "minutes": 75
+          }
+        ]
+      },
+      {
+        "id": "bz-63fc72a3d81b592e",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "COMUNICAÇÕES",
+          "3. CIS"
+        ],
+        "lessons": [
+          {
+            "title": "CIS - Capítulos 1 a 5",
+            "minutes": 50
+          },
+          {
+            "title": "CIS - Capítulos 8, 10, 11 e 12",
+            "minutes": 24
+          }
+        ]
+      },
+      {
+        "id": "bz-49fa638e327d2cf7",
+        "path": [
+          "BIBLIOGRAFIA 1 - ANTIGA 2027",
+          "COMUNICAÇÕES",
+          "4. Exercicios Avançados por Capítulo"
+        ],
+        "lessons": [
+          {
+            "title": "CIS",
+            "minutes": 120
+          },
+          {
+            "title": "SMCP",
+            "minutes": 195
+          },
+          {
+            "title": "EROG",
+            "minutes": 400
+          },
+          {
+            "title": "LAR",
+            "minutes": 271
+          },
+          {
+            "title": "Normam 602 - VTS",
+            "minutes": 119
+          },
+          {
+            "title": "Aviso aos Navegantes",
+            "minutes": 56
+          }
+        ]
+      },
+      {
+        "id": "bz-425219b488f1a231",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "1. Ship resistance and flow",
+          "Chapter 1 - Introduction"
+        ],
+        "lessons": [
+          {
+            "title": "Cap. 1 - Introdução - Aula 1",
+            "minutes": 31
+          },
+          {
+            "title": "Cap. 1 - Introdução - Aula 2",
+            "minutes": 82
+          }
+        ]
+      },
+      {
+        "id": "bz-fc32a76335247c85",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "1. Ship resistance and flow",
+          "Chapter 2 - Governing Equations"
+        ],
+        "lessons": [
+          {
+            "title": "Cap. 2 - Equacões de Governo",
+            "minutes": 69
+          }
+        ]
+      },
+      {
+        "id": "bz-d1ae70854ce19aca",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "1. Ship resistance and flow",
+          "Chapter 3 - Similarity"
+        ],
+        "lessons": [
+          {
+            "title": "Cap. 3 - Similaridade -",
+            "minutes": 88
+          }
+        ]
+      },
+      {
+        "id": "bz-6fe6e571654b4bfe",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "1. Ship resistance and flow",
+          "Chapter 4 - Decomposition of Resistance"
+        ],
+        "lessons": [
+          {
+            "title": "Cap. 4 - Decomposição da resistência",
+            "minutes": 47
+          }
+        ]
+      },
+      {
+        "id": "bz-7d92465115170497",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "1. Ship resistance and flow",
+          "Chapter 5 - Inviscid Flow Around the Hull, Wave Making, and Wave Resistance"
+        ],
+        "lessons": [
+          {
+            "title": "Cap 5 - Esc. Invíscido ao Redor do Casco,  Ger. de Onda e Res. e Onda - Parte 1",
+            "minutes": 176
+          },
+          {
+            "title": "Cap 5 - Esc. Invíscido ao Redor do Casco,  Ger. de Onda e Res. e Onda - Parte 2",
+            "minutes": 196
+          },
+          {
+            "title": "Cap 5 - Esc. Invíscido ao Redor do Casco,  Ger. de Onda e Res. e Onda - Parte 3",
+            "minutes": 138
+          },
+          {
+            "title": "Cap 5 - Esc. Invíscido ao Redor do Casco,  Ger. de Onda e Res. e Onda - Parte 4",
+            "minutes": 74
+          },
+          {
+            "title": "Cap 5 - Esc. Invíscido ao Redor do Casco,  Ger. de Onda e Res. e Onda - Parte 5",
+            "minutes": 85
+          }
+        ]
+      },
+      {
+        "id": "bz-2ca6a66de0b9762b",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "1. Ship resistance and flow",
+          "Chapter 6 - The Flow Around the Hull and the Viscous Resistance"
+        ],
+        "lessons": [
+          {
+            "title": "Cap. 6 - O Escoamento ao Redor do Casco e a Resistência Viscosa - Parte 1",
+            "minutes": 78
+          },
+          {
+            "title": "Cap. 6 - O Escoamento ao Redor do Casco e a Resistência Viscosa - Parte 2",
+            "minutes": 106
+          },
+          {
+            "title": "Cap. 6 - O Escoamento ao Redor do Casco e a Resistência Viscosa - Parte 3",
+            "minutes": 114
+          },
+          {
+            "title": "Cap. 6 - O Escoamento ao Redor do Casco e a Resistência Viscosa - Parte 4",
+            "minutes": 116
+          },
+          {
+            "title": "Cap. 6 - O Escoamento ao Redor do Casco e a Resistência Viscosa - Parte 5",
+            "minutes": 95
+          }
+        ]
+      },
+      {
+        "id": "bz-fd2329548013cc1e",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "1. Ship resistance and flow",
+          "Chapter 7 - Other Resistance Components"
+        ],
+        "lessons": [
+          {
+            "title": "Cap. 7 - Outros Componentes de Resistência - Parte 3",
+            "minutes": 108
+          },
+          {
+            "title": "Cap. 7 - Outros Componentes de Resistência - Parte 2",
+            "minutes": 135
+          },
+          {
+            "title": "Cap. 7 - Outros Componentes de Resistência - Parte 1",
+            "minutes": 108
+          }
+        ]
+      },
+      {
+        "id": "bz-3b762b7621164853",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "1. Ship resistance and flow",
+          "Chapter 8 - Experimental Resistance Prediction and Flow Measurement"
+        ],
+        "lessons": [
+          {
+            "title": "Cap. 8 - Previsão Experimental da Res. e Med. de Escoamento",
+            "minutes": 119
+          }
+        ]
+      },
+      {
+        "id": "bz-74c09eae66b5f890",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "2. Practical ship hydrodynamics",
+          "Chapter 2 - Propellers"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2 - Propulsores",
+            "minutes": 97
+          }
+        ]
+      },
+      {
+        "id": "bz-813094e97c4b11b6",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "2. Practical ship hydrodynamics",
+          "Chapter 3 - Resistance and Propulsion"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3 - Resistência e Propulsão",
+            "minutes": 41
+          }
+        ]
+      },
+      {
+        "id": "bz-3aa24f474a77ecb6",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "2. Practical ship hydrodynamics",
+          "Chapter 6 - Ship maeuvering"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 6 - Resistência e Propulsão 6.4.1 e 6.4.2",
+            "minutes": 57
+          },
+          {
+            "title": "Capítulo 6 - Resistência e Propulsão 6.4.3 e 6.4.7",
+            "minutes": 57
+          }
+        ]
+      },
+      {
+        "id": "bz-118890ac8ed835db",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "3. A manobrabilidade do navio no século 21",
+          "Capítulo 2 - A equação de movimento do navio"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2",
+            "minutes": 8
+          }
+        ]
+      },
+      {
+        "id": "bz-ae0ed591688d3a02",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "3. A manobrabilidade do navio no século 21",
+          "Capítulo 3 - A Asa – Casco do Navio: As Derivadas Hidrodinâmicas"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3",
+            "minutes": 30
+          }
+        ]
+      },
+      {
+        "id": "bz-5b44afaedc5fada0",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "3. A manobrabilidade do navio no século 21",
+          "Capítulo 4 - A estabilidade dinâmica do navio e a curva espiral"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 4 - Estabilidade Dinâmica",
+            "minutes": 45
+          }
+        ]
+      },
+      {
+        "id": "bz-375ad4197c82697e",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "3. A manobrabilidade do navio no século 21",
+          "Capítulo 5 - A habilidade de manter o rumo, a facilidade de quebrar a guinada e a curva de zigue-zag"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 5 - A Habilidade de Manter o Rumo",
+            "minutes": 51
+          }
+        ]
+      },
+      {
+        "id": "bz-0c8bea1e5fe4a748",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "3. A manobrabilidade do navio no século 21",
+          "Capítulo 6 - A habilidade para executar uma curva de giro e a curva de giro"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 6 - A Habilidade de Fazer a Curva de Giro",
+            "minutes": 31
+          }
+        ]
+      },
+      {
+        "id": "bz-475585cbd1d78bd3",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "3. A manobrabilidade do navio no século 21",
+          "Capítulo 7 - A habilidade de um navio para parar, acelerar, desacelerar e mover a ré"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 7 - A Habilidade do Navio de Parar",
+            "minutes": 34
+          }
+        ]
+      },
+      {
+        "id": "bz-b637cca81044d240",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "3. A manobrabilidade do navio no século 21",
+          "Capítulo 8 - A ação das forças externas ambientais sobre o navio"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 8 - A Ação das Forças Externas",
+            "minutes": 39
+          }
+        ]
+      },
+      {
+        "id": "bz-b268152587d4bbe9",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "3. A manobrabilidade do navio no século 21",
+          "Capítulo 9 - Efeitos de águas rasas"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 9",
+            "minutes": 20
+          }
+        ]
+      },
+      {
+        "id": "bz-2e58777d87be8dc0",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "3. A manobrabilidade do navio no século 21",
+          "Capítulo 10 - Efeitos de águas restritas ou confinadas e interações"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 10",
+            "minutes": 36
+          }
+        ]
+      },
+      {
+        "id": "bz-ad05b04eb27657e2",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "3. A manobrabilidade do navio no século 21",
+          "Capítulo 11 - Manobras especiais"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 11 - Manobras especiais",
+            "minutes": 20
+          }
+        ]
+      },
+      {
+        "id": "bz-931203d5012c6aef",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "4. Princípios de hidrodinâmica e ação das ondas sobre o movimento do navio",
+          "Capítulo 3 - O movimento do navio em ondas regulares"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3 - Parte 2",
+            "minutes": 31
+          },
+          {
+            "title": "Capítulo 3 - Parte 1",
+            "minutes": 78
+          },
+          {
+            "title": "Capítulo 1 - Revisão",
+            "minutes": 31
+          }
+        ]
+      },
+      {
+        "id": "bz-1e9b2c9eafd41467",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "4. Princípios de hidrodinâmica e ação das ondas sobre o movimento do navio",
+          "Capítulo 4 - O mar irregular e o mar confuso – o movimento do navio"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 4 - Parte 2",
+            "minutes": 41
+          },
+          {
+            "title": "Capítulo 4 - Parte 1",
+            "minutes": 40
+          }
+        ]
+      },
+      {
+        "id": "bz-c5e1d47acd2a6458",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "4. Princípios de hidrodinâmica e ação das ondas sobre o movimento do navio",
+          "Capítulo 5 - Roll síncrono e o efeito de broaching em mar adverso"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 5",
+            "minutes": 66
+          }
+        ]
+      },
+      {
+        "id": "bz-f23c1e285c88655f",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "4. Princípios de hidrodinâmica e ação das ondas sobre o movimento do navio",
+          "Capítulo 6 - O abatimento do navio devido às ondas e forças de seg. ordem"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 6",
+            "minutes": 21
+          }
+        ]
+      },
+      {
+        "id": "bz-8fb3325ade559231",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "5. IMO",
+          "imo MSC/Circ.1053"
+        ],
+        "lessons": [
+          {
+            "title": "Circular MSC 1053",
+            "minutes": 28
+          }
+        ]
+      },
+      {
+        "id": "bz-48bf5cdb5c189768",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "5. IMO",
+          "imo Resolution MSC.137(76)"
+        ],
+        "lessons": [
+          {
+            "title": "Resolution MSC 137(76",
+            "minutes": 13
+          }
+        ]
+      },
+      {
+        "id": "bz-42aa2b5435d81ba5",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "5. IMO",
+          "imo MSC.1/Circ.1228"
+        ],
+        "lessons": [
+          {
+            "title": "Resolution MSC 1 - Circ. 1228",
+            "minutes": 20
+          }
+        ]
+      },
+      {
+        "id": "bz-002d35297be9f057",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "MANOBRABILIDADE DO NAVIO – a visão definitiva",
+          "5. IMO",
+          "imo Resolution A.601(15)"
+        ],
+        "lessons": [
+          {
+            "title": "Resolution A 601(15",
+            "minutes": 4
+          }
+        ]
+      },
+      {
+        "id": "bz-25f13c7a493adad7",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. IMO",
+          "MSC.1/Circ.1428"
+        ],
+        "lessons": [
+          {
+            "title": "Required Pilot Tranfer Arrangements - MSC. 1/Cric.1428",
+            "minutes": 14
+          }
+        ]
+      },
+      {
+        "id": "bz-2a2d892fa5cb9b15",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. Theory and practices of marine pilotagem",
+          "Chapter 3 - Pilot Transfer Procedures"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3 - Pilot Transfer Procedures",
+            "minutes": 54
+          }
+        ]
+      },
+      {
+        "id": "bz-fc4bae53bf5a4969",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. Theory and practices of marine pilotagem",
+          "Chapter 4 - Master-Pilot Info Exchange (MPiX)"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 4 - Master - Pilote Info Exchange - MPix",
+            "minutes": 34
+          }
+        ]
+      },
+      {
+        "id": "bz-76ea4d90a4693901",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. Theory and practices of marine pilotagem",
+          "Chapter 13 - Manoeuvring Inside Harbour Limits"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 13 - Manoeuvring Inside Harbour Limits",
+            "minutes": 53
+          }
+        ]
+      },
+      {
+        "id": "bz-b074fae05578cdb4",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. Theory and practices of marine pilotagem",
+          "Chapter 14 - Slow Speed Manoeuvres"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 14 - Slow Speed Monoeuvres",
+            "minutes": 57
+          }
+        ]
+      },
+      {
+        "id": "bz-0bc23a8ec5f441af",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. Theory and practices of marine pilotagem",
+          "Chapter 15 - Approaching Berths"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 15",
+            "minutes": 52
+          }
+        ]
+      },
+      {
+        "id": "bz-a37b1c971865c912",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. Theory and practices of marine pilotagem",
+          "Chapter 16 - Berthing &#38; Moorings"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 16",
+            "minutes": 46
+          }
+        ]
+      },
+      {
+        "id": "bz-520c5d10bc613d34",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. Theory and practices of marine pilotagem",
+          "Chapter 17 - Un-berthing and Outward Manoeuvre"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 17",
+            "minutes": 44
+          }
+        ]
+      },
+      {
+        "id": "bz-f7094efe9dd00b6f",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. Theory and practices of marine pilotagem",
+          "Chapter 18 - Emergency Manoeuvring Options"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 18",
+            "minutes": 58
+          }
+        ]
+      },
+      {
+        "id": "bz-2698d7b1ebbfc2ac",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. Theory and practices of marine pilotagem",
+          "Chapter 19 - Special Operations"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 19",
+            "minutes": 57
+          }
+        ]
+      },
+      {
+        "id": "bz-4553551a3c8a5e2c",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "3. Estabilidade dos rebocadores: um guia prático para operações seguras",
+          "Capítulo 2 - Princípios básicos de estabilidade"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2 - Parte 1",
+            "minutes": 55
+          },
+          {
+            "title": "Capítulo 2 - Parte 2",
+            "minutes": 73
+          }
+        ]
+      },
+      {
+        "id": "bz-439bc7c3f51e120d",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. Mooring and Anchoring Ships: Principles and Practice",
+          "Chapter 6 - Anchor and cable"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 6",
+            "minutes": 77
+          }
+        ]
+      },
+      {
+        "id": "bz-6c78a82efde1dc94",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "5. Ship Dimensions and Data for Design of Marine Infrastructure PIANC",
+          "Chapter 1 - Introduction"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-30b6d7470bc29797",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "5. Ship Dimensions and Data for Design of Marine Infrastructure PIANC",
+          "Chapter 2 - Vessel characteristics"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-9a4cdc56afa4c085",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "1. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 13 - Auxílios a navegação"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 601 e Caítulo 13 (Miguens",
+            "minutes": 118
+          }
+        ]
+      },
+      {
+        "id": "bz-5d23aecbd9201a6d",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "2. Bridge procedures guide.",
+          "Chapter 2 - Effective bridge organisation"
+        ],
+        "lessons": [
+          {
+            "title": "BPG - Cap. 2",
+            "minutes": 80
+          }
+        ]
+      },
+      {
+        "id": "bz-82ae47301624a186",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "2. Bridge procedures guide.",
+          "Chapter 3 - Passage planning"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3 - Parte 1",
+            "minutes": 52
+          },
+          {
+            "title": "Capítulo 3 - Parte 2",
+            "minutes": 56
+          },
+          {
+            "title": "Capitulo 3 - Parte 3",
+            "minutes": 83
+          },
+          {
+            "title": "Arte Naval - Cap. 12  - Aula Complementar",
+            "minutes": 41
+          },
+          {
+            "title": "Miguens - Cap. 8  - Aula Complementar",
+            "minutes": 13
+          }
+        ]
+      },
+      {
+        "id": "bz-12ac0b69b07087c2",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "2. Bridge procedures guide.",
+          "Chapter 5 - Operation and maintenance of bridge equipment"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-dcb44a04c3d53855",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "2. Bridge procedures guide.",
+          "Chapter 6 - Pilotage"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-99237e7b8a805a85",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "3. Navegação integrada",
+          "Capítulo 1 - Navegação precisa em tempo real"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1  (48h)",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "bz-4b349eb81c919361",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "3. Navegação integrada",
+          "Capítulo 2 - Acompanhamento automático das embarcações"
+        ],
+        "lessons": [
+          {
+            "title": "Capitulo 2",
+            "minutes": 61
+          }
+        ]
+      },
+      {
+        "id": "bz-a2dffa9005640d9b",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "3. Navegação integrada",
+          "Capítulo 3 - Navegação integrada"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3",
+            "minutes": 18
+          }
+        ]
+      },
+      {
+        "id": "bz-3c5165007846d2dc",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "3. Navegação integrada",
+          "Capítulo 4 - Navegação segura e protegida"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-c63ca605877207de",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "4. Theory and practices of marine pilotage.",
+          "Chapter 5 - Entering Pilotage Waters"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 5 - Entering Pilotage Waters - Parte 1",
+            "minutes": 37
+          },
+          {
+            "title": "Capítulo 5 - Entering Pilotage Waters - Parte 2",
+            "minutes": 32
+          }
+        ]
+      },
+      {
+        "id": "bz-f57fef738c968357",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "4. Theory and practices of marine pilotage.",
+          "Chapter 6 - Safe Positioning of a Vessel in the Channel"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 6 - Safe Potitioning - Paret 1",
+            "minutes": 33
+          },
+          {
+            "title": "Capítulo 6 - Safe Positioning - Parte 2",
+            "minutes": 38
+          }
+        ]
+      },
+      {
+        "id": "bz-44b2e5523a0d3754",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "4. Theory and practices of marine pilotage.",
+          "Chapter 13 - Manoeuvering Imside Harbour Limits"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-50395818a5f21d3f",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "5. Solas",
+          "Chapter V - Safety of Navigation"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 5 - Navegação Segura",
+            "minutes": 49
+          }
+        ]
+      },
+      {
+        "id": "bz-9236a52e0b212722",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "6. NORMAM",
+          "NORMAM-501/DHN"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 501",
+            "minutes": 68
+          }
+        ]
+      },
+      {
+        "id": "bz-0ae021db17a5ac32",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "6. NORMAM",
+          "NORMAM-511/DHN"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 511 - Parte 1",
+            "minutes": 74
+          },
+          {
+            "title": "Normam 511 - Parte 2",
+            "minutes": 49
+          }
+        ]
+      },
+      {
+        "id": "bz-0d5b3533b731fc22",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "7. IMO",
+          "Guidelines for dynamic positioning system (DP) operator training"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-6e3f3f59c34407dc",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "7. IMO",
+          "Guidelines for vessels with dynamic positioning (DP) systems"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-6941d6b404088416",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "7. IMO",
+          "Resolution MSC.192(79)."
+        ],
+        "lessons": [
+          {
+            "title": "Resolução 192(79)",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "bz-5377d6059dfc0521",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS – bibliografias novas",
+          "7. IMO",
+          "Resolution MSC.530(106) - ECDIS"
+        ],
+        "lessons": [
+          {
+            "title": "Resolution MSC.530(106) - ECDIS",
+            "minutes": 40
+          }
+        ]
+      },
+      {
+        "id": "bz-b3e3460d7bc72c8c",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "1. Serviço de Busca e Salvamento Marítimo (SAR) no Brasil"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-513090de18eea88c",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. Legislação",
+          "Lei nº 12.815, de 5 de junho de 2013"
+        ],
+        "lessons": [
+          {
+            "title": "Lei 12.815 - Lei dos Portos",
+            "minutes": 105
+          }
+        ]
+      },
+      {
+        "id": "bz-e11c8a7c8f31b93b",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. Legislação",
+          "Lei Complementar nº 97, de 9 de junho de 1999"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-ab717ba875d9b7a7",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. Legislação",
+          "Glossário das Forças Armadas: MD35-G-01"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-9afc5f22dee42af8",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. Legislação",
+          "Política Nacional de Defesa"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-643ce371cc28c59a",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. Legislação",
+          "Decreto nº 12.481"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-6c56a959e2427a10",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. Legislação",
+          "Decreto nº 2.256"
+        ],
+        "lessons": [
+          {
+            "title": "Decreto 2.256",
+            "minutes": 35
+          }
+        ]
+      },
+      {
+        "id": "bz-63c76ee74ed37dec",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. Legislação",
+          "Lei nº 7.642"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-7bb4dd83bfef87bc",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. Legislação",
+          "Lei nº 7.652"
+        ],
+        "lessons": [
+          {
+            "title": "Lei 7.652 - Resgistro da Propriedade Marítma",
+            "minutes": 84
+          }
+        ]
+      },
+      {
+        "id": "bz-a61d2efb514f3ca6",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. Legislação",
+          "Lei nº 9.432"
+        ],
+        "lessons": [
+          {
+            "title": "Lei. 9.432 - Registro Esp. Brasileiro",
+            "minutes": 38
+          }
+        ]
+      },
+      {
+        "id": "bz-81b5e18156743e63",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "1. Navegação: a ciência e a arte",
+          "Capítulo 45 – Noções de Meteorologia para Navegantes"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 45 - Parte 3",
+            "minutes": 33
+          },
+          {
+            "title": "Capítulo 45 - Parte 2",
+            "minutes": 24
+          },
+          {
+            "title": "Capítulo 45 - Parte 1",
+            "minutes": 109
+          },
+          {
+            "title": "Capítulo 45 - Parte 4",
+            "minutes": 20
+          }
+        ]
+      },
+      {
+        "id": "bz-4256427181bec711",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "2. Meteorologia: noções básicas.",
+          "Capítulo 1 - Atmosfera Terrestre"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1",
+            "minutes": 21
+          }
+        ]
+      },
+      {
+        "id": "bz-df381591856add7e",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "2. Meteorologia: noções básicas.",
+          "Capítulo 2 - Radiação Solar e Terrestre e o Balanço de Energia Global"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2",
+            "minutes": 34
+          }
+        ]
+      },
+      {
+        "id": "bz-6eaf702798991166",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "2. Meteorologia: noções básicas.",
+          "Capítulo 3 - Temperatura"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3",
+            "minutes": 33
+          }
+        ]
+      },
+      {
+        "id": "bz-a5e5c0d53a585c3e",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "2. Meteorologia: noções básicas.",
+          "Capítulo 4 - Umidade do Ar"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 4",
+            "minutes": 37
+          }
+        ]
+      },
+      {
+        "id": "bz-6a3db981ef38bbd1",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "2. Meteorologia: noções básicas.",
+          "Capítulo 5 - Estabilidade Atmosféria, Nuvens e Preciptação"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 5",
+            "minutes": 43
+          }
+        ]
+      },
+      {
+        "id": "bz-85d232c2b927fba6",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "2. Meteorologia: noções básicas.",
+          "Capítulo 6 - Pressão Atmosférica e Ventos"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 6",
+            "minutes": 58
+          }
+        ]
+      },
+      {
+        "id": "bz-cebc15e03800860b",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "2. Meteorologia: noções básicas.",
+          "Capítulo 7 - Dados Atmosféricos"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 7",
+            "minutes": 24
+          }
+        ]
+      },
+      {
+        "id": "bz-c5de10261aa48b0f",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "2. Meteorologia: noções básicas.",
+          "Capítulo 8 - Circulação Geral da Atmosfera"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 8",
+            "minutes": 49
+          }
+        ]
+      },
+      {
+        "id": "bz-092caaed915d8c81",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "2. Meteorologia: noções básicas.",
+          "Capítulo 9 - Sistemas Atmosféricos"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 9",
+            "minutes": 49
+          }
+        ]
+      },
+      {
+        "id": "bz-5e5d7dd6faae2f61",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "2. Meteorologia: noções básicas.",
+          "Capítulo 12 - Previsão de Tempo e Clima"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 12",
+            "minutes": 21
+          }
+        ]
+      },
+      {
+        "id": "bz-7a1d9b99caf1c62d",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "3. Princípios de hidrodinâmica e ação das ondas sobre o movimento do navio."
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1 - Parte 2",
+            "minutes": 18
+          },
+          {
+            "title": "Capítulo 1 - Parte 1",
+            "minutes": 29
+          }
+        ]
+      },
+      {
+        "id": "bz-9c293c16fb2cbdd8",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "4. PIANC. Use of hydro/meteo information for port access and operations.",
+          "Chapter 2 - Background"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2",
+            "minutes": 45
+          }
+        ]
+      },
+      {
+        "id": "bz-5cdb7008be419dfc",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "4. PIANC. Use of hydro/meteo information for port access and operations.",
+          "Chapter 3 - System requirements"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3",
+            "minutes": 34
+          }
+        ]
+      },
+      {
+        "id": "bz-148d0e47dea5d034",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "4. PIANC. Use of hydro/meteo information for port access and operations.",
+          "Chapter 4 - Acquisition of Hydro/Meteo information"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 4 - Parte 2",
+            "minutes": 30
+          },
+          {
+            "title": "Capítulo 4 - Parte 1",
+            "minutes": 38
+          }
+        ]
+      },
+      {
+        "id": "bz-5a53efad7a6670a7",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "4. PIANC. Use of hydro/meteo information for port access and operations.",
+          "Chapter 5 - Forecasting Of Hydro And Meteo Parameters"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 5 - Parte 3",
+            "minutes": 16
+          },
+          {
+            "title": "Capítulo 5 - Parte 2",
+            "minutes": 25
+          },
+          {
+            "title": "Capítulo 5 - Parte 1",
+            "minutes": 24
+          }
+        ]
+      },
+      {
+        "id": "bz-734f6351aa20060b",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "4. PIANC. Use of hydro/meteo information for port access and operations.",
+          "Chapter 6 - Recommended Use of Hydro/ Meteor Information"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 6",
+            "minutes": 35
+          }
+        ]
+      },
+      {
+        "id": "bz-8758e5244060adbc",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "5. MARINHA DO BRASIL. NORMAM-701/DHN – Normas da Autoridade Marítima para as Atividades de Meteorolo"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 701",
+            "minutes": 52
+          }
+        ]
+      },
+      {
+        "id": "bz-99695c05f74f33cd",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "1. IMO.",
+          "IMO – MSC.1/Circ.1598 – Guidelines on Fatigue"
+        ],
+        "lessons": [
+          {
+            "title": "MSC 1 - Circular 1.598",
+            "minutes": 35
+          }
+        ]
+      },
+      {
+        "id": "bz-1acb490d1dcf83fc",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "1. IMO.",
+          "IMO. Ship/port interface"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-a8483f9de2021102",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "2. Planejamento Portuário: Recomendações para Acessos Náuticos.",
+          "Capítulo 2 - Vias de Acesso a Instalações Portuárias"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-28cd4630b73a46bf",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "2. Planejamento Portuário: Recomendações para Acessos Náuticos.",
+          "Capítulo 8 - Análise de Risco e Planejamento Portuário"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-39a1d0c07a8a8f3c",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "3. PIANC – The World Association for Waterborne Transport Infrastructure. Harbour Approach Channels:",
+          "Chapter 1 - General Aspects"
+        ],
+        "lessons": [
+          {
+            "title": "PIANC - Cap. 1 - Parte 4",
+            "minutes": 92
+          },
+          {
+            "title": "PIANC - Cap. 1 - Parte 3",
+            "minutes": 72
+          },
+          {
+            "title": "PIANC - Cap. 1 - Parte 2",
+            "minutes": 76
+          },
+          {
+            "title": "PIANC - Cap. 1 - Parte 1",
+            "minutes": 71
+          }
+        ]
+      },
+      {
+        "id": "bz-5e84330ea9938e07",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "3. PIANC – The World Association for Waterborne Transport Infrastructure. Harbour Approach Channels:",
+          "Chapter 2 - Design of Vertical Channel Dimensions"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-bd15e75d30340c9c",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "3. PIANC – The World Association for Waterborne Transport Infrastructure. Harbour Approach Channels:",
+          "Chapter 3 - Channel Width, Harbour Entrances, Manoeuvring and Anchorage áreas"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-5a5a83cccf6fd914",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "4. NORMAM-224/DPC – Normas da Autoridade Marítima para Folga Dinâmica para Abaixo"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 224",
+            "minutes": 19
+          }
+        ]
+      },
+      {
+        "id": "bz-df21275ff3cb347c",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "5. Shiphandling the beautiful game.",
+          "Chapter 1 – Emotions"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1",
+            "minutes": 31
+          }
+        ]
+      },
+      {
+        "id": "bz-d4f0f35a5585b371",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "5. Shiphandling the beautiful game.",
+          "Chapter 3 – Mananging Pressure"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3",
+            "minutes": 34
+          }
+        ]
+      },
+      {
+        "id": "bz-a439d431bf6dc3a2",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "5. Shiphandling the beautiful game.",
+          "Chapter 11 – Managing Technology and Distractions"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 11",
+            "minutes": 32
+          }
+        ]
+      },
+      {
+        "id": "bz-b053d02f046c79a4",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "5. Shiphandling the beautiful game.",
+          "Chapter 12 – Managing Professioanl Conduct"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 12",
+            "minutes": 39
+          }
+        ]
+      },
+      {
+        "id": "bz-c2152742336165f4",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "6. Declaração Universal dos Direitos Humanos."
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-3b0ef0efe1e1592d",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "7. MARPOL"
+        ],
+        "lessons": []
+      },
+      {
+        "id": "bz-26ab9fa9b83d6bfe",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Introdução à Economia"
+        ],
+        "lessons": [
+          {
+            "title": "Introdução à Economia - Parte 1",
+            "minutes": 52
+          },
+          {
+            "title": "Introdução à Economia - Parte 2",
+            "minutes": 59
+          },
+          {
+            "title": "Introdução à Economia - Parte 3",
+            "minutes": 55
+          },
+          {
+            "title": "Introdução à Economia - Parte 4",
+            "minutes": 59
+          },
+          {
+            "title": "Introdução à Economia - Parte 5",
+            "minutes": 81
+          }
+        ]
+      },
+      {
+        "id": "bz-2d486caeeaf65144",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 1 - Transporte marítimo e economia global"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1",
+            "minutes": 49
+          }
+        ]
+      },
+      {
+        "id": "bz-5b014fea1530a625",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 2. - A organização do mercado marítimo"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2",
+            "minutes": 113
+          }
+        ]
+      },
+      {
+        "id": "bz-59137aa663724d81",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 3 - Ciclos do mercado marítimo"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3",
+            "minutes": 94
+          }
+        ]
+      },
+      {
+        "id": "bz-cb2b0e7a303e2235",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 4 - Oferta, demanda e taxas de frete"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 4",
+            "minutes": 94
+          }
+        ]
+      },
+      {
+        "id": "bz-72b7ffd9cbc3a1f5",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 5 - Os quatro mercados do transporte marítimo"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 5 - Os Quatro Marcados do Transpor Marítimo",
+            "minutes": 81
+          }
+        ]
+      },
+      {
+        "id": "bz-ee18266e35b3960e",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 6 - Custos, receitas e fluxo de caixa"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 6",
+            "minutes": 92
+          }
+        ]
+      },
+      {
+        "id": "bz-c1f8c8380cbb2508",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 7 - Financiamento de navios e de companhias de navegação"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 7",
+            "minutes": 65
+          }
+        ]
+      },
+      {
+        "id": "bz-584f031ebe758d1d",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 8 - Risco, retorno e economia das companhias de navegação"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 8",
+            "minutes": 66
+          }
+        ]
+      },
+      {
+        "id": "bz-b145102db357e0b9",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 9 - A geografia do comércio marítimo"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 9",
+            "minutes": 83
+          }
+        ]
+      },
+      {
+        "id": "bz-7266a3c82a47c3c9",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 10 - Os princípios do comércio marítimo"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 10",
+            "minutes": 108
+          }
+        ]
+      },
+      {
+        "id": "bz-ba84d057c0be2c96",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 11 - O transporte de cargas a granel"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 11",
+            "minutes": 118
+          }
+        ]
+      },
+      {
+        "id": "bz-5b40555efa995789",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 12 - O transporte de cargas especializadas"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 12",
+            "minutes": 81
+          }
+        ]
+      },
+      {
+        "id": "bz-5fd68dd947b08920",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 13 - O transporte de carga geral"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 13",
+            "minutes": 92
+          }
+        ]
+      },
+      {
+        "id": "bz-f3b42700a5a62ccd",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 14 - Os navios que realizam o transporte"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 14",
+            "minutes": 76
+          }
+        ]
+      },
+      {
+        "id": "bz-87f5dd404f0b6e17",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 15 - A economia das indústrias de construção naval e demolição de navios"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 15",
+            "minutes": 76
+          }
+        ]
+      },
+      {
+        "id": "bz-6352519767eed9b5",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 16 - A regulamentação da indústria marítima"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 16",
+            "minutes": 105
+          }
+        ]
+      },
+      {
+        "id": "bz-6ae3785f82b8a55f",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "8. Economia Marítima 3ª Ed.",
+          "Capítulo 17 - Previsões e pesquisas no mercado marítimos"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 17",
+            "minutes": 92
+          }
+        ]
+      },
+      {
+        "id": "bz-2da6c977113f06c0",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "9. Direito processual marítimo. 3. Ed",
+          "Processos de Competência da Autoridade Marítima Brasileira"
+        ],
+        "lessons": [
+          {
+            "title": "Introdução",
+            "minutes": 2
+          },
+          {
+            "title": "Ed. Proc. Comp. Aut. Mar. Bras. - Parte 1",
+            "minutes": 57
+          },
+          {
+            "title": "Ed. Proc. Comp. Aut. Mar. Bras. - Parte 2",
+            "minutes": 64
+          }
+        ]
+      },
+      {
+        "id": "bz-8d2f62034ffcd15d",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "9. Direito processual marítimo. 3. Ed",
+          "A Corte Marítima Brasileira"
+        ],
+        "lessons": [
+          {
+            "title": "A Carta Marítima Brasileira",
+            "minutes": 50
+          }
+        ]
+      },
+      {
+        "id": "bz-736cd10d0f17e062",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "9. Direito processual marítimo. 3. Ed",
+          "A Procuradoria Especial da Marinha"
+        ],
+        "lessons": [
+          {
+            "title": "A Procuradoria Especial da Marinha",
+            "minutes": 40
+          },
+          {
+            "title": "Lei Nº 7.642 - Procuradoria Especial da Marinha",
+            "minutes": 13
+          }
+        ]
+      },
+      {
+        "id": "bz-24cd94ff24dc2675",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "9. Direito processual marítimo. 3. Ed",
+          "Acidentes de Navegação"
+        ],
+        "lessons": [
+          {
+            "title": "Acidentes da Navegação",
+            "minutes": 38
+          }
+        ]
+      },
+      {
+        "id": "bz-3d29c9d30dc7d9e5",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "9. Direito processual marítimo. 3. Ed",
+          "Fatos de Navegação"
+        ],
+        "lessons": [
+          {
+            "title": "Fatos da Navegação",
+            "minutes": 68
+          }
+        ]
+      },
+      {
+        "id": "bz-e59a96b5e6738758",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "9. Direito processual marítimo. 3. Ed",
+          "Inquérito Marítimo e Investigação de Segurança"
+        ],
+        "lessons": [
+          {
+            "title": "Inquérito Marítimo e Investigação de Segurança",
+            "minutes": 76
+          }
+        ]
+      },
+      {
+        "id": "bz-6fefb673ab370550",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "9. Direito processual marítimo. 3. Ed",
+          "Processo de Competência do Tribunal Marítimo"
+        ],
+        "lessons": [
+          {
+            "title": "Processos de Competência do Tribunal Marítimo",
+            "minutes": 75
+          }
+        ]
+      },
+      {
+        "id": "bz-1a550a1d122cf3a2",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "9. Direito processual marítimo. 3. Ed",
+          "Recursos, Penalidades e Execução na Corte Marítima"
+        ],
+        "lessons": [
+          {
+            "title": "Recursos, Penalidades e Execução na Corte Marrítima",
+            "minutes": 56
+          }
+        ]
+      },
+      {
+        "id": "bz-1745f2fad98ee17d",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "9. Direito processual marítimo. 3. Ed",
+          "Processo de Registro de Competência no Tribunal Marítimo"
+        ],
+        "lessons": [
+          {
+            "title": "Processo de Registro de Competência do Tribunal Maritimo",
+            "minutes": 42
+          }
+        ]
+      },
+      {
+        "id": "bz-157d2abceec4d87d",
+        "path": [
+          "BIBLIOGRAFIA 2 - NOVA 2027",
+          "CONHECIMENTOS GERAIS",
+          "9. Direito processual marítimo. 3. Ed",
+          "Repercussões das Decisões do Tribunal Marítimo no Poder Judiciário"
+        ],
+        "lessons": [
+          {
+            "title": "Repercussão das Decisões do Tribunal Marítimo no Poder Judiciário",
+            "minutes": 40
+          }
+        ]
+      },
+      {
+        "id": "bz-b99d65ec39b6a035",
+        "path": [
+          "RODADAS DE EXERCÍCIOS - AVANÇADOS",
+          "Rodada 1 de exercícios avançados"
+        ],
+        "lessons": [
+          {
+            "title": "Correção de ARTE NAVAL - 10/01/26",
+            "minutes": null
+          },
+          {
+            "title": "Correção - ARTE NAVAL - EXTRA - 11/04/26",
+            "minutes": null
+          },
+          {
+            "title": "Correção de PNA CONTR. E NSH - 17/01/2026",
+            "minutes": null
+          },
+          {
+            "title": "Correção de LEGISLAÇÃO - 24/01/2026",
+            "minutes": 152
+          },
+          {
+            "title": "Correção de RIPEAM - 31/01/2026",
+            "minutes": null
+          },
+          {
+            "title": "Correção PNA Resist. e Prop. - 07/02/26",
+            "minutes": null
+          },
+          {
+            "title": "Correção de COMUNICAÇÕES - 21/02/2026",
+            "minutes": null
+          },
+          {
+            "title": "Correção de COMUNICAÇÕES - EXTRA - 18/04/2026",
+            "minutes": null
+          },
+          {
+            "title": "Correção SHIPHANDLING - 28/02/26",
+            "minutes": null
+          },
+          {
+            "title": "Correção de SHIPHANDLING - EXTRA - 25/04/26",
+            "minutes": null
+          },
+          {
+            "title": "Correção de METEOROLOGIA - 14/03/2026",
+            "minutes": null
+          },
+          {
+            "title": "Correção de REBOCADORES - 21/03/2026",
+            "minutes": null
+          },
+          {
+            "title": "Correção de NAVEGAÇÃO - 28/03/2026",
+            "minutes": 165
+          },
+          {
+            "title": "Correção de NAVEGAÇÃO E ARTENAVAL - 04/04/2026",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "bz-7c2c7aaf7cab4bd8",
+        "path": [
+          "RODADAS DE EXERCÍCIOS - AVANÇADOS",
+          "Rodada 2 de exercícios avançados"
+        ],
+        "lessons": [
+          {
+            "title": "Correção de LEGISLAÇÃO - 27/09/2025",
+            "minutes": 195
+          },
+          {
+            "title": "Correção de RIPEAM - 04/10/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção ARTE NAVAL - 18/10/25",
+            "minutes": null
+          },
+          {
+            "title": "Correção de PNA RESIST. E PROP. - 25/10/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de NAVEGAÇÃO E ARTE NAVAL - 01/11/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de REBOCADORES - 08/11/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de NAVEGAÇÃO - 11/10/2025",
+            "minutes": 224
+          },
+          {
+            "title": "Correção de SHIPHANDLING - 15/11/25",
+            "minutes": null
+          },
+          {
+            "title": "Correção de COMUNICAÇÕES - 22/11/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de PNA CONTR. E NSH - 29/11/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de METEOROLOGIA - 06/12/2025",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "bz-95e6ff42377623e2",
+        "path": [
+          "RODADAS DE EXERCÍCIOS - AVANÇADOS",
+          "Rodada 3 de exercícios avançados"
+        ],
+        "lessons": [
+          {
+            "title": "Correção de METEOROLOGIA - 05/07/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de REBOCADORES - 12/07/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de LEGISLAÇÃO - 19/07/2025",
+            "minutes": 234
+          },
+          {
+            "title": "Correção de RIPEAM - 26/07/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de NAVEGAÇÃO E ARTE NAVAL - 09/08/2025",
+            "minutes": 233
+          },
+          {
+            "title": "Correção de PNA CONTR. E NSH - 16/08/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de SHIPHANDLING - 23/08/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção PNA Resist. e Prop. - 30/08/25",
+            "minutes": null
+          },
+          {
+            "title": "Correção de ARTE NAVAL - 06/09/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de COMUNICAÇÕES - 13/09/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de NAVEGAÇÃO - 02/08/2025",
+            "minutes": 112
+          }
+        ]
+      },
+      {
+        "id": "bz-41efe3eefb88fd37",
+        "path": [
+          "RODADAS DE EXERCÍCIOS - AVANÇADOS",
+          "Rodada 4 de exercícios avançados"
+        ],
+        "lessons": [
+          {
+            "title": "Correção de RIPEAM - 12/04/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de COMUNICAÇÕES - 19/04/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de REBOCADORES - 26/04/25",
+            "minutes": null
+          },
+          {
+            "title": "Correção de METEOROLOGIA - 03/05/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de NAVEGAÇÃO - 10/05/2025",
+            "minutes": 168
+          },
+          {
+            "title": "Correçõ de ARTE NAVAL - 17/05/2025",
+            "minutes": 163
+          },
+          {
+            "title": "Correção de SHIPHANDLING - 31/05/2025",
+            "minutes": 222
+          },
+          {
+            "title": "Correção de NAVEGAÇÃO E ARTE NAVAL - 07/06/2025",
+            "minutes": 187
+          },
+          {
+            "title": "Correção de LEGISLAÇÃO - 14/07/2025",
+            "minutes": 170
+          },
+          {
+            "title": "Correção de PNA CONTR. E NSH - 21/06/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção PNA Resist. e Prop. - 28/06/25",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "bz-81f8d213d94834fa",
+        "path": [
+          "RODADAS DE EXERCÍCIOS - AVANÇADOS",
+          "Rodada 5 de exercícios avançados"
+        ],
+        "lessons": [
+          {
+            "title": "Correção de NAVEGAÇÃO - 18/01/2025",
+            "minutes": 173
+          },
+          {
+            "title": "Correção de ARTE NAVAL - 25/01/2025",
+            "minutes": 213
+          },
+          {
+            "title": "Correção de LEGISLAÇÃO - 01/02/2025",
+            "minutes": 183
+          },
+          {
+            "title": "Correção de COMUNICAÇÕES - 08/02/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de SHIPHANDLING - 15/02/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de RIPEAM - 22/02/2024",
+            "minutes": null
+          },
+          {
+            "title": "Correção de NAVEGAÇÃO E ARTE NAVAL - 08/03/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de PNA CONTROLABILIDADE E NSH - 15/03/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de PNA RESISTÊNCIA E PROPULSÃO - 22/03/2025",
+            "minutes": null
+          },
+          {
+            "title": "Correção de REBOCADORES - 29/03/25",
+            "minutes": null
+          },
+          {
+            "title": "Correção de METEOROLOGIA - 05/04/2025",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "bz-8c81b300c3acdb61",
+        "path": [
+          "RODADAS DE EXERCÍCIOS - AVANÇADOS",
+          "Rodada 6 de exercícios avançados"
+        ],
+        "lessons": [
+          {
+            "title": "Correção de PNA CONTROLABILIDADE E NSH - 28/09/2024",
+            "minutes": 270
+          },
+          {
+            "title": "Correção de ARTE NAVAL  - 05/10/2024",
+            "minutes": 141
+          },
+          {
+            "title": "Correção de NAVEGAÇÃO E ARTE NAVAL - 12/10/2024",
+            "minutes": 89
+          },
+          {
+            "title": "Correção de COMUNICAÇÕES - 19/10/2024",
+            "minutes": 204
+          },
+          {
+            "title": "Correção de METEOROLOGIA - 02/11/2024",
+            "minutes": 234
+          },
+          {
+            "title": "Correção de RIPEAM - 16/11/2024",
+            "minutes": 227
+          },
+          {
+            "title": "Correção de SHIPHANDLING - 09/11/2024",
+            "minutes": 140
+          },
+          {
+            "title": "Correção de REBOCADORES - 30/11/24",
+            "minutes": 271
+          },
+          {
+            "title": "Correção de PNA RESISTÊNCIA E PROPULSÃO - 21/12/2024",
+            "minutes": 194
+          },
+          {
+            "title": "Correção de LEGISLAÇÃO - 07/12/2024",
+            "minutes": 166
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "NOVA TURMA COM TODAS AS TRANSMISSÕES REALIZADAS - PSCPP 2027",
+    "url": "https://ead.bzpraticagem.com.br/course/nova-turma-com-todas-as-transmissoes-realizadas---pscpp-2027",
+    "modules": [
+      {
+        "id": "live-f583510e2faa8fbb",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Aula de INTRODUÇÃO ao módulo de PNA"
+        ],
+        "lessons": [
+          {
+            "title": "Aula de INTRODUÇÃO ao módulo de PNA",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "live-1d78858b4915db70",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Introdução à Hidrodinâmica - Roberto Padilha"
+        ],
+        "lessons": [
+          {
+            "title": "Introdução à Hidrodinâmica - Parte 1",
+            "minutes": 53
+          },
+          {
+            "title": "Introdução à Hidrodinâmica - Parte 2",
+            "minutes": 36
+          },
+          {
+            "title": "Introdução à Hidrodinâmica - Parte 3",
+            "minutes": 41
+          }
+        ]
+      },
+      {
+        "id": "live-dee4d778456ac3c2",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Resistencia - Roberto Padilha"
+        ],
+        "lessons": [
+          {
+            "title": "Seção 1 - Introdução",
+            "minutes": 62
+          },
+          {
+            "title": "Seção 3 - Resistência Friccional",
+            "minutes": 60
+          },
+          {
+            "title": "Seção 4 - Resistência de Ondas",
+            "minutes": 82
+          },
+          {
+            "title": "Seção 5 - Other Components - Parte 1",
+            "minutes": 76
+          },
+          {
+            "title": "Seção 5 - Other Components - Parte 2",
+            "minutes": 28
+          }
+        ]
+      },
+      {
+        "id": "live-d0fe679a22acf4f0",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Resistencia - Roberto Padilha",
+          "Introdução ao Curso"
+        ],
+        "lessons": [
+          {
+            "title": "Abertura PNA Definitivo",
+            "minutes": null
+          },
+          {
+            "title": "Palavra do Mestre",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "live-dd80b53f248eb7a1",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Resistencia - Roberto Padilha",
+          "Seção 1 - Introdução"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 1.1 a 1.4",
+            "minutes": 84
+          },
+          {
+            "title": "Conceitos de Física I",
+            "minutes": 96
+          }
+        ]
+      },
+      {
+        "id": "live-f431c3cf0df12d2a",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Resistencia - Roberto Padilha",
+          "Seção 3 - Resistência Friccional"
+        ],
+        "lessons": [
+          {
+            "title": "Dúvidas da Seção 3",
+            "minutes": 51
+          },
+          {
+            "title": "Itens 3.1 a 3.3",
+            "minutes": 79
+          },
+          {
+            "title": "Itens 3.3 a 3.5",
+            "minutes": 47
+          }
+        ]
+      },
+      {
+        "id": "live-e29135beb6d9971a",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Resistencia - Roberto Padilha",
+          "Seção 4 - Resistência de Formação de Ondas"
+        ],
+        "lessons": [
+          {
+            "title": "Conceitos de Física II",
+            "minutes": 49
+          },
+          {
+            "title": "Dúvidas da seção 4",
+            "minutes": 23
+          },
+          {
+            "title": "Itens 4.5 a 4.8",
+            "minutes": 53
+          },
+          {
+            "title": "Item 4.4",
+            "minutes": 47
+          },
+          {
+            "title": "Itens 4.1 a 4.3",
+            "minutes": 41
+          }
+        ]
+      },
+      {
+        "id": "live-18217a3c62954e86",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Resistencia - Roberto Padilha",
+          "Seção 5 - Outros Componentes da Resistência"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 5.4 e 5.5",
+            "minutes": 40
+          },
+          {
+            "title": "Item 5.4",
+            "minutes": 61
+          },
+          {
+            "title": "Item 5.1",
+            "minutes": 64
+          },
+          {
+            "title": "Dúvidas da seção 5 (1m 59m)",
+            "minutes": null
+          },
+          {
+            "title": "Item 5.6 e 5.7",
+            "minutes": 41
+          },
+          {
+            "title": "Item 5.6",
+            "minutes": 54
+          }
+        ]
+      },
+      {
+        "id": "live-799a12f4e4c5857b",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Resistencia - Roberto Padilha",
+          "Revisão e Exercícios de Fixação"
+        ],
+        "lessons": [
+          {
+            "title": "Exercícios de fixação",
+            "minutes": 131
+          },
+          {
+            "title": "Revisão por figuras",
+            "minutes": 66
+          }
+        ]
+      },
+      {
+        "id": "live-0e527dc9189ba1fd",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Propulsão - PRÁTICO Julio Souza"
+        ],
+        "lessons": [
+          {
+            "title": "Seção 1 - Parte 1",
+            "minutes": 60
+          },
+          {
+            "title": "Seção 1 - Parte 2",
+            "minutes": 62
+          },
+          {
+            "title": "Seção 1 - Parte 3",
+            "minutes": 60
+          },
+          {
+            "title": "Seção 1 - Parte 4 e Seção 2 - Parte 1",
+            "minutes": 59
+          },
+          {
+            "title": "Seção 2 - Parte 2, Seções 4 e Seção 6 - Parte 1",
+            "minutes": 64
+          },
+          {
+            "title": "Seção 6 - Parte 2 e Seção 7 - Parte 1",
+            "minutes": 57
+          },
+          {
+            "title": "Seção 7 - Parte 2 e Seção 10 - Parte 1",
+            "minutes": 61
+          },
+          {
+            "title": "Seção 10 - Parte 2",
+            "minutes": 53
+          },
+          {
+            "title": "Seção 10 - Parte 3",
+            "minutes": 37
+          }
+        ]
+      },
+      {
+        "id": "live-9423d838f52c7336",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Propulsão - PRÁTICO Julio Souza",
+          "Seção 1 - Impulsão dos Navios"
+        ],
+        "lessons": [
+          {
+            "title": "itens 1.2 a 1.4",
+            "minutes": 70
+          },
+          {
+            "title": "Itens 1.1 a 1.2",
+            "minutes": 74
+          }
+        ]
+      },
+      {
+        "id": "live-cf6e75847940715e",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Propulsão - PRÁTICO Julio Souza",
+          "Seção 2 - Teoria da Ação do Propulsor"
+        ],
+        "lessons": [
+          {
+            "title": "Dúvidas seção 2",
+            "minutes": 15
+          },
+          {
+            "title": "Item 2.6",
+            "minutes": 51
+          },
+          {
+            "title": "Item 2.5",
+            "minutes": 64
+          },
+          {
+            "title": "Itens 2.1 a 2.4",
+            "minutes": 71
+          }
+        ]
+      },
+      {
+        "id": "live-26c81e1549023151",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Propulsão - PRÁTICO Julio Souza",
+          "Seção 4 - Interação entre o Casco e o Propulsor"
+        ],
+        "lessons": [
+          {
+            "title": "Dúvidas seção 4",
+            "minutes": 48
+          },
+          {
+            "title": "Itens 4.3 a 4.6",
+            "minutes": 25
+          },
+          {
+            "title": "Itens 4.1 e 4.2",
+            "minutes": 82
+          }
+        ]
+      },
+      {
+        "id": "live-cd9371c33606e8c5",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Propulsão - PRÁTICO Julio Souza",
+          "Seção 6 - Geometria do Propulsor de Hélice"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 6.1 e 6.2",
+            "minutes": 39
+          },
+          {
+            "title": "Dúvidas seção 6",
+            "minutes": 18
+          },
+          {
+            "title": "Item 6.4",
+            "minutes": 44
+          },
+          {
+            "title": "Itens 6.3 e 6.4",
+            "minutes": 47
+          }
+        ]
+      },
+      {
+        "id": "live-8ed00460b9ae52c9",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Propulsão - PRÁTICO Julio Souza",
+          "Seção 7 - Cavitação"
+        ],
+        "lessons": [
+          {
+            "title": "Dúvidas seção 7",
+            "minutes": 37
+          },
+          {
+            "title": "Itens 7.6 e 7.7",
+            "minutes": 37
+          },
+          {
+            "title": "Itens 7.3 a 7.5",
+            "minutes": 35
+          },
+          {
+            "title": "Itens 7.1 e 7.2",
+            "minutes": 54
+          }
+        ]
+      },
+      {
+        "id": "live-c703b568d9c474d6",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Propulsão - PRÁTICO Julio Souza",
+          "Seção 10 - Outros Dispositivos de Propulsão"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 10.1 ao 10.5",
+            "minutes": 49
+          },
+          {
+            "title": "Dúvidas seção 10",
+            "minutes": null
+          },
+          {
+            "title": "Itens 10.8 ao 10.11",
+            "minutes": 48
+          },
+          {
+            "title": "Itens 10.6 ao 10.8",
+            "minutes": 45
+          }
+        ]
+      },
+      {
+        "id": "live-103a8bbc77b5f1f7",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Propulsão - PRÁTICO Julio Souza",
+          "Revisão e Exercícios de Fixação"
+        ],
+        "lessons": [
+          {
+            "title": "Exercícios de fixação",
+            "minutes": null
+          },
+          {
+            "title": "Revisão por figuras",
+            "minutes": 24
+          }
+        ]
+      },
+      {
+        "id": "live-ba8586772bca5cfa",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Controlabilidade - PRÁTICO Julio Souza"
+        ],
+        "lessons": [
+          {
+            "title": "Seções 1 e Seção 3 - Parte 1",
+            "minutes": 62
+          },
+          {
+            "title": "Seção 3 - Parte 2 e Seção 4 - Parte 1",
+            "minutes": 62
+          },
+          {
+            "title": "Seção 4 - Parte 2 e Seção 5 - Parte 1",
+            "minutes": 60
+          },
+          {
+            "title": "Seção 5 - Parte 2 e Seção 6 - Parte 1",
+            "minutes": 61
+          },
+          {
+            "title": "Seção 6 - Parte 2 e Seção 10 - Parte 1",
+            "minutes": 54
+          },
+          {
+            "title": "Seção 10 - Parte 2",
+            "minutes": 63
+          },
+          {
+            "title": "Seção 10 - Parte 3 e Seção 12 - Parte 1",
+            "minutes": 61
+          },
+          {
+            "title": "Seção 12 - Parte 2 e Seção 13 - Parte 1",
+            "minutes": 60
+          },
+          {
+            "title": "Seção 13 - Parte 2",
+            "minutes": 64
+          },
+          {
+            "title": "Seção 13 - Parte 3",
+            "minutes": 61
+          },
+          {
+            "title": "Seção 13 - Parte 4 e Seção 14 - Parte 1",
+            "minutes": 51
+          },
+          {
+            "title": "Seção 14 - Parte 2",
+            "minutes": 78
+          },
+          {
+            "title": "Seção 14 - Parte 3",
+            "minutes": 40
+          }
+        ]
+      },
+      {
+        "id": "live-2445489187f8ca3f",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Controlabilidade - PRÁTICO Julio Souza",
+          "Seção 1 - Introdução"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 1.1 e 1.2",
+            "minutes": 40
+          }
+        ]
+      },
+      {
+        "id": "live-de598813ee630b41",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Controlabilidade - PRÁTICO Julio Souza",
+          "Seção 2 - A malha de Controle e as Equações Básicas de Movimento"
+        ],
+        "lessons": [
+          {
+            "title": "Dúvidas seção 2",
+            "minutes": 15
+          },
+          {
+            "title": "Itens 2.2 ao 2.4",
+            "minutes": 51
+          },
+          {
+            "title": "Itens 2.1 e 2.2",
+            "minutes": 57
+          }
+        ]
+      },
+      {
+        "id": "live-ba25d68983f5f5b4",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Controlabilidade - PRÁTICO Julio Souza",
+          "Seção 3 - Estabilidade de Movimento e Equações Lineares"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 3.3 a 3.5",
+            "minutes": 45
+          },
+          {
+            "title": "Itens 3.1 a 3.3",
+            "minutes": 60
+          },
+          {
+            "title": "Dúvidas seção 3",
+            "minutes": 51
+          }
+        ]
+      },
+      {
+        "id": "live-cec3bb95a2ba4e91",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Controlabilidade - PRÁTICO Julio Souza",
+          "Seção 4 - Análise da Manutenção de Rumo e Estabilidade com Controle Fixos"
+        ],
+        "lessons": [
+          {
+            "title": "Dúvidas seção 4",
+            "minutes": 23
+          },
+          {
+            "title": "Itens 4.3 e 4.4",
+            "minutes": 48
+          },
+          {
+            "title": "Itens 4.1 e 4.2",
+            "minutes": 56
+          }
+        ]
+      },
+      {
+        "id": "live-59ec5f87e85119fb",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Controlabilidade - PRÁTICO Julio Souza",
+          "Seção 5 - Estabilidade e Controle"
+        ],
+        "lessons": [
+          {
+            "title": "Dúvidas seção 5",
+            "minutes": 17
+          },
+          {
+            "title": "Item 5.4",
+            "minutes": 48
+          },
+          {
+            "title": "Itens 5.1 a 5.3",
+            "minutes": 66
+          }
+        ]
+      },
+      {
+        "id": "live-3e0f2d45f0a7a2a5",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Controlabilidade - PRÁTICO Julio Souza",
+          "Seção 6 - Análise da Capacidade de Giro"
+        ],
+        "lessons": [
+          {
+            "title": "Itens 6.1 a 6.3",
+            "minutes": 65
+          },
+          {
+            "title": "Dúvidas seção 6",
+            "minutes": 17
+          },
+          {
+            "title": "Itens 6.4 a 6.6",
+            "minutes": 64
+          }
+        ]
+      },
+      {
+        "id": "live-6077769082c29404",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Controlabilidade - PRÁTICO Julio Souza",
+          "Seção 10 - Acelerando, Parando e Indo a Ré"
+        ],
+        "lessons": [
+          {
+            "title": "Dúvida seção 10",
+            "minutes": 24
+          },
+          {
+            "title": "Itens 10.8 a 10.10",
+            "minutes": 50
+          },
+          {
+            "title": "Itens 10.4 a 10.7",
+            "minutes": 53
+          },
+          {
+            "title": "Item 10.3",
+            "minutes": 41
+          },
+          {
+            "title": "Item 10.2",
+            "minutes": 46
+          },
+          {
+            "title": "Item 10.1",
+            "minutes": 54
+          }
+        ]
+      },
+      {
+        "id": "live-aa62c52d637d90e1",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Controlabilidade - PRÁTICO Julio Souza",
+          "Seção 12 - Efeitos do Meio Ambiente"
+        ],
+        "lessons": [
+          {
+            "title": "Item 12.5",
+            "minutes": 43
+          },
+          {
+            "title": "Itens 12.3 a 12.5",
+            "minutes": 48
+          },
+          {
+            "title": "Itens 12.1 e 12.2",
+            "minutes": 51
+          }
+        ]
+      },
+      {
+        "id": "live-94333e88dddd4853",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Controlabilidade - PRÁTICO Julio Souza",
+          "Seção 13 - Interações da Via Navegável"
+        ],
+        "lessons": [
+          {
+            "title": "Dúvidas seção 13",
+            "minutes": 2
+          },
+          {
+            "title": "Itens 13.4 e 13.5",
+            "minutes": 46
+          },
+          {
+            "title": "Item 13.3",
+            "minutes": 60
+          },
+          {
+            "title": "Itens 13.1 e 13.2",
+            "minutes": 49
+          }
+        ]
+      },
+      {
+        "id": "live-d4c5de7ec68304f4",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Controlabilidade - PRÁTICO Julio Souza",
+          "Seção 14 - Hidrodinâmica das Superfícies de Controle"
+        ],
+        "lessons": [
+          {
+            "title": "Item 14.1",
+            "minutes": 66
+          },
+          {
+            "title": "Item 14.7",
+            "minutes": 48
+          },
+          {
+            "title": "Itens 14.5 e 14.6",
+            "minutes": 47
+          },
+          {
+            "title": "Item 14.4",
+            "minutes": 28
+          },
+          {
+            "title": "Itens 14.2 e 14.3",
+            "minutes": 68
+          }
+        ]
+      },
+      {
+        "id": "live-f13102b284927dd4",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Controlabilidade - PRÁTICO Julio Souza",
+          "Revisão e Exercícios de Fixação"
+        ],
+        "lessons": [
+          {
+            "title": "Revisão de figuras",
+            "minutes": 174
+          },
+          {
+            "title": "Exercícios de fixação",
+            "minutes": 113
+          }
+        ]
+      },
+      {
+        "id": "live-f5af83f650554528",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "MANOBRABILIDADE DO NAVIO - A VISÃO DEFINITIVA",
+          "1. PNA",
+          "Naval Shiphandling - Capítulo 2"
+        ],
+        "lessons": [
+          {
+            "title": "Basics Principles",
+            "minutes": 23
+          },
+          {
+            "title": "Hydrofolis",
+            "minutes": 23
+          },
+          {
+            "title": "Resistance and Power - Parte 1",
+            "minutes": 15
+          },
+          {
+            "title": "Resistance and Power - Parte 2",
+            "minutes": 17
+          },
+          {
+            "title": "Resistance and Power - Parte 3",
+            "minutes": 9
+          },
+          {
+            "title": "Resistance and Power - Parte 4",
+            "minutes": 23
+          },
+          {
+            "title": "Resistance and Power - Parte 5",
+            "minutes": 16
+          },
+          {
+            "title": "Side Force With Single Screws - Parte 1",
+            "minutes": 22
+          },
+          {
+            "title": "Side Force With Single Screws - Parte 2",
+            "minutes": 22
+          },
+          {
+            "title": "Side Force With Single Screws - Parte 3",
+            "minutes": 12
+          },
+          {
+            "title": "Side Forces With Twin Screws",
+            "minutes": 10
+          },
+          {
+            "title": "The Propeller",
+            "minutes": 21
+          }
+        ]
+      },
+      {
+        "id": "live-f0c3b9a11eabe717",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Capítulo 1 – Nomenclatura do Navio"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1 - Parte 1",
+            "minutes": 177
+          },
+          {
+            "title": "Capítulo 1 - Parte 2",
+            "minutes": 56
+          }
+        ]
+      },
+      {
+        "id": "live-02f39d9b4acf0064",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Capítulo 2 – Geometria do Navio"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2",
+            "minutes": 184
+          }
+        ]
+      },
+      {
+        "id": "live-68f52b6e94b9e48b",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Capítulo 3 - Classificação dos Navios"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3",
+            "minutes": 96
+          }
+        ]
+      },
+      {
+        "id": "live-e527ac587522872a",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Capítulo 8 – Trabalhos do Marinheiro"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 8",
+            "minutes": 112
+          }
+        ]
+      },
+      {
+        "id": "live-7802cc48b686b3f0",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Capítulo 9 – Poleame, Aparelhos de Laborar e Acessórios"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 9 - Parte 1",
+            "minutes": 50
+          },
+          {
+            "title": "Capítulo 9 - Parte 2",
+            "minutes": 49
+          }
+        ]
+      },
+      {
+        "id": "live-e874583d7bdde15e",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "1. ARTE NAVAL",
+          "Capítulo 10 – Aparelhos de Fundear e Suspender"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 10",
+            "minutes": 169
+          }
+        ]
+      },
+      {
+        "id": "live-ec3e9e5fbf768e1c",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. SHIPHANDLING FOR THE MARINER 4. ed",
+          "Capítulo 1 - Arrival"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1 - P. 1",
+            "minutes": 128
+          },
+          {
+            "title": "Capítulo 1 - P. 2",
+            "minutes": 45
+          }
+        ]
+      },
+      {
+        "id": "live-19cd9dd3de4bbf57",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. SHIPHANDLING FOR THE MARINER 4. ed",
+          "Capítulo 2 - Shiphandling in a channel"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2 - Parte 1",
+            "minutes": 135
+          },
+          {
+            "title": "Capítulo 2 - Parte 2",
+            "minutes": 95
+          }
+        ]
+      },
+      {
+        "id": "live-48f5dae5dcfe7477",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. SHIPHANDLING FOR THE MARINER 4. ed",
+          "Capítulo 3: Use of Tugs"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3",
+            "minutes": 64
+          }
+        ]
+      },
+      {
+        "id": "live-3491ac09d7beecce",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. SHIPHANDLING FOR THE MARINER 4. ed",
+          "Capítulo 4 - Approaching the berth"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 4",
+            "minutes": 82
+          }
+        ]
+      },
+      {
+        "id": "live-fa05fae6bd257ad3",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. SHIPHANDLING FOR THE MARINER 4. ed",
+          "Capítulo 5: Docking"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 5",
+            "minutes": 42
+          }
+        ]
+      },
+      {
+        "id": "live-9c5a17bfbf8ea191",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. SHIPHANDLING FOR THE MARINER 4. ed",
+          "Capítulo 6 - Undocking"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 6",
+            "minutes": 103
+          }
+        ]
+      },
+      {
+        "id": "live-eeabf1a1d73715e0",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. SHIPHANDLING FOR THE MARINER 4. ed",
+          "Capítulo 8: Anchoring an Shiphandling with Anchors"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 8 - Parte 1",
+            "minutes": 30
+          },
+          {
+            "title": "Capítulo 8 -Parte 2",
+            "minutes": 144
+          },
+          {
+            "title": "Capítulo 8 - Parte 3",
+            "minutes": 91
+          }
+        ]
+      },
+      {
+        "id": "live-3e7ceb98a7161eae",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "2. SHIPHANDLING FOR THE MARINER 4. ed",
+          "Capítulo 9: Special Maneuvers"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 9 - Parte 1",
+            "minutes": 47
+          },
+          {
+            "title": "Capítulo 9 - Parte 2",
+            "minutes": 147
+          }
+        ]
+      },
+      {
+        "id": "live-9f744edcee5f4acb",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "3. IMO",
+          "Resolution A.1045(27)"
+        ],
+        "lessons": [
+          {
+            "title": "IMO A.1045",
+            "minutes": 72
+          }
+        ]
+      },
+      {
+        "id": "live-8e7b73ede6986db1",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Introdução e Chapter 1 - Tug design factors"
+        ],
+        "lessons": [
+          {
+            "title": "Introdução e Capítulo 1",
+            "minutes": 116
+          }
+        ]
+      },
+      {
+        "id": "live-c1df2c9fd809612e",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 2 - Types of tugs"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2 - Parte 1",
+            "minutes": 136
+          },
+          {
+            "title": "Capítulo 2 - Parte 2",
+            "minutes": 147
+          },
+          {
+            "title": "Capítulo 2 - Parte 3",
+            "minutes": 151
+          }
+        ]
+      },
+      {
+        "id": "live-846848205f68097b",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 3 - Assisting Methods"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3",
+            "minutes": 140
+          }
+        ]
+      },
+      {
+        "id": "live-53c57f568f0f60cf",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 4 - Tug capabilities and limitations"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 4",
+            "minutes": 156
+          }
+        ]
+      },
+      {
+        "id": "live-0a54f5bd189cf81c",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 5 - Bollard pull required"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 5",
+            "minutes": 131
+          }
+        ]
+      },
+      {
+        "id": "live-bd875e229e3366e3",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 6 - Interaction and tug safety"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 6",
+            "minutes": 160
+          }
+        ]
+      },
+      {
+        "id": "live-0f7d7b4385fc3ae4",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 7 - Towing equipment"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 7 - Parte 1",
+            "minutes": 158
+          },
+          {
+            "title": "Capítulo 7 - Parte 2",
+            "minutes": 147
+          }
+        ]
+      },
+      {
+        "id": "live-47052ba5eb3d5c64",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 9 - Escort tugs"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 9",
+            "minutes": 144
+          }
+        ]
+      },
+      {
+        "id": "live-19ca8c4ee36fb975",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "4. TUP 4 ed",
+          "Chapter 10 - Tug developments"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 10",
+            "minutes": 35
+          }
+        ]
+      },
+      {
+        "id": "live-391b1e74250f8b7f",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "ARTE NAVAL (SHIPHANDLING)",
+          "5. REBOCADORES PORTUÁRIOS"
+        ],
+        "lessons": [
+          {
+            "title": "Rebocadores Portuários",
+            "minutes": 155
+          },
+          {
+            "title": "Revisão Rebocadores",
+            "minutes": 163
+          }
+        ]
+      },
+      {
+        "id": "live-1bae31011a9f35bf",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "1. Bridge Team Management: a practical guide.",
+          "Chapter 1 - Bridge Team Management"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1",
+            "minutes": 29
+          }
+        ]
+      },
+      {
+        "id": "live-c50029fa621a48b6",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "1. Bridge Team Management: a practical guide.",
+          "Chapter 8 - Navigating with Integrated Bridge and Eletronic Chart Systems"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 8",
+            "minutes": 11
+          }
+        ]
+      },
+      {
+        "id": "live-467c90d632eca30b",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "1. Bridge Team Management: a practical guide.",
+          "Chapter 2 - Passage Appraisal"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2",
+            "minutes": 12
+          }
+        ]
+      },
+      {
+        "id": "live-6c38c9a5a3ef7f60",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "1. Bridge Team Management: a practical guide.",
+          "Chapter 3 - Passage Planning"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3",
+            "minutes": 127
+          }
+        ]
+      },
+      {
+        "id": "live-e87c7069f5283159",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "1. Bridge Team Management: a practical guide.",
+          "Chapter 4 - Executing the passage/voyage plan"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 4",
+            "minutes": 6
+          }
+        ]
+      },
+      {
+        "id": "live-050de148bfbd4278",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "1. Bridge Team Management: a practical guide.",
+          "Chapter 5 - Monitoring the Ship’s Progress"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 5",
+            "minutes": 23
+          }
+        ]
+      },
+      {
+        "id": "live-7b9d221ce4e03b7a",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "1. Bridge Team Management: a practical guide.",
+          "Chapter 6 - Teamwork"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 6",
+            "minutes": 7
+          }
+        ]
+      },
+      {
+        "id": "live-3c204d0260960db6",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "1. Bridge Team Management: a practical guide.",
+          "Chapter 7 - Navigating with a Pilot on Board"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 7",
+            "minutes": 10
+          }
+        ]
+      },
+      {
+        "id": "live-803f665e261776ac",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 2 - Projeções Cartográficas: A Carta Náutica"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2 - Parte 1",
+            "minutes": 53
+          },
+          {
+            "title": "Capítulo 2 - Parte 2 (1m 19m))",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "live-900da339c8a159e4",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 3 - Agulhas Náuticas: Conversões de Rumos e Marcações"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3 - Parte 1",
+            "minutes": 40
+          },
+          {
+            "title": "Capítulo 3 - Parte 2",
+            "minutes": 161
+          }
+        ]
+      },
+      {
+        "id": "live-1fb4380c17748a68",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 4 - A Posição no Mar: Navegação Costeira"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 4",
+            "minutes": 91
+          }
+        ]
+      },
+      {
+        "id": "live-653be6e7d586b570",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 7 - Emprego de Linhas de Posição de Segurança"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 7",
+            "minutes": 52
+          }
+        ]
+      },
+      {
+        "id": "live-8d8fdfa4d96515fa",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 10 - Marés e Correntes de Maré; Correntes Oceânicas"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 10 M)",
+            "minutes": 159
+          }
+        ]
+      },
+      {
+        "id": "live-13c563b55bdae266",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 11 - Instrumentos Náuticos"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 11 - Parte 1",
+            "minutes": 36
+          },
+          {
+            "title": "Capítulo 11 - Parte 2",
+            "minutes": 12
+          }
+        ]
+      },
+      {
+        "id": "live-2a1894a3c50e110b",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 12 - Publicações de Auxílio à Navegação"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 12",
+            "minutes": 33
+          }
+        ]
+      },
+      {
+        "id": "live-62bda24db17324ce",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 14 - Navegação Radar"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 14 - Parte 1",
+            "minutes": 61
+          },
+          {
+            "title": "Capítulo 14 - Parte 2",
+            "minutes": 165
+          },
+          {
+            "title": "Capítulo 14 - Parte 3",
+            "minutes": 94
+          }
+        ]
+      },
+      {
+        "id": "live-6d3f13550f31c905",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 38 - Outros Sistemas e Técnicas Modernas de Navegação"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 38",
+            "minutes": 21
+          },
+          {
+            "title": "Capítulo 38",
+            "minutes": 17
+          }
+        ]
+      },
+      {
+        "id": "live-6363c07b9d9e1753",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 40 - A Navegabilidade dos Rios"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 40",
+            "minutes": 156
+          }
+        ]
+      },
+      {
+        "id": "live-7faeaa6d7b306bd5",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "2. NAVEGAÇÃO: A CIÊNCIA E A ARTE",
+          "Capítulo 42 - Navegação com Mau Tempo"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 42",
+            "minutes": 109
+          }
+        ]
+      },
+      {
+        "id": "live-9414a26fdb5bf641",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "3. NORMAM",
+          "NORMAM- 202/DPC"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 202",
+            "minutes": 69
+          }
+        ]
+      },
+      {
+        "id": "live-ee83d8ad42af4b02",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "3. NORMAM",
+          "NORMAM-601/DHN"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 601 - Parte 1",
+            "minutes": 137
+          },
+          {
+            "title": "Normam 601 - Parte 2",
+            "minutes": 91
+          }
+        ]
+      },
+      {
+        "id": "live-4f060731d7584591",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "3. NORMAM",
+          "NORMAM-602/DHN"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 602",
+            "minutes": 123
+          }
+        ]
+      },
+      {
+        "id": "live-ede31080593a42c4",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "4. IMO",
+          "Resolution A.1106(29) - AIS"
+        ],
+        "lessons": [
+          {
+            "title": "IMO A.1106 - AIS - Parte 1",
+            "minutes": 51
+          },
+          {
+            "title": "IMO A.1106 - AIS - Parte 2",
+            "minutes": 102
+          }
+        ]
+      },
+      {
+        "id": "live-c4585eb2bf6c5335",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "5. RIPEAM (COLREG)",
+          "Part A - General"
+        ],
+        "lessons": [
+          {
+            "title": "Parte A - Regras 1 a 3",
+            "minutes": 72
+          }
+        ]
+      },
+      {
+        "id": "live-39ceb2886a8c2351",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "5. RIPEAM (COLREG)",
+          "Part B - Steering and sailing rules"
+        ],
+        "lessons": [
+          {
+            "title": "Parte B - Regras 4 a 10",
+            "minutes": 60
+          },
+          {
+            "title": "Parte B - Regras 11 a 19",
+            "minutes": 67
+          }
+        ]
+      },
+      {
+        "id": "live-4d868aacc0e6375f",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "5. RIPEAM (COLREG)",
+          "Part C - Lights and shapes"
+        ],
+        "lessons": [
+          {
+            "title": "Parte C - Regras 20 a 23",
+            "minutes": 72
+          },
+          {
+            "title": "Parte C - Regras 24 a 32",
+            "minutes": 155
+          }
+        ]
+      },
+      {
+        "id": "live-0892121dea71cc5a",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "NAVEGAÇÃO EM ÁGUAS RESTRITAS",
+          "5. RIPEAM (COLREG)",
+          "Part D - Sound and light signals"
+        ],
+        "lessons": [
+          {
+            "title": "Parte D - Regras 32 a 37",
+            "minutes": 55
+          }
+        ]
+      },
+      {
+        "id": "live-345777653f2f55d8",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "1. NORMAM",
+          "NORMAM-201/DPC"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 7",
+            "minutes": 41
+          }
+        ]
+      },
+      {
+        "id": "live-87e12b558e9a1e91",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "1. NORMAM",
+          "NORMAM-204/DPC"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulos 1 e 2 - Parte 1",
+            "minutes": 156
+          },
+          {
+            "title": "Capítulos 2 - Parte 2 a 6",
+            "minutes": 164
+          }
+        ]
+      },
+      {
+        "id": "live-462e412d392cfcb3",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "1. NORMAM",
+          "NORMAM-302/DPC"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1",
+            "minutes": 114
+          }
+        ]
+      },
+      {
+        "id": "live-19e2f8493886a142",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "1. NORMAM",
+          "NORMAM-311/DPC - ATUALIZADA (5ª MODIFICAÇÃO)"
+        ],
+        "lessons": [
+          {
+            "title": "Normam 311 - Parte 1 (5ª Mod.",
+            "minutes": 94
+          },
+          {
+            "title": "Normam 311 - Parte 2 (5ª Mod.",
+            "minutes": 90
+          },
+          {
+            "title": "Normam 311 - Parte 3 (5ª Mod.",
+            "minutes": 67
+          }
+        ]
+      },
+      {
+        "id": "live-f654b05ab7bdd6b9",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "1. NORMAM",
+          "NORMAM-112/DPC"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulos 1 a 6",
+            "minutes": null
+          }
+        ]
+      },
+      {
+        "id": "live-2cf0d8f2ad287234",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. LEGISLAÇÃO",
+          "lei nº 2.180 - Dispõe sobre o Tribunal Marítimo"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1 e 2 - Parte 1",
+            "minutes": 33
+          },
+          {
+            "title": "Capítulos 2 - Parte 2 a 4",
+            "minutes": 157
+          },
+          {
+            "title": "Capítulo 5",
+            "minutes": 93
+          }
+        ]
+      },
+      {
+        "id": "live-99b6e969e74c5fe1",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. LEGISLAÇÃO",
+          "Lei nº 9.537 -  (LESTA)"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulos 1 a 5",
+            "minutes": 146
+          }
+        ]
+      },
+      {
+        "id": "live-9477b047f5eacb85",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. LEGISLAÇÃO",
+          "Lei nº 2.596 - (RLESTA)"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulos 1 a 5",
+            "minutes": 52
+          }
+        ]
+      },
+      {
+        "id": "live-615cd5effee2c2f7",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "2. LEGISLAÇÃO",
+          "Portaria nº 37/MB"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulos 1 a 3",
+            "minutes": 75
+          }
+        ]
+      },
+      {
+        "id": "live-ebcf69241e2c39c0",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "3. Publicações DHN",
+          "Avisos aos Navegantes"
+        ],
+        "lessons": [
+          {
+            "title": "Aviso aos Navegantes",
+            "minutes": 41
+          }
+        ]
+      },
+      {
+        "id": "live-15c745e9eae803f8",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "3. Publicações DHN",
+          "Roteiro"
+        ],
+        "lessons": [
+          {
+            "title": "Roteiro - Parte 1",
+            "minutes": 159
+          },
+          {
+            "title": "Roteiro - Parte 2",
+            "minutes": 73
+          }
+        ]
+      },
+      {
+        "id": "live-5668982708be00db",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "LEGISLAÇÃO E REGULAMENTAÇÃO",
+          "3. Publicações DHN",
+          "Lista de Auxílios-rádio"
+        ],
+        "lessons": [
+          {
+            "title": "LAR - Parte 1",
+            "minutes": 134
+          },
+          {
+            "title": "LAR - Parte 2",
+            "minutes": 92
+          }
+        ]
+      },
+      {
+        "id": "live-4391f1292f2d8ef5",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "1. Meteorologia e Oceanografia - VALGAS",
+          "Capítulo 1"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 1 - Parte 1",
+            "minutes": 159
+          },
+          {
+            "title": "Capítulo 1 - Parte 2",
+            "minutes": 56
+          }
+        ]
+      },
+      {
+        "id": "live-3de4870da24ce881",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "1. Meteorologia e Oceanografia - VALGAS",
+          "Capítulo 2"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 2",
+            "minutes": 95
+          }
+        ]
+      },
+      {
+        "id": "live-32bf340f30a5a640",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "1. Meteorologia e Oceanografia - VALGAS",
+          "Capítulo 3"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 3",
+            "minutes": 43
+          }
+        ]
+      },
+      {
+        "id": "live-c822bac96b895ad9",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "1. Meteorologia e Oceanografia - VALGAS",
+          "Capítulo 4"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 4",
+            "minutes": 105
+          }
+        ]
+      },
+      {
+        "id": "live-021fbefc7c9c9acd",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "1. Meteorologia e Oceanografia - VALGAS",
+          "Capítulo 5"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 5",
+            "minutes": 79
+          }
+        ]
+      },
+      {
+        "id": "live-316e81ef6110079f",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "1. Meteorologia e Oceanografia - VALGAS",
+          "Capítulo 6"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 6 - Parte 1",
+            "minutes": 52
+          },
+          {
+            "title": "Capítulo 6 - Parte 2",
+            "minutes": 160
+          }
+        ]
+      },
+      {
+        "id": "live-cfd1f4745cf1ae41",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "1. Meteorologia e Oceanografia - VALGAS",
+          "Capítulo 8"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 8",
+            "minutes": 169
+          }
+        ]
+      },
+      {
+        "id": "live-3c677ceedfa0030e",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "1. Meteorologia e Oceanografia - VALGAS",
+          "Capítulo 9"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 9",
+            "minutes": 51
+          }
+        ]
+      },
+      {
+        "id": "live-2508f1b6c891801f",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "1. Meteorologia e Oceanografia - VALGAS",
+          "Capítulo 10"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 10",
+            "minutes": 96
+          }
+        ]
+      },
+      {
+        "id": "live-40bf5e3ca23ffc97",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "1. Meteorologia e Oceanografia - VALGAS",
+          "Capítulo 13"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 13",
+            "minutes": 34
+          }
+        ]
+      },
+      {
+        "id": "live-563b7169703ffc35",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "METEOROLOGIA, OCEANOGRAFIA E NAVEGAÇÃO",
+          "1. Meteorologia e Oceanografia - VALGAS",
+          "Capítulo 14"
+        ],
+        "lessons": [
+          {
+            "title": "Capítulo 14",
+            "minutes": 68
+          }
+        ]
+      },
+      {
+        "id": "live-de620f4db2cfb19f",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "COMUNICAÇÕES",
+          "1. SMCP",
+          "General, glossary, introduction"
+        ],
+        "lessons": [
+          {
+            "title": "SMCP",
+            "minutes": 86
+          }
+        ]
+      },
+      {
+        "id": "live-c7bd229af11b3a06",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "COMUNICAÇÕES",
+          "2. EROG"
+        ],
+        "lessons": [
+          {
+            "title": "EROG - Cap. 1",
+            "minutes": 98
+          },
+          {
+            "title": "EROG - Capítulo 3 a 5",
+            "minutes": 162
+          }
+        ]
+      },
+      {
+        "id": "live-3af50451a8b3d29d",
+        "path": [
+          "TRANSMISSÃO JÁ FINALIZADA - BIBLIOGRAFIA 1",
+          "COMUNICAÇÕES",
+          "3. CIS"
+        ],
+        "lessons": [
+          {
+            "title": "CIS",
+            "minutes": 133
+          }
+        ]
+      }
+    ]
+  }
+]
