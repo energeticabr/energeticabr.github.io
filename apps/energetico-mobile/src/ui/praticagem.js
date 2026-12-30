@@ -191,7 +191,7 @@ const practiceOwner='bernardonotini@energeticabr.com'
 export function choosePracticeProfile(select, master=false) {
   const dialog = document.createElement('dialog')
   dialog.setAttribute('aria-label', master ? 'Perfil de Mestre Amador' : 'Perfil de Praticagem')
-  dialog.style.cssText = 'width:min(86vw,380px);box-sizing:border-box;border:none;border-radius:22px;padding:20px;color:#084e60;background:white;font:16px system-ui;text-align:center'
+  dialog.style.cssText = 'width:min(95vw,540px);max-width:calc(100vw - 16px);box-sizing:border-box;border:none;border-radius:22px;padding:24px clamp(12px,4vw,22px);color:#084e60;background:white;font:18px system-ui;text-align:center'
   dialog.innerHTML = '<strong>Quem vai estudar?</strong>'
   const profiles = [
     ['AMAEL NOTINI', 'amael-notini', '#b4410c', new URL('./amael.webp', import.meta.url).href],
@@ -202,11 +202,11 @@ export function choosePracticeProfile(select, master=false) {
     button.type = 'button'
     button.style.cssText = `display:flex;align-items:center;gap:10px;width:100%;margin-top:24px;
       padding:8px 12px;border:none;border-radius:15px;background:${color};color:white;
-      font:inherit;font-weight:750;text-align:left;cursor:pointer`
+      font:inherit;font-size:clamp(15px,4.4vw,21px);font-weight:750;text-align:left;cursor:pointer`
     const avatar = document.createElement('img')
     avatar.alt = ''
     avatar.src = src
-    avatar.style.cssText = 'width:clamp(60px,20vw,84px);height:76px;object-fit:contain;flex:none'
+    avatar.style.cssText = 'width:clamp(96px,34vw,180px);height:clamp(96px,min(36vw,19vh),180px);object-fit:contain;flex:none'
     button.append(avatar, name)
     button.onclick = () => {
       if (!dialog.open) return
