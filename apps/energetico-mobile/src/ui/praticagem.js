@@ -380,6 +380,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .lessonProgress progress{display:block;width:100%;accent-color:#00786f;margin:7px 0}
   .lessonRow.done>span{color:#006d59;font-weight:700}
   .lessonRow.done>span::before{content:'✓ '}
+  .weeklyLessons .lessonRow{grid-template-columns:minmax(0,1fr)}
+  .weeklyLessons h3{font-size:16px;margin:18px 0 6px}
   .lessonDate{grid-column:1/-1;display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:0 0 6px}
   .lessonDate label{flex:1 1 155px;min-width:0;margin:0}
   .lessonDate button{width:auto;min-height:44px;margin:0;padding:8px 12px;background:#082947;color:white;border-radius:9px;box-shadow:none}
@@ -601,7 +603,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     model=null
     for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'
     if(view==='home') home()
-    else if(view==='lessons') refreshLessons()
+    else if(view==='lessons' || view==='plan') refreshLessons()
     else if(view==='performance'){
       const saved=locationState()
       performanceView()
@@ -853,7 +855,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     if(!master) main.querySelector('[data-plan]').onclick=()=>navigate(()=>{
       view='plan'
       navigation(false,true)
-      showStudyPlan(main)
+      refreshLessons=showStudyPlan(main,history)
       dialog.scrollTop=0
     })
     if(!master) main.querySelector('[data-lessons]').onclick=()=>navigate(()=>{

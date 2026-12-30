@@ -52,6 +52,39 @@ export function lessonSummary(parent,progress){
   if(missing) element(card,'small',missing+' aulas sem tempo individual. As seis rodadas já estão incluídas pelo total da BZ.')
 }
 
+function field(parent,label,type){
+  const holder=element(parent,'label',label)
+  const input=element(holder,'input')
+  input.type=type
+  return input
+}
+export function completionField(history,row,title,key){
+  const controls=element(row,'div')
+  controls.className='lessonDate'
+  const date=field(controls,'Data de conclusão','date')
+  date.setAttribute('aria-label','Data de conclusão · '+title)
+  date.max=today()
+  const submit=element(controls,'button','Submeter')
+  submit.type='button'
+  let savedDate=''
+  function checkDraft(){
+    submit.disabled=date.value===savedDate || !date.validity.valid
+  }
+  date.oninput=date.onchange=checkDraft
+  submit.onclick=()=>{
+    date.max=today()
+    if(!date.reportValidity() || date.value===savedDate) return
+    void history.saveLesson(key,date.value)
+  }
+  return confirmed=>{
+    // Sincronizar o histórico não deve sobrescrever uma edição pendente.
+    if(date.value===savedDate && !date.validity.badInput) date.value=confirmed
+    savedDate=confirmed
+    checkDraft()
+    row.classList.toggle('done',Boolean(confirmed))
+  }
+}
+
 export function showLessons(main,history){
   main.innerHTML='<h1>Aulas</h1><div class="lessons"></div>'
   const panel=main.querySelector('.lessons')
@@ -67,38 +100,6 @@ export function showLessons(main,history){
     element(heading,'span',title)
     const info=element(heading,'small')
     return {details,info}
-  }
-  function field(parent,label,type){
-    const holder=element(parent,'label',label)
-    const input=element(holder,'input')
-    input.type=type
-    return input
-  }
-  function completionField(row,title,key){
-    const controls=element(row,'div')
-    controls.className='lessonDate'
-    const date=field(controls,'Data de conclusão','date')
-    date.setAttribute('aria-label','Data de conclusão · '+title)
-    date.max=today()
-    const submit=element(controls,'button','Submeter')
-    submit.type='button'
-    let savedDate=''
-    function checkDraft(){
-      submit.disabled=date.value===savedDate || !date.validity.valid
-    }
-    date.oninput=date.onchange=checkDraft
-    submit.onclick=()=>{
-      date.max=today()
-      if(!date.reportValidity() || date.value===savedDate) return
-      void history.saveLesson(key,date.value)
-    }
-    return confirmed=>{
-      // Sincronizar o histórico não deve sobrescrever uma edição pendente.
-      if(date.value===savedDate && !date.validity.badInput) date.value=confirmed
-      savedDate=confirmed
-      checkDraft()
-      row.classList.toggle('done',Boolean(confirmed))
-    }
   }
   function renderModule(parent,mod){
     const {details,info}=branch(parent,mod.path.at(-1))
@@ -122,7 +123,7 @@ export function showLessons(main,history){
           if(!input.reportValidity()) return
           void history.saveLesson(mod.id+':'+i,input.value || '')
         }
-        const updateDate=completionField(row,lesson.title,mod.id+':date:'+i)
+        const updateDate=completionField(history,row,lesson.title,mod.id+':date:'+i)
         inputs.push({input,updateDate})
       })
     }

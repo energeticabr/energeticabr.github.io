@@ -259,3 +259,37 @@ test('Aulas confirma cada item, soma o tempo parcial e reabre a seção ao retir
   assert.match(main.querySelector('.lessonProgress').textContent,/2h 56min/)
   assert.equal(stored().size,4)
 })
+
+test('Planejamento semanal compartilha datas com Aulas e separa as 18 semanas',t=>{
+  const {main,back}=openStudent(t)
+  main.querySelector('[data-plan]').click()
+  const picker=main.querySelector('select')
+  const rows=()=>main.querySelectorAll('.weeklyLessons .lessonRow')
+  const first=rows()[0]
+  const input=first.querySelector('input')
+  input.value='2026-01-15'
+  input.onchange()
+  assert.equal(createHistory('local',null,localStorage,idle).lessonValues().size,0)
+  first.querySelector('button').click()
+  assert.equal(first.classList.contains('done'),true)
+  assert.equal(rows()[1].querySelector('input').value,'')
+  let total=rows().length
+  for(let week=2;week<=18;week++){
+    main.querySelector('[data-next]').click()
+    assert.ok(rows().length>0)
+    total+=rows().length
+    assert.equal(main.querySelector('.weeklyLessons .done'),null)
+  }
+  main.querySelector('[data-next]').click()
+  assert.equal(total,352)
+  assert.equal(rows().length,0)
+  picker.value='1'
+  picker.onchange()
+  assert.equal(rows()[0].querySelector('input').value,'2026-01-15')
+  back()
+  main.querySelector('[data-lessons]').click()
+  const section=[...main.querySelectorAll('details')].findLast(d=>d.querySelector('summary span').textContent.includes('Nomenclatura'))
+  section.open=true
+  section.ontoggle()
+  assert.equal(section.querySelector('input[type=date]').value,'2026-01-15')
+})
