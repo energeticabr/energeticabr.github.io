@@ -126,7 +126,8 @@ test('lista das últimas tentativas, detalhes de acerto e erro, paginação e vo
   assert.equal(cards().length,17)
   cards()[0].click()
   assert.ok(main.querySelector('.reviewAnswers .yes').textContent.includes('Você marcou'))
-  assert.equal(main.querySelector('.reviewAnswers .no'),null)
+  assert.equal(main.querySelectorAll('.reviewAnswers .no').length,q.options.length-1)
+  assert.doesNotMatch(main.querySelector('.reviewAnswers .no').textContent,/Você marcou/)
   assert.equal(Object.keys(localStorage).length,17)
 })
 

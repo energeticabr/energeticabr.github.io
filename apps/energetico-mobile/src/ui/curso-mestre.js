@@ -12,7 +12,7 @@ export function courseTraining(data,topics,bank){
   const study=data.study ?? []
   if(!Array.isArray(study) || study.some(row=>row.key!==null)) throw Error('Material de estudo inválido')
   const graded=data.items.length
-  for(const [index,{id,topic,prompt,answers,key,solution,difficulty,figure,adapted}] of [...data.items,...study].entries()){
+  for(const [index,{id,topic,prompt,answers,key,solution,reasons,difficulty,figure,adapted}] of [...data.items,...study].entries()){
     const pending=index>=graded
     if(!/^ma\.enauti\.[a-z0-9.-]+$/.test(id) || ids.has(id) || !topics.has(topic) ||
       !['Fácil','Média','Difícil'].includes(difficulty) ||
@@ -24,7 +24,14 @@ export function courseTraining(data,topics,bank){
     ids.add(id)
     if(prompts.has(normalize(prompt)) && !figure) continue
     prompts.add(normalize(prompt))
-    const options=answers.map((text,i)=>[text,solution,letters[i]])
+    const explanation=solution.replaceAll('\\n','\n').trim()
+    const detailed=Array.isArray(reasons) && reasons.length===answers.length &&
+      reasons.every(reason=>typeof reason==='string' && reason.trim())
+    const options=answers.map((text,i)=>{
+      if(pending || i===key) return [text,explanation,letters[i]]
+      const why=detailed ? reasons[i] : "O gabarito indica "+answers[key]+".\n"+explanation
+      return [text,why,letters[i]]
+    })
     if(!pending) options.unshift(...options.splice(key,1))
     rows.push({id,topic,prompt,options,difficulty,figure,source:solution.split('\n')[0],pending,origin:pending ? 'eNauti · sem correção' : adapted ? 'eNauti · alternativas adaptadas' : 'Mestre Amador · eNauti',enauti:true})
   }
@@ -47,8 +54,7 @@ export function parsePapers(papers){
       const explanation=index===2 && number===16
         ? 'O gabarito imprime B, mas o texto corresponde a E. A marcação pela proa ou popa evidencia o afastamento lateral e a do través indica o deslocamento longitudinal. Por isso o treino aceita E.'
         : 'Gabarito do curso · '+key+'. '+answers[letters.indexOf(key)]
-      const options=answers.map((text,j)=>[text,letters[j]===key ? explanation :
-        'Compare sua escolha com a alternativa '+key+' da questão '+number+'.',letters[j]])
+      const options=answers.map((text,j)=>[text,explanation,letters[j]])
       const correct=options[letters.indexOf(key)]
       return {id:'ma.curso.'+(index+1)+'.'+number,topic:title,prompt,course:true,number,
         origin:'eNauti · Questão '+number,source:title+' · Questão '+number+(chart?' · Use a carta do curso. '+notes[i]:''),

@@ -1328,18 +1328,21 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           return
         }
         const right=choices[k]===q.options[0]
-        item.className=right?"yes":item===button?"no":""
-        if(right || item===button){
-          const mark=right?"✓ ":"✗ "
-          if(q.scan) item.firstElementChild.prepend(mark)
-          else item.prepend(mark)
-        }
+        item.className=right?"yes":"no"
+        const mark=(right?"✓ ":"✗ ")+(!review && item===button?"Você marcou · ":"")
+        if(q.scan) item.firstElementChild.prepend(mark)
+        else item.prepend(mark)
         if(review && (right || item===button)){
           const tag=document.createElement('small')
           tag.textContent=right ? (item===button?'Você marcou · Resposta correta':'Resposta correta') : 'Você marcou'
           item.append(tag)
         }
-        if(!q.scan && !q.bz && (!(q.course || q.enauti) || right)){
+        if(q.bz && q.reasons && q.bookId==='01'){
+          const reason=document.createElement('small')
+          reason.className=right?'reason correct':'reason incorrect'
+          reason.textContent=q.reasons['ABCDE'.indexOf(choices[k][2])]
+          item.append(reason)
+        }else if(!q.scan && !q.bz){
           const reason=document.createElement("small")
           reason.className=right?'reason correct':'reason incorrect'
           const title=document.createElement('b')
@@ -1356,7 +1359,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         const body=document.createElement('div')
         body.textContent=q.options[0][1]
         explanation.append(title,body)
-        if(q.reasons){
+        if(q.reasons && (q.cancelled || q.disputed || q.bookId!=='01')){
           const subtitle=document.createElement('h2')
           subtitle.style.marginTop='18px'
           subtitle.textContent='Análise das alternativas · PRÁTICOS'
@@ -1366,6 +1369,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
             const label=document.createElement('strong')
             const letter='ABCDE'[index]
             label.textContent=letter+((q.cancelled || q.disputed)?' · ':letter===q.options[0][2]?' · Correta. ':' · Incorreta. ')
+            if(!q.cancelled && !q.disputed) paragraph.className='reason '+(letter===q.options[0][2]?'correct':'incorrect')
             paragraph.append(label,document.createTextNode(reason))
             explanation.append(paragraph)
           })

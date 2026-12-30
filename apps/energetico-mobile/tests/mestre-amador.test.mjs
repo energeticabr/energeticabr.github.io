@@ -116,6 +116,12 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   assert.equal(root.querySelector('.questionPrompt').textContent,item.prompt)
   assert.equal(root.querySelectorAll('.answers button').length,4)
   assert.equal(root.querySelectorAll('figure').length,0)
+  const buttons=[...root.querySelectorAll('.answers button')]
+  buttons.find(button=>button.textContent.includes('Leste')).click()
+  assert.equal(root.querySelectorAll('.answers .yes').length,1)
+  assert.equal(root.querySelectorAll('.answers .no').length,3)
+  assert.equal(root.querySelectorAll('.reason.incorrect').length,3)
+  assert.match(root.querySelector('.reason.correct').textContent,/Comentário/)
 })
 
 test('Treino sem gabarito mostra a escolha sem lançar acerto, erro ou tentativa',async t=>{

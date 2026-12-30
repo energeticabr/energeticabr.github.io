@@ -14,6 +14,29 @@ export function parseBZ(data){
   })
 }
 
+// O primeiro caderno traz a análise dentro do comentário, na ordem impressa.
+function splitComment(note,choices,answer){
+  const parts=[...note.matchAll(/(?:^|\n)\s*·?\s*([A-E])\s*\((?:in)?correta|\b(IV|I{1,3})\s*\([VF]\)/gi)]
+  const explanations=new Map()
+  for(const [i,match] of parts.entries()){
+    const text=note.slice(match.index,parts[i+1]?.index).split(/\n\s*Logo,/i)[0].trim()
+    explanations.set(match[1] || match[2],text.replace(/^·\s*/,''))
+  }
+  const letters=Array.from('ABCDE',letter=>explanations.get(letter))
+  if(letters.every(Boolean)) return letters
+  const statements=['I','II','III','IV'].filter(key=>explanations.has(key))
+  if(!statements.length || !choices.every(text=>/\b(?:IV|I{1,3}|todas|nenhuma)\b/i.test(text))) return
+  function included(text){
+    return /todas/i.test(text) ? statements : text.match(/\b(?:IV|I{1,3})\b/g) || []
+  }
+  const expected=included(choices['ABCDE'.indexOf(answer)])
+  return choices.map(text=>{
+    const selected=included(text)
+    const differences=statements.filter(key=>expected.includes(key)!==selected.includes(key))
+    return (differences.length ? differences : statements).map(key=>explanations.get(key)).join('\n')
+  })
+}
+
 function parseBook(rows,id,topic){
   if(!Array.isArray(rows) || !rows.length || rows.length>500) throw Error('Caderno inválido')
   return rows.map(({number,kind,title,prompt,choices,answer,note,reference,reasons,subject,subtopic,cancelled=false,disputed=false,figures=[],choiceFigures={}},i)=>{
@@ -33,6 +56,7 @@ function parseBook(rows,id,topic){
       throw Error('Figura inválida · '+number)
     if(id!=='01' && (![subject,subtopic].every(validText) || !reasons))
       throw Error('Subtema ou análise ausente')
+    if(!reasons && id==='01') reasons=splitComment(note,choices,answer)
     const options=choices.map((choice,index)=>[choice,letters[index]===answer?note:'',letters[index]])
     const correct=options[letters.indexOf(answer)]
     return {
