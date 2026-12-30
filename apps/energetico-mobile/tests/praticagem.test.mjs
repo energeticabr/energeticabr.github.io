@@ -80,6 +80,16 @@ test("NBPAR sem atalho náutico, correção e revisão do treino no PRÁTICOS",t
   }
   const chooseLevel=value=>main.querySelector('[data-level="'+value+'"]').click()
   main.querySelector('.filters').open=true
+  main.querySelector('.origins').open=true
+  const toggleOrigin=name=>main.querySelector('[data-origin="'+name+'"]').click()
+  toggleOrigin('PROVA PRÁTICO 2008')
+  toggleOrigin('PROVA PRÁTICO 2012')
+  assert.ok(main.querySelector('.origins').open)
+  assert.equal(main.querySelectorAll('[data-origin]:checked').length,2)
+  const official=items.filter(q=>['dpc2008','dpc2012'].includes(q.collection))
+  assert.ok(main.querySelector('small').textContent.includes(official.length.toLocaleString('pt-BR')))
+  toggleOrigin('')
+  assert.ok(main.querySelector('[data-origin=""]').checked)
   for(const speed of ['Rápida','Média','Demorada','']){
     main.querySelector('[data-speed="'+speed+'"]').click()
     assert.ok(main.querySelector('.filters').open)

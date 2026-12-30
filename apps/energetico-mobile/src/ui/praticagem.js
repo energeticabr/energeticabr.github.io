@@ -333,6 +333,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .overall .breakdown b+b{color:#ffaaa7}
   .filters summary{padding:4px;color:#0b6474;font-size:18px}
   .filters fieldset{min-width:0;margin:14px 0 0;padding:10px;background:#f3f7fb;border:1px solid #d5e2ed;border-radius:12px}
+  .filters .origins{background:white;border:1px solid #bbcddd;margin:0;padding:8px}
+  .origins label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:700}
+  .origins input{width:21px;height:21px;flex:none;accent-color:#076978}
   .filters legend{font-weight:800;padding:0 5px}
   .filters small{display:block;margin-bottom:8px}
   .levels{display:flex;gap:6px;flex-wrap:wrap}
@@ -754,7 +757,15 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   let relevance=''
   let speed=''
   const speeds=new Map(bank.map(q=>[q,resolutionSpeed(q)]))
+  const selectedOrigins=new Set()
+  function questionOrigin(q){
+    if(q.bz) return 'AUTORAL BZ'
+    if(!q.scan) return 'AUTORAL CODEX'
+    if(/^dpc\d{4}$/.test(q.collection)) return 'PROVA PRÁTICO '+q.collection.slice(3)
+    return q.origin.replace(/[()]/g,'').toUpperCase()
+  }
   function matchesFilters(q){
+    if(selectedOrigins.size && !selectedOrigins.has(questionOrigin(q))) return false
     return (!speed || speeds.get(q)===speed) &&
       (!level || q.difficulty===level) &&
       (!relevance || (master ? masterChance(q) : likelihood(q.topic)).label===relevance)
@@ -768,7 +779,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     navigation(false)
     shortcut.onclick=()=>dialog.close()
     shortcut.textContent="Fechar"
-    const activeCount=[level,relevance,speed].filter(Boolean).length
+    const activeCount=[level,relevance,speed,selectedOrigins.size].filter(Boolean).length
     const pool=bank.filter(matchesFilters)
     const solved=pool.filter(q=>q.id in score)
     const missed=solved.filter(q=>!score[q.id])
@@ -786,6 +797,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       <div class="studyStats" aria-live="polite"></div>
       <details class="filters">
         <summary>Filtros${activeCount ? ' ('+activeCount+')' : ''}</summary>
+        ${master ? '' : `<fieldset><legend>Origem da questão</legend>
+          <details class="origins"><summary>Todas as origens</summary></details>
+        </fieldset>`}
         <fieldset><legend>Dificuldade</legend>
           <small>Nível das questões autorais</small>
           <div class="levels" data-difficulties></div>
@@ -836,6 +850,28 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     random.onclick=()=>start(pool)
     random.disabled=!pool.length
     if(!pool.length) random.textContent='Nenhuma questão com esses filtros'
+    if(!master){
+      const menu=main.querySelector('.origins')
+      const options=[...new Set(bank.map(questionOrigin))].sort((a,b)=>a.localeCompare(b,'pt-BR'))
+      const summary=menu.querySelector('summary')
+      if(selectedOrigins.size) summary.textContent=selectedOrigins.size===1 ? [...selectedOrigins][0] : selectedOrigins.size+' origens selecionadas'
+      for(const [index,origin] of ['',...options].entries()){
+        const label=document.createElement('label')
+        const input=document.createElement('input')
+        input.type='checkbox'
+        input.dataset.origin=origin
+        input.checked=origin ? selectedOrigins.has(origin) : !selectedOrigins.size
+        input.onchange=()=>{
+          if(!origin) selectedOrigins.clear()
+          else if(input.checked) selectedOrigins.add(origin)
+          else selectedOrigins.delete(origin)
+          home()
+          main.querySelectorAll('[data-origin]')[index].focus({preventScroll:true})
+        }
+        label.append(input,origin || 'Todas as origens')
+        menu.append(label)
+      }
+    }
     const difficultyPicker=main.querySelector('[data-difficulties]')
     const relevancePicker=main.querySelector('[data-relevances]')
     addFilter(main.querySelector('[data-speeds]'),'speed',['Rápida','Média','Demorada'],speed,value=>{speed=value})
@@ -957,7 +993,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         ? pool.filter(q=>q.enauti ? q.topic===topic : ['Navegação','Navegação estimada','Carta náutica','Rumos e marcações'].includes(q.topic))
         : group.items.filter(matchesFilters)
       if(!items.length) continue
-      const archive=level?[]:group.archive
+      const archive=level || selectedOrigins.size ? [] : group.archive
       const card=document.createElement('div')
       card.className='topicCard'
       card.style.setProperty('--tile',colors[grid.children.length%colors.length])
@@ -989,7 +1025,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     dialog.scrollTop=0
     main.innerHTML='<h1></h1><button class="go">Treinar este tema →</button><div class="topicIndex"></div>'
     main.querySelector('h1').textContent=topic
-    const cancelled=(bzBook || []).filter(q=>q.cancelled && q.topic===topic)
+    const cancelled=(bzBook || []).filter(q=>q.cancelled && q.topic===topic && (!selectedOrigins.size || selectedOrigins.has(questionOrigin(q))))
     const subtopics=[...new Set([...items,...cancelled].map(q=>q.subtopic).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'))
     if(subtopics.length){
       const filter=document.createElement('select')
