@@ -10,7 +10,7 @@ import { parseBZ, bzMenu } from './caderno-bz.js'
 import { lessonProgress, lessonSummary, showLessons } from './praticagem-aulas.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, periodStats } from '../chat/praticagem-history.js'
 
-import { parsePapers, courseChoices, courseAttempt } from './curso-mestre.js'
+import { courseTraining, parsePapers, courseChoices, courseAttempt } from './curso-mestre.js'
 import { archivedMasterBank, masterBank, masterReading, masterChart, masterPaper } from './mestre-amador.js'
 
 const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
@@ -250,6 +250,7 @@ function masterChance(q){
 }
 
 export function openQuiz({user='local', profileName='', remote=null, ask=null, master=false, courseFile=remote?.course}={}){
+  const privateTraining=master && user===practiceOwner && courseFile?.questions
   if(master) user='mestre:'+user
   const {items:bank,exams}=master ? {items:masterBank(),exams:[]} : expandedBank()
   const {groups,unknown}=subjectIndex(bank,exams)
@@ -639,6 +640,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     limit:15,
     lookup:row=>{
       const question=priorQuestion(row)
+      if(question?.enauti){
+        const review=reviewData(row,courseAttempt(question))
+        if(!review) return null
+        return {...review,choices:review.choices.map(([letter])=>question.options.find(o=>o[2]===letter))}
+      }
       if(!question?.course) return reviewData(row,question)
       const choices=courseChoices(question)
       const selected=choices.findIndex(choice=>choice[2]===row.Resposta)
@@ -948,7 +954,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     const grid=main.querySelector("section")
     for(const [topic,group] of groups){
       const items=master && topic==='Navegação'
-        ? pool.filter(q=>['Navegação','Navegação estimada','Carta náutica','Rumos e marcações'].includes(q.topic))
+        ? pool.filter(q=>q.enauti ? q.topic===topic : ['Navegação','Navegação estimada','Carta náutica','Rumos e marcações'].includes(q.topic))
         : group.items.filter(matchesFilters)
       if(!items.length) continue
       const archive=level?[]:group.archive
@@ -1028,7 +1034,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         const label=document.createElement('small')
         const result=q.id in score ? (score[q.id]?'✓ Acerto':'✗ Erro') : ''
         if(result) row.className=score[q.id]?'yes':'no'
-        label.textContent=[q.bz?(q.subtopic||q.topic)+' · BZ · '+q.number:q.scan?q.prompt:'CODEX · '+(shown+1),q.difficulty,result].filter(Boolean).join(' · ')
+        label.textContent=[q.bz?(q.subtopic||q.topic)+' · BZ · '+q.number:q.scan?q.prompt:q.enauti?'eNauti':'CODEX · '+(shown+1),q.difficulty,result].filter(Boolean).join(' · ')
         const stem=(q.stem || q.prompt).trim().replace(/\s+/g,' ')
         row.append(label,stem.length>115 ? stem.slice(0,115)+'…' : stem)
         row.onclick=()=>start(items,true,false,q)
@@ -1051,7 +1057,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     if(info){
       const mark=renderQuestion(question,info.choices,'Meu histórico',null,{...info,row})
       mark(info.selected)
-      if(ask && info.letters && !question.bz){
+      if(ask && info.letters && !question.bz && !question.enauti){
         tutor=installQuestionBox(main,question,info.choices,ask,[],master)
         tutor.answered(info.selected)
       }
@@ -1112,8 +1118,15 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         <button type="button" class="chance" data-chance="${stats.label}" aria-haspopup="dialog">Chance do tema<b>${stats.label}</b></button>
         <div class="chance difficulty">Dificuldade<b>${difficultyLabel(q)}</b>${q.scan?"<span>Estimada</span>":""}</div>
       </div>
-    </div><h1 class=questionPrompt>${q.scan ? 'Questão '+q.number : q.course ? '' : q.prompt}</h1><div aria-live="polite"></div>`
-    if(q.course) main.querySelector('.questionPrompt').textContent=q.prompt
+    </div><h1 class=questionPrompt>${q.scan ? 'Questão '+q.number : q.course || q.enauti ? '' : q.prompt}</h1><div aria-live="polite"></div>`
+    if(q.course || q.enauti) main.querySelector('.questionPrompt').textContent=q.prompt
+    if(q.enauti && q.figure){
+      const image=document.createElement('img')
+      image.className='questionFigure'
+      image.src=q.figure
+      image.alt='Figura da questão'
+      main.querySelector('.questionPrompt').after(image)
+    }
     if(q.bz){
       main.querySelector('.questionPrompt').style.whiteSpace='pre-line'
       main.querySelector('.questionHeading small').textContent=[q.topic,q.subtopic,context].filter(Boolean).join(' · ')
@@ -1143,7 +1156,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         root.append(popup)
         popup.showModal()
       }
-      masterChart(main,q)
+      if(!q.enauti) masterChart(main,q)
     }
     else badge.setAttribute('aria-label',`Chance do tema: ${stats.label}. ${q.topic} em ${stats.count} de ${stats.total} provas. Ver questões oficiais.`)
     const status=main.querySelector('[aria-live="polite"]')
@@ -1234,7 +1247,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           tag.textContent=right ? (item===button?'Você marcou · Resposta correta':'Resposta correta') : 'Você marcou'
           item.append(tag)
         }
-        if(!q.scan && !q.bz && (!q.course || right)){
+        if(!q.scan && !q.bz && (!(q.course || q.enauti) || right)){
           const reason=document.createElement("small")
           reason.className=right?'reason correct':'reason incorrect'
           const title=document.createElement('b')
@@ -1383,7 +1396,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         if(course && hit) points+=(q.number<=4 ? 115 : 15)
         page.correct=correct
         score[q.id]=hit
-        if(q.course){
+        if(q.course || q.enauti){
           const record=courseAttempt(q)
           const order=choices.map(choice=>record.options[q.options.indexOf(choice)])
           void history.record(record,order[i],order)
@@ -1407,13 +1420,36 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       if(q.cancelled) main.querySelector('[aria-live="polite"]').textContent='Cancelada · Apenas para estudo. Selecione uma alternativa para ver o comentário.'
       if(master || q.bz) main.append(bar)
       else main.querySelector('.frequency').before(bar)
-      if(ask && !q.bz) tutor=installQuestionBox(main,q,choices,ask,page.turns,master)
+      if(ask && !q.bz && !q.enauti) tutor=installQuestionBox(main,q,choices,ask,page.turns,master)
       if(page.selected!==undefined) feedback(page.selected)
     }
     navigate(()=>show(0))
   }
   home()
   dialog.showModal()
+  if(privateTraining) void loadTraining()
+  async function loadTraining(){
+    try{
+      const rows=courseTraining(await courseFile.questions(),groups,bank)
+      if(!dialog.isConnected) return
+      for(const q of rows){
+        bank.push(q)
+        groups.get(q.topic).items.push(q)
+        questionIndex.set(q.id,q)
+        counts.set(q.topic,counts.get(q.topic)+1)
+        speeds.set(q,resolutionSpeed(q))
+      }
+      model=null
+      if(view==='home') home()
+    }catch{
+      if(view==='home' && dialog.isConnected){
+        const retry=document.createElement('button')
+        retry.textContent='Recarregar questões do curso'
+        retry.onclick=()=>{retry.remove();void loadTraining()}
+        main.querySelector('[data-sync]').after(retry)
+      }
+    }
+  }
   if(!master && user===practiceOwner && remote?.practiceBooks){
     void loadBZ().catch(()=>{ /* O menu permite tentar novamente. */ })
   }

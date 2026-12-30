@@ -1,5 +1,30 @@
 // Somente o aluno carrega o caderno. Não envie os textos ao tutor ou ao histórico remoto.
 const letters='ABCDE'
+
+// Cada questão mantém seu próprio ID, mesmo que mude de posição no caderno.
+export function courseTraining(data,topics,bank){
+  if(data?.version!==1 || !Array.isArray(data.items) || !data.items.length) throw Error('Banco incompleto')
+  const normalize=text=>text.normalize('NFC').toLowerCase().replace(/\s+/g,' ').trim()
+  const prompts=new Set(bank.map(q=>normalize(q.prompt)))
+  const ids=new Set()
+  const rows=[]
+  for(const {id,topic,prompt,answers,key,solution,difficulty,figure} of data.items){
+    if(!/^ma\.enauti\.[a-z0-9.-]+$/.test(id) || ids.has(id) || !topics.has(topic) ||
+      !['Fácil','Média','Difícil'].includes(difficulty) ||
+      typeof prompt!=='string' || !prompt.trim() || typeof solution!=='string' || !solution.trim() ||
+      !Array.isArray(answers) || answers.length<2 || answers.length>5 ||
+      !answers.every(a=>typeof a==='string' && a.trim()) || new Set(answers.map(normalize)).size!==answers.length ||
+      !Number.isInteger(key) || key<0 || key>=answers.length ||
+      (figure && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(figure))) throw Error('Questão de treino inválida')
+    ids.add(id)
+    if(prompts.has(normalize(prompt)) && !figure) continue
+    prompts.add(normalize(prompt))
+    const options=answers.map((text,i)=>[text,solution,letters[i]])
+    options.unshift(...options.splice(key,1))
+    rows.push({id,topic,prompt,options,difficulty,figure,source:'eNauti',origin:'Mestre Amador · eNauti',enauti:true})
+  }
+  return rows
+}
 export function parsePapers(papers){
   if(!Array.isArray(papers)||papers.length!==3) throw Error('Esperados três simulados')
   return papers.map((rows,index)=>{
@@ -33,6 +58,6 @@ export function courseChoices(q){
 
 // Registre as letras originais. O histórico só revela o caderno e o resultado.
 export function courseAttempt(question){
-  return {...question,prompt:question.topic+' · Questão '+question.number,
+  return {...question,prompt:question.enauti ? question.topic+' · eNauti' : question.topic+' · Questão '+question.number,
     options:question.options.map(option=>[option[2]])}
 }

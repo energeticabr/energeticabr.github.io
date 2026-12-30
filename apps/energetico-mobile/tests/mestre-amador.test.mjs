@@ -81,3 +81,27 @@ test('Mestre Amador corrige o simulado inteiro e separa histórico por curso',as
   assert.equal(records.length,40)
   assert.ok(records.every(row=>row.Usuario==='mestre:teste'))
 })
+
+test('Treino privado distribui questões nos temas existentes e conserva as 100 originais',async t=>{
+  const {window}=new JSDOM('<body></body>',{url:'https://localhost'})
+  globalThis.document=window.document
+  globalThis.localStorage=window.localStorage
+  t.after(()=>{window.close();delete globalThis.document;delete globalThis.localStorage})
+  window.HTMLElement.prototype.scrollIntoView=()=>{}
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+  const item={id:'ma.enauti.3.1.1',topic:'Carta náutica',prompt:'Teste <b>literal</b>',
+    answers:['Norte','Sul','Leste','Oeste'],key:2,solution:'Comentário',difficulty:'Média'}
+  const remote={read:async()=>[],course:{questions:async()=>({version:1,items:[item,{...item,id:'ma.enauti.3.2.1'}]})}}
+  openQuiz({master:true,user:'bernardonotini@energeticabr.com',remote})
+  await new Promise(resolve=>setImmediate(resolve))
+  const root=document.body.lastChild.shadowRoot
+  assert.equal(root.querySelectorAll('[data-topic]').length,16)
+  assert.match(root.querySelector('main').textContent,/101 questões de treino/)
+  assert.match(root.querySelector('[data-topic="Carta náutica"]').textContent,/de 9$/)
+  assert.match(root.querySelector('[data-topic="Navegação"]').textContent,/de 23$/)
+  root.querySelector('[data-topic="Carta náutica"]').nextElementSibling.click()
+  root.querySelector('[data-item="ma.enauti.3.1.1"]').click()
+  assert.equal(root.querySelector('.questionPrompt').textContent,item.prompt)
+  assert.equal(root.querySelectorAll('.answers button').length,4)
+  assert.equal(root.querySelectorAll('figure').length,0)
+})
