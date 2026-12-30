@@ -188,16 +188,16 @@ function shuffle(items){
 }
 
 const practiceOwner='bernardonotini@energeticabr.com'
+const practiceProfiles = [
+  ['AMAEL NOTINI', 'amael-notini', '#b4410c', new URL('./amael.webp', import.meta.url).href],
+  ['BERNARDO NOTINI', practiceOwner, '#55349b', new URL('./bernardo.webp', import.meta.url).href]
+]
 export function choosePracticeProfile(select, master=false) {
   const dialog = document.createElement('dialog')
   dialog.setAttribute('aria-label', master ? 'Perfil de Mestre Amador' : 'Perfil de Praticagem')
   dialog.style.cssText = 'width:min(95vw,540px);max-width:calc(100vw - 16px);box-sizing:border-box;border:none;border-radius:22px;padding:24px clamp(12px,4vw,22px);color:#084e60;background:white;font:18px system-ui;text-align:center'
   dialog.innerHTML = '<strong>Quem vai estudar?</strong>'
-  const profiles = [
-    ['AMAEL NOTINI', 'amael-notini', '#b4410c', new URL('./amael.webp', import.meta.url).href],
-    ['BERNARDO NOTINI', practiceOwner, '#55349b', new URL('./bernardo.webp', import.meta.url).href]
-  ]
-  for (const [name, id, color, src] of profiles) {
+  for (const [name, id, color, src] of practiceProfiles) {
     const button = document.createElement('button')
     button.type = 'button'
     button.style.cssText = `display:flex;align-items:center;gap:10px;width:100%;margin-top:24px;
@@ -250,7 +250,7 @@ function masterChance(q){
 }
 
 export function openQuiz({user='local', profileName='', remote=null, ask=null, master=false, courseFile=remote?.course}={}){
-  const trainingProfile=user===practiceOwner || (master && user==='amael-notini')
+  const trainingProfile=practiceProfiles.some(([,id])=>id===user)
   const privateTraining=trainingProfile && (remote?.practiceBooks || (master && courseFile?.questions))
   let trainingState=privateTraining ? 'loading' : 'off'
   if(master) user='mestre:'+user
@@ -717,7 +717,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   }
   // A versão antiga guardava só o último resultado sem autor ou horário.
   // Preserve a revisão local sem criar tentativas retroativas.
-  if(!master && (user==='local' || user==='bernardonotini@energeticabr.com')){
+  if(!master && (user==='local' || user===practiceOwner)){
     try{Object.assign(score,JSON.parse(localStorage.getItem("nb.praticagem.v1"))||{})}catch{}
   }
   for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'
@@ -1008,11 +1008,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       else readingView(main,storage,user)
       dialog.scrollTop=0
     })
-    if(!master && user===practiceOwner){
+    if(!master && trainingProfile){
       bzMenu(main.querySelector('[data-history]'),loadBZ,score,items=>start(items,true,false,null,true))
     }
     main.querySelector('[data-history]').onclick=async event=>{
-      if(!master && user===practiceOwner && !bzBook && history.rows().some(row=>String(row.Questao).startsWith('bz.caderno.'))){
+      if(!master && trainingProfile && !bzBook && history.rows().some(row=>String(row.Questao).startsWith('bz.caderno.'))){
         const button=event.currentTarget
         button.disabled=true
         try{await loadBZ()}catch{ /* O histórico de letras funciona mesmo sem o caderno. */ }
@@ -1556,7 +1556,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     }
     if(view==='home' && dialog.isConnected) home()
   }
-  if(!master && user===practiceOwner && remote?.practiceBooks){
+  if(!master && trainingProfile && remote?.practiceBooks){
     void loadBZ().catch(()=>{ /* O menu permite tentar novamente. */ })
   }
   refresh()
