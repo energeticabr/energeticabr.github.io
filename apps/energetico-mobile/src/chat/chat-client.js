@@ -898,7 +898,7 @@ export function createChatClient({
     return request(chatUrl.href, {
       method:'POST',signal,
       headers:{Accept:'application/json', Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({action:master ? 'nb_mestre_questoes' : 'nb_praticagem_cadernos'}),
+      body:JSON.stringify(master ? {action:'nb_mestre_questoes'} : {action:'nb_praticagem_cadernos',practiceSchema:2}),
       cache:'no-store', credentials:'omit',
     }, async response=>{
       if(!response.ok) throw Object.assign(Error('Cadernos indisponíveis'),{status:response.status})

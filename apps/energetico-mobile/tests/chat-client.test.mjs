@@ -836,18 +836,18 @@ test("baixa mídia somente da origem e do caminho opaco permitidos", async () =>
   );
 });
 
-test('Mestre Amador usa a sessão autenticada dos cadernos e preserva o pedido da BZ',async()=>{
-  const actions=[]
+test('Mestre Amador usa a sessão autenticada e BZ informa a versão dos cadernos',async()=>{
+  const requests=[]
   const client=clientWith(async (url,options)=>{
     assert.equal(options.headers.Authorization,'Bearer graph-token')
     assert.equal(options.cache,'no-store')
     assert.equal(options.credentials,'omit')
-    actions.push(JSON.parse(options.body).action)
+    requests.push(JSON.parse(options.body))
     return jsonResponse({version:1,items:[]})
   }, {portalApp:'nb-participacoes'})
   await client.practiceBooks()
   const training=await client.practiceBooks({master:true})
   assert.equal(training.version,1)
-  assert.deepEqual(actions,['nb_praticagem_cadernos','nb_mestre_questoes'])
+  assert.deepEqual(requests,[{action:'nb_praticagem_cadernos',practiceSchema:2},{action:'nb_mestre_questoes'}])
   await assert.rejects(clientWith(()=>assert.fail()).practiceBooks({master:true}),/PRÁTICOS/)
 })
