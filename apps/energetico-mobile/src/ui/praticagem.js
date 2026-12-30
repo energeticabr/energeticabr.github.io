@@ -250,7 +250,8 @@ function masterChance(q){
 }
 
 export function openQuiz({user='local', profileName='', remote=null, ask=null, master=false, courseFile=remote?.course}={}){
-  const privateTraining=user===practiceOwner && (remote?.practiceBooks || (master && courseFile?.questions))
+  const trainingProfile=user===practiceOwner || (master && user==='amael-notini')
+  const privateTraining=trainingProfile && (remote?.practiceBooks || (master && courseFile?.questions))
   let trainingState=privateTraining ? 'loading' : 'off'
   if(master) user='mestre:'+user
   const {items:bank,exams}=master ? {items:masterBank(),exams:[]} : expandedBank()

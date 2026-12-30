@@ -93,6 +93,11 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
     answers:['Norte','Sul','Leste','Oeste'],key:2,solution:'Comentário',difficulty:'Média'}
   const remote={read:async()=>[],practiceBooks:async()=>{throw Error("indisponível")},course:{questions:async()=>{throw Error("offline")}}}
   const data={version:1,items:[item,{...item,id:'ma.enauti.3.2.1'}]}
+  openQuiz({master:true,user:'amael-notini',remote:{read:async()=>[],practiceBooks:async()=>data}})
+  await new Promise(resolve=>setImmediate(resolve))
+  const amael=document.body.lastChild
+  assert.match(amael.shadowRoot.querySelector('main').textContent,/101 questões de treino/)
+  amael.remove()
   openQuiz({master:true,user:'bernardonotini@energeticabr.com',remote})
   await new Promise(resolve=>setImmediate(resolve))
   const root=document.body.lastChild.shadowRoot
