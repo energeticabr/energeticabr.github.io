@@ -1,4 +1,4 @@
-import { planByVideo } from './grade-videoaulas.js'
+import { planByVideo, relatedWeek } from './grade-videoaulas.js'
 import courses from './praticagem-aulas.json' with {type:'json'}
 
 const modules = courses.flatMap(course=>course.modules)
@@ -114,7 +114,9 @@ export function showLessons(main,history){
         const row=element(details,'div')
         row.className='lessonRow'
         const label=element(row,'span',(i+1)+'. '+lesson.title+(lesson.estimatedMinutes?' · estimativa da grade':''))
-        const slot=planByVideo.get(mod.id+':'+i)
+        const key=mod.id+':'+i
+        const slot=planByVideo.get(key)
+        if(relatedWeek.has(key)) element(label,'small','Mesmo título e duração em outra turma · Semana '+relatedWeek.get(key)+' · Fora da meta')
         if(slot) element(label,'small','Semana '+slot.week+' · '+slot.activity+(slot.planned?'':' · Sem meta de tempo'))
         const input=field(row,'Minutos','number')
         input.min='1'

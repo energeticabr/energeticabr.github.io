@@ -1,4 +1,4 @@
-import { weeklyPlan } from './grade-videoaulas.js'
+import { originalWeekCount, weeklyPlan } from './grade-videoaulas.js'
 import { completionField, displayTime } from './praticagem-aulas.js'
 
 function add(parent,tag,text){
@@ -10,7 +10,7 @@ function add(parent,tag,text){
 
 export function showStudyPlan(main,history){
   const options = Array.from({length:weeklyPlan.length}, (_,index) =>
-    `<option value="${index+1}">Semana ${index+1}</option>`)
+    `<option value="${index+1}">Semana ${index+1}${index>=originalWeekCount?' · Complementar':''}</option>`)
   main.innerHTML = `
     <h1>Planejamento semanal</h1>
     <div class="themeTitle">
@@ -50,23 +50,28 @@ export function showStudyPlan(main,history){
   function refresh(){
     if(panel.hidden) return
     const values=history.lessonValues()
+    let pending=0
     let finished=0, planned=0, watched=0, total=0, required=0
-    for(const {minutes,fields,details,info} of activities){
-      let count=0
+    for(const {minutes,fields,details,info,planned:included,referenceMinutes,summary,source} of activities){
+      let count=0, durationSum=0
       for(const {video,update,time} of fields){
         const {lesson,minutesKey,dateKey}=video
         const date=values.get(dateKey) || ''
         update(date)
         if(date) count++
         const duration=values.get(minutesKey) ?? lesson.minutes ?? lesson.estimatedMinutes
+        if(duration) durationSum+=duration
+        else if(!referenceMinutes && included) pending++
         time.textContent=duration ? displayTime(duration)+(lesson.estimatedMinutes && !values.has(minutesKey)?' estimados':'') : 'Duração pendente'
       }
       const done=count===fields.length
       details.classList.toggle('done',done)
       info.textContent=(done?'✓ ':'')+count+' de '+fields.length+(fields.length===1?' videoaula':' videoaulas')
-      if(!minutes) continue
+      const target=minutes ?? referenceMinutes ?? durationSum
+      summary.textContent=[target ? displayTime(target) : '',source].filter(Boolean).join(' · ')
+      if(!included) continue
       required++
-      planned+=minutes
+      planned+=target
       total+=fields.length
       watched+=count
       if(done) finished++
@@ -74,7 +79,7 @@ export function showStudyPlan(main,history){
     progress.max=required
     progress.value=finished
     panel.querySelector('b').textContent=finished+' de '+required+' atividades concluídas'
-    panel.querySelector('[data-load]').textContent='Tempo previsto: '+displayTime(planned)+' · '+watched+' de '+total+' videoaulas concluídas'
+    panel.querySelector('[data-load]').textContent='Tempo previsto: '+displayTime(planned)+(pending?' + '+pending+' sem duração':'')+' · '+watched+' de '+total+' videoaulas concluídas'
     panel.querySelector('[data-sync]').textContent=history.status()
   }
   function renderVideos(week){
@@ -82,8 +87,12 @@ export function showStudyPlan(main,history){
     videos.replaceChildren()
     panel.hidden=!week
     if(!week) return
-    for(const {activity,minutes,lessons} of week){
-      if(!minutes && !videos.querySelector('h3')){
+    const extra=picker.selectedIndex>=originalWeekCount
+    if(extra) add(videos,'p',week[0].referenceMinutes
+      ? 'Plano complementar · Tempo estimado a partir da duração total da rodada.'
+      : 'Plano complementar · A carga considera as durações disponíveis em Aulas.')
+    for(const {activity,minutes,lessons,planned,referenceMinutes} of week){
+      if(!planned && !videos.querySelector('h3')){
         add(videos,'h3','Continuação sem carga definida')
         add(videos,'small','Avance conforme a disponibilidade. Estas aulas não entram na meta da semana.')
       }
@@ -94,10 +103,10 @@ export function showStudyPlan(main,history){
       const details=add(videos,'details')
       const heading=add(details,'summary')
       add(heading,'span',activity)
-      add(heading,'small',[minutes && displayTime(minutes),lessons[0].source].filter(Boolean).join(' · '))
+      const summary=add(heading,'small')
       const info=add(heading,'small')
       const fields=[]
-      activities.push({details,info,fields,minutes})
+      activities.push({details,info,fields,minutes:extra?undefined:minutes,planned,referenceMinutes,summary,source:lessons[0].source})
       lessons.forEach((video,index)=>{
         const number='Videoaula '+(index+1)
         const row=add(details,'div')
@@ -116,7 +125,9 @@ export function showStudyPlan(main,history){
     prev.disabled = index === 0
     next.disabled = index === picker.length-1
     image.alt = 'PSCPP 2027 · '+picker.selectedOptions[0].text
-    image.src = (import.meta.env?.BASE_URL ?? '/')+'plano18/'+picker.value+'.png'
+    sheet.hidden=zoom.hidden=index>=originalWeekCount && !!weeklyPlan[index]
+    if(sheet.hidden) image.removeAttribute("src")
+    else image.src = (import.meta.env?.BASE_URL ?? '/')+'plano18/'+picker.value+'.png'
     sheet.scrollTop=sheet.scrollLeft=0
     renderVideos(weeklyPlan[index])
   }

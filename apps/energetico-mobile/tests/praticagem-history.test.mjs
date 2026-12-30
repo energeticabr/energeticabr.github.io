@@ -1,4 +1,4 @@
-import { weeklyPlan,planByVideo } from '../src/ui/grade-videoaulas.js'
+import { weeklyPlan,planByVideo,relatedWeek } from '../src/ui/grade-videoaulas.js'
 import { SHAREPOINT_SITES } from '../../../portal/config.js'
 import { parseBZ } from '../src/ui/caderno-bz.js'
 import {openQuiz,questions} from '../src/ui/praticagem.js'
@@ -305,9 +305,14 @@ test('Planejamento semanal compartilha datas com Aulas e separa as 18 semanas',t
   rows()[2].querySelector('button').click()
   assert.equal(bar().value,0)
   let total=rows().length
-  for(let week=2;week<=18;week++){
+  for(let week=2;week<=weeklyPlan.length;week++){
     main.querySelector('[data-next]').click()
     assert.ok(rows().length>0)
+    if(week===19){
+      assert.equal(main.querySelector('[data-sheet]').hidden,true)
+      assert.equal(main.querySelector('[data-zoom]').hidden,true)
+      assert.match(main.textContent,/Plano complementar/)
+    }
     total+=rows().length
     assert.equal(main.querySelector('.weeklyLessons .done'),null)
   }
@@ -389,7 +394,7 @@ test('BZ rejeita caderno com gabarito ausente ou alternativa faltando',()=>{
 
 test('Atividades e duração seguem as linhas com tempo da grade, inclusive gravações divididas entre semanas',()=>{
   const totals=[1075,1145,1410,1520,1330,1150,1340,1215,1275,1195,1185,1515,1080,1200,1125,960,915,710]
-  const scheduled=weeklyPlan.map(week=>week.filter(a=>a.minutes))
+  const scheduled=weeklyPlan.slice(0,18).map(week=>week.filter(a=>a.minutes))
   assert.deepEqual(scheduled.map(week=>week.length),[4,5,7,6,5,6,6,4,6,4,5,5,3,4,5,5,4,2])
   assert.deepEqual(scheduled.map(week=>week.reduce((sum,a)=>sum+a.minutes,0)),totals)
   for(const week of scheduled) for(const item of week){
@@ -397,7 +402,7 @@ test('Atividades e duração seguem as linhas com tempo da grade, inclusive grav
     assert.doesNotMatch(item.activity,/capítulos? [0-9]/i)
     assert.ok(item.lessons.every(v=>v.lesson.title && v.dateKey))
   }
-  const videos=weeklyPlan.flat(2).flatMap(item=>item.lessons)
+  const videos=weeklyPlan.slice(0,18).flat(2).flatMap(item=>item.lessons)
   assert.equal(new Set(videos.map(v=>v.dateKey)).size,videos.length)
   assert.equal(videos.length,348)
   assert.match(weeklyPlan[1][4].lessons[0].lesson.title,/601.*Miguens/i)
@@ -408,4 +413,24 @@ test('Atividades e duração seguem as linhas com tempo da grade, inclusive grav
   assert.equal(weeklyPlan[16][0].lessons.length,3)
   assert.match(weeklyPlan[16][1].lessons[0].lesson.title,/5.*Parte 1/)
   assert.equal(weeklyPlan[17].filter(a=>!a.minutes).length,3)
+})
+
+test('Plano complementar distribui as aulas restantes e separa as gravações de outra turma',()=>{
+  const extra=weeklyPlan.slice(18)
+  assert.equal(extra.length,41)
+  assert.equal(planByVideo.size,742)
+  assert.equal(relatedWeek.size,78)
+  for(const [key,week] of relatedWeek){
+    assert.ok(week<=18 && !planByVideo.has(key))
+  }
+  for(const week of extra){
+    assert.ok(week.reduce((sum,a)=>sum+a.minutes,0)<=1200)
+    assert.ok(week.every(a=>a.planned && a.lessons.length))
+  }
+  const videos=extra.flat().flatMap(a=>a.lessons)
+  assert.equal(videos.length,394)
+  const newBooks=videos.filter(v=>v.source==='Bibliografia nova')
+  assert.equal(newBooks.length,39)
+  assert.ok(newBooks.every(v=>[19,20].includes(planByVideo.get(v.minutesKey).week)))
+  assert.equal(extra.flat().filter(a=>a.referenceMinutes).flatMap(a=>a.lessons).length,68)
 })
