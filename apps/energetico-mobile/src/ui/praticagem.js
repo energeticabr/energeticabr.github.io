@@ -250,7 +250,7 @@ function masterChance(q){
 }
 
 export function openQuiz({user='local', profileName='', remote=null, ask=null, master=false, courseFile=remote?.course}={}){
-  const privateTraining=master && user===practiceOwner && (remote?.practiceBooks || courseFile?.questions)
+  const privateTraining=user===practiceOwner && (remote?.practiceBooks || (master && courseFile?.questions))
   let trainingState=privateTraining ? 'loading' : 'off'
   if(master) user='mestre:'+user
   const {items:bank,exams}=master ? {items:masterBank(),exams:[]} : expandedBank()
@@ -626,9 +626,23 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   }
   async function readBZ(file){
     if(!bzBook){
-      const rows=parseBZ(file ? JSON.parse(await file.text()) : remote.practiceBooks ? await remote.practiceBooks() : await remote.bz())
-      if(!dialog.isConnected) return []
-      if(rows.some(q=>q.subtopic && !groups.has(q.topic))) throw Error('Tema desconhecido')
+      if(privateTraining && trainingState==='failed'){
+        trainingState='loading'
+        if(view==='home') home()
+      }
+      let rows
+      try{
+        rows=parseBZ(file ? JSON.parse(await file.text()) : remote.practiceBooks ? await remote.practiceBooks() : await remote.bz())
+        if(!dialog.isConnected) return []
+        if(rows.some(q=>q.subtopic && !groups.has(q.topic))) throw Error('Tema desconhecido')
+      }catch(error){
+        if(privateTraining){
+          trainingState='failed'
+          if(view==='home' && dialog.isConnected) home()
+        }
+        throw error
+      }
+      if(privateTraining) trainingState='ready'
       bzBook=rows
       for(const q of rows){
         if(questionIndex.has(q.id)) continue
@@ -640,7 +654,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         speeds.set(q,resolutionSpeed(q))
       }
       model=null
-      if(view==='home' && rows.some(q=>q.subtopic)) home()
+      if(view==='home' && (privateTraining || rows.some(q=>q.subtopic))) home()
     }
     return bzBook
   }
@@ -970,18 +984,19 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       const status=document.createElement('small')
       status.setAttribute('role','status')
       status.dataset.training=''
+      const source=master?'do curso':'dos cadernos BZ'
       if(trainingState==='loading'){
-        status.textContent='Carregando questões do curso…'
+        status.textContent='Carregando questões '+source+'…'
       }else if(trainingState==='failed'){
-        status.textContent='Não foi possível carregar as questões do curso.'
+        status.textContent='Não foi possível carregar as questões '+source+'.'
         const retry=document.createElement('button')
-        retry.textContent='Recarregar questões do curso'
-        retry.onclick=()=>void loadTraining()
+        retry.textContent='Recarregar questões '+source
+        retry.onclick=()=>master ? loadTraining() : loadBZ().catch(()=>{})
         status.append(retry)
       }else{
-        const count=bank.filter(q=>q.enauti).length
+        const count=bank.filter(q=>master?q.enauti:q.bz).length
         const pending=bank.filter(q=>q.pending).length
-        status.textContent=count+(count===1?' questão do curso carregada':' questões do curso carregadas')+(pending?' · '+pending+' sem pontuação':'')
+        status.textContent=count+(count===1?' questão ':' questões ')+source+(count===1?' carregada':' carregadas')+(pending?' · '+pending+' sem pontuação':'')
       }
       sync.after(status)
     }
@@ -1508,7 +1523,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   }
   home()
   dialog.showModal()
-  if(privateTraining) void loadTraining()
+  if(master && privateTraining) void loadTraining()
   async function loadTraining(){
     if(trainingState==='failed'){
       trainingState='loading'

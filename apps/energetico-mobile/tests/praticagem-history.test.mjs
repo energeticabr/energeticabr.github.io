@@ -470,6 +470,25 @@ test('Cadernos privados mantêm a numeração e apresentam as razões após resp
   assert.match(note.querySelectorAll('p')[2].textContent,/C · Correta. Três motivos/)
 })
 
+test('Praticagem indica falha dos cadernos e recupera o total após nova tentativa',async t=>{
+  const item={number:2,kind:'CORRETA',title:'Aula',prompt:'Identifique a figura',
+    choices:['Um','Dois','Três','Quatro','Cinco'],answer:'C',note:'Comentário',reference:'Livro',
+    reasons:['A','B','C','D','E'],subject:'Arte naval',subtopic:'Carena'}
+  const books=[{id:'naval-22',title:'Arte Naval',rows:[item]}]
+  const remote={read:async()=>[],write:async()=>{},practiceBooks:async()=>{throw Error("offline")}}
+  const {main}=openStudent(t,[],{user:'bernardonotini@energeticabr.com',remote})
+  await new Promise(resolve=>setImmediate(resolve))
+
+  assert.match(main.textContent,/questões locais/)
+  const total=Number(main.textContent.match(/([0-9.]+) questões locais/)[1].replaceAll('.',''))
+  remote.practiceBooks=async()=>({books})
+  main.querySelector('[data-training] button').click()
+  assert.match(main.textContent,/Carregando treino/)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.match(main.querySelector('[data-training]').textContent,/1 questão dos cadernos BZ/)
+  assert.ok(main.textContent.includes((total+1).toLocaleString('pt-BR')+' questões de treino'))
+})
+
 test('Figuras da questão e das alternativas permanecem associadas às letras na revisão',async t=>{
   const figure={alt:'Figura da questão',data:'data:image/png;base64,iVBORw0KGgo='}
   const optionFigure={alt:'Figura da alternativa C',data:'data:image/png;base64,iVBORw0KGgo='}
