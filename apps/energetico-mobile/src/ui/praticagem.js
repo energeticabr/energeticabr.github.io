@@ -623,7 +623,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       for(const q of rows){
         if(questionIndex.has(q.id)) continue
         questionIndex.set(q.id,q)
-        if(!q.subtopic) continue
+        if(!q.subtopic || q.cancelled) continue
         bank.push(q)
         groups.get(q.topic).items.push(q)
         counts.set(q.topic,(counts.get(q.topic)??0)+1)
@@ -982,7 +982,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     dialog.scrollTop=0
     main.innerHTML='<h1></h1><button class="go">Treinar este tema →</button><div class="topicIndex"></div>'
     main.querySelector('h1').textContent=topic
-    const subtopics=[...new Set(items.map(q=>q.subtopic).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'))
+    const cancelled=(bzBook || []).filter(q=>q.cancelled && q.topic===topic)
+    const subtopics=[...new Set([...items,...cancelled].map(q=>q.subtopic).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'))
     if(subtopics.length){
       const filter=document.createElement('select')
       filter.setAttribute('aria-label','Subtema')
@@ -1002,6 +1003,17 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     }
     main.querySelector('.go').onclick=()=>start(items)
     const list=main.querySelector('.topicIndex')
+    main.querySelector('.go').disabled=!items.length
+    for(const q of cancelled){
+      if(subtopic && q.subtopic!==subtopic) continue
+      const row=document.createElement('button')
+      row.dataset.item=q.id
+      const label=document.createElement('small')
+      label.textContent=q.subtopic+' · BZ · '+q.number+' · Cancelada · Sem pontuação'
+      row.append(label,q.prompt.slice(0,115))
+      row.onclick=()=>start([q],true,false,null,true)
+      list.append(row)
+    }
     for(const q of archive) archiveNote(list,q)
     const sorted=[...items.filter(q=>q.scan),...items.filter(q=>!q.scan)]
     const size=40
@@ -1183,9 +1195,15 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       const option=choices[i]
       tutor?.answered(i)
       const hit=option===q.options[0]
-      if(!review) status.innerHTML=`<p>${hit?"✓ Você acertou!":"Resposta incorreta"} · Gabarito ${"ABCDE"[choices.indexOf(q.options[0])]}</p>`
+      if(q.cancelled){
+        status.textContent='Cancelada · Sem pontuação · Gabarito de referência '+q.options[0][2]
+      }else if(!review) status.innerHTML=`<p>${hit?"✓ Você acertou!":"Resposta incorreta"} · Gabarito ${"ABCDE"[choices.indexOf(q.options[0])]}</p>`
       group.querySelectorAll("button").forEach((item,k)=>{
         item.disabled=true
+        if(q.cancelled){
+          if(item===button) item.append(' · Você marcou')
+          return
+        }
         const right=choices[k]===q.options[0]
         item.className=right?"yes":item===button?"no":""
         if(right || item===button){
@@ -1211,7 +1229,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         const explanation=document.createElement('article')
         explanation.className='bzNote'
         const title=document.createElement('h2')
-        title.textContent=q.reasons?'Gabarito da BZ · síntese da correção':'Justificativa da BZ'
+        title.textContent=q.cancelled?'Cancelamento e comentário para estudo':q.reasons?'Gabarito da BZ · síntese da correção':'Justificativa da BZ'
         const body=document.createElement('div')
         body.textContent=q.options[0][1]
         explanation.append(title,body)
@@ -1224,7 +1242,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
             const paragraph=document.createElement('p')
             const label=document.createElement('strong')
             const letter='ABCDE'[index]
-            label.textContent=letter+(letter===q.options[0][2]?' · Correta. ':' · Incorreta. ')
+            label.textContent=letter+(q.cancelled?' · ':letter===q.options[0][2]?' · Correta. ':' · Incorreta. ')
             paragraph.append(label,document.createTextNode(reason))
             explanation.append(paragraph)
           })
@@ -1258,6 +1276,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   function start(pool,ordered=false,review=false,directQuestion=null,official=false){
     const entryDepth=trail.length
     const bz=official && pool[0]?.bz
+    const validCount=bz ? pool.filter(item=>!item.cancelled).length : pool.length
     const course=master && pool[0]?.course
     let points=0
     // Uma consulta direta pode abrir questões em pausa. Ao pular, continue no mesmo tema.
@@ -1287,7 +1306,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           q=eligibleQuestions(pool.slice(cursor),model,log.seen).available[0]
           if(q) cursor=pool.indexOf(q,cursor)+1
         } else q=chooseQuestion(pool,model,log.seen,counts,Date.now(),Math.random,log.pending,master)
-        if(q && (!q.bz || q.subtopic)) log.mark(q)
+        if(q && !q.cancelled && (!q.bz || q.subtopic)) log.mark(q)
         page={q,choices:q?.course ? courseChoices(q) : q ? displayOptions(q,shuffle) : [],cursor,correct,turns:[]}
         pages.push(page)
       }
@@ -1300,7 +1319,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           main.querySelector("h1").textContent=correct+" de 40 · Nota "+(course ? points/100 : correct/4).toLocaleString("pt-BR")+" · "+(40-answered)+" em branco"
         }else if(bz){
           const errors=answered-correct
-          main.querySelector('h1').textContent=correct+(correct===1?' acerto':' acertos')+' · '+errors+(errors===1?' erro':' erros')+' · '+(pool.length-answered)+' em branco'
+          main.querySelector('h1').textContent=correct+(correct===1?' acerto':' acertos')+' · '+errors+(errors===1?' erro':' erros')+' · '+(validCount-answered)+' em branco'+(pool.length>validCount?' · '+(pool.length-validCount)+' cancelada(s) sem nota':'')
         }else if(official){
           const resume=document.createElement('button')
           resume.textContent='Voltar à questão de origem'
@@ -1328,12 +1347,16 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       skip.textContent='Pular questão →'
       skip.onclick=()=>{
         if(page.selected!==undefined) return
-        if(!q.bz || q.subtopic) log.defer(q)
+        if(!q.cancelled && (!q.bz || q.subtopic)) log.defer(q)
         navigate(()=>show(index+1))
       }
       const mark=renderQuestion(q,choices,progress,(option,i)=>{
         if(page.selected!==undefined) return
         page.selected=i
+        if(q.cancelled){
+          feedback(i)
+          return
+        }
         if(!q.bz || q.subtopic) log.resolve(q)
         answered++
         page.answered=answered
@@ -1352,6 +1375,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       function feedback(i){
         mark(i)
         main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${page.correct} de ${page.answered}</p>`)
+        if(q.cancelled) main.querySelector('[data-sync] + p').remove()
         main.querySelector('[data-sync]').textContent=history.status()
         const result=ordered && ((directQuestion && !index) || page.cursor===pool.length)
         const next=document.createElement('button')
@@ -1362,6 +1386,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         skip.replaceWith(next)
       }
       const bar=questionControls(previous,skip)
+      if(q.cancelled) main.querySelector('[aria-live="polite"]').textContent='Cancelada · Apenas para estudo. Selecione uma alternativa para ver o comentário.'
       if(master || q.bz) main.append(bar)
       else main.querySelector('.frequency').before(bar)
       if(ask && !q.bz) tutor=installQuestionBox(main,q,choices,ask,page.turns,master)

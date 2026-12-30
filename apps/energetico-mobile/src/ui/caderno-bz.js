@@ -16,7 +16,7 @@ export function parseBZ(data){
 
 function parseBook(rows,id,topic){
   if(!Array.isArray(rows) || !rows.length || rows.length>500) throw Error('Caderno inválido')
-  return rows.map(({number,kind,title,prompt,choices,answer,note,reference,reasons,subject,subtopic},i)=>{
+  return rows.map(({number,kind,title,prompt,choices,answer,note,reference,reasons,subject,subtopic,cancelled=false},i)=>{
     const previous=i ? rows[i-1].number : 0
     if(!Number.isInteger(number) || number<=previous || (id==='01' && number!==i+1) ||
       ![kind,title,prompt,note,reference].every(validText) ||
@@ -24,12 +24,13 @@ function parseBook(rows,id,topic){
       !choices.every(validText) || !/^[A-E]$/.test(answer) || typeof answer!=='string') throw Error('Questão inválida · '+(i+1))
     if(reasons!==undefined && (!Array.isArray(reasons) || reasons.length!==5 || !reasons.every(validText)))
       throw Error('Comentários incompletos')
+    if(typeof cancelled!=='boolean') throw Error('Situação inválida')
     if(id!=='01' && (![subject,subtopic].every(validText) || !reasons))
       throw Error('Subtema ou análise ausente')
     const options=choices.map((choice,index)=>[choice,letters[index]===answer?note:'',letters[index]])
     const correct=options[letters.indexOf(answer)]
     return {
-      id:'bz.caderno.'+id+'.'+number,number,topic:subject || topic,bookId:id,reasons,subtopic,bookTitle:topic,origin:'BZ',course:true,bz:true,
+      id:'bz.caderno.'+id+'.'+number,number,topic:subject || topic,bookId:id,cancelled,reasons,subtopic,bookTitle:topic,origin:'BZ',course:true,bz:true,
       prompt:[title,kind,prompt].join('\n\n'),source:reference,
       options:[correct,...options.filter(item=>item!==correct)]
     }
@@ -63,9 +64,10 @@ export function bzMenu(parent,load,score,launch){
       const questions=await load(localFile)
       if(!book.isConnected) return
       file.hidden=true
-      const errors=questions.filter(q=>score[q.id]===false)
-      const answered=questions.filter(q=>q.id in score).length
-      status.textContent=answered+' de '+questions.length+' respondidas no app · '+(answered-errors.length)+' acertos'
+      const scored=questions.filter(q=>!q.cancelled)
+      const errors=scored.filter(q=>score[q.id]===false)
+      const answered=scored.filter(q=>q.id in score).length
+      status.textContent=answered+' de '+scored.length+' respondidas no app · '+(answered-errors.length)+' acertos'
       const books=new Map()
       for(const q of questions){
         if(!books.has(q.bookId)) books.set(q.bookId,[])
@@ -80,10 +82,12 @@ export function bzMenu(parent,load,score,launch){
       if(books.size>1){
         for(const items of books.values()){
           const count=items.filter(q=>q.id in score).length
-          action(items[0].bookTitle+' · '+count+'/'+items.length,items)
+          const valid=items.filter(q=>!q.cancelled)
+          const cancelled=items.length-valid.length
+          action(items[0].bookTitle+' · '+count+'/'+valid.length+(cancelled?' · '+cancelled+' canceladas':''),items)
         }
       }else action('Resolver em ordem · '+questions.length+' questões',questions)
-      const pending=questions.filter(q=>!(q.id in score))
+      const pending=scored.filter(q=>!(q.id in score))
       if(answered && pending.length) action('Continuar · '+pending.length+' pendentes',pending)
       if(errors.length) action('Revisar erros da BZ ('+errors.length+')',errors)
     }catch{

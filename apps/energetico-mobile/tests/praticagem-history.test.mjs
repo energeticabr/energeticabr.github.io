@@ -469,3 +469,36 @@ test('Cadernos privados mantêm a numeração e apresentam as razões após resp
   assert.equal(note.querySelectorAll('p').length,5)
   assert.match(note.querySelectorAll('p')[2].textContent,/C · Correta. Três motivos/)
 })
+
+test('Cancelada entra no subtema e exibe a referência sem pontuar nem lançar tentativa',async t=>{
+  const item={number:1,kind:'CORRETA',title:'Aula',prompt:'Texto de estudo',
+    choices:['Um','Dois','Três','Quatro','Cinco'],answer:'C',note:'Comentário oficial',reference:'Livro'}
+  const reasons=['Um motivo','Dois motivos','Três motivos','Quatro motivos','Cinco motivos']
+  const books=[{id:'01',title:'Caderno BZ',rows:[item]},
+    {id:'naval-22',title:'Arte Naval',rows:[{...item,number:2,cancelled:true,reasons,subject:'Arte naval',subtopic:'Carena'}]}]
+  const rows=parseBZ({books})
+  assert.deepEqual(rows.map(q=>q.id),['bz.caderno.01.1','bz.caderno.naval-22.2'])
+  assert.throws(()=>parseBZ({books:[books[0],books[0]]}))
+  assert.throws(()=>parseBZ({books:[{...books[1],rows:[{...item,reasons:['A']}]}]}))
+  const attempts=[]
+  const remote={read:async()=>[],write:async row=>attempts.push(row),practiceBooks:async()=>({books})}
+  const {main}=openStudent(t,[],{user:'bernardonotini@energeticabr.com',remote})
+  await new Promise(resolve=>setImmediate(resolve))
+  main.querySelector('[data-topic="Arte naval"]').parentElement.querySelector('.browse').click()
+  const subtopic=main.querySelector('select[aria-label=Subtema]')
+  subtopic.value='Carena'
+  subtopic.onchange()
+  assert.equal(main.querySelectorAll('[data-item]').length,1)
+  main.querySelector('[data-item]').click()
+  assert.equal(main.querySelector('.bzNote'),null)
+  main.querySelector('.answers button').click()
+  const note=main.querySelector('.bzNote')
+  assert.match(note.textContent,/Comentário oficial/)
+  assert.equal(note.querySelectorAll('p').length,5)
+  assert.match(main.textContent,/Cancelada · Sem pontuação/)
+  assert.equal(main.querySelector('.answers .yes,.answers .no'),null)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(attempts.length,0)
+  main.querySelector('[data-next]').click()
+  assert.match(main.querySelector('h1').textContent,/0 acertos · 0 erros · 0 em branco/)
+})
