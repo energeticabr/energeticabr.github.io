@@ -387,6 +387,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   select[aria-label=Subtema]{width:100%;padding:12px;margin-bottom:14px;background:white;color:inherit;font:inherit;border:1px solid #bacddd;border-radius:12px}
   .bzNote{border-left:4px solid #00796b;background:white;border-radius:12px;margin:16px 0;padding:14px;line-height:1.55;overflow-wrap:anywhere;white-space:pre-line}
   .bzNote h2{font-size:17px;margin:0 0 8px}
+  .questionFigure{display:block;max-width:100%;height:auto;margin:12px auto;border-radius:8px}
   .lessonProgress{background:#e0f3f3;font-size:15px}
   .lessonProgress progress{display:block;width:100%;accent-color:#00786f;margin:7px 0}
   .lessonRow.done>span{color:#006d59;font-weight:700}
@@ -1116,6 +1117,14 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     if(q.bz){
       main.querySelector('.questionPrompt').style.whiteSpace='pre-line'
       main.querySelector('.questionHeading small').textContent=[q.topic,q.subtopic,context].filter(Boolean).join(' · ')
+      const prompt=main.querySelector('.questionPrompt')
+      for(const figure of [...q.figures].reverse()){
+        const image=document.createElement('img')
+        image.className='questionFigure'
+        image.src=figure.data
+        image.alt=figure.alt
+        prompt.after(image)
+      }
     }
     const badge=main.querySelector('.chance')
     if(master){
@@ -1181,6 +1190,15 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         text.textContent=option[0].slice(letter.textContent.length)
         button.append(letter,text)
       }else button.textContent=review && !review.letters ? option[0] : label+"　"+option[0]
+      if(q.bz){
+        for(const figure of q.choiceFigures[option[2]] || []){
+          const image=document.createElement('img')
+          image.className='questionFigure'
+          image.src=figure.data
+          image.alt=figure.alt
+          button.append(image)
+        }
+      }
       group.append(button)
       if(answer) button.onclick=()=>{
         if(button.disabled) return

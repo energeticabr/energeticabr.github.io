@@ -470,6 +470,27 @@ test('Cadernos privados mantêm a numeração e apresentam as razões após resp
   assert.match(note.querySelectorAll('p')[2].textContent,/C · Correta. Três motivos/)
 })
 
+test('Figuras da questão e das alternativas permanecem associadas às letras na revisão',async t=>{
+  const figure={alt:'Figura da questão',data:'data:image/png;base64,iVBORw0KGgo='}
+  const optionFigure={alt:'Figura da alternativa C',data:'data:image/png;base64,iVBORw0KGgo='}
+  const item={number:2,kind:'CORRETA',title:'Aula',prompt:'Identifique a figura',
+    choices:['Um','Dois','Três','Quatro','Cinco'],answer:'C',note:'Comentário',reference:'Livro',
+    reasons:['A','B','C','D','E'],subject:'Arte naval',subtopic:'Carena',
+    figures:[figure],choiceFigures:{C:[optionFigure]}}
+  const books=[{id:'naval-22',title:'Arte Naval',rows:[item]}]
+  assert.throws(()=>parseBZ({books:[{...books[0],rows:[{...item,figures:[{alt:'X',data:'javascript:alert(1)'}]}]}]}))
+  const remote={read:async()=>[],write:async()=>{},practiceBooks:async()=>({books})}
+  const {main}=openStudent(t,[],{user:'bernardonotini@energeticabr.com',remote})
+  await new Promise(resolve=>setImmediate(resolve))
+  main.querySelector('[data-topic="Arte naval"]').parentElement.querySelector('.browse').click()
+  main.querySelector('[data-item="bz.caderno.naval-22.2"]').click()
+  assert.equal(main.querySelector('.questionFigure').alt,'Figura da questão')
+  assert.equal(main.querySelectorAll('.answers button')[2].querySelector('img').alt,'Figura da alternativa C')
+  main.querySelectorAll('.answers button')[2].click()
+  assert.match(main.textContent,/Gabarito C/)
+  await new Promise(resolve=>setImmediate(resolve))
+})
+
 test('Cancelada entra no subtema e exibe a referência sem pontuar nem lançar tentativa',async t=>{
   const item={number:1,kind:'CORRETA',title:'Aula',prompt:'Texto de estudo',
     choices:['Um','Dois','Três','Quatro','Cinco'],answer:'C',note:'Comentário oficial',reference:'Livro'}

@@ -16,7 +16,7 @@ export function parseBZ(data){
 
 function parseBook(rows,id,topic){
   if(!Array.isArray(rows) || !rows.length || rows.length>500) throw Error('Caderno inválido')
-  return rows.map(({number,kind,title,prompt,choices,answer,note,reference,reasons,subject,subtopic,cancelled=false},i)=>{
+  return rows.map(({number,kind,title,prompt,choices,answer,note,reference,reasons,subject,subtopic,cancelled=false,figures=[],choiceFigures={}},i)=>{
     const previous=i ? rows[i-1].number : 0
     if(!Number.isInteger(number) || number<=previous || (id==='01' && number!==i+1) ||
       ![kind,title,prompt,note,reference].every(validText) ||
@@ -25,12 +25,18 @@ function parseBook(rows,id,topic){
     if(reasons!==undefined && (!Array.isArray(reasons) || reasons.length!==5 || !reasons.every(validText)))
       throw Error('Comentários incompletos')
     if(typeof cancelled!=='boolean') throw Error('Situação inválida')
+    const validFigure=figure=>figure && validText(figure.alt) && typeof figure.data==='string' &&
+      /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(figure.data)
+    if(!Array.isArray(figures) || !figures.every(validFigure) || !choiceFigures || Array.isArray(choiceFigures) ||
+      typeof choiceFigures!=='object' || Object.entries(choiceFigures).some(([letter,images])=>
+        !letters.includes(letter) || letter.length!==1 || !Array.isArray(images) || !images.every(validFigure)))
+      throw Error('Figura inválida · '+number)
     if(id!=='01' && (![subject,subtopic].every(validText) || !reasons))
       throw Error('Subtema ou análise ausente')
     const options=choices.map((choice,index)=>[choice,letters[index]===answer?note:'',letters[index]])
     const correct=options[letters.indexOf(answer)]
     return {
-      id:'bz.caderno.'+id+'.'+number,number,topic:subject || topic,bookId:id,cancelled,reasons,subtopic,bookTitle:topic,origin:'BZ',course:true,bz:true,
+      id:'bz.caderno.'+id+'.'+number,number,topic:subject || topic,bookId:id,cancelled,reasons,subtopic,bookTitle:topic,origin:'BZ',course:true,bz:true,figures,choiceFigures,
       prompt:[title,kind,prompt].join('\n\n'),source:reference,
       options:[correct,...options.filter(item=>item!==correct)]
     }
