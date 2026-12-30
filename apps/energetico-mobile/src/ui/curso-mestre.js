@@ -8,20 +8,25 @@ export function courseTraining(data,topics,bank){
   const prompts=new Set(bank.map(q=>normalize(q.prompt)))
   const ids=new Set()
   const rows=[]
-  for(const {id,topic,prompt,answers,key,solution,difficulty,figure,adapted} of data.items){
+  // Versões anteriores leem apenas items. A revisão com gabarito mantém o mesmo ID.
+  const study=data.study ?? []
+  if(!Array.isArray(study) || study.some(row=>row.key!==null)) throw Error('Material de estudo inválido')
+  const graded=data.items.length
+  for(const [index,{id,topic,prompt,answers,key,solution,difficulty,figure,adapted}] of [...data.items,...study].entries()){
+    const pending=index>=graded
     if(!/^ma\.enauti\.[a-z0-9.-]+$/.test(id) || ids.has(id) || !topics.has(topic) ||
       !['Fácil','Média','Difícil'].includes(difficulty) ||
       typeof prompt!=='string' || !prompt.trim() || typeof solution!=='string' || !solution.trim() ||
       !Array.isArray(answers) || answers.length<2 || answers.length>5 ||
       !answers.every(a=>typeof a==='string' && a.trim()) || new Set(answers.map(normalize)).size!==answers.length ||
-      !Number.isInteger(key) || key<0 || key>=answers.length ||
+      (!pending && (!Number.isInteger(key) || key<0 || key>=answers.length)) ||
       (figure && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(figure))) throw Error('Questão de treino inválida')
     ids.add(id)
     if(prompts.has(normalize(prompt)) && !figure) continue
     prompts.add(normalize(prompt))
     const options=answers.map((text,i)=>[text,solution,letters[i]])
-    options.unshift(...options.splice(key,1))
-    rows.push({id,topic,prompt,options,difficulty,figure,source:solution.split('\n')[0],origin:adapted ? 'eNauti · alternativas adaptadas' : 'Mestre Amador · eNauti',enauti:true})
+    if(!pending) options.unshift(...options.splice(key,1))
+    rows.push({id,topic,prompt,options,difficulty,figure,source:solution.split('\n')[0],pending,origin:pending ? 'eNauti · sem correção' : adapted ? 'eNauti · alternativas adaptadas' : 'Mestre Amador · eNauti',enauti:true})
   }
   return rows
 }

@@ -848,7 +848,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           const time=Date.parse(row.Instante)
           if(Number.isFinite(time)) seen.set(row.Questao,Math.max(time,seen.get(row.Questao) ?? 0))
         }
-        start(masterPaper(bank,shuffle,seen),true,false,null,true)
+        start(masterPaper(bank.filter(q=>!q.pending),shuffle,seen),true,false,null,true)
       }
       if(courseFile){
         const exams=main.querySelector('[data-exams]')
@@ -1034,7 +1034,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         const label=document.createElement('small')
         const result=q.id in score ? (score[q.id]?'✓ Acerto':'✗ Erro') : ''
         if(result) row.className=score[q.id]?'yes':'no'
-        label.textContent=[q.bz?(q.subtopic||q.topic)+' · BZ · '+q.number:q.scan?q.prompt:q.enauti?'eNauti':'CODEX · '+(shown+1),q.difficulty,result].filter(Boolean).join(' · ')
+        label.textContent=[q.bz?(q.subtopic||q.topic)+' · BZ · '+q.number:q.scan?q.prompt:q.pending?'eNauti · sem correção':q.enauti?'eNauti':'CODEX · '+(shown+1),q.difficulty,result].filter(Boolean).join(' · ')
         const stem=(q.stem || q.prompt).trim().replace(/\s+/g,' ')
         row.append(label,stem.length>115 ? stem.slice(0,115)+'…' : stem)
         row.onclick=()=>start(items,true,false,q)
@@ -1224,6 +1224,12 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     return function mark(i){
       const button=group.children[i]
       const option=choices[i]
+      if(q.pending){
+        status.textContent='Alternativa '+"ABCDE"[i]+' marcada · Sem pontuação. Aguardando o gabarito do curso.'
+        for(const item of group.children) item.disabled=true
+        button.append(' · Sua escolha')
+        return
+      }
       tutor?.answered(i)
       const hit=option===q.options[0]
       if(q.cancelled){
@@ -1343,7 +1349,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       }
       const {q,choices}=page
       if(!q){
-        const title=answered ? `${correct} acertos em ${answered}` : 'Revisão em espera'
+        const title=!answered && pages.some(p=>p.q?.pending && p.selected!==undefined) ? 'Estudo concluído · Sem pontuação' : answered ? `${correct} acertos em ${answered}` : 'Revisão em espera'
         main.innerHTML=`<h1>${title}</h1><button class="go">Voltar aos temas</button>`
         main.querySelector("button").onclick=home
         if(master && official){
@@ -1384,7 +1390,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       const mark=renderQuestion(q,choices,progress,(option,i)=>{
         if(page.selected!==undefined) return
         page.selected=i
-        if(q.cancelled){
+        if(q.cancelled || q.pending){
+          if(q.pending) log.defer(q)
           feedback(i)
           return
         }
@@ -1405,9 +1412,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       })
       function feedback(i){
         mark(i)
-        main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${page.correct} de ${page.answered}</p>`)
-        if(q.cancelled) main.querySelector('[data-sync] + p').remove()
-        main.querySelector('[data-sync]').textContent=history.status()
+        if(!q.pending){
+          main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${page.correct} de ${page.answered}</p>`)
+          if(q.cancelled) main.querySelector('[data-sync] + p').remove()
+          main.querySelector('[data-sync]').textContent=history.status()
+        }
         const result=ordered && ((directQuestion && !index) || page.cursor===pool.length)
         const next=document.createElement('button')
         next.dataset.next=''
@@ -1417,6 +1426,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         skip.replaceWith(next)
       }
       const bar=questionControls(previous,skip)
+      if(q.pending) main.querySelector('[aria-live="polite"]').textContent='Aguardando o gabarito do curso. Esta questão não altera seu desempenho.'
       if(q.cancelled) main.querySelector('[aria-live="polite"]').textContent='Cancelada · Apenas para estudo. Selecione uma alternativa para ver o comentário.'
       if(master || q.bz) main.append(bar)
       else main.querySelector('.frequency').before(bar)

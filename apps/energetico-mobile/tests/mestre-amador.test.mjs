@@ -105,3 +105,29 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   assert.equal(root.querySelectorAll('.answers button').length,4)
   assert.equal(root.querySelectorAll('figure').length,0)
 })
+
+test('Treino sem gabarito mostra a escolha sem lançar acerto, erro ou tentativa',async t=>{
+  const {window}=new JSDOM('<body></body>',{url:'https://localhost'})
+  globalThis.document=window.document
+  globalThis.localStorage=window.localStorage
+  t.after(()=>{window.close();delete globalThis.document;delete globalThis.localStorage})
+  window.HTMLElement.prototype.scrollIntoView=()=>{}
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+  const item={id:'ma.enauti.4.1.1',topic:'Carta náutica',prompt:'Exercício sem chave',
+    answers:['Um','Dois','Três','Quatro'],key:null,solution:'Aguardando gabarito',difficulty:'Média'}
+  let writes=0
+  const remote={read:async()=>[],write:async()=>{writes++},course:{questions:async()=>({version:1,items:[{...item,id:'ma.enauti.4.1.0',prompt:'Item corrigido',key:2}],study:[item]})}}
+  openQuiz({master:true,user:'bernardonotini@energeticabr.com',remote})
+  await new Promise(resolve=>setImmediate(resolve))
+  const root=document.body.lastChild.shadowRoot
+  root.querySelector('[data-topic="Carta náutica"]').nextElementSibling.click()
+  root.querySelector('[data-item="ma.enauti.4.1.1"]').click()
+  assert.match(root.querySelector('main').textContent,/Aguardando o gabarito/)
+  root.querySelector('.answers button').click()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.match(root.querySelector('main').textContent,/Sem pontuação/)
+  assert.equal(root.querySelectorAll('.answers .yes,.answers .no').length,0)
+  assert.equal(writes,0)
+  root.querySelector('[data-next]').click()
+  assert.match(root.querySelector('main').textContent,/Estudo concluído/)
+})
