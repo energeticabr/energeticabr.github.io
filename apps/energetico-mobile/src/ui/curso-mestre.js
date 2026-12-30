@@ -8,7 +8,7 @@ export function courseTraining(data,topics,bank){
   const prompts=new Set(bank.map(q=>normalize(q.prompt)))
   const ids=new Set()
   const rows=[]
-  for(const {id,topic,prompt,answers,key,solution,difficulty,figure} of data.items){
+  for(const {id,topic,prompt,answers,key,solution,difficulty,figure,adapted} of data.items){
     if(!/^ma\.enauti\.[a-z0-9.-]+$/.test(id) || ids.has(id) || !topics.has(topic) ||
       !['Fácil','Média','Difícil'].includes(difficulty) ||
       typeof prompt!=='string' || !prompt.trim() || typeof solution!=='string' || !solution.trim() ||
@@ -21,7 +21,7 @@ export function courseTraining(data,topics,bank){
     prompts.add(normalize(prompt))
     const options=answers.map((text,i)=>[text,solution,letters[i]])
     options.unshift(...options.splice(key,1))
-    rows.push({id,topic,prompt,options,difficulty,figure,source:'eNauti',origin:'Mestre Amador · eNauti',enauti:true})
+    rows.push({id,topic,prompt,options,difficulty,figure,source:solution.split('\n')[0],origin:adapted ? 'eNauti · alternativas adaptadas' : 'Mestre Amador · eNauti',enauti:true})
   }
   return rows
 }

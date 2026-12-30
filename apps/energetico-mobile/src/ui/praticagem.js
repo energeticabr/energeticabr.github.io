@@ -1433,6 +1433,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       const rows=courseTraining(await courseFile.questions(),groups,bank)
       if(!dialog.isConnected) return
       for(const q of rows){
+        if(questionIndex.has(q.id)) continue
         bank.push(q)
         groups.get(q.topic).items.push(q)
         questionIndex.set(q.id,q)
