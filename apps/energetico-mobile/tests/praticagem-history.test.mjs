@@ -1,3 +1,5 @@
+import { SHAREPOINT_SITES } from '../../../portal/config.js'
+import { parseBZ } from '../src/ui/caderno-bz.js'
 import {openQuiz,questions} from '../src/ui/praticagem.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -81,7 +83,7 @@ test('Graph lê páginas da conta e envia os campos da tentativa',async t=>{
   assert.deepEqual(JSON.parse(calls[3][1].body),{fields:item})
 })
 
-function openStudent(t,rows=[]) {
+function openStudent(t,rows=[],config={}) {
   const {window}=new JSDOM('<body></body>',{url:'https://localhost'})
   globalThis.document=window.document
   globalThis.localStorage=window.localStorage
@@ -89,7 +91,7 @@ function openStudent(t,rows=[]) {
   window.HTMLElement.prototype.scrollIntoView=()=>{}
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
   for(const row of rows) localStorage.setItem('nb.praticagem.v2.local.'+row.Title,JSON.stringify(row))
-  const dialog=openQuiz()
+  const dialog=openQuiz(config)
   const root=dialog.getRootNode()
   const main=root.querySelector('main')
   const back=()=>root.querySelector('[data-back]').click()
@@ -292,4 +294,63 @@ test('Planejamento semanal compartilha datas com Aulas e separa as 18 semanas',t
   section.open=true
   section.ontoggle()
   assert.equal(section.querySelector('input[type=date]').value,'2026-01-15')
+})
+
+test('BZ mantém as letras e o comentário original no treino e na revisão sem enviar o material',async t=>{
+  const rows=Array.from({length:2},(_,i)=>({number:i+1,kind:'CORRETA',title:'Aula',prompt:'Exemplo privado '+i,
+    choices:['Navio','Lancha','Balsa','Barco','Bote'],answer:'D',note:'Comentário da plataforma',reference:'Livro · p. 15'}))
+  const attempts=[]
+  const remote={read:async()=>[],write:async row=>attempts.push(row),bz:async()=>rows}
+  const {main,root,history}=openStudent(t,[],{user:'bernardonotini@energeticabr.com',remote})
+  await new Promise(resolve=>setImmediate(resolve))
+  const book=[...main.querySelectorAll('details')].find(node=>node.querySelector('summary').textContent==='Caderno BZ')
+  book.open=true
+  await book.ontoggle()
+  await new Promise(resolve=>setImmediate(resolve))
+  book.querySelector('button').click()
+  assert.match(main.querySelector('.questionPrompt').textContent,/Exemplo privado 0/)
+  assert.equal(main.querySelector('.bzNote'),null)
+  assert.equal(main.querySelectorAll('.answers button').length,5)
+  main.querySelector('.answers button').click()
+  assert.match(main.querySelector('.answers .yes').textContent,/Barco/)
+  assert.match(main.querySelector('.bzNote').textContent,/Comentário da plataforma/)
+  assert.match(main.textContent,/Gabarito D/)
+  assert.match(main.textContent,/Livro · p. 15/)
+  main.querySelector('[data-next]').click()
+  assert.match(main.querySelector('.questionPrompt').textContent,/Exemplo privado 1/)
+  main.querySelectorAll('.answers button')[3].click()
+  main.querySelector('[data-next]').click()
+  assert.match(main.querySelector('h1').textContent,/1 acerto · 1 erro · 0 em branco/)
+  root.querySelector('[data-shortcut]').click()
+  history()
+  main.querySelector('.attempt').click()
+  assert.match(main.querySelector('.bzNote').textContent,/Comentário da plataforma/)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(attempts.length,2)
+  assert.doesNotMatch(JSON.stringify(attempts),/Exemplo privado|Comentário da plataforma|Lancha|Barco/)
+})
+
+test('BZ utiliza o OneDrive pessoal e não envia a credencial Graph ao arquivo',async t=>{
+  const calls=[]
+  const host=SHAREPOINT_SITES.personal.host
+  const url='https://'+host+'/arquivo.json'
+  const responses=[{id:'personal'},{'@microsoft.graph.downloadUrl':url},[{number:1}]]
+  t.mock.method(globalThis,'fetch',async (path,options)=>{
+    calls.push({path,options})
+    return Response.json(responses.shift())
+  })
+  const remote=sharePointHistory(async ()=>'session')
+  assert.deepEqual(await remote.bz(),[{number:1}])
+  assert.match(calls[1].path,/sites\/personal\/drive\/root:\/Praticos-BZ-01\.json/)
+  assert.equal(calls[2].path.href,url)
+  assert.equal(calls[2].options.credentials,'omit')
+  assert.equal(calls[2].options.headers,undefined)
+})
+
+test('BZ rejeita caderno com gabarito ausente ou alternativa faltando',()=>{
+  const item={number:1,kind:'CORRETA',title:'Tema',prompt:'Enunciado',choices:['Um','Dois','Três','Quatro','Cinco'],answer:'C',note:'Comentário',reference:'Fonte'}
+  assert.throws(()=>parseBZ([{...item,answer:''}]))
+  assert.throws(()=>parseBZ([{...item,choices:item.choices.slice(1)}]))
+  assert.throws(()=>parseBZ([item,item]))
+  assert.throws(()=>parseBZ([{...item,note:''}]))
 })

@@ -38,15 +38,28 @@ export function sharePointHistory(tokenProvider) {
   const graph = createGraphClient(tokenProvider)
   const site = SHAREPOINT_SITES.personal
   let siteId
-  async function items(id = listId) {
+  async function personalSiteId() {
     if (!siteId) {
       const result = await graph.request(`/sites/${site.host}:${site.path}?$select=id`,{scopes:['Sites.ReadWrite.All']})
       if (!result.id) throw Error('Site pessoal indisponível')
       siteId = result.id
     }
-    return `/sites/${siteId}/lists/${id}/items`
+    return siteId
+  }
+  async function items(id = listId) {
+    return `/sites/${await personalSiteId()}/lists/${id}/items`
   }
   return {
+    async bz(){
+      // O endereço temporário é pré-autorizado. Não envie o token Graph para o download.
+      const path='/sites/'+await personalSiteId()+'/drive/root:/Praticos-BZ-01.json'
+      const meta=await graph.request(path+'?$select=id,@microsoft.graph.downloadUrl',{scopes:['Sites.ReadWrite.All']})
+      const url=new URL(meta['@microsoft.graph.downloadUrl'])
+      if(url.protocol!=='https:' || url.hostname!==site.host) throw Error('Endereço do caderno inválido')
+      const response=await fetch(url,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'})
+      if(!response.ok) throw Error('Caderno indisponível')
+      return response.json()
+    },
     course: {
       async papers() {
         const path = await items(courseListId)

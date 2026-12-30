@@ -6,6 +6,7 @@ import { levels, difficultyLabel } from './pscpp/niveis.js'
 import { installQuestionBox } from './duvida-praticagem.js'
 import { readingView } from './pscpp/bibliografia.js'
 import { archivedBank, expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, setPaperZoom, resultsNote, officialByTopic } from './cadernos-praticagem.js'
+import { parseBZ, bzMenu } from './caderno-bz.js'
 import { lessonProgress, lessonSummary, showLessons } from './praticagem-aulas.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, periodStats } from '../chat/praticagem-history.js'
 
@@ -186,6 +187,7 @@ function shuffle(items){
   return copy
 }
 
+const practiceOwner='bernardonotini@energeticabr.com'
 export function choosePracticeProfile(select, master=false) {
   const dialog = document.createElement('dialog')
   dialog.setAttribute('aria-label', master ? 'Perfil de Mestre Amador' : 'Perfil de Praticagem')
@@ -193,7 +195,7 @@ export function choosePracticeProfile(select, master=false) {
   dialog.innerHTML = '<strong>Quem vai estudar?</strong>'
   const profiles = [
     ['AMAEL NOTINI', 'amael-notini'],
-    ['BERNARDO NOTINI', 'bernardonotini@energeticabr.com']
+    ['BERNARDO NOTINI', practiceOwner]
   ]
   for (const [name, id] of profiles) {
     const button = document.createElement('button')
@@ -376,6 +378,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .lessons summary{cursor:pointer;font-size:15px;font-weight:700;padding:8px 0}
   .lessons summary small,.lessonProgress small{display:block;font-size:13px;font-weight:500;margin:5px 0}
   .lessons .done>summary small{color:#006d59;font-weight:700}
+  .bzNote{border-left:4px solid #00796b;background:white;border-radius:12px;margin:16px 0;padding:14px;line-height:1.55;overflow-wrap:anywhere;white-space:pre-line}
+  .bzNote h2{font-size:17px;margin:0 0 8px}
   .lessonProgress{background:#e0f3f3;font-size:15px}
   .lessonProgress progress{display:block;width:100%;accent-color:#00786f;margin:7px 0}
   .lessonRow.done>span{color:#006d59;font-weight:700}
@@ -585,6 +589,16 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     }
     return archive.get(id)
   }
+  let bzBook
+  async function loadBZ(file){
+    if(!bzBook){
+      const rows=parseBZ(file ? JSON.parse(await file.text()) : await remote.bz())
+      if(!dialog.isConnected) return []
+      bzBook=rows
+      for(const q of rows) questionIndex.set(q.id,q)
+    }
+    return bzBook
+  }
   const reviewList={
     limit:15,
     lookup:row=>{
@@ -761,7 +775,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       period=picker.value
       const rows=history.rows().filter(row=>{
         const question=questionIndex.get(String(row.Questao))
-        return question && matchesFilters(question)
+        return question && !question.bz && matchesFilters(question)
       })
       const {count,hits,errors,percent}=periodStats(rows,period)
       const format=n=>n.toLocaleString('pt-BR')
@@ -873,7 +887,17 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       else readingView(main,storage,user)
       dialog.scrollTop=0
     })
-    main.querySelector('[data-history]').onclick=()=>{
+    if(!master && user===practiceOwner){
+      bzMenu(main.querySelector('[data-history]'),loadBZ,score,items=>start(items,true,false,null,true))
+    }
+    main.querySelector('[data-history]').onclick=async event=>{
+      if(!master && user===practiceOwner && !bzBook && history.rows().some(row=>String(row.Questao).startsWith('bz.caderno.'))){
+        const button=event.currentTarget
+        button.disabled=true
+        try{await loadBZ()}catch{ /* O histórico de letras funciona mesmo sem o caderno. */ }
+        if(view!=='home' || !dialog.isConnected) return
+        button.disabled=false
+      }
       reviewList.limit=15
       navigate(openHistory)
     }
@@ -961,7 +985,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     if(info){
       const mark=renderQuestion(question,info.choices,'Meu histórico',null,{...info,row})
       mark(info.selected)
-      if(ask && info.letters){
+      if(ask && info.letters && !question.bz){
         tutor=installQuestionBox(main,question,info.choices,ask,[],master)
         tutor.answered(info.selected)
       }
@@ -1024,6 +1048,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       </div>
     </div><h1 class=questionPrompt>${q.scan ? 'Questão '+q.number : q.course ? '' : q.prompt}</h1><div aria-live="polite"></div>`
     if(q.course) main.querySelector('.questionPrompt').textContent=q.prompt
+    if(q.bz) main.querySelector('.questionPrompt').style.whiteSpace='pre-line'
     const badge=main.querySelector('.chance')
     if(master){
       const summary=stats.topic+' em '+stats.count+' de '+stats.total+' simulados'
@@ -1095,7 +1120,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         status.scrollIntoView({block:"start"})
       }
     })
-    if(!master) frequencyButton(q.topic,badge,stats)
+    if(q.bz) main.querySelector('.questionRatings').remove()
+    else if(!master) frequencyButton(q.topic,badge,stats)
     return function mark(i){
       const button=group.children[i]
       const option=choices[i]
@@ -1116,7 +1142,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           tag.textContent=right ? (item===button?'Você marcou · Resposta correta':'Resposta correta') : 'Você marcou'
           item.append(tag)
         }
-        if(!q.scan && (!q.course || right)){
+        if(!q.scan && !q.bz && (!q.course || right)){
           const reason=document.createElement("small")
           reason.className=right?'reason correct':'reason incorrect'
           const title=document.createElement('b')
@@ -1125,6 +1151,16 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           item.append(reason)
         }
       })
+      if(q.bz){
+        const explanation=document.createElement('article')
+        explanation.className='bzNote'
+        const title=document.createElement('h2')
+        title.textContent='Justificativa da BZ'
+        const body=document.createElement('div')
+        body.textContent=q.options[0][1]
+        explanation.append(title,body)
+        main.append(explanation)
+      }
       if(q.scan) resultsNote(main,q,option)
       const reference=document.createElement("small")
       reference.textContent="Referência · "+q.source
@@ -1151,7 +1187,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   }
   function start(pool,ordered=false,review=false,directQuestion=null,official=false){
     const entryDepth=trail.length
-    const course=pool[0]?.course
+    const bz=pool[0]?.bz
+    const course=pool[0]?.course && !bz
     let points=0
     // Uma consulta direta pode abrir questões em pausa. Ao pular, continue no mesmo tema.
     let correct=0
@@ -1180,7 +1217,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           q=eligibleQuestions(pool.slice(cursor),model,log.seen).available[0]
           if(q) cursor=pool.indexOf(q,cursor)+1
         } else q=chooseQuestion(pool,model,log.seen,counts,Date.now(),Math.random,log.pending,master)
-        if(q) log.mark(q)
+        if(q && !q.bz) log.mark(q)
         page={q,choices:q?.course ? courseChoices(q) : q ? displayOptions(q,shuffle) : [],cursor,correct,turns:[]}
         pages.push(page)
       }
@@ -1191,6 +1228,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         main.querySelector("button").onclick=home
         if(master && official){
           main.querySelector("h1").textContent=correct+" de 40 · Nota "+(course ? points/100 : correct/4).toLocaleString("pt-BR")+" · "+(40-answered)+" em branco"
+        }else if(bz){
+          const errors=answered-correct
+          main.querySelector('h1').textContent=correct+(correct===1?' acerto':' acertos')+' · '+errors+(errors===1?' erro':' erros')+' · '+(pool.length-answered)+' em branco'
         }else if(official){
           const resume=document.createElement('button')
           resume.textContent='Voltar à questão de origem'
@@ -1218,13 +1258,13 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       skip.textContent='Pular questão →'
       skip.onclick=()=>{
         if(page.selected!==undefined) return
-        log.defer(q)
+        if(!q.bz) log.defer(q)
         navigate(()=>show(index+1))
       }
       const mark=renderQuestion(q,choices,progress,(option,i)=>{
         if(page.selected!==undefined) return
         page.selected=i
-        log.resolve(q)
+        if(!q.bz) log.resolve(q)
         answered++
         page.answered=answered
         const hit=option===q.options[0]
@@ -1252,9 +1292,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         skip.replaceWith(next)
       }
       const bar=questionControls(previous,skip)
-      if(master) main.append(bar)
+      if(master || q.bz) main.append(bar)
       else main.querySelector('.frequency').before(bar)
-      if(ask) tutor=installQuestionBox(main,q,choices,ask,page.turns,master)
+      if(ask && !q.bz) tutor=installQuestionBox(main,q,choices,ask,page.turns,master)
       if(page.selected!==undefined) feedback(page.selected)
     }
     navigate(()=>show(0))
