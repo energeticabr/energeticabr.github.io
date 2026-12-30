@@ -91,10 +91,17 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
   const item={id:'ma.enauti.3.1.1',topic:'Carta náutica',prompt:'Teste <b>literal</b>',
     answers:['Norte','Sul','Leste','Oeste'],key:2,solution:'Comentário',difficulty:'Média'}
-  const remote={read:async()=>[],course:{questions:async()=>({version:1,items:[item,{...item,id:'ma.enauti.3.2.1'}]})}}
+  const remote={read:async()=>[],practiceBooks:async()=>{throw Error("indisponível")},course:{questions:async()=>{throw Error("offline")}}}
+  const data={version:1,items:[item,{...item,id:'ma.enauti.3.2.1'}]}
   openQuiz({master:true,user:'bernardonotini@energeticabr.com',remote})
   await new Promise(resolve=>setImmediate(resolve))
   const root=document.body.lastChild.shadowRoot
+  assert.match(root.querySelector('main').textContent,/100 questões locais/)
+  remote.practiceBooks=async()=>data
+  root.querySelector('[data-training] button').click()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.match(root.querySelector('[data-training]').textContent,/1 questão do curso/)
+  assert.equal(root.querySelector('[data-training] button'),null)
   assert.equal(root.querySelectorAll('[data-topic]').length,16)
   assert.match(root.querySelector('main').textContent,/101 questões de treino/)
   assert.match(root.querySelector('[data-topic="Carta náutica"]').textContent,/de 9$/)

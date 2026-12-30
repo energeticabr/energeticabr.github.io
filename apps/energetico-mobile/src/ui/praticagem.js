@@ -250,7 +250,8 @@ function masterChance(q){
 }
 
 export function openQuiz({user='local', profileName='', remote=null, ask=null, master=false, courseFile=remote?.course}={}){
-  const privateTraining=master && user===practiceOwner && courseFile?.questions
+  const privateTraining=master && user===practiceOwner && (remote?.practiceBooks || courseFile?.questions)
+  let trainingState=privateTraining ? 'loading' : 'off'
   if(master) user='mestre:'+user
   const {items:bank,exams}=master ? {items:masterBank(),exams:[]} : expandedBank()
   const {groups,unknown}=subjectIndex(bank,exams)
@@ -783,7 +784,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     const pool=bank.filter(matchesFilters)
     const solved=pool.filter(q=>q.id in score)
     const missed=solved.filter(q=>!score[q.id])
-    main.innerHTML=`<small>${master ? "Mestre Amador" : "PSCPP"}　·　${pool.length.toLocaleString("pt-BR")} questões de treino</small>
+    const trainingCount=trainingState==='loading' ? 'Carregando treino…' :
+      pool.length.toLocaleString("pt-BR")+(trainingState==='failed'?' questões locais':' questões de treino')
+    main.innerHTML=`<small>${master ? "Mestre Amador" : "PSCPP"}　·　${trainingCount}</small>
       <div class="themeTitle"><select aria-label="Período">
           <option value="day">Dia</option><option value="week">Semana</option>
           <option value="month">Mês</option><option value="all">Todo o período</option>
@@ -957,7 +960,27 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       dialog.scrollTop=0
     })
     if(missed.length) main.querySelector('[data-missed]').onclick=()=>start(missed,false,true)
-    main.querySelector('[data-sync]').textContent=history.status()
+    const sync=main.querySelector('[data-sync]')
+    sync.textContent=history.status()
+    if(privateTraining){
+      const status=document.createElement('small')
+      status.setAttribute('role','status')
+      status.dataset.training=''
+      if(trainingState==='loading'){
+        status.textContent='Carregando questões do curso…'
+      }else if(trainingState==='failed'){
+        status.textContent='Não foi possível carregar as questões do curso.'
+        const retry=document.createElement('button')
+        retry.textContent='Recarregar questões do curso'
+        retry.onclick=()=>void loadTraining()
+        status.append(retry)
+      }else{
+        const count=bank.filter(q=>q.enauti).length
+        const pending=bank.filter(q=>q.pending).length
+        status.textContent=count+(count===1?' questão do curso carregada':' questões do curso carregadas')+(pending?' · '+pending+' sem pontuação':'')
+      }
+      sync.after(status)
+    }
     main.querySelector('[data-reading]').onclick=()=>navigate(()=>{
       view='reading'
       navigation(false,true)
@@ -1475,8 +1498,20 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   dialog.showModal()
   if(privateTraining) void loadTraining()
   async function loadTraining(){
+    if(trainingState==='failed'){
+      trainingState='loading'
+      home()
+    }
     try{
-      const rows=courseTraining(await courseFile.questions(),groups,bank)
+      let rows
+      if(remote?.practiceBooks){
+        try{
+          rows=courseTraining(await remote.practiceBooks(),groups,bank)
+        }catch(error){
+          if(!courseFile?.questions || [401,403].includes(error.status) || error.name==='AbortError' || !dialog.isConnected) throw error
+        }
+      }
+      if(!rows) rows=courseTraining(await courseFile.questions(),groups,bank)
       if(!dialog.isConnected) return
       for(const q of rows){
         if(questionIndex.has(q.id)) continue
@@ -1487,15 +1522,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         speeds.set(q,resolutionSpeed(q))
       }
       model=null
-      if(view==='home') home()
+      trainingState='ready'
     }catch{
-      if(view==='home' && dialog.isConnected){
-        const retry=document.createElement('button')
-        retry.textContent='Recarregar questões do curso'
-        retry.onclick=()=>{retry.remove();void loadTraining()}
-        main.querySelector('[data-sync]').after(retry)
-      }
+      trainingState='failed'
     }
+    if(view==='home' && dialog.isConnected) home()
   }
   if(!master && user===practiceOwner && remote?.practiceBooks){
     void loadBZ().catch(()=>{ /* O menu permite tentar novamente. */ })
