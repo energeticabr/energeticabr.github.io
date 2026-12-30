@@ -1,181 +1,208 @@
 [
   [
     {"activity":"Orientações · Programa, bibliografia e cronograma","videos":["bz-aecf37eeca74402b:0","bz-aecf37eeca74402b:1"]},
-    {"activity":"Hidrodinâmica · Ondas e movimento do navio","videos":["bz-931203d5012c6aef:2","bz-931203d5012c6aef:1","bz-931203d5012c6aef:0","bz-1e9b2c9eafd41467:1","bz-1e9b2c9eafd41467:0","bz-c5e1d47acd2a6458:0","bz-f23c1e285c88655f:0"]},
-    {"activity":"Miguens · Meteorologia para navegação","videos":["bz-81b5e18156743e63:2","bz-81b5e18156743e63:1","bz-81b5e18156743e63:0","bz-81b5e18156743e63:3"]},
-    {"activity":"Hidrodinâmica · Introdução","videos":["bz-7a1d9b99caf1c62d:1","bz-7a1d9b99caf1c62d:0"]},
-    {"activity":"PIANC · Informações hidrometeorológicas","videos":["bz-9c293c16fb2cbdd8:0","bz-5cdb7008be419dfc:0","bz-148d0e47dea5d034:1","bz-148d0e47dea5d034:0"]},
-    {"activity":"PIANC · Princípios e recomendações","videos":["bz-39a1d0c07a8a8f3c:0","bz-39a1d0c07a8a8f3c:1","bz-39a1d0c07a8a8f3c:2","bz-39a1d0c07a8a8f3c:3"]},
-    {"activity":"IMO · Fadiga","videos":["bz-99695c05f74f33cd:0"]}
-  ],
-  [
-    {"activity":"IMO · Manobrabilidade e segurança do navio","videos":["bz-8fb3325ade559231:0","bz-48bf5cdb5c189768:0","bz-42aa2b5435d81ba5:0","bz-002d35297be9f057:0"]},
-    {"activity":"Praticagem · Embarque e troca de informações com o comandante","videos":["bz-2a2d892fa5cb9b15:0","bz-fc4bae53bf5a4969:0"]},
-    {"activity":"Praticagem · Aproximação, manobras, atracação e emergências","videos":["bz-76ea4d90a4693901:0","bz-b074fae05578cdb4:0","bz-0bc23a8ec5f441af:0","bz-a37b1c971865c912:0","bz-520c5d10bc613d34:0","bz-f7094efe9dd00b6f:0","bz-2698d7b1ebbfc2ac:0"]},
-    {"activity":"Legislação · Portos, registro e transporte marítimo","videos":["bz-513090de18eea88c:0","bz-6c56a959e2427a10:0","bz-7bb4dd83bfef87bc:0","bz-a61d2efb514f3ca6:0"]},
-    {"activity":"IMO · Transferência de práticos e exercícios","videos":["bz-0f78e507a06e9a52:0","bz-bdaee16a4745af92:0"]},
-    {"activity":"Naval Shiphandling · Princípios e forças","videos":["live-f5af83f650554528:0","live-f5af83f650554528:1","live-f5af83f650554528:2","live-f5af83f650554528:3","live-f5af83f650554528:4","live-f5af83f650554528:5","live-f5af83f650554528:6","live-f5af83f650554528:7","live-f5af83f650554528:8","live-f5af83f650554528:9","live-f5af83f650554528:10","live-f5af83f650554528:11"]}
-  ],
-  [
     {"activity":"Arte Naval · Nomenclatura, geometria e classificação","videos":["bz-34ca89d0da1fd3c8:0","bz-34ca89d0da1fd3c8:1","bz-34ca89d0da1fd3c8:2","bz-34ca89d0da1fd3c8:3","bz-34ca89d0da1fd3c8:4","bz-34ca89d0da1fd3c8:5","bz-158addb34f35d501:0","bz-158addb34f35d501:1","bz-158addb34f35d501:2","bz-158addb34f35d501:3","bz-1cec62616ad1f286:0","bz-1cec62616ad1f286:1","bz-1cec62616ad1f286:2","bz-1cec62616ad1f286:3"]},
-    {"activity":"Arte Naval · Trabalhos do marinheiro, aparelhos e fundeio","videos":["bz-ec665c6365420e58:0","bz-ec665c6365420e58:1","bz-ec665c6365420e58:2","bz-ec665c6365420e58:3","bz-ec665c6365420e58:4","bz-ec665c6365420e58:5","bz-ec665c6365420e58:6","bz-f37290d5927dc0f0:0","bz-f37290d5927dc0f0:1","bz-f37290d5927dc0f0:2","bz-51e080e245d6241d:0","bz-51e080e245d6241d:1","bz-51e080e245d6241d:2"]},
     {"activity":"Arte Naval · Exercícios de nomenclatura","videos":["bz-fe444440f2811b7a:0"]},
-    {"activity":"Navegação · Projeções, agulhas e posição","videos":["bz-578ddfde1c4e144a:0","bz-7ab31fc86238d866:0","bz-7ab31fc86238d866:1","bz-34765a4fe0c46934:0","bz-8666eeb1d974e018:0"]}
-  ],
-  [
     {"activity":"Arte Naval · Geometria, tipos de navio e trabalhos práticos","videos":["bz-fe444440f2811b7a:1","bz-fe444440f2811b7a:2","bz-fe444440f2811b7a:3"]},
-    {"activity":"Navegação · Marés, instrumentos e publicações","videos":["bz-bd610f85e785945e:0","bz-be4c7a2b1413c2c8:0","bz-d2301f943f8285ca:0"]},
+    {"activity":"Legislação · Exercícios de LESTA e RLESTA","videos":["bz-5514105ec3f10bfd:4","bz-5514105ec3f10bfd:5"]}
+  ],
+  [
+    {"activity":"Arte Naval · Trabalhos do marinheiro, aparelhos e fundeio","videos":["bz-ec665c6365420e58:0","bz-ec665c6365420e58:1","bz-ec665c6365420e58:2","bz-ec665c6365420e58:3","bz-ec665c6365420e58:4","bz-ec665c6365420e58:5","bz-ec665c6365420e58:6","bz-f37290d5927dc0f0:0","bz-f37290d5927dc0f0:1","bz-f37290d5927dc0f0:2","bz-51e080e245d6241d:0","bz-51e080e245d6241d:1","bz-51e080e245d6241d:2"]},
+    {"activity":"Arte Naval · Exercícios de aparelhos e fundeio","videos":["bz-fe444440f2811b7a:4","bz-fe444440f2811b7a:5"]},
+    {"activity":"Navegação · Projeções, agulhas e posição","videos":["bz-578ddfde1c4e144a:0","bz-7ab31fc86238d866:0","bz-7ab31fc86238d866:1","bz-34765a4fe0c46934:0","bz-8666eeb1d974e018:0"]},
+    {"activity":"Navegação · Instrumentos e publicações","videos":["bz-be4c7a2b1413c2c8:0","bz-d2301f943f8285ca:0"]},
+    {"activity":"Roteiro","videos":["bz-c46193fc7464300d:0"]},
+    {"activity":"Miguens · Exercícios de projeções, agulhas e posição","videos":["bz-f71697f793441727:0","bz-f71697f793441727:1","bz-f71697f793441727:2","bz-f71697f793441727:3"]},
+    {"activity":"Navegação e Arte Naval · Correção da rodada 1","videos":["bz-b99d65ec39b6a035:13"],"referenceMinutes":252}
+  ],
+  [
     {"activity":"Navegação · Radar e sistemas eletrônicos","videos":["bz-b389aa6ede7484d5:0","bz-b389aa6ede7484d5:1","bz-b389aa6ede7484d5:2"]},
-    {"activity":"Roteiro e lista de auxílios-rádio","videos":["bz-c46193fc7464300d:0","bz-05bb360c49f4939f:0","bz-05bb360c49f4939f:1"]}
-  ],
-  [
-    {"activity":"Arte Naval · Exercícios de aparelhos, fundeio e manobra","videos":["bz-fe444440f2811b7a:4","bz-fe444440f2811b7a:5","bz-fe444440f2811b7a:6"]},
-    {"activity":"Navegação · Rios e mau tempo","videos":["bz-4ffc8416aab5dd33:0","bz-76c30bbba25801be:0"]},
     {"activity":"BTM · Gestão da equipe do passadiço","videos":["bz-3d2487fd415e983c:0"]},
-    {"activity":"BTM · Exercícios avançados","videos":["bz-1621e9c41069327f:0"]}
-  ],
-  [
-    {"activity":"Navegação · Exercícios avançados com Miguens","videos":["bz-f71697f793441727:0","bz-f71697f793441727:1","bz-f71697f793441727:2","bz-f71697f793441727:3","bz-f71697f793441727:4","bz-f71697f793441727:5","bz-f71697f793441727:6"]},
-    {"activity":"NORMAM 601 · Transmissões","videos":["live-ee83d8ad42af4b02:0","live-ee83d8ad42af4b02:1"]},
-    {"activity":"Navegação · Normas e AIS","videos":["bz-68b8d6643b999bfb:0","bz-948773cb3eb1f726:0","bz-71f8eaa73eb39769:0"]},
-    {"activity":"Avisos aos Navegantes","videos":["bz-0f2b2595430ac106:0","bz-49fa638e327d2cf7:5"]},
-    {"activity":"Comunicações · Revisão do SMCP","videos":["live-de620f4db2cfb19f:0"]}
+    {"activity":"BTM · Exercícios avançados","videos":["bz-1621e9c41069327f:0"]},
+    {"activity":"Miguens · Exercícios de radar e sistemas","videos":["bz-f71697f793441727:4","bz-f71697f793441727:5"]},
+    {"activity":"Navegação · AIS","videos":["bz-71f8eaa73eb39769:0"]},
+    {"activity":"Exercícios · NORMAM 204","videos":["bz-5514105ec3f10bfd:0"]},
+    {"activity":"Navegação e Arte Naval · Correção da rodada 2","videos":["bz-7c2c7aaf7cab4bd8:4"],"referenceMinutes":285}
   ],
   [
     {"activity":"RIPEAM · Regras gerais e de governo","videos":["bz-7350fdb599dc4bbb:0","bz-7350fdb599dc4bbb:1","bz-3fa5dde4fe01d118:0","bz-3fa5dde4fe01d118:1","bz-3fa5dde4fe01d118:2","bz-3fa5dde4fe01d118:3","bz-3fa5dde4fe01d118:4"]},
     {"activity":"RIPEAM · Luzes, marcas e sinais","videos":["bz-34013725423e26e8:0","bz-34013725423e26e8:1","bz-34013725423e26e8:2","bz-34013725423e26e8:3","bz-503714f639add742:0","bz-503714f639add742:1","bz-503714f639add742:2"]},
     {"activity":"RIPEAM · Exercícios avançados de regras gerais","videos":["bz-8dcc0b1e1421f25e:0"]},
-    {"activity":"Comunicações · CIS e exercícios","videos":["bz-63fc72a3d81b592e:0","bz-63fc72a3d81b592e:1","bz-49fa638e327d2cf7:0"]}
+    {"activity":"Comunicações · CIS e exercícios","videos":["bz-63fc72a3d81b592e:0","bz-63fc72a3d81b592e:1","bz-49fa638e327d2cf7:0"]},
+    {"activity":"RIPEAM · Exercícios de sinais","videos":["bz-8dcc0b1e1421f25e:3"]},
+    {"activity":"Navegação · Normas de tráfego","videos":["bz-68b8d6643b999bfb:0","bz-948773cb3eb1f726:0"]},
+    {"activity":"NORMAM 302","videos":["bz-9e411899b789f4a9:0"]},
+    {"activity":"Exercícios · NORMAM 302","videos":["bz-5514105ec3f10bfd:1"]}
   ],
   [
     {"activity":"RIPEAM · Exercícios de governo e manobra","videos":["bz-8dcc0b1e1421f25e:1"]},
-    {"activity":"RIPEAM · Exercícios de luzes e marcas","videos":["bz-8dcc0b1e1421f25e:2"]},
-    {"activity":"NORMAM 204 · Segurança do tráfego","videos":["bz-4985f39f84393622:0","bz-4985f39f84393622:1","bz-4985f39f84393622:2"]}
+    {"activity":"Lista de auxílios-rádio","videos":["bz-05bb360c49f4939f:0","bz-05bb360c49f4939f:1"]},
+    {"activity":"Exercícios de LAR","videos":["bz-49fa638e327d2cf7:3"]},
+    {"activity":"Hidrodinâmica · Introdução","videos":["bz-7a1d9b99caf1c62d:1","bz-7a1d9b99caf1c62d:0"]},
+    {"activity":"Naval Shiphandling · Princípios e forças","videos":["live-f5af83f650554528:0","live-f5af83f650554528:1","live-f5af83f650554528:2","live-f5af83f650554528:3","live-f5af83f650554528:4","live-f5af83f650554528:5","live-f5af83f650554528:6","live-f5af83f650554528:7","live-f5af83f650554528:8","live-f5af83f650554528:9","live-f5af83f650554528:10","live-f5af83f650554528:11"]},
+    {"activity":"Meteorologia · Atmosfera","videos":["bz-20b2e4ca57cff03e:0"]},
+    {"activity":"Exercícios de atmosfera","videos":["bz-afb14221e91f7ec6:0"]},
+    {"activity":"SMCP · Parte A","videos":["bz-51b5085aa26c2ea0:0","bz-51b5085aa26c2ea0:1","bz-51b5085aa26c2ea0:2","bz-51b5085aa26c2ea0:3","bz-51b5085aa26c2ea0:4","bz-51b5085aa26c2ea0:5","bz-51b5085aa26c2ea0:6","bz-51b5085aa26c2ea0:7","bz-51b5085aa26c2ea0:8"]}
   ],
   [
-    {"activity":"RIPEAM · Exercícios de sinais","videos":["bz-8dcc0b1e1421f25e:3"]},
-    {"activity":"Legislação · Normas, tribunal e autoridade marítima","videos":["bz-9e411899b789f4a9:0","bz-972f76dd50e511e2:0","bz-0ba4016ba2c5795e:0","bz-db4a21f770919059:0","bz-20baa7d8ac317521:0","bz-9e15cdd39d968624:0"]},
-    {"activity":"Legislação · Exercícios de normas e tribunal","videos":["bz-5514105ec3f10bfd:0","bz-5514105ec3f10bfd:1","bz-5514105ec3f10bfd:2","bz-5514105ec3f10bfd:3"]}
-  ],
-  [
-    {"activity":"Legislação · Exercícios de LESTA, RLESTA, IMO e portaria","videos":["bz-5514105ec3f10bfd:4","bz-5514105ec3f10bfd:5","bz-5514105ec3f10bfd:6","bz-5514105ec3f10bfd:7"]},
-    {"activity":"Meteorologia e oceanografia · Revisão geral","videos":["bz-20b2e4ca57cff03e:0","bz-20b2e4ca57cff03e:1","bz-20b2e4ca57cff03e:2","bz-20b2e4ca57cff03e:3","bz-20b2e4ca57cff03e:4","bz-20b2e4ca57cff03e:5","bz-20b2e4ca57cff03e:6","bz-20b2e4ca57cff03e:7","bz-20b2e4ca57cff03e:8","bz-20b2e4ca57cff03e:9","bz-20b2e4ca57cff03e:10"]},
-    {"activity":"Comunicações · Introdução ao EROG","videos":["bz-e88dd4d04ae7c859:0","bz-e88dd4d04ae7c859:1","bz-e88dd4d04ae7c859:2"]}
-  ],
-  [
-    {"activity":"Meteorologia · Exercícios de atmosfera, circulação e sistemas","videos":["bz-afb14221e91f7ec6:0","bz-afb14221e91f7ec6:1","bz-afb14221e91f7ec6:2","bz-afb14221e91f7ec6:3"]},
-    {"activity":"Meteorologia · Exercícios de interpretação e previsão","videos":["bz-afb14221e91f7ec6:4","bz-afb14221e91f7ec6:5"]}
-  ],
-  [
-    {"activity":"Meteorologia · Exercícios de oceanografia e climatologia","videos":["bz-afb14221e91f7ec6:6","bz-afb14221e91f7ec6:7","bz-afb14221e91f7ec6:8","bz-afb14221e91f7ec6:9","bz-afb14221e91f7ec6:10","bz-afb14221e91f7ec6:11","bz-afb14221e91f7ec6:12"]},
-    {"activity":"SMCP · Parte A","videos":["bz-51b5085aa26c2ea0:0","bz-51b5085aa26c2ea0:1","bz-51b5085aa26c2ea0:2","bz-51b5085aa26c2ea0:3","bz-51b5085aa26c2ea0:4","bz-51b5085aa26c2ea0:5","bz-51b5085aa26c2ea0:6","bz-51b5085aa26c2ea0:7","bz-51b5085aa26c2ea0:8"]},
-    {"activity":"SMCP · Parte B","videos":["bz-7703cc455b3bfa7e:0","bz-7703cc455b3bfa7e:1","bz-7703cc455b3bfa7e:2","bz-7703cc455b3bfa7e:3"]}
-  ],
-  [
-    {"activity":"Radioperador · Conclusão do EROG","videos":["bz-e88dd4d04ae7c859:3","bz-e88dd4d04ae7c859:4","bz-e88dd4d04ae7c859:5"]},
-    {"activity":"Comunicações · Exercícios de SMCP e EROG","videos":["bz-49fa638e327d2cf7:1","bz-49fa638e327d2cf7:2"]},
-    {"activity":"Navegação · Exercícios de LAR, normas e avisos","videos":["bz-49fa638e327d2cf7:3","bz-49fa638e327d2cf7:4"]}
-  ],
-  [
+    {"activity":"Comunicações · Introdução ao EROG","videos":["bz-e88dd4d04ae7c859:0","bz-e88dd4d04ae7c859:1","bz-e88dd4d04ae7c859:2"]},
+    {"activity":"Avisos aos Navegantes","videos":["bz-0f2b2595430ac106:0","bz-49fa638e327d2cf7:5"]},
+    {"activity":"Meteorologia · Circulação","videos":["bz-20b2e4ca57cff03e:1"]},
+    {"activity":"Exercícios de circulação","videos":["bz-afb14221e91f7ec6:1"]},
     {"activity":"PNA · Abertura e introdução","videos":["live-f583510e2faa8fbb:0","live-d0fe679a22acf4f0:0","live-d0fe679a22acf4f0:1"]},
-    {"activity":"PNA · Resistência e dúvidas","videos":["live-dee4d778456ac3c2:0","live-dee4d778456ac3c2:1","live-dee4d778456ac3c2:2","live-dee4d778456ac3c2:3","live-dee4d778456ac3c2:4","live-18217a3c62954e86:3"]},
-    {"activity":"Resistência · Exercícios avançados","videos":["bz-08a7c5e6277f2c18:0","bz-08a7c5e6277f2c18:1","bz-08a7c5e6277f2c18:2","bz-08a7c5e6277f2c18:3"]}
+    {"activity":"PNA · Resistência inicial","videos":["live-dee4d778456ac3c2:0","live-dee4d778456ac3c2:1","live-dee4d778456ac3c2:2"]},
+    {"activity":"Resistência · Exercícios iniciais","videos":["bz-08a7c5e6277f2c18:0","bz-08a7c5e6277f2c18:1"]},
+    {"activity":"Meteorologia · Correção da rodada 1","videos":["bz-b99d65ec39b6a035:10"],"referenceMinutes":252}
   ],
   [
+    {"activity":"PNA · Componentes da resistência","videos":["live-dee4d778456ac3c2:3","live-dee4d778456ac3c2:4","live-18217a3c62954e86:3"]},
+    {"activity":"Resistência · Exercícios finais","videos":["bz-08a7c5e6277f2c18:2","bz-08a7c5e6277f2c18:3"]},
     {"activity":"PNA · Revisão de resistência","videos":["bz-ea46846e9f661f55:0","bz-ea46846e9f661f55:1","bz-ea46846e9f661f55:2"]},
     {"activity":"PNA · Fixação de resistência","videos":["bz-f4a3b9641b7d9fc8:0"]},
-    {"activity":"PNA · Propulsão e dúvidas","videos":["live-0e527dc9189ba1fd:0","live-0e527dc9189ba1fd:1","live-0e527dc9189ba1fd:2","live-0e527dc9189ba1fd:3","live-0e527dc9189ba1fd:4","live-0e527dc9189ba1fd:5","live-0e527dc9189ba1fd:6","live-0e527dc9189ba1fd:7","live-0e527dc9189ba1fd:8","live-c703b568d9c474d6:1","live-103a8bbc77b5f1f7:0"]},
-    {"activity":"Propulsão · Exercícios iniciais","videos":["bz-f2f706ce13a9f840:0"]}
+    {"activity":"Meteorologia · Sistemas","videos":["bz-20b2e4ca57cff03e:2","bz-20b2e4ca57cff03e:3","bz-20b2e4ca57cff03e:4"]},
+    {"activity":"Exercícios de sistemas","videos":["bz-afb14221e91f7ec6:2","bz-afb14221e91f7ec6:3"]},
+    {"activity":"SMCP · Parte B","videos":["bz-7703cc455b3bfa7e:0","bz-7703cc455b3bfa7e:1","bz-7703cc455b3bfa7e:2","bz-7703cc455b3bfa7e:3"]},
+    {"activity":"Comunicações · Revisão do SMCP","videos":["live-de620f4db2cfb19f:0"]},
+    {"activity":"Meteorologia · Correção da rodada 2","videos":["bz-7c2c7aaf7cab4bd8:10"],"referenceMinutes":284}
   ],
   [
-    {"activity":"Propulsão · Exercícios avançados","videos":["bz-f2f706ce13a9f840:1","bz-f2f706ce13a9f840:2","bz-f2f706ce13a9f840:3","bz-f2f706ce13a9f840:4","bz-f2f706ce13a9f840:5"]},
+    {"activity":"PNA · Propulsão I","videos":["live-0e527dc9189ba1fd:0","live-0e527dc9189ba1fd:1","live-0e527dc9189ba1fd:2","live-0e527dc9189ba1fd:3","live-0e527dc9189ba1fd:4"]},
+    {"activity":"Propulsão · Exercícios iniciais","videos":["bz-f2f706ce13a9f840:0"]},
+    {"activity":"Propulsão · Exercícios I","videos":["bz-f2f706ce13a9f840:1","bz-f2f706ce13a9f840:2"]},
+    {"activity":"NORMAM 112","videos":["bz-972f76dd50e511e2:0"]},
+    {"activity":"Exercícios · NORMAM 112","videos":["bz-5514105ec3f10bfd:2"]},
+    {"activity":"Exercícios · Portaria 37","videos":["bz-5514105ec3f10bfd:7"]},
+    {"activity":"Meteorologia · Ondas","videos":["bz-20b2e4ca57cff03e:6"]},
+    {"activity":"Exercícios de ondas","videos":["bz-afb14221e91f7ec6:6"]},
+    {"activity":"Legislação · Portos, registro e transporte marítimo","videos":["bz-513090de18eea88c:0","bz-6c56a959e2427a10:0","bz-7bb4dd83bfef87bc:0","bz-a61d2efb514f3ca6:0"]},
+    {"activity":"RIPEAM · Exercícios de luzes e marcas","videos":["bz-8dcc0b1e1421f25e:2"]}
+  ],
+  [
+    {"activity":"PNA · Propulsão II e dúvidas","videos":["live-0e527dc9189ba1fd:5","live-0e527dc9189ba1fd:6","live-0e527dc9189ba1fd:7","live-0e527dc9189ba1fd:8","live-c703b568d9c474d6:1","live-103a8bbc77b5f1f7:0"]},
+    {"activity":"Propulsão · Exercícios II","videos":["bz-f2f706ce13a9f840:3","bz-f2f706ce13a9f840:4","bz-f2f706ce13a9f840:5"]},
     {"activity":"PNA · Revisão e fixação de propulsão","videos":["bz-9c6229575a0b8cc4:0","bz-9c6229575a0b8cc4:1","bz-9c6229575a0b8cc4:2","bz-f4a3b9641b7d9fc8:1"]},
-    {"activity":"PNA · Controle e estabilidade","videos":["live-ba8586772bca5cfa:0","live-ba8586772bca5cfa:1","live-ba8586772bca5cfa:2","live-ba8586772bca5cfa:3"]}
+    {"activity":"Tribunal Marítimo","videos":["bz-0ba4016ba2c5795e:0"]},
+    {"activity":"Exercícios · Tribunal Marítimo","videos":["bz-5514105ec3f10bfd:3"]},
+    {"activity":"Miguens · Mau tempo","videos":["bz-76c30bbba25801be:0"]},
+    {"activity":"Navegação meteorológica","videos":["bz-20b2e4ca57cff03e:10"]},
+    {"activity":"Exercícios de navegação meteorológica","videos":["bz-afb14221e91f7ec6:10"]},
+    {"activity":"Meteorologia · Correção da rodada 3","videos":["bz-95e6ff42377623e2:0"],"referenceMinutes":239}
   ],
   [
-    {"activity":"PNA · Controlabilidade e manobras","videos":["live-ba8586772bca5cfa:4","live-ba8586772bca5cfa:5","live-ba8586772bca5cfa:6","live-ba8586772bca5cfa:7","live-ba8586772bca5cfa:8","live-ba8586772bca5cfa:9","live-ba8586772bca5cfa:10","live-ba8586772bca5cfa:11","live-ba8586772bca5cfa:12"]},
-    {"activity":"Controlabilidade · Exercícios iniciais","videos":["bz-b0f1ad8cc042f088:0","bz-b0f1ad8cc042f088:1","bz-b0f1ad8cc042f088:2","bz-b0f1ad8cc042f088:3","bz-b0f1ad8cc042f088:4"]}
+    {"activity":"PNA · Controle e estabilidade","videos":["live-ba8586772bca5cfa:0","live-ba8586772bca5cfa:1","live-ba8586772bca5cfa:2","live-ba8586772bca5cfa:3"]},
+    {"activity":"PNA · Controlabilidade II","videos":["live-ba8586772bca5cfa:4","live-ba8586772bca5cfa:5","live-ba8586772bca5cfa:6","live-ba8586772bca5cfa:7"]},
+    {"activity":"Controlabilidade · Exercícios I","videos":["bz-b0f1ad8cc042f088:0","bz-b0f1ad8cc042f088:1","bz-b0f1ad8cc042f088:2"]},
+    {"activity":"Legislação · Autoridade marítima","videos":["bz-db4a21f770919059:0","bz-20baa7d8ac317521:0"]},
+    {"activity":"Interpretação meteorológica","videos":["bz-20b2e4ca57cff03e:5"]},
+    {"activity":"Meteorologia · Exercícios de interpretação e previsão","videos":["bz-afb14221e91f7ec6:4","bz-afb14221e91f7ec6:5"]},
+    {"activity":"Radioperador · Conclusão do EROG","videos":["bz-e88dd4d04ae7c859:3","bz-e88dd4d04ae7c859:4","bz-e88dd4d04ae7c859:5"]},
+    {"activity":"Meteorologia · Correção da rodada 4","videos":["bz-41efe3eefb88fd37:3"],"referenceMinutes":275}
   ],
   [
-    {"activity":"Controlabilidade · Exercícios avançados","videos":["bz-b0f1ad8cc042f088:5","bz-b0f1ad8cc042f088:6","bz-b0f1ad8cc042f088:7","bz-b0f1ad8cc042f088:8","bz-b0f1ad8cc042f088:9"]},
-    {"activity":"PNA · Revisão de controlabilidade","videos":["bz-4756cfdc2e88a8fb:0","bz-4756cfdc2e88a8fb:1","bz-4756cfdc2e88a8fb:2"]},
-    {"activity":"PNA · Fixação e simulados","videos":["bz-f4a3b9641b7d9fc8:2","bz-c57e7e0ab1dcbf24:0","bz-c57e7e0ab1dcbf24:1"]}
-  ],
-  [
-    {"activity":"PNA · Revisão final de controlabilidade","videos":["bz-4756cfdc2e88a8fb:3","bz-4756cfdc2e88a8fb:4","bz-4756cfdc2e88a8fb:5"]},
-    {"activity":"Naval Shiphandling · Exercícios avançados","videos":["bz-af54cb3d8c61f2c9:0"]},
-    {"activity":"Shiphandling for the Mariner · Chegada e atracação","videos":["bz-b9fa6aa0a1708e22:0","bz-b9fa6aa0a1708e22:1","bz-b9fa6aa0a1708e22:2","bz-b9fa6aa0a1708e22:3","bz-b9fa6aa0a1708e22:4"]}
-  ],
-  [
-    {"activity":"Shiphandling for the Mariner · Desatracação e operações especiais","videos":["bz-b9fa6aa0a1708e22:5","bz-b9fa6aa0a1708e22:6","bz-b9fa6aa0a1708e22:7","bz-b9fa6aa0a1708e22:8","bz-b9fa6aa0a1708e22:9","bz-b9fa6aa0a1708e22:10","bz-b9fa6aa0a1708e22:11"]},
-    {"activity":"Shiphandling · Exercícios avançados","videos":["bz-63fd4a21aa759c14:0","bz-63fd4a21aa759c14:1","bz-63fd4a21aa759c14:2","bz-63fd4a21aa759c14:3","bz-63fd4a21aa759c14:4","bz-63fd4a21aa759c14:5","bz-63fd4a21aa759c14:6","bz-63fd4a21aa759c14:7","bz-63fd4a21aa759c14:8"]}
+    {"activity":"PNA · Controlabilidade III","videos":["live-ba8586772bca5cfa:8","live-ba8586772bca5cfa:9","live-ba8586772bca5cfa:10","live-ba8586772bca5cfa:11","live-ba8586772bca5cfa:12"]},
+    {"activity":"Controlabilidade · Exercícios II","videos":["bz-b0f1ad8cc042f088:3","bz-b0f1ad8cc042f088:4"]},
+    {"activity":"Controlabilidade · Exercícios III","videos":["bz-b0f1ad8cc042f088:5","bz-b0f1ad8cc042f088:6"]},
+    {"activity":"Navegação · Marés","videos":["bz-bd610f85e785945e:0"]},
+    {"activity":"Marés e correntes","videos":["bz-20b2e4ca57cff03e:7","bz-20b2e4ca57cff03e:8"]},
+    {"activity":"Exercícios de marés e correntes","videos":["bz-afb14221e91f7ec6:7","bz-afb14221e91f7ec6:8"]},
+    {"activity":"NORMAM 601 · Transmissões","videos":["live-ee83d8ad42af4b02:0","live-ee83d8ad42af4b02:1"]},
+    {"activity":"Meteorologia · Correção da rodada 5","videos":["bz-81f8d213d94834fa:10"],"referenceMinutes":243}
   ],
   [
     {"activity":"TUP · Projeto, tipos e métodos de assistência","videos":["live-8e7b73ede6986db1:0","live-c1df2c9fd809612e:0","live-c1df2c9fd809612e:1","live-c1df2c9fd809612e:2","live-846848205f68097b:0"]},
-    {"activity":"TUP · Exercícios de projeto e tipos","videos":["bz-dab84629c7bba3f5:0","bz-dab84629c7bba3f5:1"]}
+    {"activity":"TUP · Exercícios de projeto e tipos","videos":["bz-dab84629c7bba3f5:0","bz-dab84629c7bba3f5:1"]},
+    {"activity":"Rebocadores portuários · Classificação e segurança","videos":["bz-f14b3670590b2229:0","bz-f14b3670590b2229:1","bz-f14b3670590b2229:2","bz-f14b3670590b2229:3","bz-f14b3670590b2229:4"]},
+    {"activity":"Controlabilidade · Exercícios finais","videos":["bz-b0f1ad8cc042f088:7","bz-b0f1ad8cc042f088:8","bz-b0f1ad8cc042f088:9"]},
+    {"activity":"PNA · Revisão de controlabilidade","videos":["bz-4756cfdc2e88a8fb:0","bz-4756cfdc2e88a8fb:1","bz-4756cfdc2e88a8fb:2"]},
+    {"activity":"Legislação · Revisão","videos":["bz-9e15cdd39d968624:0"]}
   ],
   [
     {"activity":"TUP · Capacidade, tração e interação","videos":["live-53c57f568f0f60cf:0","live-0a54f5bd189cf81c:0","live-bd875e229e3366e3:0"]},
-    {"activity":"TUP · Exercícios de assistência e tração","videos":["bz-dab84629c7bba3f5:2","bz-dab84629c7bba3f5:3","bz-dab84629c7bba3f5:4"]}
+    {"activity":"TUP · Exercícios de assistência e tração","videos":["bz-dab84629c7bba3f5:2","bz-dab84629c7bba3f5:3","bz-dab84629c7bba3f5:4"]},
+    {"activity":"Hidrodinâmica · Fundamentos e ondas","videos":["bz-931203d5012c6aef:2","bz-931203d5012c6aef:1","bz-931203d5012c6aef:0"]},
+    {"activity":"IMO · Manobrabilidade","videos":["bz-8fb3325ade559231:0","bz-48bf5cdb5c189768:0"]},
+    {"activity":"PNA · Revisão final de controlabilidade","videos":["bz-4756cfdc2e88a8fb:3","bz-4756cfdc2e88a8fb:4","bz-4756cfdc2e88a8fb:5"]},
+    {"activity":"Rebocadores · Correção da rodada 1","videos":["bz-b99d65ec39b6a035:11"],"referenceMinutes":252}
   ],
   [
     {"activity":"TUP · Equipamentos, escolta e evolução","videos":["live-0f7d7b4385fc3ae4:0","live-0f7d7b4385fc3ae4:1","live-47052ba5eb3d5c64:0","live-19ca8c4ee36fb975:0"]},
     {"activity":"TUP · Exercícios de interação e escolta","videos":["bz-dab84629c7bba3f5:5","bz-dab84629c7bba3f5:6","bz-dab84629c7bba3f5:7"]},
-    {"activity":"Rebocadores portuários · Classificação e segurança","videos":["bz-f14b3670590b2229:0","bz-f14b3670590b2229:1","bz-f14b3670590b2229:2","bz-f14b3670590b2229:3","bz-f14b3670590b2229:4"]}
-  ],
-  [
     {"activity":"Rebocadores portuários · Revisão","videos":["live-391b1e74250f8b7f:1"]},
-    {"activity":"Rebocadores portuários · Exercícios avançados","videos":["bz-f14b3670590b2229:5"]}
+    {"activity":"Rebocadores portuários · Exercícios avançados","videos":["bz-f14b3670590b2229:5"]},
+    {"activity":"Hidrodinâmica · Movimento do navio","videos":["bz-1e9b2c9eafd41467:1","bz-1e9b2c9eafd41467:0","bz-c5e1d47acd2a6458:0","bz-f23c1e285c88655f:0"]},
+    {"activity":"IMO · Segurança e manobra","videos":["bz-42aa2b5435d81ba5:0","bz-002d35297be9f057:0"]},
+    {"activity":"Praticagem · Manobras no porto","videos":["bz-76ea4d90a4693901:0","bz-b074fae05578cdb4:0"]},
+    {"activity":"Rebocadores · Correção da rodada 2","videos":["bz-7c2c7aaf7cab4bd8:5"],"referenceMinutes":285}
   ],
   [
-    {"activity":"Rodada 1 · Exercícios avançados · Parte 1 de 3","videos":["bz-b99d65ec39b6a035:0","bz-b99d65ec39b6a035:1","bz-b99d65ec39b6a035:2","bz-b99d65ec39b6a035:3","bz-b99d65ec39b6a035:4"],"referenceMinutes":1161}
+    {"activity":"Shiphandling for the Mariner · Chegada e atracação","videos":["bz-b9fa6aa0a1708e22:0","bz-b9fa6aa0a1708e22:1","bz-b9fa6aa0a1708e22:2","bz-b9fa6aa0a1708e22:3","bz-b9fa6aa0a1708e22:4"]},
+    {"activity":"Shiphandling · Exercícios de chegada e atracação","videos":["bz-63fd4a21aa759c14:0","bz-63fd4a21aa759c14:1","bz-63fd4a21aa759c14:2","bz-63fd4a21aa759c14:3","bz-63fd4a21aa759c14:4"]},
+    {"activity":"Praticagem · Aproximação e atracação","videos":["bz-0bc23a8ec5f441af:0","bz-a37b1c971865c912:0"]},
+    {"activity":"IMO · Transferência de práticos e exercícios","videos":["bz-0f78e507a06e9a52:0","bz-bdaee16a4745af92:0"]},
+    {"activity":"Praticagem · Embarque e troca de informações com o comandante","videos":["bz-2a2d892fa5cb9b15:0","bz-fc4bae53bf5a4969:0"]},
+    {"activity":"Manobra do navio · Correção da rodada 3","videos":["bz-95e6ff42377623e2:6"],"referenceMinutes":239},
+    {"activity":"Manobra do navio · Correção da rodada 5","videos":["bz-81f8d213d94834fa:7"],"referenceMinutes":243}
   ],
   [
-    {"activity":"Rodada 1 · Exercícios avançados · Parte 2 de 3","videos":["bz-b99d65ec39b6a035:5","bz-b99d65ec39b6a035:6","bz-b99d65ec39b6a035:7","bz-b99d65ec39b6a035:8"],"referenceMinutes":1008}
+    {"activity":"Shiphandling for the Mariner · Desatracação e operações especiais","videos":["bz-b9fa6aa0a1708e22:5","bz-b9fa6aa0a1708e22:6","bz-b9fa6aa0a1708e22:7","bz-b9fa6aa0a1708e22:8","bz-b9fa6aa0a1708e22:9","bz-b9fa6aa0a1708e22:10","bz-b9fa6aa0a1708e22:11"]},
+    {"activity":"Shiphandling · Exercícios de desatracação e operações especiais","videos":["bz-63fd4a21aa759c14:5","bz-63fd4a21aa759c14:6","bz-63fd4a21aa759c14:7","bz-63fd4a21aa759c14:8"]},
+    {"activity":"Praticagem · Desatracação e emergências","videos":["bz-520c5d10bc613d34:0","bz-f7094efe9dd00b6f:0","bz-2698d7b1ebbfc2ac:0"]},
+    {"activity":"Exercícios · IMO A.960","videos":["bz-5514105ec3f10bfd:6"]},
+    {"activity":"PIANC · Princípios e recomendações","videos":["bz-39a1d0c07a8a8f3c:0","bz-39a1d0c07a8a8f3c:1","bz-39a1d0c07a8a8f3c:2","bz-39a1d0c07a8a8f3c:3"]},
+    {"activity":"Manobra do navio · Correção da rodada 2","videos":["bz-7c2c7aaf7cab4bd8:9"],"referenceMinutes":285},
+    {"activity":"Manobra do navio · Correção da rodada 4","videos":["bz-41efe3eefb88fd37:9"],"referenceMinutes":275},
+    {"activity":"Manobra do navio · Correção da rodada 6","videos":["bz-8c81b300c3acdb61:6"],"referenceMinutes":140}
   ],
   [
-    {"activity":"Rodada 1 · Exercícios avançados · Parte 3 de 3","videos":["bz-b99d65ec39b6a035:9","bz-b99d65ec39b6a035:10","bz-b99d65ec39b6a035:11","bz-b99d65ec39b6a035:12","bz-b99d65ec39b6a035:13"],"referenceMinutes":1173}
+    {"activity":"Arte Naval · Exercícios de manobra","videos":["bz-fe444440f2811b7a:6"]},
+    {"activity":"Navegação em rios","videos":["bz-4ffc8416aab5dd33:0"]},
+    {"activity":"Miguens · Exercícios de navegabilidade","videos":["bz-f71697f793441727:6"]},
+    {"activity":"Miguens · Meteorologia para navegação","videos":["bz-81b5e18156743e63:2","bz-81b5e18156743e63:1","bz-81b5e18156743e63:0","bz-81b5e18156743e63:3"]},
+    {"activity":"PIANC · Informações hidrometeorológicas","videos":["bz-9c293c16fb2cbdd8:0","bz-5cdb7008be419dfc:0","bz-148d0e47dea5d034:1","bz-148d0e47dea5d034:0"]},
+    {"activity":"Climatologia","videos":["bz-20b2e4ca57cff03e:9"]},
+    {"activity":"Exercícios de climatologia","videos":["bz-afb14221e91f7ec6:9"]},
+    {"activity":"Miguens · Exercícios de marés e meteorologia","videos":["bz-afb14221e91f7ec6:11","bz-afb14221e91f7ec6:12"]},
+    {"activity":"Meteorologia · Correção da rodada 6","videos":["bz-8c81b300c3acdb61:4"],"referenceMinutes":234},
+    {"activity":"Manobra do navio · Correção da rodada 1","videos":["bz-b99d65ec39b6a035:8"],"referenceMinutes":252}
   ],
   [
-    {"activity":"Rodada 2 · Exercícios avançados · Parte 1 de 3","videos":["bz-7c2c7aaf7cab4bd8:0","bz-7c2c7aaf7cab4bd8:1","bz-7c2c7aaf7cab4bd8:2","bz-7c2c7aaf7cab4bd8:3"],"referenceMinutes":1050}
+    {"activity":"IMO · Fadiga","videos":["bz-99695c05f74f33cd:0"]},
+    {"activity":"NORMAM 204 · Segurança do tráfego","videos":["bz-4985f39f84393622:0","bz-4985f39f84393622:1","bz-4985f39f84393622:2"]},
+    {"activity":"Exercícios de VTS","videos":["bz-49fa638e327d2cf7:4"]},
+    {"activity":"Comunicações · Exercícios de SMCP e EROG","videos":["bz-49fa638e327d2cf7:1","bz-49fa638e327d2cf7:2"]},
+    {"activity":"PNA · Fixação e simulados","videos":["bz-f4a3b9641b7d9fc8:2","bz-c57e7e0ab1dcbf24:0","bz-c57e7e0ab1dcbf24:1"]},
+    {"activity":"Naval Shiphandling · Exercícios avançados","videos":["bz-af54cb3d8c61f2c9:0"]}
   ],
   [
-    {"activity":"Rodada 2 · Exercícios avançados · Parte 2 de 3","videos":["bz-7c2c7aaf7cab4bd8:4","bz-7c2c7aaf7cab4bd8:5","bz-7c2c7aaf7cab4bd8:6","bz-7c2c7aaf7cab4bd8:7"],"referenceMinutes":1079}
+    {"activity":"Rodada 1 · Arte Naval, legislação e navegação","videos":["bz-b99d65ec39b6a035:0","bz-b99d65ec39b6a035:1","bz-b99d65ec39b6a035:3"],"referenceMinutes":570},
+    {"activity":"Rodada 2 · Arte Naval, legislação e navegação","videos":["bz-7c2c7aaf7cab4bd8:0","bz-7c2c7aaf7cab4bd8:2"],"referenceMinutes":419},
+    {"activity":"Rodada 3 · Arte Naval, legislação e navegação","videos":["bz-95e6ff42377623e2:2","bz-95e6ff42377623e2:4","bz-95e6ff42377623e2:8"],"referenceMinutes":580},
+    {"activity":"Rodada 4 · Arte Naval, legislação e navegação","videos":["bz-41efe3eefb88fd37:5","bz-41efe3eefb88fd37:7","bz-41efe3eefb88fd37:8"],"referenceMinutes":520},
+    {"activity":"Rodada 5 · Arte Naval, legislação e navegação","videos":["bz-81f8d213d94834fa:1","bz-81f8d213d94834fa:2","bz-81f8d213d94834fa:6"],"referenceMinutes":640},
+    {"activity":"Rodada 6 · Arte Naval, legislação e navegação","videos":["bz-8c81b300c3acdb61:1","bz-8c81b300c3acdb61:2","bz-8c81b300c3acdb61:9"],"referenceMinutes":396}
   ],
   [
-    {"activity":"Rodada 2 · Exercícios avançados · Parte 3 de 3","videos":["bz-7c2c7aaf7cab4bd8:8","bz-7c2c7aaf7cab4bd8:9","bz-7c2c7aaf7cab4bd8:10"],"referenceMinutes":853}
+    {"activity":"Rodada 1 · RIPEAM e comunicações","videos":["bz-b99d65ec39b6a035:4","bz-b99d65ec39b6a035:6","bz-b99d65ec39b6a035:7"],"referenceMinutes":756},
+    {"activity":"Rodada 2 · RIPEAM e comunicações","videos":["bz-7c2c7aaf7cab4bd8:1","bz-7c2c7aaf7cab4bd8:8"],"referenceMinutes":570},
+    {"activity":"Rodada 3 · RIPEAM e comunicações","videos":["bz-95e6ff42377623e2:9","bz-95e6ff42377623e2:3"],"referenceMinutes":477},
+    {"activity":"Rodada 4 · RIPEAM e comunicações","videos":["bz-41efe3eefb88fd37:0","bz-41efe3eefb88fd37:1"],"referenceMinutes":552},
+    {"activity":"Rodada 5 · RIPEAM e comunicações","videos":["bz-81f8d213d94834fa:3","bz-81f8d213d94834fa:5"],"referenceMinutes":488},
+    {"activity":"Rodada 6 · RIPEAM e comunicações","videos":["bz-8c81b300c3acdb61:3","bz-8c81b300c3acdb61:5"],"referenceMinutes":431}
   ],
   [
-    {"activity":"Rodada 3 · Exercícios avançados · Parte 1 de 3","videos":["bz-95e6ff42377623e2:0","bz-95e6ff42377623e2:1","bz-95e6ff42377623e2:2","bz-95e6ff42377623e2:3"],"referenceMinutes":951}
+    {"activity":"Rodada 1 · Resistência, propulsão e rebocadores","videos":["bz-b99d65ec39b6a035:5"],"referenceMinutes":252},
+    {"activity":"Rodada 2 · Resistência, propulsão e rebocadores","videos":["bz-7c2c7aaf7cab4bd8:3"],"referenceMinutes":285},
+    {"activity":"Rodada 3 · Resistência, propulsão e rebocadores","videos":["bz-95e6ff42377623e2:1","bz-95e6ff42377623e2:7"],"referenceMinutes":478},
+    {"activity":"Rodada 4 · Resistência, propulsão e rebocadores","videos":["bz-41efe3eefb88fd37:2","bz-41efe3eefb88fd37:10"],"referenceMinutes":551},
+    {"activity":"Rodada 5 · Resistência, propulsão e rebocadores","videos":["bz-81f8d213d94834fa:8","bz-81f8d213d94834fa:9"],"referenceMinutes":488},
+    {"activity":"Rodada 6 · Resistência, propulsão e rebocadores","videos":["bz-8c81b300c3acdb61:7","bz-8c81b300c3acdb61:8"],"referenceMinutes":465}
   ],
   [
-    {"activity":"Rodada 3 · Exercícios avançados · Parte 2 de 3","videos":["bz-95e6ff42377623e2:4","bz-95e6ff42377623e2:5","bz-95e6ff42377623e2:6"],"referenceMinutes":711}
-  ],
-  [
-    {"activity":"Rodada 3 · Exercícios avançados · Parte 3 de 3","videos":["bz-95e6ff42377623e2:7","bz-95e6ff42377623e2:8","bz-95e6ff42377623e2:9","bz-95e6ff42377623e2:10"],"referenceMinutes":828}
-  ],
-  [
-    {"activity":"Rodada 4 · Exercícios avançados · Parte 1 de 3","videos":["bz-41efe3eefb88fd37:0","bz-41efe3eefb88fd37:1","bz-41efe3eefb88fd37:2","bz-41efe3eefb88fd37:3"],"referenceMinutes":1103}
-  ],
-  [
-    {"activity":"Rodada 4 · Exercícios avançados · Parte 2 de 3","videos":["bz-41efe3eefb88fd37:4","bz-41efe3eefb88fd37:5","bz-41efe3eefb88fd37:6","bz-41efe3eefb88fd37:7"],"referenceMinutes":740}
-  ],
-  [
-    {"activity":"Rodada 4 · Exercícios avançados · Parte 3 de 3","videos":["bz-41efe3eefb88fd37:8","bz-41efe3eefb88fd37:9","bz-41efe3eefb88fd37:10"],"referenceMinutes":720}
-  ],
-  [
-    {"activity":"Rodada 5 · Exercícios avançados · Parte 1 de 3","videos":["bz-81f8d213d94834fa:0","bz-81f8d213d94834fa:1","bz-81f8d213d94834fa:2","bz-81f8d213d94834fa:3"],"referenceMinutes":813}
-  ],
-  [
-    {"activity":"Rodada 5 · Exercícios avançados · Parte 2 de 3","videos":["bz-81f8d213d94834fa:4","bz-81f8d213d94834fa:5","bz-81f8d213d94834fa:6","bz-81f8d213d94834fa:7"],"referenceMinutes":976}
-  ],
-  [
-    {"activity":"Rodada 5 · Exercícios avançados · Parte 3 de 3","videos":["bz-81f8d213d94834fa:8","bz-81f8d213d94834fa:9","bz-81f8d213d94834fa:10"],"referenceMinutes":731}
-  ],
-  [
-    {"activity":"Rodada 6 · Exercícios avançados · Parte 1 de 2","videos":["bz-8c81b300c3acdb61:0","bz-8c81b300c3acdb61:1","bz-8c81b300c3acdb61:2","bz-8c81b300c3acdb61:3","bz-8c81b300c3acdb61:4"],"referenceMinutes":982}
-  ],
-  [
-    {"activity":"Rodada 6 · Exercícios avançados · Parte 2 de 2","videos":["bz-8c81b300c3acdb61:5","bz-8c81b300c3acdb61:6","bz-8c81b300c3acdb61:7","bz-8c81b300c3acdb61:8","bz-8c81b300c3acdb61:9"],"referenceMinutes":1042}
+    {"activity":"Rodada 1 · Navegação, controlabilidade e manobra","videos":["bz-b99d65ec39b6a035:2","bz-b99d65ec39b6a035:9","bz-b99d65ec39b6a035:12"],"referenceMinutes":756},
+    {"activity":"Rodada 2 · Navegação, controlabilidade e manobra","videos":["bz-7c2c7aaf7cab4bd8:7","bz-7c2c7aaf7cab4bd8:6"],"referenceMinutes":569},
+    {"activity":"Rodada 3 · Navegação, controlabilidade e manobra","videos":["bz-95e6ff42377623e2:5","bz-95e6ff42377623e2:10"],"referenceMinutes":477},
+    {"activity":"Rodada 4 · Navegação, controlabilidade e manobra","videos":["bz-41efe3eefb88fd37:6","bz-41efe3eefb88fd37:4"],"referenceMinutes":390},
+    {"activity":"Rodada 5 · Navegação, controlabilidade e manobra","videos":["bz-81f8d213d94834fa:4","bz-81f8d213d94834fa:0"],"referenceMinutes":418},
+    {"activity":"Rodada 6 · Controlabilidade","videos":["bz-8c81b300c3acdb61:0"],"referenceMinutes":270}
   ]
 ]

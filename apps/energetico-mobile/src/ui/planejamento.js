@@ -10,7 +10,7 @@ function add(parent,tag,text){
 
 export function showStudyPlan(main,history){
   const options = Array.from({length:weeklyPlan.length}, (_,index) =>
-    `<option value="${index+1}">Semana ${index+1}${index>=originalWeekCount?' · Complementar':''}</option>`)
+    `<option value="${index+1}">Semana ${index+1}${index>=originalWeekCount?' · Revisão':''}</option>`)
   main.innerHTML = `
     <h1>Planejamento semanal</h1>
     <div class="themeTitle">
@@ -88,10 +88,10 @@ export function showStudyPlan(main,history){
     panel.hidden=!week
     if(!week) return
     const extra=picker.selectedIndex>=originalWeekCount
-    if(extra) add(videos,'p',week[0].referenceMinutes
-      ? 'Plano complementar · Tempo estimado a partir da duração total da rodada.'
-      : 'Plano complementar · A carga considera as durações disponíveis em Aulas.')
-    for(const {activity,minutes,lessons,planned,referenceMinutes} of week){
+    add(videos,'p',extra
+      ? 'Em laranja, aulas adicionadas ao plano. Tempo estimado pela duração total das rodadas.'
+      : 'Em laranja, aulas adicionadas ao plano original. O tempo inclui estimativas das rodadas quando aplicável.')
+    for(const {activity,minutes,lessons,planned,referenceMinutes,added} of week){
       if(!planned && !videos.querySelector('h3')){
         add(videos,'h3','Continuação sem carga definida')
         add(videos,'small','Avance conforme a disponibilidade. Estas aulas não entram na meta da semana.')
@@ -101,12 +101,13 @@ export function showStudyPlan(main,history){
         continue
       }
       const details=add(videos,'details')
+      if(added) details.className='addedLessons'
       const heading=add(details,'summary')
       add(heading,'span',activity)
       const summary=add(heading,'small')
       const info=add(heading,'small')
       const fields=[]
-      activities.push({details,info,fields,minutes:extra?undefined:minutes,planned,referenceMinutes,summary,source:lessons[0].source})
+      activities.push({details,info,fields,minutes:added?undefined:minutes,planned,referenceMinutes,summary,source:lessons[0].source})
       lessons.forEach((video,index)=>{
         const number='Videoaula '+(index+1)
         const row=add(details,'div')

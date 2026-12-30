@@ -116,6 +116,7 @@ export function showLessons(main,history){
         const label=element(row,'span',(i+1)+'. '+lesson.title+(lesson.estimatedMinutes?' · estimativa da grade':''))
         const key=mod.id+':'+i
         const slot=planByVideo.get(key)
+        if(slot?.added) row.classList.add('addedLesson')
         if(relatedWeek.has(key)) element(label,'small','Mesmo título e duração em outra turma · Semana '+relatedWeek.get(key)+' · Fora da meta')
         if(slot) element(label,'small','Semana '+slot.week+' · '+slot.activity+(slot.planned?'':' · Sem meta de tempo'))
         const input=field(row,'Minutos','number')

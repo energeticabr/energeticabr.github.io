@@ -384,6 +384,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .lessonProgress progress{display:block;width:100%;accent-color:#00786f;margin:7px 0}
   .lessonRow.done>span{color:#006d59;font-weight:700}
   .lessonRow.done>span::before{content:'✓ '}
+  .weeklyLessons details.addedLessons{background:#ffdaac;border-left:4px solid #df6700}
+  .weeklyLessons .addedLessons .lessonRow{background:#ffdaac;border-color:#df9b54}
+  .lessonRow.addedLesson{background:#ffdaac;padding:10px 6px;border-radius:8px}
   .weeklyLessons .lessonRow{grid-template-columns:minmax(0,1fr);gap:4px}
   .weeklyLessons .lessonRow>span small{display:inline;margin-left:10px;font-weight:600}
   .weeklyLessons details>summary small:last-child,.lessonRow>span small{color:#006d67;font-weight:650}

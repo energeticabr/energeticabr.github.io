@@ -29,16 +29,22 @@ for(const course of courses){
 
 export const planByVideo=new Map()
 export const originalWeekCount=weeks.length
-export const weeklyPlan=[...weeks,...extraWeeks].map((activities,index)=>activities.map(({activity,minutes,videos:keys,referenceMinutes})=>{
-  const planned=index>=originalWeekCount || minutes>0
+// Mantenha a continuação opcional da semana 18 depois das atividades obrigatórias.
+const schedule=extraWeeks.map((added,i)=>{
+  const original=weeks[i] ?? []
+  return [...original.filter(a=>a.minutes),...added,...original.filter(a=>!a.minutes)]
+})
+export const weeklyPlan=schedule.map((activities,index)=>activities.map(({activity,minutes,videos:keys,referenceMinutes})=>{
+  const added=minutes==null
+  const planned=added || minutes>0
   const lessons=keys.map(key=>{
     const video=videos.get(key)
     if(!video || planByVideo.has(key)) throw Error('Vínculo de videoaula inválido: '+key)
-    planByVideo.set(key,{week:index+1,activity,planned})
+    planByVideo.set(key,{week:index+1,activity,planned,added})
     return video
   })
   const duration=minutes ?? referenceMinutes ?? lessons.reduce((sum,{lesson})=>sum+(lesson.minutes ?? lesson.estimatedMinutes ?? 0),0)
-  return {activity,minutes:duration,lessons,planned,referenceMinutes}
+  return {activity,minutes:duration,lessons,planned,referenceMinutes,added}
 }))
 // Gravações com os mesmos dados em outra turma recebem só uma referência.
 // Cada correspondência da grade original é usada uma única vez.
@@ -50,7 +56,7 @@ for(const course of courses){
       if(!lesson.minutes) return
       const key=mod.id+':'+i
       const slot=planByVideo.get(key)
-      if(slot && slot.week>originalWeekCount) return
+      if(slot && slot.added) return
       const signature=JSON.stringify([mod.path.at(-1).trim().toLowerCase(),lesson.title.trim().toLowerCase(),lesson.minutes])
       const rows=originals.get(signature) ?? []
       rows.push({course,key,slot})
