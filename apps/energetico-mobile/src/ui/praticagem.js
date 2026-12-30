@@ -384,6 +384,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .lessons summary{cursor:pointer;font-size:15px;font-weight:700;padding:8px 0}
   .lessons summary small,.lessonProgress small{display:block;font-size:13px;font-weight:500;margin:5px 0}
   .lessons .done>summary small{color:#006d59;font-weight:700}
+  select[aria-label=Subtema]{width:100%;padding:12px;margin-bottom:14px;background:white;color:inherit;font:inherit;border:1px solid #bacddd;border-radius:12px}
   .bzNote{border-left:4px solid #00796b;background:white;border-radius:12px;margin:16px 0;padding:14px;line-height:1.55;overflow-wrap:anywhere;white-space:pre-line}
   .bzNote h2{font-size:17px;margin:0 0 8px}
   .lessonProgress{background:#e0f3f3;font-size:15px}
@@ -608,12 +609,28 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     return archive.get(id)
   }
   let bzBook
-  async function loadBZ(file){
+  let pendingBook
+  function loadBZ(file){
+    if(!pendingBook) pendingBook=readBZ(file).finally(()=>{pendingBook=null})
+    return pendingBook
+  }
+  async function readBZ(file){
     if(!bzBook){
-      const rows=parseBZ(file ? JSON.parse(await file.text()) : await remote.bz())
+      const rows=parseBZ(file ? JSON.parse(await file.text()) : remote.practiceBooks ? await remote.practiceBooks() : await remote.bz())
       if(!dialog.isConnected) return []
+      if(rows.some(q=>q.subtopic && !groups.has(q.topic))) throw Error('Tema desconhecido')
       bzBook=rows
-      for(const q of rows) questionIndex.set(q.id,q)
+      for(const q of rows){
+        if(questionIndex.has(q.id)) continue
+        questionIndex.set(q.id,q)
+        if(!q.subtopic) continue
+        bank.push(q)
+        groups.get(q.topic).items.push(q)
+        counts.set(q.topic,(counts.get(q.topic)??0)+1)
+        speeds.set(q,resolutionSpeed(q))
+      }
+      model=null
+      if(view==='home' && rows.some(q=>q.subtopic)) home()
     }
     return bzBook
   }
@@ -793,7 +810,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       period=picker.value
       const rows=history.rows().filter(row=>{
         const question=questionIndex.get(String(row.Questao))
-        return question && !question.bz && matchesFilters(question)
+        return question && (!question.bz || question.subtopic) && matchesFilters(question)
       })
       const {count,hits,errors,percent}=periodStats(rows,period)
       const format=n=>n.toLocaleString('pt-BR')
@@ -958,13 +975,31 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     dialog.scrollTop=0
     restore(saved)
   }
-  function browseTopic(topic,items,archive){
+  function browseTopic(topic,items,archive,subtopic=''){
     view='topic'
     leaveQuestion()
     navigation(false,true)
     dialog.scrollTop=0
     main.innerHTML='<h1></h1><button class="go">Treinar este tema →</button><div class="topicIndex"></div>'
     main.querySelector('h1').textContent=topic
+    const subtopics=[...new Set(items.map(q=>q.subtopic).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'))
+    if(subtopics.length){
+      const filter=document.createElement('select')
+      filter.setAttribute('aria-label','Subtema')
+      for(const name of ['',...subtopics]){
+        const option=document.createElement('option')
+        option.value=name
+        option.textContent=name || 'Todos os subtemas'
+        filter.append(option)
+      }
+      filter.onchange=()=>browseTopic(topic,items,archive,filter.value)
+      filter.value=subtopic
+      main.querySelector('.go').before(filter)
+    }
+    if(subtopic){
+      items=items.filter(q=>q.subtopic===subtopic)
+      archive=[]
+    }
     main.querySelector('.go').onclick=()=>start(items)
     const list=main.querySelector('.topicIndex')
     for(const q of archive) archiveNote(list,q)
@@ -980,7 +1015,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         const label=document.createElement('small')
         const result=q.id in score ? (score[q.id]?'✓ Acerto':'✗ Erro') : ''
         if(result) row.className=score[q.id]?'yes':'no'
-        label.textContent=[q.scan?q.prompt:'CODEX · '+(shown+1),q.difficulty,result].filter(Boolean).join(' · ')
+        label.textContent=[q.bz?(q.subtopic||q.topic)+' · BZ · '+q.number:q.scan?q.prompt:'CODEX · '+(shown+1),q.difficulty,result].filter(Boolean).join(' · ')
         const stem=(q.stem || q.prompt).trim().replace(/\s+/g,' ')
         row.append(label,stem.length>115 ? stem.slice(0,115)+'…' : stem)
         row.onclick=()=>start(items,true,false,q)
@@ -1056,7 +1091,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     main.append(row)
   }
   function renderQuestion(q,choices,progress,answer,review){
-    const context=[q.topic,progress].filter(Boolean).join(' · ')
+    const context=[q.bz ? 'Questão '+q.number : q.topic,progress].filter(Boolean).join(' · ')
     const stats=master ? masterChance(q) : likelihood(q.topic)
     main.innerHTML=`<div class="questionHeading">
       <div><small>${context}</small><strong class="origin">${q.origin ?? 'CODEX'}</strong></div>
@@ -1066,7 +1101,10 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       </div>
     </div><h1 class=questionPrompt>${q.scan ? 'Questão '+q.number : q.course ? '' : q.prompt}</h1><div aria-live="polite"></div>`
     if(q.course) main.querySelector('.questionPrompt').textContent=q.prompt
-    if(q.bz) main.querySelector('.questionPrompt').style.whiteSpace='pre-line'
+    if(q.bz){
+      main.querySelector('.questionPrompt').style.whiteSpace='pre-line'
+      main.querySelector('.questionHeading small').textContent=[q.topic,q.subtopic,context].filter(Boolean).join(' · ')
+    }
     const badge=main.querySelector('.chance')
     if(master){
       const summary=stats.topic+' em '+stats.count+' de '+stats.total+' simulados'
@@ -1173,10 +1211,24 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         const explanation=document.createElement('article')
         explanation.className='bzNote'
         const title=document.createElement('h2')
-        title.textContent='Justificativa da BZ'
+        title.textContent=q.reasons?'Gabarito da BZ · síntese da correção':'Justificativa da BZ'
         const body=document.createElement('div')
         body.textContent=q.options[0][1]
         explanation.append(title,body)
+        if(q.reasons){
+          const subtitle=document.createElement('h2')
+          subtitle.style.marginTop='18px'
+          subtitle.textContent='Análise das alternativas · PRÁTICOS'
+          explanation.append(subtitle)
+          q.reasons.forEach((reason,index)=>{
+            const paragraph=document.createElement('p')
+            const label=document.createElement('strong')
+            const letter='ABCDE'[index]
+            label.textContent=letter+(letter===q.options[0][2]?' · Correta. ':' · Incorreta. ')
+            paragraph.append(label,document.createTextNode(reason))
+            explanation.append(paragraph)
+          })
+        }
         main.append(explanation)
       }
       if(q.scan) resultsNote(main,q,option)
@@ -1205,8 +1257,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   }
   function start(pool,ordered=false,review=false,directQuestion=null,official=false){
     const entryDepth=trail.length
-    const bz=pool[0]?.bz
-    const course=pool[0]?.course && !bz
+    const bz=official && pool[0]?.bz
+    const course=master && pool[0]?.course
     let points=0
     // Uma consulta direta pode abrir questões em pausa. Ao pular, continue no mesmo tema.
     let correct=0
@@ -1235,7 +1287,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           q=eligibleQuestions(pool.slice(cursor),model,log.seen).available[0]
           if(q) cursor=pool.indexOf(q,cursor)+1
         } else q=chooseQuestion(pool,model,log.seen,counts,Date.now(),Math.random,log.pending,master)
-        if(q && !q.bz) log.mark(q)
+        if(q && (!q.bz || q.subtopic)) log.mark(q)
         page={q,choices:q?.course ? courseChoices(q) : q ? displayOptions(q,shuffle) : [],cursor,correct,turns:[]}
         pages.push(page)
       }
@@ -1276,13 +1328,13 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       skip.textContent='Pular questão →'
       skip.onclick=()=>{
         if(page.selected!==undefined) return
-        if(!q.bz) log.defer(q)
+        if(!q.bz || q.subtopic) log.defer(q)
         navigate(()=>show(index+1))
       }
       const mark=renderQuestion(q,choices,progress,(option,i)=>{
         if(page.selected!==undefined) return
         page.selected=i
-        if(!q.bz) log.resolve(q)
+        if(!q.bz || q.subtopic) log.resolve(q)
         answered++
         page.answered=answered
         const hit=option===q.options[0]
@@ -1319,6 +1371,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   }
   home()
   dialog.showModal()
+  if(!master && user===practiceOwner && remote?.practiceBooks){
+    void loadBZ().catch(()=>{ /* O menu permite tentar novamente. */ })
+  }
   refresh()
   return dialog
 }

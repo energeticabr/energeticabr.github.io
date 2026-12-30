@@ -892,6 +892,20 @@ export function createChatClient({
     }, true);
   }
 
+  async function practiceBooks() {
+    if (portalApp !== NB_PORTAL_APP) throw new Error('Apenas PRÁTICOS')
+    const token = await cancellableToken(tokenProvider)
+    return request(chatUrl.href, {
+      method:'POST',
+      headers:{Accept:'application/json', Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({action:'nb_praticagem_cadernos'}),
+      cache:'no-store', credentials:'omit',
+    }, async response=>{
+      if(!response.ok) throw Error('Cadernos indisponíveis')
+      return readJson(response)
+    })
+  }
+
   async function askPractice({item, order, selected, question, turns}, {signal} = {}) {
     if (portalApp !== NB_PORTAL_APP) throw new Error("Praticagem disponível apenas no PRÁTICOS.");
     const token = await cancellableToken(tokenProvider, signal);
@@ -909,5 +923,5 @@ export function createChatClient({
     });
   }
 
-  return Object.freeze({ askPractice, getSicoobBalance, refreshSicoob, getSicoobRefreshStatus, getSicoobRefreshPending, acknowledgeSicoobRefresh, waitForDiaryEvidence, refreshSefaz, getSefazRefreshStatus, getSefazRefreshPending, acknowledgeSefazRefresh, sendText, sendFile, replaceAttachment, transcribeAudio, fetchMedia, getAttachments, launchGalleryRequest, uploadLaunchGalleryFile, getPendingProvisionSnapshot, getPendingNotesSnapshot, getRhidAttendanceReport, startRhidPendingValidation, startRhidDayValidation, getRhidAttendanceMonth, saveRhidAttendanceAdjustment, deleteRhidAttendanceAdjustment, refreshRhidAttendance, getRhidRefreshStatus, refreshRecurringProvisions, getRecurringProvisionRefreshStatus, refreshDda, getDdaRefreshStatus, getDdaRefreshPending, acknowledgeDdaRefresh, confirmDdaPayment, deleteAttachment, deleteAllAttachments, compressAttachment, chooseAttachmentCompression, getCompletionMenu, prepareSignatureEvidence, confirmSignatureEvidence, verifySignatureEvidence, captureSignatureEvidence });
+  return Object.freeze({ askPractice, practiceBooks, getSicoobBalance, refreshSicoob, getSicoobRefreshStatus, getSicoobRefreshPending, acknowledgeSicoobRefresh, waitForDiaryEvidence, refreshSefaz, getSefazRefreshStatus, getSefazRefreshPending, acknowledgeSefazRefresh, sendText, sendFile, replaceAttachment, transcribeAudio, fetchMedia, getAttachments, launchGalleryRequest, uploadLaunchGalleryFile, getPendingProvisionSnapshot, getPendingNotesSnapshot, getRhidAttendanceReport, startRhidPendingValidation, startRhidDayValidation, getRhidAttendanceMonth, saveRhidAttendanceAdjustment, deleteRhidAttendanceAdjustment, refreshRhidAttendance, getRhidRefreshStatus, refreshRecurringProvisions, getRecurringProvisionRefreshStatus, refreshDda, getDdaRefreshStatus, getDdaRefreshPending, acknowledgeDdaRefresh, confirmDdaPayment, deleteAttachment, deleteAllAttachments, compressAttachment, chooseAttachmentCompression, getCompletionMenu, prepareSignatureEvidence, confirmSignatureEvidence, verifySignatureEvidence, captureSignatureEvidence });
 }

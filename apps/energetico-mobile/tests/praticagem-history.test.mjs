@@ -438,3 +438,34 @@ test('Plano de 22 semanas distribui as aulas restantes e separa as gravações d
   assert.equal(weeklyPlan[17].at(-1).planned,false)
   assert.equal(extra.flat().filter(a=>a.referenceMinutes).flatMap(a=>a.lessons).length,68)
 })
+
+test('Cadernos privados mantêm a numeração e apresentam as razões após responder',async t=>{
+  const item={number:1,kind:'CORRETA',title:'Aula',prompt:'Texto de estudo',
+    choices:['Um','Dois','Três','Quatro','Cinco'],answer:'C',note:'Comentário oficial',reference:'Livro'}
+  const reasons=['Um motivo','Dois motivos','Três motivos','Quatro motivos','Cinco motivos']
+  const books=[{id:'01',title:'Caderno BZ',rows:[item]},
+    {id:'naval-22',title:'Arte Naval',rows:[{...item,number:2,reasons,subject:'Arte naval',subtopic:'Carena'}]}]
+  const rows=parseBZ({books})
+  assert.deepEqual(rows.map(q=>q.id),['bz.caderno.01.1','bz.caderno.naval-22.2'])
+  assert.throws(()=>parseBZ({books:[books[0],books[0]]}))
+  assert.throws(()=>parseBZ({books:[{...books[1],rows:[{...item,reasons:['A']}]}]}))
+  const remote={read:async()=>[],write:async()=>{},bz:async()=>({books})}
+  const {main}=openStudent(t,[],{user:'bernardonotini@energeticabr.com',remote})
+  await new Promise(resolve=>setImmediate(resolve))
+  const menu=[...main.querySelectorAll('details')].find(el=>el.querySelector('summary').textContent==='Caderno BZ')
+  menu.open=true
+  await menu.ontoggle()
+  await new Promise(resolve=>setImmediate(resolve))
+  main.querySelector('[data-topic="Arte naval"]').parentElement.querySelector('.browse').click()
+  const subtopic=main.querySelector('select[aria-label=Subtema]')
+  subtopic.value='Carena'
+  subtopic.onchange()
+  assert.equal(main.querySelectorAll('[data-item]').length,1)
+  main.querySelector('[data-item]').click()
+  assert.equal(main.querySelector('.bzNote'),null)
+  main.querySelector('.answers button').click()
+  const note=main.querySelector('.bzNote')
+  assert.match(note.textContent,/Comentário oficial/)
+  assert.equal(note.querySelectorAll('p').length,5)
+  assert.match(note.querySelectorAll('p')[2].textContent,/C · Correta. Três motivos/)
+})

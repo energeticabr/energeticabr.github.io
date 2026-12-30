@@ -3,16 +3,33 @@
 const letters='ABCDE'
 const validText=value=>typeof value==='string' && value.trim().length>0
 
-export function parseBZ(rows){
-  if(!Array.isArray(rows) || !rows.length || rows.length>70) throw Error('Caderno inválido')
-  return rows.map(({number,kind,title,prompt,choices,answer,note,reference},i)=>{
-    if(number!==i+1 || ![kind,title,prompt,note,reference].every(validText) ||
+export function parseBZ(data){
+  if(Array.isArray(data)) return parseBook(data,'01','Caderno BZ')
+  const books=data?.books
+  if(!Array.isArray(books) || !books.length || new Set(books.map(book=>book.id)).size!==books.length)
+    throw Error('Coleção inválida')
+  return books.flatMap(({id,title,rows})=>{
+    if(typeof id!=='string' || !/^[a-z0-9-]{1,60}$/.test(id) || !validText(title)) throw Error('Identificação inválida')
+    return parseBook(rows,id,title)
+  })
+}
+
+function parseBook(rows,id,topic){
+  if(!Array.isArray(rows) || !rows.length || rows.length>500) throw Error('Caderno inválido')
+  return rows.map(({number,kind,title,prompt,choices,answer,note,reference,reasons,subject,subtopic},i)=>{
+    const previous=i ? rows[i-1].number : 0
+    if(!Number.isInteger(number) || number<=previous || (id==='01' && number!==i+1) ||
+      ![kind,title,prompt,note,reference].every(validText) ||
       !Array.isArray(choices) || choices.length!==5 || new Set(choices).size!==5 ||
-      !choices.every(validText) || ![...letters].includes(answer)) throw Error('Questão inválida · '+(i+1))
+      !choices.every(validText) || !/^[A-E]$/.test(answer) || typeof answer!=='string') throw Error('Questão inválida · '+(i+1))
+    if(reasons!==undefined && (!Array.isArray(reasons) || reasons.length!==5 || !reasons.every(validText)))
+      throw Error('Comentários incompletos')
+    if(id!=='01' && (![subject,subtopic].every(validText) || !reasons))
+      throw Error('Subtema ou análise ausente')
     const options=choices.map((choice,index)=>[choice,letters[index]===answer?note:'',letters[index]])
     const correct=options[letters.indexOf(answer)]
     return {
-      id:'bz.caderno.01.'+number,number,topic:'Caderno BZ',origin:'BZ',course:true,bz:true,
+      id:'bz.caderno.'+id+'.'+number,number,topic:subject || topic,bookId:id,reasons,subtopic,bookTitle:topic,origin:'BZ',course:true,bz:true,
       prompt:[title,kind,prompt].join('\n\n'),source:reference,
       options:[correct,...options.filter(item=>item!==correct)]
     }
@@ -49,13 +66,23 @@ export function bzMenu(parent,load,score,launch){
       const errors=questions.filter(q=>score[q.id]===false)
       const answered=questions.filter(q=>q.id in score).length
       status.textContent=answered+' de '+questions.length+' respondidas no app · '+(answered-errors.length)+' acertos'
+      const books=new Map()
+      for(const q of questions){
+        if(!books.has(q.bookId)) books.set(q.bookId,[])
+        books.get(q.bookId).push(q)
+      }
       function action(text,items){
         const button=document.createElement('button')
         button.textContent=text
         button.onclick=()=>launch(items)
         book.append(button)
       }
-      action('Resolver em ordem · '+questions.length+' questões',questions)
+      if(books.size>1){
+        for(const items of books.values()){
+          const count=items.filter(q=>q.id in score).length
+          action(items[0].bookTitle+' · '+count+'/'+items.length,items)
+        }
+      }else action('Resolver em ordem · '+questions.length+' questões',questions)
       const pending=questions.filter(q=>!(q.id in score))
       if(answered && pending.length) action('Continuar · '+pending.length+' pendentes',pending)
       if(errors.length) action('Revisar erros da BZ ('+errors.length+')',errors)

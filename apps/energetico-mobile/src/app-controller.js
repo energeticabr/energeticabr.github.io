@@ -1213,6 +1213,12 @@ export function createAppController({
         return auth.getToken(scopes);
       }
     });
+    if (!master) remote.practiceBooks = async () => {
+      if (!current()) throw new DOMException('Sessão encerrada', 'AbortError')
+      const data = await client.practiceBooks()
+      if (!current()) throw new DOMException('Sessão encerrada', 'AbortError')
+      return data
+    }
     const ask = async (payload, options) => {
       if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
       const answer = await client.askPractice(payload, options);
