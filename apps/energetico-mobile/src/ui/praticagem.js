@@ -345,7 +345,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .topicCard{display:grid;grid-template-rows:1fr auto;min-width:0;background:var(--tile);border-radius:15px;overflow:hidden}
   .topicCard .topicHeading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 6px;text-align:left}
-  .topicCard .accuracy{margin-left:auto;white-space:nowrap;background:#0004;border:1px solid #ffffff66;border-radius:20px;padding:2px 6px;font-size:12px;line-height:1.3}
+  .topicCard .accuracy.red{background:#bd202b}
+  .topicCard .accuracy.orange{background:#ff922b;color:#271400}
+  .topicCard .accuracy.yellow{background:#ffdf35;color:#241e00}
+  .topicCard .accuracy.green{background:#08783e}
+  .topicCard .accuracy{color:white;margin-left:auto;white-space:nowrap;background:#0004;border:1px solid #ffffff66;border-radius:20px;padding:2px 6px;font-size:12px;line-height:1.3}
   .topicCard button{min-width:0;overflow-wrap:anywhere;margin:0;background:transparent;color:white;min-height:84px;display:grid;align-content:space-between;box-shadow:none}
   .topicCard .browse{min-height:44px;display:block;border-radius:0;padding:8px 14px;font-size:14px;background:#0002;border-top:1px solid #ffffff40}
   .topicCard button:focus-visible{outline:3px solid #ffbe50;outline-offset:-4px}
@@ -1025,9 +1029,15 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       const scoredItems=items.filter(q=>!q.disputed)
       const answered=scoredItems.filter(q=>q.id in score)
       const hits=answered.filter(q=>score[q.id]).length
-      const accuracy=answered.length ? Math.round(100*hits/answered.length)+'%' : '—'
+      const percent=answered.length ? Math.round(100*hits/answered.length) : null
+      let tone=''
+      if(percent>=80) tone='green'
+      else if(percent>=70) tone='yellow'
+      else if(percent>=60) tone='orange'
+      else if(percent!==null) tone='red'
+      const accuracy=percent!==null ? percent+'%' : '—'
       const label=topic==="Direito processual marítimo"?"Direito marítimo · Processo":topic
-      tile.innerHTML=`<span class="topicHeading">${label}<span class="accuracy" aria-hidden="true">${accuracy}</span></span><small>${answered.length} de ${scoredItems.length}</small>`
+      tile.innerHTML=`<span class="topicHeading">${label}<span class="accuracy${tone ? " "+tone : ""}" aria-hidden="true">${accuracy}</span></span><small>${answered.length} de ${scoredItems.length}</small>`
       const result=answered.length ? accuracy+' de acertos' : 'sem respostas'
       tile.setAttribute('aria-label',`${label}, ${result}, ${answered.length} de ${scoredItems.length} respondidas`)
       tile.onclick=()=>start(items)
