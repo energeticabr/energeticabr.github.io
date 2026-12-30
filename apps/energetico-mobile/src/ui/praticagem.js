@@ -1314,6 +1314,10 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         status.textContent='Alternativa '+"ABCDE"[i]+' marcada · Sem pontuação. Aguardando o gabarito do curso.'
         for(const item of group.children) item.disabled=true
         button.append(' · Sua escolha')
+        const guide=document.createElement('small')
+        guide.className='reason'
+        guide.textContent=option[1]
+        button.append(guide)
         return
       }
       tutor?.answered(i)

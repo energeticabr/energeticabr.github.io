@@ -12,7 +12,20 @@ const basics = 'Barros · Navegar é Fácil'
 // A chave correta vem primeiro. O treino embaralha as alternativas na apresentação.
 function writer(bank){
   function add(id,topic,difficulty,prompt,source,answers,solution){
-    const options=answers.map(text=>[text,solution])
+    const options=answers.map((text,index)=>{
+      if(!index) return [text,solution]
+      const result=answers[0]
+      const quantity=/^(-?\d+(?:[.,]\d+)?)\s*([°º%a-z²³/ ]*)$/i
+      const chosen=text.match(quantity)
+      const expected=result.match(quantity)
+      if(chosen && expected && chosen[2]===expected[2]){
+        const delta=Number(chosen[1].replace(',','.'))-Number(expected[1].replace(',','.'))
+        const difference=Math.abs(delta).toLocaleString('pt-BR',{maximumFractionDigits:6})
+        const direction=delta>0?'acima':'abaixo'
+        return [text,'O valor está '+difference+' '+chosen[2]+' '+direction+' do resultado de '+result+'.\n'+solution]
+      }
+      return [text,solution+'\nResposta esperada: '+result]
+    })
     bank.push({id:'ma.'+id,topic,difficulty,prompt,source,options,origin:'Mestre Amador · Autoral'})
   }
   return add

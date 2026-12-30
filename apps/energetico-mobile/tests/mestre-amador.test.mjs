@@ -132,7 +132,7 @@ test('Treino sem gabarito mostra a escolha sem lançar acerto, erro ou tentativa
   window.HTMLElement.prototype.scrollIntoView=()=>{}
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
   const item={id:'ma.enauti.4.1.1',topic:'Carta náutica',prompt:'Exercício sem chave',
-    answers:['Um','Dois','Três','Quatro'],key:null,solution:'Aguardando gabarito',difficulty:'Média'}
+    answers:['Um','Dois','Três','Quatro'],key:null,solution:'Compare as escalas da carta.',difficulty:'Média'}
   let writes=0
   const remote={read:async()=>[],write:async()=>{writes++},course:{questions:async()=>({version:1,items:[{...item,id:'ma.enauti.4.1.0',prompt:'Item corrigido',key:2}],study:[item]})}}
   openQuiz({master:true,user:'bernardonotini@energeticabr.com',remote})
@@ -145,6 +145,7 @@ test('Treino sem gabarito mostra a escolha sem lançar acerto, erro ou tentativa
   await new Promise(resolve=>setImmediate(resolve))
   assert.match(root.querySelector('main').textContent,/Sem pontuação/)
   assert.equal(root.querySelectorAll('.answers .yes,.answers .no').length,0)
+  assert.match(root.querySelector('.answers .reason').textContent,/Compare as escalas/)
   assert.equal(writes,0)
   root.querySelector('[data-next]').click()
   assert.match(root.querySelector('main').textContent,/Estudo concluído/)

@@ -29,7 +29,7 @@ export function courseTraining(data,topics,bank){
       reasons.every(reason=>typeof reason==='string' && reason.trim())
     const options=answers.map((text,i)=>{
       if(pending || i===key) return [text,explanation,letters[i]]
-      const why=detailed ? reasons[i] : "O gabarito indica "+answers[key]+".\n"+explanation
+      const why=detailed ? reasons[i] : explanation
       return [text,why,letters[i]]
     })
     if(!pending) options.unshift(...options.splice(key,1))
