@@ -194,14 +194,20 @@ export function choosePracticeProfile(select, master=false) {
   dialog.style.cssText = 'width:min(86vw,380px);box-sizing:border-box;border:none;border-radius:22px;padding:20px;color:#084e60;background:white;font:16px system-ui;text-align:center'
   dialog.innerHTML = '<strong>Quem vai estudar?</strong>'
   const profiles = [
-    ['AMAEL NOTINI', 'amael-notini'],
-    ['BERNARDO NOTINI', practiceOwner]
+    ['AMAEL NOTINI', 'amael-notini', '#b4410c', new URL('./amael.webp', import.meta.url).href],
+    ['BERNARDO NOTINI', practiceOwner, '#55349b', new URL('./bernardo.webp', import.meta.url).href]
   ]
-  for (const [name, id] of profiles) {
+  for (const [name, id, color, src] of profiles) {
     const button = document.createElement('button')
     button.type = 'button'
-    button.textContent = name
-    button.style.cssText = 'display:block;width:100%;margin-top:14px;padding:16px;border:none;border-radius:15px;background:#075568;color:white;font:inherit;font-weight:750;cursor:pointer'
+    button.style.cssText = `display:flex;align-items:center;gap:10px;width:100%;margin-top:24px;
+      padding:8px 12px;border:none;border-radius:15px;background:${color};color:white;
+      font:inherit;font-weight:750;text-align:left;cursor:pointer`
+    const avatar = document.createElement('img')
+    avatar.alt = ''
+    avatar.src = src
+    avatar.style.cssText = 'width:clamp(60px,20vw,84px);height:76px;object-fit:contain;flex:none'
+    button.append(avatar, name)
     button.onclick = () => {
       if (!dialog.open) return
       dialog.close()
