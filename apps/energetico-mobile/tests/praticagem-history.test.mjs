@@ -523,3 +523,33 @@ test('Cancelada entra no subtema e exibe a referência sem pontuar nem lançar t
   main.querySelector('[data-next]').click()
   assert.match(main.querySelector('h1').textContent,/0 acertos · 0 erros · 0 em branco/)
 })
+
+test('Gabarito divergente mostra análise e alternativas repetidas sem pontuar nem registrar tentativa',async t=>{
+  const item={number:2,kind:'CORRETA',title:'Aula',prompt:'Questão com alternativas repetidas',
+    choices:['Duplicada','Dois','Três','Duplicada','Cinco'],answer:'D',note:'A e D são idênticas.',reference:'Livro',
+    reasons:['A também coincide.','Análise B.','Análise C.','A e D coincidem.','Análise E.'],
+    subject:'Arte naval',subtopic:'Carena',disputed:true}
+  const books=[{id:'naval-22',title:'Arte Naval',rows:[item]}]
+  const [question]=parseBZ({books})
+  assert.equal(question.disputed,true)
+  assert.equal(question.cancelled,false)
+  assert.throws(()=>parseBZ({books:[{...books[0],rows:[{...item,disputed:false}]}]}))
+  assert.throws(()=>parseBZ({books:[{...books[0],rows:[{...item,cancelled:true}]}]}))
+  const attempts=[]
+  const remote={read:async()=>[],write:async row=>attempts.push(row),practiceBooks:async()=>({books})}
+  const {main}=openStudent(t,[],{user:'bernardonotini@energeticabr.com',remote})
+  await new Promise(resolve=>setImmediate(resolve))
+  main.querySelector('[data-topic="Arte naval"]').parentElement.querySelector('.browse').click()
+  const row=main.querySelector('[data-item="bz.caderno.naval-22.2"]')
+  assert.match(row.textContent,/Gabarito em revisão · Sem pontuação/)
+  row.click()
+  main.querySelector('.answers button').click()
+  assert.match(main.textContent,/Gabarito em revisão · Sem pontuação · Gabarito BZ D/)
+  assert.match(main.querySelector('.bzNote').textContent,/A e D são idênticas/)
+  assert.equal(main.querySelector('.answers .yes,.answers .no'),null)
+  assert.doesNotMatch(main.querySelector('.bzNote').textContent,/Correta\.|Incorreta\./)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(attempts.length,0)
+  main.querySelector('[data-next]').click()
+  assert.match(main.querySelector('h1').textContent,/Estudo concluído · Sem pontuação/)
+})

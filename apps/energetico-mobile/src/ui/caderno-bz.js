@@ -16,15 +16,15 @@ export function parseBZ(data){
 
 function parseBook(rows,id,topic){
   if(!Array.isArray(rows) || !rows.length || rows.length>500) throw Error('Caderno inválido')
-  return rows.map(({number,kind,title,prompt,choices,answer,note,reference,reasons,subject,subtopic,cancelled=false,figures=[],choiceFigures={}},i)=>{
+  return rows.map(({number,kind,title,prompt,choices,answer,note,reference,reasons,subject,subtopic,cancelled=false,disputed=false,figures=[],choiceFigures={}},i)=>{
     const previous=i ? rows[i-1].number : 0
     if(!Number.isInteger(number) || number<=previous || (id==='01' && number!==i+1) ||
       ![kind,title,prompt,note,reference].every(validText) ||
-      !Array.isArray(choices) || choices.length!==5 || new Set(choices).size!==5 ||
+      !Array.isArray(choices) || choices.length!==5 || (!disputed && new Set(choices).size!==5) ||
       !choices.every(validText) || !/^[A-E]$/.test(answer) || typeof answer!=='string') throw Error('Questão inválida · '+(i+1))
     if(reasons!==undefined && (!Array.isArray(reasons) || reasons.length!==5 || !reasons.every(validText)))
       throw Error('Comentários incompletos')
-    if(typeof cancelled!=='boolean') throw Error('Situação inválida')
+    if(typeof cancelled!=='boolean' || typeof disputed!=='boolean' || (cancelled && disputed) || (disputed && !reasons)) throw Error('Situação inválida')
     const validFigure=figure=>figure && validText(figure.alt) && typeof figure.data==='string' &&
       /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(figure.data)
     if(!Array.isArray(figures) || !figures.every(validFigure) || !choiceFigures || Array.isArray(choiceFigures) ||
@@ -36,7 +36,7 @@ function parseBook(rows,id,topic){
     const options=choices.map((choice,index)=>[choice,letters[index]===answer?note:'',letters[index]])
     const correct=options[letters.indexOf(answer)]
     return {
-      id:'bz.caderno.'+id+'.'+number,number,topic:subject || topic,bookId:id,cancelled,reasons,subtopic,bookTitle:topic,origin:'BZ',course:true,bz:true,figures,choiceFigures,
+      id:'bz.caderno.'+id+'.'+number,number,topic:subject || topic,bookId:id,cancelled,disputed,reasons,subtopic,bookTitle:topic,origin:'BZ',course:true,bz:true,figures,choiceFigures,
       prompt:[title,kind,prompt].join('\n\n'),source:reference,
       options:[correct,...options.filter(item=>item!==correct)]
     }
@@ -70,7 +70,7 @@ export function bzMenu(parent,load,score,launch){
       const questions=await load(localFile)
       if(!book.isConnected) return
       file.hidden=true
-      const scored=questions.filter(q=>!q.cancelled)
+      const scored=questions.filter(q=>!q.cancelled && !q.disputed)
       const errors=scored.filter(q=>score[q.id]===false)
       const answered=scored.filter(q=>q.id in score).length
       status.textContent=answered+' de '+scored.length+' respondidas no app · '+(answered-errors.length)+' acertos'
@@ -87,10 +87,10 @@ export function bzMenu(parent,load,score,launch){
       }
       if(books.size>1){
         for(const items of books.values()){
-          const count=items.filter(q=>q.id in score).length
-          const valid=items.filter(q=>!q.cancelled)
-          const cancelled=items.length-valid.length
-          action(items[0].bookTitle+' · '+count+'/'+valid.length+(cancelled?' · '+cancelled+' canceladas':''),items)
+          const valid=items.filter(q=>!q.cancelled && !q.disputed)
+          const count=valid.filter(q=>q.id in score).length
+          const unscored=items.length-valid.length
+          action(items[0].bookTitle+' · '+count+'/'+valid.length+(unscored?' · '+unscored+' sem pontuação':''),items)
         }
       }else action('Resolver em ordem · '+questions.length+' questões',questions)
       const pending=scored.filter(q=>!(q.id in score))
