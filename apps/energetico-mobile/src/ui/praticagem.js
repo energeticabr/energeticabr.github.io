@@ -394,13 +394,13 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .weeklyLessons .lessonProgress div{font-size:14px}
   .weeklyLessons [data-sync]{display:block}
   .weeklyLessons .lessonDate{margin:4px 0 0}
-  .weeklyLessons .lessonDate label{flex:1 1 146px}
-  .weeklyLessons .lessonDate button{flex:1 0 auto}
   .lessonRow>span small{display:block;font-size:13px;line-height:1.4;margin:4px 0}
   .weeklyLessons h3{font-size:16px;margin:18px 0 6px}
-  .lessonDate{grid-column:1/-1;display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:0 0 6px}
-  .lessonDate label{flex:1 1 155px;min-width:0;margin:0}
-  .lessonDate button{width:auto;min-height:44px;margin:0;padding:8px 12px;background:#082947;color:white;border-radius:9px;box-shadow:none}
+  .lessonDate{grid-column:1/-1;display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:0 0 6px}
+  .lessons .lessonDate label{flex:1 1 190px;min-width:0;margin:0}
+  .lessonDate input[type=date]{-webkit-appearance:none;appearance:none;max-width:100%;padding-inline:0;margin:0}
+  .lessonDate input::-webkit-date-and-time-value{min-width:0;text-align:center}
+  .lessonDate button{flex:1 0 auto;width:auto;min-height:44px;text-align:center;margin:0;padding:8px 12px;background:#082947;color:white;border-radius:9px;box-shadow:none}
   .lessonDate button:disabled{opacity:1;background:#e1e9ed;color:#47627a;cursor:default}
   .lessonRow{display:grid;grid-template-columns:minmax(0,1fr) 78px;gap:8px;border-top:1px solid #e1e9ed;align-items:center;padding:10px 0}
   .lessons label{display:block;font-size:13px;font-weight:600;margin:5px 0}
