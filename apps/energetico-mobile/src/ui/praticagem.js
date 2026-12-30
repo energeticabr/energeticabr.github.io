@@ -384,7 +384,16 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .lessonProgress progress{display:block;width:100%;accent-color:#00786f;margin:7px 0}
   .lessonRow.done>span{color:#006d59;font-weight:700}
   .lessonRow.done>span::before{content:'✓ '}
-  .weeklyLessons .lessonRow{grid-template-columns:minmax(0,1fr)}
+  .weeklyLessons .lessonRow{grid-template-columns:minmax(0,1fr);gap:4px}
+  .weeklyLessons .lessonRow>span small{display:inline;margin-left:10px;font-weight:600}
+  .weeklyLessons details>summary small:last-child,.lessonRow>span small{color:#006d67;font-weight:650}
+  .weeklyLessons .lessonProgress b{font-size:17px}
+  .weeklyLessons .lessonProgress div{font-size:14px}
+  .weeklyLessons [data-sync]{display:block}
+  .weeklyLessons .lessonDate{margin:4px 0 0}
+  .weeklyLessons .lessonDate label{flex:1 1 146px}
+  .weeklyLessons .lessonDate button{flex:1 0 auto}
+  .lessonRow>span small{display:block;font-size:13px;line-height:1.4;margin:4px 0}
   .weeklyLessons h3{font-size:16px;margin:18px 0 6px}
   .lessonDate{grid-column:1/-1;display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:0 0 6px}
   .lessonDate label{flex:1 1 155px;min-width:0;margin:0}

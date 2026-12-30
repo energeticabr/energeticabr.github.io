@@ -1,11 +1,15 @@
-import weeks from './semanas.json' with {type:'json'}
-import courses from './praticagem-aulas.json' with {type:'json'}
-import { completionField } from './praticagem-aulas.js'
+import { weeklyPlan } from './grade-videoaulas.js'
+import { completionField, displayTime } from './praticagem-aulas.js'
 
-const modules=new Map(courses.flatMap(course=>course.modules.map(mod=>[mod.id,mod])))
+function add(parent,tag,text){
+  const node=document.createElement(tag)
+  if(text!=null) node.textContent=text
+  parent.append(node)
+  return node
+}
 
 export function showStudyPlan(main,history){
-  const options = Array.from({length:18}, (_,index) =>
+  const options = Array.from({length:weeklyPlan.length}, (_,index) =>
     `<option value="${index+1}">Semana ${index+1}</option>`)
   main.innerHTML = `
     <h1>Planejamento semanal</h1>
@@ -24,11 +28,15 @@ export function showStudyPlan(main,history){
       <button data-prev>Anterior</button>
       <button data-next>Próxima</button>
     </div>
-    <section class="lessons weeklyLessons">
-      <h2></h2>
+    <div class="lessons weeklyLessons" aria-label="Atividades da semana">
+      <div class="lessonProgress" aria-live="polite">
+        <b></b>
+        <progress aria-label="Atividades da semana concluídas"></progress>
+        <div data-load></div>
+      </div>
       <small data-sync></small>
       <div data-videos></div>
-    </section>`
+    </div>`
   const picker = main.querySelector('select')
   const sheet = main.querySelector('[data-sheet]')
   const image = sheet.querySelector('img')
@@ -37,42 +45,69 @@ export function showStudyPlan(main,history){
   const next = main.querySelector('[data-next]')
   const panel=main.querySelector('.weeklyLessons')
   const videos=panel.querySelector('[data-videos]')
-  const fields=new Map()
+  const activities=[]
+  const progress=panel.querySelector('progress')
   function refresh(){
+    if(panel.hidden) return
     const values=history.lessonValues()
-    let done=0
-    for(const [key,update] of fields){
-      const date=values.get(key) || ''
-      update(date)
-      if(date) done++
+    let finished=0, planned=0, watched=0, total=0, required=0
+    for(const {minutes,fields,details,info} of activities){
+      let count=0
+      for(const {video,update,time} of fields){
+        const {lesson,minutesKey,dateKey}=video
+        const date=values.get(dateKey) || ''
+        update(date)
+        if(date) count++
+        const duration=values.get(minutesKey) ?? lesson.minutes ?? lesson.estimatedMinutes
+        time.textContent=duration ? displayTime(duration)+(lesson.estimatedMinutes && !values.has(minutesKey)?' estimados':'') : 'Duração pendente'
+      }
+      const done=count===fields.length
+      details.classList.toggle('done',done)
+      info.textContent=(done?'✓ ':'')+count+' de '+fields.length+(fields.length===1?' videoaula':' videoaulas')
+      if(!minutes) continue
+      required++
+      planned+=minutes
+      total+=fields.length
+      watched+=count
+      if(done) finished++
     }
-    panel.querySelector('h2').textContent='Videoaulas · '+done+' de '+fields.size+' concluídas'
+    progress.max=required
+    progress.value=finished
+    panel.querySelector('b').textContent=finished+' de '+required+' atividades concluídas'
+    panel.querySelector('[data-load]').textContent='Tempo previsto: '+displayTime(planned)+' · '+watched+' de '+total+' videoaulas concluídas'
     panel.querySelector('[data-sync]').textContent=history.status()
   }
   function renderVideos(week){
-    fields.clear()
+    activities.length=0
     videos.replaceChildren()
     panel.hidden=!week
     if(!week) return
-    for(const [topic,...references] of week){
-      const heading=document.createElement('h3')
-      heading.textContent=topic
-      videos.append(heading)
-      for(const [id,...parts] of references){
-        const mod=modules.get(id)
-        if(!mod) continue
-        mod.lessons.forEach((lesson,index)=>{
-          if(parts.length && !parts.includes(index)) return
-          const key=id+':date:'+index
-          const row=document.createElement('div')
-          row.className='lessonRow'
-          const label=document.createElement('span')
-          label.textContent=lesson.title
-          row.append(label)
-          videos.append(row)
-          fields.set(key,completionField(history,row,topic+' · '+lesson.title,key))
-        })
+    for(const {activity,minutes,lessons} of week){
+      if(!minutes && !videos.querySelector('h3')){
+        add(videos,'h3','Continuação sem carga definida')
+        add(videos,'small','Avance conforme a disponibilidade. Estas aulas não entram na meta da semana.')
       }
+      if(!lessons.length){
+        add(videos,'p',activity+' · Sem novas videoaulas cadastradas.')
+        continue
+      }
+      const details=add(videos,'details')
+      const heading=add(details,'summary')
+      add(heading,'span',activity)
+      add(heading,'small',[minutes && displayTime(minutes),lessons[0].source].filter(Boolean).join(' · '))
+      const info=add(heading,'small')
+      const fields=[]
+      activities.push({details,info,fields,minutes})
+      lessons.forEach((video,index)=>{
+        const number='Videoaula '+(index+1)
+        const row=add(details,'div')
+        row.className='lessonRow'
+        const label=add(row,'span',number)
+        const time=add(label,'small')
+        if(video.title) add(row,'small',video.title)
+        const update=completionField(history,row,activity+' · '+number,video.dateKey)
+        fields.push({video,update,time})
+      })
     }
     refresh()
   }
@@ -83,7 +118,7 @@ export function showStudyPlan(main,history){
     image.alt = 'PSCPP 2027 · '+picker.selectedOptions[0].text
     image.src = (import.meta.env?.BASE_URL ?? '/')+'plano18/'+picker.value+'.png'
     sheet.scrollTop=sheet.scrollLeft=0
-    renderVideos(weeks[index])
+    renderVideos(weeklyPlan[index])
   }
   zoom.onclick = ()=>{
     const expand = image.style.width === '100%'

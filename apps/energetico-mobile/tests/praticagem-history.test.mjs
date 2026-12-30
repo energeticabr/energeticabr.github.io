@@ -1,3 +1,4 @@
+import { weeklyPlan,planByVideo } from '../src/ui/grade-videoaulas.js'
 import { SHAREPOINT_SITES } from '../../../portal/config.js'
 import { parseBZ } from '../src/ui/caderno-bz.js'
 import {openQuiz,questions} from '../src/ui/praticagem.js'
@@ -267,6 +268,19 @@ test('Planejamento semanal compartilha datas com Aulas e separa as 18 semanas',t
   main.querySelector('[data-plan]').click()
   const picker=main.querySelector('select')
   const rows=()=>main.querySelectorAll('.weeklyLessons .lessonRow')
+  const groups=()=>[...main.querySelectorAll('.weeklyLessons details')]
+  const bar=()=>main.querySelector('.weeklyLessons progress')
+  assert.equal(groups().length,4)
+  assert.deepEqual(groups().map(d=>d.querySelectorAll('.lessonRow').length),[3,2,4,2])
+  assert.deepEqual(groups().map(d=>d.querySelector('summary small').textContent),
+    ['5h 30min · Transmissões','5h 00min · Transmissões','4h 05min · Transmissões','3h 20min · Transmissões'])
+  assert.match(main.querySelector('[data-load]').textContent,/17h 55min/)
+  assert.equal(bar().max,4)
+  assert.equal(bar().value,0)
+  assert.match(rows()[0].textContent,/Videoaula 1.*2h 57min/)
+  assert.doesNotMatch(groups()[0].textContent,/Capítulo/i)
+  assert.match(rows()[0].textContent,/Nomenclatura.*Parte 1/i)
+  groups()[0].open=true
   const first=rows()[0]
   const input=first.querySelector('input')
   input.value='2026-01-15'
@@ -275,6 +289,21 @@ test('Planejamento semanal compartilha datas com Aulas e separa as 18 semanas',t
   first.querySelector('button').click()
   assert.equal(first.classList.contains('done'),true)
   assert.equal(rows()[1].querySelector('input').value,'')
+  assert.equal(bar().value,0)
+  assert.match(groups()[0].querySelector('summary').textContent,/1 de 3/)
+  for(const row of [rows()[1],rows()[2]]){
+    const date=row.querySelector('input')
+    date.value='2026-01-16'
+    date.onchange()
+    row.querySelector('button').click()
+  }
+  assert.equal(bar().value,1)
+  const remove=rows()[2].querySelector('input')
+  remove.value=''
+  remove.onchange()
+  assert.equal(bar().value,1)
+  rows()[2].querySelector('button').click()
+  assert.equal(bar().value,0)
   let total=rows().length
   for(let week=2;week<=18;week++){
     main.querySelector('[data-next]').click()
@@ -283,7 +312,7 @@ test('Planejamento semanal compartilha datas com Aulas e separa as 18 semanas',t
     assert.equal(main.querySelector('.weeklyLessons .done'),null)
   }
   main.querySelector('[data-next]').click()
-  assert.equal(total,352)
+  assert.equal(total,planByVideo.size)
   assert.equal(rows().length,0)
   picker.value='1'
   picker.onchange()
@@ -294,6 +323,8 @@ test('Planejamento semanal compartilha datas com Aulas e separa as 18 semanas',t
   section.open=true
   section.ontoggle()
   assert.equal(section.querySelector('input[type=date]').value,'2026-01-15')
+  assert.match(section.querySelector('.lessonRow').textContent,/Semana 1 · Arte Naval/)
+  assert.equal(section.querySelectorAll('.lessonRow')[1].querySelector('input[type=date]').value,'2026-01-16')
 })
 
 test('BZ mantém as letras e o comentário original no treino e na revisão sem enviar o material',async t=>{
@@ -353,4 +384,28 @@ test('BZ rejeita caderno com gabarito ausente ou alternativa faltando',()=>{
   assert.throws(()=>parseBZ([{...item,choices:item.choices.slice(1)}]))
   assert.throws(()=>parseBZ([item,item]))
   assert.throws(()=>parseBZ([{...item,note:''}]))
+})
+
+
+test('Atividades e duração seguem as linhas com tempo da grade, inclusive gravações divididas entre semanas',()=>{
+  const totals=[1075,1145,1410,1520,1330,1150,1340,1215,1275,1195,1185,1515,1080,1200,1125,960,915,710]
+  const scheduled=weeklyPlan.map(week=>week.filter(a=>a.minutes))
+  assert.deepEqual(scheduled.map(week=>week.length),[4,5,7,6,5,6,6,4,6,4,5,5,3,4,5,5,4,2])
+  assert.deepEqual(scheduled.map(week=>week.reduce((sum,a)=>sum+a.minutes,0)),totals)
+  for(const week of scheduled) for(const item of week){
+    assert.ok(item.lessons.length)
+    assert.doesNotMatch(item.activity,/capítulos? [0-9]/i)
+    assert.ok(item.lessons.every(v=>v.lesson.title && v.dateKey))
+  }
+  const videos=weeklyPlan.flat(2).flatMap(item=>item.lessons)
+  assert.equal(new Set(videos.map(v=>v.dateKey)).size,videos.length)
+  assert.equal(videos.length,348)
+  assert.match(weeklyPlan[1][4].lessons[0].lesson.title,/601.*Miguens/i)
+  assert.equal(weeklyPlan[11][1].lessons.length,1)
+  assert.equal(weeklyPlan[13][2].lessons.length,2)
+  assert.equal(weeklyPlan[14][1].lessons.length,3)
+  assert.equal(weeklyPlan[15][1].lessons.length,2)
+  assert.equal(weeklyPlan[16][0].lessons.length,3)
+  assert.match(weeklyPlan[16][1].lessons[0].lesson.title,/5.*Parte 1/)
+  assert.equal(weeklyPlan[17].filter(a=>!a.minutes).length,3)
 })

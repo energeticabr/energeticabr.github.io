@@ -1,7 +1,8 @@
+import { planByVideo } from './grade-videoaulas.js'
 import courses from './praticagem-aulas.json' with {type:'json'}
 
 const modules = courses.flatMap(course=>course.modules)
-const displayTime = minutes => minutes < 60 ? minutes+' min' : Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'min'
+export const displayTime = minutes => minutes < 60 ? minutes+' min' : Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'min'
 const today = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date())
 
 function element(parent,tag,text){
@@ -112,7 +113,9 @@ export function showLessons(main,history){
       mod.lessons.forEach((lesson,i)=>{
         const row=element(details,'div')
         row.className='lessonRow'
-        element(row,'span',(i+1)+'. '+lesson.title+(lesson.estimatedMinutes?' · estimativa da grade':''))
+        const label=element(row,'span',(i+1)+'. '+lesson.title+(lesson.estimatedMinutes?' · estimativa da grade':''))
+        const slot=planByVideo.get(mod.id+':'+i)
+        if(slot) element(label,'small','Semana '+slot.week+' · '+slot.activity+(slot.planned?'':' · Sem meta de tempo'))
         const input=field(row,'Minutos','number')
         input.min='1'
         input.max='10080'

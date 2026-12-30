@@ -1,127 +1,127 @@
 [
   [
-    ["Arte Naval · capítulos 1 e 3", ["live-f0c3b9a11eabe717"], ["live-68f52b6e94b9e48b"]],
-    ["Arte Naval · capítulos 2 e 8", ["live-02f39d9b4acf0064"], ["live-e527ac587522872a"]],
-    ["NORMAM 201 e 311", ["live-345777653f2f55d8"], ["live-19e2f8493886a142"]],
-    ["LESTA e RLESTA", ["live-99b6e969e74c5fe1"], ["live-9477b047f5eacb85"]]
+    {"activity":"Arte Naval · Nomenclatura e classificação dos navios","minutes":330,"videos":["live-f0c3b9a11eabe717:0","live-f0c3b9a11eabe717:1","live-68f52b6e94b9e48b:0"]},
+    {"activity":"Arte Naval · Geometria do navio e trabalhos do marinheiro","minutes":300,"videos":["live-02f39d9b4acf0064:0","live-e527ac587522872a:0"]},
+    {"activity":"NORMAM 201 e 311","minutes":245,"videos":["live-345777653f2f55d8:0","live-19e2f8493886a142:0","live-19e2f8493886a142:1","live-19e2f8493886a142:2"]},
+    {"activity":"LESTA e RLESTA","minutes":200,"videos":["live-99b6e969e74c5fe1:0","live-9477b047f5eacb85:0"]}
   ],
   [
-    ["Arte Naval · capítulos 9 e 10", ["live-7802cc48b686b3f0"], ["live-e874583d7bdde15e"]],
-    ["Miguens · capítulos 2 e 3", ["live-803f665e261776ac"], ["live-900da339c8a159e4"]],
-    ["Miguens · capítulos 4, 7, 11 e 12", ["live-1fb4380c17748a68"], ["live-653be6e7d586b570"], ["live-13c563b55bdae266"], ["live-2a1894a3c50e110b"]],
-    ["Roteiro", ["live-15c745e9eae803f8"]],
-    ["NORMAM 601 · Miguens 13", ["live-ee83d8ad42af4b02"]]
+    {"activity":"Arte Naval · Aparelhos de laborar e de fundear","minutes":270,"videos":["live-7802cc48b686b3f0:0","live-7802cc48b686b3f0:1","live-e874583d7bdde15e:0"]},
+    {"activity":"Miguens · Projeções cartográficas e agulhas náuticas","minutes":310,"videos":["live-803f665e261776ac:0","live-803f665e261776ac:1","live-900da339c8a159e4:0","live-900da339c8a159e4:1"]},
+    {"activity":"Miguens · Posição no mar, linhas de posição, instrumentos e publicações","minutes":245,"videos":["live-1fb4380c17748a68:0","live-653be6e7d586b570:0","live-13c563b55bdae266:0","live-13c563b55bdae266:1","live-2a1894a3c50e110b:0"]},
+    {"activity":"Roteiro","minutes":235,"videos":["live-15c745e9eae803f8:0","live-15c745e9eae803f8:1"]},
+    {"activity":"NORMAM 601 e Miguens · Auxílios à navegação","minutes":85,"videos":["bz-9a4cdc56afa4c085:0"]}
   ],
   [
-    ["Miguens · capítulos 14 e 38", ["live-62bda24db17324ce"], ["live-6d3f13550f31c905"]],
-    ["BTM", ["live-1bae31011a9f35bf"], ["live-c50029fa621a48b6"], ["live-467c90d632eca30b"], ["live-6c38c9a5a3ef7f60"], ["live-e87c7069f5283159"], ["live-050de148bfbd4278"], ["live-7b9d221ce4e03b7a"], ["live-3c204d0260960db6"]],
-    ["IMO A.1106 · AIS", ["live-ede31080593a42c4"]],
-    ["Radar e ECDIS", ["bz-6941d6b404088416"], ["bz-5377d6059dfc0521"]],
-    ["NORMAM 511", ["bz-0ae021db17a5ac32"]],
-    ["Navegação integrada e SOLAS", ["bz-99237e7b8a805a85"], ["bz-4b349eb81c919361"], ["bz-a2dffa9005640d9b"], ["bz-50395818a5f21d3f"]],
-    ["NORMAM 204", ["live-87e12b558e9a1e91"]]
+    {"activity":"Miguens · Radar e sistemas de navegação","minutes":285,"videos":["live-62bda24db17324ce:0","live-62bda24db17324ce:1","live-62bda24db17324ce:2","live-6d3f13550f31c905:0","live-6d3f13550f31c905:1"]},
+    {"activity":"BTM · Bridge Team Management","minutes":210,"videos":["live-1bae31011a9f35bf:0","live-c50029fa621a48b6:0","live-467c90d632eca30b:0","live-6c38c9a5a3ef7f60:0","live-e87c7069f5283159:0","live-050de148bfbd4278:0","live-7b9d221ce4e03b7a:0","live-3c204d0260960db6:0"]},
+    {"activity":"IMO A.1106 · AIS","minutes":155,"videos":["live-ede31080593a42c4:0","live-ede31080593a42c4:1"]},
+    {"activity":"Radar e ECDIS · IMO 192(79) e MSC.530(106)","minutes":60,"videos":["bz-6941d6b404088416:0","bz-5377d6059dfc0521:0"]},
+    {"activity":"NORMAM 511","minutes":195,"videos":["bz-0ae021db17a5ac32:0","bz-0ae021db17a5ac32:1"]},
+    {"activity":"Navegação integrada e SOLAS","minutes":180,"videos":["bz-99237e7b8a805a85:0","bz-4b349eb81c919361:0","bz-a2dffa9005640d9b:0","bz-50395818a5f21d3f:0"]},
+    {"activity":"NORMAM 204","minutes":325,"videos":["live-87e12b558e9a1e91:0","live-87e12b558e9a1e91:1"]}
   ],
   [
-    ["RIPEAM", ["live-c4585eb2bf6c5335"], ["live-39ceb2886a8c2351"], ["live-4d868aacc0e6375f"], ["live-0892121dea71cc5a"]],
-    ["NORMAM 602", ["live-4f060731d7584591"]],
-    ["NORMAM 202 · capítulo 11", ["live-9414a26fdb5bf641"]],
-    ["SMCP · introdução e geral", ["bz-a0a9680ab6fb235e"], ["bz-f7efed0417b48e35"]],
-    ["CIS", ["live-3af50451a8b3d29d"]],
-    ["NORMAM 302 e LOTM", ["live-462e412d392cfcb3"], ["live-2cf0d8f2ad287234"]]
+    {"activity":"RIPEAM","minutes":680,"videos":["live-c4585eb2bf6c5335:0","live-39ceb2886a8c2351:0","live-39ceb2886a8c2351:1","live-4d868aacc0e6375f:0","live-4d868aacc0e6375f:1","live-0892121dea71cc5a:0"]},
+    {"activity":"NORMAM 602","minutes":120,"videos":["live-4f060731d7584591:0"]},
+    {"activity":"NORMAM 202","minutes":70,"videos":["live-9414a26fdb5bf641:0"]},
+    {"activity":"SMCP · Introdução e geral","minutes":115,"videos":["bz-a0a9680ab6fb235e:0","bz-f7efed0417b48e35:0","bz-f7efed0417b48e35:1"]},
+    {"activity":"CIS","minutes":135,"videos":["live-3af50451a8b3d29d:0"]},
+    {"activity":"NORMAM 302 e LOTM","minutes":400,"videos":["live-462e412d392cfcb3:0","live-2cf0d8f2ad287234:0","live-2cf0d8f2ad287234:1","live-2cf0d8f2ad287234:2"]}
   ],
   [
-    ["BPG · capítulos 2 e 3", ["bz-5d23aecbd9201a6d"], ["bz-82ae47301624a186"]],
-    ["Meteorologia · capítulos 1 a 5", ["bz-4256427181bec711"], ["bz-df381591856add7e"], ["bz-6eaf702798991166"], ["bz-a5e5c0d53a585c3e"], ["bz-6a3db981ef38bbd1"]],
-    ["Introdução à hidrodinâmica · Padilha", ["live-1d78858b4915db70"]],
-    ["Naval Shiphandling · NSH", ["bz-ef71284cdccd04fd"]],
-    ["LAR", ["live-5668982708be00db"]]
+    {"activity":"BPG · Organização da ponte e planejamento da passagem","minutes":330,"videos":["bz-5d23aecbd9201a6d:0","bz-82ae47301624a186:0","bz-82ae47301624a186:1","bz-82ae47301624a186:2","bz-82ae47301624a186:3","bz-82ae47301624a186:4"]},
+    {"activity":"Meteorologia · Atmosfera e estabilidade","minutes":175,"videos":["bz-4256427181bec711:0","bz-df381591856add7e:0","bz-6eaf702798991166:0","bz-a5e5c0d53a585c3e:0","bz-6a3db981ef38bbd1:0"]},
+    {"activity":"Introdução à hidrodinâmica · Padilha","minutes":130,"videos":["live-1d78858b4915db70:0","live-1d78858b4915db70:1","live-1d78858b4915db70:2"]},
+    {"activity":"NSH Definitivo","minutes":375,"videos":["bz-ef71284cdccd04fd:0","bz-ef71284cdccd04fd:1","bz-ef71284cdccd04fd:2","bz-ef71284cdccd04fd:3","bz-ef71284cdccd04fd:4","bz-ef71284cdccd04fd:5","bz-ef71284cdccd04fd:6"]},
+    {"activity":"LAR","minutes":320,"videos":["live-5668982708be00db:0","live-5668982708be00db:1"]}
   ],
   [
-    ["BPG · capítulos 5 e 6", ["bz-c63ca605877207de"], ["bz-f57fef738c968357"]],
-    ["Meteorologia · capítulos 6 a 8", ["bz-85d232c2b927fba6"], ["bz-cebc15e03800860b"], ["bz-c5de10261aa48b0f"]],
-    ["PNA · conceitos de física I", ["bz-d422b87edbce4a42", 0]],
-    ["Resistência · seções 1 e 3", ["bz-d422b87edbce4a42", 1], ["bz-8de4067b436eab11"]],
-    ["EROG", ["live-c7bd229af11b3a06"]],
-    ["Avisos aos Navegantes", ["live-ebcf69241e2c39c0"]]
+    {"activity":"BPG · Entrada e posicionamento seguro","minutes":330,"videos":["bz-c63ca605877207de:0","bz-c63ca605877207de:1","bz-f57fef738c968357:0","bz-f57fef738c968357:1"]},
+    {"activity":"Meteorologia · Pressão, dados e circulação","minutes":135,"videos":["bz-85d232c2b927fba6:0","bz-cebc15e03800860b:0","bz-c5de10261aa48b0f:0"]},
+    {"activity":"PNA Definitivo · Conceitos de Física I","minutes":75,"videos":["bz-d422b87edbce4a42:0"]},
+    {"activity":"PNA Definitivo · Resistência friccional e introdução","minutes":310,"videos":["bz-d422b87edbce4a42:1","bz-8de4067b436eab11:0","bz-8de4067b436eab11:1","bz-8de4067b436eab11:2","bz-8de4067b436eab11:3"]},
+    {"activity":"EROG","minutes":260,"videos":["live-c7bd229af11b3a06:0","live-c7bd229af11b3a06:1"]},
+    {"activity":"Avisos aos Navegantes","minutes":40,"videos":["live-ebcf69241e2c39c0:0"]}
   ],
   [
-    ["PNA · conceitos de física II", ["bz-b730280de2f7dff6", 0]],
-    ["Resistência · seções 4 e 5", ["bz-b730280de2f7dff6", 1, 2, 3, 4], ["bz-21f2a79db7b94b58"]],
-    ["Meteorologia · capítulos 9 e 12", ["bz-092caaed915d8c81"], ["bz-5e5d7dd6faae2f61"]],
-    ["NORMAM 501", ["bz-9236a52e0b212722"]],
-    ["SMCP · glossário", ["bz-f73e995861ea928e"]],
-    ["Resistência · revisão e fixação", ["bz-326f763e27bf57db"]]
+    {"activity":"PNA Definitivo · Conceitos de Física II","minutes":50,"videos":["bz-b730280de2f7dff6:0"]},
+    {"activity":"PNA Definitivo · Resistência de ondas e outros componentes","minutes":500,"videos":["bz-b730280de2f7dff6:1","bz-b730280de2f7dff6:2","bz-b730280de2f7dff6:3","bz-b730280de2f7dff6:4","bz-21f2a79db7b94b58:0","bz-21f2a79db7b94b58:1","bz-21f2a79db7b94b58:2","bz-21f2a79db7b94b58:3","bz-21f2a79db7b94b58:4","bz-21f2a79db7b94b58:5","bz-21f2a79db7b94b58:6"]},
+    {"activity":"Meteorologia · Sistemas atmosféricos e previsão","minutes":75,"videos":["bz-092caaed915d8c81:0","bz-5e5d7dd6faae2f61:0"]},
+    {"activity":"NORMAM 501/DHN","minutes":70,"videos":["bz-9236a52e0b212722:0"]},
+    {"activity":"SMCP · Glossário","minutes":435,"videos":["bz-f73e995861ea928e:0","bz-f73e995861ea928e:1","bz-f73e995861ea928e:2","bz-f73e995861ea928e:3","bz-f73e995861ea928e:4","bz-f73e995861ea928e:5","bz-f73e995861ea928e:6","bz-f73e995861ea928e:7","bz-f73e995861ea928e:8"]},
+    {"activity":"Resistência · Revisão e fixação","minutes":210,"videos":["bz-326f763e27bf57db:0","bz-326f763e27bf57db:1"]}
   ],
   [
-    ["Propulsão · seções 1, 2, 4 e 6", ["bz-84c98b25a34861f7"], ["bz-07c2a34fe862c1f6"], ["bz-984ef9942fbed20e"], ["bz-60332bf5896387ad"]],
-    ["Meteorologia · Valgas 1 e 2", ["live-4391f1292f2d8ef5"], ["live-3de4870da24ce881"]],
-    ["NORMAM 112 e Portaria 37", ["live-f654b05ab7bdd6b9"], ["live-615cd5effee2c2f7"]],
-    ["Direito Processual Marítimo · capítulo 1", ["bz-2da6c977113f06c0"]]
+    {"activity":"PNA Definitivo · Propulsão I","minutes":655,"videos":["bz-84c98b25a34861f7:0","bz-84c98b25a34861f7:1","bz-07c2a34fe862c1f6:0","bz-07c2a34fe862c1f6:1","bz-07c2a34fe862c1f6:2","bz-07c2a34fe862c1f6:3","bz-984ef9942fbed20e:0","bz-984ef9942fbed20e:1","bz-984ef9942fbed20e:2","bz-60332bf5896387ad:0","bz-60332bf5896387ad:1","bz-60332bf5896387ad:2","bz-60332bf5896387ad:3"]},
+    {"activity":"Meteorologia · Valgas I","minutes":315,"videos":["live-4391f1292f2d8ef5:0","live-4391f1292f2d8ef5:1","live-3de4870da24ce881:0"]},
+    {"activity":"NORMAM 112 e Portaria 37","minutes":120,"videos":["live-f654b05ab7bdd6b9:0","live-615cd5effee2c2f7:0"]},
+    {"activity":"Direito Processual Marítimo · Introdução","minutes":125,"videos":["bz-2da6c977113f06c0:0","bz-2da6c977113f06c0:1","bz-2da6c977113f06c0:2"]}
   ],
   [
-    ["Propulsão · seções 7 e 10", ["bz-f7a92471d5f5da96"], ["bz-6250a110d429a909"]],
-    ["Meteorologia · Valgas 3 a 5", ["live-32bf340f30a5a640"], ["live-c822bac96b895ad9"], ["live-021fbefc7c9c9acd"]],
-    ["Miguens · capítulo 42", ["live-7faeaa6d7b306bd5"]],
-    ["Direito Processual Marítimo · capítulos 2 e 3 e Lei 7.642", ["bz-8d2f62034ffcd15d"], ["bz-736cd10d0f17e062"]],
-    ["Controlabilidade · seções 1 a 3", ["bz-76606e651232ed68"], ["bz-75ef04cfa4500604"], ["bz-54af6866442c5565"]],
-    ["Propulsão · revisão e fixação", ["bz-af0dfc7c34283675"]]
+    {"activity":"PNA Definitivo · Propulsão II","minutes":335,"videos":["bz-f7a92471d5f5da96:0","bz-f7a92471d5f5da96:1","bz-f7a92471d5f5da96:2","bz-f7a92471d5f5da96:3","bz-6250a110d429a909:0","bz-6250a110d429a909:1","bz-6250a110d429a909:2","bz-6250a110d429a909:3"]},
+    {"activity":"Meteorologia · Valgas II","minutes":220,"videos":["live-32bf340f30a5a640:0","live-c822bac96b895ad9:0","live-021fbefc7c9c9acd:0"]},
+    {"activity":"Miguens · Navegação com mau tempo","minutes":110,"videos":["live-7faeaa6d7b306bd5:0"]},
+    {"activity":"Direito Processual Marítimo · Tribunal, Procuradoria e Lei 7.642","minutes":105,"videos":["bz-8d2f62034ffcd15d:0","bz-736cd10d0f17e062:0","bz-736cd10d0f17e062:1"]},
+    {"activity":"PNA Definitivo · Controlabilidade I","minutes":325,"videos":["bz-76606e651232ed68:0","bz-75ef04cfa4500604:0","bz-75ef04cfa4500604:1","bz-75ef04cfa4500604:2","bz-54af6866442c5565:0","bz-54af6866442c5565:1","bz-54af6866442c5565:2"]},
+    {"activity":"Propulsão · Revisão e fixação","minutes":180,"videos":["bz-af0dfc7c34283675:0","bz-af0dfc7c34283675:1"]}
   ],
   [
-    ["Controlabilidade · seções 4, 5, 6 e 10", ["bz-4248acbf3db9abf6"], ["bz-60095ab733a5662f"], ["bz-17b7c444931a5d47"], ["bz-3113512df2ecad00"]],
-    ["Meteorologia · Valgas 6 e 8", ["live-316e81ef6110079f"], ["live-cfd1f4745cf1ae41"]],
-    ["Direito Processual Marítimo · capítulos 4 e 5", ["bz-24cd94ff24dc2675"], ["bz-3d29c9d30dc7d9e5"]],
-    ["NORMAM 224", ["bz-5a5a83cccf6fd914"]]
+    {"activity":"PNA Definitivo · Controlabilidade II","minutes":680,"videos":["bz-4248acbf3db9abf6:0","bz-4248acbf3db9abf6:1","bz-4248acbf3db9abf6:2","bz-60095ab733a5662f:0","bz-60095ab733a5662f:1","bz-60095ab733a5662f:2","bz-17b7c444931a5d47:0","bz-17b7c444931a5d47:1","bz-17b7c444931a5d47:2","bz-3113512df2ecad00:0","bz-3113512df2ecad00:1","bz-3113512df2ecad00:2","bz-3113512df2ecad00:3","bz-3113512df2ecad00:4","bz-3113512df2ecad00:5"]},
+    {"activity":"Meteorologia · Valgas III","minutes":385,"videos":["live-316e81ef6110079f:0","live-316e81ef6110079f:1","live-cfd1f4745cf1ae41:0"]},
+    {"activity":"Direito Processual Marítimo · Acidentes e fatos da navegação","minutes":110,"videos":["bz-24cd94ff24dc2675:0","bz-3d29c9d30dc7d9e5:0"]},
+    {"activity":"NORMAM 224","minutes":20,"videos":["bz-5a5a83cccf6fd914:0"]}
   ],
   [
-    ["Controlabilidade · seções 12 a 14", ["bz-8d362b4e489b2bfa"], ["bz-dd4fac029ab49ac5"], ["bz-c226166ba306bc54"]],
-    ["Meteorologia · Valgas 9, 10, 13 e 14", ["live-3c677ceedfa0030e"], ["live-2508f1b6c891801f"], ["live-40bf5e3ca23ffc97"], ["live-563b7169703ffc35"]],
-    ["Direito Processual Marítimo · capítulos 7 e 8", ["bz-e59a96b5e6738758"], ["bz-6fefb673ab370550"]],
-    ["Miguens · capítulo 10", ["live-8d8fdfa4d96515fa"]],
-    ["NORMAM 701", ["bz-8758e5244060adbc"]]
+    {"activity":"PNA Definitivo · Controlabilidade III","minutes":560,"videos":["bz-8d362b4e489b2bfa:0","bz-8d362b4e489b2bfa:1","bz-8d362b4e489b2bfa:2","bz-dd4fac029ab49ac5:0","bz-dd4fac029ab49ac5:1","bz-dd4fac029ab49ac5:2","bz-dd4fac029ab49ac5:3","bz-c226166ba306bc54:0","bz-c226166ba306bc54:1","bz-c226166ba306bc54:2","bz-c226166ba306bc54:3","bz-c226166ba306bc54:4"]},
+    {"activity":"Meteorologia · Valgas IV","minutes":255,"videos":["live-3c677ceedfa0030e:0","live-2508f1b6c891801f:0","live-40bf5e3ca23ffc97:0","live-563b7169703ffc35:0"]},
+    {"activity":"Direito Processual Marítimo · Inquérito e processo","minutes":155,"videos":["bz-e59a96b5e6738758:0","bz-6fefb673ab370550:0"]},
+    {"activity":"Miguens · Marés e correntes","minutes":160,"videos":["live-8d8fdfa4d96515fa:0"]},
+    {"activity":"NORMAM 701","minutes":55,"videos":["bz-8758e5244060adbc:0"]}
   ],
   [
-    ["Mesquita · capítulos 2 a 4", ["bz-118890ac8ed835db"], ["bz-ae0ed591688d3a02"], ["bz-5b44afaedc5fada0"]],
-    ["Rebocadores Portuários", ["live-391b1e74250f8b7f"]],
-    ["Direito Processual Marítimo · capítulos 9 a 11", ["bz-1a550a1d122cf3a2"], ["bz-1745f2fad98ee17d"], ["bz-157d2abceec4d87d"]],
-    ["TUP · capítulos 1 e 2", ["bz-f831d1d69d3dfd66"], ["bz-c5648ee7cfb16ff8"]],
-    ["Controlabilidade · revisão e fixação", ["bz-a495ba33a0199b37"]]
+    {"activity":"Mesquita · Manobrabilidade I","minutes":120,"videos":["bz-118890ac8ed835db:0","bz-ae0ed591688d3a02:0","bz-5b44afaedc5fada0:0"]},
+    {"activity":"Rebocadores Portuários","minutes":160,"videos":["live-391b1e74250f8b7f:0"]},
+    {"activity":"Direito Processual Marítimo · Recursos, registro e decisões","minutes":145,"videos":["bz-1a550a1d122cf3a2:0","bz-1745f2fad98ee17d:0","bz-157d2abceec4d87d:0"]},
+    {"activity":"TUP · Projeto e tipos de rebocadores","minutes":790,"videos":["bz-f831d1d69d3dfd66:0","bz-c5648ee7cfb16ff8:0","bz-c5648ee7cfb16ff8:1","bz-c5648ee7cfb16ff8:2","bz-c5648ee7cfb16ff8:3","bz-c5648ee7cfb16ff8:4","bz-c5648ee7cfb16ff8:5","bz-c5648ee7cfb16ff8:6","bz-c5648ee7cfb16ff8:7","bz-c5648ee7cfb16ff8:8","bz-c5648ee7cfb16ff8:9","bz-c5648ee7cfb16ff8:10","bz-c5648ee7cfb16ff8:11","bz-c5648ee7cfb16ff8:12"]},
+    {"activity":"Controlabilidade · Revisão e fixação","minutes":300,"videos":["bz-a495ba33a0199b37:0","bz-a495ba33a0199b37:1"]}
   ],
   [
-    ["Mesquita · capítulos 5 a 7", ["bz-375ad4197c82697e"], ["bz-0c8bea1e5fe4a748"], ["bz-475585cbd1d78bd3"]],
-    ["TUP · capítulos 3 a 5", ["bz-b9f77d4f90ecaa98"], ["bz-306e2d33a3b08337"], ["bz-f337c1079bdcdc8f"]],
-    ["SRF · capítulos 1 a 4", ["bz-425219b488f1a231"], ["bz-fc32a76335247c85"], ["bz-d1ae70854ce19aca"], ["bz-6fe6e571654b4bfe"]]
+    {"activity":"Mesquita · Manobrabilidade II","minutes":145,"videos":["bz-375ad4197c82697e:0","bz-0c8bea1e5fe4a748:0","bz-475585cbd1d78bd3:0"]},
+    {"activity":"TUP · Métodos de assistência, capacidade e tração","minutes":610,"videos":["bz-b9f77d4f90ecaa98:0","bz-b9f77d4f90ecaa98:1","bz-306e2d33a3b08337:0","bz-306e2d33a3b08337:1","bz-306e2d33a3b08337:2","bz-306e2d33a3b08337:3","bz-306e2d33a3b08337:4","bz-306e2d33a3b08337:5","bz-306e2d33a3b08337:6","bz-f337c1079bdcdc8f:0","bz-f337c1079bdcdc8f:1"]},
+    {"activity":"SRF · Introdução, equações, similaridade e resistência","minutes":325,"videos":["bz-425219b488f1a231:0","bz-425219b488f1a231:1","bz-fc32a76335247c85:0","bz-d1ae70854ce19aca:0","bz-6fe6e571654b4bfe:0"]}
   ],
   [
-    ["Mesquita · capítulos 8 a 11", ["bz-b637cca81044d240"], ["bz-b268152587d4bbe9"], ["bz-2e58777d87be8dc0"], ["bz-ad05b04eb27657e2"]],
-    ["TUP · capítulos 6, 7 e 9", ["bz-267c82970097193a"], ["bz-2fe4e28f48c3e33e"], ["bz-e4612368e25e2646"]],
-    ["SRF · capítulo 5, partes 1 e 2", ["bz-7d92465115170497", 0, 1]],
-    ["Estabilidade dos rebocadores · capítulo 2", ["bz-4553551a3c8a5e2c"]]
+    {"activity":"Mesquita · Manobrabilidade III","minutes":140,"videos":["bz-b637cca81044d240:0","bz-b268152587d4bbe9:0","bz-2e58777d87be8dc0:0","bz-ad05b04eb27657e2:0"]},
+    {"activity":"TUP · Interação, equipamentos e escolta","minutes":555,"videos":["bz-267c82970097193a:0","bz-267c82970097193a:1","bz-267c82970097193a:2","bz-2fe4e28f48c3e33e:0","bz-2fe4e28f48c3e33e:1","bz-2fe4e28f48c3e33e:2","bz-2fe4e28f48c3e33e:3","bz-2fe4e28f48c3e33e:4","bz-e4612368e25e2646:0","bz-e4612368e25e2646:1"]},
+    {"activity":"SRF · Escoamento invíscido, aulas 1 e 2","minutes":375,"videos":["bz-7d92465115170497:0","bz-7d92465115170497:1"]},
+    {"activity":"Estabilidade dos rebocadores","minutes":130,"videos":["bz-4553551a3c8a5e2c:0","bz-4553551a3c8a5e2c:1"]}
   ],
   [
-    ["SFM · capítulos 1 a 5", ["live-ec3e9e5fbf768e1c"], ["live-19cd9dd3de4bbf57"], ["live-48f5dae5dcfe7477"], ["live-3491ac09d7beecce"], ["live-fa05fae6bd257ad3"]],
-    ["SRF · restante do capítulo 5", ["bz-7d92465115170497", 2, 3, 4]],
-    ["Bertram · capítulos 2 e 3", ["bz-74c09eae66b5f890"], ["bz-813094e97c4b11b6"]],
-    ["IMO A.1045", ["live-9f744edcee5f4acb"]],
-    ["IMO MSC.1/Circ.1428", ["bz-25f13c7a493adad7"]]
+    {"activity":"SFM · Chegada e atracação","minutes":595,"videos":["live-ec3e9e5fbf768e1c:0","live-ec3e9e5fbf768e1c:1","live-19cd9dd3de4bbf57:0","live-19cd9dd3de4bbf57:1","live-48f5dae5dcfe7477:0","live-3491ac09d7beecce:0","live-fa05fae6bd257ad3:0"]},
+    {"activity":"SRF · Escoamento invíscido, continuação","minutes":300,"videos":["bz-7d92465115170497:2","bz-7d92465115170497:3","bz-7d92465115170497:4"]},
+    {"activity":"Bertram · Propulsores, resistência e propulsão","minutes":140,"videos":["bz-74c09eae66b5f890:0","bz-813094e97c4b11b6:0"]},
+    {"activity":"IMO A.1045","minutes":75,"videos":["live-9f744edcee5f4acb:0"]},
+    {"activity":"IMO MSC.1/Circ.1428","minutes":15,"videos":["bz-25f13c7a493adad7:0"]}
   ],
   [
-    ["SFM · capítulos 6, 8 e 9", ["live-9c5a17bfbf8ea191"], ["live-eeabf1a1d73715e0"], ["live-3e7ceb98a7161eae"]],
-    ["SRF · capítulo 6, partes 1 e 2", ["bz-2ca6a66de0b9762b", 0, 1]],
-    ["Bertram · capítulo 6", ["bz-3aa24f474a77ecb6"]],
-    ["Mooring and Anchoring Ships · capítulo 6", ["bz-439bc7c3f51e120d"]],
-    ["IMO A.960", ["bz-cf23f931e1647a63"]]
+    {"activity":"SFM · Desatracação, fundeio e manobras especiais","minutes":565,"videos":["live-9c5a17bfbf8ea191:0","live-eeabf1a1d73715e0:0","live-eeabf1a1d73715e0:1","live-eeabf1a1d73715e0:2","live-3e7ceb98a7161eae:0","live-3e7ceb98a7161eae:1"]},
+    {"activity":"SRF · Escoamento ao redor do casco, aulas 1 e 2","minutes":185,"videos":["bz-2ca6a66de0b9762b:0","bz-2ca6a66de0b9762b:1"]},
+    {"activity":"Bertram · Manobra do navio","minutes":115,"videos":["bz-3aa24f474a77ecb6:0","bz-3aa24f474a77ecb6:1"]},
+    {"activity":"Mooring and Anchoring Ships · Fundear","minutes":75,"videos":["bz-439bc7c3f51e120d:0"]},
+    {"activity":"IMO A.960","minutes":20,"videos":["bz-cf23f931e1647a63:0"]}
   ],
   [
-    ["SRF · restante do capítulo 6", ["bz-2ca6a66de0b9762b", 2, 3, 4]],
-    ["Nayak · capítulos 5 e 6", ["bz-148d0e47dea5d034"], ["bz-5a53efad7a6670a7"]],
-    ["Arte Naval · capítulo 12", ["bz-b44730a66c9cbbd8"]],
-    ["Miguens · capítulo 40", ["live-6363c07b9d9e1753"]]
+    {"activity":"SRF · Escoamento ao redor do casco, continuação","minutes":330,"videos":["bz-2ca6a66de0b9762b:2","bz-2ca6a66de0b9762b:3","bz-2ca6a66de0b9762b:4"]},
+    {"activity":"Nayak · Previsão e uso de dados hidrometeorológicos","minutes":145,"videos":["bz-5a53efad7a6670a7:2","bz-5a53efad7a6670a7:1","bz-5a53efad7a6670a7:0","bz-734f6351aa20060b:0"]},
+    {"activity":"Arte Naval · Manobra do navio","minutes":280,"videos":["bz-b44730a66c9cbbd8:0","bz-b44730a66c9cbbd8:1","bz-b44730a66c9cbbd8:2","bz-b44730a66c9cbbd8:3","bz-b44730a66c9cbbd8:4","bz-b44730a66c9cbbd8:5"]},
+    {"activity":"Miguens · Navegação em rios","minutes":160,"videos":["live-6363c07b9d9e1753:0"]}
   ],
   [
-    ["SBG · capítulos 1, 3, 11 e 12", ["bz-df21275ff3cb347c"], ["bz-d4f0f35a5585b371"], ["bz-a439d431bf6dc3a2"], ["bz-b053d02f046c79a4"]],
-    ["Economia Marítima · introdução e capítulos 1 a 3", ["bz-26ab9fa9b83d6bfe"], ["bz-2d486caeeaf65144"], ["bz-5b014fea1530a625"], ["bz-59137aa663724d81"]],
-    ["Continuar SRF", ["bz-fd2329548013cc1e"], ["bz-3b762b7621164853"]],
-    ["Continuar Nayak", ["bz-734f6351aa20060b"]],
-    ["Continuar Economia Marítima", ["bz-cb2b0e7a303e2235"], ["bz-72b7ffd9cbc3a1f5"], ["bz-ee18266e35b3960e"], ["bz-c1f8c8380cbb2508"], ["bz-584f031ebe758d1d"], ["bz-b145102db357e0b9"], ["bz-7266a3c82a47c3c9"], ["bz-ba84d057c0be2c96"], ["bz-5b40555efa995789"], ["bz-5fd68dd947b08920"], ["bz-f3b42700a5a62ccd"], ["bz-87f5dd404f0b6e17"], ["bz-6352519767eed9b5"], ["bz-6ae3785f82b8a55f"]]
+    {"activity":"SBG · Emoções, pressão, tecnologia e gestão profissional","minutes":140,"videos":["bz-df21275ff3cb347c:0","bz-d4f0f35a5585b371:0","bz-a439d431bf6dc3a2:0","bz-b053d02f046c79a4:0"]},
+    {"activity":"Economia Marítima · Introdução, mercado e ciclos","minutes":570,"videos":["bz-26ab9fa9b83d6bfe:0","bz-26ab9fa9b83d6bfe:1","bz-26ab9fa9b83d6bfe:2","bz-26ab9fa9b83d6bfe:3","bz-26ab9fa9b83d6bfe:4","bz-2d486caeeaf65144:0","bz-5b014fea1530a625:0","bz-59137aa663724d81:0"]},
+    {"activity":"Continuar SRF","minutes":0,"videos":["bz-fd2329548013cc1e:0","bz-fd2329548013cc1e:1","bz-fd2329548013cc1e:2","bz-3b762b7621164853:0"]},
+    {"activity":"Continuar Nayak","minutes":0,"videos":[]},
+    {"activity":"Continuar Economia Marítima","minutes":0,"videos":["bz-cb2b0e7a303e2235:0","bz-72b7ffd9cbc3a1f5:0","bz-ee18266e35b3960e:0","bz-c1f8c8380cbb2508:0","bz-584f031ebe758d1d:0","bz-b145102db357e0b9:0","bz-7266a3c82a47c3c9:0","bz-ba84d057c0be2c96:0","bz-5b40555efa995789:0","bz-5fd68dd947b08920:0","bz-f3b42700a5a62ccd:0","bz-87f5dd404f0b6e17:0","bz-6352519767eed9b5:0","bz-6ae3785f82b8a55f:0"]}
   ]
 ]
