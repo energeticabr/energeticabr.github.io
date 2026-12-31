@@ -341,6 +341,15 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
   @keyframes spin{to{transform:rotate(360deg)}}
   @media(prefers-reduced-motion:reduce){.app-loading__spinner{animation:none}}
   dialog::backdrop{background:#071e35bb}
+  dialog.newVisual{
+    position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+    margin:auto;box-sizing:border-box;width:min(340px,100% - 32px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));
+    height:fit-content;max-height:calc(100dvh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto;
+    padding:20px;border-radius:16px;background:white;color:#082947;text-align:center;overflow-wrap:anywhere
+  }
+  .newVisual button{text-align:center}
+  .newVisual button:first-of-type{background:#076978;color:white}
+  .newVisual button:last-child{margin-bottom:0}
   dialog[aria-label="Praticagem"],dialog[aria-label="Mestre Amador"]{margin:0 auto;inset:0;overflow:auto}
   header{position:sticky;top:0;z-index:2;display:flex;gap:6px;align-items:center;justify-content:space-between;background:#082947;color:white;padding:calc(env(safe-area-inset-top) + 14px) 18px 14px}
   main{padding:18px 16px calc(30px + env(safe-area-inset-bottom))}
@@ -1047,10 +1056,9 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
     const add=main.querySelector('[data-new-visual]')
     if(add) add.onclick=()=>{
       const popup=document.createElement('dialog')
-      popup.style.cssText='width:min(340px,90vw);height:auto;margin:auto;padding:20px;border:0;border-radius:16px;background:white;color:#082947;text-align:center'
+      popup.className='newVisual'
       popup.innerHTML='<strong>Deseja criar um novo visual para <span></span>?</strong><p>O novo treino começa do zero. Você poderá voltar ao anterior.</p><button>Sim</button><button>Não</button>'
       popup.querySelector('span').textContent=profileName || practiceProfiles.find(([,id])=>id===profileId)[0]
-      popup.querySelector('button').style.cssText='background:#076978;color:white;text-align:center'
       const [yes,no]=popup.querySelectorAll('button')
       no.onclick=()=>popup.close()
       popup.oncancel=event=>{if(yes.disabled) event.preventDefault()}
