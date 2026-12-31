@@ -1,3 +1,4 @@
+import { bz2027 } from '../src/ui/pscpp/bz-2027.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
@@ -14,9 +15,11 @@ test('cadernos, gabaritos, fontes, numeração e tentativas',()=>{
   assert.equal(original.length,79)
   assert.ok(original.every(q=>items.includes(q)))
   assert.ok(items.every(q=>q.scan || (typeof q.id==='string' && !q.family)))
-  assert.equal(new Set(items.map(q=>q.topic)).size,24)
+  const topics=new Set(items.map(q=>q.topic))
+  assert.equal(topics.size,25)
+  for(const q of bz2027) assert.ok(topics.has(q.topic))
   assert.equal(new Set(items.map(q=>q.stem||q.prompt)).size,items.length)
-  assert.equal(items.length,599)
+  assert.equal(items.length,599+bz2027.length)
   assert.deepEqual(exams.slice(0,7).map(exam=>exam.rows[0].origin),[
     '(Praticante de Prático-2006)','(Praticante de Prático-2008)',
     '(Praticante de Prático-2011)','(Praticante de Prático-2012)',
@@ -74,8 +77,8 @@ test('todos os itens de concurso estão no tema, sem duplicar ou pontuar anulaç
   const {items,exams}=expandedBank(questions())
   const {groups,unknown}=subjectIndex(items,exams)
   const all=[...groups.values()].flatMap(group=>group.items)
-  assert.equal(all.length,599)
-  assert.equal(new Set(all.map(q=>String(q.id))).size,599)
+  assert.equal(all.length,599+bz2027.length)
+  assert.equal(new Set(all.map(q=>String(q.id))).size,all.length)
   assert.equal(all.filter(q=>q.scan).length,506)
   const archived=[...groups.values()].flatMap(group=>group.archive)
   const records=[...all.filter(q=>q.scan),...archived,...unknown]
