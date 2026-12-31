@@ -1244,13 +1244,18 @@ export function createAppController({
       if(catalog?.page && cache.pages.get(catalog.page)?.revision===catalog.revision){
         return cache.pages.get(catalog.page)
       }
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 20000)
       let data
-      try {
-        data = await client.practiceBooks({master, catalog, signal:controller.signal})
-      } finally {
-        clearTimeout(timer)
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 20000)
+        try {
+          data = await client.practiceBooks({master, catalog, signal:controller.signal})
+          break
+        } catch (error) {
+          if (!controller.signal.aborted || attempt || !current()) throw error
+        } finally {
+          clearTimeout(timer)
+        }
       }
       if (!current()) throw new DOMException('Sessão encerrada', 'AbortError')
       if(data?.entries && data.revision && data.page===catalog?.page){

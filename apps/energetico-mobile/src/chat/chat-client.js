@@ -894,10 +894,15 @@ export function createChatClient({
 
   async function practiceBooks({master=false,signal,catalog} = {}) {
     if (portalApp !== NB_PORTAL_APP) throw new Error('Apenas PRÁTICOS')
-    const token = await cancellableToken(tokenProvider,signal)
+    // O histórico pode estar renovando a sessão durante a abertura do treino.
+    // Obtenha o token novamente a cada tentativa desta consulta sem efeitos colaterais.
+    const transport = async (url, options) => {
+      const token = await cancellableToken(tokenProvider,signal)
+      return fetchImpl(url, {...options, headers:{...options.headers, Authorization:'Bearer '+token}})
+    }
     return request(chatUrl.href, {
       method:'POST',signal,
-      headers:{Accept:'application/json', Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      headers:{Accept:'application/json', 'Content-Type':'application/json'},
       body:JSON.stringify({
         action:master ? 'nb_mestre_questoes' : 'nb_praticagem_cadernos',
         ...(!master && {practiceSchema:2}),
@@ -906,8 +911,10 @@ export function createChatClient({
       cache:'no-store', credentials:'omit',
     }, async response=>{
       if(!response.ok) throw Object.assign(Error('Cadernos indisponíveis'),{status:response.status})
-      return readJson(response)
-    })
+      const data = await readJson(response)
+      if (data === undefined) throw Object.assign(Error('Resposta incompleta'), {transient:true})
+      return data
+    }, true, {retryTransient:true, transport})
   }
 
   async function askPractice({item, order, selected, question, turns}, {signal} = {}) {

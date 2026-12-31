@@ -836,6 +836,23 @@ test("baixa mídia somente da origem e do caminho opaco permitidos", async () =>
   );
 });
 
+test('Rumo Prático recupera a página na abertura e interrompe em erro de acesso', async () => {
+  const delays = []
+  let calls = 0
+  const client = clientWith(async (_, options) => {
+    assert.equal(JSON.parse(options.body).page, 0)
+    calls++
+    if (calls === 1) throw new TypeError('offline')
+    if (calls === 2) return jsonResponse({}, 503)
+    if (calls === 3) return jsonResponse({total:12})
+    return jsonResponse({}, 403)
+  }, {portalApp:'nb-participacoes', retryDelay:async ms => delays.push(ms)})
+  assert.equal((await client.practiceBooks({catalog:{page:0}})).total, 12)
+  await assert.rejects(client.practiceBooks({catalog:{page:0}}), {status:403})
+  assert.equal(calls, 4)
+  assert.deepEqual(delays, [750,1500])
+})
+
 test('Mestre Amador usa a sessão autenticada e BZ informa a versão dos cadernos',async()=>{
   const requests=[]
   const client=clientWith(async (url,options)=>{
