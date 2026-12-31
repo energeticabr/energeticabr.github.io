@@ -485,6 +485,7 @@ test('Praticagem recupera os cadernos após falha para '+user,async t=>{
   const total=Number(main.textContent.match(/([0-9.]+) questões locais/)[1].replaceAll('.',''))
   remote.practiceBooks=async()=>({books})
   main.querySelector('[data-training] button').click()
+  assert.equal(main.querySelector('.studyStats'),null)
   assert.match(main.textContent,/Carregando treino/)
   await new Promise(resolve=>setImmediate(resolve))
   assert.match(main.querySelector('[data-training]').textContent,/1 questão dos cadernos BZ/)

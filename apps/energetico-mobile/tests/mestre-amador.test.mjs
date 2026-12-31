@@ -94,6 +94,7 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   const remote={read:async()=>[],practiceBooks:async()=>{throw Error("indisponível")},course:{questions:async()=>{throw Error("offline")}}}
   const data={version:1,items:[item,{...item,id:'ma.enauti.3.2.1'}]}
   openQuiz({master:true,user:'amael-notini',remote:{read:async()=>[],practiceBooks:async()=>data}})
+  assert.equal(document.body.lastChild.shadowRoot.querySelector('.studyStats'),null)
   await new Promise(resolve=>setImmediate(resolve))
   const amael=document.body.lastChild
   assert.match(amael.shadowRoot.querySelector('main').textContent,/101 questões de treino/)

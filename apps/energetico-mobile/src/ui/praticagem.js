@@ -799,12 +799,15 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     navigation(false)
     shortcut.onclick=()=>dialog.close()
     shortcut.textContent="Fechar"
+    if(trainingState==='loading'){
+      main.innerHTML=`<small role="status">${master ? 'Mestre Amador' : 'PSCPP'}　·　Carregando treino…</small>`
+      return
+    }
     const activeCount=[level,relevance,speed,selectedOrigins.size].filter(Boolean).length
     const pool=bank.filter(matchesFilters)
     const solved=pool.filter(q=>q.id in score)
     const missed=solved.filter(q=>!score[q.id])
-    const trainingCount=trainingState==='loading' ? 'Carregando treino…' :
-      pool.length.toLocaleString("pt-BR")+(trainingState==='failed'?' questões locais':' questões de treino')
+    const trainingCount=pool.length.toLocaleString("pt-BR")+(trainingState==='failed'?' questões locais':' questões de treino')
     main.innerHTML=`<small>${master ? "Mestre Amador" : "PSCPP"}　·　${trainingCount}</small>
       <div class="themeTitle"><select aria-label="Período">
           <option value="day">Dia</option><option value="week">Semana</option>
@@ -986,9 +989,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       status.setAttribute('role','status')
       status.dataset.training=''
       const source=master?'do curso':'dos cadernos BZ'
-      if(trainingState==='loading'){
-        status.textContent='Carregando questões '+source+'…'
-      }else if(trainingState==='failed'){
+      if(trainingState==='failed'){
         status.textContent='Não foi possível carregar as questões '+source+'.'
         const retry=document.createElement('button')
         retry.textContent='Recarregar questões '+source
