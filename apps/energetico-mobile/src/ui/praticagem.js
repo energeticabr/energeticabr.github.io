@@ -13,7 +13,7 @@ import { parseBZ, choiceLetter, bzMenu } from './caderno-bz.js'
 import { lessonProgress, lessonSummary, showLessons } from './praticagem-aulas.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, periodStats } from '../chat/praticagem-history.js'
 
-import { trainingCatalog } from './catalogo-treino.js'
+import { trainingCatalog, promptHash } from './catalogo-treino.js'
 import { courseTraining, parsePapers, courseChoices, courseAttempt } from './curso-mestre.js'
 import { archivedMasterBank, masterBank, masterChart } from './mestre-amador.js'
 
@@ -1789,13 +1789,14 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       if(!rows) rows=courseTraining(data,groups,bank)
       if(courseFile?.papers){
         const papers=parsePapers(await courseFile.papers(),data?.paperNotes)
-        const known=new Set([...bank,...rows].map(q=>promptKey(q.prompt)))
+        const known=new Set([...bank,...rows].filter(q=>q.prompt).map(q=>promptKey(q.prompt)))
+        const indexed=new Set(rows.map(q=>q.methodId).filter(Boolean))
         for(const [index,paper] of papers.entries()){
           for(const q of paper){
             q.topic=masterPapers[index][q.number-1]
             if(!groups.has(q.topic)) throw Error('Tema inválido')
             const key=promptKey(q.prompt)
-            if(!uniquePaperNumbers[index].has(q.number) || known.has(key)){
+            if(!uniquePaperNumbers[index].has(q.number) || known.has(key) || (indexed.size && indexed.has(await promptHash(q)))){
               // Disponível só para consultar tentativas antigas.
               questionIndex.set(q.id,q)
               continue

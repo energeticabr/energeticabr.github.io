@@ -1,7 +1,7 @@
 import {practiceOrigin,parseBZ,parseBZRow,readingBook} from './caderno-bz.js'
 import {courseTraining} from './curso-mestre.js'
 
-async function promptHash(q){
+export async function promptHash(q){
   const text=q.prompt.normalize('NFC').toLowerCase().replace(/\s+/g,' ').trim()
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))
   return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
