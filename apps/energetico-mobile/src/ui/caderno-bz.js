@@ -37,11 +37,16 @@ function splitComment(note,choices,answer){
   })
 }
 
-function parseBook(rows,id,topic){
+export function parseBZRow({id,title,rows}){
+  if(!/^[a-z0-9-]{1,60}$/.test(id) || !validText(title) || rows?.length!==1) throw Error('Bloco inválido')
+  return parseBook(rows,id,title,true)[0]
+}
+
+function parseBook(rows,id,topic,partial=false){
   if(!Array.isArray(rows) || !rows.length || rows.length>500) throw Error('Caderno inválido')
   return rows.map(({number,kind,title,prompt,choices,answer,note,reference,reasons,subject,subtopic,cancelled=false,disputed=false,figures=[],choiceFigures={}},i)=>{
     const previous=i ? rows[i-1].number : 0
-    if(!Number.isInteger(number) || number<=previous || (id==='01' && number!==i+1) ||
+    if(!Number.isInteger(number) || number<=previous || (id==='01' && !partial && number!==i+1) ||
       ![kind,title,prompt,note,reference].every(validText) ||
       !Array.isArray(choices) || choices.length!==5 || (!disputed && new Set(choices).size!==5) ||
       !choices.every(validText) || !/^[A-E]$/.test(answer) || typeof answer!=='string') throw Error('Questão inválida · '+(i+1))

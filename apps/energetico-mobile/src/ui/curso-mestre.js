@@ -2,8 +2,8 @@
 const letters='ABCDE'
 
 // Cada questão mantém seu próprio ID, mesmo que mude de posição no caderno.
-export function courseTraining(data,topics,bank){
-  if(data?.version!==1 || !Array.isArray(data.items) || !data.items.length) throw Error('Banco incompleto')
+export function courseTraining(data,topics,bank,partial=false){
+  if(data?.version!==1 || !Array.isArray(data.items) || (!data.items.length && !partial)) throw Error('Banco incompleto')
   const normalize=text=>text.normalize('NFC').toLowerCase().replace(/\s+/g,' ').trim()
   const prompts=new Set(bank.map(q=>normalize(q.prompt)))
   const ids=new Set()
@@ -22,7 +22,7 @@ export function courseTraining(data,topics,bank){
       (!pending && (!Number.isInteger(key) || key<0 || key>=answers.length)) ||
       (figure && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(figure))) throw Error('Questão de treino inválida')
     ids.add(id)
-    if(prompts.has(normalize(prompt)) && !figure) continue
+    if(!partial && prompts.has(normalize(prompt)) && !figure) continue
     prompts.add(normalize(prompt))
     const explanation=solution.replaceAll('\\n','\n').trim()
     const detailed=Array.isArray(reasons) && reasons.length===answers.length &&

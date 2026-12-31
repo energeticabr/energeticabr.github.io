@@ -1,5 +1,6 @@
 import { weeklyPlan,planByVideo,relatedWeek } from '../src/ui/grade-videoaulas.js'
 import { SHAREPOINT_SITES } from '../../../portal/config.js'
+import { expandedBank } from '../src/ui/cadernos-praticagem.js'
 import { parseBZ } from '../src/ui/caderno-bz.js'
 import {openQuiz,questions} from '../src/ui/praticagem.js'
 import test from 'node:test'
@@ -481,8 +482,8 @@ test('Praticagem recupera os cadernos após falha para '+user,async t=>{
   const {main}=openStudent(t,[],{user,remote})
   await new Promise(resolve=>setImmediate(resolve))
 
-  assert.match(main.textContent,/questões locais/)
-  const total=Number(main.textContent.match(/([0-9.]+) questões locais/)[1].replaceAll('.',''))
+  assert.equal(main.querySelector('.studyStats'),null)
+  const total=expandedBank().items.length
   remote.practiceBooks=async()=>({books})
   main.querySelector('[data-training] button').click()
   assert.equal(main.querySelector('.studyStats'),null)
@@ -575,4 +576,63 @@ test('Gabarito divergente mostra análise e alternativas repetidas sem pontuar n
   assert.equal(attempts.length,0)
   main.querySelector('[data-next]').click()
   assert.match(main.querySelector('h1').textContent,/Estudo concluído · Sem pontuação/)
+})
+
+for(const user of ['amael-notini','bernardonotini@energeticabr.com']){
+  for(const master of [false,true]){
+    test('Totais só após índice e histórico completos, detalhes sob demanda · '+user+' · '+master,async t=>{
+      const turn=()=>new Promise(resolve=>setImmediate(resolve))
+      const topic=master?'Carta náutica':'Arte naval'
+      const id=master?'ma.enauti.3.1.1':'bz.caderno.naval-22.2'
+      const entry=master? [id,topic,'Média',false,false,false,'a'.repeat(64),130,false]
+        : ['naval-22','Arte Naval',2,topic,'Carena',false,false,130,false]
+      const last=master? ['ma.enauti.3.2.1',topic,'Média',false,false,false,'a'.repeat(64),130,false]
+        : ['naval-22','Arte Naval',3,topic,'Carena',true,false,130,false]
+      const detail=master?{id,topic,prompt:'Enunciado sob demanda',answers:['Sim','Não'],key:0,
+        solution:'Comentário',difficulty:'Média'}:{id:'naval-22',title:'Arte Naval',rows:[
+          {number:2,kind:'CORRETA',title:'Aula',prompt:'Enunciado sob demanda',choices:['A','B','C','D','E'],
+           answer:'C',note:'Comentário',reference:'Livro',reasons:['A','B','C','D','E'],subject:topic,subtopic:'Carena'}]}
+      let finishHistory,finishIndex
+      const history=new Promise(resolve=>{finishHistory=resolve})
+      const tail=new Promise(resolve=>{finishIndex=resolve})
+      const requests=[]
+      const remote={read:()=>history,practiceBooks:async ({page,block,revision})=>{
+        requests.push({page,block})
+        if(block!==undefined){
+          assert.equal(revision,'r1')
+          return {revision,block,details:[detail]}
+        }
+        if(page) await tail
+        return {revision:'r1',total:2,pageSize:1,blockSize:1,page,entries:[page?last:entry]}
+      }}
+      const {main}=openStudent(t,[],{master,user,remote})
+      const stats=()=>main.querySelector('.studyStats')
+      await turn()
+      assert.equal(stats(),null)
+      finishIndex()
+      await turn()
+      assert.equal(stats(),null)
+      finishHistory([])
+      for(let i=0;i<50 && !stats();i++) await turn()
+      assert.equal(requests.length,2)
+      const count=(master?100:expandedBank().items.length)+1
+      assert.equal(stats().querySelectorAll('strong')[1].textContent,count.toLocaleString('pt-BR'))
+      assert.ok(main.textContent.includes(count.toLocaleString('pt-BR')+' questões de treino'))
+      main.querySelector('[data-topic="'+topic+'"]').parentElement.querySelector('.browse').click()
+      main.querySelector('[data-item="'+id+'"]').click()
+      await turn()
+      assert.equal(requests.filter(r=>r.block===0).length,1)
+      assert.match(main.querySelector('.questionPrompt').textContent,/Enunciado sob demanda/)
+      assert.equal(main.querySelectorAll('.answers button').length,master?2:5)
+    })
+  }
+}
+
+test('Recusa índice parcial ou de duas versões diferentes',async t=>{
+  const practiceBooks=async ({page})=>({revision:page?'v2':'v1',total:2,pageSize:1,blockSize:1,page,
+    entries:[['naval-22','Arte Naval',page+1,'Arte naval','Carena',false,false,120,false]]})
+  const {main}=openStudent(t,[],{user:'amael-notini',remote:{read:async()=>[],practiceBooks}})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(main.querySelector('.studyStats'),null)
+  assert.match(main.textContent,/confirmar o total/)
 })

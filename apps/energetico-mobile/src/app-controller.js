@@ -1192,6 +1192,7 @@ export function createAppController({
   let commercialMilestonesSession = null;
   let commercialDocumentsReport = null;
   let practiceDialog = null;
+  const practiceIndexes=new Map()
   async function openPractice(master = false) {
     if (!PRACTICE_ONLY || portalApp !== NB_PORTAL_APP || !account || stopped
       || sessionStatus !== 'authenticated' || practiceDialog?.open) return;
@@ -1213,17 +1214,28 @@ export function createAppController({
         return auth.getToken(scopes);
       }
     });
-    remote.practiceBooks = async () => {
+    // Cada curso revalida a primeira página antes de reutilizar as demais.
+    const cached=practiceIndexes.get(master)
+    const cache=cached?.revision===revision && cached.owner===owner ? cached : {revision,owner,pages:new Map()}
+    practiceIndexes.set(master,cache)
+    remote.practiceBooks = async catalog => {
       if (!current()) throw new DOMException('Sessão encerrada', 'AbortError')
+      if(catalog?.page && cache.pages.get(catalog.page)?.revision===catalog.revision){
+        return cache.pages.get(catalog.page)
+      }
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 20000)
       let data
       try {
-        data = await client.practiceBooks({master, signal:controller.signal})
+        data = await client.practiceBooks({master, catalog, signal:controller.signal})
       } finally {
         clearTimeout(timer)
       }
       if (!current()) throw new DOMException('Sessão encerrada', 'AbortError')
+      if(data?.entries && data.revision && data.page===catalog?.page){
+        if(!data.page && cache.pages.get(0)?.revision!==data.revision) cache.pages.clear()
+        cache.pages.set(data.page,data)
+      }
       return data
     }
     const ask = async (payload, options) => {

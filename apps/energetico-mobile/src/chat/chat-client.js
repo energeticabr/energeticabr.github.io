@@ -892,13 +892,17 @@ export function createChatClient({
     }, true);
   }
 
-  async function practiceBooks({master=false,signal} = {}) {
+  async function practiceBooks({master=false,signal,catalog} = {}) {
     if (portalApp !== NB_PORTAL_APP) throw new Error('Apenas PRÁTICOS')
     const token = await cancellableToken(tokenProvider,signal)
     return request(chatUrl.href, {
       method:'POST',signal,
       headers:{Accept:'application/json', Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify(master ? {action:'nb_mestre_questoes'} : {action:'nb_praticagem_cadernos',practiceSchema:2}),
+      body:JSON.stringify({
+        action:master ? 'nb_mestre_questoes' : 'nb_praticagem_cadernos',
+        ...(!master && {practiceSchema:2}),
+        ...(catalog && {practiceSchema:3,page:catalog.page,block:catalog.block,revision:catalog.revision})
+      }),
       cache:'no-store', credentials:'omit',
     }, async response=>{
       if(!response.ok) throw Object.assign(Error('Cadernos indisponíveis'),{status:response.status})

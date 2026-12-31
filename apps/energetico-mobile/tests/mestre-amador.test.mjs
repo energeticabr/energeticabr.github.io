@@ -102,7 +102,7 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   openQuiz({master:true,user:'bernardonotini@energeticabr.com',remote})
   await new Promise(resolve=>setImmediate(resolve))
   const root=document.body.lastChild.shadowRoot
-  assert.match(root.querySelector('main').textContent,/100 questões locais/)
+  assert.equal(root.querySelector('.studyStats'),null)
   remote.practiceBooks=async()=>data
   root.querySelector('[data-training] button').click()
   await new Promise(resolve=>setImmediate(resolve))

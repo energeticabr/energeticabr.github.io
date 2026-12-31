@@ -111,6 +111,7 @@ export function eligibleQuestions(pool,model,seen,now=Date.now()) {
 // Famílias do banco novo identificam o modelo de solução. No banco antigo
 // a mesma referência pode ensinar tanto a achar a distância como o tempo.
 function method(q){
+  if(q.methodId) return q.methodId
   if(q.family) return q.family
   const prompt=q.stem || q.prompt
   if(!prompt) return q.source

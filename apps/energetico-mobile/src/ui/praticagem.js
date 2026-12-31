@@ -10,6 +10,7 @@ import { parseBZ, bzMenu } from './caderno-bz.js'
 import { lessonProgress, lessonSummary, showLessons } from './praticagem-aulas.js'
 import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, periodStats } from '../chat/praticagem-history.js'
 
+import { trainingCatalog } from './catalogo-treino.js'
 import { courseTraining, parsePapers, courseChoices, courseAttempt } from './curso-mestre.js'
 import { archivedMasterBank, masterBank, masterReading, masterChart, masterPaper } from './mestre-amador.js'
 
@@ -20,10 +21,10 @@ const fmt = n => +n.toFixed(2) + ""
 const bearing = n => ((n % 360) + 360) % 360
 export function resolutionSpeed(q){
   const stem=q.stem || q.prompt
-  const length=q.options.reduce((size,[answer])=>size+answer.length,stem.length)
+  const length=q.length ?? q.options.reduce((size,[answer])=>size+answer.length,stem.length)
   const complexity=difficultyLabel(q)
-  const calculation=/calcule|determine|arredond|estime|quantos?|qual (?:a distância|o valor)/i.test(stem) ||
-    (stem.match(/\d+(?:[.,]\d+)?/g) || []).length>=2
+  const calculation=q.calculation ?? (/calcule|determine|arredond|estime|quantos?|qual (?:a distância|o valor)/i.test(stem) ||
+    (stem.match(/\d+(?:[.,]\d+)?/g) || []).length>=2)
   if(length>650 || complexity==='Alta' || complexity==='Muito alta') return 'Demorada'
   if(length<=300 && !calculation) return 'Rápida'
   return 'Média'
@@ -252,9 +253,11 @@ function masterChance(q){
 export function openQuiz({user='local', profileName='', remote=null, ask=null, master=false, courseFile=remote?.course}={}){
   const trainingProfile=practiceProfiles.some(([,id])=>id===user)
   const privateTraining=trainingProfile && (remote?.practiceBooks || (master && courseFile?.questions))
+  let waitingHistory=Boolean(privateTraining && remote)
   let trainingState=privateTraining ? 'loading' : 'off'
   if(master) user='mestre:'+user
   const {items:bank,exams}=master ? {items:masterBank(),exams:[]} : expandedBank()
+  const initialSize=bank.length
   const {groups,unknown}=subjectIndex(bank,exams)
   const occurrences=officialByTopic(exams)
   const likelihood=topicLikelihood(exams)
@@ -585,6 +588,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     profile.textContent = profileName
     title.append(profile)
   }
+  let previews
   let view='home'
   const score={}
   let storage
@@ -633,7 +637,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       }
       let rows
       try{
-        rows=parseBZ(file ? JSON.parse(await file.text()) : remote.practiceBooks ? await remote.practiceBooks() : await remote.bz())
+        if(file) rows=parseBZ(JSON.parse(await file.text()))
+        else if(remote.practiceBooks) rows=await trainingCatalog(remote.practiceBooks,false,groups,bank)
+        else rows=parseBZ(await remote.bz())
         if(!dialog.isConnected) return []
         if(rows.some(q=>q.subtopic && !groups.has(q.topic))) throw Error('Tema desconhecido')
       }catch(error){
@@ -661,8 +667,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   }
   const reviewList={
     limit:15,
-    lookup:row=>{
-      const question=priorQuestion(row)
+    lookup:(row,question=priorQuestion(row))=>{
+      if(question?.load) return null
       if(question?.enauti){
         const review=reviewData(row,courseAttempt(question))
         if(!review) return null
@@ -698,7 +704,10 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       if(label) label.textContent=history.status()
     }
   })
-  function refresh(){void history.sync()}
+  function refresh(){
+    if(waitingHistory) return
+    void history.sync()
+  }
   function resume(){
     if(document.visibilityState==='visible') refresh()
   }
@@ -706,6 +715,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   document.defaultView.addEventListener('online',refresh)
   let tutor
   function leaveQuestion(){
+    previews?.disconnect()
     tutor?.dispose()
     tutor=null
   }
@@ -799,15 +809,25 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     navigation(false)
     shortcut.onclick=()=>dialog.close()
     shortcut.textContent="Fechar"
-    if(trainingState==='loading'){
+    if(waitingHistory || trainingState==='loading' || trainingState==='failed'){
       main.innerHTML=`<small role="status">${master ? 'Mestre Amador' : 'PSCPP'}　·　Carregando treino…</small>`
+      if(trainingState==='failed' && !waitingHistory){
+        main.firstElementChild.textContent='Não foi possível confirmar o total do treino.'
+        const status=document.createElement('div')
+        status.dataset.training=''
+        const retry=document.createElement('button')
+        retry.textContent='Recarregar questões '+(master?'do curso':'dos cadernos BZ')
+        retry.onclick=()=>master ? loadTraining() : loadBZ().catch(()=>{})
+        status.append(retry)
+        main.append(status)
+      }
       return
     }
     const activeCount=[level,relevance,speed,selectedOrigins.size].filter(Boolean).length
     const pool=bank.filter(matchesFilters)
     const solved=pool.filter(q=>q.id in score)
     const missed=solved.filter(q=>!score[q.id])
-    const trainingCount=pool.length.toLocaleString("pt-BR")+(trainingState==='failed'?' questões locais':' questões de treino')
+    const trainingCount=pool.length.toLocaleString('pt-BR')+' questões de treino'
     main.innerHTML=`<small>${master ? "Mestre Amador" : "PSCPP"}　·　${trainingCount}</small>
       <div class="themeTitle"><select aria-label="Período">
           <option value="day">Dia</option><option value="week">Semana</option>
@@ -854,9 +874,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     picker.value=period
     function updateStats(){
       period=picker.value
+      const ids=new Set(pool.map(q=>String(q.id)))
       const rows=history.rows().filter(row=>{
-        const question=questionIndex.get(String(row.Questao))
-        return question && (!question.bz || question.subtopic) && matchesFilters(question)
+        return ids.has(String(row.Questao))
       })
       const {count,hits,errors,percent}=periodStats(rows,period)
       const format=n=>n.toLocaleString('pt-BR')
@@ -989,17 +1009,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       status.setAttribute('role','status')
       status.dataset.training=''
       const source=master?'do curso':'dos cadernos BZ'
-      if(trainingState==='failed'){
-        status.textContent='Não foi possível carregar as questões '+source+'.'
-        const retry=document.createElement('button')
-        retry.textContent='Recarregar questões '+source
-        retry.onclick=()=>master ? loadTraining() : loadBZ().catch(()=>{})
-        status.append(retry)
-      }else{
-        const count=bank.filter(q=>master?q.enauti:q.bz).length
-        const pending=bank.filter(q=>q.pending).length
-        status.textContent=count+(count===1?' questão ':' questões ')+source+(count===1?' carregada':' carregadas')+(pending?' · '+pending+' sem pontuação':'')
-      }
+      const count=bank.filter(q=>master?q.enauti:q.bz).length
+      const pending=bank.filter(q=>q.pending).length
+      status.textContent=count+(count===1?' questão ':' questões ')+source+(count===1?' carregada':' carregadas')+(pending?' · '+pending+' sem pontuação':'')
       sync.after(status)
     }
     main.querySelector('[data-reading]').onclick=()=>navigate(()=>{
@@ -1069,6 +1081,60 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     dialog.scrollTop=0
     restore(saved)
   }
+  function fetchQuestion(item,render){
+    const screen=current
+    main.innerHTML='<small role="status">Carregando questão…</small>'
+    const status=main.firstElementChild
+    item.load().then(question=>{
+      if(status.isConnected && current===screen) render(question)
+    }).catch(error=>{
+      if(!status.isConnected || current!==screen) return
+      const refresh=error.status===409
+      status.textContent=refresh?'O banco mudou. Atualize o treino para continuar.':'Não foi possível carregar a questão.'
+      const retry=document.createElement('button')
+      retry.textContent=refresh?'Reabrir curso':'Tentar novamente'
+      retry.onclick=()=>{
+        if(refresh){
+          bzBook=null
+          bank.splice(initialSize)
+          for(const group of groups.values()) group.items=group.items.filter(q=>!q.load)
+          for(const [id,q] of questionIndex){
+            if(!q.load) continue
+            questionIndex.delete(id)
+            speeds.delete(q)
+          }
+          counts.clear()
+          for(const q of bank) counts.set(q.topic,(counts.get(q.topic)??0)+1)
+          model=null
+          trainingState='loading'
+          home()
+          if(master) void loadTraining()
+          else void loadBZ().catch(()=>{})
+        }else fetchQuestion(item,render)
+      }
+      main.append(retry)
+    })
+  }
+  function preview(row,item){
+    const text=document.createTextNode('Carregando enunciado…')
+    row.append(text)
+    function fill(q){
+      const stem=(q.stem || q.prompt).trim().replace(/\s+/g,' ')
+      text.data=stem.length>115 ? stem.slice(0,115)+'…' : stem
+    }
+    if(!item.load) return fill(item)
+    const load=()=>item.load().then(fill).catch(()=>{text.data='Abrir questão'})
+    if(!document.defaultView.IntersectionObserver) return load()
+    row.loadPreview=load
+    previews ??=new document.defaultView.IntersectionObserver(entries=>{
+      for(const {target,isIntersecting} of entries){
+        if(!isIntersecting || !target.isConnected) continue
+        previews.unobserve(target)
+        void target.loadPreview()
+      }
+    },{root:dialog,rootMargin:'250px'})
+    previews.observe(row)
+  }
   function browseTopic(topic,items,archive,subtopic=''){
     view='topic'
     leaveQuestion()
@@ -1104,7 +1170,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       row.dataset.item=q.id
       const label=document.createElement('small')
       label.textContent=q.subtopic+' · BZ · '+q.number+' · Cancelada · Sem pontuação'
-      row.append(label,q.prompt.slice(0,115))
+      row.append(label)
+      preview(row,q)
       row.onclick=()=>start([q],true,false,null,true)
       list.append(row)
     }
@@ -1122,8 +1189,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         const result=q.id in score ? (score[q.id]?'✓ Acerto':'✗ Erro') : ''
         if(result) row.className=score[q.id]?'yes':'no'
         label.textContent=[q.bz?(q.subtopic||q.topic)+' · BZ · '+q.number+(q.disputed?' · Gabarito em revisão · Sem pontuação':''):q.scan?q.prompt:q.pending?'eNauti · sem correção':q.enauti?'eNauti':'CODEX · '+(shown+1),q.difficulty,result].filter(Boolean).join(' · ')
-        const stem=(q.stem || q.prompt).trim().replace(/\s+/g,' ')
-        row.append(label,stem.length>115 ? stem.slice(0,115)+'…' : stem)
+        row.append(label)
+        preview(row,q)
         row.onclick=()=>start(items,true,false,q)
         list.append(row)
         shown++
@@ -1140,7 +1207,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     leaveQuestion()
     dialog.scrollTop=0
     const question=priorQuestion(row)
-    const info=reviewList.lookup(row)
+    if(question?.load) return fetchQuestion(question,review=>displayAttempt(row,review))
+    displayAttempt(row,question)
+  }
+  function displayAttempt(row,question){
+    const info=reviewList.lookup(row,question)
     if(info){
       const mark=renderQuestion(question,info.choices,'Meu histórico',null,{...info,row})
       mark(info.selected)
@@ -1438,11 +1509,23 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           q=eligibleQuestions(pool.slice(cursor),model,log.seen).available[0]
           if(q) cursor=pool.indexOf(q,cursor)+1
         } else q=chooseQuestion(pool,model,log.seen,counts,Date.now(),Math.random,log.pending,master)
-        if(q && !q.cancelled && (!q.bz || q.subtopic)) log.mark(q)
-        page={q,choices:q?.course ? courseChoices(q) : q ? displayOptions(q,shuffle) : [],cursor,correct,turns:[]}
+        page={q,cursor,correct,turns:[]}
         pages.push(page)
       }
-      const {q,choices}=page
+      if(page.q?.load){
+        fetchQuestion(page.q,question=>{
+          page.q=question
+          show(index)
+        })
+        return
+      }
+      const {q}=page
+      if(ordered && q && !directQuestion && !page.choices) pool[page.cursor]?.load?.().catch(()=>{})
+      if(!page.choices){
+        if(q && !q.cancelled && (!q.bz || q.subtopic)) log.mark(q)
+        page.choices=q?.course ? courseChoices(q) : q ? displayOptions(q,shuffle) : []
+      }
+      const {choices}=page
       if(!q){
         const title=!answered && pages.some(p=>(p.q?.pending || p.q?.disputed) && p.selected!==undefined) ? 'Estudo concluído · Sem pontuação' : answered ? `${correct} acertos em ${answered}` : 'Revisão em espera'
         main.innerHTML=`<h1>${title}</h1><button class="go">Voltar aos temas</button>`
@@ -1543,9 +1626,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       let rows
       if(remote?.practiceBooks){
         try{
-          rows=courseTraining(await remote.practiceBooks(),groups,bank)
+          rows=await trainingCatalog(remote.practiceBooks,true,groups,bank)
         }catch(error){
-          if(!courseFile?.questions || [401,403].includes(error.status) || error.name==='AbortError' || !dialog.isConnected) throw error
+          if(!courseFile?.questions || error.catalog || [401,403].includes(error.status) || error.name==='AbortError' || !dialog.isConnected) throw error
         }
       }
       if(!rows) rows=courseTraining(await courseFile.questions(),groups,bank)
@@ -1568,6 +1651,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   if(!master && trainingProfile && remote?.practiceBooks){
     void loadBZ().catch(()=>{ /* O menu permite tentar novamente. */ })
   }
-  refresh()
+  if(waitingHistory){
+    void history.sync().finally(()=>{
+      waitingHistory=false
+      if(view==='home' && dialog.isConnected) home()
+    })
+  }else refresh()
   return dialog
 }
