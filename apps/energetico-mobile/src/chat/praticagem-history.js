@@ -167,6 +167,18 @@ export function createHistory(user, remote, storage, notify) {
       }
       return values
     },
+    async addVisual(total, originalDate){
+      const now = new Date()
+      const row = {
+        Title:crypto.randomUUID(), Usuario:user, Questao:'visual', Tema:'Visuais',
+        Instante:now.toISOString(), Dia:dateFormat.format(now), Resposta:String(total),
+        Enunciado:originalDate || dateFormat.format(now), Gabarito:'-', Acertou:'Nao'
+      }
+      cache(row)
+      await flush()
+      if (localFailure && !entries.get(row.Title).saved) throw Error('Falha ao salvar o visual')
+      return row.Title
+    },
     saveLesson(key,value){
       lastChange = Math.max(Date.now(),lastChange+1)
       const now = new Date(lastChange)

@@ -1270,7 +1270,7 @@ export function createAppController({
       if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
       return answer;
     };
-    practiceDialog = choosePracticeProfile(async (user, profileName) => {
+    async function openVisual(user, profileName, visual) {
       if (!current()) return;
       const {overlay, progress} = practiceProgress('Carregando treino…');
       try {
@@ -1278,13 +1278,15 @@ export function createAppController({
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         if (!current() || practiceDialog?.open) return;
         progress.acquired();
-        practiceDialog = openQuiz({user, profileName, remote, ask, master});
+        practiceDialog = openQuiz({user, profileName, remote, ask, master, visual,
+          reopen:next=>openVisual(user,profileName,next)});
         progress.complete();
       } finally {
         progress.stop();
         overlay.remove();
       }
-    }, master);
+    }
+    practiceDialog = choosePracticeProfile(openVisual, master, remote);
   }
   let rentalsReportSession = null;
   let commercialDocumentsOpening = null;

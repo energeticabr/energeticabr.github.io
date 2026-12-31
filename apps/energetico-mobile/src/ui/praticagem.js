@@ -196,7 +196,21 @@ const practiceProfiles = [
   ['AMAEL NOTINI', 'amael-notini', '#b4410c', new URL('./amael.webp', import.meta.url).href],
   ['BERNARDO NOTINI', practiceOwner, '#55349b', new URL('./bernardo.webp', import.meta.url).href]
 ]
-export function choosePracticeProfile(select, master=false) {
+function visualUser(owner, visual){
+  return visual ? owner+':visual:'+visual : owner
+}
+
+function visualRegistry(owner,remote){
+  return storedHistory('visuais:'+owner,remote)
+}
+
+function storedHistory(user,remote){
+  let storage
+  try { storage=localStorage } catch {}
+  return createHistory(user,remote,storage,()=>{})
+}
+
+export function choosePracticeProfile(select, master=false, remote=null) {
   const dialog = document.createElement('dialog')
   dialog.setAttribute('aria-label', master ? 'Perfil de Mestre Amador' : 'Perfil de Praticagem')
   dialog.style.cssText = 'width:min(95vw,540px);max-width:calc(100vw - 16px);box-sizing:border-box;border:none;border-radius:22px;padding:24px clamp(12px,4vw,22px);color:#084e60;background:white;font:18px system-ui;text-align:center'
@@ -212,10 +226,48 @@ export function choosePracticeProfile(select, master=false) {
     avatar.src = src
     avatar.style.cssText = 'width:clamp(96px,34vw,180px);height:clamp(96px,min(36vw,19vh),180px);object-fit:contain;flex:none'
     button.append(avatar, name)
-    button.onclick = () => {
+    button.onclick = async () => {
+      if (!dialog.open || dialog.inert) return
+      function open(visual=''){
+        if (!dialog.open) return
+        dialog.close()
+        select(id, name, visual)
+      }
+      if (!remote) return open()
+      dialog.inert=true
+      const label=document.createElement('p')
+      label.textContent='Carregando visuais…'
+      dialog.prepend(label)
+      const owner=(master?'mestre:':'')+id
+      const registry=visualRegistry(owner,remote)
+      await registry.sync()
+      dialog.inert=false
       if (!dialog.open) return
-      dialog.close()
-      select(id, name)
+      const visuals=registry.rows()
+      if (!visuals.length) return open()
+      const total=Number(visuals.at(-1).Resposta)
+      label.textContent='Qual visual de '+name+' deseja abrir?'
+      dialog.replaceChildren(label,cancel)
+      const choices=[{Title:'',Dia:visuals[0].Enunciado},...visuals].reverse()
+      for (const {Title,Dia,Instante} of choices){
+        const option=document.createElement('button')
+        option.style.cssText='display:block;width:100%;padding:16px 8px;margin:8px 0;border:0;border-radius:12px;background:'+color+';color:white;font:inherit;font-weight:bold;cursor:pointer'
+        const date=Dia.split('-').reverse().join('/')
+        option.textContent=date+' (…)'
+        option.onclick=()=>open(Title)
+        dialog.insertBefore(option,cancel)
+        const history=storedHistory(visualUser(owner,Title),remote)
+        function display(){
+          const rows=history.rows()
+          const {count,percent}=periodStats(rows,'all')
+          const progress=total ? (100*count/total).toLocaleString('pt-BR',{maximumFractionDigits:1}) : '0'
+          const created=(!Title && rows[0] ? rows[0].Dia.split('-').reverse().join('/') : date)
+          const time=Instante ? ' '+new Date(Instante).toLocaleTimeString('pt-BR') : ''
+          option.textContent=created+time+' ('+progress+'% / '+percent+'%)'
+        }
+        display()
+        void history.sync().then(display)
+      }
     }
     dialog.append(button)
   }
@@ -261,12 +313,15 @@ function masterChance(q){
   return {topic,counts,count,total,label:frequencyLabel(count,total)}
 }
 
-export function openQuiz({user='local', profileName='', remote=null, ask=null, master=false, courseFile=remote?.course}={}){
+export function openQuiz({user='local', profileName='', visual='', reopen=null, remote=null, ask=null, master=false, courseFile=remote?.course}={}){
   const trainingProfile=practiceProfiles.some(([,id])=>id===user)
   const privateTraining=trainingProfile && (remote?.practiceBooks || (master && courseFile?.questions))
   let waitingHistory=Boolean(privateTraining && remote)
   let trainingState=privateTraining ? 'loading' : 'off'
+  const profileId=user
   if(master) user='mestre:'+user
+  const owner=user
+  user=visualUser(owner,visual)
   const {items:bank,exams}=master ? {items:masterBank(),exams:[]} : expandedBank()
   const initialSize=bank.length
   const {groups,unknown}=subjectIndex(bank,exams)
@@ -344,7 +399,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .quizNav [data-previous]{background:white}
   .quizNav [data-previous] span{font-size:25px;line-height:1}
   .quizNav button:focus-visible{outline:3px solid #117797;outline-offset:2px}
-  [data-performance]{width:48px;flex:none;height:46px;padding:0;margin:0;display:grid;place-items:center;background:#082947;color:white;box-shadow:0 3px 0 #bfd2df}
+  .themeTitle select{width:auto}
+  .themeTitle [data-new-visual]{margin-left:auto;font-size:28px}
+  [data-new-visual],[data-performance]{width:48px;flex:none;height:46px;padding:0;margin:0;display:grid;place-items:center;background:#082947;color:white;box-shadow:0 3px 0 #bfd2df}
   .resultCard{background:white;border-radius:17px;padding:16px;margin-bottom:14px;box-shadow:0 2px 0 #d8e3ec}
   .resultCard h2{font-size:18px;margin:0 0 9px}
   .resultCard.overall{background:#082947;color:white}
@@ -906,6 +963,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           <option value="day">Dia</option><option value="week">Semana</option>
           <option value="month">Mês</option><option value="all">Todo o período</option>
         </select>
+        ${trainingProfile?'<button data-new-visual aria-label="Criar novo visual">+</button>':''}
         <button data-performance aria-label="Meu desempenho" title="Meu desempenho">
           <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="4" r="2.2"/><path d="M12 6.2V22M7 9h10M2 14q1 7 10 8 9-1 10-8M2 14l4 2M22 14l-4 2"/>
@@ -959,6 +1017,37 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     }
     picker.onchange=updateStats
     updateStats()
+    const add=main.querySelector('[data-new-visual]')
+    if(add) add.onclick=()=>{
+      const popup=document.createElement('dialog')
+      popup.style.cssText='width:min(340px,90vw);height:auto;margin:auto;padding:20px;border:0;border-radius:16px;background:white;color:#082947;text-align:center'
+      popup.innerHTML='<strong>Deseja criar um novo visual para <span></span>?</strong><p>O novo treino começa do zero. Você poderá voltar ao anterior.</p><button>Sim</button><button>Não</button>'
+      popup.querySelector('span').textContent=profileName || practiceProfiles.find(([,id])=>id===profileId)[0]
+      popup.querySelector('button').style.cssText='background:#076978;color:white;text-align:center'
+      const [yes,no]=popup.querySelectorAll('button')
+      no.onclick=()=>popup.close()
+      popup.oncancel=event=>{if(yes.disabled) event.preventDefault()}
+      popup.onclose=()=>popup.remove()
+      yes.onclick=async ()=>{
+        yes.disabled=no.disabled=true
+        yes.textContent='Criando…'
+        const registry=visualRegistry(owner,remote)
+        try{
+          const next=await registry.addVisual(bank.length,history.rows()[0]?.Dia)
+          if(!dialog.open) return
+          popup.close()
+          dialog.close()
+          if(reopen) reopen(next)
+          else openQuiz({user:profileId,profileName,remote,ask,master,courseFile,visual:next})
+        }catch{
+          popup.querySelector('p').textContent='Falha ao criar o visual. Tente novamente.'
+          yes.textContent='Sim'
+          yes.disabled=no.disabled=false
+        }
+      }
+      dialog.append(popup)
+      popup.showModal()
+    }
     main.querySelector('[data-performance]').onclick=()=>navigate(performanceView)
     const random=main.querySelector('.go')
     random.onclick=()=>start(pool)

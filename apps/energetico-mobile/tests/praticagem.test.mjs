@@ -182,3 +182,44 @@ test("Praticagem pede o perfil a cada entrada e mantém o identificador históri
     ['bernardonotini@energeticabr.com','BERNARDO NOTINI']
   ])
 })
+
+test('Visuais começam vazios e preservam o histórico do perfil e do curso',async t=>{
+  const {window}=new JSDOM('<body></body>',{url:'https://localhost'})
+  globalThis.document=window.document
+  globalThis.localStorage=window.localStorage
+  t.after(()=>{window.close();delete globalThis.document;delete globalThis.localStorage})
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+  window.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
+  const saved=[]
+  const remote={
+    read:async user=>saved.filter(row=>row.Usuario===user),
+    write:async row=>saved.push(row)
+  }
+  const user='amael-notini'
+  const profileName='AMAEL NOTINI'
+  const quiz=openQuiz({user,profileName,remote})
+  const root=document.body.lastChild.shadowRoot
+  const add=root.querySelector('[data-new-visual]')
+  assert.ok(add.nextElementSibling.hasAttribute('data-performance'))
+  add.click()
+  root.querySelector('dialog dialog button:last-child').click()
+  assert.equal(saved.length,0)
+  add.click()
+  await root.querySelector('dialog dialog button').onclick()
+  assert.equal(quiz.open,false)
+  assert.equal(saved.length,1)
+  assert.match(document.body.lastChild.shadowRoot.querySelector('.studyStats').textContent,/0 \(0,0%\)/)
+  localStorage.clear()
+  const selected=[]
+  const picker=choosePracticeProfile((...args)=>selected.push(args),false,remote)
+  await picker.querySelector('button').onclick()
+  assert.equal(picker.querySelectorAll('button').length,3)
+  assert.match(picker.querySelector('button').textContent,/\d{2}\/\d{2}\/\d{4} .*\(0% \/ 0%\)/)
+  picker.querySelector('button').click()
+  assert.deepEqual(selected[0],[user,profileName,saved[0].Title])
+  for(const [master,index] of [[true,0],[false,1]]){
+    const other=choosePracticeProfile(()=>{},master,remote)
+    await other.querySelectorAll('button')[index].onclick()
+    assert.equal(other.open,false)
+  }
+})
