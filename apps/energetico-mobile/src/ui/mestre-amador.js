@@ -1,4 +1,3 @@
-import {readingView} from './pscpp/bibliografia.js'
 
 const navigation = 'Miguens · Navegação, a Ciência e a Arte, vol. I'
 const electronic = 'Miguens · Navegação Eletrônica, vol. III'
@@ -693,37 +692,6 @@ function scenarios(add){
     'A fração 1/10.000 é maior que 1/100.000. Nela, o mesmo trecho ocupa mais espaço. Ampliar a imagem de uma carta generalizada não recupera feições omitidas.')
 }
 
-
-const masterBooks=[
-  ['I','Navegação e instrumentos',[
-    'Barros · Navegar é Fácil','Catanhede · Navegue Tranquilo, vol. II',
-    'Miguens · Navegação, a Ciência e a Arte, vol. I','Miguens · Navegação Eletrônica e em Condições Especiais, vol. III',
-    'Rocha · GPS, uma abordagem prática','Felipe · Capitão-Amador Navegando Seguro em Cruzeiros de Alto Mar','Cortes · Navegação Integrada'
-  ]],
-  ['II','Publicações náuticas',[
-    'Roteiro da Costa Sul','Lista de Faróis','Tábuas das Marés','Avisos aos Navegantes','Catálogo de Cartas e Publicações',
-    'Carta 12000 · Símbolos, abreviaturas e termos das cartas náuticas','Lista de Auxílios-Rádio','Cartas de Correntes de Maré',
-    'Atlas de Cartas Piloto','Listas de Sinais Cegos'
-  ]],
-  ['III','Normas e segurança',[
-    'RLESTA e NORMAM-211/DPC','Rezende · Sobrevivência no Mar','Lobo · Meteorologia e Oceanografia','RIPEAM'
-  ]]
-]
-
-export function masterReading(main,storage,user){
-  readingView(main,storage,user,masterBooks,`<p>Programa e bibliografia sugerida · NORMAM-211/DPC, Anexo 5-A, item 2.</p>
-    <p><a href="https://www.marinha.mil.br/cpba/sites/www.marinha.mil.br.cpba/files/2025-04/Instru%C3%A7%C3%B5es%20Geraris%20para%20o%20Exame%20Escrito%20para%20Mestre%20Amador.pdf#page=2">Programa e bibliografia do exame (PDF)</a></p>
-    <p><a href="https://www.marinha.mil.br/dpc/normam-211">Marinha · Norma e anexos</a></p>
-    <p><a href="https://hotmart.com/pt-BR/club/enauti/products/1349691">eNauti · Curso e questionários</a></p>
-    <a href="https://hotmart.com/pt-BR/club/enauti/products/1349691/quiz/M7qZkKajOx">2.Q1 · Calunga e problemas de navegação</a>
-    <a href="https://hotmart.com/pt-BR/club/enauti/products/1349691/quiz/ROx6BYZJeD">2.Q2 · Fundamentos</a>
-`)
-  main.querySelector('h1').textContent='Bibliografia de Mestre Amador'
-  for(const link of main.querySelectorAll('a')){
-    link.target='_blank'
-    link.rel='noopener noreferrer'
-  }
-}
 
 export function masterPaper(bank,shuffle,seen=new Map()){
   // Desempate aleatório entre questões com a mesma exposição, inclusive inéditas.

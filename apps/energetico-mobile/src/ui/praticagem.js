@@ -15,7 +15,7 @@ import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, pe
 
 import { trainingCatalog } from './catalogo-treino.js'
 import { courseTraining, parsePapers, courseChoices, courseAttempt } from './curso-mestre.js'
-import { archivedMasterBank, masterBank, masterReading, masterChart } from './mestre-amador.js'
+import { archivedMasterBank, masterBank, masterChart } from './mestre-amador.js'
 
 const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
 const rules = "RIPEAM-72 · Regra "
@@ -935,7 +935,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       ${master?'':'<button data-plan>Planejamento semanal</button><button data-lessons>Aulas</button>'}
       ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
       <button data-history>Meu histórico　↗</button>
-      <button data-reading>Bibliografia　↗</button>
+      ${master?'':'<button data-reading>Bibliografia　↗</button>'}
       <small data-sync></small>
       <section></section>
       <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>`
@@ -1030,11 +1030,10 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       status.textContent=count+(count===1?' questão ':' questões ')+source+(count===1?' carregada':' carregadas')+(pending?' · '+pending+' sem pontuação':'')
       sync.after(status)
     }
-    main.querySelector('[data-reading]').onclick=()=>navigate(()=>{
+    if(!master) main.querySelector('[data-reading]').onclick=()=>navigate(()=>{
       view='reading'
       navigation(false,true)
-      if(master) masterReading(main,storage,user)
-      else readingView(main,storage,user)
+      readingView(main,storage,user)
       dialog.scrollTop=0
     })
     if(!master && trainingProfile){
