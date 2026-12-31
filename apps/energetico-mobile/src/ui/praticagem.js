@@ -11,7 +11,7 @@ import { readingView } from './pscpp/bibliografia.js'
 import { archivedBank, expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, setPaperZoom, resultsNote, officialByTopic } from './cadernos-praticagem.js'
 import { parseBZ, choiceLetter, bzMenu } from './caderno-bz.js'
 import { lessonProgress, lessonSummary, showLessons } from './praticagem-aulas.js'
-import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, periodStats } from '../chat/praticagem-history.js'
+import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, dailyPerformance, periodStats } from '../chat/praticagem-history.js'
 
 import { trainingCatalog, promptHash } from './catalogo-treino.js'
 import { courseTraining, parsePapers, courseChoices, courseAttempt } from './curso-mestre.js'
@@ -407,6 +407,12 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
   .resultCard.overall{background:#082947;color:white}
   .resultCard.overall h2{font-size:21px}
   .splitBar{display:flex;overflow:hidden;height:18px;border-radius:12px;background:#dde6ec}
+  .dailyTrack{position:relative;margin-top:6px;background:#e0e9ef;border-radius:12px}
+  .dailyTrack::after{content:"";position:absolute;left:var(--average);top:-3px;bottom:-3px;border-left:2px dashed #092946;transform:translateX(-1px)}
+  .dailyAverage{display:flex;align-items:center;gap:8px}
+  .dailyAverage::before{content:"";width:30px;border-top:2px dashed #092946}
+  .dailyRow{margin-top:18px}
+  .dailyRow .breakdown{margin-top:5px}
   .overall .splitBar{height:26px;margin-top:14px}
   .splitBar i{background:#159563}
   .splitBar i+i{background:#dc4946}
@@ -869,18 +875,37 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
         card.append('Nenhuma resposta ainda')
         return
       }
-      const pct=Math.round(correct*1000/total)
+      renderBar(card,correct,total,overall)
+    }
+    function renderBar(card,correct,total,overall,daily){
+      const pct=total?Math.round(correct*1000/total):0
       const format=n=>(n/10).toLocaleString('pt-BR')+'%'
       const number=n=>n.toLocaleString('pt-BR')
-      if(overall) card.append(number(total)+(total===1?' tentativa':' tentativas'))
+      if(overall || daily) card.append(number(total)+(total===1?' tentativa':' tentativas'))
+      const bar=`<div class="splitBar" aria-hidden="true" style="width:${daily?total/daily.maximum*100:100}%"><i style="width:${total?correct/total*100:0}%"></i><i style="flex:1"></i></div>`
+      const track=daily?`<div class="dailyTrack" style="--average:${daily.average/daily.maximum*100}%">${bar}</div>`:bar
       card.insertAdjacentHTML('beforeend',`
-        <div class="splitBar" aria-hidden="true"><i style="width:${correct/total*100}%"></i><i style="flex:1"></i></div>
+        ${track}
         <div class="breakdown">
           <b>✓ ${number(correct)} ${correct===1?'acerto':'acertos'} · ${format(pct)}</b>
-          <b>✕ ${number(total-correct)} ${total-correct===1?'erro':'erros'} · ${format(1000-pct)}</b>
+          <b>✕ ${number(total-correct)} ${total-correct===1?'erro':'erros'} · ${format(total?1000-pct:0)}</b>
         </div>`)
     }
     chart('Geral',hits,rows.length,true)
+    const daily=dailyPerformance(rows)
+    const recent=document.createElement('article')
+    recent.className='resultCard'
+    recent.innerHTML=`<h2>Últimos 5 dias</h2>
+      <div class="dailyAverage">Média diária de ${daily.average.toLocaleString('pt-BR')} questões</div>`
+    for(const [index,result] of daily.results.entries()){
+      const row=document.createElement('div')
+      row.className='dailyRow'
+      const date=result.day.split('-').reverse().join('/')
+      row.innerHTML=`<strong>${index===0?'Hoje · ':''}${date}</strong> · `
+      renderBar(row,result.hits,result.total,false,daily)
+      recent.append(row)
+    }
+    main.append(recent)
     if(!master) {
       main.insertAdjacentHTML('beforeend','<h2>Aulas</h2>')
       lessonSummary(main,lessonProgress(history).overall)

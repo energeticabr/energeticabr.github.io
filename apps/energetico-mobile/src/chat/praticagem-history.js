@@ -248,6 +248,25 @@ export function attemptSummary(parent,row,info){
   line(parent,'span','Gabarito · '+format(row.Gabarito),'marked good')
 }
 
+export function dailyPerformance(rows,now=new Date()){
+  const date=new Date(dateFormat.format(now)+'T00:00:00Z')
+  const days=new Map()
+  for(let i=0;i<5;i++){
+    const day=date.toISOString().slice(0,10)
+    days.set(day,{day,hits:0,total:0})
+    date.setUTCDate(date.getUTCDate()-1)
+  }
+  for(const row of rows){
+    const result=days.get(row.Dia)
+    if(!result) continue
+    result.total++
+    if(row.Acertou==='Sim') result.hits++
+  }
+  const results=[...days.values()]
+  const average=results.reduce((sum,item)=>sum+item.total,0)/results.length
+  return {results,average,maximum:Math.max(1,...results.map(item=>item.total))}
+}
+
 export function periodStats(rows,period,now=new Date()){
   const today=dateFormat.format(now)
   const start=new Date(today+'T00:00:00Z')
