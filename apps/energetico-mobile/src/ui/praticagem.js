@@ -843,7 +843,7 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
   }
   // A versão antiga guardava só o último resultado sem autor ou horário.
   // Preserve a revisão local sem criar tentativas retroativas.
-  if(!master && (user==='local' || user===practiceOwner)){
+  if(!master && user==='local'){
     try{Object.assign(score,JSON.parse(localStorage.getItem("nb.praticagem.v1"))||{})}catch{}
   }
   for (const row of history.rows()) score[row.Questao]=row.Acertou==='Sim'

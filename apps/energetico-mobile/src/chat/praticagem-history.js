@@ -102,6 +102,10 @@ export function createHistory(user, remote, storage, notify) {
   const prefix = 'nb.praticagem.v2.' + encodeURIComponent(user) + '.'
   const entries = new Map()
   const isLesson = row => row.Title.startsWith('aula:')
+  // O reinício também vale para aparelhos que estavam offline na data da limpeza.
+  const resetAt = user === 'bernardonotini@energeticabr.com' || user === 'mestre:bernardonotini@energeticabr.com'
+    ? Date.parse('2026-12-31T22:41:30.773Z') : 0
+  const cleared = row => resetAt && !isLesson(row) && Date.parse(row.Instante) <= resetAt
   const byTime = (a,b)=>Date.parse(a.Instante)-Date.parse(b.Instante)
   let lastChange = 0
   let saving = false
@@ -109,11 +113,13 @@ export function createHistory(user, remote, storage, notify) {
   let unavailable = false
   let localFailure = false
   try {
-    for (let i=0;i<storage.length;i++) {
-      const key = storage.key(i)
+    const keys = Array.from({length:storage.length}, (_,i)=>storage.key(i))
+    for (const key of keys) {
       if (!key?.startsWith(prefix)) continue
       const row = JSON.parse(storage.getItem(key))
-      if (row.Usuario === user && key === prefix+row.Title) entries.set(row.Title,row)
+      if (row.Usuario !== user || key !== prefix+row.Title) continue
+      if (cleared(row)) storage.removeItem(key)
+      else entries.set(row.Title,row)
     }
   } catch { localFailure = true }
   function cache(row) {
@@ -149,7 +155,7 @@ export function createHistory(user, remote, storage, notify) {
     notify()
     try {
       for (const row of await remote.read(user)) {
-        if (row.Usuario === user && !entries.get(row.Title)?.saved) confirm(row)
+        if (row.Usuario === user && !cleared(row) && !entries.get(row.Title)?.saved) confirm(row)
       }
       unavailable = false
     } catch { unavailable = true }

@@ -773,3 +773,27 @@ test('Quatro letras permanecem corretas no modo de revisão',async t=>{
   assert.equal(buttons[3].className,'yes')
   assert.equal(buttons[2].className,'no')
 })
+
+test('reinício de Bernardo descarta respostas antigas locais e remotas e conserva aulas e novas tentativas',async()=>{
+  const {window}=new JSDOM('',{url:'https://localhost'})
+  const storage=window.localStorage
+  for(const profile of ['bernardonotini@energeticabr.com','mestre:bernardonotini@energeticabr.com','mestre:amael-notini']){
+    const prefix='nb.praticagem.v2.'+encodeURIComponent(profile)+'.'
+    const old=attempt(profile,q,no,new Date('2026-12-31T22:39:00Z'))
+    const recent=attempt(profile,q,yes,new Date('2026-12-31T22:42:00Z'))
+    const lesson={...old,Title:'aula:1',Questao:'video',Resposta:'ok'}
+    for(const row of [old,{...old,Title:'offline',saved:false},lesson]){
+      storage.setItem(prefix+row.Title,JSON.stringify({saved:true,...row}))
+    }
+    const writes=[]
+    const history=createHistory(profile,{read:async()=>[old,recent],write:async row=>writes.push(row)},storage,idle)
+    const reset=profile.includes('@')
+    assert.equal(history.rows().length,reset?0:2)
+    await history.sync()
+    assert.equal(history.rows().length,reset?1:3)
+    assert.equal(history.lessonValues().get('video'),'ok')
+    assert.equal(writes.length,reset?0:1)
+    assert.equal(storage.getItem(prefix+old.Title)===null,reset)
+  }
+  window.close()
+})
