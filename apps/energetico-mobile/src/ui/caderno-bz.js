@@ -54,6 +54,12 @@ function trueFalseSeries(prompt,choices,index){
   return {key,items,stem:prompt.slice(0,markers[0].index).trim()}
 }
 
+export function practiceOrigin(id){
+  if(id.startsWith('ma-enauti-')) return 'eNauti'
+  if(id.startsWith('ma-autoral-')) return 'Mestre Amador · Autoral'
+  return 'BZ'
+}
+
 export function parseBZ(data){
   if(Array.isArray(data)) return parseBook(data,'01','Caderno BZ')
   const books=data?.books
@@ -125,7 +131,7 @@ function parseBook(rows,id,topic,partial=false){
     const correct=options[labels.indexOf(answer)]
     const series=cancelled || disputed || binary || open ? undefined : trueFalseSeries(prompt,choices,labels.indexOf(answer))
     return {
-      id:'bz.caderno.'+id+'.'+number,number,topic:subject || topic,bookId:id,answer,open,binary,series,unkeyed,study:Boolean(open || readingBook(id)),note,cancelled,disputed,reasons,subtopic,bookTitle:topic,origin:'BZ',course:true,bz:true,figures,solutionFigures,choiceFigures,
+      id:'bz.caderno.'+id+'.'+number,number,topic:subject || topic,bookId:id,answer,open,binary,series,unkeyed,study:Boolean(open || readingBook(id)),note,cancelled,disputed,reasons,subtopic,bookTitle:topic,origin:practiceOrigin(id),course:true,bz:true,figures,solutionFigures,choiceFigures,
       prompt:[title,kind,prompt].join('\n\n'),source:reference,
       seriesPrompt:series ? [title,kind,series.stem].filter(Boolean).join('\n\n') : undefined,
       options:correct ? [correct,...options.filter(item=>item!==correct)] : options

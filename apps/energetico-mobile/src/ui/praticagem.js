@@ -834,7 +834,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   const speeds=new Map(bank.map(q=>[q,resolutionSpeed(q)]))
   const selectedOrigins=new Set()
   function questionOrigin(q){
-    if(q.bz) return 'AUTORAL BZ'
+    if(q.bz) return q.origin==='BZ' ? 'AUTORAL BZ' : q.origin
     if(!q.scan) return 'AUTORAL CODEX'
     if(/^dpc\d{4}$/.test(q.collection)) return 'PROVA PRÁTICO '+q.collection.slice(3)
     return q.origin.replace(/[()]/g,'').toUpperCase()
@@ -1259,7 +1259,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       const row=document.createElement('button')
       row.dataset.item=q.id
       const label=document.createElement('small')
-      label.textContent=q.subtopic+' · BZ · '+q.number+(q.study?' · Leitura complementar':' · Cancelada · Sem pontuação')
+      label.textContent=q.subtopic+' · '+q.origin+' · '+q.number+(q.study?' · Leitura complementar':' · Cancelada · Sem pontuação')
       row.append(label)
       preview(row,q)
       row.onclick=()=>start([q],true,false,null,true)
@@ -1278,7 +1278,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         const label=document.createElement('small')
         const result=q.id in score ? (score[q.id]?'✓ Acerto':'✗ Erro') : ''
         if(result) row.className=score[q.id]?'yes':'no'
-        label.textContent=[q.bz?(q.subtopic||q.topic)+' · BZ · '+q.number+(q.disputed?' · Gabarito em revisão · Sem pontuação':''):q.scan?q.prompt:q.pending?'eNauti · sem correção':q.enauti?'eNauti':'CODEX · '+(shown+1),q.difficulty,result].filter(Boolean).join(' · ')
+        label.textContent=[q.bz?(q.subtopic||q.topic)+' · '+q.origin+' · '+q.number+(q.disputed?' · Gabarito em revisão · Sem pontuação':''):q.scan?q.prompt:q.pending?'eNauti · sem correção':q.enauti?'eNauti':'CODEX · '+(shown+1),q.difficulty,result].filter(Boolean).join(' · ')
         row.append(label)
         preview(row,q)
         row.onclick=()=>start(items,true,false,q)
@@ -1616,7 +1616,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         const explanation=document.createElement('article')
         explanation.className='bzNote'
         const title=document.createElement('h2')
-        title.textContent=q.unkeyed?'Comentário para estudo · Gabarito em branco':q.cancelled?'Cancelamento e comentário para estudo':q.disputed?'Gabarito da BZ e divergência para estudo':q.reasons?'Gabarito da BZ · síntese da correção':'Justificativa da BZ'
+        title.textContent=q.unkeyed?'Comentário para estudo · Gabarito em branco':q.cancelled?'Cancelamento e comentário para estudo':q.disputed?'Gabarito da BZ e divergência para estudo':q.reasons?q.origin==='BZ'?'Gabarito da BZ · síntese da correção':'Gabarito · '+q.origin:q.origin==='BZ'?'Justificativa da BZ':'Justificativa · '+q.origin
         const body=document.createElement('div')
         body.textContent=q.note
         explanation.append(title,body)

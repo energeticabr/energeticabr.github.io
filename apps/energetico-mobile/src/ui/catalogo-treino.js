@@ -1,4 +1,4 @@
-import {parseBZ,parseBZRow,readingBook} from './caderno-bz.js'
+import {practiceOrigin,parseBZ,parseBZRow,readingBook} from './caderno-bz.js'
 import {courseTraining} from './curso-mestre.js'
 
 async function promptHash(q){
@@ -21,7 +21,7 @@ function bzEntry([bookId,bookTitle,number,topic,subtopic,cancelled,disputed,leng
      typeof cancelled!=='boolean' || typeof disputed!=='boolean' || (cancelled && disputed) ||
      (bookId!=='01' && !subtopic)) throw Error('Cadastro BZ inválido')
   return {study:readingBook(bookId),id:'bz.caderno.'+bookId+'.'+number,bookId,bookTitle,number,topic,subtopic,cancelled,disputed,
-    origin:'BZ',course:true,bz:true,length,calculation}
+    origin:practiceOrigin(bookId),course:true,bz:true,length,calculation}
 }
 
 // Só libera o índice depois de validar a última página da mesma revisão.
