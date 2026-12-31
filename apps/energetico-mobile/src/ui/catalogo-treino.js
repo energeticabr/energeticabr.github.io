@@ -26,17 +26,17 @@ function bzEntry([bookId,bookTitle,number,topic,subtopic,cancelled,disputed,leng
 
 // Só libera o índice depois de validar a última página da mesma revisão.
 // A posição original de uma questão não muda quando o treino exclui duplicatas.
-export async function trainingCatalog(request,master,groups,bank){
+export async function trainingCatalog(request,master,groups,bank,onProgress){
   const first=await request({page:0})
   try{
-    return await readCatalog(first,request,master,groups,bank)
+    return await readCatalog(first,request,master,groups,bank,onProgress)
   }catch(error){
     error.catalog=true
     throw error
   }
 }
 
-async function readCatalog(first,request,master,groups,bank){
+async function readCatalog(first,request,master,groups,bank,onProgress){
   if(!first?.entries) return master ? courseTraining(first,groups,bank) : parseBZ(first)
   const {revision,total,pageSize,blockSize}=first
   if(!revision || !Number.isSafeInteger(total) || total<1 || !Number.isInteger(pageSize) ||
@@ -89,6 +89,7 @@ async function readCatalog(first,request,master,groups,bank){
       q.load=()=>questionAt(block,id)
       rows.push(q)
     }
+    onProgress?.(ids.length/total)
   }
   return rows
 }

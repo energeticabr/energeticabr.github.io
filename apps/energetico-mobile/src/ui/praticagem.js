@@ -1,3 +1,5 @@
+import { loadingIndicatorMarkup } from './loading-indicator.js'
+import { beginLoadingTask } from './loading-task.js'
 import { explicarAfirmativas } from './afirmativas.js'
 import { showStudyPlan } from './planejamento.js'
 import { calculatorButton } from './calculadora.js'
@@ -267,6 +269,14 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   const root=host.attachShadow({mode:"open"})
   root.innerHTML=`<style>
   dialog{background:#f3f7fb;color:#102e49;font:16px/1.42 system-ui;border:none;padding:0;width:100%;max-width:650px;height:100dvh;max-height:100%;overscroll-behavior:contain}
+  .loadingVeil{position:fixed;inset:0;z-index:100;background:#13232855;display:grid;place-items:center;pointer-events:none}
+  .app-loading{display:grid;justify-items:center;gap:12px;width:min(82vw,390px);box-sizing:border-box;padding:20px;background:#fffffff5;color:#07566b;border:1px solid #bdd1da;border-radius:22px;font-weight:750;text-align:center;box-shadow:0 12px 36px #08294726}
+  .app-loading__anchor{font-size:48px}
+  .app-loading__progress-row{display:flex;align-items:center;gap:12px}
+  .app-loading__percentage{border:1px solid;border-radius:10px;padding:4px 12px;background:#e7f3f6;font-variant-numeric:tabular-nums}
+  .app-loading__spinner{width:21px;height:21px;border:3px solid #c7e1ea;border-top-color:#07566b;border-right-color:#efc347;border-radius:50%;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media(prefers-reduced-motion:reduce){.app-loading__spinner{animation:none}}
   dialog::backdrop{background:#071e35bb}
   dialog[aria-label="Praticagem"],dialog[aria-label="Mestre Amador"]{margin:0 auto;inset:0;overflow:auto}
   header{position:sticky;top:0;z-index:2;display:flex;gap:6px;align-items:center;justify-content:space-between;background:#082947;color:white;padding:calc(env(safe-area-inset-top) + 14px) 18px 14px}
@@ -513,6 +523,23 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   const main=root.querySelector("main")
   const back=root.querySelector("[data-back]")
   const shortcut=root.querySelector("[data-shortcut]")
+  function loading(label){
+    const veil=document.createElement('div')
+    veil.className='loadingVeil'
+    veil.innerHTML=loadingIndicatorMarkup(label,{showAnchor:true})
+    main.append(veil)
+    const task=beginLoadingTask(veil)
+    return {task,veil}
+  }
+
+  async function withLoading(label,work){
+    const {task,veil}=loading(label)
+    try{
+      return await task.run(work)
+    }finally{
+      veil.remove()
+    }
+  }
   const trail=[]
   let current
 
@@ -627,7 +654,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   let bzBook
   let pendingBook
   function loadBZ(file){
-    if(!pendingBook) pendingBook=readBZ(file).finally(()=>{pendingBook=null})
+    if(!pendingBook){
+      const request=opening || trainingState==='failed' ? readBZ(file)
+        : withLoading('Carregando questões…',()=>readBZ(file))
+      pendingBook=request.finally(()=>{pendingBook=null})
+    }
     return pendingBook
   }
   async function readBZ(file){
@@ -639,7 +670,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       let rows
       try{
         if(file) rows=parseBZ(JSON.parse(await file.text()))
-        else if(remote.practiceBooks) rows=await trainingCatalog(remote.practiceBooks,false,groups,bank)
+        else if(remote.practiceBooks) rows=await trainingCatalog(remote.practiceBooks,false,groups,bank,updateOpening)
         else rows=parseBZ(await remote.bz())
         if(!dialog.isConnected) return []
         if(rows.some(q=>q.subtopic && !groups.has(q.topic))) throw Error('Tema desconhecido')
@@ -717,6 +748,10 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   let tutor
   function leaveQuestion(){
     previews?.disconnect()
+    pendingPreviews.clear()
+    previewTotal=0
+    previewTask?.stop()
+    previewVeil?.remove()
     tutor?.dispose()
     tutor=null
   }
@@ -801,6 +836,12 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       (!level || q.difficulty===level) &&
       (!relevance || (master ? masterChance(q) : likelihood(q.topic)).label===relevance)
   }
+  let opening, catalogFraction=0
+  function updateOpening(fraction){
+    catalogFraction=fraction
+    const catalog=trainingState==='loading' ? fraction : 1
+    opening?.units(Number(!waitingHistory)+catalog,2)
+  }
   function home(){
     const saved=view==='home' && current ? locationState() : null
     leaveQuestion()
@@ -810,18 +851,31 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     navigation(false)
     shortcut.onclick=()=>dialog.close()
     shortcut.textContent="Fechar"
-    if(waitingHistory || trainingState==='loading' || trainingState==='failed'){
-      main.innerHTML=`<small role="status">${master ? 'Mestre Amador' : 'PSCPP'}　·　Carregando treino…</small>`
-      if(trainingState==='failed' && !waitingHistory){
-        main.firstElementChild.textContent='Não foi possível confirmar o total do treino.'
-        const status=document.createElement('div')
-        status.dataset.training=''
-        const retry=document.createElement('button')
-        retry.textContent='Recarregar questões '+(master?'do curso':'dos cadernos BZ')
-        retry.onclick=()=>master ? loadTraining() : loadBZ().catch(()=>{})
-        status.append(retry)
-        main.append(status)
+    if(waitingHistory || trainingState==='loading'){
+      if(!opening){
+        catalogFraction=0
+        main.replaceChildren()
+        opening=loading('Carregando treino…').task
+        opening.prepared()
       }
+      updateOpening(catalogFraction)
+      return
+    }
+    if(opening){
+      opening.acquired()
+      if(trainingState==='failed') opening.stop()
+      else opening.complete()
+      opening=null
+    }
+    if(trainingState==='failed'){
+      main.innerHTML='<small role="status">Não foi possível confirmar o total do treino.</small>'
+      const status=document.createElement('div')
+      status.dataset.training=''
+      const retry=document.createElement('button')
+      retry.textContent='Recarregar questões '+(master?'do curso':'dos cadernos BZ')
+      retry.onclick=()=>master ? loadTraining() : loadBZ().catch(()=>{})
+      status.append(retry)
+      main.append(status)
       return
     }
     const activeCount=[level,relevance,speed,selectedOrigins.size].filter(Boolean).length
@@ -945,7 +999,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
             launches.forEach(button=>button.disabled=true)
             try{
               if(!personalPapers.size){
-                const papers=parsePapers(await courseFile.papers())
+                const papers=parsePapers(await withLoading(launch.textContent,()=>courseFile.papers()))
                 if(!launch.isConnected) return
                 for(const paper of papers){
                   personalPapers.set(paper[0].id,paper)
@@ -1084,9 +1138,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   }
   function fetchQuestion(item,render){
     const screen=current
-    main.innerHTML='<small role="status">Carregando questão…</small>'
+    main.innerHTML='<small role="status"></small>'
     const status=main.firstElementChild
-    item.load().then(question=>{
+    withLoading('Carregando questão…',()=>item.load()).then(question=>{
       if(status.isConnected && current===screen) render(question)
     }).catch(error=>{
       if(!status.isConnected || current!==screen) return
@@ -1116,6 +1170,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       main.append(retry)
     })
   }
+  const pendingPreviews=new Set()
+  let previewTotal=0,previewTask,previewVeil
   function preview(row,item){
     const text=document.createTextNode('Carregando enunciado…')
     row.append(text)
@@ -1124,7 +1180,26 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       text.data=stem.length>115 ? stem.slice(0,115)+'…' : stem
     }
     if(!item.load) return fill(item)
-    const load=()=>item.load().then(fill).catch(()=>{text.data='Abrir questão'})
+    const load=()=>{
+      if(!pendingPreviews.size){
+        const popup=loading('Carregando enunciados…')
+        previewTask=popup.task
+        previewTask.prepared()
+        previewVeil=popup.veil
+      }
+      pendingPreviews.add(row)
+      previewTotal++
+      return item.load().then(fill).catch(()=>{text.data='Abrir questão'}).finally(()=>{
+        if(!pendingPreviews.delete(row)) return
+        previewTask.units(previewTotal-pendingPreviews.size,previewTotal)
+        if(!pendingPreviews.size){
+          previewTask.acquired()
+          previewTask.complete()
+          previewVeil.remove()
+          previewTotal=0
+        }
+      })
+    }
     if(!document.defaultView.IntersectionObserver) return load()
     row.loadPreview=load
     previews ??=new document.defaultView.IntersectionObserver(entries=>{
@@ -1628,7 +1703,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       let rows
       if(remote?.practiceBooks){
         try{
-          rows=await trainingCatalog(remote.practiceBooks,true,groups,bank)
+          rows=await trainingCatalog(remote.practiceBooks,true,groups,bank,updateOpening)
         }catch(error){
           if(!courseFile?.questions || error.catalog || [401,403].includes(error.status) || error.name==='AbortError' || !dialog.isConnected) throw error
         }
