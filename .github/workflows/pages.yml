@@ -57,7 +57,7 @@ jobs:
 
       - name: Build PRÁTICOS and NBPAR
         env:
-          PORTAL_REVISION: 424b8c18ef58b7124700f22983bce133eeb299f8
+          PORTAL_REVISION: e1445d8e2359eec9f56ce220741c4ca6c245153c
         run: |
           mkdir portal-source
           git archive "$PORTAL_REVISION" apps/energetico-mobile assets portal | tar -x -C portal-source
