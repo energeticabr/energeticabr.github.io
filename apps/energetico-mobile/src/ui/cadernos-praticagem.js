@@ -9,6 +9,7 @@ import recent from './recortes-marinha.json' with { type:'json' }
 import { classify,inProgram } from './pscpp/recorte.js'
 import material from './provas-praticagem.json' with { type:'json' }
 import { caseStudies } from './autorais-pscpp.js'
+import { bz2027 } from './pscpp/bz-2027.js'
 
 const dpc = 'https://www.marinha.mil.br/dpc/processo-seletivo'
 const exams = {
@@ -115,7 +116,7 @@ export function archivedBank(legacy){
 export function expandedBank(){
   const exams=examLibrary()
   const original=caseStudies().map(classify)
-  const items=[...exams.flatMap(exam=>exam.active),...original,...focusedCases()]
+  const items=[...exams.flatMap(exam=>exam.active),...original,...focusedCases(),...bz2027.map(classify)]
   for(const q of items) if(!q.scan && !q.difficulty) q.difficulty=difficulty(q)
   return {exams,original,items}
 }
