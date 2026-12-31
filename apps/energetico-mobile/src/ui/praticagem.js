@@ -505,10 +505,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   .reply > button{position:sticky;top:0;margin:0 0 0 auto;border-radius:12px;width:44px;height:44px;display:grid;place-content:center;background:#fff;color:#325975;font-size:26px;box-shadow:none}
   .reply-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;line-height:1.56;font-weight:450;box-sizing:border-box;padding:8px 21px 20px}
   .reply .ask{margin:0;padding-top:14px}
-  .reply-loading{text-align:center;padding:0 16px 40px;font-weight:600}
-  .reply-loading span{display:block;font-size:42px;margin-bottom:12px;animation:anchor-rock 1s ease-in-out infinite alternate}
-  @keyframes anchor-rock{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}
-  @media(prefers-reduced-motion:reduce){.reply-loading span{animation:none}}
+  .reply-loading{padding:0 0 24px}
+  .reply-loading .app-loading{width:100%;border:0;box-shadow:none}
   .frequency{display:flex;justify-content:flex-end;margin:4px 0 12px}
   .frequency button{display:flex;gap:10px;align-items:center;width:auto;max-width:100%;margin:0;padding:7px 9px 7px 14px;border-radius:28px;background:#dcebf5;color:#123c5b;font-size:14px;box-shadow:0 2px 0 #c4d8e8}
   .frequency b{display:grid;place-items:center;min-width:32px;height:32px;border-radius:20px;background:#082947;color:white;font-size:17px}
@@ -523,17 +521,17 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   const main=root.querySelector("main")
   const back=root.querySelector("[data-back]")
   const shortcut=root.querySelector("[data-shortcut]")
-  function loading(label){
+  function loading(label,container=main){
     const veil=document.createElement('div')
     veil.className='loadingVeil'
     veil.innerHTML=loadingIndicatorMarkup(label,{showAnchor:true})
-    main.append(veil)
+    container.append(veil)
     const task=beginLoadingTask(veil)
     return {task,veil}
   }
 
-  async function withLoading(label,work){
-    const {task,veil}=loading(label)
+  async function withLoading(label,work,container=main){
+    const {task,veil}=loading(label,container)
     try{
       return await task.run(work)
     }finally{
@@ -728,7 +726,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     }
     else if(view==='history'){
       const saved=locationState()
-      showHistory(main,history,home,reviewList)
+      showHistory(main,history,home,reviewList,syncHistory)
       restore(saved)
     }
     else {
@@ -736,6 +734,9 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       if(label) label.textContent=history.status()
     }
   })
+  function syncHistory(){
+    return withLoading('Sincronizando histórico…',()=>history.sync(),dialog)
+  }
   function refresh(){
     if(waitingHistory) return
     void history.sync()
@@ -852,7 +853,8 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     shortcut.onclick=()=>dialog.close()
     shortcut.textContent="Fechar"
     if(waitingHistory || trainingState==='loading'){
-      if(!opening){
+      if(!opening || !main.querySelector('.loadingVeil')){
+        opening?.stop()
         catalogFraction=0
         main.replaceChildren()
         opening=loading('Carregando treino…').task
@@ -1093,7 +1095,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     function openHistory(){
       view='history'
       navigation(false,true)
-      showHistory(main,history,home,reviewList)
+      showHistory(main,history,home,reviewList,syncHistory)
       dialog.scrollTop=0
     }
     if(!master) studyNotes(main,groups,unknown,occurrences)

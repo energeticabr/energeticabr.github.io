@@ -2968,7 +2968,8 @@ function renderSignedOut(status, error, showSettings, allowDemo, nb) {
   const isLoading = status === "initializing";
   return `<section class="auth-screen">
     <div class="auth-card">
-      ${isLoading ? loadingIndicatorMarkup("Entrando com a Microsoft…", { compact: true, showAnchor: nb }) : nb
+      ${isLoading && PRACTICE_ONLY && nb ? `<div class="chat-progress">${loadingIndicatorMarkup("Entrando com a Microsoft…", { showAnchor: true })}</div>`
+        : isLoading ? loadingIndicatorMarkup("Entrando com a Microsoft…", { compact: true, showAnchor: nb }) : nb
         ? `<span class="nb-brand-mark nb-brand-mark--large" aria-hidden="true">${NB_APP_NAME}</span>`
         : `<img class="auth-mascot" src="${MASCOT_URL}" alt="Mascote Energético">`}
       ${nb ? `<h1>${NB_APP_NAME}</h1><p>${PRACTICE_ONLY ? "Praticagem e Mestre Amador" : "NB Participações, gastos pessoais e aluguéis"}</p>`

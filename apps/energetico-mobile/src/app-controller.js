@@ -1,3 +1,4 @@
+import { loadingIndicatorMarkup } from './ui/loading-indicator.js';
 import { PRACTICE_ONLY, NB_PORTAL_APP } from "./nb-participacoes.js";
 import { createSefazSyncSession } from './ui/sefaz-sync-session.js';
 import { resumeConversation } from './chat/resume-conversation.js';
@@ -1193,15 +1194,35 @@ export function createAppController({
   let commercialDocumentsReport = null;
   let practiceDialog = null;
   const practiceIndexes=new Map()
+  function practiceProgress(label) {
+    const overlay = document.createElement('div');
+    overlay.className = 'chat-progress';
+    overlay.style.pointerEvents = 'auto';
+    overlay.innerHTML = loadingIndicatorMarkup(label, { showAnchor: true });
+    document.body.append(overlay);
+    const progress = beginLoadingTask(overlay);
+    progress.prepared();
+    return {overlay, progress};
+  }
   async function openPractice(master = false) {
     if (!PRACTICE_ONLY || portalApp !== NB_PORTAL_APP || !account || stopped
       || sessionStatus !== 'authenticated' || practiceDialog?.open) return;
     const owner = account;
     const revision = sessionRevision;
     const current = () => !stopped && account === owner && sessionRevision === revision;
-    const [{openQuiz, choosePracticeProfile}, {sharePointHistory}] = await Promise.all([
-      import('./ui/praticagem.js'), import('./chat/praticagem-history.js')
-    ]);
+    const {overlay, progress} = practiceProgress(master ? 'Abrindo Mestre Amador…' : 'Abrindo Rumo Prático…');
+    let modules;
+    try {
+      modules = await Promise.all([
+        import('./ui/praticagem.js'), import('./chat/praticagem-history.js')
+      ]);
+      progress.acquired();
+      progress.complete();
+    } finally {
+      progress.stop();
+      overlay.remove();
+    }
+    const [{openQuiz, choosePracticeProfile}, {sharePointHistory}] = modules;
     if (!current() || practiceDialog?.open) return;
     const remote = sharePointHistory(async scopes => {
       if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
@@ -1244,8 +1265,20 @@ export function createAppController({
       if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
       return answer;
     };
-    practiceDialog = choosePracticeProfile((user, profileName) => {
-      if (current()) practiceDialog = openQuiz({user, profileName, remote, ask, master});
+    practiceDialog = choosePracticeProfile(async (user, profileName) => {
+      if (!current()) return;
+      const {overlay, progress} = practiceProgress('Carregando treino…');
+      try {
+        // Paint the popup before the synchronous question bank setup.
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        if (!current() || practiceDialog?.open) return;
+        progress.acquired();
+        practiceDialog = openQuiz({user, profileName, remote, ask, master});
+        progress.complete();
+      } finally {
+        progress.stop();
+        overlay.remove();
+      }
     }, master);
   }
   let rentalsReportSession = null;

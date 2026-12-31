@@ -230,6 +230,7 @@ test('Mestre Amador permite perguntar antes da resposta e depois da correção, 
   send('Qual operação devo usar?')
   const reply=root.querySelector('dialog.reply')
   assert.ok(reply.open)
+  assert.equal(reply.querySelector('[role=progressbar]').textContent,'33%')
   assert.match(reply.querySelector('.reply-loading').textContent,/⚓/)
   await nextTask()
   assert.equal(reply.querySelector('.reply-loading').hidden,true)

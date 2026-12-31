@@ -1,3 +1,5 @@
+import { loadingIndicatorMarkup } from './loading-indicator.js'
+import { beginLoadingTask } from './loading-task.js'
 const errors = {
   401: "Entre novamente no PRÁTICOS e tente enviar a pergunta.",
   403: "Esta conta não tem acesso às dúvidas desta questão.",
@@ -71,7 +73,7 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     const loading = document.createElement('div')
     loading.className = 'reply-loading'
     loading.setAttribute('role','status')
-    loading.innerHTML = '<span aria-hidden="true">⚓</span>Preparando a resposta…'
+    loading.innerHTML = loadingIndicatorMarkup('Preparando a resposta…',{showAnchor:true})
     const follow = document.createElement('div')
     follow.className = 'ask'
     follow.append(form)
@@ -126,6 +128,8 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     field.blur()
     status.textContent = 'Analisando a questão…'
     showReply()
+    const progress = beginLoadingTask(popup.querySelector('.reply-loading'), {signal:controller.signal})
+    progress.prepared()
     const timer = setTimeout(() => controller.abort(), 55000)
     try {
       const answer = await ask({
@@ -135,7 +139,9 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
       if (pending !== controller || !dialog.open || !panel.isConnected) return
       if (!answer?.trim()) throw new Error('Resposta vazia')
       if (!popup?.open) return
+      progress.acquired()
       showReply(answer.trim())
+      progress.complete()
       turns.push({ question:questionText, answer:answer.slice(0,2400) })
       if (turns.length>2) turns.shift()
       field.value = ''
@@ -154,6 +160,7 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
         ? 'A resposta demorou demais. Tente novamente.'
         : 'Não foi possível obter a resposta. Confira a conexão e tente novamente.')
     } finally {
+      progress.stop()
       clearTimeout(timer)
       if (pending === controller) {
         pending = null

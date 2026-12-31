@@ -1,3 +1,4 @@
+import { practiceStart } from './scripts/praticos-start.mjs';
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,5 +60,5 @@ export default defineConfig({
   publicDir: variant === "praticos" ? resolve(projectDir, "public") : false,
   define: variant ? { "import.meta.env.VITE_NB_VARIANT": JSON.stringify(variant) } : {},
   build: { outDir: outputDir, emptyOutDir: true, sourcemap: !variant },
-  plugins: [copyPwaStatics()],
+  plugins: [practiceStart(), copyPwaStatics()],
 });

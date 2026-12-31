@@ -265,7 +265,7 @@ function historyCard(parent,row,review){
   card.onclick=()=>review.open(row)
 }
 
-export function showHistory(main, history, home, review={limit:15}) {
+export function showHistory(main, history, home, review={limit:15}, synchronize=()=>history.sync()) {
   const rows = history.rows()
   const days = dailyResults(rows)
   const total = days.reduce((sum,day)=>sum+day.hits,0)
@@ -274,8 +274,7 @@ export function showHistory(main, history, home, review={limit:15}) {
   main.querySelector('button').className='syncAction'
   main.querySelector('button').onclick = async event=>{
     event.target.disabled = true
-    await history.sync()
-    event.target.disabled = false
+    try { await synchronize() } finally { event.target.disabled = false }
   }
   const summary = document.createElement('p')
   summary.textContent = rows.length ? `${total} acertos · ${rows.length-total} erros · ${(total*100/rows.length).toFixed(1).replace('.',',')}%` : 'Responda uma questão para iniciar seu histórico.'
