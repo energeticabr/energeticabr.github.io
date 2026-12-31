@@ -49,7 +49,9 @@ function parseBook(rows,id,topic,partial=false){
     if(!Number.isInteger(number) || number<=previous || (id==='01' && !partial && number!==i+1) ||
       ![kind,title,prompt,note,reference].every(validText) ||
       !Array.isArray(choices) || choices.length!==5 || (!disputed && new Set(choices).size!==5) ||
-      !choices.every(validText) || !/^[A-E]$/.test(answer) || typeof answer!=='string') throw Error('Questão inválida · '+(i+1))
+      !choices.every(validText) || (!/^[A-E]$/.test(answer) && !(cancelled && answer==='X')) || typeof answer!=='string') throw Error('Questão inválida · '+(i+1))
+    if(reasons===null || (Array.isArray(reasons) && (reasons.length===0 ||
+      (reasons.length===5 && reasons.every(text=>typeof text==='string' && !text.trim()))))) reasons=undefined
     if(reasons!==undefined && (!Array.isArray(reasons) || reasons.length!==5 || !reasons.every(validText)))
       throw Error('Comentários incompletos')
     if(typeof cancelled!=='boolean' || typeof disputed!=='boolean' || (cancelled && disputed) || (disputed && !reasons)) throw Error('Situação inválida')
@@ -59,15 +61,15 @@ function parseBook(rows,id,topic,partial=false){
       typeof choiceFigures!=='object' || Object.entries(choiceFigures).some(([letter,images])=>
         !letters.includes(letter) || letter.length!==1 || !Array.isArray(images) || !images.every(validFigure)))
       throw Error('Figura inválida · '+number)
-    if(id!=='01' && (![subject,subtopic].every(validText) || !reasons))
-      throw Error('Subtema ou análise ausente')
+    if(id!=='01' && ![subject,subtopic].every(validText))
+      throw Error('Assunto ou subtema ausente')
     if(!reasons && id==='01') reasons=splitComment(note,choices,answer)
-    const options=choices.map((choice,index)=>[choice,letters[index]===answer?note:'',letters[index]])
+    const options=choices.map((choice,index)=>[choice,(answer==='X' || letters[index]===answer) ? note : '',letters[index]])
     const correct=options[letters.indexOf(answer)]
     return {
-      id:'bz.caderno.'+id+'.'+number,number,topic:subject || topic,bookId:id,cancelled,disputed,reasons,subtopic,bookTitle:topic,origin:'BZ',course:true,bz:true,figures,choiceFigures,
+      id:'bz.caderno.'+id+'.'+number,number,topic:subject || topic,bookId:id,answer,cancelled,disputed,reasons,subtopic,bookTitle:topic,origin:'BZ',course:true,bz:true,figures,choiceFigures,
       prompt:[title,kind,prompt].join('\n\n'),source:reference,
-      options:[correct,...options.filter(item=>item!==correct)]
+      options:correct ? [correct,...options.filter(item=>item!==correct)] : options
     }
   })
 }

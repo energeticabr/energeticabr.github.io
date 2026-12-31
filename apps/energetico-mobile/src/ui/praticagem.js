@@ -1483,7 +1483,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       tutor?.answered(i)
       const hit=option===q.options[0]
       if(q.cancelled || q.disputed){
-        status.textContent=(q.cancelled?'Cancelada':'Gabarito em revisão')+' · Sem pontuação · Gabarito BZ '+q.options[0][2]
+        status.textContent=(q.cancelled?'Cancelada':'Gabarito em revisão')+' · Sem pontuação'+(q.answer==='X' ? '' : ' · Gabarito BZ '+q.options[0][2])
       }else if(!review) status.innerHTML=`<p>${hit?"✓ Você acertou!":"Resposta incorreta"} · Gabarito ${"ABCDE"[choices.indexOf(q.options[0])]}</p>`
       group.querySelectorAll("button").forEach((item,k)=>{
         item.disabled=true

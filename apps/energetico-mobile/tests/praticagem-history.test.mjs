@@ -451,6 +451,16 @@ test('Cadernos privados mantêm a numeração e apresentam as razões após resp
   assert.deepEqual(rows.map(q=>q.id),['bz.caderno.01.1','bz.caderno.naval-22.2'])
   assert.throws(()=>parseBZ({books:[books[0],books[0]]}))
   assert.throws(()=>parseBZ({books:[{...books[1],rows:[{...item,reasons:['A']}]}]}))
+  const read=changes=>parseBZ({books:[{...books[1],rows:[{...books[1].rows[0],...changes}]}]})[0]
+  for(const reasons of [undefined,null,[],Array(5).fill(' ')]){
+    const question=read({reasons})
+    assert.equal(question.reasons,undefined)
+    assert.deepEqual(question.options[0],['Três',item.note,'C'])
+  }
+  assert.throws(()=>read({reasons:[],note:' '}))
+  assert.throws(()=>read({reasons:[],disputed:true}))
+  assert.throws(()=>read({answer:'X'}))
+  assert.equal(read({answer:'X',cancelled:true}).options.length,5)
   const remote={read:async()=>[],write:async()=>{},bz:async()=>({books})}
   const {main}=openStudent(t,[],{user:'bernardonotini@energeticabr.com',remote})
   await new Promise(resolve=>setImmediate(resolve))
