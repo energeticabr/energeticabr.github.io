@@ -9,22 +9,382 @@ const weather = 'Lobo · Meteorologia e Oceanografia'
 const safety = 'Rezende · Sobrevivência no Mar'
 const basics = 'Barros · Navegar é Fácil'
 
+// Os comentários seguem os distratores na ordem de autoria. Cada par viaja junto no sorteio.
+const alternativeNotes={
+  "treino.2": [
+    "Latitude é uma coordenada geográfica. A correção da estação atua sobre pseudodistâncias.",
+    "O relógio do receptor continua na solução e seu erro é estimado pelo GPS, mesmo longe da estação.",
+    "As ondas L chegam por rádio. O som na água é empregado na sondagem acústica."
+  ],
+  "treino.3": [
+    "Refração muda o trajeto de ondas e difração permite contornar obstáculos. O mecanismo aqui é o momento angular do rotor.",
+    "Forças magnéticas orientam a bússola imantada. A giro usa um rotor e a rotação terrestre.",
+    "Ressonância amplifica oscilações e flutuação exige empuxo. Nenhuma explica a resposta do eixo ao torque."
+  ],
+  "treino.4": [
+    "1.500 × 0,08 = 120 m inclui descida e retorno. A coluna sob o sensor mede metade do percurso.",
+    "Para chegar a 30 m seria preciso dividir duas vezes por dois. Há somente uma ida e uma volta.",
+    "Um fundo a 80 m produziria atraso de 160/1.500 ≈ 0,107 s, superior ao observado."
+  ],
+  "treino.5": [
+    "O cartão registra o erro residual a aplicar às leituras sem mudar o campo local.",
+    "A rosa fornece uma graduação de referência e não gera força magnética compensadora.",
+    "O repetidor retransmite a indicação recebida, inclusive seu erro se a fonte estiver desviada."
+  ],
+  "treino.6": [
+    "A separação radial depende da duração do pulso. Os dois ecos chegam ao mesmo tempo porque têm o mesmo raio.",
+    "O alcance mínimo trata da zona cega junto ao transmissor e não da largura do feixe.",
+    "O aquecimento apenas prepara o transmissor. Depois disso, a antena ainda precisa separar as direções."
+  ],
+  "treino.7": [
+    "O pulso mais longo ocupa mais espaço e permite que retornos sucessivos se sobreponham.",
+    "O brilho clareia os dois ecos já fundidos sem alterar o intervalo de chegada.",
+    "A linha de proa muda a referência angular e mantém a duração do pulso transmitido."
+  ],
+  "treino.8": [
+    "Com a proa acima, o norte teria girado 60° para a esquerda na tela durante a guinada.",
+    "Com o curso 020° acima, o norte apareceria 20° à esquerda da vertical.",
+    "Com 080° no alto, a marca de norte ficaria 80° à esquerda do topo."
+  ],
+  "treino.9": [
+    "SEA atua no retorno das vagas perto da antena. A chuva também pode produzir manchas distantes.",
+    "O VRM ajusta o raio de medição sem alterar a intensidade dos ecos.",
+    "A EBL mede azimute. Girar essa linha apenas transfere a leitura para outro alvo."
+  ],
+  "treino.10": [
+    "Esse arco mede 24° para a esquerda. Para expressá-lo em sentido horário use 360° − 24°.",
+    "Uma volta completa representa o alinhamento pela proa. Aqui existe afastamento de 24°.",
+    "168° ficaria a apenas 12° da popa, embora o alvo esteja perto da proa."
+  ],
+  "treino.11": [
+    "090° fica no través de boreste, no bordo oposto ao solicitado.",
+    "180° é a direção da popa e forma uma linha longitudinal.",
+    "000° aponta para a proa, sem componente transversal."
+  ],
+  "treino.12": [
+    "Isóbatas reúnem sondagens de igual profundidade.",
+    "Isóbaras ligam lugares com a mesma pressão atmosférica.",
+    "Isotérmicas correspondem a temperaturas iguais."
+  ],
+  "treino.13": [
+    "Aumentar o módulo oeste somando 1° aplica a taxa na direção contrária.",
+    "Para chegar a 3° E seriam necessários 7° de mudança a leste. Em cinco anos acumula-se só 1°.",
+    "4°12′ W acrescenta apenas um ano para oeste. A taxa é leste e precisa ser aplicada durante cinco anos."
+  ],
+  "treino.14": [
+    "Com 3° E de desvio a soma com 9° E produziria 12°, mas a diferença observada foi 6°.",
+    "Somar 9° à diferença observada ignora que a declinação já participa da variação total.",
+    "Os 6° entre 356° e 002° medem a correção total a leste, antes de retirar a declinação."
+  ],
+  "treino.15": [
+    "O fator de ampliação dos erros é 1/sen 15° ≈ 3,86. Perto do paralelismo pequenos erros deslocam muito o cruzamento.",
+    "165° equivale geometricamente a um corte de 15° pelo ângulo suplementar. A incerteza também cresce.",
+    "A 180° as linhas são paralelas ou coincidem. Elas não fixam um ponto único."
+  ],
+  "treino.16": [
+    "348°30′ mede o arco longo via Greenwich. As duas posições ficam perto do antimeridiano.",
+    "A diferença direta dos módulos ignora que as longitudes estão em hemisférios opostos.",
+    "Até 180° faltam 8°20′ e 3°10′. A soma dos minutos é 30′ e não exige arredondamento para 12°."
+  ],
+  "treino.17": [
+    "45 segundos divididos por 100 dariam 0,45. Um minuto contém 60 segundos.",
+    "A escrita 15,25′ ultrapassa 15 minutos, enquanto 14′45″ ainda fica abaixo desse limite.",
+    "0,075′ corresponde a apenas 4,5 segundos. Foram usados seiscentos segundos por minuto em vez de sessenta."
+  ],
+  "treino.18": [
+    "Até 05h50 decorreriam dez horas. A 8 nós seriam percorridas apenas 80 das 84 milhas.",
+    "Mais 20 minutos a 8 nós levariam a lancha cerca de 2,67 milhas além do destino.",
+    "Às 22h20 transcorreram apenas 2h30. Isso corresponde a 20 milhas e omite a passagem de meia-noite."
+  ],
+  "treino.19": [
+    "O volume já imerso já produz o empuxo atual. A reserva depende do que ainda pode entrar na água sem alagar.",
+    "O líquido aumenta a massa a sustentar e pode consumir parte da reserva à medida que o casco afunda.",
+    "Lastro sólido acrescenta peso. O volume interno que ele ocupa não mede o espaço estanque emerso."
+  ],
+  "treino.20": [
+    "Guinada é rotação ao redor do eixo vertical. O problema trata de adernamento lateral.",
+    "O trim varia os calados das extremidades e corresponde à rotação em torno do eixo transversal.",
+    "O momento de inércia da área tem dimensão de comprimento à quarta potência. Um torque tem dimensão força vezes distância."
+  ],
+  "treino.21": [
+    "Num tanque seco não existe massa líquida para migrar com a inclinação.",
+    "Sem espaço de ar o líquido preenche a geometria do tanque. Não há interface livre para inclinar.",
+    "Lastro fixo acompanha o casco e mantém seu centro de massa na mesma posição de bordo."
+  ],
+  "treino.22": [
+    "O nevoeiro de radiação exige resfriamento local do solo, típico de noite pouco nublada e vento fraco.",
+    "A brisa marítima é a circulação do mar para terra. Ela pode transportar umidade sem necessariamente saturar o ar.",
+    "Uma superfície fria basta para resfriar o ar transportado até a saturação mesmo sem encontro entre massas frontais."
+  ],
+  "treino.23": [
+    "Numa depressão o barômetro marcaria valores menores ao entrar no centro.",
+    "O cavado prolonga um eixo de pressão baixa. Aqui há contornos fechados com máximo central.",
+    "O ciclone tropical tem mínimo central, mesmo quando há céu limpo dentro do olho."
+  ],
+  "treino.24": [
+    "A baixa reúne ar em superfície por causa do atrito. O movimento para fora acompanha um centro de alta.",
+    "A convergência cabe na baixa, mas a rotação anti-horária ao redor dela ocorreria no hemisfério norte.",
+    "A rotação anti-horária associada à divergência descreve uma alta no hemisfério sul."
+  ],
+  "treino.25": [
+    "A radiação chega em ondas eletromagnéticas sem precisar transportar uma massa de ar.",
+    "A condensação muda vapor para líquido e libera calor latente, mesmo sem vento horizontal.",
+    "A condução ocorre por contato entre partículas vizinhas, aqui no material do casco. O vento transporta a massa inteira."
+  ],
+  "treino.26": [
+    "8 + 8 = 16 s. Há igualdade entre as fases, mas o ciclo fica com duração dupla.",
+    "Dois segundos de luz em oito dão 25% do ciclo. Predomina a escuridão, como num lampejo.",
+    "Seis segundos em oito deixam a luz ativa por 75% do ciclo, característica de ocultação."
+  ],
+  "treino.27": [
+    "A tábua dá previsões periódicas de altura da água, sem instruções de emenda ao texto do Roteiro.",
+    "A lista descreve as marcas sem luz. Não divulga o conjunto de correções das publicações.",
+    "O almanaque reúne posições de astros por data para observação astronômica. Esses dados não localizam trechos a corrigir."
+  ],
+  "treino.28": [
+    "O perigo está do lado sul em relação à cardinal norte. Os cones com pontas para baixo identificariam uma cardinal sul.",
+    "O quadrante leste seria identificado por três cintilações e cones base com base.",
+    "O quadrante oeste utiliza nove cintilações e pontas de cones voltadas uma à outra."
+  ],
+  "treino.29": [
+    "Três sinais rápidos no ritmo do relógio indicam o cardinal leste.",
+    "Nove cintilações representam o oeste, posição das nove horas no relógio.",
+    "Seis cintilações seguidas de um longo identificam o sul. O longo distingue o grupo de seis do de nove."
+  ],
+  "treino.30": [
+    "A guinada para bombordo exige dois curtos pela Regra 34(a).",
+    "A operação da propulsão a ré exige três curtos, mesmo que o barco ainda avance.",
+    "A dúvida é comunicada por pelo menos cinco sons curtos rápidos, pela Regra 34(d)."
+  ],
+  "lat4": [
+    "Usar 16 minutos duplicaria a diferença entre os paralelos. 14′ + 16′ já chegaria a 30′.",
+    "Avançar 4 minutos só levaria de 14′ a 18′. A escala lateral já está em minutos e dispensa dividir por dois.",
+    "Os extremos são coordenadas, não intervalos a contar inclusivamente. De 14′ até 22′ há oito espaços."
+  ],
+  "compass4": [
+    "O resultado 91° aplica o desvio de 3° W como se fosse leste. O primeiro passo deve reduzir 80° para 77°.",
+    "O saldo das correções é +5°. Subtraí-lo converteria no sentido inverso, da carta para a agulha.",
+    "Somar só os 8° de declinação pressupõe que os 80° já são magnéticos. Falta retirar os 3° de bordo."
+  ],
+  "bearing4": [
+    "Somar 35° leva o farol para boreste. Bombordo requer girar no sentido anti-horário.",
+    "225° é a recíproca. Corresponde à direção vista do farol para o barco.",
+    "295° é a recíproca de 115° e reúne duas inversões, a do bordo e a do observador."
+  ],
+  "tide4": [
+    "A conta 32 − 4 − 20 diminui a água disponível com a elevação da maré. A altura positiva deve aumentar a coluna de água.",
+    "Somar 32 + 4 dá a profundidade desde a superfície. Falta descontar os 20 dm ocupados pelo casco.",
+    "Somar o calado à coluna disponível faria um navio mais profundo dispor de mais folga, invertendo o efeito físico."
+  ],
+  "gm4": [
+    "94 − 80 = 14 cm é a altura antes da correção. A superfície livre ainda vai reduzi-la.",
+    "Somar 5 cm ao valor inicial atribui ao líquido solto um efeito estabilizador, embora ele migre para o lado baixo.",
+    "KM parte da quilha e alcança o metacentro. A medida procurada começa em G e ainda sofre a perda pela superfície livre."
+  ],
+  "parallel4": [
+    "A 8 nós, reduzir só 8 minutos considera uma hora de percurso em vez de duas.",
+    "O aumento da latitude sul significa avanço para o sul. A proa de 000° reduz a latitude sul.",
+    "Faltaria avançar um minuto. Em 2 horas a 8 nós a distância é exatamente 16 milhas."
+  ],
+  "scale4": [
+    "Esse resultado equivale a 50 m por centímetro. O denominador 50.000 dá 500 m por centímetro.",
+    "Para passar de centímetros a metros divida por 100. Dividir por dez pararia nos decímetros.",
+    "400 m para 4 cm corresponderiam a 1:10.000. A folha usada reduz cada comprimento cinco vezes mais."
+  ],
+  "drift4": [
+    "Uma corrente oeste deixaria a posição observada a oeste da estima. A seta deve ir da estima para a observação.",
+    "Doze milhas medem o afastamento acumulado. Doze nós durante três horas produziriam 36 milhas.",
+    "A seta está invertida e a distância acumulada foi usada como velocidade horária. Essa hipótese daria 36 milhas a oeste."
+  ],
+  "lat-costa": [
+    "Um minuto de longitude só mede uma milha no equador. Na latitude local os meridianos estão mais próximos.",
+    "As duas leituras medem o mesmo trecho em escalas diferentes. Somá-las duplicaria o percurso.",
+    "A diferença entre as leituras mede a discrepância entre as escalas, sem relação com uma segunda pernada."
+  ],
+  "eta-fundeio": [
+    "Esse horário omite os 20 minutos de espera. Às 10h30 a lancha teria percorrido apenas 10 minutos da última pernada.",
+    "10h20 é o instante em que se deixa o fundeadouro. Restam 4 milhas a percorrer.",
+    "De 10h20 até 11h são 40 minutos. A 8 nós isso daria 5,33 milhas, além da marina."
+  ],
+  "eta-limite": [
+    "Esse horário aplicaria os 12 nós também ao trecho limitado. As 3 milhas finais a 6 nós exigem mais 15 minutos.",
+    "Sair meia hora antes dá margem, mas o problema pede a saída mais tardia que ainda usa toda a janela.",
+    "Faltaria meia hora para a segunda pernada. A primeira já consome 6 ÷ 12 = 0,5 h."
+  ],
+  "plot-paralelo": [
+    "Deslocar para a direita diminuiria a longitude oeste e aproximaria a posição de Greenwich.",
+    "Seguir para baixo aumentaria a latitude sul e manteria a longitude.",
+    "Seguir para cima reduziria a latitude sul e manteria a longitude."
+  ],
+  "plot-seguranca": [
+    "As extremidades estão distantes, mas a perpendicular ao segmento alcança a zona protegida antes delas.",
+    "Para tangenciar, a menor distância ao centro deveria coincidir com o raio. Neste caso ela é menor.",
+    "0,6 milha mede a distância até o centro. A intrusão mede-se da borda para dentro e requer subtrair essa distância do raio."
+  ],
+  "fix-traves": [
+    "Aqui se usaram a latitude da torre e o meridiano do farol, trocando as duas referências.",
+    "O paralelo do farol está certo. A longitude colocaria a lancha no meridiano do próprio farol, em vez do meridiano da torre.",
+    "A longitude mantém a torre na linha norte-sul, mas a latitude foi lida na torre. O farol deixaria de estar no mesmo paralelo."
+  ],
+  "fix-transporte": [
+    "A reta precisa acompanhar o avanço do barco para leste. Transportá-la em sentido contrário levaria ao passado.",
+    "As duas observações pertencem a instantes distintos. O cruzamento sem transporte pressupõe que o barco permaneceu parado.",
+    "A linha das 08h20 já está no instante comum. Avançá-la mais 3 milhas projeta uma observação para além desse instante."
+  ],
+  "caso.canal": [
+    "Essa ordem corresponde à entrada na região B. Na saída os dois bordos se invertem.",
+    "Amarelo indica marca especial, sem a função de marcar o bordo lateral comum.",
+    "Branco é usado em cardinais, perigo isolado e águas seguras. No canal comum as duas cores são laterais."
+  ],
+  "caso.cardinal": [
+    "Os cones do leste se unem pelas bases e deixam as pontas nas extremidades.",
+    "No sul as duas pontas estão para baixo e o preto ocupa a porção inferior.",
+    "No norte ambas apontam para cima e a metade superior é preta."
+  ],
+  "caso.luz": [
+    "O leste corresponde às três horas. O grupo tem três cintilações e dispensa o longo.",
+    "Águas seguras pode usar um lampejo longo a cada dez segundos, sem o grupo de seis que o precede aqui.",
+    "Perigo isolado usa dois lampejos brancos por grupo e duas esferas no topo."
+  ],
+  "caso.enfiacao": [
+    "A distância entre os dois objetos é fixa para todos os observadores e não localiza o barco na reta.",
+    "Repetir a mesma linha não acrescenta uma segunda condição geométrica independente.",
+    "A proa é orientação do casco. Pode-se ter a mesma proa em muitos pontos do alinhamento."
+  ],
+  "caso.estima": [
+    "O primeiro ponto deriva do avanço calculado. A observação externa só intervém no segundo.",
+    "A primeira posição foi projetada por velocidade e tempo, sem medir uma referência externa.",
+    "A segunda decorre do cruzamento de observações, fornecendo uma verificação externa da estima."
+  ],
+  "caso.vetor": [
+    "O ângulo de 53° usa a direção leste como origem. A navegação conta desde o norte.",
+    "Esse rumo aponta a noroeste. A corrente acrescentou componente para leste.",
+    "Somar módulos pressupõe vetores paralelos. Aqui as componentes são perpendiculares e a resultante vale √(64 + 36)."
+  ],
+  "caso.deriva": [
+    "A corrente atua durante o tempo de exposição. Metade do tempo não conserva o mesmo deslocamento lateral.",
+    "Aumentar a velocidade de avanço reduz o tempo de uma distância fixa. A corrente transversal não mantém a duração original.",
+    "Se a velocidade lateral é constante, o afastamento varia na mesma proporção do tempo e não na proporção do quadrado."
+  ],
+  "caso.rotamar": [
+    "A composição de 3 e 2 nós produziria √13 nós na água, abaixo dos cinco disponíveis.",
+    "Quatro nós sul excedem a corrente norte em um nó. Sobraria componente sul sobre o fundo.",
+    "Três nós norte reforçariam a corrente para seis nós norte, afastando o barco da trajetória leste."
+  ],
+  "caso.abatimento": [
+    "A amplitude é uma diferença de níveis medidos desde a mesma origem. A soma duplicaria parte da coluna.",
+    "A média dá o nível intermediário entre os extremos, sem medir a excursão vertical.",
+    "A maior leitura sozinha usa o zero da régua como origem e ignora o nível da baixa-mar."
+  ],
+  "caso.ponte": [
+    "Faltam 0,2 m de coluna de água para vencer o banco.",
+    "A altura excede em 0,2 m o máximo permitido sob a ponte.",
+    "Mesmo oferecendo profundidade sobre o banco, o nível reduz a folga sob a ponte em 0,4 m além do limite."
+  ],
+  "caso.ciclo": [
+    "Um ciclo diurno teria só uma preamar e uma baixa-mar no dia lunar.",
+    "A desigualdade acentuada entre os máximos contradiz a hipótese de alturas aproximadamente iguais.",
+    "A sucessão previsível de máximos e mínimos revela repetição mesmo quando as alturas são desiguais."
+  ],
+  "caso.radar": [
+    "A imagem mostra somente o vetor relativo. O alvo pode estar em movimento próprio e ainda assim manter a marcação.",
+    "Cursos cruzados também podem produzir linha de aproximação passando pela origem.",
+    "Vetores de velocidade iguais deixam o eco estacionário no movimento relativo, sem a aproximação descrita."
+  ],
+  "caso.radar-ilha": [
+    "Uma reta radial exigiria marcação. O dado disponível admite pontos em todas as direções ao redor da ilha.",
+    "Um paralelo exige latitude e contém pontos a distâncias diferentes da extremidade da ilha.",
+    "O rumo do barco não fornece o azimute da ilha. Uma perpendicular pressuporia uma observação de través."
+  ],
+  "caso.radar-sombra": [
+    "Uma área de chuva ficaria referida ao ambiente, sem girar junto com a proa depois de cada guinada.",
+    "Erro de escala deslocaria radialmente as distâncias em todos os setores.",
+    "Uma troca de datum afetaria a plotagem geográfica e não bloquearia fisicamente a recepção de ecos."
+  ],
+  "caso.radar-ajuste": [
+    "A supressão afeta ecos fracos na faixa próxima, inclusive o da boia. O receptor não distingue perfeitamente espuma de alvo.",
+    "O equipamento mudou de sensibilidade sem deslocamento físico da boia. A escala de alcance pode continuar a mesma.",
+    "Um eco abaixo do limiar não aparece mesmo com o objeto presente. Essa perda coincide com a alteração do ajuste."
+  ],
+  "caso.reboque": [
+    "A Regra 24 mede da popa do rebocador à última extremidade rebocada. Medir apenas o cabo deixa parte do comprimento de fora.",
+    "A quantidade vertical depende da extensão do reboque, mesmo quando há um único objeto rebocado.",
+    "A luz amarela acima da de alcançado é vista por quem vem de ré e identifica reboque. Fica fora da fileira de luzes de mastro."
+  ],
+  "caso.duvida": [
+    "Três curtos comunicam que a propulsão está operando a ré, independentemente da direção atual de deslocamento.",
+    "Dois longos e um curto comunicam intenção de ultrapassar pelo lado de boreste da alcançada em canal estreito.",
+    "Um longo repetido em até dois minutos é sinal de embarcação a motor com seguimento em visibilidade restrita."
+  ],
+  "caso.nevoeiro": [
+    "A Regra 19(d) trata de outro bordo para o contato a vante do través. Guinada a boreste precisa ser avaliada conforme o risco e as condições, mas não é a restrição pedida.",
+    "A Regra 19 exige avaliação antecipada do risco. Esperar contato visual pode consumir a margem de manobra.",
+    "Evitar guinada na direção do alvo refere-se ao objeto pelo través ou para ré dele. O objeto aqui está adiante do través."
+  ],
+  "caso.luzes": [
+    "Na pesca sem arrasto a dupla é encarnada sobre branca. Sem seguimento o navio tampouco exibiria luzes de bordo e de alcançado.",
+    "Sem governo mostra duas encarnadas circulares, sem a combinação verde sobre branca.",
+    "A praticagem em serviço usa branca sobre encarnada, em ordem e cores diferentes das da pesca de arrasto."
+  ],
+  "caso.fundeio": [
+    "Duas esferas verticais identificam embarcação sem governo pela Regra 27.",
+    "Três esferas assinalam encalhe. Nesse caso o casco toca o leito, situação diferente de estar preso à âncora.",
+    "O cilindro identifica propulsão mecânica com severa limitação pelo calado, pela Regra 28."
+  ],
+  "caso.pressionar": [
+    "A popa fica para ré do ponto de giro, então a rotação lhe impõe deslocamento lateral oposto ao da proa.",
+    "O avanço pode continuar, mas a guinada também cria uma componente transversal na popa.",
+    "O recuo longitudinal não descreve a varredura lateral gerada ao girar em torno de um ponto mais à vante."
+  ],
+  "caso.eco": [
+    "A sonda dá distância vertical por tempo acústico. XTE mede afastamento transversal do percurso programado.",
+    "A leitura compara a posição que recebeu com a reta da pernada. O cálculo não transforma o referencial geodésico por si só.",
+    "Um erro compartilhado pelo GPS e pelo cálculo de desvio pode manter o XTE em zero mesmo se a posição real estiver deslocada."
+  ],
+  "caso.altura": [
+    "A mesma caixa já estava a bordo. Mudar de nível não aumenta a massa total. Elevar G diminui a distância até M.",
+    "Com KM constante, a elevação de KG entra com sinal negativo em GM = KM − KG. Uma melhora exigiria baixar G.",
+    "Não houve descarga. A diminuição do braço inicial vem da redistribuição de massa e não de perda de deslocamento."
+  ],
+  "caso.publicacao": [
+    "Na escala 1:100.000 cada centímetro equivale a 100.000 centímetros ou 1.000 metros no terreno. A conversão em metros exige dividir por cem.",
+    "A fração 1/100.000 é dez vezes menor que 1/10.000. Aumentar o denominador diminui a escala.",
+    "Ampliar a tela aumenta o tamanho dos símbolos. Detalhes omitidos no levantamento ou na compilação continuam ausentes."
+  ],
+  "treino.1": [
+    "O AIS compartilha dados dos navios via VHF. Não calcula o erro da posição de uma base fixa.",
+    "A EPIRB emite um alerta de socorro em 406 MHz. A localização transmitida identifica o sinistro.",
+    "O ARPA acompanha ecos radar para estimar movimento relativo e aproximação, sem corrigir as distâncias aos satélites."
+  ],
+}
+
 // A chave correta vem primeiro. O treino embaralha as alternativas na apresentação.
+// Exercícios preservados para rever tentativas antigas, com dados variáveis por versão.
+function legacyAnalysis(id,index){
+  const part=index-1
+  switch(id.replace(/\d+$/,'')){
+    case 'lat': return ['Duplicar a diferença conta o arco duas vezes.','A abertura medida já cobre só a ida. Dividi-la por dois reduz o trecho à metade.','Os numerais extremos delimitam intervalos. Contá-los como mais uma milha acrescenta uma unidade.'][part]
+    case 'eta': return ['Quatro minutos por milha pressupõem 15 nós.','Seis minutos por milha exigem 10 nós.','Dez minutos por milha indicam 6 nós, metade da marcha dada.'][part]
+    case 'plot': return ['Diminuir a latitude sul avançaria para o equador, rumo norte.','A distância usada aqui equivale a duas vezes a pernada.','O avanço triplica a distância solicitada, como se houvesse três pernadas.'][part]
+    case 'fix': return ['O meridiano deslocou-se um minuto a oeste do farol.','A latitude foi tomada em A em vez do paralelo de B.','O paralelo foi tomado em A e a longitude está um minuto a oeste da referência.'][part]
+    case 'compass': return ['O desvio de três graus oeste tem sinal negativo. Invertê-lo gera seis graus de excesso.','Retirar a correção total é o sentido de conversão do verdadeiro para a agulha.','Apenas a declinação foi somada. A influência dos ferros de bordo ainda exige descontar três graus.'][part]
+    case 'bearing': return ['Somar o arco coloca o alvo do lado direito da proa.','A recíproca parte do farol em direção ao barco.','A recíproca do bordo oposto troca tanto o sentido da visada quanto o sinal do ângulo.'][part]
+    case 'tide': return ['A altura positiva aumenta a coluna disponível, em vez de reduzi-la.','A profundidade total inclui o espaço ocupado pelo casco.','Somar o calado implicaria mais folga quanto maior a imersão do navio.'][part]
+    case 'gm': return ['Esse é o valor inicial antes de corrigir a superfície livre.','O líquido solto reduz a estabilidade. Somar a correção inverte seu efeito.','KM é medido desde a quilha. Falta descontar KG e a perda por superfície livre.'][part]
+    case 'parallel': return ['Aqui só entrou uma das duas horas de avanço.','Aumentar a latitude sul pressupõe rumo para sul.','O percurso acrescenta um minuto sem uma milha adicional de avanço.'][part]
+    case 'relative': return ['A marcação pela proa seria relativa zero e não 280°.','Uma meia volta coloca o alvo pela popa.','Somar 80° põe o objeto por boreste. Os 280° relativos correspondem a 80° por bombordo.'][part]
+    case 'scale': return ['Foram usados 50 m por centímetro, um décimo do fator da carta.','Converter de centímetros para metros exige dividir por cem e não por dez.','Cem metros por centímetro correspondem à escala 1:10.000.'][part]
+    case 'drift': return ['Para oeste a observação ficaria mais à esquerda da estima, invertendo a posição fornecida.','A distância de três horas foi usada como se fosse percorrida numa hora.','O sentido do vetor está invertido e a distância de três horas foi tomada como velocidade horária.'][part]
+  }
+}
+
 function writer(bank){
   function add(id,topic,difficulty,prompt,source,answers,solution){
     const options=answers.map((text,index)=>{
       if(!index) return [text,solution]
-      const result=answers[0]
-      const quantity=/^(-?\d+(?:[.,]\d+)?)\s*([°º%a-z²³/ ]*)$/i
-      const chosen=text.match(quantity)
-      const expected=result.match(quantity)
-      if(chosen && expected && chosen[2]===expected[2]){
-        const delta=Number(chosen[1].replace(',','.'))-Number(expected[1].replace(',','.'))
-        const difference=Math.abs(delta).toLocaleString('pt-BR',{maximumFractionDigits:6})
-        const direction=delta>0?'acima':'abaixo'
-        return [text,'O valor está '+difference+' '+chosen[2]+' '+direction+' do resultado de '+result+'.\n'+solution]
-      }
-      return [text,solution+'\nResposta esperada: '+result]
+      const reason=alternativeNotes[id]?.[index-1] ?? legacyAnalysis(id,index)
+      if(!reason) throw Error('Falta análise de alternativa em '+id)
+      return [text,reason]
     })
     bank.push({id:'ma.'+id,topic,difficulty,prompt,source,options,origin:'Mestre Amador · Autoral'})
   }

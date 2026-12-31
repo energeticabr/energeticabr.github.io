@@ -1001,7 +1001,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
             launches.forEach(button=>button.disabled=true)
             try{
               if(!personalPapers.size){
-                const papers=parsePapers(await withLoading(launch.textContent,()=>courseFile.papers()))
+                const papers=await withLoading(launch.textContent,async()=>{
+                  const originals=await courseFile.papers()
+                  const data=await courseFile.questions?.().catch(()=>null)
+                  return parsePapers(originals,data?.paperNotes)
+                })
                 if(!launch.isConnected) return
                 for(const paper of papers){
                   personalPapers.set(paper[0].id,paper)
@@ -1461,12 +1465,18 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       const button=group.children[i]
       const option=choices[i]
       if(q.pending){
+        if(q.reviewNote){
+          status.textContent='Em revisão · Sem pontuação. '+q.reviewNote
+          button.append(' · Sua escolha')
+          for(const item of group.children) item.disabled=true
+          return
+        }
         status.textContent='Alternativa '+"ABCDE"[i]+' marcada · Sem pontuação. Aguardando o gabarito do curso.'
         for(const item of group.children) item.disabled=true
         button.append(' · Sua escolha')
         const guide=document.createElement('small')
         guide.className='reason'
-        guide.textContent=option[1]
+        guide.textContent=q.reviewNote || option[1]
         button.append(guide)
         return
       }
@@ -1496,11 +1506,11 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           reason.className=right?'reason correct':'reason incorrect'
           reason.textContent=q.reasons['ABCDE'.indexOf(choices[k][2])]
           item.append(reason)
-        }else if(!q.scan && !q.bz){
+        }else if(!q.scan && !q.bz && choices[k][1] && choices[k][1]!==q.reviewNote){
           const reason=document.createElement("small")
           reason.className=right?'reason correct':'reason incorrect'
           const title=document.createElement('b')
-          title.textContent=(right?'✓ Correta · ':'✗ Incorreta · ')+'ABCDE'[k]
+          title.textContent=(right?'✓ Gabarito · ':'✗ Fora do gabarito · ')+'ABCDE'[k]
           reason.append(title,document.createTextNode(choices[k][1]))
           item.append(reason)
         }
@@ -1529,6 +1539,16 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           })
         }
         main.append(explanation)
+      }
+      if(q.reviewNote){
+        const analysis=document.createElement('article')
+        analysis.className='note'
+        const heading=document.createElement('h2')
+        heading.textContent='Como resolver e comparar as opções'
+        const text=document.createElement('div')
+        text.textContent=q.reviewNote
+        analysis.append(heading,text)
+        main.append(analysis)
       }
       explicarAfirmativas(main,q)
       if(q.scan) resultsNote(main,q,option)
@@ -1683,7 +1703,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         skip.replaceWith(next)
       }
       const bar=questionControls(previous,skip)
-      if(q.pending) main.querySelector('[aria-live="polite"]').textContent='Aguardando o gabarito do curso. Esta questão não altera seu desempenho.'
+      if(q.pending && !q.reviewNote) main.querySelector('[aria-live="polite"]').textContent='Aguardando o gabarito do curso. Esta questão não altera seu desempenho.'
       if(q.cancelled) main.querySelector('[aria-live="polite"]').textContent='Cancelada · Apenas para estudo. Selecione uma alternativa para ver o comentário.'
       if(q.disputed) main.querySelector('[aria-live="polite"]').textContent='Gabarito em revisão · Apenas para estudo. Esta questão não altera seu desempenho.'
       if(master || q.bz) main.append(bar)

@@ -14,6 +14,7 @@ test('Mestre Amador tem alternativas distintas e quatro exercícios de carta no 
   for(const q of bank){
     assert.equal(new Set(q.options.map(([text])=>text)).size,4,q.prompt)
     assert.ok(q.options.every(([text,note])=>text && note))
+    assert.equal(new Set(q.options.map(([,note])=>note)).size,q.options.length,q.id)
   }
   const retired=archivedMasterBank(questions())
   assert.ok(retired.some(q=>q.id==='ma.bearing5'))

@@ -36,3 +36,17 @@ test('Questões do curso exigem assunto conhecido e gabarito válido, sem altera
   assert.equal(record.options[0][0],'B')
   assert.doesNotMatch(record.prompt,/Teste de radar/)
 })
+
+test('Cada explicação acompanha a alternativa original e exige o mesmo enunciado, opções e chave',()=>{
+  const row=['Teste de cálculo',['1','2','3','4','5'],'C']
+  const papers=Array.from({length:3},()=>Array(40).fill(row))
+  const record={prompt:row[0],answers:row[1],key:'C',note:'Fundamento comum',reasons:['soma','produto','quociente','subtração','resto']}
+  const [[question]]=parsePapers(papers,[[record]])
+  assert.equal(question.reviewNote,record.note)
+  assert.equal(question.options[0][1],'quociente')
+  assert.deepEqual(courseChoices(question).map(option=>option[1]),record.reasons)
+  for(const change of [{key:'D'},{prompt:'Outro teste'},{answers:[...row[1]].reverse()}]){
+    const [[changed]]=parsePapers(papers,[[{...record,...change}]])
+    assert.equal(changed.reviewNote,undefined)
+  }
+})
