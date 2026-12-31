@@ -1062,7 +1062,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     const grid=main.querySelector("section")
     for(const [topic,group] of groups){
       const items=master && topic==='Navegação'
-        ? pool.filter(q=>q.enauti ? q.topic===topic : ['Navegação','Navegação estimada','Carta náutica','Rumos e marcações'].includes(q.topic))
+        ? pool.filter(q=>q.enauti || q.course ? q.topic===topic : ['Navegação','Navegação estimada','Carta náutica','Rumos e marcações'].includes(q.topic))
         : group.items.filter(matchesFilters)
       if(!items.length && !bzBook?.some(q=>q.study && q.topic===topic && matchesFilters(q))) continue
       const archive=level || selectedOrigins.size ? [] : group.archive
