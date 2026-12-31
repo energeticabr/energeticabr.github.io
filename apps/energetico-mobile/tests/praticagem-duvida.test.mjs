@@ -279,25 +279,27 @@ test('Mestre Amador permite perguntar antes da resposta e depois da correção, 
 
 test('Simulado particular de Mestre Amador envia a pergunta sem copiar enunciado ou alternativas',async t=>{
   const calls=[]
-  const papers=Array.from({length:3},()=>Array.from({length:40},()=>[
-    'Enunciado pessoal',['sigiloso1','sigiloso2','sigiloso3','sigiloso4','sigiloso5'],'D'
+  const papers=Array.from({length:3},(_,i)=>Array.from({length:40},(_,j)=>[
+    'Enunciado pessoal '+i+' '+String(j).padStart(2,'0'),['sigiloso1','sigiloso2','sigiloso3','sigiloso4','sigiloso5'],'D'
   ]))
+  papers[2][22][0]='Outro!'
   const {main,send}=setup(t,async body=>{calls.push(body);return 'Pista'},{master:true,user:'amael-notini',remote:{read:async()=>[],practiceBooks:async()=>({version:1,items:[{
     id:'ma.enauti.3.1.1',topic:'Navegação',prompt:'Outro',answers:['A','B','C','D'],key:2,solution:'Comentário',difficulty:'Média'
   }]})},courseFile:{papers:async()=>papers}})
   await nextTask()
   assert.equal(main.querySelector('[data-exams]'),null)
-  assert.match(main.textContent,/221 questões de treino/)
+  assert.match(main.textContent,/122 questões de treino/)
   main.querySelector('[data-topic="Carta náutica"]').nextElementSibling.click()
-  assert.equal(main.querySelectorAll('[data-item^="ma.curso."]').length,18)
-  main.querySelector('[data-item="ma.curso.1.1"]').click()
+  assert.equal(main.querySelectorAll('[data-item^="ma.curso."]').length,5)
+  assert.equal(main.querySelector('[data-item="ma.curso.1.1"]'),null)
+  main.querySelector('[data-item="ma.curso.2.1"]').click()
   assert.match(main.querySelector('.ask').textContent,/PDF/)
   main.querySelector('.answers button').click()
   assert.equal(main.querySelector('.ask').open,false)
   main.querySelector('.ask summary').click()
   send('Como calcular uma distância?')
   await nextTask()
-  assert.equal(calls[0].item,'ma.curso.1.1')
+  assert.equal(calls[0].item,'ma.curso.2.1')
   assert.equal(calls[0].selected,0)
   assert.equal(calls[0].order.indexOf(0),3)
   assert.doesNotMatch(JSON.stringify(calls),/Enunciado pessoal|sigiloso/)

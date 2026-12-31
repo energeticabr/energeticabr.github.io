@@ -239,10 +239,19 @@ const masterTopics=[
   'GPS e instrumentos','Comunicações, AIS e EPIRB','Meteorologia','Sobrevivência no mar','Governo e manobra'
 ]
 const masterPapers=[
-  [0,0,0,0,5,5,5,0,13,13,10,0,10,11,6,3,4,4,14,4,12,6,1,10,12,14,14,11,12,12,10,7,1,1,8,8,8,11,11,7,5,6],
-  [0,0,0,0,6,8,8,6,1,10,10,3,12,11,3,3,13,13,13,2,5,5,5,11,4,4,4,12,12,12,14,1,14,9,10,0,6,7,6,10],
-  [0,0,0,0,5,5,13,13,10,4,14,0,0,0,6,6,9,6,1,6,1,11,11,3,3,3,3,10,10,10,1,4,4,4,12,11,8,8,8,6]
+  [0,0,0,0,5,5,5,0,13,13,10,0,10,11,4,3,4,4,14,4,12,6,1,10,12,14,14,11,12,12,10,7,1,1,8,8,8,11,5,7,5,6],
+  [0,0,0,0,6,8,8,6,1,10,10,3,12,11,3,3,13,13,13,2,5,5,5,11,4,4,4,12,12,12,14,1,14,9,10,0,6,0,6,10],
+  [0,0,0,0,5,5,13,13,10,4,14,0,0,0,6,6,9,6,1,6,1,11,0,3,3,3,3,10,10,10,1,4,4,4,11,11,8,8,8,6]
 ].map(row=>row.map(index=>masterTopics[index]))
+
+// Números originais após conferir enunciados, alternativas e variações de redação.
+// O índice completo acima continua sendo a referência da frequência nas provas.
+const uniquePaperNumbers=[
+  new Set([12,15,39]),
+  new Set([1,5,7,13,17,37,38,39]),
+  new Set([7,8,13,14,16,23,28,30,35,36,38])
+]
+const promptKey=text=>text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]/g,'')
 
 function masterChance(q){
   const topic=q.topic
@@ -1781,10 +1790,18 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
       if(!rows) rows=courseTraining(data,groups,bank)
       if(courseFile?.papers){
         const papers=parsePapers(await courseFile.papers(),data?.paperNotes)
+        const known=new Set([...bank,...rows].map(q=>promptKey(q.prompt)))
         for(const [index,paper] of papers.entries()){
           for(const q of paper){
             q.topic=masterPapers[index][q.number-1]
             if(!groups.has(q.topic)) throw Error('Tema inválido')
+            const key=promptKey(q.prompt)
+            if(!uniquePaperNumbers[index].has(q.number) || known.has(key)){
+              // Disponível só para consultar tentativas antigas.
+              questionIndex.set(q.id,q)
+              continue
+            }
+            known.add(key)
             rows.push(q)
           }
         }
