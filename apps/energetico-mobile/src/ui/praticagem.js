@@ -1,3 +1,4 @@
+import { explicarAfirmativas } from './afirmativas.js'
 import { showStudyPlan } from './planejamento.js'
 import { calculatorButton } from './calculadora.js'
 import { chooseQuestion, eligibleQuestions, exposureLog, learner } from './treino-praticagem.js'
@@ -1452,6 +1453,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         }
         main.append(explanation)
       }
+      explicarAfirmativas(main,q)
       if(q.scan) resultsNote(main,q,option)
       const reference=document.createElement("small")
       reference.textContent="Referência · "+q.source

@@ -28,8 +28,8 @@ export function courseTraining(data,topics,bank,partial=false){
     const detailed=Array.isArray(reasons) && reasons.length===answers.length &&
       reasons.every(reason=>typeof reason==='string' && reason.trim())
     const options=answers.map((text,i)=>{
-      if(pending || i===key) return [text,explanation,letters[i]]
-      const why=detailed ? reasons[i] : explanation
+      if(pending) return [text,explanation,letters[i]]
+      const why=detailed ? reasons[i].replaceAll('\\n','\n').trim() : explanation
       return [text,why,letters[i]]
     })
     if(!pending) options.unshift(...options.splice(key,1))
