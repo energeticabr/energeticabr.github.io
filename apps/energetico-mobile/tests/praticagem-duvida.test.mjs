@@ -240,6 +240,8 @@ test('Mestre Amador permite perguntar antes da resposta e depois da correção, 
   reply.querySelector('form button').click()
   assert.equal(reply.querySelector('.reply-loading').hidden,false)
   await nextTask()
+  assert.equal(reply.querySelectorAll('.reply-text').length,2)
+  assert.equal(reply.querySelector('.reply-user').textContent,'Qual operação devo usar?')
   const continuation=calls.pop()
   assert.equal(continuation.question,'E se fosse a boreste?')
   assert.equal(continuation.turns[0].answer,'Subtraia a marcação por bombordo.')
@@ -306,4 +308,30 @@ test('Simulado particular de Mestre Amador envia a pergunta sem copiar enunciado
   assert.equal(calls[0].selected,0)
   assert.equal(calls[0].order.indexOf(0),3)
   assert.doesNotMatch(JSON.stringify(calls),/Enunciado pessoal|sigiloso/)
+})
+
+
+test('mantém todas as mensagens da questão e limita apenas o contexto enviado',async t=>{
+  const calls=[]
+  const {root,main,send}=setup(t,async data=>{
+    calls.push(data)
+    return 'Resposta '+calls.length
+  })
+  send('Dúvida 1')
+  await nextTask()
+  const popup=root.querySelector('dialog.reply')
+  for(let i=2;i<=4;i++){
+    const field=popup.querySelector('textarea')
+    field.value='Dúvida '+i
+    field.dispatchEvent(new field.ownerDocument.defaultView.Event('input'))
+    popup.querySelector('form button').click()
+    assert.equal(popup.querySelectorAll('.reply-text').length,i-1)
+    await nextTask()
+  }
+  assert.deepEqual(calls[3].turns.map(turn=>turn.question),['Dúvida 2','Dúvida 3'])
+  popup.close()
+  main.querySelector('.resume').click()
+  assert.deepEqual([...root.querySelectorAll('.reply-history > div')].map(node=>[node.className,node.textContent]),
+    [1,2,3,4].flatMap(i=>[['reply-user','Dúvida '+i],['reply-text','Resposta '+i]]))
+  assert.equal(calls.length,4)
 })

@@ -1266,7 +1266,13 @@ export function createAppController({
     }
     const ask = async (payload, options) => {
       if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
-      const answer = await client.askPractice(payload, options);
+      const context = payload.selected == null
+        ? 'Use a questão em tela e a conversa para explicar a dúvida antes da tentativa. Preserve o gabarito salvo pedido explícito.'
+        : 'Relacione a dúvida à questão em tela e à alternativa marcada, considerando a correção e a conversa.'
+      const contextual = context + '\nDúvida: ' + payload.question
+      const answer = await client.askPractice({
+        ...payload, question: contextual.length <= 1200 ? contextual : payload.question
+      }, options);
       if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
       return answer;
     };

@@ -577,8 +577,10 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
   dialog.reply{position:fixed;inset:0;margin:auto;box-sizing:border-box;height:fit-content;max-height:78dvh;width:min(91%,550px);padding:0;border-radius:21px;background:#fff;color:#092947;box-shadow:0 18px 60px #00162b40;overflow:auto;overscroll-behavior:contain}
   .reply::backdrop{background:#04162c8a}
   .reply > button{position:sticky;top:0;margin:0 0 0 auto;border-radius:12px;width:44px;height:44px;display:grid;place-content:center;background:#fff;color:#325975;font-size:26px;box-shadow:none}
+  .reply-user{margin:8px 16px 10px auto;width:fit-content;max-width:85%;padding:10px 15px;border-radius:17px 17px 4px 17px;background:#075abb;color:white;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.45}
+  .ask .resume{width:auto;margin:0 13px 10px;padding:9px 14px;font-size:15px;background:#075abb;color:white}
   .reply-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;line-height:1.56;font-weight:450;box-sizing:border-box;padding:8px 21px 20px}
-  .reply .ask{margin:0;padding-top:14px}
+  .reply .ask{position:sticky;bottom:0;margin:0;padding-top:14px}
   .reply-loading{padding:0 0 24px}
   .reply-loading .app-loading{width:100%;border:0;box-shadow:none}
   .frequency{display:flex;justify-content:flex-end;margin:4px 0 12px}

@@ -49,15 +49,37 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     submit.textContent = pending ? 'Cancelar' : 'Enviar'
   }
 
+  function message(kind, text) {
+    const bubble = document.createElement('div')
+    bubble.className = kind
+    bubble.textContent = text
+    return bubble
+  }
+
   function showReply(answer = '') {
     if (!popup?.open) openPopup()
-    const body = popup.querySelector('.reply-text')
-    body.hidden = !answer
-    if (answer) body.textContent = answer
+    const history = popup.querySelector('.reply-history')
+    history.replaceChildren()
+    for (const turn of turns) {
+      history.append(message('reply-user', turn.question), message('reply-text', turn.answer))
+    }
+    if (!answer) history.append(message('reply-user', field.value.trim()))
     popup.querySelector('.reply-loading').hidden = Boolean(answer)
-    popup.querySelector('.ask').hidden = !answer
-    popup.scrollTop = 0
+    const latest = history.lastElementChild
+    popup.scrollTop = Math.max(0, latest.offsetTop - 52)
   }
+
+  function enableResume() {
+    if (panel.querySelector('.resume')) return
+    const resume = document.createElement('button')
+    resume.className = 'resume'
+    resume.type = 'button'
+    resume.textContent = 'Ver conversa'
+    resume.onclick = () => showReply(turns.at(-1).answer)
+    panel.querySelector('summary').after(resume)
+  }
+
+  if (turns.length) enableResume()
 
   function openPopup() {
     popup = document.createElement('dialog')
@@ -69,7 +91,8 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     close.textContent = '←'
     close.onclick = () => close.parentElement.close()
     const body = document.createElement('div')
-    body.className = 'reply-text'
+    body.className = 'reply-history'
+    body.setAttribute('role','log')
     const loading = document.createElement('div')
     loading.className = 'reply-loading'
     loading.setAttribute('role','status')
@@ -77,7 +100,7 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     const follow = document.createElement('div')
     follow.className = 'ask'
     follow.append(form)
-    popup.append(close,loading,body,follow)
+    popup.append(close,body,loading,follow)
     dialog.after(popup)
     const current = popup
     current.onclick = event => {
@@ -134,24 +157,24 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     try {
       const answer = await ask({
         item: String(question.id), order, selected, question: questionText,
-        turns: turns.slice(-2)
+        turns: turns.slice(-2).map(({question, answer}) => ({question, answer:answer.slice(0,2400)}))
       }, { signal: controller.signal })
       if (pending !== controller || !dialog.open || !panel.isConnected) return
       if (!answer?.trim()) throw new Error('Resposta vazia')
       if (!popup?.open) return
       progress.acquired()
-      showReply(answer.trim())
+
       progress.complete()
-      turns.push({ question:questionText, answer:answer.slice(0,2400) })
-      if (turns.length>2) turns.shift()
+      turns.push({ question:questionText, answer:answer.trim() })
+      enableResume()
+      showReply(answer.trim())
       field.value = ''
       field.placeholder = 'Pergunte sobre a resposta acima'
       status.textContent = 'Resposta por IA · OpenAI'
     } catch (error) {
       if (pending !== controller || !dialog.open) return
       if (!popup?.open) return
-      const previous = popup.querySelector('.reply-text').textContent
-      if (previous) showReply(previous)
+      if (turns.length) showReply(turns.at(-1).answer)
       else {
         popup.close()
         if (popup) restore(popup)
