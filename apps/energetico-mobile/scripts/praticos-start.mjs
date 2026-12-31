@@ -6,7 +6,8 @@ export function practiceStart() {
     transformIndexHtml(html) {
       if (process.env.NB_VARIANT !== 'praticos') return html;
       const loading = loadingIndicatorMarkup('Carregando o PRÁTICOS…', { showAnchor: true });
-      return html.replace('<p>Carregando o Energético…</p>', `
+      // Native preparation already applies the title before Vite runs.
+      return html.replace(/<p>Carregando o (?:Energético|PRÁTICOS)…<\/p>/, `
         <div class="chat-progress" id="practice-start">
           <style>
             #practice-start{position:fixed;inset:0;display:grid;place-items:center;background:#abb4b6;font:700 16px system-ui;color:#07566b}
