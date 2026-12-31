@@ -15,7 +15,7 @@ import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, pe
 
 import { trainingCatalog } from './catalogo-treino.js'
 import { courseTraining, parsePapers, courseChoices, courseAttempt } from './curso-mestre.js'
-import { archivedMasterBank, masterBank, masterReading, masterChart, masterPaper } from './mestre-amador.js'
+import { archivedMasterBank, masterBank, masterReading, masterChart } from './mestre-amador.js'
 
 const nav = "Miguens · Navegação, a Ciência e a Arte, vol. I · "
 const rules = "RIPEAM-72 · Regra "
@@ -245,8 +245,7 @@ const masterPapers=[
 ].map(row=>row.map(index=>masterTopics[index]))
 
 function masterChance(q){
-  const [, ,paper,number]=String(q.id).split('.')
-  const topic=q.course ? masterPapers[Number(paper)-1]?.[Number(number)-1] : q.topic
+  const topic=q.topic
   const counts=masterPapers.map(items=>items.filter(item=>item===topic).length)
   const count=counts.filter(Boolean).length
   const total=counts.length
@@ -633,7 +632,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
   for(const q of bank) counts.set(q.topic,(counts.get(q.topic)??0)+1)
   const log=exposureLog(storage,user)
   let model
-  const personalPapers=new Map()
+
   const questionIndex=new Map(bank.map(q=>[String(q.id),q]))
   // Busque o acervo retirado somente para rever tentativas antigas.
   let archive
@@ -923,10 +922,6 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           <div class="levels" data-speeds></div>
         </fieldset>
       </details>
-      ${master ? `<details class="filters" data-exams>
-        <summary>Simulados</summary>
-        <button data-exam>Simulado comentado · 40 questões</button>
-      </details>` : ''}
       <button class="go">⤨　Modo aleatório</button>
       ${master?'':'<button data-plan>Planejamento semanal</button><button data-lessons>Aulas</button>'}
       ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
@@ -986,63 +981,6 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
     const relevancePicker=main.querySelector('[data-relevances]')
     addFilter(main.querySelector('[data-speeds]'),'speed',['Rápida','Média','Demorada'],speed,value=>{speed=value})
     addFilter(difficultyPicker,'level',levels,level,value=>{level=value})
-    if(master){
-      const exam=main.querySelector('[data-exam]')
-      exam.onclick=()=>{
-        const seen=new Map(log.seen)
-        for(const row of history.rows()){
-          const time=Date.parse(row.Instante)
-          if(Number.isFinite(time)) seen.set(row.Questao,Math.max(time,seen.get(row.Questao) ?? 0))
-        }
-        start(masterPaper(bank.filter(q=>!q.pending),shuffle,seen),true,false,null,true)
-      }
-      if(courseFile){
-        const exams=main.querySelector('[data-exams]')
-        const launches=[1,2,3].map(number=>{
-          const launch=document.createElement('button')
-          launch.dataset.course='ma.curso.'+number+'.1'
-          launch.textContent='Simulado eNauti '+number+' · 40 questões'
-          const label=launch.textContent
-          launch.onclick=async ()=>{
-            if(launch.disabled) return
-            launch.textContent='Carregando simulado '+number+'…'
-            launches.forEach(button=>button.disabled=true)
-            try{
-              if(!personalPapers.size){
-                const papers=await withLoading(launch.textContent,async()=>{
-                  const originals=await courseFile.papers()
-                  const data=await courseFile.questions?.().catch(()=>null)
-                  return parsePapers(originals,data?.paperNotes)
-                })
-                if(!launch.isConnected) return
-                for(const paper of papers){
-                  personalPapers.set(paper[0].id,paper)
-                  for(const item of paper) questionIndex.set(item.id,item)
-                }
-              }
-              start(personalPapers.get(launch.dataset.course),true,false,null,true)
-              launch.textContent=label
-            }catch(error){
-              const reason=error.status===403 ? 'Sem acesso ao material' :
-                error.status===401 ? 'Sessão expirada' :
-                navigator.onLine===false ? 'Sem internet' : 'Falha ao carregar'
-              launch.textContent='Simulado '+number+' · '+reason+' · Tentar novamente'
-            }finally{
-              launches.forEach(button=>button.disabled=false)
-            }
-          }
-          exams.append(launch)
-          return launch
-        })
-        const errors=[...personalPapers.values()].flat().filter(q=>score[q.id]===false)
-        if(errors.length){
-          const retry=document.createElement('button')
-          retry.textContent='Revisar erros do curso ('+errors.length+')'
-          retry.onclick=()=>start(errors,false,true)
-          main.querySelector('.go').before(retry)
-        }
-      }
-    }
     addFilter(relevancePicker,'relevance',['Muito alta','Alta','Média','Baixa'],relevance,value=>{relevance=value})
     function addFilter(picker,key,choices,selected,select){
       for(const value of ['',...choices]){
@@ -1278,7 +1216,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         const label=document.createElement('small')
         const result=q.id in score ? (score[q.id]?'✓ Acerto':'✗ Erro') : ''
         if(result) row.className=score[q.id]?'yes':'no'
-        label.textContent=[q.bz?(q.subtopic||q.topic)+' · '+q.origin+' · '+q.number+(q.disputed?' · Gabarito em revisão · Sem pontuação':''):q.scan?q.prompt:q.pending?'eNauti · sem correção':q.enauti?'eNauti':'CODEX · '+(shown+1),q.difficulty,result].filter(Boolean).join(' · ')
+        label.textContent=[q.bz?(q.subtopic||q.topic)+' · '+q.origin+' · '+q.number+(q.disputed?' · Gabarito em revisão · Sem pontuação':''):q.scan?q.prompt:q.pending?'eNauti · sem correção':q.course?q.source.split(' · Use')[0]:q.enauti?'eNauti':'CODEX · '+(shown+1),q.difficulty,result].filter(Boolean).join(' · ')
         row.append(label)
         preview(row,q)
         row.onclick=()=>start(items,true,false,q)
@@ -1404,7 +1342,7 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
         root.append(popup)
         popup.showModal()
       }
-      if(!q.enauti) masterChart(main,q)
+      if(!q.enauti && !q.course) masterChart(main,q)
     }
     else badge.setAttribute('aria-label',`Chance do tema: ${stats.label}. ${q.topic} em ${stats.count} de ${stats.total} provas. Ver questões oficiais.`)
     const status=main.querySelector('[aria-live="polite"]')
@@ -1836,7 +1774,21 @@ export function openQuiz({user='local', profileName='', remote=null, ask=null, m
           if(!courseFile?.questions || error.catalog || [401,403].includes(error.status) || error.name==='AbortError' || !dialog.isConnected) throw error
         }
       }
-      if(!rows) rows=courseTraining(await courseFile.questions(),groups,bank)
+      const data=courseFile?.questions ? await courseFile.questions().catch(error=>{
+        if(!rows || [401,403].includes(error.status)) throw error
+        return null
+      }) : null
+      if(!rows) rows=courseTraining(data,groups,bank)
+      if(courseFile?.papers){
+        const papers=parsePapers(await courseFile.papers(),data?.paperNotes)
+        for(const [index,paper] of papers.entries()){
+          for(const q of paper){
+            q.topic=masterPapers[index][q.number-1]
+            if(!groups.has(q.topic)) throw Error('Tema inválido')
+            rows.push(q)
+          }
+        }
+      }
       if(!dialog.isConnected) return
       for(const q of rows){
         if(questionIndex.has(q.id)) continue

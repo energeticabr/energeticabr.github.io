@@ -68,19 +68,7 @@ test('Mestre Amador corrige o simulado inteiro e separa histórico por curso',as
   get('[data-topic="Navegação"]').click()
   assert.match(get('[data-chance]').getAttribute('aria-label'),/em [0-3] de 3 simulados/)
   get('[data-shortcut]').click()
-  get('[data-exam]').click()
-  for(let n=1;n<=40;n++){
-    assert.ok(get('main').textContent.includes(n+' / 40'))
-    get('.answers button').click()
-    assert.equal(root.querySelectorAll('.reason').length,4)
-    get('[data-next]').click()
-  }
-  assert.match(get('h1').textContent,/de 40 .*0 em branco/)
-  get('.go').click()
-  assert.match(get('main').textContent,/40 questões respondidas/)
-  await new Promise(resolve=>setImmediate(resolve))
-  assert.equal(records.length,40)
-  assert.ok(records.every(row=>row.Usuario==='mestre:teste'))
+  assert.equal(root.querySelector('[data-exams]'),null)
 })
 
 test('Treino privado distribui questões nos temas existentes e conserva as 100 originais',async t=>{

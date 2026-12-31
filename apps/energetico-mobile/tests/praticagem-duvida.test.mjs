@@ -282,19 +282,15 @@ test('Simulado particular de Mestre Amador envia a pergunta sem copiar enunciado
   const papers=Array.from({length:3},()=>Array.from({length:40},()=>[
     'Enunciado pessoal',['sigiloso1','sigiloso2','sigiloso3','sigiloso4','sigiloso5'],'D'
   ]))
-  const {main,send}=setup(t,async body=>{calls.push(body);return 'Pista'},{master:true,courseFile:{papers:async()=>papers}})
-  const exams=main.querySelector('details[data-exams]')
-  assert.equal(exams.open,false)
-  assert.equal(exams.querySelectorAll('button').length,4)
-  const summary=exams.querySelector('summary')
-  assert.equal(summary.textContent,'Simulados')
-  summary.click()
-  assert.equal(exams.open,true)
-  summary.click()
-  assert.equal(exams.open,false)
-  summary.click()
-  exams.querySelector('[data-course]').click()
+  const {main,send}=setup(t,async body=>{calls.push(body);return 'Pista'},{master:true,user:'amael-notini',remote:{read:async()=>[],practiceBooks:async()=>({version:1,items:[{
+    id:'ma.enauti.3.1.1',topic:'Navegação',prompt:'Outro',answers:['A','B','C','D'],key:2,solution:'Comentário',difficulty:'Média'
+  }]})},courseFile:{papers:async()=>papers}})
   await nextTask()
+  assert.equal(main.querySelector('[data-exams]'),null)
+  assert.match(main.textContent,/221 questões de treino/)
+  main.querySelector('[data-topic="Carta náutica"]').nextElementSibling.click()
+  assert.equal(main.querySelectorAll('[data-item^="ma.curso."]').length,18)
+  main.querySelector('[data-item="ma.curso.1.1"]').click()
   assert.match(main.querySelector('.ask').textContent,/PDF/)
   main.querySelector('.answers button').click()
   assert.equal(main.querySelector('.ask').open,false)
