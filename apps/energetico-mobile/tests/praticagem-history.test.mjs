@@ -389,7 +389,8 @@ test('BZ utiliza o OneDrive pessoal e não envia a credencial Graph ao arquivo',
 test('BZ rejeita caderno com gabarito ausente ou alternativa faltando',()=>{
   const item={number:1,kind:'CORRETA',title:'Tema',prompt:'Enunciado',choices:['Um','Dois','Três','Quatro','Cinco'],answer:'C',note:'Comentário',reference:'Fonte'}
   assert.throws(()=>parseBZ([{...item,answer:''}]))
-  assert.throws(()=>parseBZ([{...item,choices:item.choices.slice(1)}]))
+  assert.throws(()=>parseBZ([{...item,answer:'E',choices:item.choices.slice(1)}]))
+  assert.equal(parseBZ([{...item,choices:item.choices.slice(0,4)}])[0].options.length,4)
   assert.throws(()=>parseBZ([item,item]))
   assert.throws(()=>parseBZ([{...item,note:''}]))
 })
@@ -648,4 +649,127 @@ test('Recusa índice parcial ou de duas versões diferentes',async t=>{
   await new Promise(resolve=>setImmediate(resolve))
   assert.equal(main.querySelector('.studyStats'),null)
   assert.match(main.textContent,/confirmar o total/)
+})
+
+const flexibleItem={number:1,kind:'V ou F',title:'Revisão',prompt:'A afirmação é verdadeira?',
+  choices:['Verdadeiro','Falso'],answer:'F',note:'Explicação do caderno',reference:'Caderno de prova',subject:'Arte naval',subtopic:'Carena'}
+
+function readFormat(row){
+  return parseBZ({books:[{id:'flex',title:'Caderno',rows:[{...flexibleItem,...row}]}]})[0]
+}
+
+test('A quantidade de alternativas vem da fonte e limita as letras, figuras e comentários',()=>{
+  for(const count of [2,3,4,5,6,27]){
+    const choices=Array.from({length:count},(_,i)=>'Opção '+i)
+    const answer=count===27?'AA':'ABCDEF'[count-1]
+    const q=readFormat({choices,answer,reasons:choices})
+    assert.equal(q.options.length,count)
+    assert.equal(q.options[0][2],answer)
+    assert.throws(()=>readFormat({choices,answer,reasons:choices.slice(1)}))
+  }
+  assert.throws(()=>readFormat({answer:'C'}))
+  assert.throws(()=>readFormat({choiceFigures:{C:[]}}))
+  assert.throws(()=>readFormat({choices:['Única'],answer:'A'}))
+  assert.throws(()=>readFormat({format:'open',choices:[],answer:'A'}))
+  assert.throws(()=>readFormat({format:'open',choices:[],answer:null,note:' '}))
+  assert.equal(readFormat({format:'vf',answer:'V'}).options[0][0],'Verdadeiro')
+  assert.equal(readFormat({format:'vf',choices:['F','V'],answer:'F'}).options[0][0],'Falso')
+  assert.equal(readFormat({format:'study',answer:'?',disputed:true}).unkeyed,true)
+})
+
+async function openFormat(t,row){
+  const books=[{id:row.format==='open'?'leitura-teste':'formato',title:'Caderno',rows:[{...flexibleItem,...row}]}]
+  const attempts=[]
+  const remote={read:async()=>[],write:async row=>attempts.push(row),practiceBooks:async()=>({books})}
+  const {main}=openStudent(t,[],{user:'bernardonotini@energeticabr.com',remote})
+  await new Promise(resolve=>setImmediate(resolve))
+  main.querySelector('[data-topic="Arte naval"]').parentElement.querySelector('.browse').click()
+  const subtopic=main.querySelector('select[aria-label=Subtema]')
+  subtopic.value='Carena'
+  subtopic.onchange()
+  assert.equal(main.querySelectorAll('[data-item]').length,1)
+  main.querySelector('[data-item]').click()
+
+  return {main,attempts}
+}
+
+test('Aberta só revela a resposta, sem campo de texto, nota ou gravação no histórico',async t=>{
+  const {main,attempts}=await openFormat(t,{kind:'Leitura',format:'open',choices:[],answer:null})
+  assert.equal(main.querySelector('input,textarea,.bzNote'),null)
+  const buttons=main.querySelectorAll('.answers button')
+  assert.equal(buttons.length,1)
+  assert.equal(buttons[0].textContent,'Ver resposta')
+  buttons[0].click()
+  assert.match(main.querySelector('.bzNote').textContent,/Explicação do caderno/)
+  assert.equal(main.querySelector('.yes,.no,[data-sync],input,textarea'),null)
+  assert.doesNotMatch(main.textContent,/Você acertou|Resposta incorreta|Gabarito A|em branco/)
+  main.querySelector('[data-next]').click()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.match(main.querySelector('h1').textContent,/Estudo concluído/)
+  assert.equal(attempts.length,0)
+})
+
+for(const selected of [0,1]) test('V ou F corrige imediatamente e registra uma única tentativa · '+selected,async t=>{
+  const {main,attempts}=await openFormat(t,{format:'vf'})
+  const buttons=main.querySelectorAll('.answers button')
+  assert.deepEqual([...buttons].map(el=>el.textContent),['Verdadeiro','Falso'])
+  buttons[selected].click()
+  buttons[1-selected].click()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.match(main.textContent,selected?/Você acertou!/:/Resposta incorreta/)
+  assert.match(main.textContent,/Gabarito Falso/)
+  assert.equal(attempts.length,1)
+  assert.equal(attempts[0].Acertou,selected?'Sim':'Nao')
+})
+
+test('Bloco V/F mantém o identificador e só lança a questão quando todas foram respondidas',async t=>{
+  const item={prompt:'Julgue os itens. ( ) Primeiro item. ( ) Segundo item. ( ) Terceiro item.',
+    choices:['V – F – V','F – V – V','V – V – V','V – F – F','F – F – V'],answer:'A'}
+  const {main,attempts}=await openFormat(t,item)
+  const groups=main.querySelectorAll('.answers section')
+  assert.equal(groups.length,3)
+  assert.equal(main.querySelector('.bzNote'),null)
+  groups[1].querySelector('button[value="V"]').click()
+  assert.match(groups[1].textContent,/Incorreto · Falso/)
+  assert.doesNotMatch(groups[0].textContent,/Correto|Incorreto/)
+  assert.equal(attempts.length,0)
+  groups[0].querySelector('button[value="F"]').click()
+  groups[2].querySelector('button[value="F"]').click()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(attempts.length,1)
+  assert.equal(attempts[0].Resposta,'FVF')
+  assert.equal(attempts[0].Gabarito,'VFV')
+  assert.equal(attempts[0].Acertou,'Nao')
+  assert.match(main.querySelector('.bzNote').textContent,/Explicação do caderno/)
+  assert.equal(readFormat({...item,cancelled:true,answer:'X'}).series,undefined)
+  assert.equal(readFormat({...item,prompt:'Sem a lista de afirmações'}).series,undefined)
+})
+
+test('Quatro alternativas da fonte aparecem de A a D, sem quinta opção',async t=>{
+  const {main,attempts}=await openFormat(t,{choices:['Norte','Sul','Leste','Oeste'],answer:'D',kind:'Escolha uma'})
+  const buttons=main.querySelectorAll('.answers button')
+  assert.equal(buttons.length,4)
+  assert.match(buttons[3].textContent,/D.+Oeste/)
+  buttons[3].click()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(attempts[0].Acertou,'Sim')
+  assert.equal(attempts[0].Gabarito,'D')
+})
+
+test('Questão com chave ausente não indica A nem produz tentativa',async t=>{
+  const {main,attempts}=await openFormat(t,{format:'study',answer:'?',disputed:true,choices:['Uma','Outra','Terceira']})
+  main.querySelector('.answers button').click()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(attempts.length,0)
+  assert.doesNotMatch(main.textContent,/Gabarito BZ A|Você acertou|Resposta incorreta/)
+  assert.match(main.querySelector('.bzNote').textContent,/Explicação do caderno/)
+})
+
+test('Quatro letras permanecem corretas no modo de revisão',async t=>{
+  const {main}=await openFormat(t,{choices:['Norte','Sul','Leste','Oeste'],answer:'D',kind:'Marque a correta'})
+  const buttons=main.querySelectorAll('.answers button')
+  buttons[2].click()
+  assert.match(main.textContent,/Gabarito D/)
+  assert.equal(buttons[3].className,'yes')
+  assert.equal(buttons[2].className,'no')
 })

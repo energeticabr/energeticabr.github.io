@@ -1,4 +1,4 @@
-import {parseBZ,parseBZRow} from './caderno-bz.js'
+import {parseBZ,parseBZRow,readingBook} from './caderno-bz.js'
 import {courseTraining} from './curso-mestre.js'
 
 async function promptHash(q){
@@ -20,7 +20,7 @@ function bzEntry([bookId,bookTitle,number,topic,subtopic,cancelled,disputed,leng
   if(!/^[a-z0-9-]{1,60}$/.test(bookId) || !Number.isInteger(number) || number<1 ||
      typeof cancelled!=='boolean' || typeof disputed!=='boolean' || (cancelled && disputed) ||
      (bookId!=='01' && !subtopic)) throw Error('Cadastro BZ inválido')
-  return {id:'bz.caderno.'+bookId+'.'+number,bookId,bookTitle,number,topic,subtopic,cancelled,disputed,
+  return {study:readingBook(bookId),id:'bz.caderno.'+bookId+'.'+number,bookId,bookTitle,number,topic,subtopic,cancelled,disputed,
     origin:'BZ',course:true,bz:true,length,calculation}
 }
 

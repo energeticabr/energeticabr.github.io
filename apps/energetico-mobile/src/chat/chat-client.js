@@ -901,7 +901,7 @@ export function createChatClient({
       body:JSON.stringify({
         action:master ? 'nb_mestre_questoes' : 'nb_praticagem_cadernos',
         ...(!master && {practiceSchema:2}),
-        ...(catalog && {practiceSchema:3,page:catalog.page,block:catalog.block,revision:catalog.revision})
+        ...(catalog && {practiceSchema:3,...(!master && {flexibleBooks:true}),page:catalog.page,block:catalog.block,revision:catalog.revision})
       }),
       cache:'no-store', credentials:'omit',
     }, async response=>{

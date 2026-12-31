@@ -70,7 +70,7 @@ export function parsePapers(papers,comments=[]){
 }
 
 export function courseChoices(q){
-  return [...q.options].sort((a,b)=>a[2].localeCompare(b[2]))
+  return [...q.options].sort((a,b)=>a[2].length-b[2].length || a[2].localeCompare(b[2]))
 }
 
 // Registre as letras originais. O histórico só revela o caderno e o resultado.

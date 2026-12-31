@@ -1,7 +1,58 @@
 // O conteúdo da BZ fica no OneDrive do aluno, fora do pacote público.
 // A primeira opção interna é o gabarito. A tela usa as letras originais.
-const letters='ABCDE'
+// Alguns cadernos têm só V/F ou quatro alternativas. As letras são as da fonte.
+export function choiceLetter(index){
+  let label=''
+  for(let n=index+1;n>0;n=Math.floor((n-1)/26)) label=String.fromCharCode(65+(n-1)%26)+label
+  return label
+}
+
+export const readingBook=id=>id.startsWith('leitura-')
+
+function booleanValue(text){
+  if(/^(?:v|verdadeiro|c|certo)$/i.test(text.trim())) return true
+  if(/^(?:f|falso|e|errado)$/i.test(text.trim())) return false
+}
+
+function parseFormat(choices,answer,format,cancelled,disputed){
+  if(!Array.isArray(choices) || !choices.every(validText)) return
+  if(format==='open'){
+    if(!choices.length && answer===null && !cancelled && !disputed) return {open:true,labels:[]}
+    return
+  }
+  if(format!==undefined && !['choice','vf','study'].includes(format)) return
+  if(choices.length<2) return
+  if(!disputed && new Set(choices).size!==choices.length) return
+  const labels=choices.map((_,i)=>choiceLetter(i))
+  const truth=choices.map(booleanValue)
+  const binary=choices.length===2 && new Set(truth).size===2 && !truth.includes(undefined)
+  if(format==='vf' && !binary) return
+  if(binary && typeof answer==='string' && /^(V|F|verdadeiro|falso)$/i.test(answer)){
+    answer=labels[truth.indexOf(booleanValue(answer))]
+  }
+  const unkeyed=format==='study' && disputed && answer==='?'
+  if(format==='study' && !unkeyed) return
+  if(!labels.includes(answer) && !(cancelled && answer==='X') && !unkeyed) return
+  return {labels,answer,binary,unkeyed}
+}
 const validText=value=>typeof value==='string' && value.trim().length>0
+
+// Só separar o bloco quando todas as sequências da prova e a numeração coincidem.
+function trueFalseSeries(prompt,choices,index){
+  const sequences=choices.map(text=>text.toUpperCase().replace(/[()\s,;.:/‐‑–—-]|\bE\b/g,''))
+  const key=sequences[index]
+  if(!key || !/^[VF]{2,}$/.test(key) || !sequences.every(s=>s.length===key.length && /^[VF]+$/.test(s))) return
+  const roman=[...prompt.matchAll(/(?:^|[^\w(])(I{1,3}|IV|V|VI{1,3}|IX|X)\)\s*/g)]
+  const numbered=roman.length===key.length && roman.every((m,i)=>m[1]===['I','II','III','IV','V','VI','VII','VIII','IX','X'][i])
+  const markers=numbered ? roman : [...prompt.matchAll(/\(\s*\)\s*/g)]
+  if(markers.length!==key.length) return
+  const items=markers.map((m,i)=>{
+    const statement=prompt.slice(m.index+m[0].length,markers[i+1]?.index)
+    return statement.replace(/\(\s*\)\s*$/,'').trim()
+  })
+  if(!items.every(validText)) return
+  return {key,items,stem:prompt.slice(0,markers[0].index).trim()}
+}
 
 export function parseBZ(data){
   if(Array.isArray(data)) return parseBook(data,'01','Caderno BZ')
@@ -44,31 +95,39 @@ export function parseBZRow({id,title,rows}){
 
 function parseBook(rows,id,topic,partial=false){
   if(!Array.isArray(rows) || !rows.length || rows.length>500) throw Error('Caderno inválido')
-  return rows.map(({number,kind,title,prompt,choices,answer,note,reference,reasons,subject,subtopic,cancelled=false,disputed=false,figures=[],choiceFigures={}},i)=>{
+  return rows.map(({number,kind,title,prompt,format,choices,answer,note,reference,reasons,subject,subtopic,cancelled=false,disputed=false,figures=[],solutionFigures=[],choiceFigures={}},i)=>{
+    const mode=parseFormat(choices,answer,format,cancelled,disputed)
     const previous=i ? rows[i-1].number : 0
-    if(!Number.isInteger(number) || number<=previous || (id==='01' && !partial && number!==i+1) ||
+    if((readingBook(id) && !mode?.open) || !Number.isInteger(number) || number<=previous || (id==='01' && !partial && number!==i+1) ||
       ![kind,title,prompt,note,reference].every(validText) ||
-      !Array.isArray(choices) || choices.length!==5 || (!disputed && new Set(choices).size!==5) ||
-      !choices.every(validText) || (!/^[A-E]$/.test(answer) && !(cancelled && answer==='X')) || typeof answer!=='string') throw Error('Questão inválida · '+(i+1))
+      !mode) throw Error('Questão inválida · '+(i+1))
+    const {labels,binary,open,unkeyed}=mode
+    answer=mode.answer
     if(reasons===null || (Array.isArray(reasons) && (reasons.length===0 ||
-      (reasons.length===5 && reasons.every(text=>typeof text==='string' && !text.trim()))))) reasons=undefined
-    if(reasons!==undefined && (!Array.isArray(reasons) || reasons.length!==5 || !reasons.every(validText)))
+      (reasons.length===choices.length && reasons.every(text=>typeof text==='string' && !text.trim()))))) reasons=undefined
+    if(reasons!==undefined && (!Array.isArray(reasons) || reasons.length!==choices.length || !reasons.every(validText)))
       throw Error('Comentários incompletos')
-    if(typeof cancelled!=='boolean' || typeof disputed!=='boolean' || (cancelled && disputed) || (disputed && !reasons)) throw Error('Situação inválida')
+    if(typeof cancelled!=='boolean' || typeof disputed!=='boolean' || (cancelled && disputed) || (disputed && !unkeyed && !reasons) || (open && reasons)) throw Error('Situação inválida')
     const validFigure=figure=>figure && validText(figure.alt) && typeof figure.data==='string' &&
       /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(figure.data)
-    if(!Array.isArray(figures) || !figures.every(validFigure) || !choiceFigures || Array.isArray(choiceFigures) ||
+    if(!Array.isArray(figures) || !figures.every(validFigure) ||
+      !Array.isArray(solutionFigures) || !solutionFigures.every(validFigure) || !choiceFigures || Array.isArray(choiceFigures) ||
       typeof choiceFigures!=='object' || Object.entries(choiceFigures).some(([letter,images])=>
-        !letters.includes(letter) || letter.length!==1 || !Array.isArray(images) || !images.every(validFigure)))
+        !labels.includes(letter) || !Array.isArray(images) || !images.every(validFigure)))
       throw Error('Figura inválida · '+number)
     if(id!=='01' && ![subject,subtopic].every(validText))
       throw Error('Assunto ou subtema ausente')
-    if(!reasons && id==='01') reasons=splitComment(note,choices,answer)
-    const options=choices.map((choice,index)=>[choice,(answer==='X' || letters[index]===answer) ? note : '',letters[index]])
-    const correct=options[letters.indexOf(answer)]
+    if(!reasons && id==='01' && choices.length===5 && !unkeyed && answer!=='X') reasons=splitComment(note,choices,answer)
+    const options=choices.map((choice,index)=>{
+      const text=binary && /^(v|f)$/i.test(choice.trim()) ? (booleanValue(choice)?'Verdadeiro':'Falso') : choice
+      return [text,(answer==='X' || labels[index]===answer) ? note : '',labels[index]]
+    })
+    const correct=options[labels.indexOf(answer)]
+    const series=cancelled || disputed || binary || open ? undefined : trueFalseSeries(prompt,choices,labels.indexOf(answer))
     return {
-      id:'bz.caderno.'+id+'.'+number,number,topic:subject || topic,bookId:id,answer,cancelled,disputed,reasons,subtopic,bookTitle:topic,origin:'BZ',course:true,bz:true,figures,choiceFigures,
+      id:'bz.caderno.'+id+'.'+number,number,topic:subject || topic,bookId:id,answer,open,binary,series,unkeyed,study:Boolean(open || readingBook(id)),note,cancelled,disputed,reasons,subtopic,bookTitle:topic,origin:'BZ',course:true,bz:true,figures,solutionFigures,choiceFigures,
       prompt:[title,kind,prompt].join('\n\n'),source:reference,
+      seriesPrompt:series ? [title,kind,series.stem].filter(Boolean).join('\n\n') : undefined,
       options:correct ? [correct,...options.filter(item=>item!==correct)] : options
     }
   })
@@ -101,7 +160,7 @@ export function bzMenu(parent,load,score,launch){
       const questions=await load(localFile)
       if(!book.isConnected) return
       file.hidden=true
-      const scored=questions.filter(q=>!q.cancelled && !q.disputed)
+      const scored=questions.filter(q=>!q.cancelled && !q.disputed && !q.study)
       const errors=scored.filter(q=>score[q.id]===false)
       const answered=scored.filter(q=>q.id in score).length
       status.textContent=answered+' de '+scored.length+' respondidas no app · '+(answered-errors.length)+' acertos'
@@ -118,7 +177,7 @@ export function bzMenu(parent,load,score,launch){
       }
       if(books.size>1){
         for(const items of books.values()){
-          const valid=items.filter(q=>!q.cancelled && !q.disputed)
+          const valid=items.filter(q=>!q.cancelled && !q.disputed && !q.study)
           const count=valid.filter(q=>q.id in score).length
           const unscored=items.length-valid.length
           action(items[0].bookTitle+' · '+count+'/'+valid.length+(unscored?' · '+unscored+' sem pontuação':''),items)
