@@ -84,6 +84,8 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   await new Promise(resolve=>setImmediate(resolve))
   const amael=document.body.lastChild
   assert.match(amael.shadowRoot.querySelector('main').textContent,/101 questões de treino/)
+  assert.equal(amael.shadowRoot.querySelector('[data-missed]').textContent,'❌ Revisar erros (0)')
+  assert.equal(amael.shadowRoot.querySelector('.go').nextElementSibling,amael.shadowRoot.querySelector('main section'))
   {
     const guide=amael.shadowRoot.querySelector('.filters').previousElementSibling
     assert.equal(guide.querySelector('summary').textContent,'📋 RESUMO')
@@ -104,6 +106,8 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   assert.equal(root.querySelector('[data-training] button'),null)
   assert.equal(root.querySelectorAll('[data-topic]').length,16)
   assert.match(root.querySelector('main').textContent,/101 questões de treino/)
+  assert.equal(root.querySelector('[data-missed]').textContent,'❌ Revisar erros (0)')
+  assert.equal(root.querySelector('.go').nextElementSibling,root.querySelector('main section'))
   {
     const guide=root.querySelector('.filters').previousElementSibling
     assert.equal(guide.querySelector('summary').textContent,'📋 RESUMO')

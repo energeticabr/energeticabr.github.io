@@ -520,6 +520,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
   .topicIndex .no small{color:#872239}
   .archive summary{font-size:16px}
   small{display:block;font-size:14px;font-weight:500;margin-top:6px;line-height:1.4}
+  [data-missed]:enabled{background:#bd202b;color:white;box-shadow:0 3px #881720}
   .go{color:#092642;background:#ffbe50;text-align:center;box-shadow:0 3px #d79627}
   .yes{background:#cef6e6;color:#084934}.no{background:#ffe0dc;color:#802e27}
   p{font-weight:700}button:disabled{cursor:default;opacity:1;-webkit-text-fill-color:currentColor}
@@ -1090,12 +1091,12 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
           <div class="levels" data-speeds></div>
         </fieldset>
       </details>
-      <button class="go">⤨　Modo aleatório</button>
       ${master?'':'<button data-plan>Planejamento semanal</button><button data-lessons>Aulas</button>'}
-      ${missed.length?`<button data-missed>Revisar erros (${missed.length})</button>`:""}
-      <button data-history>Meu histórico　↗</button>
+      <button data-missed ${missed.length ? "" : "disabled"}>❌ Revisar erros (${missed.length})</button>
+      <button data-history>🕘 Meu histórico　↗</button>
       ${master?'':'<button data-reading>Bibliografia　↗</button>'}
       <small data-sync></small>
+      <button class="go">⤨　Modo aleatório</button>
       <section></section>
       <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>`
     const picker=main.querySelector('.themeTitle select')
