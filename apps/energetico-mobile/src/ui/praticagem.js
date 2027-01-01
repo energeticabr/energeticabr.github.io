@@ -656,13 +656,14 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
     }
     dialog.scrollTop=state.top
   }
-  function navigate(render){
-    trail.push({render:current,state:locationState()})
+  function navigate(render,{resolved=false}={}){
+    trail.push({render:current,state:locationState(),resolved})
     current=render
     current()
   }
   function goBack(){
     const previous=trail.pop()
+    if(previous?.resolved) return home()
     if(!previous) return dialog.close()
     current=previous.render
     current()
@@ -1893,7 +1894,7 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
         next.dataset.next=''
         next.textContent=result?'Resultado':'Próximo ›'
         next.setAttribute('aria-label',result?'Resultado':'Próxima questão')
-        next.onclick=()=>navigate(()=>show(index+1))
+        next.onclick=()=>navigate(()=>show(index+1),{resolved:true})
         skip.replaceWith(next)
       }
       const bar=questionControls(previous,skip)
