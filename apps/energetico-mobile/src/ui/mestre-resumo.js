@@ -29,7 +29,7 @@ export async function openMasterSummary(){
     ])
     if (!dialog.open) return
     pdf.GlobalWorkerOptions.workerSrc = worker.default
-    task = pdf.getDocument(new URL('mestre-amador.pdf', document.baseURI).href)
+    task = pdf.getDocument({url: new URL('mestre-amador.pdf', document.baseURI).href})
     const doc = await task.promise
     for (let number = 1; number <= doc.numPages && dialog.open; number++) {
       const page = await doc.getPage(number)
