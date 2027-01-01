@@ -663,7 +663,7 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
   }
   function goBack(){
     const previous=trail.pop()
-    if(previous?.resolved) return home()
+    if(previous?.resolved && main.querySelector('.quizNav')) return home()
     if(!previous) return dialog.close()
     current=previous.render
     current()
