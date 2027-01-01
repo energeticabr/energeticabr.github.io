@@ -1276,7 +1276,7 @@ export function createAppController({
       if (!current()) throw new DOMException('Sessão encerrada', 'AbortError');
       return answer;
     };
-    async function openVisual(user, profileName, visual) {
+    async function openVisual(user, profileName, visual, resetTime) {
       if (!current()) return;
       const {overlay, progress} = practiceProgress('Carregando treino…');
       try {
@@ -1284,7 +1284,7 @@ export function createAppController({
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         if (!current() || practiceDialog?.open) return;
         progress.acquired();
-        practiceDialog = openQuiz({user, profileName, remote, ask, master, visual,
+        practiceDialog = openQuiz({user, profileName, remote, ask, master, visual, resetTime,
           reopen:next=>openVisual(user,profileName,next)});
         progress.complete();
       } finally {

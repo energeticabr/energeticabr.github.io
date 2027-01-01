@@ -205,10 +205,20 @@ function visualRegistry(owner,remote){
   return storedHistory('visuais:'+owner,remote)
 }
 
-function storedHistory(user,remote){
+function visualState(registry){
+  const rows=registry.rows()
+  const visuals=rows.filter(row=>row.Questao==='visual')
+  const removed=new Set(rows.filter(row=>row.Questao==='delete').map(row=>row.Enunciado))
+  const resets=new Map(rows.filter(row=>row.Questao==='reset').map(row=>[row.Enunciado,Date.parse(row.Instante)]))
+  const choices=[{Title:'',Dia:visuals[0]?.Enunciado},...visuals].reverse()
+    .filter(row=>!removed.has(row.Title || 'original'))
+  return {choices,total:Number(visuals.at(-1)?.Resposta),resets}
+}
+
+function storedHistory(user,remote,resetTime=0){
   let storage
   try { storage=localStorage } catch {}
-  return createHistory(user,remote,storage,()=>{})
+  return createHistory(user,remote,storage,()=>{},resetTime)
 }
 
 export function choosePracticeProfile(select, master=false, remote=null) {
@@ -229,10 +239,10 @@ export function choosePracticeProfile(select, master=false, remote=null) {
     button.append(avatar, name)
     button.onclick = async () => {
       if (!dialog.open || dialog.inert) return
-      function open(visual=''){
+      function open(visual='',resetTime=0){
         if (!dialog.open) return
         dialog.close()
-        select(id, name, visual)
+        select(id, name, visual, resetTime)
       }
       if (!remote) return open()
       dialog.inert=true
@@ -244,20 +254,67 @@ export function choosePracticeProfile(select, master=false, remote=null) {
       await registry.sync()
       dialog.inert=false
       if (!dialog.open) return
-      const visuals=registry.rows()
-      if (!visuals.length) return open()
-      const total=Number(visuals.at(-1).Resposta)
+      const {choices,total,resets}=visualState(registry)
+      if (choices.length===1) return open(choices[0].Title,resets.get(choices[0].Title || 'original'))
       label.textContent='Qual visual de '+name+' deseja abrir?'
       dialog.replaceChildren(label,cancel)
-      const choices=[{Title:'',Dia:visuals[0].Enunciado},...visuals].reverse()
+
       for (const {Title,Dia,Instante} of choices){
         const option=document.createElement('button')
         option.style.cssText='display:block;width:100%;padding:16px 8px;margin:8px 0;border:0;border-radius:12px;background:'+color+';color:white;font:inherit;font-weight:bold;cursor:pointer'
         const date=Dia.split('-').reverse().join('/')
         option.textContent=date+' (…)'
-        option.onclick=()=>open(Title)
-        dialog.insertBefore(option,cancel)
-        const history=storedHistory(visualUser(owner,Title),remote)
+        const resetTime=resets.get(Title || 'original')
+        option.onclick=()=>open(Title,resetTime)
+        const line=document.createElement('div')
+        line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;align-items:center;gap:6px'
+        option.style.margin='0'
+        line.style.margin='10px 0'
+        line.append(option)
+        dialog.insertBefore(line,cancel)
+        const history=storedHistory(visualUser(owner,Title),remote,resetTime)
+        for(const [action,icon,verb] of [['reset','↻','reiniciar'],['delete','×','excluir']]){
+          const control=document.createElement('button')
+          control.type='button'
+          control.dataset.visualAction=action
+          control.textContent=icon
+          control.style.cssText='height:46px;border:0;border-radius:12px;font:28px system-ui;cursor:pointer;'+
+            (action==='reset'?'background:#e4f3f5;color:#085e70':'background:#ffecec;color:#ad2935')
+          control.onclick=()=>{
+            const popup=document.createElement('dialog')
+            popup.style.cssText=dialog.style.cssText
+            popup.innerHTML='<strong></strong><p></p><button>Sim</button><button>Não</button>'
+            popup.querySelector('strong').textContent='Deseja '+verb+' o visual em questão?'
+            const message=popup.querySelector('p')
+            message.textContent=name+' · '+option.textContent
+            const [yes,no]=popup.querySelectorAll('button')
+            for(const btn of [yes,no]) btn.style.cssText='border:0;border-radius:12px;padding:12px 24px;margin:5px;font:inherit;cursor:pointer;background:#edf3f4;color:inherit'
+            yes.style.background=action==='reset'?color:'#ad2935'
+            yes.style.color='white'
+            no.onclick=()=>popup.close()
+            popup.onclose=()=>popup.remove()
+            popup.oncancel=e=>{if(yes.disabled)e.preventDefault()}
+            yes.onclick=async()=>{
+              if(yes.disabled)return
+              yes.disabled=no.disabled=true
+              let changedAt
+              try{
+                changedAt=await registry.changeVisual(action,Title)
+              }catch{
+                message.textContent='Falha ao '+verb+' o visual. Tente novamente.'
+                yes.disabled=no.disabled=false
+                return
+              }
+              popup.close()
+              if(action==='reset') return open(Title,changedAt)
+              line.remove()
+            }
+            dialog.append(popup)
+            popup.showModal()
+            no.focus()
+          }
+          line.append(control)
+        }
         function display(){
           const rows=history.rows()
           const {count,percent}=periodStats(rows,'all')
@@ -265,6 +322,10 @@ export function choosePracticeProfile(select, master=false, remote=null) {
           const created=(!Title && rows[0] ? rows[0].Dia.split('-').reverse().join('/') : date)
           const time=Instante ? ' '+new Date(Instante).toLocaleTimeString('pt-BR') : ''
           option.textContent=created+time+' ('+progress+'% / '+percent+'%)'
+          for(const control of line.querySelectorAll('[data-visual-action]')){
+            const verb=control.dataset.visualAction==='reset'?'Reiniciar':'Excluir'
+            control.setAttribute('aria-label',verb+' visual '+option.textContent)
+          }
         }
         display()
         void history.sync().then(display)
@@ -314,7 +375,7 @@ function masterChance(q){
   return {topic,counts,count,total,label:frequencyLabel(count,total)}
 }
 
-export function openQuiz({user='local', profileName='', visual='', reopen=null, remote=null, ask=null, master=false, courseFile=remote?.course}={}){
+export function openQuiz({user='local', profileName='', visual='', resetTime=0, reopen=null, remote=null, ask=null, master=false, courseFile=remote?.course}={}){
   const trainingProfile=practiceProfiles.some(([,id])=>id===user)
   const privateTraining=trainingProfile && (remote?.practiceBooks || (master && courseFile?.questions))
   let waitingHistory=Boolean(privateTraining && remote)
@@ -826,7 +887,7 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
       const label=main.querySelector('[data-sync]')
       if(label) label.textContent=history.status()
     }
-  })
+  },resetTime)
   function syncHistory(){
     return withLoading('Sincronizando histórico…',()=>history.sync(),dialog)
   }

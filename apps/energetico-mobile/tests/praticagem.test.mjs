@@ -210,10 +210,36 @@ test('Visuais começam vazios e preservam o histórico do perfil e do curso',asy
   const selected=[]
   const picker=choosePracticeProfile((...args)=>selected.push(args),false,remote)
   await picker.querySelector('button').onclick()
-  assert.equal(picker.querySelectorAll('button').length,3)
+  assert.equal(picker.querySelectorAll('button').length,7)
   assert.match(picker.querySelector('button').textContent,/\d{2}\/\d{2}\/\d{4} .*\(0% \/ 0%\)/)
-  picker.querySelector('button').click()
-  assert.deepEqual(selected[0],[user,profileName,saved[0].Title])
+  const visual=saved[0].Title
+  const owner=user+':visual:'+visual
+  const old={Title:'old',Usuario:owner,Dia:'2026-01-01',Instante:'2026-01-01T10:00:00Z',Acertou:'Sim',Questao:'1'}
+  saved.push(old,{...old,Usuario:user,Title:'original-answer'})
+  const manage=async()=>{
+    const menu=choosePracticeProfile((...args)=>selected.push(args),false,remote)
+    await menu.querySelector('button').onclick()
+    return menu
+  }
+  picker.querySelector('[data-visual-action="delete"]').click()
+  picker.querySelector('dialog dialog button:last-child').click()
+  assert.equal(saved.length,3)
+  picker.querySelector('[data-visual-action="reset"]').click()
+  assert.match(picker.querySelector('dialog dialog strong').textContent,/Deseja reiniciar o visual em questão/)
+  await picker.querySelector('dialog dialog button').onclick()
+  assert.equal(saved.at(-1).Questao,'reset')
+  localStorage.clear()
+  const menu=await manage()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.match(menu.querySelector('button').textContent,/0% \/ 0%/)
+  assert.match(menu.querySelectorAll('div > button:first-child')[1].textContent,/100%/)
+  menu.querySelectorAll('[data-visual-action="delete"]')[1].click()
+  await menu.querySelector('dialog dialog button').onclick()
+  assert.equal(menu.querySelectorAll('[data-visual-action="delete"]').length,1)
+  localStorage.clear()
+  assert.equal((await manage()).open,false)
+  assert.equal(selected.length,2)
+  assert.deepEqual(selected[0],[user,profileName,visual,Date.parse(saved[3].Instante)])
   for(const [master,index] of [[true,0],[false,1]]){
     const other=choosePracticeProfile(()=>{},master,remote)
     await other.querySelectorAll('button')[index].onclick()

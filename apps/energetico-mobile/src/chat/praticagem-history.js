@@ -98,13 +98,13 @@ export function sharePointHistory(tokenProvider) {
   }
 }
 
-export function createHistory(user, remote, storage, notify) {
+export function createHistory(user, remote, storage, notify, resetTime=0) {
   const prefix = 'nb.praticagem.v2.' + encodeURIComponent(user) + '.'
   const entries = new Map()
   const isLesson = row => row.Title.startsWith('aula:')
   // O reinício também vale para aparelhos que estavam offline na data da limpeza.
-  const resetAt = user === 'bernardonotini@energeticabr.com' || user === 'mestre:bernardonotini@energeticabr.com'
-    ? Date.parse('2026-12-31T22:41:30.773Z') : 0
+  const resetAt = Math.max(resetTime, user === 'bernardonotini@energeticabr.com' || user === 'mestre:bernardonotini@energeticabr.com'
+    ? Date.parse('2026-12-31T22:41:30.773Z') : 0)
   const cleared = row => resetAt && !isLesson(row) && Date.parse(row.Instante) <= resetAt
   const byTime = (a,b)=>Date.parse(a.Instante)-Date.parse(b.Instante)
   let lastChange = 0
@@ -172,6 +172,18 @@ export function createHistory(user, remote, storage, notify) {
         else values.set(row.Questao,row.Questao.includes(':date:') || !row.Questao.includes(':') ? row.Resposta : Number(row.Resposta))
       }
       return values
+    },
+    // Registros permanentes impedem que um aparelho offline restaure respostas antigas.
+    async changeVisual(action, target){
+      const now=new Date()
+      const row={
+        Title:crypto.randomUUID(), Usuario:user, Questao:action, Tema:'Visuais',
+        Instante:now.toISOString(), Dia:dateFormat.format(now), Resposta:'-',
+        Enunciado:target || 'original', Gabarito:'-', Acertou:'Nao'
+      }
+      await remote.write(row)
+      confirm(row)
+      return now.getTime()
     },
     async addVisual(total, originalDate){
       const now = new Date()
