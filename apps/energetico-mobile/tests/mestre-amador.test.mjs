@@ -84,6 +84,14 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   await new Promise(resolve=>setImmediate(resolve))
   const amael=document.body.lastChild
   assert.match(amael.shadowRoot.querySelector('main').textContent,/101 questões de treino/)
+  {
+    const guide=amael.shadowRoot.querySelector('.filters').previousElementSibling
+    assert.equal(guide.querySelector('summary').textContent,'📋 RESUMO')
+    guide.querySelector('summary').click()
+    assert.ok(guide.open)
+    assert.match(guide.textContent,/GM = KM − KG/)
+    assert.equal(guide.nextElementSibling.open,false)
+  }
   amael.remove()
   openQuiz({master:true,user:'bernardonotini@energeticabr.com',remote})
   await new Promise(resolve=>setImmediate(resolve))
@@ -96,6 +104,14 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   assert.equal(root.querySelector('[data-training] button'),null)
   assert.equal(root.querySelectorAll('[data-topic]').length,16)
   assert.match(root.querySelector('main').textContent,/101 questões de treino/)
+  {
+    const guide=root.querySelector('.filters').previousElementSibling
+    assert.equal(guide.querySelector('summary').textContent,'📋 RESUMO')
+    guide.querySelector('summary').click()
+    assert.ok(guide.open)
+    assert.match(guide.textContent,/GM = KM − KG/)
+    assert.equal(guide.nextElementSibling.open,false)
+  }
   assert.match(root.querySelector('[data-topic="Carta náutica"]').textContent,/de 9$/)
   assert.match(root.querySelector('[data-topic="Navegação"]').textContent,/de 23$/)
   root.querySelector('[data-topic="Carta náutica"]').nextElementSibling.click()

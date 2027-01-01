@@ -1,3 +1,4 @@
+import { masterSummary } from './mestre-resumo.js'
 import { loadingIndicatorMarkup } from './loading-indicator.js'
 import { beginLoadingTask } from './loading-task.js'
 import { explicarAfirmativas } from './afirmativas.js'
@@ -430,7 +431,8 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
   .breakdown b+b{color:#a62c29}
   .overall .breakdown b{color:#82edbe}
   .overall .breakdown b+b{color:#ffaaa7}
-  .filters summary{padding:4px;color:#0b6474;font-size:18px}
+  .filters summary,.masterSummary summary{padding:4px;color:#0b6474;font-size:18px}
+  .masterSummary p{font-size:16px;line-height:1.5;font-weight:500;overflow-wrap:anywhere}
   .filters fieldset{min-width:0;margin:14px 0 0;padding:10px;background:#f3f7fb;border:1px solid #d5e2ed;border-radius:12px}
   .filters .origins{background:white;border:1px solid #bbcddd;margin:0;padding:8px}
   .origins label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:700}
@@ -1008,6 +1010,7 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
         </button>
       </div>
       <div class="studyStats" aria-live="polite"></div>
+      ${master ? masterSummary() : ''}
       <details class="filters">
         <summary>Filtros${activeCount ? ' ('+activeCount+')' : ''}</summary>
         ${master ? '' : `<fieldset><legend>Origem da questão</legend>
