@@ -1,4 +1,4 @@
-import { masterSummary } from './mestre-resumo.js'
+import { openMasterSummary } from './mestre-resumo.js'
 import { loadingIndicatorMarkup } from './loading-indicator.js'
 import { beginLoadingTask } from './loading-task.js'
 import { explicarAfirmativas } from './afirmativas.js'
@@ -492,8 +492,8 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
   .breakdown b+b{color:#a62c29}
   .overall .breakdown b{color:#82edbe}
   .overall .breakdown b+b{color:#ffaaa7}
-  .filters summary,.masterSummary summary{padding:4px;color:#0b6474;font-size:18px}
-  .masterSummary p{font-size:16px;line-height:1.5;font-weight:500;overflow-wrap:anywhere}
+  .filters summary{padding:4px;color:#0b6474;font-size:18px}
+  .masterSummary{display:flex;justify-content:space-between;align-items:center;color:#0b6474;font-size:18px;font-weight:800}
   .filters fieldset{min-width:0;margin:14px 0 0;padding:10px;background:#f3f7fb;border:1px solid #d5e2ed;border-radius:12px}
   .filters .origins{background:white;border:1px solid #bbcddd;margin:0;padding:8px}
   .origins label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:700}
@@ -1072,7 +1072,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
         </button>
       </div>
       <div class="studyStats" aria-live="polite"></div>
-      ${master ? masterSummary() : ''}
+      ${master ? '<button type="button" class="masterSummary">📋 RESUMO <small>PDF ↗</small></button>' : ''}
       <details class="filters">
         <summary>Filtros${activeCount ? ' ('+activeCount+')' : ''}</summary>
         ${master ? '' : `<fieldset><legend>Origem da questão</legend>
@@ -1099,6 +1099,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       <button class="go">⤨　Modo aleatório</button>
       <section></section>
       <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>`
+    main.querySelector('.masterSummary')?.addEventListener('click', openMasterSummary)
     const picker=main.querySelector('.themeTitle select')
     picker.value=period
     function updateStats(){
