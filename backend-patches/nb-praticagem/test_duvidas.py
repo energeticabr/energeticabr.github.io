@@ -48,6 +48,21 @@ class TutorTests(unittest.TestCase):
         self.assertEqual((data["curso"], data["marcada"], data["gabarito_de_estudo"]), ("Mestre Amador", "C", "B"))
         self.assertIn("bombordo", data["enunciado"])
 
+    def test_displayed_choice_and_image_request(self):
+        screen = dict(prompt="O tempo", options=["a","b","c","irá piorar","e"],
+                      source="Simulado 3", note="", reasons=[], pending=False)
+        body = {**ASK, "item":"ma.curso.3.7", "order":[1,2,3,0,4], "selected":1,
+                "screen":screen, "question":"Formule um imagem para eu entender"}
+        entry = api.validate(body)
+        payload = api.make_input(entry,body)
+        context = json.loads(payload["input"][0]["content"][0]["text"])
+        self.assertEqual(context["marcada"], "B")
+        self.assertEqual(context["gabarito_de_estudo"], "D")
+        self.assertEqual(context["alternativas_na_tela"]["D"], "irá piorar")
+        self.assertEqual(payload["text"]["format"]["type"], "json_schema")
+        with self.assertRaises(ValueError):
+            api.validate({**body,"screen":{**screen,"options":["a"]}})
+
     def test_private_paper_has_no_text_or_options(self):
         body = {**ASK, "item": "ma.curso.1.40", "order": [1, 2, 0, 3, 4], "selected": 4}
         self.assertEqual(self.process(body=body)[0], 200)

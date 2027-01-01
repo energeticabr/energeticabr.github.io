@@ -1449,7 +1449,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
     if(info){
       const mark=renderQuestion(question,info.choices,'Meu histórico',null,{...info,row})
       mark(info.selected)
-      if(ask && info.letters && !question.bz && !question.enauti){
+      if(ask && info.letters && !question.bz){
         tutor=installQuestionBox(main,question,info.choices,ask,[],master)
         tutor.answered(info.selected)
       }
@@ -1700,6 +1700,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
     return function mark(i){
       const button=group.children[i]
       const option=choices[i]
+      tutor?.answered(i)
       if(q.pending){
         if(q.reviewNote){
           status.textContent='Em revisão · Sem pontuação. '+q.reviewNote
@@ -1716,7 +1717,6 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
         button.append(guide)
         return
       }
-      tutor?.answered(i)
       const hit=option===q.options[0]
       if(q.cancelled || q.disputed){
         status.textContent=(q.cancelled?'Cancelada':'Gabarito em revisão')+' · Sem pontuação'+(q.answer==='X' || q.unkeyed ? '' : ' · Gabarito BZ '+q.options[0][2])
@@ -1972,7 +1972,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
         : 'Gabarito em revisão · Apenas para estudo. Esta questão não altera seu desempenho.'
       if(master || q.bz) main.append(bar)
       else main.querySelector('.frequency').before(bar)
-      if(ask && !q.bz && !q.enauti) tutor=installQuestionBox(main,q,choices,ask,page.turns,master)
+      if(ask && !q.bz) tutor=installQuestionBox(main,q,choices,ask,page.turns,master)
       if(page.selected!==undefined) feedback(page.selected)
     }
     navigate(()=>show(0))

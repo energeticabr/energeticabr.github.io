@@ -917,18 +917,21 @@ export function createChatClient({
     }, true, {retryTransient:true, transport})
   }
 
-  async function askPractice({item, order, selected, question, turns}, {signal} = {}) {
+  async function askPractice({item, order, selected, question, turns, screen}, {signal} = {}) {
     if (portalApp !== NB_PORTAL_APP) throw new Error("Praticagem disponível apenas no PRÁTICOS.");
     const token = await cancellableToken(tokenProvider, signal);
     return request(chatUrl.href, {
       method: "POST",
       headers: { Accept: "application/json", Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({action:"nb_praticagem_duvida", item, order, selected, question, turns}),
+      body: JSON.stringify({action:"nb_praticagem_duvida", item, order, selected, question, turns, screen}),
       cache: "no-store", credentials: "omit", signal,
     }, async response => {
       const result = await readJson(response);
       if (!response.ok || typeof result?.answer !== "string" || !result.answer.trim()) {
         throw Object.assign(new Error("Resposta indisponível."),{status:response.status});
+      }
+      if (typeof result.image === "string" && result.image.startsWith("data:image/png;base64,")) {
+        return {answer:result.answer.trim(), image:result.image};
       }
       return result.answer.trim();
     });

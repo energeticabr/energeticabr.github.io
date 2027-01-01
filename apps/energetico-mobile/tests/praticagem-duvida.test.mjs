@@ -261,7 +261,7 @@ test('Mestre Amador permite perguntar antes da resposta e depois da correção, 
   assert.equal(calls[3].selected,right)
 })
 
-test('Simulado particular de Mestre Amador envia a pergunta sem copiar enunciado ou alternativas',async t=>{
+test('Simulado particular de Mestre Amador envia a pergunta com contexto apenas da questão aberta',async t=>{
   const calls=[]
   const papers=Array.from({length:3},(_,i)=>Array.from({length:40},(_,j)=>[
     'Enunciado pessoal '+i+' '+String(j).padStart(2,'0'),['sigiloso1','sigiloso2','sigiloso3','sigiloso4','sigiloso5'],'D'
@@ -289,7 +289,10 @@ test('Simulado particular de Mestre Amador envia a pergunta sem copiar enunciado
   assert.equal(calls[0].item,'ma.curso.2.1')
   assert.equal(calls[0].selected,0)
   assert.equal(calls[0].order.indexOf(0),3)
-  assert.doesNotMatch(JSON.stringify(calls),/Enunciado pessoal|sigiloso/)
+  assert.equal(calls[0].screen.prompt,papers[1][0][0])
+  assert.deepEqual(calls[0].screen.options,papers[1][0][1])
+  assert.match(calls[0].screen.reasons[0],/D/)
+  assert.doesNotMatch(JSON.stringify(calls),/Enunciado pessoal 0/)
 })
 
 
@@ -316,4 +319,23 @@ test('mantém todas as mensagens da questão e limita apenas o contexto enviado'
   assert.deepEqual([...root.querySelectorAll('.reply-history > div')].map(node=>[node.className,node.textContent]),
     [1,2,3,4].flatMap(i=>[['reply-user','Dúvida '+i],['reply-text','Resposta '+i]]))
   assert.equal(calls.length,4)
+})
+
+test('a imagem explicativa permanece no histórico sem reenviar o PNG',async t=>{
+  const calls=[]
+  const {root,send}=setup(t,async data=>{
+    calls.push(data)
+    return {answer:'Rumos',image:'data:image/png;base64,AAAA'}
+  })
+  send('Formule um imagem')
+  await nextTask()
+  const popup=root.querySelector('dialog.reply')
+  assert.equal(popup.querySelector('img').src,'data:image/png;base64,AAAA')
+  const field=popup.querySelector('textarea')
+  field.value='Explique'
+  field.dispatchEvent(new field.ownerDocument.defaultView.Event('input'))
+  popup.querySelector('form button').click()
+  await nextTask()
+  assert.equal(popup.querySelectorAll('img').length,2)
+  assert.deepEqual(calls[1].turns,[{question:'Formule um imagem',answer:'Rumos'}])
 })

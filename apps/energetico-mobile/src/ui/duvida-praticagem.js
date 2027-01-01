@@ -22,11 +22,11 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
   main.append(panel)
 
   const field = panel.querySelector('textarea')
-  if (question.course) {
+  if (question.course || question.enauti) {
     field.placeholder = 'Ex.: Como calcular a distância a 12 nós em 30 minutos?'
     const note = document.createElement('small')
-    note.textContent = 'O ChatGPT não vê o PDF. Inclua na pergunta os dados necessários para resolver a questão.'
-    field.before(note)
+    note.textContent = 'Ao enviar, o chat recebe o enunciado e as alternativas desta questão. O PDF completo fica no aparelho.'
+    panel.querySelector('summary').after(note)
   }
   const originalPlaceholder = field.placeholder
   const submit = panel.querySelector('button')
@@ -61,11 +61,20 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     const history = popup.querySelector('.reply-history')
     history.replaceChildren()
     for (const turn of turns) {
-      history.append(message('reply-user', turn.question), message('reply-text', turn.answer))
+      history.append(message('reply-user', turn.question))
+      if (turn.image) {
+        const image = document.createElement('img')
+        image.src = turn.image
+        image.alt = turn.answer
+        image.style.cssText = 'display:block;width:100%;height:auto;border-radius:12px'
+        history.append(image)
+      }
+      history.append(message('reply-text', turn.answer))
     }
     if (!answer) history.append(message('reply-user', field.value.trim()))
     popup.querySelector('.reply-loading').hidden = Boolean(answer)
-    const latest = history.lastElementChild
+    const latest = history.lastElementChild.previousElementSibling?.tagName === 'IMG'
+      ? history.lastElementChild.previousElementSibling : history.lastElementChild
     popup.scrollTop = Math.max(0, latest.offsetTop - 52)
   }
 
@@ -155,17 +164,29 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     progress.prepared()
     const timer = setTimeout(() => controller.abort(), 55000)
     try {
-      const answer = await ask({
+      const result = await ask({
+        ...(question.course || question.enauti ? {
+          screen: {
+            prompt: question.prompt,
+            figure: question.figure || '',
+            options: choices.map(option => option[0]),
+            source: question.source || '',
+            note: question.reviewNote || '',
+            reasons: selected == null ? [] : choices.map(option => option[1] || ''),
+            pending: Boolean(question.pending)
+          }
+        } : {}),
         item: String(question.id), order, selected, question: questionText,
         turns: turns.slice(-2).map(({question, answer}) => ({question, answer:answer.slice(0,2400)}))
       }, { signal: controller.signal })
       if (pending !== controller || !dialog.open || !panel.isConnected) return
+      const answer = typeof result === 'string' ? result : result?.answer
       if (!answer?.trim()) throw new Error('Resposta vazia')
       if (!popup?.open) return
       progress.acquired()
 
       progress.complete()
-      turns.push({ question:questionText, answer:answer.trim() })
+      turns.push({ question:questionText, answer:answer.trim(), image:result.image })
       enableResume()
       showReply(answer.trim())
       field.value = ''
