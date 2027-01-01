@@ -88,10 +88,13 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   assert.equal(amael.shadowRoot.querySelector('.go').nextElementSibling,amael.shadowRoot.querySelector('main section'))
   {
     const guide=amael.shadowRoot.querySelector('.filters').previousElementSibling
-    assert.equal(guide.querySelector('summary').textContent,'📋 RESUMO')
-    guide.querySelector('summary').click()
-    assert.ok(guide.open)
-    assert.match(guide.textContent,/GM = KM − KG/)
+    assert.ok(guide.matches('button.masterSummary'))
+    assert.match(guide.textContent,/RESUMO.*PDF/)
+    guide.click()
+    const dialog=document.querySelector('dialog[aria-label="Resumo de Mestre Amador"]')
+    assert.ok(dialog.open)
+    assert.match(dialog.textContent,/Abrindo PDF/)
+    dialog.remove()
     assert.equal(guide.nextElementSibling.open,false)
   }
   amael.remove()
@@ -110,10 +113,13 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   assert.equal(root.querySelector('.go').nextElementSibling,root.querySelector('main section'))
   {
     const guide=root.querySelector('.filters').previousElementSibling
-    assert.equal(guide.querySelector('summary').textContent,'📋 RESUMO')
-    guide.querySelector('summary').click()
-    assert.ok(guide.open)
-    assert.match(guide.textContent,/GM = KM − KG/)
+    assert.ok(guide.matches('button.masterSummary'))
+    assert.match(guide.textContent,/RESUMO.*PDF/)
+    guide.click()
+    const dialog=document.querySelector('dialog[aria-label="Resumo de Mestre Amador"]')
+    assert.ok(dialog.open)
+    assert.match(dialog.textContent,/Abrindo PDF/)
+    dialog.remove()
     assert.equal(guide.nextElementSibling.open,false)
   }
   assert.match(root.querySelector('[data-topic="Carta náutica"]').textContent,/de 9$/)
