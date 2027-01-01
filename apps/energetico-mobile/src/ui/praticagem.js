@@ -471,8 +471,8 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
   .quizNav [data-previous] span{font-size:25px;line-height:1}
   .quizNav button:focus-visible{outline:3px solid #117797;outline-offset:2px}
   .themeTitle select{width:auto}
-  .themeTitle [data-new-visual]{margin-left:auto;font-size:28px}
-  [data-new-visual],[data-performance]{width:48px;flex:none;height:46px;padding:0;margin:0;display:grid;place-items:center;background:#082947;color:white;box-shadow:0 3px 0 #bfd2df}
+  .themeTitle [data-reset-visual]{margin-left:auto;font-size:28px}
+  [data-reset-visual],[data-new-visual],[data-performance]{width:48px;flex:none;height:46px;padding:0;margin:0;display:grid;place-items:center;background:#082947;color:white;box-shadow:0 3px 0 #bfd2df}
   .resultCard{background:white;border-radius:17px;padding:16px;margin-bottom:14px;box-shadow:0 2px 0 #d8e3ec}
   .resultCard h2{font-size:18px;margin:0 0 9px}
   .resultCard.overall{background:#082947;color:white}
@@ -1064,7 +1064,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
           <option value="day">Dia</option><option value="week">Semana</option>
           <option value="month">Mês</option><option value="all">Todo o período</option>
         </select>
-        ${trainingProfile?'<button data-new-visual aria-label="Criar novo visual">+</button>':''}
+        ${trainingProfile?'<button data-reset-visual aria-label="Reiniciar visual">↻</button><button data-new-visual aria-label="Criar novo visual">+</button>':''}
         <button data-performance aria-label="Meu desempenho" title="Meu desempenho">
           <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="4" r="2.2"/><path d="M12 6.2V22M7 9h10M2 14q1 7 10 8 9-1 10-8M2 14l4 2M22 14l-4 2"/>
@@ -1120,11 +1120,13 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
     }
     picker.onchange=updateStats
     updateStats()
-    const add=main.querySelector('[data-new-visual]')
-    if(add) add.onclick=()=>{
+    function confirmVisual(reset){
+
       const popup=document.createElement('dialog')
       popup.className='newVisual'
-      popup.innerHTML='<strong>Deseja criar um novo visual para <span></span>?</strong><p>O novo treino começa do zero. Você poderá voltar ao anterior.</p><button>Sim</button><button>Não</button>'
+      popup.innerHTML=reset
+        ? '<strong>Deseja reiniciar o visual atual de <span></span>?</strong><p>O histórico e as estatísticas deste visual serão zerados. Você começará do zero.</p><button>Sim</button><button>Não</button>'
+        : '<strong>Deseja criar um novo visual para <span></span>?</strong><p>O novo treino começa do zero. Você poderá voltar ao anterior.</p><button>Sim</button><button>Não</button>'
       popup.querySelector('span').textContent=profileName || practiceProfiles.find(([,id])=>id===profileId)[0]
       const [yes,no]=popup.querySelectorAll('button')
       no.onclick=()=>popup.close()
@@ -1132,23 +1134,28 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       popup.onclose=()=>popup.remove()
       yes.onclick=async ()=>{
         yes.disabled=no.disabled=true
-        yes.textContent='Criando…'
+        yes.textContent=reset?'Reiniciando…':'Criando…'
         const registry=visualRegistry(owner,remote)
         try{
-          const next=await registry.addVisual(bank.length,history.rows()[0]?.Dia)
+          const changedAt=reset ? await registry.changeVisual('reset',visual) : 0
+          const next=reset ? visual : await registry.addVisual(bank.length,history.rows()[0]?.Dia)
           if(!dialog.open) return
           popup.close()
           dialog.close()
-          if(reopen) reopen(next)
-          else openQuiz({user:profileId,profileName,remote,ask,master,courseFile,visual:next})
+          if(reopen) reopen(next,changedAt)
+          else openQuiz({user:profileId,profileName,remote,ask,master,courseFile,visual:next,resetTime:changedAt})
         }catch{
-          popup.querySelector('p').textContent='Falha ao criar o visual. Tente novamente.'
+          popup.querySelector('p').textContent=reset?'Falha ao reiniciar o visual. Tente novamente.':'Falha ao criar o visual. Tente novamente.'
           yes.textContent='Sim'
           yes.disabled=no.disabled=false
         }
       }
       dialog.append(popup)
       popup.showModal()
+    }
+    if(trainingProfile){
+      main.querySelector('[data-reset-visual]').onclick=()=>confirmVisual(true)
+      main.querySelector('[data-new-visual]').onclick=()=>confirmVisual(false)
     }
     main.querySelector('[data-performance]').onclick=()=>navigate(performanceView)
     const random=main.querySelector('.go')

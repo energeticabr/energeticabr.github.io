@@ -203,6 +203,10 @@ test('Visuais começam vazios e preservam o histórico do perfil e do curso',asy
   const quiz=openQuiz({user,profileName,remote})
   const root=document.body.lastChild.shadowRoot
   const add=root.querySelector('[data-new-visual]')
+  const reset=add.previousElementSibling
+  assert.ok(reset.hasAttribute('data-reset-visual'))
+  reset.click()
+  root.querySelector('dialog dialog button:last-child').click()
   assert.ok(add.nextElementSibling.hasAttribute('data-performance'))
   add.click()
   root.querySelector('dialog dialog button:last-child').click()
@@ -211,7 +215,8 @@ test('Visuais começam vazios e preservam o histórico do perfil e do curso',asy
   await root.querySelector('dialog dialog button').onclick()
   assert.equal(quiz.open,false)
   assert.equal(saved.length,1)
-  assert.match(document.body.lastChild.shadowRoot.querySelector('.studyStats').textContent,/0 \(0,0%\)/)
+  const active=document.body.lastChild.shadowRoot
+  assert.match(active.querySelector('.studyStats').textContent,/0 \(0,0%\)/)
   localStorage.clear()
   const selected=[]
   const picker=choosePracticeProfile((...args)=>selected.push(args),false,remote)
@@ -219,6 +224,13 @@ test('Visuais começam vazios e preservam o histórico do perfil e do curso',asy
   assert.equal(picker.querySelectorAll('button').length,7)
   assert.match(picker.querySelector('button').textContent,/\d{2}\/\d{2}\/\d{4} .*\(0% \/ 0%\)/)
   const visual=saved[0].Title
+
+  active.querySelector('[data-reset-visual]').click()
+  await active.querySelector('dialog dialog button').onclick()
+  assert.equal(saved.at(-1).Questao,'reset')
+  assert.equal(saved.at(-1).Enunciado,visual)
+  saved.pop()
+  localStorage.clear()
   const owner=user+':visual:'+visual
   const old={Title:'old',Usuario:owner,Dia:'2026-01-01',Instante:'2026-01-01T10:00:00Z',Acertou:'Sim',Questao:'1'}
   saved.push(old,{...old,Usuario:user,Title:'original-answer'})

@@ -1285,7 +1285,7 @@ export function createAppController({
         if (!current() || practiceDialog?.open) return;
         progress.acquired();
         practiceDialog = openQuiz({user, profileName, remote, ask, master, visual, resetTime,
-          reopen:next=>openVisual(user,profileName,next)});
+          reopen:(next,changedAt)=>openVisual(user,profileName,next,changedAt)});
         progress.complete();
       } finally {
         progress.stop();
