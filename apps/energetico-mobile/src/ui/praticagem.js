@@ -1224,7 +1224,14 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
     const screen=current
     main.innerHTML='<small role="status"></small>'
     const status=main.firstElementChild
-    withLoading('Carregando questão…',()=>item.load()).then(question=>{
+    // Acertos no cache não precisam piscar a âncora na troca de tela.
+    const {task,veil}=loading('Carregando questão…')
+    veil.style.display='none'
+    const timer=setTimeout(()=>{veil.style.display=''},200)
+    task.run(()=>item.load()).finally(()=>{
+      clearTimeout(timer)
+      veil.remove()
+    }).then(question=>{
       if(status.isConnected && current===screen) render(question)
     }).catch(error=>{
       if(!status.isConnected || current!==screen) return
@@ -1754,6 +1761,10 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
     let cursor=0
     // Guardar os dados de cada tela, sem manter imagens nem formulários no DOM.
     const pages=[]
+    const lazyPool=pool.some(item=>item.load)
+    function drawNext(){
+      return chooseQuestion(pool,model,log.seen,counts,Date.now(),Math.random,log.pending,master)
+    }
     function show(index){
       view="quiz"
       const previous=index>0 || Boolean(trail.at(-1)?.state.question)
@@ -1774,7 +1785,7 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
         else if(ordered){
           q=eligibleQuestions(pool.slice(cursor),model,log.seen).available[0]
           if(q) cursor=pool.indexOf(q,cursor)+1
-        } else q=chooseQuestion(pool,model,log.seen,counts,Date.now(),Math.random,log.pending,master)
+        } else q=pages[index-1]?.upcoming ?? drawNext()
         page={q,cursor,correct,turns:[]}
         pages.push(page)
       }
@@ -1786,9 +1797,19 @@ export function openQuiz({user='local', profileName='', visual='', reopen=null, 
         return
       }
       const {q}=page
-      if(ordered && q && !directQuestion && !page.choices) pool[page.cursor]?.load?.().catch(()=>{})
       if(!page.choices){
         if(q && !q.cancelled && !q.study && (!q.bz || q.subtopic)) log.mark(q)
+        // Reservar só a próxima questão. A visita e a pontuação continuam em show.
+        if(q && !directQuestion && !pages[index+1]){
+          if(ordered || official) pool[page.cursor]?.load?.().catch(()=>{})
+          else if(lazyPool){
+            const upcoming=drawNext()
+            if(upcoming?.load){
+              page.upcoming=upcoming
+              upcoming.load().catch(()=>{})
+            }
+          }
+        }
         page.choices=q?.course ? courseChoices(q) : q ? displayOptions(q,shuffle) : []
       }
       const {choices}=page
