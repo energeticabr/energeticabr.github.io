@@ -1902,7 +1902,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
         }
         else if(directQuestion && pages[0].selected!==undefined) q=null
         else if(ordered){
-          q=eligibleQuestions(pool.slice(cursor),model,log.seen).available[0]
+          q=eligibleQuestions(pool.slice(cursor),model,log.seen,Date.now(),log.pending).available[0]
           if(q) cursor=pool.indexOf(q,cursor)+1
         } else q=pages[index-1]?.upcoming ?? drawNext()
         page={q,cursor,correct,turns:[]}

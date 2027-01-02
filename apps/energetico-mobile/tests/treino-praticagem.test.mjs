@@ -35,7 +35,7 @@ test('acertos espaçados e reinício após erro',()=>{
   assert.equal(pick(rows,time+10*minute),sample[0])
 })
 
-test('pular adia por usuário e dá prioridade após o intervalo sem lançar tentativa',()=>{
+test('pular adia por usuário e volta só após as demais opções e o intervalo sem lançar tentativa',()=>{
   const store=new Map()
   const cache={setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)}
   const session=exposureLog(cache,'aluno')
@@ -46,9 +46,20 @@ test('pular adia por usuário e dá prioridade após o intervalo sem lançar ten
     return chooseQuestion(sample,model,log.seen,new Map(),time,()=>0.8,log.pending)
   }
   assert.notEqual(next(now+day),sample[0])
-  for(const q of sample.slice(1,6)) session.mark(q,now+minute)
-  assert.notEqual(next(now+minute),sample[0])
-  assert.equal(next(now+11*minute),sample[0])
+  for(const q of sample.slice(1,6)) session.mark(q,now+9*minute)
+  assert.notEqual(next(now+9*minute),sample[0])
+  const snapshot=new Map(store)
+  for(const master of [false,true]){
+    for(const [key,value] of snapshot) store.set(key,value)
+    const log=exposureLog(cache,'aluno')
+    const draw=()=>chooseQuestion(sample,model,log.seen,new Map(),now+11*minute,()=>0.8,log.pending,master)
+    for(let i=0;i<4;i++){
+      const q=draw()
+      assert.ok(q && q!==sample[0])
+      log.mark(q,now+11*minute+i)
+    }
+    assert.equal(draw(),sample[0])
+  }
   assert.equal(model.items.size,0)
   assert.equal(exposureLog(cache,'outro').pending.size,0)
   exposureLog(cache,'aluno').resolve(sample[0])
@@ -62,7 +73,7 @@ test('sair sem responder e reabrir preserva o intervalo por usuário',()=>{
   session.mark(sample[0],now)
   assert.equal(pick([],now+day,exposureLog(cache,'aluno').seen),null)
   assert.equal(pick([],now,exposureLog(cache,'outra').seen),sample[0])
-  for(const q of sample.slice(1,6)) session.mark(q,now+minute)
+  for(const q of sample.slice(1,6)) session.mark(q,now+9*minute)
   assert.equal(pick([],now+minute,exposureLog(cache,'aluno').seen),null)
   assert.equal(pick([],now+11*minute,exposureLog(cache,'aluno').seen),sample[0])
 })

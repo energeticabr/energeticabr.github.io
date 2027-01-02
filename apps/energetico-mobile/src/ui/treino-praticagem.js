@@ -100,7 +100,7 @@ function draw(values,weight,random) {
   return values.at(-1)
 }
 
-export function eligibleQuestions(pool,model,seen,now=Date.now()) {
+export function eligibleQuestions(pool,model,seen,now=Date.now(),pending) {
   const latest = new Map()
   for(const [id,item] of model.items) latest.set(id,item.time)
   for (const [id,time] of seen) latest.set(id,Math.max(time,latest.get(id) ?? 0))
@@ -111,6 +111,10 @@ export function eligibleQuestions(pool,model,seen,now=Date.now()) {
     return !recent.includes(id) && now-(latest.get(id) ?? -Infinity)>=delays[0]
       && (model.items.get(id)?.due ?? 0)<=now
   })
+  if(pending?.size){
+    const regular=available.filter(q=>!pending.has(String(q.id)))
+    if(regular.length) return {available:regular,recent,latest}
+  }
   return {available,recent,latest}
 }
 
@@ -167,7 +171,7 @@ function rotateExercises(available,history){
 }
 
 export function chooseQuestion(pool, model, seen, counts, now=Date.now(), random=Math.random, pending, master=false) {
-  const eligible=eligibleQuestions(pool,model,seen,now)
+  const eligible=eligibleQuestions(pool,model,seen,now,pending)
   const {recent,latest}=eligible
   const available=master
     ? rotateExercises(eligible.available,recent.map(id=>model.byId.get(id)).filter(Boolean))
