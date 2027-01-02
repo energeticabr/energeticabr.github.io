@@ -1919,6 +1919,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
     let answered=0
     let cursor=0
     // Guardar os dados de cada tela, sem manter imagens nem formulários no DOM.
+    const skipped=new Set()
     const pages=[]
     const lazyPool=pool.some(item=>item.load)
     function drawNext(){
@@ -1945,7 +1946,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
           q=eligibleQuestions(pool.slice(cursor),model,log.seen,Date.now(),log.pending).available[0]
           if(q) cursor=pool.indexOf(q,cursor)+1
         } else q=pages[index-1]?.upcoming ?? drawNext()
-        page={q,cursor,correct,turns:[]}
+        page={q,cursor,turns:[]}
         pages.push(page)
       }
       if(page.q?.load){
@@ -2010,11 +2011,13 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       skip.textContent='Pular questão →'
       skip.onclick=()=>{
         if(page.selected!==undefined) return
+        skipped.add(page)
         if(!q.cancelled && !q.study && (!q.bz || q.subtopic)) log.defer(q)
         navigate(()=>show(index+1))
       }
       const mark=renderQuestion(q,choices,progress,(option,i)=>{
         if(page.selected!==undefined) return
+        skipped.delete(page)
         page.selected=i
         if(q.open) return feedback(i)
         if(q.cancelled || q.pending || q.disputed){
@@ -2025,11 +2028,9 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
         }
         if(!q.bz || q.subtopic) log.resolve(q)
         answered++
-        page.answered=answered
         const hit=option===q.options[0]
         correct+=Number(hit)
         if(course && hit) points+=(q.number<=4 ? 115 : 15)
-        page.correct=correct
         score[q.id]=hit
         if(q.series){
           const record={...courseAttempt(q),options:[[q.series.key]]}
@@ -2053,10 +2054,12 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       },null,page.marks ??= [])
       function feedback(i){
         mark(i)
+        updateStats()
         if(!q.pending && !q.open){
-          main.insertAdjacentHTML("beforeend",`<small data-sync></small><p>Treino · ${page.correct} de ${page.answered}</p>`)
-          if(q.cancelled || q.disputed) main.querySelector('[data-sync] + p').remove()
-          main.querySelector('[data-sync]').textContent=history.status()
+          const sync=document.createElement('small')
+          sync.dataset.sync=''
+          sync.textContent=history.status()
+          footer.before(sync)
         }
         const result=ordered && ((directQuestion && !index) || page.cursor===pool.length)
         const next=document.createElement('button')
@@ -2076,6 +2079,14 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       if(master || q.bz) main.append(bar)
       else main.querySelector('.frequency').before(bar)
       if(ask && !q.series && !q.open && !q.cancelled && !q.disputed) tutor=installQuestionBox(main,q,choices,ask,page.turns,master)
+      const footer=document.createElement('p')
+      footer.dataset.trainingStats=''
+      function updateStats(){
+        const rate=answered ? Math.round(100*correct/answered)+'%' : '—'
+        footer.innerHTML=`👁️ EXIBIDAS ${pages.length}<br>✅ ACERTOS ${correct} (${rate})<br>❌ ERROS ${answered-correct}<br>⏭️ PULADAS ${skipped.size}`
+      }
+      main.append(footer)
+      updateStats()
       if(page.selected!==undefined) feedback(page.selected)
     }
     navigate(()=>show(0))

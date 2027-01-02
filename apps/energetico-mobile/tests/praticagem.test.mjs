@@ -121,6 +121,8 @@ test("NBPAR sem atalho náutico, correção e revisão do treino no PRÁTICOS",t
   const first=root.querySelector('h1').textContent
   root.querySelector('[data-skip]').click()
   assert.notEqual(root.querySelector('h1').textContent,first)
+  const stats=()=>root.querySelector('[data-training-stats]').textContent
+  assert.equal(stats(),'👁️ EXIBIDAS 2✅ ACERTOS 0 (—)❌ ERROS 0⏭️ PULADAS 1')
   const prev=root.querySelector('[data-previous]')
   assert.match(prev.textContent,/Anterior/)
   prev.click()
@@ -139,7 +141,7 @@ test("NBPAR sem atalho náutico, correção e revisão do treino no PRÁTICOS",t
   assert.equal(correction.isConnected,false)
   assert.ok(right.classList.contains("yes"))
   assert.equal(root.querySelector('[data-skip]'),null)
-  assert.match(root.querySelector('main').textContent,/Treino · 0 de 1/)
+  assert.equal(stats(),'👁️ EXIBIDAS 2✅ ACERTOS 0 (0%)❌ ERROS 1⏭️ PULADAS 0')
   assert.equal(root.querySelectorAll("button:disabled").length,4)
   assert.equal(root.querySelectorAll("button:disabled small").length,4)
   assert.equal(root.querySelectorAll("button:disabled .reason.correct").length,1)
