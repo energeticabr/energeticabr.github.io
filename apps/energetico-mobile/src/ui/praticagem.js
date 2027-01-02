@@ -1370,8 +1370,8 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       const completion=total ? Math.round(100*done/total)+'%' : '—'
       tile.innerHTML=`<span class="topicHeading">${label}</span>
         <span class="metrics">
-          <span class="metric"><span>Efetuadas<small>${done} de ${total}</small></span><span class="completion">${completion}</span></span>
-          <span class="metric">Aproveitamento<span class="accuracy${tone ? " "+tone : ""}">${accuracy}</span></span>
+          <span class="metric"><span>Efetuadas <small>${done} de ${total}</small></span> <span class="completion">${completion}</span></span>
+          <span class="metric">Aproveitamento <span class="accuracy${tone ? " "+tone : ""}">${accuracy}</span></span>
         </span>`
       const result=done ? accuracy+' de aproveitamento' : 'sem respostas'
       tile.setAttribute('aria-label',`${label}, ${done} de ${total} efetuadas, ${total ? completion : 'sem questões avaliáveis'}, ${result}`)
