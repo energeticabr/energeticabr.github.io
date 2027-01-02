@@ -39,20 +39,24 @@ export function learner(bank, rows) {
 export function exposureLog(storage,user) {
   const key = 'nb.praticagem.v3.vistas.'+encodeURIComponent(user)
   const seen = new Map()
+  const ungraded = new Set()
   try {
-    for (const [id,time] of JSON.parse(storage?.getItem(key) || '[]')) {
+    for (const [id,time,withoutKey] of JSON.parse(storage?.getItem(key) || '[]')) {
       if (typeof id==='string' && Number.isFinite(time)) seen.set(id,time)
+      if(withoutKey===true && seen.has(id)) ungraded.add(id)
     }
   } catch { /* Sem armazenamento, manter a sessão em memória. */ }
   function mark(q,time=Date.now()) {
     const id = String(q.id)
+    if(q.pending) ungraded.add(id)
+    else ungraded.delete(id)
     seen.delete(id)
     seen.set(id,time)
     const keep = new Set([...seen.keys()].slice(-gap))
     for (const [other,when] of seen) {
-      if (time-when>=delays[0] && !keep.has(other)) seen.delete(other)
+      if (time-when>=delays[0] && !keep.has(other) && !ungraded.has(other)) seen.delete(other)
     }
-    try { storage?.setItem(key,JSON.stringify([...seen])) } catch {}
+    try { storage?.setItem(key,JSON.stringify([...seen].map(([id,when])=>ungraded.has(id)?[id,when,true]:[id,when]))) } catch {}
   }
   const pendingKey=key+'.puladas'
   const pending=new Set()
@@ -63,6 +67,7 @@ export function exposureLog(storage,user) {
   } catch { /* Manter o adiamento em memória. */ }
   function defer(q,time=Date.now()){
     mark(q,time)
+    if(q.pending) return resolve(q)
     pending.delete(String(q.id))
     pending.add(String(q.id))
     savePending()
@@ -102,6 +107,7 @@ export function eligibleQuestions(pool,model,seen,now=Date.now()) {
   const recent = [...latest].sort((a,b)=>b[1]-a[1]).slice(0,gap).map(([id])=>id)
   const available = pool.filter(q=>{
     const id=String(q.id)
+    if(q.pending && seen.has(id)) return false
     return !recent.includes(id) && now-(latest.get(id) ?? -Infinity)>=delays[0]
       && (model.items.get(id)?.due ?? 0)<=now
   })

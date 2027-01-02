@@ -1978,7 +1978,8 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
         page.selected=i
         if(q.open) return feedback(i)
         if(q.cancelled || q.pending || q.disputed){
-          if(q.pending || (q.disputed && !q.unkeyed)) log.defer(q)
+          if(q.pending) log.resolve(q)
+          else if(q.disputed && !q.unkeyed) log.defer(q)
           feedback(i)
           return
         }
@@ -2083,6 +2084,8 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       if(!dialog.isConnected) return
       for(const q of rows){
         if(questionIndex.has(q.id)) continue
+        // Versões anteriores guardavam respostas sem gabarito como puladas.
+        if(q.pending && log.pending.has(String(q.id))) log.defer(q,log.seen.get(String(q.id)))
         bank.push(q)
         groups.get(q.topic).items.push(q)
         questionIndex.set(q.id,q)

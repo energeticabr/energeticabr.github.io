@@ -164,3 +164,24 @@ test('Mestre Amador intercala cálculos, carta, rumos e estima mesmo com questõ
     seen.set(q.id,now+i)
   }
 })
+
+test('sem gabarito sai do sorteio após a visita, inclusive ao pular e reabrir',()=>{
+  const data=new Map()
+  const storage={getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)}
+  const log=exposureLog(storage,'aluno')
+  const q={id:'ma.enauti.utc',topic:'GPS',pending:true}
+  const model=learner([...sample,q],[])
+  const draw=(session,item)=>chooseQuestion([item],model,session.seen,new Map(),now+day,()=>0,session.pending,true)
+  assert.equal(draw(log,q),q)
+  log.mark(q,now)
+  assert.equal(draw(log,q),null)
+  log.defer(q,now)
+  assert.equal(log.pending.has(q.id),false)
+  for(const item of sample) log.mark(item,now+11*minute)
+  const restored=exposureLog(storage,'aluno')
+  assert.equal(draw(restored,q),null)
+  assert.equal(draw(exposureLog(storage,'outro'),q),q)
+  const corrected={...q,pending:false}
+  assert.equal(draw(restored,corrected),corrected)
+  assert.equal(model.items.size,0)
+})
