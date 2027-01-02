@@ -505,13 +505,19 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
   .levels button[aria-pressed=true]{background:#0b6474;color:white;box-shadow:0 3px 0 #074752}
   section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .topicCard{display:grid;grid-template-rows:1fr auto;min-width:0;background:var(--tile);border-radius:15px;overflow:hidden}
-  .topicCard .topicHeading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 6px;text-align:left}
+  .topicCard .topicHeading{text-align:left}
+  .topicCard .metrics{display:grid;gap:5px;font-size:12px;text-align:left}
+  .topicCard .metric{display:flex;align-items:center;justify-content:space-between;gap:3px;flex-wrap:wrap}
+  .topicCard .metric small{display:block;font-size:11px;font-weight:500}
+  .topicCard .completion{background:#fff;color:var(--tile);border-radius:20px;padding:3px 7px;font-weight:800;margin-left:auto}
+  .topicCard .metrics .accuracy,.topicCard .completion{min-width:46px;box-sizing:border-box;text-align:center}
+  @media(max-width:399px){.topicCard button[data-topic]{padding:12px 9px}.topicCard .metrics{font-size:11px}}
   .topicCard .accuracy.red{background:#bd202b}
   .topicCard .accuracy.orange{background:#ff922b;color:#271400}
   .topicCard .accuracy.yellow{background:#ffdf35;color:#241e00}
   .topicCard .accuracy.green{background:#08783e}
   .topicCard .accuracy{color:white;margin-left:auto;white-space:nowrap;background:#0004;border:1px solid #ffffff66;border-radius:20px;padding:2px 6px;font-size:12px;line-height:1.3}
-  .topicCard button{min-width:0;overflow-wrap:anywhere;margin:0;background:transparent;color:white;min-height:84px;display:grid;align-content:space-between;box-shadow:none}
+  .topicCard button{min-width:0;overflow-wrap:anywhere;margin:0;background:transparent;color:white;min-height:84px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:space-between;box-shadow:none}
   .topicCard .browse{min-height:44px;display:block;border-radius:0;padding:8px 14px;font-size:14px;background:#0002;border-top:1px solid #ffffff40}
   .topicCard button:focus-visible{outline:3px solid #ffbe50;outline-offset:-4px}
   .topicIndex button small{color:#4c6479;font-size:13px}
@@ -1359,9 +1365,16 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       check.setAttribute('aria-label',label+', '+remaining+' a fazer, '+(stats.percent===null?'sem respostas':rate.textContent+' de acertos'))
       row.append(check,name,left,rate)
       subjects.append(row)
-      tile.innerHTML=`<span class="topicHeading">${label}<span class="accuracy${tone ? " "+tone : ""}" aria-hidden="true">${accuracy}</span></span><small>${answered.length} de ${scoredItems.length}</small>`
-      const result=answered.length ? accuracy+' de acertos' : 'sem respostas'
-      tile.setAttribute('aria-label',`${label}, ${result}, ${answered.length} de ${scoredItems.length} respondidas`)
+      const total=scoredItems.length
+      const done=answered.length
+      const completion=total ? Math.round(100*done/total)+'%' : '—'
+      tile.innerHTML=`<span class="topicHeading">${label}</span>
+        <span class="metrics">
+          <span class="metric"><span>Efetuadas<small>${done} de ${total}</small></span><span class="completion">${completion}</span></span>
+          <span class="metric">Aproveitamento<span class="accuracy${tone ? " "+tone : ""}">${accuracy}</span></span>
+        </span>`
+      const result=done ? accuracy+' de aproveitamento' : 'sem respostas'
+      tile.setAttribute('aria-label',`${label}, ${done} de ${total} efetuadas, ${total ? completion : 'sem questões avaliáveis'}, ${result}`)
       tile.onclick=()=>items.length ? start(items) : browseTopic(topic,items,archive)
       const browse=document.createElement('button')
       browse.className='browse'
