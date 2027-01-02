@@ -116,6 +116,13 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
       close.setAttribute('aria-label','Fechar')
       close.className = 'closeCorrection'
       close.autofocus = true
+      const footerClose = document.createElement('button')
+      footerClose.type = 'button'
+      footerClose.className = 'footerClose'
+      footerClose.textContent = 'Fechar'
+      footerClose.onclick = () => popup.close()
+      submit.before(footerClose)
+      popup.addEventListener('close', () => footerClose.remove(), {once:true})
       body.append(correction)
       loading.hidden = true
       field.placeholder = 'Digite sua pergunta sobre esta questão'

@@ -652,6 +652,10 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
   .ask footer small{margin:0;font-size:13px}
   .ask footer button{font-size:16px;width:auto;margin:0;padding:11px 17px;flex:none}
   .ask footer button:disabled{background:#ccdce4;color:#495f73;box-shadow:none}
+  .ask footer:has(.footerClose){flex-wrap:wrap;justify-content:flex-end;gap:8px}
+  .ask footer:has(.footerClose) small{margin-right:auto;flex:1 0 140px}
+  .ask footer button.footerClose{background:white;color:#075963;box-shadow:inset 0 0 0 1px #075963}
+  @media(max-width:420px){.ask footer:has(.footerClose) small{flex-basis:100%}}
   dialog.reply{position:fixed;inset:0;margin:auto;box-sizing:border-box;height:fit-content;max-height:78dvh;width:min(91%,550px);padding:0;border-radius:21px;background:#fff;color:#092947;box-shadow:0 18px 60px #00162b40;overflow:auto;overscroll-behavior:contain}
   .reply::backdrop{background:#04162c8a}
   .reply > button{position:sticky;top:0;margin:0 0 0 auto;border-radius:12px;width:44px;height:44px;display:grid;place-content:center;background:#fff;color:#325975;font-size:26px;box-shadow:none}

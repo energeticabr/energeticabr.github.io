@@ -28,7 +28,7 @@ function setup(t,ask,options={}){
     const field=main.querySelector('textarea')
     field.value=value
     field.dispatchEvent(new window.Event('input'))
-    main.querySelector('form button').click()
+    main.querySelector('form .go').click()
   }
   return {root,dialog,main,send}
 }
@@ -84,7 +84,7 @@ test('ignora a resposta tardia ao trocar de questão e preserva dúvida em caso 
   await nextTask()
   assert.equal(main.querySelector('textarea').value,'Alternativa E?')
   assert.match(main.querySelector('.ask small').textContent,/Aguarde/)
-  assert.equal(main.querySelector('form button').disabled,false)
+  assert.equal(main.querySelector('form .go').disabled,false)
   assert.equal(root.querySelector('.reply'),null)
 })
 
@@ -219,7 +219,7 @@ test('Mestre Amador permite perguntar antes da resposta e depois da correção, 
   const follow=reply.querySelector('textarea')
   follow.value='E se fosse a boreste?'
   follow.dispatchEvent(new follow.ownerDocument.defaultView.Event('input'))
-  reply.querySelector('form button').click()
+  reply.querySelector('form .go').click()
   assert.equal(reply.querySelector('.reply-loading').hidden,false)
   await nextTask()
   assert.equal(reply.querySelectorAll('.reply-text').length,2)
@@ -276,8 +276,13 @@ test('erro abre a justificativa da opção escolhida e fechar preserva a questã
   assert.ok(popup.querySelector('.incorrect strong').textContent.includes(selected))
   assert.ok(popup.querySelector('.incorrect').lastChild.textContent.trim())
   assert.match(popup.querySelector('.correct strong').textContent,/45°/)
-  assert.ok(popup.querySelector('form button').disabled)
-  popup.querySelector('.closeCorrection').click()
+  assert.ok(popup.querySelector('.closeCorrection'))
+  const send=popup.querySelector('button[type="submit"]')
+  assert.ok(send.disabled)
+  const close=send.previousElementSibling
+  assert.equal(close.textContent,'Fechar')
+  assert.equal(close.type,'button')
+  close.click()
   assert.equal(root.querySelector('.reply'),null)
   assert.equal(calls.length,0)
   assert.ok(wrong.disabled)
@@ -315,7 +320,7 @@ test('Simulado particular de Mestre Amador envia a pergunta com contexto apenas 
   const field=popup.querySelector('textarea')
   field.value='Como calcular uma distância?'
   field.dispatchEvent(new field.ownerDocument.defaultView.Event('input'))
-  popup.querySelector('form button').click()
+  popup.querySelector('form .go').click()
   await nextTask()
   assert.equal(popup.querySelector('.reply-text').textContent,'Pista')
   popup.querySelector('.closeCorrection').click()
@@ -344,7 +349,7 @@ test('mantém todas as mensagens da questão e limita apenas o contexto enviado'
     const field=popup.querySelector('textarea')
     field.value='Dúvida '+i
     field.dispatchEvent(new field.ownerDocument.defaultView.Event('input'))
-    popup.querySelector('form button').click()
+    popup.querySelector('form .go').click()
     assert.equal(popup.querySelectorAll('.reply-text').length,i-1)
     await nextTask()
   }
@@ -369,7 +374,7 @@ test('a imagem explicativa permanece no histórico sem reenviar o PNG',async t=>
   const field=popup.querySelector('textarea')
   field.value='Explique'
   field.dispatchEvent(new field.ownerDocument.defaultView.Event('input'))
-  popup.querySelector('form button').click()
+  popup.querySelector('form .go').click()
   await nextTask()
   assert.equal(popup.querySelectorAll('img').length,2)
   assert.deepEqual(calls[1].turns,[{question:'Formule um imagem',answer:'Rumos'}])
