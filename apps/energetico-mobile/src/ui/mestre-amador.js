@@ -50,6 +50,46 @@ const alternativeNotes={
     'A válvula interrompe a comunicação e o líquido fica retido em cada tanque.',
     'A boca da embarcação é uma dimensão estrutural do casco.'
   ],
+  "enauti-prova-13": [
+    "Seis segundos incluem a fase escura.",
+    "Dois segundos de luz deixariam quatro de eclipse, fases desiguais.",
+    "Essa duração ultrapassa o período inteiro."
+  ],
+  "enauti-prova-17": [
+    "A equivalência direta para longitude vale no equador.",
+    "Dividir pelo cosseno faria a operação inversa, de distância para diferença de longitude.",
+    "O seno de 60° dá cerca de 0,866. O raio do paralelo depende do cosseno."
+  ],
+  "enauti-prova-26": [
+    "Girar a linha varia o ângulo e expandir o anel varia o raio.",
+    "O ganho ajusta a sensibilidade e o brilho regula a apresentação.",
+    "Uma única observação de um eco fornece posição relativa. Velocidade exige acompanhar o deslocamento."
+  ],
+  "enauti-prova-30": [
+    "O plano detalha cais e bacias de evolução em uma área pequena.",
+    "A aproximação destaca os acessos e perigos nas proximidades de um porto.",
+    "A Carta 12000 explica símbolos e abreviaturas usados pela DHN."
+  ],
+  "enauti-prova-33": [
+    "A restrição específica para esse setor recai sobre o outro bordo.",
+    "O radar permite detectar o risco e agir com antecedência mesmo no nevoeiro.",
+    "A regra usa a posição relativa do alvo e o sentido da guinada como critérios."
+  ],
+  "enauti-prova-35": [
+    "CTS indica o rumo a governar para alcançar o objetivo.",
+    "Nove graus é a diferença entre as indicações angulares apresentadas.",
+    "UTC é a indicação de tempo universal coordenado."
+  ],
+  "enauti-prova-38": [
+    "Esse seria o efeito de embarcar outra caixa no mesmo local.",
+    "A retirada reduz a concentração de massa a boreste e desloca o centro para bombordo.",
+    "Retirar uma massa alta reduz a altura média das massas restantes."
+  ],
+  "enauti-prova-39": [
+    "KG localiza o centro de gravidade em relação à quilha.",
+    "KM vai da quilha ao metacentro e inclui KG.",
+    "Somar as duas cotas contaria duas vezes o trecho entre a quilha e G."
+  ],
   "treino.2": [
     "Latitude é uma coordenada geográfica. A correção da estação atua sobre pseudodistâncias.",
     "O relógio do receptor continua na solução e seu erro é estimado pelo GPS, mesmo longe da estação.",
@@ -582,7 +622,7 @@ export function masterBank(){
     ['Estou guinando para boreste','Estou guinando para bombordo','Estou dando máquinas atrás','Tenho dúvida sobre sua manobra'],
     'Um apito curto indica guinada para boreste, dois para bombordo e três indicam máquinas atrás.')
   scenarios(add)
-  coastalPractice(add)
+  masterExamPractice(add)
   return bank
 }
 
@@ -590,6 +630,7 @@ export function masterBank(){
 export function archivedMasterBank(shared){
   const bank=shared.filter(q=>['Navegação','Correntes','Radar','RIPEAM','Balizamento'].includes(q.topic))
   const add=writer(bank)
+  archivedCoastalPractice(add)
   for(let n=1;n<=12;n++) oldExercises(n,add)
   add('treino.1','GPS e instrumentos','Fácil','Uma estação de coordenadas conhecidas calcula correções para os receptores próximos. Que sistema usa esse recurso?',electronic,
     ['DGPS','AIS','EPIRB','ARPA'],
@@ -636,8 +677,35 @@ function oldExercises(n,add){
     ['090° · '+n+' nós','270° · '+n+' nós','090° · '+(n*3)+' nós','270° · '+(n*3)+' nós'],'Trace o vetor da estima para a posição observada. Ele aponta para leste, e a razão entre '+(n*3)+' MN e 3 h é '+n+' nós.')
 }
 
-// Temas do simulado Arrais DF, página 8. Situações e comentários autorais.
-function coastalPractice(add){
+// https://enauti.com/wp-content/uploads/2023/12/Simulado-3-pagina-eNauti.pdf
+function masterExamPractice(add){
+  add('enauti-prova-13','Publicações náuticas','Média',"Na carta, uma luz tem a indicação Ig 6s. Durante quanto tempo fica acesa em cada período?",'eNauti · Prova de Mestre Amador segundo a escola · Adaptação da questão 13',
+    ["3 segundos", "6 segundos", "2 segundos", "12 segundos"],
+    "Na luz isofásica, luz e eclipse duram igualmente. Cada fase ocupa metade de seis segundos.")
+  add('enauti-prova-17','Navegação','Média',"Dois pontos estão a 60° N e diferem 30 minutos de longitude. Considerando a Terra esférica, quanto mede o arco menor do paralelo entre eles?",'eNauti · Prova de Mestre Amador segundo a escola · Adaptação da questão 17',
+    ["15 milhas náuticas", "30 milhas náuticas", "60 milhas náuticas", "26 milhas náuticas"],
+    "Multiplique os minutos de longitude pelo cosseno da latitude. A 60°, são 30 × 0,5 = 15 milhas.")
+  add('enauti-prova-26','Radar','Média',"Para registrar a posição de uma ponta rochosa, o operador gira uma linha até o eco e ajusta um anel até sua borda próxima. Que leituras obtém, nessa ordem?",'eNauti · Prova de Mestre Amador segundo a escola · Adaptação da questão 26',
+    ["Marcação pela EBL e distância pelo VRM", "Distância pela EBL e marcação pelo VRM", "Rumo pelo ganho e distância pelo brilho", "Velocidade pelo VRM e rumo pela EBL em uma leitura"],
+    "A linha eletrônica de marcação fornece o ângulo. O anel variável de distância indica o alcance até a borda escolhida.")
+  add('enauti-prova-30','Publicações náuticas','Média',"Para planejar o trecho em mar aberto entre dois portos distantes da costa brasileira, o navegador precisa de uma visão geral de várias centenas de milhas em uma folha. Que carta escolher para essa etapa?",'eNauti · Prova de Mestre Amador segundo a escola · Adaptação da questão 30',
+    ["Carta geral", "Plano de porto", "Carta de aproximação", "Carta 12000"],
+    "Uma carta geral cobre uma região extensa e permite planejar a derrota de conjunto.")
+  add('enauti-prova-33','RIPEAM','Média',"Em nevoeiro, uma lancha a motor detecta apenas pelo radar um alvo por anteavante do través, com risco de abalroamento. O alvo não está sendo ultrapassado. Se optar por alterar o rumo, qual guinada deve evitar tanto quanto possível pela regra 19?",'eNauti · Prova de Mestre Amador segundo a escola · Adaptação da questão 33',
+    ["Para bombordo", "Para boreste em qualquer circunstância", "Qualquer alteração antes do contato visual", "Somente guinadas maiores que 30°"],
+    "A regra 19(d)(i) orienta evitar guinar para bombordo nessa geometria, ressalvada a ultrapassagem.")
+  add('enauti-prova-35','GPS e instrumentos','Média',"O GPS mostra COG 084°, CTS 093° e UTC 14h20. Com corrente lateral, qual informação descreve o movimento efetivo sobre o fundo?",'eNauti · Prova de Mestre Amador segundo a escola · Adaptação da questão 35',
+    ["084°", "093°", "009°", "14h20"],
+    "COG é a direção da trajetória sobre o fundo, já sob influência da corrente.")
+  add('enauti-prova-38','Estabilidade','Média',"Um barco inicialmente equilibrado desembarca uma caixa pesada que estava no convés, acima do centro de gravidade e a boreste do plano diametral. Para onde se desloca o centro de gravidade em relação ao casco?",'eNauti · Prova de Mestre Amador segundo a escola · Adaptação da questão 38',
+    ["Para baixo e para bombordo", "Para cima e para boreste", "Para baixo e para boreste", "Para cima e para bombordo"],
+    "Ao retirar massa, o centro de gravidade se afasta da posição que a carga ocupava. A caixa estava alta e a boreste.")
+  add('enauti-prova-39','Estabilidade','Média',"No esquema transversal de um barco, G está 1,28 m acima da quilha e M está 1,61 m acima da quilha. Qual segmento indica a estabilidade inicial e quanto mede?",'eNauti · Prova de Mestre Amador segundo a escola · Adaptação da questão 39',
+    ["GM de 0,33 m", "KG de 1,28 m", "KM de 1,61 m", "GM de 2,89 m"],
+    "A altura metacêntrica é GM = KM − KG. O metacentro está 33 cm acima do centro de gravidade.")
+}
+
+function archivedCoastalPractice(add){
   add('foz','Estabilidade','Média','Uma lancha para no rio após sair do mar, com a mesma carga. A água doce tem densidade de 1.000 kg/m³ e a salgada de 1.025 kg/m³. O que muda em equilíbrio?',navigation,
     ['O volume submerso aumenta 2,5%','O calado diminui','O peso cresce 2,5%','O volume submerso permanece igual'],
     'Para sustentar a mesma massa, o volume deslocado é multiplicado por 1.025/1.000 = 1,025.')
