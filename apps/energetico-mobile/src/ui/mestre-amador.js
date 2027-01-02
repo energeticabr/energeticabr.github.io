@@ -10,6 +10,46 @@ const basics = 'Barros · Navegar é Fácil'
 
 // Os comentários seguem os distratores na ordem de autoria. Cada par viaja junto no sorteio.
 const alternativeNotes={
+  'foz': [
+    'Em água menos densa o casco precisa afundar mais para obter o mesmo empuxo.',
+    'A massa a bordo permanece a mesma e a gravidade local é praticamente constante.',
+    'Com o volume anterior a água doce produziria empuxo insuficiente.'
+  ],
+  'mare-parada': [
+    'A régua mede nível. A deriva da boia indica que ainda há movimento horizontal.',
+    'A amplitude depende da diferença entre preamar e baixa-mar sucessivas.',
+    'A quadratura depende da posição relativa do Sol e da Lua.'
+  ],
+  'suspensao': [
+    'A rosa permite ler direções e gira em torno do eixo da agulha.',
+    'O compensador atua no campo magnético do barco.',
+    'A linha de fé indica a referência longitudinal para leitura da proa.'
+  ],
+  'radiofarol': [
+    'Uma circunferência de posição exige conhecer a distância ao centro.',
+    'A perpendicular colocaria a estação a 90° da direção observada.',
+    'O sinal identifica o transmissor. O receptor pode estar a várias milhas dele.'
+  ],
+  'detalhe': [
+    'Dois milímetros correspondem ao desenho na escala de 1:80.000.',
+    'O fator cem se aplica à área representada, enquanto o píer foi medido em comprimento.',
+    'O denominador menor aumenta a representação do píer.'
+  ],
+  'sonda-cais': [
+    '70 cm é a altura mínima de maré necessária sobre a sonda.',
+    'Uma queda de 90 cm deixaria apenas a profundidade cartografada de 1,9 m.',
+    'Com essa queda restariam 1,7 m, abaixo do mínimo exigido.'
+  ],
+  'ecos': [
+    'A largura do feixe afeta a separação angular de alvos em marcações diferentes.',
+    'A persistência prolonga a exibição dos ecos anteriores.',
+    'A linha de marcação serve para leitura e deixa a duração do pulso intacta.'
+  ],
+  'agua-livre': [
+    'A massa do líquido continua a integrar o deslocamento.',
+    'A válvula interrompe a comunicação e o líquido fica retido em cada tanque.',
+    'A boca da embarcação é uma dimensão estrutural do casco.'
+  ],
   "treino.2": [
     "Latitude é uma coordenada geográfica. A correção da estação atua sobre pseudodistâncias.",
     "O relógio do receptor continua na solução e seu erro é estimado pelo GPS, mesmo longe da estação.",
@@ -542,6 +582,7 @@ export function masterBank(){
     ['Estou guinando para boreste','Estou guinando para bombordo','Estou dando máquinas atrás','Tenho dúvida sobre sua manobra'],
     'Um apito curto indica guinada para boreste, dois para bombordo e três indicam máquinas atrás.')
   scenarios(add)
+  coastalPractice(add)
   return bank
 }
 
@@ -593,6 +634,34 @@ function oldExercises(n,add){
     [n*500,n*50,n*5000,n*100].map(v=>v+' m'),'Cada centímetro equivale a 50.000 cm, ou 500 m. Multiplique '+n+' por 500.')
   add('drift'+n,'Correntes','Difícil','Em três horas a estima sem corrente termina '+(n*3)+' MN a oeste da posição observada, na mesma latitude. Admita corrente constante como única causa. Qual o rumo e a velocidade da corrente?',navigation,
     ['090° · '+n+' nós','270° · '+n+' nós','090° · '+(n*3)+' nós','270° · '+(n*3)+' nós'],'Trace o vetor da estima para a posição observada. Ele aponta para leste, e a razão entre '+(n*3)+' MN e 3 h é '+n+' nós.')
+}
+
+// Temas do simulado Arrais DF, página 8. Situações e comentários autorais.
+function coastalPractice(add){
+  add('foz','Estabilidade','Média','Uma lancha para no rio após sair do mar, com a mesma carga. A água doce tem densidade de 1.000 kg/m³ e a salgada de 1.025 kg/m³. O que muda em equilíbrio?',navigation,
+    ['O volume submerso aumenta 2,5%','O calado diminui','O peso cresce 2,5%','O volume submerso permanece igual'],
+    'Para sustentar a mesma massa, o volume deslocado é multiplicado por 1.025/1.000 = 1,025.')
+  add('mare-parada','Marés','Média','Na virada da preamar a régua do cais fica praticamente estável por alguns minutos, mas uma boia ainda acusa corrente. O que a régua permite identificar?',tides,
+    ['Estofo de altura','Inversão já concluída da corrente','Amplitude de maré nula','Início de uma quadratura'],
+    'O nível varia muito pouco durante o estofo de altura. A corrente pode inverter em outro horário.')
+  add('suspensao','GPS e instrumentos','Fácil','Após a manutenção da agulha, a cuba acompanha o balanço do casco porque dois anéis articulados ficaram presos. Qual componente precisa recuperar a liberdade de movimento?',navigation,
+    ['Suspensão de Cardan','Rosa graduada','Ímã compensador','Linha de fé'],
+    'Os dois eixos perpendiculares da suspensão permitem à cuba manter-se nivelada durante balanço e caturro.')
+  add('radiofarol','Navegação','Média','Uma estação costeira de posição conhecida é identificada pelo seu sinal de rádio. Com apenas uma direção verdadeira recebida e sem medir distância, o que se traça na carta em alcance costeiro?',navigation,
+    ['Uma semirreta a partir da estação na direção recíproca','Um círculo centrado na estação','Uma reta perpendicular à direção recebida passando pela estação','Um ponto fixo na estação'],
+    'Se a estação está a 060° verdadeiros do barco, o barco está a 240° da estação. A distância ainda é desconhecida.')
+  add('detalhe','Publicações náuticas','Média','No mesmo tamanho de folha, uma carta de 1:80.000 cobre a costa e um plano de 1:8.000 cobre a marina. Como aparece um píer de 160 m no plano, sem deformação de impressão?',chart,
+    ['Com 2 cm, dez vezes o comprimento na carta costeira','Com 2 mm, igual à carta costeira','Com 20 cm, cem vezes o comprimento na carta costeira','Com 0,2 mm, dez vezes menor'],
+    'Converta 160 m em 16.000 cm e divida por 8.000. O plano de maior escala amplia as dimensões lineares dez vezes.')
+  add('sonda-cais','Marés','Média','Um barco precisa de 2,6 m de água, já incluída a folga. O canal tem sonda de 1,9 m e a altura de maré prevista é 0,9 m sobre o mesmo nível de redução. Qual queda adicional do nível consumiria exatamente a folga extra?',tides,
+    ['20 cm','70 cm','90 cm','110 cm'],
+    'A profundidade prevista é 1,9 + 0,9 = 2,8 m. O excedente sobre o mínimo exigido é de 0,2 m.')
+  add('ecos','Radar','Média','Dois barcos estão na mesma marcação a 45 m um do outro em distância radial. O radar mostra um eco único. Qual ajuste tende a separá-los em distância?',electronic,
+    ['Selecionar pulso mais curto','Estreitar apenas o feixe horizontal','Aumentar a persistência da tela','Girar a linha eletrônica de marcação'],
+    'Um pulso mais curto reduz a extensão radial do eco e melhora a discriminação em distância.')
+  add('agua-livre','Estabilidade','Média','Dois tanques laterais parcialmente cheios estão ligados por uma passagem inferior aberta. Por que fechar a comunicação pode melhorar a estabilidade inicial?',navigation,
+    ['Limita a transferência transversal de líquido','Elimina o peso do líquido','Esvazia os dois tanques','Aumenta a largura do casco'],
+    'Ao adernar, menos líquido pode migrar para o bordo baixo. Dividir a superfície livre reduz a perda de altura metacêntrica.')
 }
 
 function scenarios(add){

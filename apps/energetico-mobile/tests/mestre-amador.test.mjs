@@ -6,7 +6,7 @@ import {archivedMasterBank,masterChart,masterBank,masterPaper} from '../src/ui/m
 
 test('Mestre Amador tem alternativas distintas e quatro exercícios de carta no simulado',()=>{
   const bank=masterBank()
-  assert.equal(bank.length,100)
+  assert.equal(bank.length,108)
   assert.equal(new Set(bank.map(q=>q.topic)).size,16)
   assert.equal(new Set(bank.map(q=>q.prompt.replace(/\d+/g,'#'))).size,bank.length)
   assert.ok(bank.every(q=>q.id.startsWith('ma.') && q.source))
@@ -53,7 +53,7 @@ test('Mestre Amador corrige o simulado inteiro e separa histórico por curso',as
   assert.doesNotMatch(get('main').textContent,/PSCPP|provas da DPC/)
   assert.equal(get('[data-reading]'),null)
   assert.doesNotMatch(get('main').textContent,/Bibliografia/)
-  assert.match(get('[data-topic="Navegação"] .metric small').textContent,/de 23$/)
+  assert.match(get('[data-topic="Navegação"] .metric small').textContent,/de 24$/)
   get('[data-topic="Carta náutica"]').click()
   assert.ok(get('figure svg'))
   assert.equal(get('.chance b').textContent,'Muito alta')
@@ -68,7 +68,7 @@ test('Mestre Amador corrige o simulado inteiro e separa histórico por curso',as
   assert.equal(root.querySelector('[data-exams]'),null)
 })
 
-test('Treino privado distribui questões nos temas existentes e conserva as 100 originais',async t=>{
+test('Treino privado distribui questões nos temas existentes e conserva as 108 autorais',async t=>{
   const {window}=new JSDOM('<body></body>',{url:'https://localhost'})
   globalThis.document=window.document
   globalThis.localStorage=window.localStorage
@@ -83,7 +83,7 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   assert.equal(document.body.lastChild.shadowRoot.querySelector('.studyStats'),null)
   await new Promise(resolve=>setImmediate(resolve))
   const amael=document.body.lastChild
-  assert.match(amael.shadowRoot.querySelector('main').textContent,/101 questões de treino/)
+  assert.match(amael.shadowRoot.querySelector('main').textContent,/109 questões de treino/)
   assert.equal(amael.shadowRoot.querySelector('[data-missed]').textContent,'❌ Revisar erros (0)')
   assert.equal(amael.shadowRoot.querySelector('.topicPicker').nextElementSibling,amael.shadowRoot.querySelector('main section'))
   {
@@ -108,7 +108,7 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   assert.match(root.querySelector('[data-training]').textContent,/1 questão do curso/)
   assert.equal(root.querySelector('[data-training] button'),null)
   assert.equal(root.querySelectorAll('[data-topic]').length,16)
-  assert.match(root.querySelector('main').textContent,/101 questões de treino/)
+  assert.match(root.querySelector('main').textContent,/109 questões de treino/)
   assert.equal(root.querySelector('[data-missed]').textContent,'❌ Revisar erros (0)')
   assert.equal(root.querySelector('.topicPicker').nextElementSibling,root.querySelector('main section'))
   {
@@ -144,7 +144,7 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   assert.ok(picker.hidden)
   assert.equal(root.querySelector('[data-topic="Carta náutica"] .completion').textContent,'0%')
   assert.match(root.querySelector('[data-topic="Carta náutica"] .metric small').textContent,/de 9$/)
-  assert.match(root.querySelector('[data-topic="Navegação"] .metric small').textContent,/de 23$/)
+  assert.match(root.querySelector('[data-topic="Navegação"] .metric small').textContent,/de 24$/)
   root.querySelector('[data-topic="Carta náutica"]').nextElementSibling.click()
   root.querySelector('[data-item="ma.enauti.3.1.1"]').click()
   assert.equal(root.querySelector('.questionPrompt').textContent,item.prompt)
