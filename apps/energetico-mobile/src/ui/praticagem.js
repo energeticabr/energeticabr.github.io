@@ -12,7 +12,7 @@ import { readingView } from './pscpp/bibliografia.js'
 import { archivedBank, expandedBank, displayOptions, subjectIndex, archiveNote, studyNotes, renderPaper, setPaperZoom, resultsNote, officialByTopic } from './cadernos-praticagem.js'
 import { parseBZ, choiceLetter, bzMenu } from './caderno-bz.js'
 import { lessonProgress, lessonSummary, showLessons } from './praticagem-aulas.js'
-import { createHistory, showHistory, reviewData, attemptSummary, attemptDate, dailyPerformance, periodStats } from '../chat/praticagem-history.js'
+import { createHistory, errorGroups, showHistory, reviewData, attemptSummary, attemptDate, dailyPerformance, periodStats } from '../chat/praticagem-history.js'
 
 import { trainingCatalog, promptHash } from './catalogo-treino.js'
 import { courseTraining, parsePapers, courseChoices, courseAttempt } from './curso-mestre.js'
@@ -449,7 +449,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
   h1{font-size:25px;margin:8px 0 16px;line-height:1.25;white-space:pre-line}
   .questionPrompt{font-size:17px;font-weight:500;line-height:1.4}
   .themeTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 16px}
-  .themeTitle select{font:inherit;font-weight:700;color:#082947;background:white;padding:10px;border:1px solid #bfd2df;border-radius:12px;min-width:0}
+  .historyStatus select,.themeTitle select{font:inherit;font-weight:700;color:#082947;background:white;padding:10px;border:1px solid #bfd2df;border-radius:12px;min-width:0}
   .studyStats{display:grid;grid-template-columns:1.65fr 1fr 1fr;gap:5px;margin:10px 0 16px;text-align:center}
   .studyStats div{background:white;border-radius:12px;padding:10px 2px;box-shadow:0 3px 0 #d8e3ea;font-size:clamp(10px,3vw,13px);font-weight:800}
   .studyStats strong{display:block;font-size:clamp(16px,4.6vw,22px);margin:4px 0;color:#082947}
@@ -540,6 +540,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
   summary{font-weight:700;cursor:pointer}
   details small{white-space:pre-line;overflow-wrap:anywhere}
   progress{width:100%;accent-color:#076978;height:10px}
+  .errorCount{float:right;background:#a51e29;color:white;border-radius:18px;padding:4px 10px;margin-left:8px;font-size:14px}
   .attempt{display:block;box-sizing:border-box;padding:15px 16px;margin:0 0 13px;overflow-wrap:anywhere;border-radius:17px}
   .attempt.yes{box-shadow:inset 4px 0 #167655,0 2px 0 #acdfca}
   .attempt.no{box-shadow:inset 4px 0 #b64235,0 2px 0 #f3bdb6}
@@ -1072,6 +1073,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
     const activeCount=[level,relevance,speed,selectedOrigins.size].filter(Boolean).length
     const pool=bank.filter(matchesFilters)
     const solved=pool.filter(q=>q.id in score)
+    const errorCount=errorGroups(history.rows()).size
     const missed=solved.filter(q=>!score[q.id])
     const trainingCount=pool.length.toLocaleString('pt-BR')+' questões de treino'
     main.innerHTML=`<small>${master ? "Mestre Amador" : "PSCPP"}　·　${trainingCount}</small>
@@ -1107,7 +1109,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
         </fieldset>
       </details>
       ${master?'':'<button data-plan>Planejamento semanal</button><button data-lessons>Aulas</button>'}
-      <button data-missed ${missed.length ? "" : "disabled"}>❌ Revisar erros (${missed.length})</button>
+      <button data-missed ${errorCount ? "" : "disabled"}>❌ Revisar erros (${errorCount})</button>
       <button data-history>🕘 Meu histórico　↗</button>
       ${master?'':'<button data-reading>Bibliografia　↗</button>'}
       <small data-sync></small>
@@ -1252,7 +1254,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       refreshLessons=showLessons(main,history)
       dialog.scrollTop=0
     })
-    if(missed.length) main.querySelector('[data-missed]').onclick=()=>start(missed,false,true)
+
     const sync=main.querySelector('[data-sync]')
     sync.textContent=history.status()
     if(privateTraining){
@@ -1274,7 +1276,9 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
     if(!master && trainingProfile){
       bzMenu(main.querySelector('[data-history]'),loadBZ,score,items=>start(items,true,false,null,true))
     }
-    main.querySelector('[data-history]').onclick=async event=>{
+    main.querySelector('[data-missed]').onclick=event=>enterHistory(event,'review')
+    main.querySelector('[data-history]').onclick=event=>enterHistory(event,'all')
+    async function enterHistory(event,status){
       if(!master && trainingProfile && !bzBook && history.rows().some(row=>String(row.Questao).startsWith('bz.caderno.'))){
         const button=event.currentTarget
         button.disabled=true
@@ -1282,6 +1286,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
         if(view!=='home' || !dialog.isConnected) return
         button.disabled=false
       }
+      reviewList.status=status
       reviewList.limit=15
       navigate(openHistory)
     }

@@ -304,8 +304,22 @@ export function attemptDate(row){
   return row.Dia.split('-').reverse().join('/')+' · '+timeFormat.format(new Date(row.Instante))
 }
 
-function historyCard(parent,row,review){
+export function errorGroups(rows){
+  const groups=new Map()
+  for(const row of rows){
+    if(row.Acertou==='Sim') continue
+    const group=groups.get(row.Questao)
+    if(group){
+      group.count++
+      group.latest=row
+    }else groups.set(row.Questao,{latest:row,count:1})
+  }
+  return groups
+}
+
+function historyCard(parent,row,review,count){
   const card=line(parent,'button','',row.Acertou==='Sim'?'attempt yes':'attempt no')
+  if(count) line(card,'span',count===1?'1 erro':count+' erros','errorCount')
   const stamp=attemptDate(row)
   line(card,'span',(row.Acertou==='Sim'?'✓ Acerto':'✗ Erro')+'　·　'+stamp+'　›','stamp')
   line(card,'small',review.subject?.(row) ?? row.Tema)
@@ -315,7 +329,13 @@ function historyCard(parent,row,review){
 }
 
 export function showHistory(main, history, home, review={limit:15}, synchronize=()=>history.sync()) {
-  const rows = history.rows()
+  const all = history.rows()
+  const grouped=review.status==='review'
+  const groups=grouped ? errorGroups(all) : null
+  let rows=all
+  if(grouped) rows=all.filter(row=>groups.get(row.Questao)?.latest===row)
+  else if(review.status==='errors') rows=all.filter(row=>row.Acertou!=='Sim')
+  else if(review.status==='hits') rows=all.filter(row=>row.Acertou==='Sim')
   const days = dailyResults(rows)
   const total = days.reduce((sum,day)=>sum+day.hits,0)
   main.innerHTML = '<h1>Meu histórico</h1><small data-sync></small><button>Sincronizar agora</button>'
@@ -327,15 +347,36 @@ export function showHistory(main, history, home, review={limit:15}, synchronize=
   }
   const summary = document.createElement('p')
   summary.textContent = rows.length ? `${total} acertos · ${rows.length-total} erros · ${(total*100/rows.length).toFixed(1).replace('.',',')}%` : 'Responda uma questão para iniciar seu histórico.'
+  if(grouped){
+    main.querySelector('h1').textContent='Revisar erros'
+    summary.textContent=groups.size===1?'1 questão com erro':groups.size+' questões com erro'
+  }else if(all.length){
+    const label=line(main,'label','Status ','historyStatus')
+    const filter=line(label,'select','')
+    for(const [value,title] of [['all','Todos'],['errors','Erros'],['hits','Acertos']]){
+      line(filter,'option',title).value=value
+    }
+    filter.value=review.status || 'all'
+    filter.onchange=()=>{
+      review.status=filter.value
+      review.limit=15
+      showHistory(main,history,home,review,synchronize)
+      main.querySelector('.historyStatus select').focus()
+    }
+    if(!rows.length) summary.textContent='Nenhuma resposta com esse status.'
+  }
   main.append(summary)
   if(rows.length){
     const cards=line(main,'div','','attempts')
-    line(cards,'h2','Últimas respostas')
+    line(cards,'h2',grouped?'Último erro por questão':'Últimas respostas')
     const more=line(main,'button','Mostrar mais questões')
     let shown=0
     function loadPage(){
       const end=Math.min(review.limit,rows.length)
-      while(shown<end) historyCard(cards,rows[rows.length-1-shown++],review)
+      while(shown<end){
+        const row=rows[rows.length-1-shown++]
+        historyCard(cards,row,review,groups?.get(row.Questao).count)
+      }
       more.hidden=shown===rows.length
     }
     more.onclick=()=>{
@@ -343,6 +384,8 @@ export function showHistory(main, history, home, review={limit:15}, synchronize=
       loadPage()
     }
     loadPage()
+  }
+  if(rows.length && !grouped){
     line(main,'h2','Evolução por dia')
     const recent = document.createElement('p')
     const latest = days[0]
@@ -352,7 +395,7 @@ export function showHistory(main, history, home, review={limit:15}, synchronize=
   const list = document.createElement('div')
   list.dataset.days = ''
   main.append(list)
-  for (const {day,items,hits,rate,change} of days) {
+  for (const {day,items,hits,rate,change} of grouped ? [] : days) {
     const group = document.createElement('details')
     const label = document.createElement('summary')
     const delta = change===null ? '' : ' · '+(change>0?'+':'')+change.toFixed(1).replace('.',',')+' p.p.'

@@ -36,6 +36,28 @@ test('dia de Brasília, repetição, percentual e variação diária',()=>{
   }finally{window.close();delete globalThis.document}
 })
 
+test('revisão agrupa erros mesmo após acerto e histórico filtra tentativas',t=>{
+  const {window}=new JSDOM('<main></main>')
+  globalThis.document=window.document
+  t.after(()=>{window.close();delete globalThis.document})
+  const main=window.document.querySelector('main')
+  const rows=[no,no,yes].map((choice,i)=>attempt(user,q,choice,new Date(Date.UTC(2027,0,2,14,i))))
+  const history={rows:()=>rows,status:()=>''}
+  const review={limit:15,status:'review'}
+  showHistory(main,history,idle,review)
+  assert.equal(main.querySelectorAll('.attempt').length,1)
+  assert.equal(main.querySelector('.errorCount').textContent,'2 erros')
+  assert.match(main.querySelector('.stamp').textContent,/11:01:00/)
+  review.status='all'
+  showHistory(main,history,idle,review)
+  for(const [value,count] of [['errors',2],['hits',1],['all',3]]){
+    const filter=main.querySelector('.historyStatus select')
+    filter.value=value
+    filter.onchange()
+    assert.equal(main.querySelectorAll('.attempt').length,count)
+  }
+})
+
 test('fila offline, reabertura, envio sem duplicar após perda da confirmação e isolamento',async()=>{
   const {window}=new JSDOM('',{url:'https://localhost'})
   const storage=window.localStorage
