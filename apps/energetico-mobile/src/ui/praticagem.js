@@ -650,10 +650,15 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
   dialog.reply{position:fixed;inset:0;margin:auto;box-sizing:border-box;height:fit-content;max-height:78dvh;width:min(91%,550px);padding:0;border-radius:21px;background:#fff;color:#092947;box-shadow:0 18px 60px #00162b40;overflow:auto;overscroll-behavior:contain}
   .reply::backdrop{background:#04162c8a}
   .reply > button{position:sticky;top:0;margin:0 0 0 auto;border-radius:12px;width:44px;height:44px;display:grid;place-content:center;background:#fff;color:#325975;font-size:26px;box-shadow:none}
+  .reply > button.closeCorrection{z-index:1;width:auto;padding:0 16px;font-size:15px;color:#075963}
+  .correction{padding:0 16px 16px;overflow-wrap:anywhere}
+  .correction h2{margin:0;font-size:21px}
+  .correction strong{display:block;margin-bottom:5px;font-size:16px}
   .reply-user{margin:8px 16px 10px auto;width:fit-content;max-width:85%;padding:10px 15px;border-radius:17px 17px 4px 17px;background:#075abb;color:white;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.45}
   .ask .resume{width:auto;margin:0 13px 10px;padding:9px 14px;font-size:15px;background:#075abb;color:white}
   .reply-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;line-height:1.56;font-weight:450;box-sizing:border-box;padding:8px 21px 20px}
   .reply .ask{position:sticky;bottom:0;margin:0;padding-top:14px}
+  @media(max-height:520px){.reply .ask{position:static}}
   .reply-loading{padding:0 0 24px}
   .reply-loading .app-loading{width:100%;border:0;box-shadow:none}
   .frequency{display:flex;justify-content:flex-end;margin:4px 0 12px}
@@ -1805,6 +1810,46 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       main.append(reference)
     }
   }
+  function explainMistake(q,choices,selected){
+    const correction=document.createElement('section')
+    correction.className='correction'
+    const title=document.createElement('h2')
+    title.textContent='Resposta incorreta'
+    correction.append(title)
+    const correct=choices.indexOf(q.options[0])
+    function addChoice(index,label,reason){
+      const box=document.createElement('div')
+      box.className='reason '+(index===correct?'correct':'incorrect')
+      const heading=document.createElement('strong')
+      const text=choices[index][0]
+      const answer=q.scan || q.binary || q.series ? text : choiceLetter(index)+' · '+text
+      heading.textContent=label+' · '+answer
+      box.append(heading)
+      if(reason) box.append(document.createTextNode(reason))
+      correction.append(box)
+    }
+    const why=q.reasons?.[selected] || choices[selected][1]
+    const solution=q.reasons?.[correct] || q.reviewNote || q.options[0][1]
+    const mistakes=q.series && q.series.items.flatMap((item,index)=>
+      choices[selected][0][index]===q.series.key[index] ? [] :
+        [(index+1)+'. '+item+' — '+(q.series.key[index]==='V'?'Verdadeiro':'Falso')])
+    const reason=mistakes ? mistakes.join('\n') : why!==solution ? why : ''
+    addChoice(selected,'Você marcou',reason)
+    addChoice(correct,'Resposta correta',solution)
+    if(tutor) return tutor.explain(correction)
+
+    const popup=document.createElement('dialog')
+    popup.className='reply'
+    popup.setAttribute('aria-label','Resposta incorreta')
+    const close=document.createElement('button')
+    close.className='closeCorrection'
+    close.textContent='FECHAR'
+    close.onclick=()=>popup.close()
+    popup.onclose=()=>popup.remove()
+    popup.append(close,correction)
+    dialog.after(popup)
+    popup.showModal()
+  }
   function questionControls(previous,skip){
     const bar=document.createElement('nav')
     bar.className='quizNav'
@@ -1954,6 +1999,16 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
           void history.record(record,order[i],order)
         }else void history.record(q,option,choices)
         feedback(i)
+        if(!hit){
+          if(q.series){
+            const attempts=[[q.series.key,q.note],[i,'']]
+            if(ask){
+              tutor=installQuestionBox(main,{...q,options:attempts,reasons:null},attempts,ask,page.turns,master)
+              tutor.answered(1)
+            }
+            explainMistake(q,attempts,1)
+          }else explainMistake(q,choices,i)
+        }
       },null,page.marks ??= [])
       function feedback(i){
         mark(i)
@@ -1979,7 +2034,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
         : 'Gabarito em revisão · Apenas para estudo. Esta questão não altera seu desempenho.'
       if(master || q.bz) main.append(bar)
       else main.querySelector('.frequency').before(bar)
-      if(ask && !q.bz) tutor=installQuestionBox(main,q,choices,ask,page.turns,master)
+      if(ask && !q.series && !q.open && !q.cancelled && !q.disputed) tutor=installQuestionBox(main,q,choices,ask,page.turns,master)
       if(page.selected!==undefined) feedback(page.selected)
     }
     navigate(()=>show(0))

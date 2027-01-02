@@ -87,10 +87,11 @@ def validate(body):
             if not isinstance(turn[field], str) or not 0 < len(turn[field]) <= size:
                 raise ValueError()
     paper = re.fullmatch(r"ma\.curso\.([1-3])\.([1-9]|[1-3][0-9]|40)", item)
-    entry = {"paper": paper.groups()} if paper else bank().get(item)
+    bz = re.fullmatch(r"bz\.caderno\.[a-z0-9-]+\.[1-9][0-9]*", item)
+    entry = None if bz else {"paper": paper.groups()} if paper else bank().get(item)
     screen = body.get("screen")
     if screen is not None:
-        if not (paper or re.fullmatch(r"ma\.enauti\.[a-z0-9.-]+", item)):
+        if not (bz or paper or re.fullmatch(r"ma\.enauti\.[a-z0-9.-]+", item)):
             raise ValueError()
         if not isinstance(screen, dict) or set(screen) - {"figure"} != {"prompt","options","source","note","reasons","pending"}:
             raise ValueError()
@@ -104,7 +105,7 @@ def validate(body):
         ):
             raise ValueError()
         options = screen["options"]
-        if not isinstance(options, list) or not 2 <= len(options) <= 5 or (paper and len(options) != 5):
+        if not isinstance(options, list) or not 2 <= len(options) <= (26 if bz else 5) or (paper and len(options) != 5):
             raise ValueError()
         reasons = screen["reasons"]
         if not isinstance(reasons, list) or len(reasons) not in (0,len(options)):
@@ -131,11 +132,11 @@ def validate(body):
 def make_input(entry, body):
     order = body["order"]
     marked = body["selected"]
-    letters = "ABCDE"
+    letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     if "screen" in entry:
         screen = entry["screen"]
         context = {
-            "curso": "Mestre Amador", "referencia": screen["source"],
+            "curso": "Praticagem" if body["item"].startswith("bz.caderno.") else "Mestre Amador", "referencia": screen["source"],
             "enunciado": screen["prompt"],
             "alternativas_na_tela": dict(zip(letters, screen["options"])),
             "justificativas": dict(zip(letters, screen["reasons"])),

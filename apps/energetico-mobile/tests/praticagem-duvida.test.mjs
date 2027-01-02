@@ -232,6 +232,7 @@ test('Mestre Amador permite perguntar antes da resposta e depois da correção, 
   assert.equal(calls[0].order[right],0)
   root.querySelector('dialog.reply button').click()
   choices[right].click()
+  assert.equal(root.querySelector('.correction'),null)
   openQuestion()
   assert.ok(main.querySelector('.ask').compareDocumentPosition(main.querySelector('[data-sync]')) & 4)
   send('Por que subtrair?')
@@ -261,6 +262,29 @@ test('Mestre Amador permite perguntar antes da resposta e depois da correção, 
   assert.equal(calls[3].selected,right)
 })
 
+test('erro abre a justificativa da opção escolhida e fechar preserva a questão sem chamar o chat',t=>{
+  const calls=[]
+  const {main,root}=setup(t,data=>calls.push(data),{master:true})
+  main.querySelector('[data-topic="Rumos e marcações"]').nextElementSibling.click()
+  main.querySelector('[data-item="ma.bearing4"]').click()
+  const buttons=[...main.querySelectorAll('.answers button')]
+  const wrong=buttons.find(button=>!button.textContent.endsWith('45°'))
+  const selected=wrong.textContent.slice(2).trim()
+  wrong.click()
+  const popup=root.querySelector('dialog.reply')
+  assert.ok(popup.open)
+  assert.ok(popup.querySelector('.incorrect strong').textContent.includes(selected))
+  assert.ok(popup.querySelector('.incorrect').lastChild.textContent.trim())
+  assert.match(popup.querySelector('.correct strong').textContent,/45°/)
+  assert.ok(popup.querySelector('form button').disabled)
+  popup.querySelector('.closeCorrection').click()
+  assert.equal(root.querySelector('.reply'),null)
+  assert.equal(calls.length,0)
+  assert.ok(wrong.disabled)
+  main.querySelector('[data-next]').click()
+  assert.equal(root.querySelector('.reply'),null)
+})
+
 test('Simulado particular de Mestre Amador envia a pergunta com contexto apenas da questão aberta',async t=>{
   const calls=[]
   const papers=Array.from({length:3},(_,i)=>Array.from({length:40},(_,j)=>[
@@ -283,9 +307,20 @@ test('Simulado particular de Mestre Amador envia a pergunta com contexto apenas 
   assert.match(main.querySelector('.ask').textContent,/PDF/)
   main.querySelector('.answers button').click()
   assert.equal(main.querySelector('.ask').open,false)
-  main.querySelector('.ask summary').click()
-  send('Como calcular uma distância?')
+  const popup=main.getRootNode().querySelector('dialog.reply')
+  assert.ok(popup.open)
+  assert.match(popup.querySelector('.incorrect').textContent,/Você marcou · A · sigiloso1/)
+  assert.match(popup.querySelector('.correct').textContent,/Resposta correta · D · sigiloso4/)
+  assert.equal(calls.length,0)
+  const field=popup.querySelector('textarea')
+  field.value='Como calcular uma distância?'
+  field.dispatchEvent(new field.ownerDocument.defaultView.Event('input'))
+  popup.querySelector('form button').click()
   await nextTask()
+  assert.equal(popup.querySelector('.reply-text').textContent,'Pista')
+  popup.querySelector('.closeCorrection').click()
+  assert.ok(main.querySelector('[data-next]'))
+  assert.ok(main.querySelector('textarea'))
   assert.equal(calls[0].item,'ma.curso.2.1')
   assert.equal(calls[0].selected,0)
   assert.equal(calls[0].order.indexOf(0),3)

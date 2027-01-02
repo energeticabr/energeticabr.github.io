@@ -27,6 +27,7 @@ test("NBPAR sem atalho náutico, correção e revisão do treino no PRÁTICOS",t
   t.after(()=>{window.close();delete globalThis.document;delete globalThis.localStorage})
   window.HTMLElement.prototype.scrollIntoView=()=>{}
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+  window.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
   openQuiz()
   const root=document.body.lastChild.shadowRoot
   const reading=root.querySelector('[data-history] + [data-reading]')
@@ -131,6 +132,11 @@ test("NBPAR sem atalho náutico, correção e revisão do treino no PRÁTICOS",t
   const right=[...buttons].find(btn=>btn.textContent.slice(2)===q.options[0][0])
   assert.ok(right)
   ;[...buttons].find(btn=>btn!==right).click()
+  const correction=root.querySelector('dialog.reply[open]')
+  assert.ok(correction.querySelector('.incorrect').textContent.includes('Você marcou'))
+  assert.ok(correction.querySelector('.correct').textContent.includes(q.options[0][0]))
+  correction.querySelector('.closeCorrection').click()
+  assert.equal(correction.isConnected,false)
   assert.ok(right.classList.contains("yes"))
   assert.equal(root.querySelector('[data-skip]'),null)
   assert.match(root.querySelector('main').textContent,/Treino · 0 de 1/)

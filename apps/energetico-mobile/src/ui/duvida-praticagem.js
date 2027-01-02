@@ -25,7 +25,7 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
   if (question.course || question.enauti) {
     field.placeholder = 'Ex.: Como calcular a distância a 12 nós em 30 minutos?'
     const note = document.createElement('small')
-    note.textContent = 'Ao enviar, o chat recebe o enunciado e as alternativas desta questão. O PDF completo fica no aparelho.'
+    note.textContent = question.bz ? 'Ao enviar, o chat recebe o enunciado e as alternativas desta questão.' : 'Ao enviar, o chat recebe o enunciado e as alternativas desta questão. O PDF completo fica no aparelho.'
     panel.querySelector('summary').after(note)
   }
   const originalPlaceholder = field.placeholder
@@ -90,7 +90,7 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
 
   if (turns.length) enableResume()
 
-  function openPopup() {
+  function openPopup(correction) {
     popup = document.createElement('dialog')
     popup.setAttribute('aria-label','Resposta')
     popup.className = 'reply'
@@ -110,6 +110,16 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     follow.className = 'ask'
     follow.append(form)
     popup.append(close,body,loading,follow)
+    if (correction) {
+      popup.setAttribute('aria-label','Resposta incorreta')
+      close.textContent = 'FECHAR'
+      close.setAttribute('aria-label','Fechar')
+      close.className = 'closeCorrection'
+      close.autofocus = true
+      body.append(correction)
+      loading.hidden = true
+      field.placeholder = 'Digite sua pergunta sobre esta questão'
+    }
     dialog.after(popup)
     const current = popup
     current.onclick = event => {
@@ -171,8 +181,8 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
             figure: question.figure || '',
             options: choices.map(option => option[0]),
             source: question.source || '',
-            note: question.reviewNote || '',
-            reasons: selected == null ? [] : choices.map(option => option[1] || ''),
+            note: question.bz ? question.note : question.reviewNote || '',
+            reasons: selected == null ? [] : choices.map((option,index) => question.reasons?.[index] || option[1] || ''),
             pending: Boolean(question.pending)
           }
         } : {}),
@@ -213,6 +223,10 @@ export function installQuestionBox(main, question, choices, ask, turns=[], maste
     }
   }
   return {
+    explain(correction) {
+      if (popup?.open) popup.close()
+      openPopup(correction)
+    },
     answered(index) {
       selected = index
       panel.open = false

@@ -13,6 +13,18 @@ ASK = {"action":api.ACTION, "item":"0", "selected":None, "order":[2,0,3,1], "que
 
 
 class TutorTests(unittest.TestCase):
+    def test_bz_screen(self):
+        body = {**ASK, "item":"bz.caderno.01.12", "selected":1, "order":[1,2,0],
+                "screen":{"prompt":"Qual opção?", "source":"BZ", "options":["um","dois","três"],
+                          "note":"Comentário", "reasons":["x","y","z"], "pending":False}}
+        entry = api.validate(body)
+        context = json.loads(api.make_input(entry, body)["input"][0]["content"][0]["text"])
+        self.assertEqual(context["curso"], "Praticagem")
+        self.assertEqual(context["marcada"], "B")
+        self.assertEqual(context["gabarito_de_estudo"], "C")
+        with self.assertRaises(ValueError):
+            api.validate({**body, "item":"bz.caderno.invalido"})
+
     def setUp(self):
         self.entries = {
             "0":{"title":"5 nós por 15 minutos", "topic":"Navegação","source":"Miguens",
