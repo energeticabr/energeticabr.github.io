@@ -2118,7 +2118,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       footer.dataset.trainingStats=''
       function updateStats(){
         const rate=answered ? Math.round(100*correct/answered)+'%' : '—'
-        footer.innerHTML=`👁️ EXIBIDAS ${pages.length}<br>✅ ACERTOS ${correct} (${rate})<br>❌ ERROS ${answered-correct}<br>⏭️ PULADAS ${skipped.size}`
+        footer.innerHTML=`👁️ EXIBIDAS ${answered+skipped.size}<br>✅ ACERTOS ${correct} (${rate})<br>❌ ERROS ${answered-correct}<br>⏭️ PULADAS ${skipped.size}`
       }
       main.append(footer)
       updateStats()
