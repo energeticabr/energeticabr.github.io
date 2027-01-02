@@ -521,7 +521,12 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
   .archive summary{font-size:16px}
   small{display:block;font-size:14px;font-weight:500;margin-top:6px;line-height:1.4}
   [data-missed]:enabled{background:#bd202b;color:white;box-shadow:0 3px #881720}
-  .go{color:#092642;background:#ffbe50;text-align:center;box-shadow:0 3px #d79627}
+  .practiceModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .practiceModes button{padding:12px 3px;font-size:clamp(13px,3.8vw,16px);min-height:46px}
+  .topicPicker{min-width:0;margin:5px 0 14px;background:white;border:1px solid #d5e2ed;border-radius:15px}
+  .topicPicker label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+  .topicPicker input{width:21px;height:21px;flex:none;accent-color:#076978}
+  .go,.chooseTopics{color:#092642;background:#ffbe50;text-align:center;box-shadow:0 3px #d79627}
   .yes{background:#cef6e6;color:#084934}.no{background:#ffe0dc;color:#802e27}
   p{font-weight:700}button:disabled{cursor:default;opacity:1;-webkit-text-fill-color:currentColor}
   .reason{display:block;padding:11px 13px;margin:10px 0 0;border-radius:12px;font-size:15px;line-height:1.44;font-weight:500;overflow-wrap:anywhere;white-space:pre-line}
@@ -1102,7 +1107,15 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       <button data-history>🕘 Meu histórico　↗</button>
       ${master?'':'<button data-reading>Bibliografia　↗</button>'}
       <small data-sync></small>
-      <button class="go">⤨　Modo aleatório</button>
+      <div class="practiceModes">
+        <button class="go">⤨ Modo aleatório</button>
+        <button class="chooseTopics" aria-expanded="false" aria-controls="topicPicker">☑️ ESCOLHER</button>
+      </div>
+      <fieldset class="topicPicker" id="topicPicker" hidden>
+        <legend>Escolha as matérias</legend>
+        <div data-subjects></div>
+        <button class="goTopics" disabled>Iniciar</button>
+      </fieldset>
       <section></section>
       <p>${solved.length-missed.length} acertos em ${solved.length} questões respondidas</p>`
     main.querySelector('.masterSummary')?.addEventListener('click', openMasterSummary)
@@ -1167,7 +1180,21 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
     const random=main.querySelector('.go')
     random.onclick=()=>start(pool)
     random.disabled=!pool.length
-    if(!pool.length) random.textContent='Nenhuma questão com esses filtros'
+    const chooseTopics=main.querySelector('.chooseTopics')
+    const topicPicker=main.querySelector('.topicPicker')
+    const subjects=topicPicker.querySelector('[data-subjects]')
+    const begin=topicPicker.querySelector('.goTopics')
+    const selectedTopics=new Set()
+    chooseTopics.onclick=()=>{
+      topicPicker.hidden=!topicPicker.hidden
+      chooseTopics.setAttribute('aria-expanded',String(!topicPicker.hidden))
+      if(!topicPicker.hidden) chooseTopics.scrollIntoView?.({block:'start'})
+    }
+    begin.onclick=()=>{
+      const questions=pool.filter(q=>selectedTopics.has(q.topic))
+      if(questions.length) start(questions)
+    }
+    if(!pool.length) subjects.textContent='Nenhuma questão com esses filtros'
     if(!master){
       const menu=main.querySelector('.origins')
       const options=[...new Set(bank.map(questionOrigin))].sort((a,b)=>a.localeCompare(b,'pt-BR'))
@@ -1285,6 +1312,18 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       else if(percent!==null) tone='red'
       const accuracy=percent!==null ? percent+'%' : '—'
       const label=topic==="Direito processual marítimo"?"Direito marítimo · Processo":topic
+      const row=document.createElement('label')
+      const check=document.createElement('input')
+      check.type='checkbox'
+      check.disabled=!group.items.some(matchesFilters)
+      check.onchange=()=>{
+        if(check.checked) selectedTopics.add(topic)
+        else selectedTopics.delete(topic)
+        begin.disabled=!selectedTopics.size
+        begin.textContent='Iniciar ('+selectedTopics.size+(selectedTopics.size===1?' matéria)':' matérias)')
+      }
+      row.append(check,label)
+      subjects.append(row)
       tile.innerHTML=`<span class="topicHeading">${label}<span class="accuracy${tone ? " "+tone : ""}" aria-hidden="true">${accuracy}</span></span><small>${answered.length} de ${scoredItems.length}</small>`
       const result=answered.length ? accuracy+' de acertos' : 'sem respostas'
       tile.setAttribute('aria-label',`${label}, ${result}, ${answered.length} de ${scoredItems.length} respondidas`)

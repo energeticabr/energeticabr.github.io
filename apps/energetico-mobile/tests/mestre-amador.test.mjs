@@ -85,7 +85,7 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   const amael=document.body.lastChild
   assert.match(amael.shadowRoot.querySelector('main').textContent,/101 questões de treino/)
   assert.equal(amael.shadowRoot.querySelector('[data-missed]').textContent,'❌ Revisar erros (0)')
-  assert.equal(amael.shadowRoot.querySelector('.go').nextElementSibling,amael.shadowRoot.querySelector('main section'))
+  assert.equal(amael.shadowRoot.querySelector('.topicPicker').nextElementSibling,amael.shadowRoot.querySelector('main section'))
   {
     const guide=amael.shadowRoot.querySelector('.filters').previousElementSibling
     assert.ok(guide.matches('button.masterSummary'))
@@ -110,7 +110,7 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   assert.equal(root.querySelectorAll('[data-topic]').length,16)
   assert.match(root.querySelector('main').textContent,/101 questões de treino/)
   assert.equal(root.querySelector('[data-missed]').textContent,'❌ Revisar erros (0)')
-  assert.equal(root.querySelector('.go').nextElementSibling,root.querySelector('main section'))
+  assert.equal(root.querySelector('.topicPicker').nextElementSibling,root.querySelector('main section'))
   {
     const guide=root.querySelector('.filters').previousElementSibling
     assert.ok(guide.matches('button.masterSummary'))
@@ -122,6 +122,22 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
     dialog.remove()
     assert.equal(guide.nextElementSibling.open,false)
   }
+  root.querySelector('.chooseTopics').click()
+  const picker=root.querySelector('.topicPicker')
+  assert.equal(picker.hidden,false)
+  const boxes=picker.querySelectorAll('input')
+  assert.equal(boxes.length,16)
+  const begin=picker.querySelector('button')
+  assert.ok(begin.disabled)
+  const mark=name=>[...boxes].find(box=>box.parentElement.textContent===name).click()
+  mark('Carta náutica')
+  assert.equal(begin.textContent,'Iniciar (1 matéria)')
+  mark('Navegação')
+  assert.equal(begin.textContent,'Iniciar (2 matérias)')
+  mark('Carta náutica')
+  assert.equal(begin.textContent,'Iniciar (1 matéria)')
+  root.querySelector('.chooseTopics').click()
+  assert.ok(picker.hidden)
   assert.match(root.querySelector('[data-topic="Carta náutica"]').textContent,/de 9$/)
   assert.match(root.querySelector('[data-topic="Navegação"]').textContent,/de 23$/)
   root.querySelector('[data-topic="Carta náutica"]').nextElementSibling.click()

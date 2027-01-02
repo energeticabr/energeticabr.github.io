@@ -102,7 +102,7 @@ test("NBPAR sem atalho náutico, correção e revisão do treino no PRÁTICOS",t
   chooseLevel('Média')
   assert.ok(main.querySelector('[data-missed]').disabled)
   assert.match(main.querySelector('[data-history]').textContent,/🕘 Meu histórico/)
-  assert.equal(main.querySelector('.go').nextElementSibling,main.querySelector('section'))
+  assert.equal(main.querySelector('.topicPicker').nextElementSibling,main.querySelector('section'))
   main.querySelector('.go').click()
   assert.equal(main.querySelector('.chance b').textContent,'Baixa')
   assert.equal(main.querySelector('.chance + .difficulty b').textContent,'Média')
