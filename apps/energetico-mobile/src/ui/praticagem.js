@@ -523,9 +523,18 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
   [data-missed]:enabled{background:#bd202b;color:white;box-shadow:0 3px #881720}
   .practiceModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .practiceModes button{padding:12px 3px;font-size:clamp(13px,3.8vw,16px);min-height:46px}
-  .topicPicker{min-width:0;margin:5px 0 14px;background:white;border:1px solid #d5e2ed;border-radius:15px}
-  .topicPicker label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
-  .topicPicker input{width:21px;height:21px;flex:none;accent-color:#076978}
+  .topicPicker{padding:8px 10px 12px;min-width:0;margin:5px 0 14px;background:white;border:1px solid #d5e2ed;border-radius:15px}
+  .topicPicker label,.subjectHead{display:grid;grid-template-columns:22px minmax(0,1fr) 58px 58px;align-items:center;gap:6px}
+  .topicPicker label{min-height:48px;padding:5px 0;cursor:pointer;font-size:15px;line-height:1.25;overflow-wrap:anywhere}
+  .topicPicker label+label{border-top:1px solid #e2ebf1}
+  .topicPicker label:has(:checked){background:#f0faf8}
+  .subjectHead{color:#405a70;font-size:12px;text-align:center;padding:4px 0}
+  .subjectHead span:first-child{grid-column:3}
+  .subjectLeft,.subjectRate{text-align:center;border-radius:16px;padding:5px 0;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
+  .subjectLeft{background:#e6effb;color:#214c84}
+  .subjectRate{background:#d6f5ed;color:#075c50}
+  .topicPicker .emptyStat{background:#eef2f6;color:#526578}
+  .topicPicker input{margin:0;width:21px;height:21px;flex:none;accent-color:#076978}
   .go,.chooseTopics{color:#092642;background:#ffbe50;text-align:center;box-shadow:0 3px #d79627}
   .yes{background:#cef6e6;color:#084934}.no{background:#ffe0dc;color:#802e27}
   p{font-weight:700}button:disabled{cursor:default;opacity:1;-webkit-text-fill-color:currentColor}
@@ -1119,6 +1128,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       </div>
       <fieldset class="topicPicker" id="topicPicker" hidden>
         <legend>Escolha as matérias</legend>
+        <div class="subjectHead"><span>A fazer</span><span>Acertos</span></div>
         <div data-subjects></div>
         <button class="goTopics" disabled>Iniciar</button>
       </fieldset>
@@ -1299,6 +1309,13 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
     if(!master) studyNotes(main,groups,unknown,occurrences)
     const colors=["#076978","#3755a5","#914379","#a54525","#265879","#227350"]
     const grid=main.querySelector("section")
+    function topicStats(questions){
+      const scoredItems=questions.filter(q=>!q.disputed)
+      const answered=scoredItems.filter(q=>q.id in score)
+      const hits=answered.filter(q=>score[q.id]).length
+      const percent=answered.length ? Math.round(100*hits/answered.length) : null
+      return {scoredItems,answered,percent}
+    }
     for(const [topic,group] of groups){
       const items=master && topic==='Navegação'
         ? pool.filter(q=>q.enauti || q.course ? q.topic===topic : ['Navegação','Navegação estimada','Carta náutica','Rumos e marcações'].includes(q.topic))
@@ -1310,10 +1327,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       card.style.setProperty('--tile',colors[grid.children.length%colors.length])
       const tile=document.createElement('button')
       tile.dataset.topic=topic
-      const scoredItems=items.filter(q=>!q.disputed)
-      const answered=scoredItems.filter(q=>q.id in score)
-      const hits=answered.filter(q=>score[q.id]).length
-      const percent=answered.length ? Math.round(100*hits/answered.length) : null
+      const {scoredItems,answered,percent}=topicStats(items)
       let tone=''
       if(percent>=80) tone='green'
       else if(percent>=70) tone='yellow'
@@ -1324,14 +1338,26 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
       const row=document.createElement('label')
       const check=document.createElement('input')
       check.type='checkbox'
-      check.disabled=!group.items.some(matchesFilters)
+      const available=pool.filter(q=>q.topic===topic)
+      check.disabled=!available.length
       check.onchange=()=>{
         if(check.checked) selectedTopics.add(topic)
         else selectedTopics.delete(topic)
         begin.disabled=!selectedTopics.size
         begin.textContent='Iniciar ('+selectedTopics.size+(selectedTopics.size===1?' matéria)':' matérias)')
       }
-      row.append(check,label)
+      const stats=topicStats(available.filter(q=>!q.cancelled && !q.pending && !q.study))
+      const remaining=stats.scoredItems.length-stats.answered.length
+      const name=document.createElement('span')
+      name.textContent=label
+      const left=document.createElement('span')
+      left.className=remaining ? 'subjectLeft' : 'subjectLeft emptyStat'
+      left.textContent=String(remaining)
+      const rate=document.createElement('span')
+      rate.className=stats.percent===null ? 'subjectRate emptyStat' : 'subjectRate'
+      rate.textContent=stats.percent===null ? '—' : stats.percent+'%'
+      check.setAttribute('aria-label',label+', '+remaining+' a fazer, '+(stats.percent===null?'sem respostas':rate.textContent+' de acertos'))
+      row.append(check,name,left,rate)
       subjects.append(row)
       tile.innerHTML=`<span class="topicHeading">${label}<span class="accuracy${tone ? " "+tone : ""}" aria-hidden="true">${accuracy}</span></span><small>${answered.length} de ${scoredItems.length}</small>`
       const result=answered.length ? accuracy+' de acertos' : 'sem respostas'

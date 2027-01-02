@@ -117,7 +117,9 @@ test("NBPAR sem atalho náutico, correção e revisão do treino no PRÁTICOS",t
     assert.equal(main.querySelector('[aria-pressed=true]').dataset.level,level)
   }
   chooseLevel('')
+  const before=Number(main.querySelector('[data-topic="Planejamento portuário"] small').textContent.split(' de ')[1])
   root.querySelector('[data-topic="Planejamento portuário"]').click()
+  const subjectRow=()=>[...main.querySelectorAll('.topicPicker label')].find(row=>row.textContent.startsWith('Planejamento portuário'))
   const first=root.querySelector('h1').textContent
   root.querySelector('[data-skip]').click()
   assert.notEqual(root.querySelector('h1').textContent,first)
@@ -153,6 +155,8 @@ test("NBPAR sem atalho náutico, correção e revisão do treino no PRÁTICOS",t
   root.querySelector('[data-previous]').click()
   assert.ok(root.querySelector('[data-history]'))
   assert.ok(root.querySelector('[data-topic]'))
+  assert.equal(subjectRow().querySelector('.subjectLeft').textContent,String(before-1))
+  assert.equal(subjectRow().querySelector('.subjectRate').textContent,'0%')
   assert.equal(root.querySelector('.quizNav'),null)
   root.querySelector('[data-performance]').click()
   assert.match(root.querySelector('.overall').textContent,/1 erro · 100%/)

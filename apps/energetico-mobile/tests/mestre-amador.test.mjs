@@ -129,7 +129,11 @@ test('Treino privado distribui questões nos temas existentes e conserva as 100 
   assert.equal(boxes.length,16)
   const begin=picker.querySelector('button')
   assert.ok(begin.disabled)
-  const mark=name=>[...boxes].find(box=>box.parentElement.textContent===name).click()
+  const subject=name=>[...boxes].find(box=>box.nextElementSibling.textContent===name)
+  const mark=name=>subject(name).click()
+  const carta=subject('Carta náutica').parentElement
+  assert.equal(carta.querySelector('.subjectLeft').textContent,'9')
+  assert.equal(carta.querySelector('.subjectRate').textContent,'—')
   mark('Carta náutica')
   assert.equal(begin.textContent,'Iniciar (1 matéria)')
   mark('Navegação')
