@@ -653,6 +653,7 @@ export function openQuiz({user='local', profileName='', visual='', resetTime=0, 
   .reply > button.closeCorrection{z-index:1;width:auto;padding:0 16px;font-size:15px;color:#075963}
   .correction{padding:0 16px 16px;overflow-wrap:anywhere}
   .correction h2{margin:0;font-size:21px}
+  .correction .reason.correct{grid-column:1 / -1;min-width:0;border-right:1px solid #0e815a}
   .correction strong{display:block;margin-bottom:5px;font-size:16px}
   .reply-user{margin:8px 16px 10px auto;width:fit-content;max-width:85%;padding:10px 15px;border-radius:17px 17px 4px 17px;background:#075abb;color:white;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.45}
   .ask .resume{width:auto;margin:0 13px 10px;padding:9px 14px;font-size:15px;background:#075abb;color:white}
